@@ -29,7 +29,8 @@ public enum PortedOperations {
         "getImportBatches", "deleteImportBatch",
         "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch",
         "uploadAttachment", "getSupportedAdapters", "getInfoBanks", "getRecurringPatterns",
-        "getPortfolioPerformanceByBroker",
+        "getPortfolioPerformanceByBroker", "getPortfolioSummary", "getPortfolioPerformance",
+        "getNetWorth", "getNetWorthByAccount",
         "importCsv", "importCsvCustom", "importCsvStream", "importRecipients", "importCategories",
         "getInvestments", "getInvestmentSummary", "getInvestmentTransactions",
         "getBulkPortfolioTransactions", "listInvestmentProviders",
@@ -173,6 +174,7 @@ public struct InProcessBackend: Sendable {
         ImportCommitArea.register(&backend, database: database, followUps: followUps)
         ImportUploadsArea.register(&backend, database: database, followUps: followUps)
         InfoArea.register(&backend, database: database)
+        InfoFiguresArea.register(&backend, database: database)
         InvestmentsArea.register(&backend, database: database)
         let prices = PricesArea.gatedService(fetcher: fetcher, database: database)
         PortfolioTransactionsArea.register(

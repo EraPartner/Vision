@@ -119,15 +119,19 @@ enum InfoArea {
             let date = String(try row.text("snapshot_date").prefix(10))
             if !dates.contains(date) { dates.append(date) }
             let accountKey = try row.text("account_key")
-            if !seriesKeys.contains(accountKey) {
+            // A JavaScript Map keeps each key's first position and its last value.
+            let entryId = (try row.optionalInt64("account_id")).flatMap { Int(exactly: $0) }
+            let entry: JSONValue = .object([
+                "accountKey": .string(accountKey),
+                "accountId": entryId.map { JSONValue.int($0) } ?? .null,
+                "accountName": .string(try row.text("account_name")),
+                "assignment": .string(entryId == nil ? "unassigned" : "account"),
+            ])
+            if let position = seriesKeys.firstIndex(of: accountKey) {
+                series[position] = (accountKey, entry)
+            } else {
                 seriesKeys.append(accountKey)
-                let accountId = (try row.optionalInt64("account_id")).flatMap { Int(exactly: $0) }
-                series.append((accountKey, .object([
-                    "accountKey": .string(accountKey),
-                    "accountId": accountId.map { JSONValue.int($0) } ?? .null,
-                    "accountName": .string(try row.text("account_name")),
-                    "assignment": .string(accountId == nil ? "unassigned" : "account"),
-                ])))
+                series.append((accountKey, entry))
             }
             let accountId = (try row.optionalInt64("account_id")).flatMap { Int(exactly: $0) }
             mapped.append(.object([
