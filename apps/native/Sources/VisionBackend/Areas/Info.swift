@@ -144,7 +144,9 @@ enum InfoArea {
                 "value": .double(JavaScriptNumber.fromString(try row.text("value"))),
                 "invested": .double(JavaScriptNumber.fromString(try row.text("invested"))),
                 "gainLoss": .double(JavaScriptNumber.fromString(try row.text("gain_loss"))),
-                "computedAt": .string(try row.text("computed_at")),
+                // `Date#toISOString()`: the stored instant cut to milliseconds.
+                "computedAt": .string(
+                    try SQLRow.isoMilliseconds(fromCanonical: row.text("computed_at")) ?? row.text("computed_at")),
             ]))
         }
         return HandlerResult(data: .object([
