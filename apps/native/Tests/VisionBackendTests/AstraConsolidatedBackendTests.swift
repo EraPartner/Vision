@@ -155,4 +155,124 @@ import VisionNativeCore
             #expect(try session.row("SELECT count(*) AS n FROM accounts WHERE id = 2")?.int64("n") == 0)
         }
     }
+
+    // MARK: - Portfolio import rollback
+
+    /// A brokerage batch 9 on account 1, committed, with one staged row per `staged` entry
+    /// (route, committed id), and `extra` rows seeded with foreign keys off.
+    static func rollbackDatabase(staged: [(route: String, id: Int)], extra: [String]) throws -> BackendDatabase {
+        var seed = [
+            "PRAGMA foreign_keys = OFF",
+            "INSERT INTO recipients (id, name, normalized_name, is_active, created_at, updated_at) VALUES"
+                + " (1, 'Seeded', 'SEEDED', 1, \(stamp), \(stamp))",
+            AstraReport3BackendTests.brokerage(id: 1),
+            AstraReport3BackendTests.investment(id: 1),
+            "INSERT INTO portfolio_import_batches (id, adapter_name, status, is_brokerage, account_id) VALUES"
+                + " (9, 'generic', 'complete', 1, 1)",
+        ]
+        for (index, row) in staged.enumerated() {
+            seed.append(
+                "INSERT INTO portfolio_import_staging_rows (id, batch_id, row_index, status, route, committed_txn_id)"
+                    + " VALUES (\(90 + index), 9, \(index), 'committed', '\(row.route)', \(row.id))")
+        }
+        return try AstraReport3BackendTests.database(seed + extra + ["PRAGMA foreign_keys = ON"])
+    }
+
+    static func cash(id: Int) -> String {
+        "INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, is_active, created_at,"
+            + " updated_at) VALUES (\(id), '2026-01-05', vision_numeric('100', 18, 4), 'EUR', 1, 1, 1,"
+            + " \(stamp), \(stamp))"
+    }
+
+    static func trade(id: Int, type: String, date: String, units: String?, batch: Int?) -> String {
+        "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,"
+            + " currency, account_id, import_batch_id, created_at, updated_at) VALUES (\(id), 1, '\(type)',"
+            + " '\(date)', vision_numeric('100', 18, 4),"
+            + " \(units.map { "vision_numeric('\($0)', 18, 8)" } ?? "NULL"),"
+            + " \(units == nil ? "NULL" : "vision_numeric('100', 18, 6)"), 'EUR', 1,"
+            + " \(batch.map(String.init) ?? "NULL"), \(stamp), \(stamp))"
+    }
+
+    static func count(_ session: BackendSession, _ sql: String) throws -> Int64? {
+        try session.row(sql)?.int64("n")
+    }
+
+    static func batchStatus(_ session: BackendSession) throws -> String? {
+        try session.row("SELECT status FROM portfolio_import_batches WHERE id = 9")?.text("status")
+    }
+
+    /// C5: the batch's cash entry 777 goes, an unrelated manual dividend with the same id stays,
+    /// and the outcome reports the removed cash for the aggregation refresh (C13).
+    @Test func rollbackKeepsATradeWhoseIdCollidesWithTheCash() async throws {
+        let database = try Self.rollbackDatabase(
+            staged: [("cash", 777)],
+            extra: [Self.cash(id: 777), Self.trade(id: 777, type: "dividend", date: "2026-01-06", units: nil, batch: nil)])
+        try await database.run { session throws in
+            let outcome = try PortfolioImportBatchesArea.rollbackOutcome(session, 9)
+            #expect(outcome.deletedCash == 1)
+            #expect(outcome.deleted == 1)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM transactions WHERE id = 777") == 0)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM portfolio_transactions WHERE id = 777") == 1)
+            #expect(try Self.batchStatus(session) == "aborted")
+        }
+    }
+
+    /// C6: removing the batch's purchase would leave a later sale oversold, so the rollback
+    /// refuses and every row stays.
+    @Test func rollbackRefusesToOrphanALaterSale() async throws {
+        let database = try Self.rollbackDatabase(
+            staged: [("portfolio", 1)],
+            extra: [
+                Self.trade(id: 1, type: "buy", date: "2026-01-05", units: "1", batch: 9),
+                Self.trade(id: 2, type: "sell", date: "2026-02-05", units: "1", batch: nil),
+            ])
+        try await database.run { session throws in
+            #expect(AstraReportBackendTests.status { _ = try PortfolioImportBatchesArea.delete(session, 9) } == 400)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM portfolio_transactions") == 2)
+            #expect(try Self.batchStatus(session) == "complete")
+        }
+    }
+
+    /// C6 control: without a dependent sale the same batch rolls back.
+    @Test func rollbackRemovesAPurchaseNothingDependsOn() async throws {
+        let database = try Self.rollbackDatabase(
+            staged: [("portfolio", 1)],
+            extra: [Self.trade(id: 1, type: "buy", date: "2026-01-05", units: "1", batch: 9)])
+        try await database.run { session throws in
+            _ = try PortfolioImportBatchesArea.delete(session, 9)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM portfolio_transactions") == 0)
+            #expect(try Self.batchStatus(session) == "aborted")
+        }
+    }
+
+    /// C7: cash a planned payment's execution links is refused, so the execution survives.
+    @Test func rollbackKeepsAPlannedPaymentExecution() async throws {
+        let database = try Self.rollbackDatabase(
+            staged: [("cash", 777)],
+            extra: [
+                Self.cash(id: 777),
+                "INSERT INTO planned_transactions (id, planned_date, amount, currency, account_id) VALUES"
+                    + " (5, '2026-01-05', vision_numeric('100', 18, 4), 'EUR', 1)",
+                "INSERT INTO planned_transaction_executions (planned_transaction_id, executed_transaction_id,"
+                    + " execution_date) VALUES (5, 777, '2026-01-05')",
+            ])
+        try await database.run { session throws in
+            #expect(AstraReportBackendTests.status { _ = try PortfolioImportBatchesArea.delete(session, 9) } == 409)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM transactions WHERE id = 777") == 1)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM planned_transaction_executions") == 1)
+            #expect(try Self.batchStatus(session) == "complete")
+        }
+    }
+
+    /// C8: cash on a closed account is refused, so its balance does not move.
+    @Test func rollbackKeepsAClosedAccountsCash() async throws {
+        let database = try Self.rollbackDatabase(
+            staged: [("cash", 777)],
+            extra: [Self.cash(id: 777), "UPDATE accounts SET is_active = 0 WHERE id = 1"])
+        try await database.run { session throws in
+            #expect(AstraReportBackendTests.status { _ = try PortfolioImportBatchesArea.delete(session, 9) } == 400)
+            #expect(try Self.count(session, "SELECT count(*) AS n FROM transactions WHERE id = 777") == 1)
+            #expect(try Self.batchStatus(session) == "complete")
+        }
+    }
 }

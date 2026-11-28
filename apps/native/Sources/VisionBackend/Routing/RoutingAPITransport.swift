@@ -182,7 +182,7 @@ public struct InProcessBackend: Sendable {
         PricesArea.register(&backend, database: database, service: prices)
         ExposureArea.register(&backend, database: database)
         ImportParsersArea.registerPortfolio(&backend, database: database)
-        PortfolioImportBatchesArea.register(&backend, database: database)
+        PortfolioImportBatchesArea.register(&backend, database: database, followUps: followUps)
         PortfolioImportOverridesArea.register(&backend, database: database)
         PortfolioImportReconciliationArea.register(&backend, database: database)
         PortfolioImportCommitArea.register(&backend, database: database)
