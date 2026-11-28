@@ -566,10 +566,9 @@ extension PortfolioImportRollbackArea {
             }
             var ids: [Int] = []
             for entry in afterStaging {
-                guard case .object(let entryObject) = entry,
-                    case .number(let id)? = entryObject["id"]
+                guard case .object(let entryObject) = entry, let id = imageID(entryObject["id"])
                 else { throw repairConflict() }
-                ids.append(Int(id))
+                ids.append(id)
             }
             let currentStaging = try session.rows(
                 """
@@ -728,8 +727,7 @@ extension PortfolioImportRollbackArea {
                 guard index < afterStaging.count,
                     try replaceRepairStaging(session, afterStaging[index], previous)
                 else { throw repairConflict() }
-                guard case .object(let entry) = previous,
-                    case .number(let id)? = entry["id"]
+                guard case .object(let entry) = previous, let id = imageID(entry["id"])
                 else { throw repairConflict() }
                 let readBack = try session.row(
                     "SELECT \(repairStagingSQL(alias: "s")) AS image FROM portfolio_import_staging_rows s WHERE s.id = ?",
@@ -742,7 +740,7 @@ extension PortfolioImportRollbackArea {
                 try replaceRepairBatch(session, afterBatch, beforeBatch)
             else { throw repairConflict() }
             guard case .object(let previousBatch)? = before["originalBatch"],
-                case .number(let batchKey)? = previousBatch["id"]
+                let batchKey = imageID(previousBatch["id"])
             else { throw repairConflict() }
             let readBackBatch = try session.row(
                 "SELECT \(repairBatchSQL(alias: "b")) AS image FROM portfolio_import_batches b WHERE b.id = ?",
@@ -778,12 +776,21 @@ extension PortfolioImportRollbackArea {
 }
 
 extension PortfolioImportRollbackArea {
+    /// A row id of a repair image: the jsonb images hold BIGINT ids as text.
+    static func imageID(_ value: JSValue?) -> Int? {
+        switch value {
+        case .number(let number)?: return Int(exactly: number)
+        case .string(let text)?: return Int(text)
+        default: return nil
+        }
+    }
+
     /// The staging-row ids of the restore receipt's read-back images, as `json_each` text.
     static func restoredIdsJSON(_ staging: [JSValue]) -> String {
         var ids: [Int] = []
         for entry in staging {
-            guard case .object(let object) = entry, case .number(let id)? = object["id"] else { continue }
-            ids.append(Int(id))
+            guard case .object(let object) = entry, let id = imageID(object["id"]) else { continue }
+            ids.append(id)
         }
         return "[\(ids.map(String.init).joined(separator: ","))]"
     }
