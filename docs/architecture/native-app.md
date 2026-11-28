@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-11-27
-updated: 2026-11-27
+date: 2026-11-28
+updated: 2026-11-28
 tags:
   [
     architecture,
@@ -731,6 +731,20 @@ in Swift is not hidden behind a cached response.
 The account list ports the anchor + delta balance SQL verbatim (`Areas/AccountBalanceSQL.swift`)
 and does the conversion, rounding and drift with `Numeric/DecimalJS.swift`, the `decimal.js`
 arithmetic of `money.ts` (30 significant digits, half-even), not the NUMERIC rules of `ExactDecimal`.
+
+The accounts hub totals (`getAccountTotals`, ADR-216) run in-process in the same area: every
+account's balance partitions converted into one display currency at the latest stored rates,
+the cash/portfolio/liabilities/archived group subtotals (ledger balances, except the
+holdings-only crypto exchange and wallet types, plus the position value the canonical
+portfolio summary assigns to the group's portfolio accounts) and the net-cash line of the
+active, in-net-worth, non-portfolio accounts. A partition without a stored rate is left out
+and its account answers as unconverted, exactly as `accountTotalsService.ts` counts it; the
+holdings leg reuses `PortfolioSummaryResponse.build`, so a summary that cannot be computed
+answers `holdings_unavailable` instead of a 500. The Bun `portfolioSummaryCache` the service
+reads through only reuses what the same data gives again, so every request computes here.
+The corpus is `account-totals-mutations` (220 steps on the 2026-06-15 fixed clock): every
+currency query branch (single-value, empty, unknown, lower-cased, repeated) plus seeded
+random query strings and hostile currency values.
 
 The attachment upload (`uploadAttachment`, the hand-written multipart `POST
 /api/attachments/transaction/:id`) runs in-process too: `HTTP/MultipartParts.swift` parses the
