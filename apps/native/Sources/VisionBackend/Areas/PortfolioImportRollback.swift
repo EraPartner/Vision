@@ -590,14 +590,15 @@ extension PortfolioImportRollbackArea {
         }
     }
 
-    /// `compareAndSetReconciledTransaction` with the repair's expected updated_at.
+    /// `compareAndSetReconciledTransaction(financialRepairImage(after.legacy),
+    /// financialRepairImage(before.legacy), after.legacy.updated_at)`: the raw journal images,
+    /// without their timestamps, compared and written as the TypeScript passes them.
     static func compareAndSetRepairTransaction(
-        _ session: BackendSession, _ before: HistoryImage, _ after: HistoryImage,
+        _ session: BackendSession, current: JSValue, target: JSValue, id: Int,  // lint:allow raw-id the legacy transaction id of the journal row
         expectedUpdatedAt: String?
     ) throws -> HistoryImage? {
-        let afterImage = try PortfolioImportCommitArea.snapshotJSON(after)
-        let beforeImage = try PortfolioImportCommitArea.snapshotJSON(before)
-        func field(_ name: String) -> String { "? ->> '\(name)'" }
+        let afterImage = "json_remove(?1, '$.created_at', '$.updated_at')"
+        func field(_ name: String) -> String { "\(afterImage) ->> '\(name)'" }
         let updated = try session.rows(
             """
             UPDATE portfolio_transactions SET
@@ -616,18 +617,16 @@ extension PortfolioImportRollbackArea {
                dedup_fingerprint = \(field("dedup_fingerprint")),
                dedup_fingerprint_version = CAST(\(field("dedup_fingerprint_version")) AS INTEGER),
                updated_at = now()
-             WHERE portfolio_transactions.id = ?
+             WHERE portfolio_transactions.id = ?2
                AND \(try! SchemaFunctions.snapshotSQL(alias: "portfolio_transactions")) =
-                   normalize_portfolio_income_snapshot(?)
-               AND (? IS NULL OR portfolio_transactions.updated_at = vision_ts(?))
+                   normalize_portfolio_income_snapshot(json_remove(?3, '$.created_at', '$.updated_at'))
+               AND (?4 IS NULL OR portfolio_transactions.updated_at = vision_ts(?4))
             RETURNING id
             """,
-            [SQLValue](repeating: .text(afterImage), count: 13)
-                + [.integer(Int64(before.id.rawValue)), .text(beforeImage),
-                   expectedUpdatedAt.map { SQLValue.text($0) } ?? .null,
-                   expectedUpdatedAt.map { SQLValue.text($0) } ?? .null])
+            [.text(target.jsonText), .integer(Int64(id)), .text(current.jsonText),
+             expectedUpdatedAt.map { SQLValue.text($0) } ?? .null])
         guard updated.count == 1 else { return nil }
-        return try PortfolioImportCommitArea.readTransactionSnapshot(session, before.id.rawValue)
+        return try PortfolioImportCommitArea.readTransactionSnapshot(session, id)
     }
 
     /// `restoreExactImportedCopy`: re-insert the exact imported copy a repair deleted.
@@ -711,11 +710,10 @@ extension PortfolioImportRollbackArea {
                 case .object(let after)? = receipt.after,
                 case .object(let afterLegacy)? = after["legacy"],
                 case .object(let beforeLegacy)? = before["legacy"],
-                let afterImage = try? PortfolioImportReconciliationArea.historyImage(afterLegacy),
-                let beforeImage = try? PortfolioImportReconciliationArea.historyImage(beforeLegacy),
                 case .string(let expected)? = afterLegacy["updated_at"],
                 let restored = try compareAndSetRepairTransaction(
-                    session, afterImage, beforeImage, expectedUpdatedAt: expected)
+                    session, current: .object(afterLegacy), target: .object(beforeLegacy),
+                    id: receipt.legacyTransactionID, expectedUpdatedAt: expected)
             else { throw repairConflict() }
             guard let imported = before["imported"], try restoreExactImportedCopy(session, imported)
             else { throw repairConflict() }
