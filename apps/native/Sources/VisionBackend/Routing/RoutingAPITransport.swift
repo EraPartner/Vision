@@ -7,7 +7,7 @@ import VisionNativeCore
 public enum PortedOperations {
     public static let ids: Set<String> = [
         "getTags", "createTag", "getSettings", "getSetting", "saveSetting", "saveSettings", "getExchangeRates",
-        "refreshExchangeRates", "getAccountTotals", "getAccounts", "createAccount", "updateAccount", "deleteAccount",
+        "refreshExchangeRates", "getAccountTotals", "getAccounts", "getBankBalances", "createAccount", "updateAccount", "deleteAccount",
         "setAccountStatementBalance", "previewAccountPortfolioLots", "closeAccount", "previewAccountMerge",
         "mergeAccounts", "setAccountOpeningBalance", "reconcileAccount",
         "getSplitsByTransaction", "createSplit", "createSplitBatch", "createBulkSplits",
@@ -175,6 +175,7 @@ public struct InProcessBackend: Sendable {
         ImportUploadsArea.register(&backend, database: database, followUps: followUps)
         InfoArea.register(&backend, database: database)
         InfoFiguresArea.register(&backend, database: database)
+        AggregationsArea.register(&backend, database: database)
         InvestmentsArea.register(&backend, database: database)
         let prices = PricesArea.gatedService(fetcher: fetcher, database: database)
         PortfolioTransactionsArea.register(

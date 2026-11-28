@@ -429,6 +429,10 @@ import VisionNativeCore
         try await Self.replay("investments")
     }
 
+    @Test func bankBalances() async throws {
+        try await Self.replay("bank-balances")
+    }
+
     /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
@@ -440,7 +444,7 @@ import VisionNativeCore
         "portfolio-overrides-mutations", "portfolio-reconciliation-mutations",
         "portfolio-commit-mutations", "portfolio-uploads-mutations",
         "portfolio-rollback-mutations", "portfolio-repairs-mutations", "portfolio-figures-mutations",
-        "account-totals-mutations",
+        "account-totals-mutations", "bank-balances-mutations",
     ])
     func mutations(_ area: String) async throws {
         try await Self.replay(area)
@@ -452,7 +456,7 @@ import VisionNativeCore
         let replayed: Set<String> = [
             "tags", "settings", "accounts", "recipients", "planned", "splits", "attachments", "categories",
             "transactions", "exchange-rates", "exchange-rates-empty", "importParsers", "importBatches",
-            "importReview", "importCommit", "info", "importUploads", "investments",
+            "importReview", "importCommit", "info", "importUploads", "investments", "bank-balances",
             "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations",
             "categories-mutations", "recipients-mutations", "transactions-mutations", "planned-mutations",
             "importParsers-mutations", "importBatches-mutations", "importReview-mutations",
@@ -462,6 +466,7 @@ import VisionNativeCore
             "portfolio-reconciliation-mutations", "portfolio-commit-mutations",
             "portfolio-uploads-mutations", "portfolio-rollback-mutations",
             "portfolio-repairs-mutations", "portfolio-figures-mutations", "account-totals-mutations",
+            "bank-balances-mutations",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

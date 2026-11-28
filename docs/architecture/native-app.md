@@ -746,6 +746,25 @@ The corpus is `account-totals-mutations` (220 steps on the 2026-06-15 fixed cloc
 currency query branch (single-value, empty, unknown, lower-cased, repeated) plus seeded
 random query strings and hostile currency values.
 
+The first aggregation route runs in-process (`Areas/Aggregations.swift`, opening P20): `GET
+/api/aggregations/bank-balances` reproduces `getBankBalances` of
+`repositories/infoRepositoryBanks.ts` — the current balance per non-liability, in-net-worth bank
+account with ledger activity (holdings-only wallets and crypto exchanges excluded), read from the
+same anchor+delta laterals as the accounts hub (`AccountBalanceSQL.balancePartitionsJoin`), plus
+the daily balance history of the last 12 months (`balanceSeriesCtes`: the opening synthetic row,
+the stamp-group window pass, the day-end balances and the forward-filled spans). Each currency
+partition converts at the rate of the day it represents — the headline at today — through the
+stored history with a latest-rate fallback; a partition without a stored rate is left out of the
+balances and the history and counted in `unconverted_count`. The drift is the statement reading
+minus its own currency's partition (`statementPartition`), the response carries the
+`{ data, meta: { computedAt, source } }` aggregation envelope, and the Bun 60 s
+`bankBalancesResponseCache` only reuses what the same data gives again, so Swift computes every
+request. The corpora are `bank-balances` (11 hand-written steps, the long-history paths: the pre-grid
+opening carry, a mid-window stamp, quiet months and a future-dated row) and
+`bank-balances-mutations` (220 seeded random queries on a ledger that only reaches back a few
+days, keeping the answers small), both on the 2026-06-15 fixed clock with an empty
+provider-answer map so a missing historical rate stays missing on both sides.
+
 The attachment upload (`uploadAttachment`, the hand-written multipart `POST
 /api/attachments/transaction/:id`) runs in-process too: `HTTP/MultipartParts.swift` parses the
 multipart form the client's `MultipartFormData` writes, `AttachmentsArea.upload` answers multer's
