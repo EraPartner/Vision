@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `netWorthRepository.getNetWorthFromSnapshots` of `infoRepositoryNetWorth.ts`: the daily net
 /// worth series (bank walk or transaction-flow fallback, plus forward-filled portfolio
