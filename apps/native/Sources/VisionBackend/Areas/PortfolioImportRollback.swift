@@ -671,14 +671,14 @@ extension PortfolioImportRollbackArea {
         let updated = try session.rows(
             """
             UPDATE portfolio_import_staging_rows
-               SET status = ? ->> 'status',
-                   committed_txn_id = CAST(? ->> 'committed_txn_id' AS INTEGER)
-             WHERE portfolio_import_staging_rows.id = CAST(? ->> 'id' AS INTEGER)
+               SET status = ?1 ->> 'status',
+                   committed_txn_id = CAST(?1 ->> 'committed_txn_id' AS INTEGER)
+             WHERE portfolio_import_staging_rows.id = CAST(?2 ->> 'id' AS INTEGER)
                AND vision_jsonb(json_remove(\(repairStagingSQL(alias: "portfolio_import_staging_rows")), '$.updated_at'))
-                 = vision_jsonb(json_remove(vision_jsonb(?), '$.updated_at'))
+                 = vision_jsonb(json_remove(vision_jsonb(?2), '$.updated_at'))
             RETURNING id
             """,
-            [.text(image), .text(image), .text(before.jsonText)])
+            [.text(image), .text(before.jsonText)])
         return updated.count == 1
     }
 
@@ -690,13 +690,13 @@ extension PortfolioImportRollbackArea {
         let updated = try session.rows(
             """
             UPDATE portfolio_import_batches
-               SET rows_imported = CAST(? ->> 'rows_imported' AS INTEGER),
-                   rows_duplicate = CAST(? ->> 'rows_duplicate' AS INTEGER)
-             WHERE portfolio_import_batches.id = CAST(? ->> 'id' AS INTEGER)
-               AND \(repairBatchSQL(alias: "portfolio_import_batches")) = vision_jsonb(?)
+               SET rows_imported = CAST(?1 ->> 'rows_imported' AS INTEGER),
+                   rows_duplicate = CAST(?1 ->> 'rows_duplicate' AS INTEGER)
+             WHERE portfolio_import_batches.id = CAST(?2 ->> 'id' AS INTEGER)
+               AND \(repairBatchSQL(alias: "portfolio_import_batches")) = vision_jsonb(?2)
             RETURNING id
             """,
-            [.text(image), .text(image), .text(before.jsonText)])
+            [.text(image), .text(before.jsonText)])
         return updated.count == 1
     }
 
