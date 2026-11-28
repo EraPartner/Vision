@@ -5758,6 +5758,73 @@ function mutationAreas(): Record<string, ParityArea> {
     },
   );
 
+  // The accounts hub totals (`accountTotalsService.ts`): every hand-written query branch,
+  // then seeded random query strings and hostile currency values over the route's
+  // single `currency` key.
+  const accountTotalsRandom = new Random(0x707a);
+  const totals = (query = ""): ParityStep => ({
+    operationId: "getAccountTotals",
+    method: "GET",
+    path: `/api/accounts/totals${query}`,
+  });
+  const TOTALS_CURRENCIES = [
+    "",
+    "USD",
+    "usd",
+    "EUR",
+    "eur",
+    "GBP",
+    "JPY",
+    "jpy",
+    "XYZ",
+    "SEK",
+    "usdt",
+    "123",
+    "US$",
+    "eu ro",
+    "1e3",
+    "Infinity",
+    "null",
+  ];
+  const accountTotalsSteps: ParityStep[] = [
+    totals(),
+    totals("?currency=USD"),
+    totals("?currency=usd"),
+    totals("?currency="),
+    totals("?currency=XYZ"),
+    totals("?currency=USDT"),
+    totals("?currency=123"),
+    totals("?currency=%20USD%20"),
+    totals("?currency=Jpy"),
+    totals("?target_currency=USD"),
+    totals("?currency=EUR&currency=USD"),
+  ];
+  while (accountTotalsSteps.length < 220) {
+    if (accountTotalsRandom.chance(0.4)) {
+      accountTotalsSteps.push(
+        totals(
+          `?${randomQuery(accountTotalsRandom, [
+            "currency",
+            "target_currency",
+            "limit",
+          ])}`,
+        ),
+      );
+    } else if (accountTotalsRandom.chance(0.5)) {
+      accountTotalsSteps.push(
+        totals(
+          `?currency=${encodeURIComponent(accountTotalsRandom.pick(TOTALS_CURRENCIES))}`,
+        ),
+      );
+    } else {
+      accountTotalsSteps.push(
+        totals(
+          `?currency=${encodeURIComponent(randomText(accountTotalsRandom, 3))}`,
+        ),
+      );
+    }
+  }
+
   return {
     "planned-mutations": {
       ...plannedArea,
@@ -8081,6 +8148,91 @@ function mutationAreas(): Record<string, ParityArea> {
           path: "/api/info/net-worth/by-account",
         },
       ]),
+    },
+    "account-totals-mutations": {
+      router: { module: "accounts.ts", mountPath: "/api/accounts" },
+      // The balance partitions are read as of today and the holdings leg runs the
+      // portfolio summary, whose computed_at stamps now(): the area records on
+      // the fixed clock the replay runs on.
+      now: "2026-06-15T09:00:00.000Z",
+      seed: [
+        `INSERT INTO recipients (id, name, normalized_name, created_at, updated_at) VALUES
+        (1, 'Shop', 'shop', '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO accounts (id, name, display_name, institution, currency, type, liquidity_class, spendable,
+         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,
+         closed_at, created_at, updated_at, import_identity) VALUES
+        (1, 'Alpha Checking', 'Alpha', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa11'),
+        (2, 'Beta Savings', NULL, NULL, 'USD', 'savings', 'semi_liquid', 0, 1, 'none', 'joint', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa12'),
+        (3, 'Gamma Broker', 'Gamma brokerage', 'Bolero', 'EUR', 'brokerage', 'liquid', 1, 1, 'tax_advantaged', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa13'),
+        (4, 'Delta Coins', NULL, 'Delta', 'EUR', 'crypto_exchange', 'liquid', 0, 1, 'none', 'me', 0, 0, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa14'),
+        (5, 'Epsilon Loan', NULL, NULL, 'EUR', 'liability', 'illiquid', 0, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa15'),
+        (6, 'Zeta Archived', NULL, NULL, 'EUR', 'checking', 'liquid', 1, 0, 'none', 'partner', 0, 1, NULL, 0,
+         '2025-02-01T08:00:00.000000Z', '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa16'),
+        (7, 'Eta Off', NULL, NULL, 'EUR', 'checking', 'liquid', 1, 0, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000aa17')`,
+
+        // JPY is stored at 0, so `loadLatestRatesToEur` leaves it out and its
+        // partition counts as unconverted; CHF and SEK have no row at all.
+        `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.9", "2026-01-02", 1)},
+        ${RATE_ROW("JPY", "0", "2026-01-02", 1)}`,
+
+        `INSERT INTO transactions (id, date, amount, currency, balance, recipient_id, account_id, is_active, bank_sequence,
+         created_at, updated_at) VALUES
+        (1, '2026-01-05', vision_numeric('100', 18, 4), 'EUR', NULL, 1, 1, 1, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-01-10', vision_numeric('-20.125', 18, 4), 'EUR', vision_numeric('1000', 18, 4), 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-01-03', vision_numeric('250.5', 18, 4), 'USD', NULL, 1, 2, 1, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-01-04', vision_numeric('12', 18, 4), 'CHF', NULL, 1, 2, 1, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-01-05', vision_numeric('8', 18, 4), 'JPY', NULL, 1, 2, 1, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-01-06', vision_numeric('0', 18, 4), 'SEK', NULL, 1, 2, 1, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-01-07', vision_numeric('300', 18, 4), 'EUR', vision_numeric('300', 18, 4), 1, 3, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-01-08', vision_numeric('40', 18, 4), 'EUR', vision_numeric('40', 18, 4), 1, 4, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (9, '2026-01-09', vision_numeric('-1500', 18, 4), 'EUR', vision_numeric('-1500', 18, 4), 1, 5, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (10, '2026-01-10', vision_numeric('60', 18, 4), 'EUR', vision_numeric('60', 18, 4), 1, 6, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (11, '2026-01-11', vision_numeric('25', 18, 4), 'EUR', vision_numeric('25', 18, 4), 1, 7, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+
+        // The holdings leg: an active stock on the brokerage account and a fund
+        // on the crypto exchange, plus an unassigned contribution the summary
+        // computes but the totals ignore.
+        `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, notes, created_at, updated_at) VALUES
+        (1, 'Alpha Stock', 'ALPH', 'stock', 'EUR', vision_numeric('55', 18, 6), NULL,
+         1, 'manual', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Delta Fund', 'DLT', 'etf', 'EUR', vision_numeric('21', 18, 6), NULL,
+         1, 'manual', NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, note, account_id, import_batch_id, dividend_amount_convention,
+         created_at, updated_at) VALUES
+        (1, 1, 'buy', '2026-02-01', vision_numeric('450', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('45', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'broker buy', 3, NULL, 'unknown', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 2, 'buy', '2026-02-02', vision_numeric('100', 18, 4), vision_numeric('5', 18, 8),
+         vision_numeric('20', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'coin buy', 4, NULL, 'unknown', '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 1, 'dividend', '2026-03-01', vision_numeric('5', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'stock dividend', 3, NULL, 'net', '${SEED_TIME}', '${SEED_TIME}'),
+        (4, 1, 'sell', '2026-04-01', vision_numeric('55', 18, 4), vision_numeric('1', 18, 8),
+         vision_numeric('55', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'stock sell', 3, NULL, 'unknown', '${SEED_TIME}', '${SEED_TIME}'),
+        (5, 2, 'buy', '2026-02-03', vision_numeric('40', 18, 4), vision_numeric('2', 18, 8),
+         vision_numeric('20', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'unassigned buy', NULL, NULL, 'unknown', '${SEED_TIME}', '${SEED_TIME}')`,
+      ],
+      steps: asRecorded(accountTotalsSteps),
     },
     "prices-mutations": {
       router: { module: "investments.ts", mountPath: "/api/investments" },

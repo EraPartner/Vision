@@ -74,8 +74,8 @@ struct AccountRow: Equatable, Sendable {
 }
 
 /// `routes/accounts.ts`, `services/accountService.ts` and `repositories/accountRepository.ts` for
-/// the list and the create, update and delete of one account. The other account operations
-/// (totals, close, merge, opening balance, statement balances, reconcile) stay on Bun.
+/// the list, the hub totals, and the create, update and delete of one account. The other account
+/// operations (close, merge, opening balance, statement balances, reconcile) stay on Bun.
 ///
 /// The Bun caches over `accounts` are the `/api/info` response caches, which the TypeScript
 /// writes clear with `invalidatePortfolioCaches`: they re-validate on `PRAGMA data_version`
@@ -90,6 +90,11 @@ enum AccountsArea {
                 limit: request.query("limit"), offset: request.query("offset"), maxLimit: 1000)
             return try await database.run { session in
                 try AccountsArea.list(session, active: active, page: page)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetAccountTotals.self) { request in
+            try await database.run { session in
+                try AccountsArea.accountTotals(session, request: request)
             }
         }
         backend.serve(OpenAPIOperations.CreateAccount.self) { request in
@@ -177,8 +182,9 @@ enum AccountsArea {
 
     // MARK: - GET /api/accounts
 
-    /// `accountRepository.getAll` then `accountService.list`.
-    static func list(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> HandlerResult {
+    /// `accountRepository.getAll`: the account rows with their provenance columns, balance
+    /// partitions and statement readings, ordered by name.
+    static func getAllRows(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> [SQLRow] {
         let activeFilter = active.map { $0 ? " AND a.is_active = 1" : " AND a.is_active = 0" } ?? ""
         var arguments: [SQLValue] = [.text(session.today())]
         var pageClause = ""
@@ -188,7 +194,7 @@ enum AccountsArea {
         }
         let selected = AccountRow.columns.split(separator: ",")
             .map { "a." + $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
-        let rows = try session.rows(
+        return try session.rows(
             """
             SELECT \(selected),
                    lb.anchor_date,
@@ -225,6 +231,11 @@ enum AccountsArea {
             \(AccountBalanceSQL.balancePartsJoin(asOfDate: "?1"))
             WHERE 1=1\(activeFilter) ORDER BY a.name\(pageClause)
             """, arguments)
+    }
+
+    /// `accountRepository.getAll` then `accountService.list`.
+    static func list(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> HandlerResult {
+        let rows = try getAllRows(session, active: active, page: page)
         let rates = try latestRatesToEur(session)
         let items = try rows.map { try listItem($0, rates: rates) }
         let total: Int
@@ -244,6 +255,163 @@ enum AccountsArea {
         var body = listBody(items.map(JSONValue.object), total: total, page: page)
         body["links"] = .array([])
         return HandlerResult(data: .object(body))
+    }
+
+    // MARK: - GET /api/accounts/totals
+
+    /// The portfolio population of `accountTotalsService.ts` (`PORTFOLIO_TYPES`), whose ledger
+    /// balances join the group subtotals beside the position value.
+    static let portfolioTypes = ["brokerage", "crypto_exchange", "wallet"]
+
+    /// `HOLDINGS_ONLY_TYPES`: the group's `cash` subtotal skips their ledger balances.
+    static let holdingsOnlyTypes = ["crypto_exchange", "wallet"]
+
+    /// `ACCOUNT_GROUP_IDS`, the response's group order.
+    static let accountGroupIds = ["cash", "portfolio", "liabilities", "archived"]
+
+    /// `optionalQueryString(req.query, name)`: a repeated key is a 400.
+    static func totalsSingle(_ request: InProcessRequest, _ name: String) throws -> String? {
+        let values = request.queryItems.filter { $0.name == name }.map { $0.value ?? "" }
+        if values.count > 1 { throw BackendHTTPError.validation("\(name) must be a single value") }
+        return values.first
+    }
+
+    /// `assertCurrency` over `optionalQueryString(req.query, "currency")`: a repeated key is a
+    /// 400, an absent or empty value is EUR, and anything that is not an upper-case 3-letter
+    /// code after upper-casing and trimming is a 400 with the field's message.
+    static func totalsCurrency(_ request: InProcessRequest) throws -> String {  // lint:allow raw-currency the normalized query currency of the route
+        guard let raw = try totalsSingle(request, "currency"), !raw.isEmpty else { return "EUR" }
+        let text = JavaScriptWhitespace.trim(raw.uppercased())
+        guard isCurrencyCode(text) else {
+            throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
+        }
+        return text
+    }
+
+    /// One converted account of `computeAccountTotals` (`ConvertedAccount`).
+    struct TotalsAccount {
+        let id: Int
+        let type: String
+        let isActive: Bool
+        let inNetWorth: Bool
+        let balance: DecimalJS
+        let unconvertedCurrencies: [String]
+
+        /// `groupOf`: archived wins over everything, then the liability and portfolio types.
+        var group: String {
+            if !isActive { return "archived" }
+            if type == "liability" { return "liabilities" }  // lint:allow string-literal-compare the account types of the TypeScript service
+            if AccountsArea.portfolioTypes.contains(type) { return "portfolio" }
+            return "cash"
+        }
+    }
+
+    /// `total`: the sum of the converted balances plus the accounts with a left-out partition.
+    static func totalsSum(_ accounts: [TotalsAccount]) -> (sum: DecimalJS, unconvertedCount: Int, unconvertedCurrencies: [String]) {
+        let incomplete = accounts.filter { !$0.unconvertedCurrencies.isEmpty }
+        let currencies = Set(incomplete.flatMap { $0.unconvertedCurrencies })
+            .sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+        return (
+            accounts.reduce(DecimalJS.zero) { $0.plus($1.balance) },
+            incomplete.count, currencies
+        )
+    }
+
+    /// `holdingsByAccount`: the position value per account from the canonical portfolio summary
+    /// (`getPortfolioSummary(target)` through the shared Bun cache; here every request computes
+    /// it), or nil when the summary cannot be computed — `holdings_unavailable`.
+    static func totalsHoldings(_ session: BackendSession, target: String) throws -> [Int: DecimalJS]? {  // lint:allow raw-currency the normalized display currency
+        guard let summary = try? PortfolioSummaryResponse.build(session, target: target) else { return nil }
+        var values: [Int: DecimalJS] = [:]
+        for row in summary.byAccount {
+            guard let accountId = totalNumber(row["account_id"]),
+                row["contribution_kind"]?.stringValue == "position",  // lint:allow string-literal-compare the contribution kinds of the summary
+                let value = totalNumber(row["currentValue"])
+            else { continue }
+            let current = PortfolioSummaryResponse.decimal(value)
+            values[Int(accountId)] = (values[Int(accountId)] ?? DecimalJS.zero).plus(current)
+        }
+        return values
+    }
+
+    /// A summary number the envelope wrote as an integer or a double.
+    static func totalNumber(_ value: JSONValue?) -> Double? {
+        switch value {
+        case .int(let number): return Double(number)
+        case .double(let number): return number
+        default: return nil
+        }
+    }
+
+    /// `computeAccountTotals` (`services/accountTotalsService.ts`): every account's computed
+    /// balance converted into one display currency at the latest stored rates, the per-group
+    /// subtotals (ledger cash plus the portfolio summary's position value) and the net-cash line.
+    /// A partition without a rate is left out and its account is counted as unconverted.
+    static func accountTotals(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+        let target = try totalsCurrency(request)
+        let rates = try latestRatesToEur(session)
+        var accounts: [TotalsAccount] = []
+        for row in try getAllRows(session, active: nil, page: nil) {
+            let account = try AccountRow(row)
+            let parts = try balanceParts(try row.optionalText("balance_parts"))
+            var amounts: [DecimalJS] = []
+            var unconverted: [String] = []
+            for part in parts {
+                let from = storedCurrencyCode(part.currency)
+                if let converted = try convert(part.balance, from: from, to: target, rates: rates) {
+                    amounts.append(converted)
+                } else if !part.balance.isZero {
+                    unconverted.append(from)
+                }
+            }
+            accounts.append(TotalsAccount(
+                id: account.id.rawValue, type: account.type, isActive: account.isActive,
+                inNetWorth: account.inNetWorth,
+                balance: amounts.reduce(DecimalJS.zero) { $0.plus($1) },
+                unconvertedCurrencies: unconverted))
+        }
+
+        let holdings = accounts.contains { portfolioTypes.contains($0.type) }
+            ? try totalsHoldings(session, target: target)
+            : [:]
+
+        var groups: [String: JSONValue] = [:]
+        for id in accountGroupIds {
+            let members = accounts.filter { $0.group == id }
+            let cash = totalsSum(members.filter { !holdingsOnlyTypes.contains($0.type) })
+            let portfolioMembers = members.filter { portfolioTypes.contains($0.type) }
+            let holdingsUnavailable = !portfolioMembers.isEmpty && holdings == nil
+            let holdingsTotal = portfolioMembers.reduce(DecimalJS.zero) { $0.plus(holdings?[$1.id] ?? DecimalJS.zero) }
+            groups[id] = .object([
+                "total": number(PortfolioSummaryResponse.round(cash.sum.plus(holdingsTotal))),
+                "cash": number(PortfolioSummaryResponse.round(cash.sum)),
+                "holdings": number(PortfolioSummaryResponse.round(holdingsTotal)),
+                "holdings_unavailable": .bool(holdingsUnavailable),
+                "unconverted_count": .int(cash.unconvertedCount),
+                "unconverted_currencies": .array(cash.unconvertedCurrencies.map(JSONValue.string)),
+            ])
+        }
+
+        let netCash = totalsSum(
+            accounts.filter { $0.isActive && $0.inNetWorth && !portfolioTypes.contains($0.type) })
+
+        return HandlerResult(data: .object([
+            "currency": .string(target),
+            "net_cash": .object([
+                "total": number(PortfolioSummaryResponse.round(netCash.sum)),
+                "unconverted_count": .int(netCash.unconvertedCount),
+                "unconverted_currencies": .array(netCash.unconvertedCurrencies.map(JSONValue.string)),
+            ]),
+            "groups": .object(groups),
+            "accounts": .array(accounts.map { account in
+                .object([
+                    "id": .int(account.id),
+                    "group": .string(account.group),
+                    "converted_balance": number(PortfolioSummaryResponse.round(account.balance)),
+                    "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
+                ])
+            }),
+        ]))
     }
 
     /// One `accountService.list` item: the row, its partitions converted into the account's
