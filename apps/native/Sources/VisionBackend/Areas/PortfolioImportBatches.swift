@@ -298,7 +298,9 @@ enum PortfolioImportBatchesArea {
     // MARK: - Rollback
 
     /// `DELETE /batches/:id`: the guards of `registerImportBatchRoutes`, then `rollbackBatch`.
-    static func delete(_ session: BackendSession, _ id: Int) throws -> HandlerResult {
+    static func delete(
+        _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
+    ) throws -> HandlerResult {
         guard let advisory = try getBatch(session, id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
@@ -309,33 +311,33 @@ enum PortfolioImportBatchesArea {
         if inProgressStatuses.contains(status) {
             throw BackendHTTPError.validation("Cannot rollback a batch that is still in progress")
         }
-        let deleted = try rollback(session, id)
-        return HandlerResult(data: .object(["deleted": .int(deleted)]))
+        let outcome = try rollbackOutcome(session, id)
+        // `rollbackBatch`'s tail: the aggregation refresh after removed cash or an IBKR cash
+        // correction undone, and the transfer reconcile after the latter (Astra consolidated C13).
+        if let followUps {
+            if outcome.deletedCash > 0 || outcome.cashScope { followUps.views.schedule() }
+            if outcome.cashScope { followUps.scheduleReconcile() }
+        }
+        return HandlerResult(data: .object(["deleted": .int(outcome.deleted)]))
+    }
+
+    /// What a rollback removed, for the route's follow-up work.
+    struct RollbackOutcome: Sendable {
+        var deleted: Int
+        var deletedCash: Int
+        /// The batch held an active IBKR cash-correction receipt (`cashScope` in TypeScript).
+        var cashScope: Bool
     }
 
     /// `rollbackBatch`'s sequence. The PostgreSQL locks became the single SQLite writer
     /// (ADR-263), so only the reads and writes with an answer remain; the adoption and
     /// duplicate-repair receipts validate and restore through `PortfolioImportRollbackArea`.
     static func rollback(_ session: BackendSession, _ id: Int) throws -> Int {
-        let repairReceipts = try PortfolioImportRollbackArea.activeDuplicateRepairReceipts(session, id)
-        let adoptionReceipts = try PortfolioImportRollbackArea.activeAdoptionReceipts(session, id)
-        // `guardOriginalIbkrCashRollback`: a later IBKR funding correction owns the cash.
-        let ownedElsewhere = try session.rows(
-            """
-            SELECT 1 FROM portfolio_import_reconciliation_journal a
-             WHERE a.action = 'adopt' AND a.after_data ->> 'ledgerKind' = 'cash'
-               AND (CAST(a.after_data ->> '$.proof.original.batchId' AS INTEGER) = ?
-                    OR CAST(a.after_data ->> '$.proof.primaryReference.batchId' AS INTEGER) = ?)
-               AND NOT EXISTS (SELECT 1 FROM portfolio_import_reconciliation_journal r
-                                WHERE r.previous_entry_id = a.id)
-             LIMIT 1
-            """,
-            [.integer(Int64(id)), .integer(Int64(id))])
-        guard ownedElsewhere.isEmpty else {
-            throw BackendHTTPError.conflict(
-                "A later IBKR funding correction still owns this cash. Undo that correction first.")
-        }
-        return try session.transaction {
+        try rollbackOutcome(session, id).deleted
+    }
+
+    static func rollbackOutcome(_ session: BackendSession, _ id: Int) throws -> RollbackOutcome {
+        try session.transaction {
             // `lockBatchForUpdate`, then the same lifecycle check inside the writer.
             let locked = try session.row(
                 """
@@ -352,6 +354,27 @@ enum PortfolioImportBatchesArea {
             {
                 throw BackendHTTPError.validation(
                     "Batch \(id) cannot be rolled back from status \(lockedStatus)")
+            }
+            // The receipts and the correction ownership are read inside the writer, so no
+            // other write can land between these checks and the deletes (Astra consolidated C12).
+            let repairReceipts = try PortfolioImportRollbackArea.activeDuplicateRepairReceipts(session, id)
+            let adoptionReceipts = try PortfolioImportRollbackArea.activeAdoptionReceipts(session, id)
+            let cashScope = adoptionReceipts.contains { PortfolioImportRollbackArea.isIbkrCashReceipt($0) }
+            // `guardOriginalIbkrCashRollback`: a later IBKR funding correction owns the cash.
+            let ownedElsewhere = try session.rows(
+                """
+                SELECT 1 FROM portfolio_import_reconciliation_journal a
+                 WHERE a.action = 'adopt' AND a.after_data ->> 'ledgerKind' = 'cash'
+                   AND (CAST(a.after_data ->> '$.proof.original.batchId' AS INTEGER) = ?
+                        OR CAST(a.after_data ->> '$.proof.primaryReference.batchId' AS INTEGER) = ?)
+                   AND NOT EXISTS (SELECT 1 FROM portfolio_import_reconciliation_journal r
+                                    WHERE r.previous_entry_id = a.id)
+                 LIMIT 1
+                """,
+                [.integer(Int64(id)), .integer(Int64(id))])
+            guard ownedElsewhere.isEmpty else {
+                throw BackendHTTPError.conflict(
+                    "A later IBKR funding correction still owns this cash. Undo that correction first.")
             }
             let isBrokerage = (try locked.optionalBool("is_brokerage")) == true
 
@@ -393,6 +416,12 @@ enum PortfolioImportBatchesArea {
             let deletedAdjustments = try session.rows(
                 "DELETE FROM portfolio_asset_adjustments WHERE import_batch_id = ? RETURNING id",
                 [.integer(Int64(id))]).count
+            // `validateImportBatchRemoval`: the history left after the batch's units go must not
+            // become oversold, e.g. a later sale whose purchase this batch holds (Astra
+            // consolidated C6). Receipt restores validate their own projection above.
+            if adoptionReceipts.isEmpty && repairReceipts.isEmpty {
+                try validateImportBatchRemoval(session, id, portfolioRows)
+            }
 
             // `hardDeleteByImportBatch`'s stamped trades, then the unstamped remainder.
             let bulkDeleted = try session.rows(
@@ -411,7 +440,14 @@ enum PortfolioImportBatchesArea {
                     .map(Int64.init))
             }
             let uniqueCashIds = Array(Set(cashIds)).sorted()
+            var deletedCash = 0
             if !uniqueCashIds.isEmpty {
+                // `lockAccountsForLedgerMutation` and `protectPlannedExecutions`: no closed
+                // account's balance moves and no planned-payment execution is erased by the
+                // FK cascade (Astra consolidated C7, C8).
+                let targets = uniqueCashIds.map { Int($0) }
+                try TransactionBulkArea.lockAccounts(session, targets)
+                try ImportBatchesArea.protectPlannedExecutions(session, targets)
                 let idsJSON = "[\(uniqueCashIds.map(String.init).joined(separator: ","))]"
                 let ledger = try session.rows(
                     """
@@ -419,6 +455,7 @@ enum PortfolioImportBatchesArea {
                     """,
                     [.text(idsJSON)])
                 deleted += ledger.count
+                deletedCash = ledger.count
             }
             for row in portfolioRows where !bulkDeletedIds.contains(String(row.id)) {
                 if try session.row(
@@ -443,13 +480,52 @@ enum PortfolioImportBatchesArea {
             try session.rows(
                 "UPDATE portfolio_import_batches SET status = 'aborted' WHERE id = ?",
                 [.integer(Int64(id))])
-            return deleted
+            return RollbackOutcome(deleted: deleted, deletedCash: deletedCash, cashScope: cashScope)
+        }
+    }
+
+    /// `validateImportBatchRemoval`: per investment, the unit history without the batch's stamped
+    /// unit events and its legacy rows, checked as a projected-history mutation.
+    static func validateImportBatchRemoval(
+        _ session: BackendSession, _ id: Int,
+        _ legacyRows: [(id: Int, investmentID: Int?)]  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+    ) throws {
+        let stamped = try session.rows(
+            """
+            SELECT id, investment_id FROM portfolio_transactions
+             WHERE import_batch_id = ? AND type IN ('buy', 'gift', 'sell', 'split')
+             ORDER BY investment_id, id
+            """,
+            [.integer(Int64(id))])
+        var order: [Int] = []  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        var idsByInvestment: [Int: [Int]] = [:]  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        func add(_ investment: Int?, _ txn: Int) {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+            guard let investment else { return }
+            if idsByInvestment[investment] == nil { order.append(investment) }
+            idsByInvestment[investment, default: []].append(txn)
+        }
+        for row in stamped {
+            add((try row.optionalInt64("investment_id")).flatMap { Int(exactly: $0) }, Int(try row.int64("id")))
+        }
+        for row in legacyRows { add(row.investmentID, row.id) }
+        for investment in order {
+            let assetClass = try session.row(
+                "SELECT asset_class FROM investments WHERE id = ?", [.integer(Int64(investment))]
+            ).flatMap { try $0.optionalText("asset_class") }
+            var mutation = PortfolioTransactionsArea.UnitMutation(
+                investmentId: investment, assetClass: assetClass, type: "")
+            mutation.excludeTransactionIds = idsByInvestment[investment] ?? []
+            mutation.omitCandidate = true
+            mutation.checkProjectedHistory = true
+            try PortfolioTransactionsArea.validateUnitMutation(session, mutation)
         }
     }
 
     // MARK: - Registration
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetPortfolioImportBatches.self) { request in
             let page = PortfolioImportBatchesArea.page(request)
             return try await database.run { session in
@@ -471,7 +547,7 @@ enum PortfolioImportBatchesArea {
         backend.serve(OpenAPIOperations.DeletePortfolioImportBatch.self) { request in
             let id = try PortfolioImportBatchesArea.batchId(request)
             return try await database.run { session in
-                try PortfolioImportBatchesArea.delete(session, id)
+                try PortfolioImportBatchesArea.delete(session, id, followUps: followUps)
             }
         }
     }

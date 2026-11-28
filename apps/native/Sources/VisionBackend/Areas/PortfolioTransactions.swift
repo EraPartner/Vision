@@ -655,6 +655,8 @@ extension PortfolioTransactionsArea {
         var accountId: Double?
         var candidate: UnitEvent?
         var excludeTransactionId: Int?  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        /// `excludeTransactionIds`: further rows the mutation removes (an import batch rollback).
+        var excludeTransactionIds: [Int] = []  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         var omitCandidate = false
         var checkProjectedHistory = false
     }
@@ -691,7 +693,8 @@ extension PortfolioTransactionsArea {
         if mutation.investmentId == 0 || (!mutation.omitCandidate && mutation.date == nil) { return }
 
         let rows = try unitEvents(session, mutation.investmentId)
-        let excluded = Set([mutation.excludeTransactionId].compactMap { $0 }.map(Double.init))
+        let excluded = Set(
+            ([mutation.excludeTransactionId].compactMap { $0 } + mutation.excludeTransactionIds).map(Double.init))
         let custodyTypes: Set<String> = ["asset_transfer", "asset_adjustment"]
         let retained = rows.filter { custodyTypes.contains($0.type) || !excluded.contains($0.id) }
 
