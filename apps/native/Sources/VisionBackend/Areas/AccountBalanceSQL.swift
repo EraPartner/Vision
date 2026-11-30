@@ -112,6 +112,16 @@ enum AccountBalanceSQL {
         let samePartition = { (p: String) in byCurrency ? "AND t.currency = \(p).currency" : "" }
         let partitionBy = byCurrency ? "account_id, currency" : "account_id"
         let firstDay = "(SELECT first_day FROM bs_span)"
+        let openingRowCurrency = byCurrency ? "p.currency" : """
+            (
+              SELECT COALESCE(t.currency, 'EUR')
+              FROM transactions t
+              WHERE t.account_id = p.account_id AND t.is_active = 1
+                AND t.date < \(firstDay)
+              ORDER BY \(newestFirst("t"))
+              LIMIT 1
+            )
+            """
         return """
         bs_span AS (
           SELECT MIN(day) AS first_day, MAX(day) AS last_day FROM \(days)
@@ -119,16 +129,7 @@ enum AccountBalanceSQL {
         bs_opening AS (
           SELECT p.account_id,
                  p.currency,
-                 \(byCurrency ? "p.currency" : """
-                 (
-             SELECT COALESCE(t.currency, 'EUR')
-             FROM transactions t
-             WHERE t.account_id = p.account_id AND t.is_active = 1
-               AND t.date < \(firstDay)
-             ORDER BY \(newestFirst("t"))
-             LIMIT 1
-           )
-                 "") AS row_currency,
+                 \(openingRowCurrency) AS row_currency,
                  add_days(\(firstDay), -1) AS date,
                  -1 AS id,
                  dec_key('-1') AS chronology,
