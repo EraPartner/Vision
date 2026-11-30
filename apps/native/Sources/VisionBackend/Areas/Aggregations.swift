@@ -59,7 +59,7 @@ enum AggregationsArea {
         let accountCurrency: String  // lint:allow raw-currency the stored account currency column
         let anchorDate: String?
         let postAnchorCount: String?
-        let transactionCount: String
+        let transactionCount: Int64
         let firstTransaction: String?
         let lastTransaction: String?
         let date: String
@@ -238,7 +238,7 @@ enum AggregationsArea {
                 accountCurrency: try row.text("account_currency"),
                 anchorDate: try row.optionalText("anchor_date"),
                 postAnchorCount: try row.optionalText("post_anchor_count"),
-                transactionCount: try row.text("transaction_count"),
+                transactionCount: try row.int64("transaction_count"),
                 firstTransaction: try row.optionalText("first_transaction"),
                 lastTransaction: try row.optionalText("last_transaction"),
                 date: try row.text("date"))
@@ -280,7 +280,7 @@ enum AggregationsArea {
                     accountCurrency: part.accountCurrency,
                     anchorDate: part.anchorDate,
                     postAnchorCount: part.postAnchorCount.flatMap { JavaScriptInteger.parse($0) },
-                    transactionCount: JavaScriptInteger.parse(part.transactionCount) ?? 0,
+                    transactionCount: Double(part.transactionCount),
                     firstTransaction: part.firstTransaction,
                     lastTransaction: part.lastTransaction))
             }
