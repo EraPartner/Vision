@@ -75,8 +75,9 @@ enum AggregationsArea {
         var statementBalances: [(currency: String, balance: Double, date: String)] = []
         var accountCurrency: String  // lint:allow raw-currency the stored account currency column
         var anchorDate: String?
-        var postAnchorCount: Int?
-        var transactionCount: Int
+        /// `parseInt(…, 10)` results, numbers as in the Bun route.
+        var postAnchorCount: Double?
+        var transactionCount: Double
         var firstTransaction: String?
         var lastTransaction: String?
         var unconvertedCurrencies: [String] = []
@@ -316,8 +317,8 @@ enum AggregationsArea {
             let currency = (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR"
             let amount = PortfolioSummaryResponse.decimal(try row.optionalText("balance")).toNumber
             guard let value = converter.convert(amount, from: currency, on: day) else { continue }
-            let totals = historyByDay[bankAccount, default: [:]]
-            totals[day] = (totals[day] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(value))
+            let previous = historyByDay[bankAccount]?[day] ?? DecimalJS.zero
+            historyByDay[bankAccount, default: [:]][day] = previous.plus(PortfolioSummaryResponse.decimal(value))
         }
 
         var history: [String: [[String: JSONValue]]] = [:]
@@ -344,13 +345,13 @@ enum AggregationsArea {
                 "bank_account": .string(account.bankAccount),
                 "display_name": .string(account.displayName),
                 "balance": AccountsArea.number(account.balance.toNumber),
-                "transaction_count": .int(account.transactionCount),
+                "transaction_count": JSValue.number(account.transactionCount).envelopeValue,
                 "first_transaction": account.firstTransaction.map(JSONValue.string) ?? .null,
                 "last_transaction": account.lastTransaction.map(JSONValue.string) ?? .null,
                 "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
             ]
             if let anchorDate = account.anchorDate { json["anchor_date"] = .string(anchorDate) }
-            if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = .int(postAnchorCount) }
+            if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = JSValue.number(postAnchorCount).envelopeValue }
             if let drift = account.drift { json["drift"] = AccountsArea.number(drift) }
             accountsJSON.append(.object(json))
         }
@@ -358,8 +359,8 @@ enum AggregationsArea {
         return try envelope(session, data: .object([
             "accounts": .array(accountsJSON),
             "total_net_position": AccountsArea.number(PortfolioSummaryResponse.round(totalNetPosition)),
-            "history": .object(history.mapValues { .array($0) }),
-            "total_history": .array(totalHistory),
+            "history": .object(history.mapValues { .array($0.map(JSONValue.object)) }),
+            "total_history": .array(totalHistory.map(JSONValue.object)),
             "unconverted_count": .int(unconverted.count),
             "unconverted_currencies": .array(unconvertedCurrencies.map(JSONValue.string)),
         ]))
