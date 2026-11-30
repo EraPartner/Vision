@@ -5825,6 +5825,76 @@ function mutationAreas(): Record<string, ParityArea> {
     }
   }
 
+  // The bank-balances aggregation: every hand-written query branch, then seeded
+  // random query strings and hostile currency values over the route's
+  // `currency`/`target_currency` keys.
+  const bankBalancesRandom = new Random(0x6a1e);
+  const bankBalances = (query = ""): ParityStep => ({
+    operationId: "getBankBalances",
+    method: "GET",
+    path: `/api/aggregations/bank-balances${query}`,
+  });
+  const BANK_CURRENCIES = [
+    "",
+    "USD",
+    "usd",
+    "EUR",
+    "eur",
+    "GBP",
+    "JPY",
+    "jpy",
+    "XYZ",
+    "SEK",
+    "usdt",
+    "123",
+    "US$",
+    "eu ro",
+    "1e3",
+    "Infinity",
+    "null",
+  ];
+  const bankBalancesHandWritten: ParityStep[] = [
+    bankBalances(),
+    bankBalances("?currency=USD"),
+    bankBalances("?currency=usd"),
+    bankBalances("?currency="),
+    bankBalances("?currency=XYZ"),
+    bankBalances("?currency=USDT"),
+    bankBalances("?currency=123"),
+    bankBalances("?currency=%20USD%20"),
+    bankBalances("?target_currency=USD"),
+    bankBalances("?target_currency=usd"),
+    bankBalances("?currency=USD&currency=EUR"),
+  ];
+  const bankBalancesSteps: ParityStep[] = [...bankBalancesHandWritten];
+  while (bankBalancesSteps.length < 220) {
+    if (bankBalancesRandom.chance(0.4)) {
+      bankBalancesSteps.push(
+        bankBalances(
+          `?${randomQuery(bankBalancesRandom, [
+            "currency",
+            "target_currency",
+            "limit",
+          ])}`,
+        ),
+      );
+    } else if (bankBalancesRandom.chance(0.5)) {
+      bankBalancesSteps.push(
+        bankBalances(
+          `?${bankBalancesRandom.chance(0.5) ? "currency" : "target_currency"}=${encodeURIComponent(
+            bankBalancesRandom.pick(BANK_CURRENCIES),
+          )}`,
+        ),
+      );
+    } else {
+      bankBalancesSteps.push(
+        bankBalances(
+          `?currency=${encodeURIComponent(randomText(bankBalancesRandom, 3))}`,
+        ),
+      );
+    }
+  }
+
   return {
     "planned-mutations": {
       ...plannedArea,
@@ -8233,6 +8303,141 @@ function mutationAreas(): Record<string, ParityArea> {
          'unassigned buy', NULL, NULL, 'unknown', '${SEED_TIME}', '${SEED_TIME}')`,
       ],
       steps: asRecorded(accountTotalsSteps),
+    },
+    "bank-balances": {
+      router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
+      // The headline partitions anchor on today and the 12-month history grid
+      // ends on it; meta.computedAt stamps now(): the area records on the fixed
+      // clock the replay runs on. No provider answers: every outbound fetch
+      // fails like an unreachable host, so the conversion runs on the stored
+      // rates alone and a missing historical rate stays missing (the Swift
+      // replay serves the same).
+      now: "2026-06-15T09:00:00.000Z",
+      fetch: {},
+      seed: [
+        `INSERT INTO recipients (id, name, normalized_name, created_at, updated_at) VALUES
+        (1, 'Shop', 'shop', '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO accounts (id, name, display_name, institution, currency, type, liquidity_class, spendable,
+         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,
+         closed_at, created_at, updated_at, import_identity) VALUES
+        (1, 'Bank One', 'Bank one', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bb01'),
+        (2, 'Bank Two', NULL, 'ING', 'USD', 'savings', 'semi_liquid', 0, 1, 'none', 'joint', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bb02'),
+        (4, 'Closed Bank', NULL, NULL, 'EUR', 'checking', 'liquid', 1, 0, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bb04'),
+        (5, 'Coin Wallet', NULL, NULL, 'EUR', 'wallet', 'liquid', 0, 1, 'none', 'me', 0, 0, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bb05'),
+        (6, 'Credit Loan', NULL, NULL, 'EUR', 'liability', 'illiquid', 0, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bb06')`,
+
+        // USD has a latest rate and a short history, so the chart's conversion
+        // varies with the day; CHF has no row, so its partition stays
+        // unconverted and is counted.
+        `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.85", "2026-02-01", 0)},
+        ${RATE_ROW("USD", "0.9", "2026-05-01", 1)}`,
+
+        `INSERT INTO transactions (id, date, amount, currency, balance, recipient_id, account_id, is_active, bank_sequence,
+         created_at, updated_at) VALUES
+        -- Bank One: activity before the 12-month grid (the opening row), a stamp
+        -- inside it, quiet months, a day-cluster around a stamp, and a
+        -- future-dated row that must not enter any figure.
+        (1, '2024-11-05', vision_numeric('100', 18, 4), 'EUR', vision_numeric('100', 18, 4), 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2024-12-24', vision_numeric('-15.5', 18, 4), 'EUR', vision_numeric('84.5', 18, 4), 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2025-08-01', vision_numeric('-20', 18, 4), 'EUR', vision_numeric('64.5', 18, 4), 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2025-08-01', vision_numeric('5.25', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-04-10', vision_numeric('-9.99', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-06-15', vision_numeric('12', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-09-01', vision_numeric('700', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-03-01', vision_numeric('3', 18, 4), 'EUR', NULL, 1, 1, 0, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        -- Bank Two: a USD partition with a rate and a CHF partition without
+        -- one, plus an EUR row beside them.
+        -- Bank Two: a USD partition with a rate and a CHF partition without
+        -- one, plus an EUR row beside them; its activity stays inside the
+        -- window's last days so the corpus stays small (Bank One above
+        -- carries the long-history paths).
+        (9, '2026-06-09', vision_numeric('250', 18, 4), 'USD', vision_numeric('250', 18, 4), 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (10, '2026-06-11', vision_numeric('-30.75', 18, 4), 'USD', NULL, 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (11, '2026-06-12', vision_numeric('45', 18, 4), 'CHF', vision_numeric('45', 18, 4), 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (12, '2026-06-13', vision_numeric('10', 18, 4), 'EUR', NULL, 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO account_statement_balances (account_id, currency, balance, balance_date) VALUES
+        (1, 'EUR', vision_numeric('64.75', 18, 4), '2026-06-10'),
+        (2, 'USD', vision_numeric('215', 18, 4), '2026-06-05'),
+        (2, 'CHF', vision_numeric('45', 18, 4), '2026-06-05')`,
+      ],
+      steps: asRecorded(bankBalancesHandWritten),
+    },
+    "bank-balances-mutations": {
+      router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
+      // The mutations twin keeps the same fixed clock and the empty provider
+      // map; its ledger only reaches back a few days, so the seeded random
+      // queries stay small while the hand-written corpus above covers the
+      // long-history paths (the 12-month answers are too large to replay
+      // hundreds of times).
+      now: "2026-06-15T09:00:00.000Z",
+      fetch: {},
+      seed: [
+        `INSERT INTO recipients (id, name, normalized_name, created_at, updated_at) VALUES
+        (1, 'Shop', 'shop', '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO accounts (id, name, display_name, institution, currency, type, liquidity_class, spendable,
+         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,
+         closed_at, created_at, updated_at, import_identity) VALUES
+        (1, 'Bank One', 'Bank one', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bc01'),
+        (2, 'Bank Two', NULL, 'ING', 'USD', 'savings', 'semi_liquid', 0, 1, 'none', 'joint', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bc02'),
+        (4, 'Closed Bank', NULL, NULL, 'EUR', 'checking', 'liquid', 1, 0, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bc04')`,
+
+        // USD converts at the day's own rate inside the short window; CHF has
+        // no row, so its partition stays unconverted and is counted.
+        `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.85", "2026-06-01", 0)},
+        ${RATE_ROW("USD", "0.9", "2026-06-12", 1)}`,
+
+        `INSERT INTO transactions (id, date, amount, currency, balance, recipient_id, account_id, is_active, bank_sequence,
+         created_at, updated_at) VALUES
+        (1, '2026-06-12', vision_numeric('100', 18, 4), 'EUR', vision_numeric('100', 18, 4), 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-06-13', vision_numeric('-9.99', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-06-15', vision_numeric('12', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-09-01', vision_numeric('700', 18, 4), 'EUR', NULL, 1, 1, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-06-01', vision_numeric('3', 18, 4), 'EUR', NULL, 1, 1, 0, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-06-12', vision_numeric('250', 18, 4), 'USD', vision_numeric('250', 18, 4), 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-06-13', vision_numeric('-30.75', 18, 4), 'USD', NULL, 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-06-14', vision_numeric('45', 18, 4), 'CHF', vision_numeric('45', 18, 4), 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (9, '2026-06-15', vision_numeric('10', 18, 4), 'EUR', NULL, 1, 2, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO account_statement_balances (account_id, currency, balance, balance_date) VALUES
+        (1, 'EUR', vision_numeric('90.01', 18, 4), '2026-06-10'),
+        (2, 'USD', vision_numeric('215', 18, 4), '2026-06-05'),
+        (2, 'CHF', vision_numeric('45', 18, 4), '2026-06-05')`,
+      ],
+      steps: asRecorded(bankBalancesSteps),
     },
     "prices-mutations": {
       router: { module: "investments.ts", mountPath: "/api/investments" },
