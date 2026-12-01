@@ -508,7 +508,8 @@ enum InsightsArea {
             """,
             [.text("\(month)-01"), .text(currency), .text(methodId)])
         else { return nil }
-        return try row.optionalDouble("month_end_net_cashflow")
+        // The column is canonical decimal text; `Number(value)`.
+        return try row.optionalText("month_end_net_cashflow").map(JavaScriptNumber.fromString)
     }
 
     /// `saveProjection`: the upsert plus the two-month retention prune in one transaction.
@@ -519,7 +520,7 @@ enum InsightsArea {
             _ = try session.write(
                 """
                 INSERT INTO insight_cash_projections (month_start, currency, method_id, month_end_net_cashflow, observed_at)
-                VALUES (ts_date(?), ?, ?, ?, now())
+                VALUES (ts_date(?), ?, ?, vision_numeric(?, 20, 4), now())
                 ON CONFLICT (month_start, currency, method_id) DO UPDATE SET
                   month_end_net_cashflow = excluded.month_end_net_cashflow, observed_at = now()
                 """,
@@ -670,7 +671,10 @@ enum InsightsArea {
     /// The repository's returning rows as `res.json` writes them.
     static func dismissalJson(_ row: SQLRow?, recipient: Bool) throws -> JSONValue {
         guard let row else { return .null }
-        var out: [(String, JSONValue)] = [("id", .int(try row.integerId("id"))), ("kind", .string(try row.text("kind")))]
+        // `id` is a BIGINT, which the driver answers as decimal text ("1").
+        var out: [(String, JSONValue)] = [
+            ("id", .string(String(try row.integerId("id")))), ("kind", .string(try row.text("kind"))),
+        ]
         if recipient {
             out.append(("recipient_id", .int(try row.integerId("recipient_id"))))
         } else {
