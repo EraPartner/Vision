@@ -78,9 +78,9 @@ struct SavedChartRow: Equatable, Sendable {
 ///
 /// Bun keeps no in-memory cache over these tables (ADR-270 decision 4).
 ///
-/// The service's membership 400 does not exist on SQLite: `translateMembershipError`
-/// matches PostgreSQL's `23503`, which the SQLite driver never reports, so a dangling
-/// membership id is the constraint error the TypeScript backend also lets through.
+/// A dangling membership id answers the service's 400: the driver maps SQLite's
+/// foreign-key failure (787) to PostgreSQL's `23503` (`DatabaseError`), which
+/// `translateMembershipError` matches.
 enum SavedChartsArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.GetSavedCharts.self) { request in

@@ -470,7 +470,7 @@ import VisionNativeCore
             "portfolio-reconciliation-mutations", "portfolio-commit-mutations",
             "portfolio-uploads-mutations", "portfolio-rollback-mutations",
             "portfolio-repairs-mutations", "portfolio-figures-mutations", "account-totals-mutations",
-            "bank-balances-mutations",
+            "bank-balances-mutations", "savedCharts", "savedCharts-mutations",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)
