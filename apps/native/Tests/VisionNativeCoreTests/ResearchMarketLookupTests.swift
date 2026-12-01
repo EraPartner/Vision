@@ -131,6 +131,7 @@ struct ResearchMarketLookupTests {
         action.trade.units = "2"
         action.trade.broker = .unassigned
         #expect(action.effectiveBrokerId == nil)
+        try await settleUnitMath(action)
         await transport.pause("research-presentation")
         let first = Task { await action.recordTransaction() }
         await transport.waitForPause()
@@ -201,6 +202,7 @@ struct ResearchMarketLookupTests {
         action.trade.units = "2"
         action.trade.amount = "20"
         action.investment.name = "Keep both drafts"
+        try await settleUnitMath(action)
         await transport.pause("research-presentation")
         let stale = Task { await action.recordTransaction() }
         await transport.waitForPause()
@@ -255,6 +257,19 @@ struct ResearchMarketLookupTests {
         await action.createInvestment()
         #expect(await transport.investmentWrites.last?["current_price"] == nil)
     }
+}
+
+/// Trade edits queue the debounced unit math (150 ms), which calls the presentation too. Waiting
+/// for it before a test pauses the presentation means the pause can only hold
+/// recordTransaction's own request; otherwise a late-starting record task lets the math request
+/// take the pause and the record runs unpaused.
+@MainActor private func settleUnitMath(_ action: ResearchMarketActionModel) async throws {
+    var waited = 0
+    while action.unitMath == nil, waited < 500 {
+        try await Task.sleep(nanoseconds: 10_000_000)
+        waited += 1
+    }
+    #expect(action.unitMath != nil)
 }
 
 private func lookupClient(_ transport: LookupTransport) -> PresentationStubService {
