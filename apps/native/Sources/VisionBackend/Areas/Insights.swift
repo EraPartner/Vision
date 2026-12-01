@@ -20,7 +20,11 @@ enum InsightsArea {
                 // The route's intentional graceful degradation: any failure answers the
                 // empty digest, so the Statistics page stays usable.
                 do { return try InsightsArea.digest(session) }
-                catch { return InsightsArea.emptyDigest() }
+                catch {
+                    // The route's `logger.error("Error building insights digest; ...")`.
+                    print("\u{2718} insights digest degraded: \(String(describing: error))")
+                    return InsightsArea.emptyDigest()
+                }
             }
         }
         backend.serve(OpenAPIOperations.GetInsightsCount.self) { request in
@@ -548,7 +552,8 @@ enum InsightsArea {
         let row = try session.row(
             "SELECT EXISTS (SELECT 1 FROM recipients WHERE id = ?) AS \"exists::bool\"",
             [.integer(Int64(recipient))])
-        return (try? row?.bool("exists")) ?? false
+        guard let row else { return false }
+        return try row.bool("exists::bool")
     }
 
     /// `dismissInsight`: the route (`PUT /insight-dismissals`).
@@ -654,7 +659,7 @@ enum InsightsArea {
             """
             INSERT INTO insight_dismissals (kind, category_id, month_start, deviation_at_dismiss)
             VALUES ('category_outlier', ?, ts_date(?), ?)
-            ON CONFLICT (kind, category_id, month_start) WHERE kind = 'category_outlier'
+            ON CONFLICT (category_id, month_start) WHERE kind = 'category_outlier'
             DO UPDATE SET dismissed_at = now(), deviation_at_dismiss = excluded.deviation_at_dismiss
             RETURNING id, kind, category_id, to_char(month_start, 'YYYY-MM') AS month_key, dismissed_at, deviation_at_dismiss
             """,
@@ -689,7 +694,9 @@ enum InsightsArea {
             let undismissed = try state.optionalInt64("undismissed_count"),
             (try state.int64("dirty_version")) == (try state.int64("computed_version")),
             let expiresAt = try state.optionalText("expires_at"),
-            let instant = Instant(expiresAt), Double(epochMilliseconds(instant.date)) > now
+            // The stored text is the canonical microsecond form; Instant reads ISO milliseconds.
+            let iso = SQLRow.isoMilliseconds(fromCanonical: expiresAt),
+            let instant = Instant(iso), Double(epochMilliseconds(instant.date)) > now
         {
             let canonical = try state.text("computed_at")
             let computedAt = SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
