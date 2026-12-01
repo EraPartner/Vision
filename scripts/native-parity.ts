@@ -6927,7 +6927,7 @@ export const AREAS: Record<string, ParityArea> = {
     // run row and stored result echoed back) and `/cancel` of a request that
     // is not running. Records for the executor port: the corpus is committed
     // once its replay exists, as `everyCorpusIsReplayed` requires.
-    now: `${SEED_TIME}`,
+    now: SEED_TIME,
     seed: [
       `INSERT INTO accounts (id, name, currency, type) VALUES (1, 'Checking', 'EUR', 'checking')`,
       `INSERT INTO recipients (id, name, normalized_name) VALUES (1, 'Grocer', 'grocer')`,
