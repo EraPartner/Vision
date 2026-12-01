@@ -279,8 +279,10 @@ enum CrossWorkspaceArea {
 
         var occurrences: [(date: String, amount: Double, currency: String)] = []
         for row in try PlannedArea.commitments(session, horizonEnd: horizonEnd) {
-            // A spending cap must not depend on future income arriving as planned.
-            guard (Double(row.amount) ?? 0) >= 0 else { continue }
+            // A spending cap must not depend on future income arriving as planned:
+            // `if (Number(row.amount) >= 0) continue` keeps only the outflows.
+            let amount = JavaScriptNumber.fromString(row.amount)
+            if amount >= 0 { continue }
             let remaining = row.maxOccurrences.map { max(0, $0 - row.executionCount) }
             if remaining == 0 { continue }
             let lastDate = row.recurrenceEndDate
@@ -288,7 +290,8 @@ enum CrossWorkspaceArea {
                 row: (row.plannedDate, row.isRecurring, row.recurrencePattern), horizonYmd: horizonEnd,
                 maxOccurrences: min(remaining ?? 500, 500))
             var nextDate: String?
-            if row.isRecurring, (remaining ?? 0) > 500, dates.count == 500, let lastExpanded = dates.last {
+            // A row without max_occurrences has Infinity remaining, so it is over 500.
+            if row.isRecurring, remaining.map({ $0 > 500 }) ?? true, dates.count == 500, let lastExpanded = dates.last {
                 nextDate = try Recurrence.nextOccurrenceYmd(lastExpanded, row.recurrencePattern)
             }
             if let nextDate, nextDate <= horizonEnd, lastDate == nil || nextDate <= lastDate ?? nextDate {
@@ -298,7 +301,7 @@ enum CrossWorkspaceArea {
             let sourceCurrency = AccountsArea.storedCurrencyCode(row.currency).uppercased()
             for date in dates {
                 if let lastDate, date > lastDate { break }
-                occurrences.append((date, Double(row.amount) ?? 0, sourceCurrency))
+                occurrences.append((date, amount, sourceCurrency))
             }
         }
 
