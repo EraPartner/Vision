@@ -8,6 +8,9 @@ enum InfoArea {
     /// A JSON number printed as JavaScript prints it, for the route answer's figures.
     static func number(_ value: Double) -> JSONValue { JSValue.number(value).envelopeValue }
 
+    /// `assertOptionalId`'s `account_id` query key.
+    private static let accountFilterKey = "account_id"
+
     // MARK: - Register
 
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
@@ -19,6 +22,9 @@ enum InfoArea {
         }
         backend.serve(OpenAPIOperations.GetRecurringPatterns.self) { request in
             try await database.run { session in try InfoArea.recurringPatterns(session, request: request) }
+        }
+        backend.serve(OpenAPIOperations.GetTransactionCount.self) { request in
+            try await database.run { session in try InfoArea.transactionCount(session, request: request) }
         }
         backend.serve(OpenAPIOperations.GetPortfolioPerformanceByBroker.self) { request in
             try await database.run { session in try InfoArea.brokerPerformance(session, request: request) }
@@ -157,6 +163,45 @@ enum InfoArea {
             "series": .array(series.map { $1 }),
             "rows": .array(mapped),
         ]))
+    }
+
+    /// `GET /transaction-count`: one `count(*)` over the active transactions, with the
+    /// optional exact-FK account filter of ADR-088. `assertOptionalId`: absent or empty means
+    /// no filter, a repeated key is Express's array and fails `validateId`, and anything but
+    /// an ASCII-digit string (or number) from 1 to 2147483647 is the bare-message 400
+    /// `account_id must be a positive integer`.
+    static func transactionCount(
+        _ session: BackendSession, request: InProcessRequest
+    ) throws -> HandlerResult {
+        let values = request.queryItems.filter { $0.name == Self.accountFilterKey }.map { $0.value ?? "" }
+        var account: Int? = nil
+        if values.count > 1 {
+            throw BackendHTTPError.validation("account_id must be a positive integer")
+        }
+        if let raw = values.first, !raw.isEmpty {
+            guard let id = RequestID.valid(.string(raw)) else {
+                throw BackendHTTPError.validation("account_id must be a positive integer")
+            }
+            account = Int(id)
+        }
+        let rows: [SQLRow]
+        if let account {
+            rows = try session.rows(
+                "select CAST(count(*) AS TEXT) as \"count\" from \"transactions\""
+                    + " where \"is_active\" = ? and \"account_id\" = ?",
+                [.integer(1), .integer(Int64(account))])
+        } else {
+            rows = try session.rows(
+                "select CAST(count(*) AS TEXT) as \"count\" from \"transactions\""
+                    + " where \"is_active\" = ?",
+                [.integer(1)])
+        }
+        struct MissingCountRow: Error {}
+        guard let first = rows.first, let text = try first.optionalText("count") else {
+            throw MissingCountRow()
+        }
+        let count = JavaScriptNumber.fromString(text)
+        return HandlerResult(data: .object(["total_transactions": number(count)]))
     }
 
     // MARK: - The recurring-pattern detection
