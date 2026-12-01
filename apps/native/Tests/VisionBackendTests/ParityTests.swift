@@ -485,6 +485,10 @@ import VisionNativeCore
         try await Self.replay("analysisExtensions")
     }
 
+    @Test func analysisExecution() async throws {
+        try await Self.replay("analysisExecution")
+    }
+
     /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
@@ -522,6 +526,7 @@ import VisionNativeCore
             "bank-balances-mutations", "savedCharts", "savedCharts-mutations", "crossWorkspace",
             "deductions", "insights", "belgianTax", "analysisCatalog", "analysisSaved",
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
+            "analysisExecution",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)
