@@ -1005,6 +1005,28 @@ pins — so the port answers the status's generic message for every service fail
 sub-phase. The `analysisMonitors` corpus (25 steps: the pagination issues, seven
 creates, the patch paths, the history, the inbox and the deletes) pins them.
 
+The bounded extension operations run in-process too (`Areas/AnalysisExtensionsArea.swift`
+with `Analysis/AnalysisExtensions.swift` and `Analysis/AnalysisWorkbench.swift`, the sixth
+P23 sub-phase): the `/extensions/evaluate` route validates its loose schema (the operation
+enum, the rows as records, the columns, the unions) and dispatches to the six operations —
+`prepare` with its convert (the per-row `scalar`, `onError: "null"` recording the failed cell
+as an error), lookup/merge (the key type checks, the duplicate input key, the default
+prefixed bindings, the unit scope imports, `requireMatch`), append (the column identity and
+unit JSON equality), calculate (one row-scope formula through the ported engine, its unit
+column appended), unpivot and pivot (the first-seen categories, the group slots, the missing
+contributor errors, the aggregate spellings); `time` with the calendar buckets and JavaScript
+`Date` component rollover (`CalendarDate`), the filled periods, previous/yoy/change/
+rolling/cumulative series and the stock-measure aggregation checks; `scenarios`, `sensitivity`
+and `goal` over the formula model (the identifier and combination limits, the summary-outcome
+requirement, the bracketed bisection with its converged, not-bracketed, iteration-limit and
+evaluation-error answers); and `formulas`, where the workbench pipeline runs first
+(`AnalysisWorkbench.apply`) and the dispatcher shapes the answer's columns, window, coverage
+and transformation fields. The engine's own rejections answer as `INVALID_ANALYSIS_EXTENSION`
+and its invariant breaks as plain `INVALID_ANALYSIS_REQUEST`; the engine's schema errors
+(duplicate formulas, cycles, bad tokens) keep their own codes. The `analysisExtensions`
+corpus (53 steps: every step type, the six operations, the workbench path and the route
+schema's issue messages) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

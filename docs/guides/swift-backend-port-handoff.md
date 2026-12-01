@@ -470,8 +470,15 @@ The pure `Tax` core is on main.
 The pure `Analysis` core (formulas, SQL rules) is on main.
 
 - [ ] Run: `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
-      `executeAnalysisPivot`, `evaluateAnalysisExtension`. The SQL sandbox must stay synchronized with
+      `executeAnalysisPivot`. The SQL sandbox must stay synchronized with
       `tools/analysis-sandbox.js` (packaging/AGENTS.md).
+- [x] Extensions: `evaluateAnalysisExtension` (P23, `Areas/AnalysisExtensionsArea.swift` +
+      `Analysis/AnalysisExtensions.swift`, `Analysis/AnalysisWorkbench.swift`; the
+      `analysisExtensions` corpus: the six operations — the preparation steps, the calendar
+      comparison, scenarios, sensitivity, goal seek and the formula model — each through the
+      route's own schema and error surface. The formula engine itself was already ported with
+      the pure cores; the workbench pipeline applies for the formula-model operations, and the
+      dispatcher shapes the `formulas` answer's columns, window and coverage)
 - [x] `getAnalysisCatalog` (P23, `Areas/AnalysisCatalog.swift`; the static catalog answer,
       recorded as the `analysisCatalog` corpus).
 - [ ] Saved: `runSavedAnalysis` (waits for the executor)

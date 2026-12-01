@@ -205,6 +205,7 @@ public struct InProcessBackend: Sendable {
         BelgianTaxArea.register(&backend, database: database)
         ForecastRoutesArea.register(&backend, database: database)
         AnalysisCatalogArea.register(&backend, database: database)
+        AnalysisExtensionsArea.register(&backend)
         SavedAnalysesArea.register(&backend, database: database)
         return backend
     }
