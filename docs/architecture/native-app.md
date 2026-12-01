@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-11-28
-updated: 2026-11-28
+date: 2026-12-01
+updated: 2026-12-01
 tags:
   [
     architecture,
@@ -764,6 +764,22 @@ opening carry, a mid-window stamp, quiet months and a future-dated row) and
 `bank-balances-mutations` (220 seeded random queries on a ledger that only reaches back a few
 days, keeping the answers small), both on the 2026-06-15 fixed clock with an empty
 provider-answer map so a missing historical rate stays missing on both sides.
+
+The saved charts of the statistics page run in-process (`Areas/SavedCharts.swift`, opening P21):
+the four CRUD routes of `routes/savedCharts.ts` over `saved_charts` and its three membership
+tables. The create and update bodies go through the ported zod schemas with their quirks
+(`categoryIds` is a required `validateIntArray`, so an absent key answers `categoryIds contains
+invalid value: undefined`; null or "" clears a date bound; any value `new Date` cannot parse is
+`Invalid date for "dateRangeStart"`, checked through the JavaScriptCore engine like the
+recipient patterns; the create defaults run before the `chartType`/`chartVariant` combination
+rule), the memberships are replaced delete-plus-insert through `json_each` with unique ids
+ascending, and a dangling membership id is the service's 400 `One or more selected saved-chart
+filters no longer exist.` (`translateMembershipError` matches the mapped foreign-key SQLSTATE,
+`database/sqlite/errors.ts`), not the constraint 500 of a later read. The corpora are
+`savedCharts` (56 hand-written steps: every validation branch, both combination rules, the
+dangling membership, the epoch-number date that reaches the read as a 500, the 404s) and
+`savedCharts-mutations` (421 seeded steps over mutated bodies, random ids and random
+pagination).
 
 The attachment upload (`uploadAttachment`, the hand-written multipart `POST
 /api/attachments/transaction/:id`) runs in-process too: `HTTP/MultipartParts.swift` parses the

@@ -1,0 +1,2086 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO categories (id, general, detail, path_name, name, legacy_compatible, is_active, created_at, updated_at) VALUES\n        (3, 'FOOD', 'GROCERIES', 'FOOD:GROCERIES', 'Food: Groceries', 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (4, 'FOOD', 'RESTAURANTS', 'FOOD:RESTAURANTS', 'Food: Restaurants', 1, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO recipients (id, name, normalized_name, default_category_id, is_active, created_at, updated_at) VALUES\n        (10, 'GroceryA', 'grocerya', 3, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (11, 'RestoB', 'restob', 4, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO tags (id, slug, color, is_active, created_at, updated_at) VALUES\n        (1, 'holiday', '#00aaff', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'business', NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_charts (id, name, chart_type, chart_variant, time_bucket, date_range_start, date_range_end,\n          all_categories, all_recipients, all_tags, created_at, updated_at) VALUES\n        (1, 'Spending trend', 'line', 'default', 'monthly', NULL, NULL, 0, 0, 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'Groceries vs restaurants', 'bar', 'stacked', 'monthly', '2024-01-01', '2024-12-31', 0, 0, 0,\n          '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'Yearly area', 'area', 'default', 'yearly', NULL, NULL, 1, 0, 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_chart_categories (saved_chart_id, category_id) VALUES (1, 3), (1, 4)",
+    "INSERT INTO saved_chart_recipients (saved_chart_id, recipient_id) VALUES (1, 10)",
+    "INSERT INTO saved_chart_tags (saved_chart_id, tag_id) VALUES (2, 1), (2, 2)"
+  ],
+  "steps": [
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 2,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=2&offset=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 2,
+          "offset": 1
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?offset=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 1000,
+          "offset": 1
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=abc",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 1000,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=-1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 1000,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=0",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 1000,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=5000&offset=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 1000,
+          "offset": 1
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=&offset=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name: Missing or invalid \"name\"; categoryIds: categoryIds contains invalid value: undefined"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name: Missing or invalid \"name\"; categoryIds: categoryIds contains invalid value: undefined"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "   "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name: Missing or invalid \"name\"; categoryIds: categoryIds contains invalid value: undefined"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": 5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name: Missing or invalid \"name\"; categoryIds: categoryIds contains invalid value: undefined"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "  Trimmed name  "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "categoryIds: categoryIds contains invalid value: undefined"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Full chart",
+        "chartType": "bar",
+        "chartVariant": "grouped",
+        "timeBucket": "yearly",
+        "categoryIds": [
+          3,
+          4
+        ],
+        "recipientIds": [
+          10,
+          11
+        ],
+        "tagIds": [
+          1
+        ],
+        "allCategories": true,
+        "allRecipients": true,
+        "allTags": true,
+        "dateRangeStart": "2025-01-15",
+        "dateRangeEnd": "2025-02-28",
+        "extraKey": "dropped"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 4,
+          "name": "Full chart",
+          "chart_type": "bar",
+          "category_ids": [
+            3,
+            4
+          ],
+          "recipient_ids": [
+            10,
+            11
+          ],
+          "tag_ids": [
+            1
+          ],
+          "all_categories": true,
+          "all_recipients": true,
+          "all_tags": true,
+          "chart_variant": "grouped",
+          "time_bucket": "yearly",
+          "date_range_start": "2025-01-15",
+          "date_range_end": "2025-02-28",
+          "created_at": "2026-12-01T04:53:30.692Z",
+          "updated_at": "2026-12-01T04:53:30.692Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Defaults",
+        "categoryIds": []
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 5,
+          "name": "Defaults",
+          "chart_type": "line",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2026-12-01T04:53:30.704Z",
+          "updated_at": "2026-12-01T04:53:30.704Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Scalar membership",
+        "categoryIds": 3
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 6,
+          "name": "Scalar membership",
+          "chart_type": "line",
+          "category_ids": [
+            3
+          ],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2026-12-01T04:53:30.711Z",
+          "updated_at": "2026-12-01T04:53:30.711Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Bad chart type",
+        "categoryIds": [],
+        "chartType": "pie"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "chartType: \"chartType\" must be one of: line, bar, area"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Bad variant",
+        "categoryIds": [],
+        "chartVariant": "3d"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "chartVariant: \"chartVariant\" must be one of: default, stacked, grouped, ranked"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Bad bucket",
+        "categoryIds": [],
+        "timeBucket": "weekly"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "timeBucket: \"timeBucket\" must be one of: monthly, yearly"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Line stacked",
+        "categoryIds": [],
+        "chartType": "line",
+        "chartVariant": "stacked"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid combination: chartType=\"line\" with chartVariant=\"stacked\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Line grouped",
+        "categoryIds": [],
+        "chartType": "line",
+        "chartVariant": "grouped"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid combination: chartType=\"line\" with chartVariant=\"grouped\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Area grouped",
+        "categoryIds": [],
+        "chartType": "area",
+        "chartVariant": "grouped"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid combination: chartType=\"area\" with chartVariant=\"grouped\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Line ranked",
+        "categoryIds": [],
+        "chartType": "line",
+        "chartVariant": "ranked"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid combination: chartType=\"line\" with chartVariant=\"ranked\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Area ranked",
+        "categoryIds": [],
+        "chartType": "area",
+        "chartVariant": "ranked"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid combination: chartType=\"area\" with chartVariant=\"ranked\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Bar ranked",
+        "categoryIds": [],
+        "chartType": "bar",
+        "chartVariant": "ranked"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 7,
+          "name": "Bar ranked",
+          "chart_type": "bar",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "ranked",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2026-12-01T04:53:30.752Z",
+          "updated_at": "2026-12-01T04:53:30.752Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Patch combo",
+        "categoryIds": [],
+        "chartType": "line"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 8,
+          "name": "Patch combo",
+          "chart_type": "line",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2026-12-01T04:53:30.758Z",
+          "updated_at": "2026-12-01T04:53:30.758Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Int arrays",
+        "categoryIds": [
+          0,
+          -1
+        ],
+        "recipientIds": [
+          "10"
+        ],
+        "tagIds": [
+          1.5
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "categoryIds: categoryIds contains invalid value: 0; tagIds: tagIds contains invalid value: 1.5"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Null membership",
+        "categoryIds": null,
+        "recipientIds": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "categoryIds: categoryIds contains invalid value: null; recipientIds: recipientIds contains invalid value: null"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Bad booleans",
+        "categoryIds": [],
+        "allCategories": "yes",
+        "allRecipients": 1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "allCategories: \"allCategories\" must be a boolean; allRecipients: \"allRecipients\" must be a boolean"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Clear dates",
+        "categoryIds": [],
+        "dateRangeStart": null,
+        "dateRangeEnd": ""
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 9,
+          "name": "Clear dates",
+          "chart_type": "line",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2026-12-01T04:53:30.776Z",
+          "updated_at": "2026-12-01T04:53:30.776Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Bad date",
+        "categoryIds": [],
+        "dateRangeStart": "not-a-date"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "dateRangeStart: Invalid date for \"dateRangeStart\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Month day only",
+        "categoryIds": [],
+        "dateRangeEnd": "2025-01-15"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 10,
+          "name": "Month day only",
+          "chart_type": "line",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": "2025-01-15",
+          "created_at": "2026-12-01T04:53:30.787Z",
+          "updated_at": "2026-12-01T04:53:30.787Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Datetime date",
+        "categoryIds": [],
+        "dateRangeStart": "2025-01-15T10:00:00Z"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 11,
+          "name": "Datetime date",
+          "chart_type": "line",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": "2025-01-15",
+          "date_range_end": null,
+          "created_at": "2026-12-01T04:53:30.795Z",
+          "updated_at": "2026-12-01T04:53:30.795Z"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Epoch date",
+        "categoryIds": [],
+        "dateRangeStart": 1736899200000
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "createSavedChart",
+      "method": "POST",
+      "path": "/api/saved-charts",
+      "body": {
+        "name": "Dangling membership",
+        "categoryIds": [
+          9999
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "One or more selected saved-chart filters no longer exist."
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Spending trend",
+              "chart_type": "line",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10
+              ],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2024-01-01",
+              "date_range_end": "2024-12-31",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 4,
+              "name": "Full chart",
+              "chart_type": "bar",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10,
+                11
+              ],
+              "tag_ids": [
+                1
+              ],
+              "all_categories": true,
+              "all_recipients": true,
+              "all_tags": true,
+              "chart_variant": "grouped",
+              "time_bucket": "yearly",
+              "date_range_start": "2025-01-15",
+              "date_range_end": "2025-02-28",
+              "created_at": "2026-12-01T04:53:30.692Z",
+              "updated_at": "2026-12-01T04:53:30.692Z"
+            },
+            {
+              "id": 5,
+              "name": "Defaults",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.704Z",
+              "updated_at": "2026-12-01T04:53:30.704Z"
+            },
+            {
+              "id": 6,
+              "name": "Scalar membership",
+              "chart_type": "line",
+              "category_ids": [
+                3
+              ],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.711Z",
+              "updated_at": "2026-12-01T04:53:30.711Z"
+            },
+            {
+              "id": 7,
+              "name": "Bar ranked",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "ranked",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.752Z",
+              "updated_at": "2026-12-01T04:53:30.752Z"
+            },
+            {
+              "id": 8,
+              "name": "Patch combo",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.758Z",
+              "updated_at": "2026-12-01T04:53:30.758Z"
+            },
+            {
+              "id": 9,
+              "name": "Clear dates",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.776Z",
+              "updated_at": "2026-12-01T04:53:30.776Z"
+            },
+            {
+              "id": 10,
+              "name": "Month day only",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": "2025-01-15",
+              "created_at": "2026-12-01T04:53:30.787Z",
+              "updated_at": "2026-12-01T04:53:30.787Z"
+            },
+            {
+              "id": 11,
+              "name": "Datetime date",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": "2025-01-15",
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.795Z",
+              "updated_at": "2026-12-01T04:53:30.795Z"
+            }
+          ],
+          "total": 11
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/1",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "Spending trend",
+          "chart_type": "line",
+          "category_ids": [
+            3,
+            4
+          ],
+          "recipient_ids": [
+            10
+          ],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2025-03-01T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/1",
+      "body": {
+        "name": "  Renamed  "
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "Renamed",
+          "chart_type": "line",
+          "category_ids": [
+            3,
+            4
+          ],
+          "recipient_ids": [
+            10
+          ],
+          "tag_ids": [],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "default",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-01T04:53:30.827Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/1",
+      "body": {
+        "chartType": "bar",
+        "chartVariant": "ranked",
+        "timeBucket": "yearly",
+        "categoryIds": [
+          4
+        ],
+        "recipientIds": [],
+        "tagIds": [
+          2
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "Renamed",
+          "chart_type": "bar",
+          "category_ids": [
+            4
+          ],
+          "recipient_ids": [],
+          "tag_ids": [
+            2
+          ],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "ranked",
+          "time_bucket": "yearly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-01T04:53:30.835Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "dateRangeStart": null,
+        "dateRangeEnd": ""
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 2,
+          "name": "Groceries vs restaurants",
+          "chart_type": "bar",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [
+            1,
+            2
+          ],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "stacked",
+          "time_bucket": "monthly",
+          "date_range_start": null,
+          "date_range_end": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-01T04:53:30.843Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "dateRangeStart": "2025-03-01"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 2,
+          "name": "Groceries vs restaurants",
+          "chart_type": "bar",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [
+            1,
+            2
+          ],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "stacked",
+          "time_bucket": "monthly",
+          "date_range_start": "2025-03-01",
+          "date_range_end": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-01T04:53:30.848Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "dateRangeStart": "bad date"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "dateRangeStart: Invalid date for \"dateRangeStart\""
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "chartType": "area",
+        "chartVariant": "grouped"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid combination: chartType=\"area\" with chartVariant=\"grouped\""
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "chartVariant": "stacked"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 2,
+          "name": "Groceries vs restaurants",
+          "chart_type": "bar",
+          "category_ids": [],
+          "recipient_ids": [],
+          "tag_ids": [
+            1,
+            2
+          ],
+          "all_categories": false,
+          "all_recipients": false,
+          "all_tags": false,
+          "chart_variant": "stacked",
+          "time_bucket": "monthly",
+          "date_range_start": "2025-03-01",
+          "date_range_end": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-01T04:53:30.865Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "categoryIds": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "categoryIds: categoryIds contains invalid value: abc"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "allCategories": 0
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "allCategories: \"allCategories\" must be a boolean"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/2",
+      "body": {
+        "categoryIds": [
+          9999
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "One or more selected saved-chart filters no longer exist."
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/999",
+      "body": {
+        "name": "No such chart"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Saved chart not found"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/abc",
+      "body": {
+        "name": "Bad id"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedChart",
+      "method": "PATCH",
+      "path": "/api/saved-charts/0",
+      "body": {
+        "name": "Zero id"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts?limit=3&offset=0",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Renamed",
+              "chart_type": "bar",
+              "category_ids": [
+                4
+              ],
+              "recipient_ids": [],
+              "tag_ids": [
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "ranked",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-01T04:53:30.835Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2025-03-01",
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-01T04:53:30.865Z"
+            },
+            {
+              "id": 3,
+              "name": "Yearly area",
+              "chart_type": "area",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": true,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 11,
+          "limit": 3,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "deleteSavedChart",
+      "method": "DELETE",
+      "path": "/api/saved-charts/999",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Saved chart not found"
+        }
+      }
+    },
+    {
+      "operationId": "deleteSavedChart",
+      "method": "DELETE",
+      "path": "/api/saved-charts/abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "deleteSavedChart",
+      "method": "DELETE",
+      "path": "/api/saved-charts/3",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "getSavedCharts",
+      "method": "GET",
+      "path": "/api/saved-charts",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "Renamed",
+              "chart_type": "bar",
+              "category_ids": [
+                4
+              ],
+              "recipient_ids": [],
+              "tag_ids": [
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "ranked",
+              "time_bucket": "yearly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-01T04:53:30.835Z"
+            },
+            {
+              "id": 2,
+              "name": "Groceries vs restaurants",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [
+                1,
+                2
+              ],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "stacked",
+              "time_bucket": "monthly",
+              "date_range_start": "2025-03-01",
+              "date_range_end": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-01T04:53:30.865Z"
+            },
+            {
+              "id": 4,
+              "name": "Full chart",
+              "chart_type": "bar",
+              "category_ids": [
+                3,
+                4
+              ],
+              "recipient_ids": [
+                10,
+                11
+              ],
+              "tag_ids": [
+                1
+              ],
+              "all_categories": true,
+              "all_recipients": true,
+              "all_tags": true,
+              "chart_variant": "grouped",
+              "time_bucket": "yearly",
+              "date_range_start": "2025-01-15",
+              "date_range_end": "2025-02-28",
+              "created_at": "2026-12-01T04:53:30.692Z",
+              "updated_at": "2026-12-01T04:53:30.692Z"
+            },
+            {
+              "id": 5,
+              "name": "Defaults",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.704Z",
+              "updated_at": "2026-12-01T04:53:30.704Z"
+            },
+            {
+              "id": 6,
+              "name": "Scalar membership",
+              "chart_type": "line",
+              "category_ids": [
+                3
+              ],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.711Z",
+              "updated_at": "2026-12-01T04:53:30.711Z"
+            },
+            {
+              "id": 7,
+              "name": "Bar ranked",
+              "chart_type": "bar",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "ranked",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.752Z",
+              "updated_at": "2026-12-01T04:53:30.752Z"
+            },
+            {
+              "id": 8,
+              "name": "Patch combo",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.758Z",
+              "updated_at": "2026-12-01T04:53:30.758Z"
+            },
+            {
+              "id": 9,
+              "name": "Clear dates",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.776Z",
+              "updated_at": "2026-12-01T04:53:30.776Z"
+            },
+            {
+              "id": 10,
+              "name": "Month day only",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": null,
+              "date_range_end": "2025-01-15",
+              "created_at": "2026-12-01T04:53:30.787Z",
+              "updated_at": "2026-12-01T04:53:30.787Z"
+            },
+            {
+              "id": 11,
+              "name": "Datetime date",
+              "chart_type": "line",
+              "category_ids": [],
+              "recipient_ids": [],
+              "tag_ids": [],
+              "all_categories": false,
+              "all_recipients": false,
+              "all_tags": false,
+              "chart_variant": "default",
+              "time_bucket": "monthly",
+              "date_range_start": "2025-01-15",
+              "date_range_end": null,
+              "created_at": "2026-12-01T04:53:30.795Z",
+              "updated_at": "2026-12-01T04:53:30.795Z"
+            }
+          ],
+          "total": 10
+        }
+      }
+    }
+  ]
+}

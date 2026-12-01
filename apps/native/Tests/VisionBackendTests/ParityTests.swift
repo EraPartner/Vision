@@ -433,6 +433,10 @@ import VisionNativeCore
         try await Self.replay("bank-balances")
     }
 
+    @Test func savedCharts() async throws {
+        try await Self.replay("savedCharts")
+    }
+
     /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
@@ -444,7 +448,7 @@ import VisionNativeCore
         "portfolio-overrides-mutations", "portfolio-reconciliation-mutations",
         "portfolio-commit-mutations", "portfolio-uploads-mutations",
         "portfolio-rollback-mutations", "portfolio-repairs-mutations", "portfolio-figures-mutations",
-        "account-totals-mutations", "bank-balances-mutations",
+        "account-totals-mutations", "bank-balances-mutations", "savedCharts-mutations",
     ])
     func mutations(_ area: String) async throws {
         try await Self.replay(area)

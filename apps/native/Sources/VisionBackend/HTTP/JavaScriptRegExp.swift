@@ -44,6 +44,9 @@ final class JavaScriptRegExp: @unchecked Sendable {
               if (/\((?:[^()]*\|[^()]*)\)[+*{]/.test(stripped)) return true;
               return false;
             }
+            function visionDateValid(value) {
+              return !Number.isNaN(new Date(value).getTime());
+            }
             """#
     }
 
@@ -74,6 +77,16 @@ final class JavaScriptRegExp: @unchecked Sendable {
         return withEngine { engine in
             let result = engine.testAll.call(withArguments: [pattern, flags, inputs, upperCased])
             return (result?.toArray() ?? []).map { ($0 as? Bool) ?? false }
+        }
+    }
+
+    /// `new Date(value).getTime()` for any JSON value: true when the engine parses it to a
+    /// valid date, false for an Invalid Date. The engine is JavaScriptCore, so the accepted
+    /// forms match the TypeScript backend's `new Date` exactly.
+    func dateIsValid(_ value: JSValue?) -> Bool {
+        withEngine { engine in
+            let script = "visionDateValid(\(value.map { $0.jsonText } ?? "undefined"))"
+            return engine.context.evaluateScript(script)?.toBool() ?? false
         }
     }
 
