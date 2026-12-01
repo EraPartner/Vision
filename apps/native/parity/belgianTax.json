@@ -6771,123 +6771,101 @@
     {
       "operationId": "getBelgianPortfolioTaxDashboard",
       "method": "GET",
-      "path": "/api/belgian-tax/portfolio-dashboard?currency=usd",
+      "path": "/api/belgian-tax/portfolio-dashboard?year=2025&currency=usd",
       "status": 200,
       "response": {
         "ok": true,
         "data": {
-          "year": 2026,
+          "year": 2025,
           "currency": "USD",
           "isEmpty": false,
           "hasProfile": true,
           "hasInKindIncomeUnclassified": false,
           "totals": {
-            "totalTaxes": 11.75,
-            "totalFees": 5.25,
-            "totalTaxesAndFees": 17,
-            "totalRecordedTaxes": -0.75,
-            "totalRecordedFees": 2,
-            "totalManualTaxes": 12.5,
-            "totalManualFees": 3.25,
-            "totalManualCosts": 15.75,
-            "totalRealizedGain": 0,
+            "totalTaxes": 0.8241758241758241,
+            "totalFees": 1.098901098901099,
+            "totalTaxesAndFees": 1.9230769230769231,
+            "totalRecordedTaxes": 0.8241758241758241,
+            "totalRecordedFees": 1.098901098901099,
+            "totalManualTaxes": 0,
+            "totalManualFees": 0,
+            "totalManualCosts": 0,
+            "totalRealizedGain": 1956.32,
             "totalUnrealizedGain": 1505,
-            "effectiveTaxRate": 0,
-            "totalPIT": 2790.6670000000004,
-            "portfolioTaxesPlusPIT": 2802.4170000000004
+            "effectiveTaxRate": 0.042128886080795784,
+            "totalPIT": 3097.5376500000007,
+            "portfolioTaxesPlusPIT": 3098.3618258241763
           },
           "taxBreakdown": [
             {
-              "nameKey": "tax.dividendWithholding",
-              "value": 2.75
-            },
-            {
-              "nameKey": "tax.manualTaxAdjustments",
-              "value": 12.5
+              "nameKey": "tax.transactionTax",
+              "value": 0.8241758241758241
             }
           ],
           "feeBreakdown": [
             {
               "nameKey": "tax.brokerFees",
-              "value": 1.5
-            },
-            {
-              "nameKey": "tax.otherFees",
-              "value": 0.5
-            },
-            {
-              "nameKey": "tax.manualFeeAdjustments",
-              "value": 3.25
+              "value": 1.098901098901099
             }
           ],
           "taxByAssetClass": [
             {
-              "assetClass": "stock",
-              "taxes": 11.75,
-              "fees": 5.25,
-              "total": 17
+              "assetClass": "etf",
+              "taxes": 0.8241758241758241,
+              "fees": 1.098901098901099,
+              "total": 1.9230769230769231
             }
           ],
           "investmentBreakdown": [
             {
-              "id": 1,
-              "name": "ACME Corp",
-              "symbol": "ACME",
-              "assetClass": "stock",
-              "recordedTaxes": -0.75,
-              "recordedFees": 2,
-              "manualTaxes": 12.5,
-              "manualFees": 3.25,
-              "taxes": 11.75,
-              "fees": 5.25,
-              "total": 17,
-              "realizedGain": 0,
+              "id": 2,
+              "name": "Old Fund",
+              "symbol": "OLDF",
+              "assetClass": "etf",
+              "recordedTaxes": 0.8241758241758241,
+              "recordedFees": 1.098901098901099,
+              "manualTaxes": 0,
+              "manualFees": 0,
+              "taxes": 0.8241758241758241,
+              "fees": 1.098901098901099,
+              "total": 1.9230769230769231,
+              "realizedGain": 1956.32,
               "currency": "USD"
             }
           ],
           "yearlyCostTrend": [
             {
-              "period": "2026-01",
-              "taxes": 0,
-              "fees": 1.5
-            },
-            {
-              "period": "2026-02",
-              "taxes": 2.75,
-              "fees": 0.5
-            },
-            {
-              "period": "2026-03",
-              "taxes": -3.5,
-              "fees": 0
+              "period": "2025-05",
+              "taxes": 0.8241758241758241,
+              "fees": 1.098901098901099
             }
           ],
           "dividend": {
-            "totalDividendIncome": 12.25,
-            "dividendWhtRecorded": 2.75,
-            "grossDividendBase": null,
-            "grossDividendWht": 2.75,
-            "dividendWhtReclaim": null,
-            "dividendWhtNetCost": null,
-            "unknownDividendConventionCount": 1,
+            "totalDividendIncome": 0,
+            "dividendWhtRecorded": 0,
+            "grossDividendBase": 0,
+            "grossDividendWht": 0,
+            "dividendWhtReclaim": 0,
+            "dividendWhtNetCost": 0,
+            "unknownDividendConventionCount": 0,
             "dividendExemption": 833
           },
           "estimates": {
-            "tobRecorded": 0,
-            "tobAutoEstimate": 3.5,
+            "tobRecorded": 0.8241758241758241,
+            "tobAutoEstimate": 13.707692307692309,
             "tacrEstimate": 0,
             "reyndersEstimate": 0,
             "cgtEstimate": 0
           },
           "taxTable": {
             "securitiesAccountTaxRate": 0.0015,
-            "capitalGainsTaxRate": 0.1,
+            "capitalGainsTaxRate": 0,
             "reyndersTaxRate": 0.3,
             "dividendWHTRate": 0.3,
             "securitiesAccountTaxThreshold": 1000000,
             "badgePercent": {
               "securitiesAccountTaxRate": 0.15,
-              "capitalGainsTaxRate": 10,
+              "capitalGainsTaxRate": 0,
               "reyndersTaxRate": 30,
               "dividendWHTRate": 30
             }

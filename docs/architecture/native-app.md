@@ -929,7 +929,11 @@ Bun-date then calendar date bounds, the retired `start`/`end` aliases — and th
 compute's issues are pinned by the `belgianTax` corpus (34 steps, its own seed: a household
 v2 with partner B and an income-source category, a 2024 snapshot with a frozen filing,
 USD portfolio rows with a stamped and a dated rate, transactions across the owner accounts
-and both tax years).
+and both tax years). The area records with provider fetches blocked, so the dated rate comes
+from the seed rather than a live ECB history. The portfolio dashboard deliberately converts the
+EUR manual taxes and fees into the display currency (Astra report 1, findings 5 and 34) where
+the TypeScript route leaves them unconverted; its currency case is therefore recorded for 2025,
+the year without a manual adjustment.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

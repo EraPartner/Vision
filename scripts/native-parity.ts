@@ -3733,7 +3733,10 @@ export const AREAS: Record<string, ParityArea> = {
       {
         operationId: "getBelgianPortfolioTaxDashboard",
         method: "GET",
-        path: "/api/belgian-tax/portfolio-dashboard?currency=usd",
+        // 2025 has no manual adjustment in the seed: Swift deliberately converts the EUR manual
+        // taxes and fees into the display currency (Astra report 1, findings 5 and 34) and
+        // TypeScript does not, so a currency case with an adjustment cannot be replayed.
+        path: "/api/belgian-tax/portfolio-dashboard?year=2025&currency=usd",
       },
       {
         operationId: "getBelgianPortfolioTaxDashboard",
