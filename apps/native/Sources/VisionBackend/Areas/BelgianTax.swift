@@ -236,11 +236,19 @@ enum BelgianTaxArea {
         return (try? DecimalJS.from(text))?.toNumber ?? 0
     }
 
+    /// An envelope's JSONValue as the JSObject the tax engine reads.
+    private static func jsObject(_ value: JSONValue) throws -> JSObject {
+        guard let object = JSValue(from: value).objectValue else {
+            throw BelgianTaxError.malformed("overview")
+        }
+        return object
+    }
+
     /// `settingsRepository.getAllWithBaselines`: the settings and their CAS baselines from
     /// one read, exactly as `GET /api/settings?with_baselines=true` answers them.
     static func settingsWithBaselines(_ session: BackendSession) throws -> (settings: JSObject, expected: JSObject) {
-        guard case .object(let outer)? = SettingsArea.list(session, withBaselines: true).objectValue,
-            case .object(let settings)? = outer["settings"], case .object(let expected)? = outer["expected"]
+        guard let outer = SettingsArea.list(session, withBaselines: true).objectValue,
+            let settings = outer["settings"]?.objectValue, let expected = outer["expected"]?.objectValue
         else { throw BelgianTaxError.malformed("settings") }
         return (settings, expected)
     }
@@ -308,8 +316,7 @@ enum BelgianTaxArea {
             operationId: "getBelgianTaxDashboard", method: .get, pathParameters: [:],
             queryItems: queryItems, headers: [:], body: nil)
 
-        guard case .object(let overviewObject)? = try taxOverview(session, year: options.year).objectValue
-        else { throw BelgianTaxError.malformed("overview") }
+        let overviewObject = try Self.jsObject(taxOverview(session, year: options.year))
         let monthly = try AggregationsArea.monthlySummaryData(session, request: request).data
         let pivot = try AggregationsArea.categoryPivotData(session, request: request)
 
@@ -407,8 +414,7 @@ enum BelgianTaxArea {
         _ session: BackendSession, year: Int?, currency: String
     ) throws -> JSONValue {
         let target = AccountsArea.storedCurrencyCode(currency)
-        guard case .object(let overviewObject)? = try taxOverview(session, year: year).objectValue
-        else { throw BelgianTaxError.malformed("overview") }
+        let overviewObject = try Self.jsObject(taxOverview(session, year: year))
         let overviewYear = Int(overviewObject["year"]?.javaScriptNumber ?? 0)
 
         // `getPortfolioSummary(target, { activeInvestmentsOnly: false, throughDate })` twice:
@@ -525,7 +531,7 @@ enum BelgianTaxArea {
             overviewObject["liveHousehold"]?.objectValue ?? JSObject(),
             jointFiling: BelgianTaxSettings.filesJointly)
         let hasProfile =
-            (live["profileConfigured"]?.flag ?? false)
+            live.flag("profileConfigured")
             || (live["grossAnnualIncome"]?.javaScriptNumber ?? 0) > 0
         let dashboard = try PortfolioTaxDashboard.build(
             // lint:allow double-money a tax year and the engine's PIT, JavaScript numbers

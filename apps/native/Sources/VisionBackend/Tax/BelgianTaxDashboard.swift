@@ -179,14 +179,12 @@ enum BelgianTaxDashboard {
             if year == (overview["liveYear"]?.javaScriptNumber ?? 0) {
                 return object(overview["liveHousehold"])
             }
-            return object(overview["householdSnapshots"]?.objectValue?[JavaScriptNumber.text(year)])
-                .isEmpty
-                ? {
-                    var live = object(overview["liveHousehold"])
-                    live["taxYear"] = .number(year)
-                    return live
-                }()
-                : object(overview["householdSnapshots"]?.objectValue?[JavaScriptNumber.text(year)])
+            if let snapshot = object(overview["householdSnapshots"])[JavaScriptNumber.text(year)] {
+                return snapshot.objectValue ?? JSObject()
+            }
+            var live = object(overview["liveHousehold"])
+            live["taxYear"] = .number(year)
+            return live
         }
         func metadataFor(_ year: Double) -> JSObject {
             object(object(overview["snapshotMetas"])[JavaScriptNumber.text(year)])
@@ -247,11 +245,11 @@ enum BelgianTaxDashboard {
         let filtered = monthly
             .filter { hasIncomeSources ? incomeByMonth[$0.period] != nil : $0.income > 0 }
             .filter { month in
-                let isHistorical = overview["isHistorical"]?.flag ?? false
+                let isHistorical = overview.flag("isHistorical")
                 let yearText = JavaScriptNumber.text(overview["year"]?.javaScriptNumber ?? 0)
                 return !isHistorical || month.period.hasPrefix("\(yearText)-")
             }
-        let series = (overview["isHistorical"]?.flag ?? false ? filtered : Array(filtered.suffix(12)))
+        let series = (overview.flag("isHistorical") ? filtered : Array(filtered.suffix(12)))
             .map { month -> (period: String, income: Double) in
                 (
                     month.period,
@@ -261,7 +259,7 @@ enum BelgianTaxDashboard {
             .filter { $0.income > 0 }
         let gross = series.reduce(0) { $0 + $1.income }
         let referenceYear =
-            (overview["isHistorical"]?.flag ?? false)
+            (overview.flag("isHistorical"))
             ? overview["year"]?.javaScriptNumber ?? 0
             : (series.last.map { JavaScriptNumber.fromString(String($0.period.prefix(4))) } ?? 0)
         let annualPIT =
@@ -343,8 +341,8 @@ enum BelgianTaxDashboard {
                     JSObject([
                         ("year", TaxJSON.number(year)),
                         ("calculation", calculation),
-                        ("isFiled", .bool(meta["filing"]?.flag ?? false)),
-                        ("hasFrozenCalculation", .bool(meta["frozenCalculation"]?.flag ?? false)),
+                        ("isFiled", .bool(meta.flag("filing"))),
+                        ("hasFrozenCalculation", .bool(meta.flag("frozenCalculation"))),
                         ("isCurrent", .bool(year == liveYear)),
                         ("hasSnapshot", .bool(hasSnapshot(object(overview["householdSnapshots"]), year))),
                         ("hasTransactions", .bool(transactionYears.contains(year))),
@@ -439,7 +437,7 @@ enum BelgianTaxDashboard {
                 ("hasStatsData", .bool(hasStatsData)),
                 (
                     "isEmpty",
-                    .bool(!(overview["hasProfile"]?.flag ?? false) && !hasStatsData)
+                    .bool(!(overview.flag("hasProfile")) && !hasStatsData)
                 ),
                 ("portfolioTaxesForYear", TaxJSON.number(portfolioTaxesForYear)),
                 ("totalTaxIncludingPortfolio", TaxJSON.number(totalTaxIncludingPortfolio)),
@@ -499,16 +497,16 @@ enum BelgianTaxDashboard {
             text("pensionScheme") == "1350"  // lint:allow string-literal-compare the profile's scheme id of the TypeScript
             ? table.pensionSavingsRateAlternative : table.pensionSavingsRateStandard
         let pensionMaxCredit = pensionCeiling * pensionRate
-        if profile["pensionEligible"]?.flag ?? false, !(number("personalPensionContributions") > 0) {
+        if profile.flag("pensionEligible"), !(number("personalPensionContributions") > 0) {
             item(
                 "pension.no_amount", "tax.suggestions.item.pension", "tax.suggestions.pension.noAmount",
                 estimate: pensionMaxCredit)
-        } else if !(profile["pensionEligible"]?.flag ?? false), number("personalPensionContributions") > 0 {
+        } else if !(profile.flag("pensionEligible")), number("personalPensionContributions") > 0 {
             item(
                 "pension.not_marked", "tax.suggestions.item.pension",
                 "tax.suggestions.pension.notMarked",
                 estimate: min(number("personalPensionContributions"), pensionCeiling) * pensionRate)
-        } else if !(profile["pensionEligible"]?.flag ?? false), number("grossAnnualIncome") > 0,
+        } else if !(profile.flag("pensionEligible")), number("grossAnnualIncome") > 0,
             number("personalPensionContributions") == 0
         {
             item(
@@ -516,30 +514,30 @@ enum BelgianTaxDashboard {
                 estimate: pensionMaxCredit)
         }
 
-        if profile["lifeInsuranceEligible"]?.flag ?? false, !(number("lifeInsurancePremiums") > 0) {
+        if profile.flag("lifeInsuranceEligible"), !(number("lifeInsurancePremiums") > 0) {
             item(
                 "life.no_amount", "tax.suggestions.item.life", "tax.suggestions.life.noAmount",
                 estimate: lifeInsuranceCap * lifeInsuranceRate)
-        } else if !(profile["lifeInsuranceEligible"]?.flag ?? false), number("lifeInsurancePremiums") > 0 {
+        } else if !(profile.flag("lifeInsuranceEligible")), number("lifeInsurancePremiums") > 0 {
             item(
                 "life.not_marked", "tax.suggestions.item.life", "tax.suggestions.life.notMarked",
                 estimate: min(number("lifeInsurancePremiums"), lifeInsuranceCap) * lifeInsuranceRate)
         }
 
-        if profile["employeeGroupInsuranceEligible"]?.flag ?? false,
+        if profile.flag("employeeGroupInsuranceEligible"),
             !(TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber) > 0)
         {
             item(
                 "group.no_amount", "tax.suggestions.item.group", "tax.suggestions.group.noAmount",
                 estimate: 0)
-        } else if !(profile["employeeGroupInsuranceEligible"]?.flag ?? false),
+        } else if !(profile.flag("employeeGroupInsuranceEligible")),
             TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber) > 0
         {
             item(
                 "group.not_marked", "tax.suggestions.item.group", "tax.suggestions.group.notMarked",
                 estimate: TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber)
                     * groupInsuranceRate)
-        } else if !(profile["employeeGroupInsuranceEligible"]?.flag ?? false),
+        } else if !(profile.flag("employeeGroupInsuranceEligible")),
             text("employmentType") == "employee",  // lint:allow string-literal-compare the profile's employment kind of the TypeScript
             !(TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber) > 0)
         {
@@ -548,11 +546,11 @@ enum BelgianTaxDashboard {
                 estimate: 0)
         }
 
-        if profile["charitableDonationsEligible"]?.flag ?? false, !(number("charitableDonations") > 0) {
+        if profile.flag("charitableDonationsEligible"), !(number("charitableDonations") > 0) {
             item(
                 "donations.no_amount", "tax.suggestions.item.donations",
                 "tax.suggestions.donations.noAmount", noteKey: "tax.suggestions.donations.note")
-        } else if !(profile["charitableDonationsEligible"]?.flag ?? false), number("charitableDonations") > 0 {
+        } else if !(profile.flag("charitableDonationsEligible")), number("charitableDonations") > 0 {
             item(
                 "donations.not_marked", "tax.suggestions.item.donations",
                 "tax.suggestions.donations.notMarked",
@@ -560,16 +558,16 @@ enum BelgianTaxDashboard {
         }
 
         let childcareCap = number("childcareEligibleDays") * childcareDailyCap
-        if profile["childcareEligible"]?.flag ?? false, !(number("childcareCosts") > 0) {
+        if profile.flag("childcareEligible"), !(number("childcareCosts") > 0) {
             item(
                 "childcare.no_amount", "tax.suggestions.item.childcare",
                 "tax.suggestions.childcare.noAmount", estimate: 0)
-        } else if !(profile["childcareEligible"]?.flag ?? false), number("childcareCosts") > 0 {
+        } else if !(profile.flag("childcareEligible")), number("childcareCosts") > 0 {
             item(
                 "childcare.not_marked", "tax.suggestions.item.childcare",
                 "tax.suggestions.childcare.notMarked",
                 estimate: childcareRate * min(number("childcareCosts"), childcareCap))
-        } else if !(profile["childcareEligible"]?.flag ?? false), number("dependentChildren") > 0,
+        } else if !(profile.flag("childcareEligible")), number("dependentChildren") > 0,
             number("childcareEligibleDays") == 0
         {
             let exampleDays = 120.0
@@ -580,13 +578,13 @@ enum BelgianTaxDashboard {
                 descriptionParams: JSObject([("days", .number(exampleDays))]))
         }
 
-        if profile["domesticHelpEligible"]?.flag ?? false,
+        if profile.flag("domesticHelpEligible"),
             !(TaxMath.orZero(profile["domesticHelpCosts"]?.javaScriptNumber) > 0)
         {
             item(
                 "domestic.no_amount", "tax.suggestions.item.domestic",
                 "tax.suggestions.domestic.noAmount", estimate: 0)
-        } else if !(profile["domesticHelpEligible"]?.flag ?? false),
+        } else if !(profile.flag("domesticHelpEligible")),
             TaxMath.orZero(profile["domesticHelpCosts"]?.javaScriptNumber) > 0
         {
             item(
