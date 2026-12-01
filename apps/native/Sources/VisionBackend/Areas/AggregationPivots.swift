@@ -330,7 +330,7 @@ extension AggregationsArea {
     /// rounded to cents and sorted ascending by total.
     static func periodPivot(
         _ converted: [ConvertibleRow], idKey: String, labelKey: String
-    ) -> JSObject {
+    ) throws -> JSObject {
         struct Entity {
             var id: Int
             var label: String
@@ -446,7 +446,7 @@ extension AggregationsArea {
         let all = converted
 
         var data = JSObject()
-        data["recipientPivot"] = .object(periodPivot(all, idKey: "recipientId", labelKey: "name"))
+        data["recipientPivot"] = .object(try periodPivot(all, idKey: "recipientId", labelKey: "name"))
         data["conversion"] = .object(periodPivotConversion(all))
         return try envelope(session, data: .object(data), source: "live")
     }
@@ -512,7 +512,7 @@ extension AggregationsArea {
             }, target: target, tally: &discardedTally)
 
         var data = JSObject()
-        data["tagPivot"] = .object(periodPivot(converted, idKey: "tagId", labelKey: "slug"))
+        data["tagPivot"] = .object(try periodPivot(converted, idKey: "tagId", labelKey: "slug"))
         data["conversion"] = .object(periodPivotConversion(converted))
         return try envelope(session, data: .object(data), source: "live")
     }

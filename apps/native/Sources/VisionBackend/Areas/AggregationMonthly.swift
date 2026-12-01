@@ -240,7 +240,7 @@ extension AggregationsArea {
             monthMap[key] = totals
         }
 
-        let sorted = monthOrder
+        let sorted = try monthOrder
             .compactMap { monthMap[$0] }
             .sorted { $0.year != $1.year ? $0.year < $1.year : $0.month < $1.month }
             .map { try roundMonthTotals($0) }
