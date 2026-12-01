@@ -9,9 +9,9 @@ import VisionNativeCore
 /// and pivot routes of P23 are not ported yet, so they keep going to Bun.
 enum AnalysisCatalogArea {
     /// One base-dataset entry: `[label, value type, SQL expression, currency marker?]`.
-    private typealias Entry = (label: String, type: String, sql: String, currency: Bool)
+    typealias Entry = (label: String, type: String, sql: String, currency: Bool)
 
-    private struct CatalogDataset {
+    struct CatalogDataset {
         let relation: String
         let label: String
         let primaryKey: String
@@ -22,7 +22,7 @@ enum AnalysisCatalogArea {
 
     /// `DATASETS` of `analysisCatalog.ts`, in declaration order (the field and measure
     /// order is the catalog's answer order).
-    private static let datasets: [(id: String, dataset: CatalogDataset)] = {
+    static let datasets: [(id: String, dataset: CatalogDataset)] = {
         let transactions = CatalogDataset(
             relation: "vision_analysis.transactions_v2",
             label: "Transactions",
@@ -158,7 +158,7 @@ enum AnalysisCatalogArea {
     /// `financialColumnMetadata` of `analysisFinancialDatasets.ts` gives it: the unit,
     /// whether it is a `stock` column (`temporalKind`/`aggregation: last`), and whether
     /// its `sum` measure exists (`nonAdditive`).
-    private struct FinancialField {
+    struct FinancialField {
         let name: String
         let type: String
         let unit: FinancialUnit?
@@ -175,7 +175,7 @@ enum AnalysisCatalogArea {
     }
 
     /// The `AnalysisUnit` of a financial column, by the rule that gives it.
-    private enum FinancialUnit {
+    enum FinancialUnit {
         /// `total_units`: quantity of the row's investment.
         case quantity
         /// `return_pct`: a percentage of 100.
@@ -221,6 +221,117 @@ enum AnalysisCatalogArea {
 
     /// `FINANCIAL_ANALYSIS_DATASETS`: the six service datasets with a `count` measure
     /// and an avg/min/max(/sum) measure per decimal field, in declaration order.
+    /// `isFinancialAnalysisDataset`: the six service dataset ids.
+    static let financialDatasetIds: Set<String> = [
+        "positions", "cost-basis", "portfolio-history", "broker-history", "fx-history", "benchmark-history",
+    ]
+
+    /// One service dataset's fields and measures with the column metadata the
+    /// compiler and the definition contract read (`financialColumnMetadata`).
+    struct FinancialColumn {
+        let id: String
+        let label: String
+        let type: String
+        let unit: JSONValue?
+        /// The metadata keys beside `unit`: `temporalKind`, `aggregation`, `requiredTimeGroups`.
+        var metadata: [(String, JSONValue)] {
+            var entries: [(String, JSONValue)] = []
+            if stock {
+                entries.append(("temporalKind", .string("stock")))
+                entries.append(("aggregation", .string("last")))
+            }
+            if requiresAccountKey, stock {
+                entries.append(("requiredTimeGroups", .array([.string("account_key")])))
+            }
+            return entries
+        }
+        let stock: Bool
+        let requiresAccountKey: Bool
+    }
+
+    /// `FINANCIAL_ANALYSIS_DATASETS`' field tables, as columns the compiler reads.
+    static func financialColumns(_ fields: [FinancialField], requiresAccountKey: Bool) -> [FinancialColumn] {
+        fields.map { field in
+            FinancialColumn(
+                id: field.name, label: field.name.replacingOccurrences(of: "_", with: " "),
+                type: field.type, unit: field.unit?.json, stock: field.stock,
+                requiresAccountKey: requiresAccountKey)
+        }
+    }
+
+    /// `FINANCIAL_ANALYSIS_DATASETS` as the compiler and the catalog answer it: the
+    /// fields, and the `count` plus avg/min/max(/sum) measures, per dataset id.
+    static let financialDatasetColumns: [String: (fields: [FinancialColumn], measures: [FinancialColumn])] = {
+        let positionFields = [
+            FinancialField("investment_id", "integer"),
+            FinancialField("investment_name", "string"),
+            FinancialField("symbol", "string"),
+            FinancialField("asset_class", "string"),
+            FinancialField("currency", "currency"),
+            FinancialField("original_currency", "currency"),
+            FinancialField("total_units", "decimal", .quantity),
+            FinancialField("current_value", "decimal", .moneyParameter),
+            FinancialField("total_invested", "decimal", .moneyParameter),
+            FinancialField("avg_cost_basis", "decimal", .moneyParameter, additive: false),
+            FinancialField("realized_gain", "decimal", .moneyParameter),
+            FinancialField("unrealized_gain", "decimal", .moneyParameter),
+            FinancialField("gain_loss", "decimal", .moneyParameter),
+            FinancialField("return_pct", "decimal", .percent, stock: true, additive: false),
+            FinancialField("coverage", "string"),
+        ]
+        let historyFields = [
+            FinancialField("date", "date"),
+            FinancialField("currency", "currency"),
+            FinancialField("value", "decimal", .moneyParameter, stock: true),
+            FinancialField("invested", "decimal", .moneyParameter, stock: true),
+            FinancialField("gain_loss", "decimal", .moneyParameter, stock: true),
+            FinancialField("return_pct", "decimal", .percent, stock: true, additive: false),
+        ]
+        let brokerHistoryFields = historyFields + [
+            FinancialField("account_key", "string"),
+            FinancialField("account_id", "integer"),
+            FinancialField("account_name", "string"),
+        ]
+        let fxHistoryFields = [
+            FinancialField("date", "date"),
+            FinancialField("currency", "currency"),
+            FinancialField("rate_to_eur", "decimal", .ratio, stock: true, additive: false),
+        ]
+        let benchmarkHistoryFields = [
+            FinancialField("date", "date"),
+            FinancialField("symbol", "string"),
+            FinancialField("currency", "currency"),
+            FinancialField("close", "decimal", .moneyColumn, stock: true, additive: false),
+            FinancialField("return_pct", "decimal", .percent, stock: true, additive: false),
+        ]
+        func measures(_ fields: [FinancialField], requiresAccountKey: Bool) -> [FinancialColumn] {
+            var columns = financialColumns(
+                [FinancialField("count", "integer")], requiresAccountKey: requiresAccountKey)
+            for field in fields where field.unit != nil {
+                let ops = ["avg", "min", "max"] + (field.additive ? ["sum"] : [])
+                for op in ops {
+                    columns.append(
+                        FinancialColumn(
+                            id: "\(op)_\(field.name)", label: "\(op) \(field.name.replacingOccurrences(of: "_", with: " "))",
+                            type: field.type, unit: field.unit?.json, stock: field.stock,
+                            requiresAccountKey: requiresAccountKey))
+                }
+            }
+            return columns
+        }
+        var columns: [String: (fields: [FinancialColumn], measures: [FinancialColumn])] = [:]
+        for (id, fields, requiresAccountKey) in [
+            ("positions", positionFields, false), ("cost-basis", positionFields, false),
+            ("portfolio-history", historyFields, false), ("broker-history", brokerHistoryFields, true),
+            ("fx-history", fxHistoryFields, false), ("benchmark-history", benchmarkHistoryFields, false),
+        ] {
+            columns[id] = (
+                financialColumns(fields, requiresAccountKey: requiresAccountKey),
+                measures(fields, requiresAccountKey: requiresAccountKey))
+        }
+        return columns
+    }()
+
     private static let financialDatasets: [JSONValue] = {
         let positionFields = [
             FinancialField("investment_id", "integer"),

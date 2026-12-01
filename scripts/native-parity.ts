@@ -5990,6 +5990,356 @@ export const AREAS: Record<string, ParityArea> = {
     ],
     steps: crossWorkspaceSteps,
   },
+  analysisSavedWrites: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 saved-analysis writes: create (a visual plan, a financial service plan,
+    // a custom SQL spec, a row formula, a scenario model), update (rename, querySpec
+    // change, expectedVersion conflicts), the version history and restore (including
+    // the legacy version without state). The create writes now() stamps, so the
+    // answer's timestamps compare by form only.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id,
+         last_error_json, created_at, updated_at) VALUES
+      ('legacy-one', 'analysis:legacy', 'Legacy scan', 'research', 2, 'live',
+         vision_jsonb('{"currency": "EUR"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run', NULL,
+         NULL, '${SEED_TIME}', '2026-04-02T08:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+      ('legacy-one', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:legacy", "definitionVersion": 1, "name": "Legacy scan", "workspace": "research"}'),
+         '${SEED_TIME}', NULL),
+      ('legacy-one', 2, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:legacy", "definitionVersion": 2, "name": "Legacy scan", "workspace": "research"}'),
+         '2026-04-02T08:00:00.000000Z',
+         vision_jsonb('{"parameters": {"currency": "EUR"}, "charts": [], "sourceReferences": [], "refreshMode": "live"}'))`,
+    ],
+    steps: [
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Monthly spending",
+          workspace: "budgeting",
+          querySpec: {
+            mode: "visual",
+            plan: {
+              datasetId: "transactions",
+              fields: ["month", "currency"],
+              groups: ["month", "currency"],
+              measures: ["sum_amount"],
+              joins: ["transactions.account"],
+              filters: [
+                { fieldId: "transaction_date", operator: "gte", value: "2026-01-01" },
+                { fieldId: "memo", operator: "contains", value: "shop" },
+                { fieldId: "comment", operator: "is-null" },
+              ],
+              orderBy: [{ id: "sum_amount", direction: "desc" }],
+              limit: 50,
+              reportingCurrency: "EUR",
+            },
+          },
+          parameters: { currency: "USD" },
+          charts: [{ kind: "line" }],
+          sourceReferences: [],
+          refreshMode: "live",
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Positions by currency",
+          workspace: "portfolio",
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "positions", fields: ["investment_name", "currency"], measures: ["current_value"] },
+          },
+          refreshMode: "frozen",
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Custom ledger scan",
+          workspace: "research",
+          querySpec: {
+            mode: "sql",
+            sql: "SELECT transaction_id AS id, amount AS amount FROM vision_analysis.transactions_v2",
+            datasetIds: ["transactions"],
+            columns: [
+              { id: "id", label: "Transaction", type: "integer" },
+              { id: "amount", label: "Amount", type: "decimal", nullable: true },
+            ],
+          },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "With formula",
+          workspace: "budgeting",
+          querySpec: {
+            mode: "visual",
+            plan: {
+              datasetId: "cash-flows",
+              fields: ["month", "currency"],
+              groups: ["month", "currency"],
+              measures: ["sum_spending"],
+              filters: [{ fieldId: "currency", operator: "eq", value: "EUR" }],
+            },
+          },
+          formulas: [
+            { id: "net_after_tax", label: "Net after tax", scope: "row", expression: "sum_spending * 0.79", resultType: "decimal", unit: { kind: "money", currency: "EUR" } },
+          ],
+          assumptions: [
+            { id: "tax_rate", label: "Tax rate", type: "decimal", defaultValue: "0.21", editable: true, source: "user", unit: { kind: "percentage", percentageBasis: "ratio" } },
+          ],
+          assumptionValues: { tax_rate: "0.21" },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Scenario attached",
+          workspace: "cross-workspace",
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "accounts", fields: ["account_name", "currency"] },
+          },
+          parameters: {
+            scenarioModel: {
+              attachments: [
+                {
+                  id: "budget",
+                  fileName: "budget.csv",
+                  importedAt: "2026-05-01T10:00:00.000Z",
+                  sha256: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  columns: [
+                    { id: "account", label: "Account", type: "string" },
+                    { id: "budget", label: "Budget", type: "decimal" },
+                  ],
+                  rows: [
+                    { account: "Alpha Checking", budget: "100.5" },
+                    { account: "Beta Savings", budget: 200 },
+                  ],
+                },
+              ],
+              joins: [{ inputId: "budget", resultColumn: "account_name", inputColumn: "account" }],
+            },
+          },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad field",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["nope"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad workspace",
+          workspace: "personal",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula id",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "1bad", scope: "row", expression: "1", resultType: "decimal" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad scenario join",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "accounts", fields: ["account_name"] } },
+          parameters: {
+            scenarioModel: {
+              attachments: [
+                {
+                  id: "budget",
+                  fileName: "budget.csv",
+                  importedAt: "2026-05-01T10:00:00.000Z",
+                  sha256: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  columns: [{ id: "account", label: "Account", type: "string" }],
+                  rows: [{ account: "Alpha" }],
+                },
+              ],
+              joins: [{ inputId: "budget", resultColumn: "missing_column", inputColumn: "account" }],
+            },
+          },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "x".repeat(201),
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula result type",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "percentage" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula unit",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [
+            { id: "pct", scope: "row", expression: "1", resultType: "integer", unit: { kind: "money", currency: "EUR", currencyColumn: "currency" } },
+          ],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad assumption default",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          assumptions: [{ id: "rate", label: "Rate", type: "date", defaultValue: "not-a-date", editable: true, source: "user" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Empty formula label",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "decimal", label: "" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad query mode",
+          workspace: "budgeting",
+          querySpec: { mode: "mdx", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula rounding",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "decimal", rounding: { mode: "half-even", scale: 13 } }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Custom SQL without datasets",
+          workspace: "budgeting",
+          querySpec: { mode: "sql", sql: "SELECT 1 AS one", datasetIds: [], columns: [{ id: "one", type: "integer" }] },
+        },
+      },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      {
+        operationId: "updateSavedAnalysis",
+        method: "PUT",
+        path: "/api/analysis/saved/legacy-one",
+        body: {
+          name: "Legacy scan renamed",
+          expectedVersion: 2,
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "holdings", fields: ["event_date"], groups: ["event_date"], measures: ["count"] },
+          },
+        },
+      },
+      {
+        operationId: "updateSavedAnalysis",
+        method: "PUT",
+        path: "/api/analysis/saved/legacy-one",
+        body: {
+          expectedVersion: 2,
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+        },
+      },
+      {
+        operationId: "updateSavedAnalysis",
+        method: "PUT",
+        path: "/api/analysis/saved/missing-one",
+        body: {
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/legacy-one/versions" },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/legacy-one/restore",
+        body: { version: 2, expectedVersion: 3 },
+      },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/legacy-one/restore",
+        body: { version: 1, expectedVersion: 4 },
+      },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/legacy-one/restore",
+        body: { version: 99, expectedVersion: 4 },
+      },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/missing-one/restore",
+        body: { version: 1, expectedVersion: 1 },
+      },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+    ],
+  },
   analysisSaved: {
     router: { module: "analysis.ts", mountPath: "/api/analysis" },
     // The P23 saved-analysis reads and the delete: the list over the current-version
