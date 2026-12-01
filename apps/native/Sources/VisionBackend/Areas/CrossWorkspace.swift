@@ -34,7 +34,7 @@ enum AllocationAnalytics {
             let current = folded[key]?.javaScriptNumber ?? 0
             folded[key] = .number(nanToZero(current) + nanToZero(weight))
         }
-        return folded.entries.map { ($0.key, $0.value.javaScriptNumber) }
+        return folded.entries.map { ($0.0, $0.1.javaScriptNumber) }
     }
 
     /// `normalizeWeights`: values sum to 1, a no-op when the sum is not positive.
@@ -243,14 +243,16 @@ enum CrossWorkspaceArea {
                     Zod.checked(
                         Zod.errored(Zod.string, "must be a three-letter code"),
                         [
+                            // `/^[A-Z]{3}$/i`: exactly three ASCII letters. A regex `$` would
+                            // also accept a trailing newline, which JavaScript's does not.
                             .format("must be a three-letter code") { text in
-                                guard let text else { return true }
-                                return text.range(of: "^[A-Za-z]{3}$", options: .regularExpression) != nil
+                                text.unicodeScalars.count == 3
+                                    && text.unicodeScalars.allSatisfy { ("A"..."Z").contains($0) || ("a"..."z").contains($0) }
                             },
                         ]
                     ).optional
                 ),
-            ])
+            ], .strip)
             .run(ZodPayload(value: value))
         guard payload.issues.isEmpty, case .object(let object)? = payload.value else {
             throw BackendHTTPError.validation(payload.issues.map(\.formatted).joined(separator: "; "))
@@ -265,7 +267,7 @@ enum CrossWorkspaceArea {
         _ session: BackendSession, _ input: (reserveFloor: Double, currency: String?)
     ) throws -> HandlerResult {
         let today = session.today()
-        let horizonEnd = CalendarDays.adding(horizonDays, to: today)
+        let horizonEnd = try CalendarDays.adding(horizonDays, to: today)
         let target = (input.currency ?? "EUR").uppercased()
 
         let stored = try latestStoredRates(session)
@@ -277,8 +279,10 @@ enum CrossWorkspaceArea {
 
         var occurrences: [(date: String, amount: Double, currency: String)] = []
         for row in try PlannedArea.commitments(session, horizonEnd: horizonEnd) {
-            // A spending cap must not depend on future income arriving as planned.
-            guard (Double(row.amount) ?? 0) >= 0 else { continue }
+            // A spending cap must not depend on future income arriving as planned:
+            // `if (Number(row.amount) >= 0) continue` keeps only the outflows.
+            let amount = JavaScriptNumber.fromString(row.amount)
+            if amount >= 0 { continue }
             let remaining = row.maxOccurrences.map { max(0, $0 - row.executionCount) }
             if remaining == 0 { continue }
             let lastDate = row.recurrenceEndDate
@@ -286,7 +290,8 @@ enum CrossWorkspaceArea {
                 row: (row.plannedDate, row.isRecurring, row.recurrencePattern), horizonYmd: horizonEnd,
                 maxOccurrences: min(remaining ?? 500, 500))
             var nextDate: String?
-            if row.isRecurring, (remaining ?? 0) > 500, dates.count == 500, let lastExpanded = dates.last {
+            // A row without max_occurrences has Infinity remaining, so it is over 500.
+            if row.isRecurring, remaining.map({ $0 > 500 }) ?? true, dates.count == 500, let lastExpanded = dates.last {
                 nextDate = try Recurrence.nextOccurrenceYmd(lastExpanded, row.recurrencePattern)
             }
             if let nextDate, nextDate <= horizonEnd, lastDate == nil || nextDate <= lastDate ?? nextDate {
@@ -296,7 +301,7 @@ enum CrossWorkspaceArea {
             let sourceCurrency = AccountsArea.storedCurrencyCode(row.currency).uppercased()
             for date in dates {
                 if let lastDate, date > lastDate { break }
-                occurrences.append((date, Double(row.amount) ?? 0, sourceCurrency))
+                occurrences.append((date, amount, sourceCurrency))
             }
         }
 
@@ -308,7 +313,7 @@ enum CrossWorkspaceArea {
         }
         conversionCurrencies.removeAll { $0 == Self.euroCode }
         if !conversionCurrencies.isEmpty {
-            let cutoff = CalendarDays.adding(-7, to: today)
+            let cutoff = try CalendarDays.adding(-7, to: today)
             for code in Set(conversionCurrencies).sorted() {
                 guard let rate = rates[code], rate.isFinite, rate > 0 else {
                     throw CashEstimateUnavailable(
@@ -392,7 +397,7 @@ enum CrossWorkspaceArea {
     }
 
     static func resolveTargetWeights(_ body: JSObject) throws -> [(String, Double)] {
-        if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object)? = rawTarget {
+        if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object) = rawTarget {
             var messages: [String] = []
             var weights = JSObject()
             for (sleeve, weight) in object.entries {
@@ -404,13 +409,13 @@ enum CrossWorkspaceArea {
                 weights[sleeve] = .number(number)
             }
             if messages.isEmpty {
-                let positive = weights.entries.contains { $0.value.javaScriptNumber > 0 }
+                let positive = weights.entries.contains { $0.1.javaScriptNumber > 0 }
                 if !positive { messages.append("targetWeights must include at least one positive weight") }
             }
             if !messages.isEmpty { throw BackendHTTPError.validation(messages.joined(separator: "; ")) }
             return AllocationAnalytics.normalizeWeights(
                 AllocationAnalytics.foldTargetSleeves(
-                    weights.entries.map { ($0.key, $0.value.javaScriptNumber) }))
+                    weights.entries.map { ($0.0, $0.1.javaScriptNumber) }))
         }
         if let model = body["model"], truthy(model) {
             let name = stringifyCell(model)
@@ -494,7 +499,7 @@ enum CrossWorkspaceArea {
             StoredRate(
                 code: try row.text("currency_code"),
                 rate: (try? DecimalJS.from(row.optionalText("rate_to_eur")).toNumber) ?? Double.nan,
-                rateDate: row.optionalText("rate_date").map { String($0.prefix(10)) })
+                rateDate: try row.optionalText("rate_date").map { String($0.prefix(10)) })
         }
     }
 
@@ -553,7 +558,7 @@ enum CrossWorkspaceArea {
 
         let rows = try session.rows(
             """
-            SELECT a.id, a.name, a.currency, bal.balance_parts
+            SELECT a.id, a.name, a.currency, bp.balance_parts
               FROM accounts a
               \(AccountBalanceSQL.balancePartsJoin(asOfDate: "?1"))
              WHERE a.spendable AND a.is_active
@@ -561,7 +566,7 @@ enum CrossWorkspaceArea {
             """,
             [.text(session.today())])
 
-        var out = RebalanceInputs(actualValues: actual.entries.map { ($0.key, $0.value.javaScriptNumber) })
+        var out = RebalanceInputs(actualValues: actual.entries.map { ($0.0, $0.1.javaScriptNumber) })
         var availableCash = DecimalJS.zero
         let rateTable = rates ?? latestDoubleRates(session, target)
         for row in rows {
