@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   BASELINE_FILE,
   countHits,
+  duplicateBasenames,
   evaluate,
   formatBaseline,
   lowerBaseline,
@@ -198,6 +199,28 @@ void test("ratchet fails on increases, prints file:line, and only ever lowers", 
   assert.ok(
     formatBaseline(lowered).includes(`string-literal-compare\t${file}\t1`),
   );
+});
+
+void test("duplicate basenames fail only within one target", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "native-lint-dup-"));
+  try {
+    const write = (rel: string) => {
+      const full = path.join(root, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, "");
+    };
+    write("Sources/VisionBackend/Areas/CashflowForecastRoutes.swift");
+    write("Sources/VisionBackend/Forecast/CashflowForecastRoutes.swift");
+    write("Sources/VisionBackend/Areas/Accounts.swift");
+    write("Sources/VisionNativeCore/Accounts.swift");
+    const failures = duplicateBasenames([path.join(root, "Sources")], root);
+    assert.deepEqual(failures, [
+      "[duplicate-basename] CashflowForecastRoutes.swift is used 2 times in target VisionBackend: " +
+        "Sources/VisionBackend/Areas/CashflowForecastRoutes.swift, Sources/VisionBackend/Forecast/CashflowForecastRoutes.swift",
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 void test("Swift sources have no un-annotated violations and stay within the baseline", () => {
