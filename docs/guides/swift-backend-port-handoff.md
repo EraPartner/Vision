@@ -460,8 +460,10 @@ The reconciliation planner is on main (#432).
 
 The pure `Tax` core is on main.
 
-- [ ] `computeBelgianTax`, `getBelgianTaxOverview`, `getBelgianTaxDashboard`,
-      `getBelgianPortfolioTaxDashboard` (`belgianTax*.ts`, `belgianPortfolioTax.ts`, inflation service)
+- [x] `computeBelgianTax`, `getBelgianTaxOverview`, `getBelgianTaxDashboard`,
+      `getBelgianPortfolioTaxDashboard` (`belgianTax*.ts`, `belgianPortfolioTax.ts`)
+      (P22, `Areas/BelgianTax.swift` + `Tax/BelgianTaxDashboard.swift`; the inflation service
+      stays with the P27 background work)
 
 ### P23 Analysis (25)
 
