@@ -10,6 +10,7 @@
     "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,\n         is_active, price_provider, notes, created_at, updated_at) VALUES\n        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.50', 18, 6), NULL,\n         1, 'manual', 'growth stock', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'Old Fund', 'OLDF', 'etf', 'EUR', vision_numeric('42', 18, 6), NULL,\n         0, 'manual', 'closed', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
     "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,\n         fees, taxes, currency, fx_rate_to_eur, note, created_at, updated_at) VALUES\n        (401, 1, 'buy', '2026-01-10', vision_numeric('-1000', 18, 4), vision_numeric('10', 18, 8),\n         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'USD',\n         vision_numeric('0.92', 20, 10), 'initial buy', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (402, 1, 'dividend', '2026-02-01', vision_numeric('12.25', 18, 4), NULL, NULL,\n         vision_numeric('0.5', 18, 4), vision_numeric('2.75', 18, 4), 'USD', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (403, 1, 'tax', '2026-03-01', vision_numeric('-3.5', 18, 4), NULL, NULL,\n         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'USD', NULL, 'withholding', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (404, 2, 'buy', '2024-06-01', vision_numeric('-840', 18, 4), vision_numeric('20', 18, 8),\n         vision_numeric('42', 18, 6), vision_numeric('2', 18, 4), vision_numeric('1', 18, 4), 'EUR',\n         NULL, 'old fund buy', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (405, 2, 'sell', '2025-05-05', vision_numeric('945', 18, 4), vision_numeric('20', 18, 8),\n         vision_numeric('47.25', 18, 6), vision_numeric('1', 18, 4), vision_numeric('0.75', 18, 4), 'EUR',\n         NULL, 'old fund sell', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')"
   ],
+  "fetch": {},
   "now": "2026-06-15T09:00:00.000Z",
   "steps": [
     {
@@ -4489,9 +4490,9 @@
           "yearlyIncome": [
             {
               "year": "2025",
-              "income": 1036.08,
+              "income": 989.01,
               "estimatedTax": 11.550650000000077,
-              "netAfterTax": 1024.5293499999998,
+              "netAfterTax": 977.4593499999999,
               "isApproximated": false
             },
             {
@@ -4505,7 +4506,7 @@
           "monthlyIncomeTax": [
             {
               "period": "2025-06",
-              "income": 1036.08,
+              "income": 989.01,
               "estimatedTax": 0
             },
             {
@@ -6049,9 +6050,9 @@
           "yearlyIncome": [
             {
               "year": "2025",
-              "income": 1036.08,
+              "income": 989.01,
               "estimatedTax": 11.550650000000077,
-              "netAfterTax": 1024.5293499999998,
+              "netAfterTax": 977.4593499999999,
               "isApproximated": false
             },
             {
