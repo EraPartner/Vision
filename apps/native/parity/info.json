@@ -202,6 +202,218 @@
           "total": 5
         }
       }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 28
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 21
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 6
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 0
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 28
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 28
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id[]=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 28
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=1&account_id=2",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=-1",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=1.5",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=2147483648",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=99999999999999999999",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=%201",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "account_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=01",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 21
+        }
+      }
+    },
+    {
+      "operationId": "getTransactionCount",
+      "method": "GET",
+      "path": "/api/info/transaction-count?account_id=999",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "total_transactions": 0
+        }
+      }
     }
   ]
 }

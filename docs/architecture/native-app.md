@@ -784,6 +784,26 @@ dangling membership, the epoch-number date that reaches the read as a 500, the 4
 `savedCharts-mutations` (421 seeded steps over mutated bodies, random ids and random
 pagination).
 
+The cross-workspace computes (ADR-098) run in-process (`Areas/CrossWorkspace.swift`, P21):
+`POST /api/cross-workspace/rebalance` and `POST /api/cross-workspace/commitment-aware-cash`, the
+pure cores of `crossWorkspaceAnalytics.ts` (the deployable-cash clamp, the
+shortfall-proportional deployment with its largest-remainder cent reconciliation),
+`commitmentAwareCash.ts` (the 90-day end-of-day projection; its `RangeError` is the route's
+masked 500) and the rebalance half of `allocationAnalytics.ts` (`CLASSIC_PORTFOLIOS` behind
+`Object.hasOwn`, so `toString` stays an unknown model, `foldTargetSleeves`, `normalizeWeights`)
+ported as `AllocationAnalytics`/`CrossWorkspaceAnalytics`/`CommitmentAwareCashCore`, over
+`crossWorkspaceDataService.ts`'s assembly (the sleeve rollup, the per-currency-partition cash
+with unconverted currencies listed, never counted) and `commitmentAwareCashService.ts`'s rate
+checks (a missing or stale rate is a masked 500, exactly the messages the service throws). The
+wire quirks are pinned by the corpus: a non-string currency means EUR, a truthy non-object
+`targetWeights` falls through to `model`, numeric strings coerce as weights, and the
+commitment-aware-cash body validates with zod's `path: message` issues
+(`reserveFloor: must be a non-negative finite number`). Because both routes are pure computes
+with no writes, the `crossWorkspace` corpus (240 steps on the fixed clock — the hand-written
+branches plus a seeded fuzz loop over hostile bodies, with fresh, stale and missing rates
+seeded side by side) replaces the usual mutations twin, and the plan corpus
+`parity/plans/cross-workspace.jsonl` replays the pure helpers directly.
+
 The attachment upload (`uploadAttachment`, the hand-written multipart `POST
 /api/attachments/transaction/:id`) runs in-process too: `HTTP/MultipartParts.swift` parses the
 multipart form the client's `MultipartFormData` writes, `AttachmentsArea.upload` answers multer's
@@ -805,7 +825,12 @@ grammar (known patterns, then the custom-regular check on the coefficient of var
 the last-three-pairs amount-change report, the planned-payment coverage probe, and the
 stable confidence sort. The area's corpus records on the fixed clock
 (`sub_interval(today(), '3 years')`); the service's 3-minute result cache does not port
-(the corpus is deterministic without it).
+(the corpus is deterministic without it). The transaction count
+(`getTransactionCount`, `P21`) joins them in `Areas/Info.swift`: one `count(*)` over the
+active transactions with the optional exact-FK account filter, `assertOptionalId`'s
+branches ported verbatim (absent or empty means no filter, a repeated key is Express 5's
+array and 400s, and only an ASCII-digit number from 1 to 2147483647 passes), so the
+`info` corpus grew the route's 17 hand-written steps over the same seed.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

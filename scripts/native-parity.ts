@@ -1050,6 +1050,371 @@ const ratesRefresh: ParityStep = {
   path: "/api/info/exchange-rates/refresh",
 };
 
+// The cross-workspace corpus (ADR-098): both routes are pure computes, so the
+// steps are the hand-written branches of the body schemas and the target
+// resolution, then a seeded fuzz loop over hostile bodies (the area has no write
+// to mutate, so there is no mutations twin).
+const crossWorkspaceSteps: ParityStep[] = [
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: {},
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "all_weather" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "three_fund" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "awesome" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty", currency: "usd" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: 60, bonds: 40 } },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: -1 } },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: {} },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "growth" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "toString" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: "hi", model: "sixty_forty" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: 0, model: "sixty_forty" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: 60, bonds: 40 }, model: "awesome" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty", availableCash: 50 },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty", availableCash: "abc" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty", availableCash: -5 },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { currency: 5, model: "sixty_forty" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { currency: "USD", model: "sixty_forty" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { currency: "CHF", model: "sixty_forty" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: "50", bonds: "50" } },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: "abc" } },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { commodities: 1 } },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: 1, bonds: 1, gold: "x" } },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty", currency: null },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { model: "sixty_forty", currency: "" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { targetWeights: { stocks: 0.1, bonds: 0.2, savings: 0.7 } },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: {},
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { reserveFloor: 100 },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: "usd" },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: null },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { reserveFloor: null },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { reserveFloor: "50" },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { reserveFloor: -5 },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: "US" },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: 12 },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: "GBP" },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: "CHF" },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: "JPY" },
+  },
+  {
+    operationId: "computeRebalance",
+    method: "POST",
+    path: "/api/cross-workspace/rebalance",
+    body: { currency: "JPY", model: "sixty_forty" },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { currency: "USD", reserveFloor: 25.5 },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: [],
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { reserveFloor: 0.005 },
+  },
+  {
+    operationId: "computeCommitmentAwareCash",
+    method: "POST",
+    path: "/api/cross-workspace/commitment-aware-cash",
+    body: { zzz: 1 },
+  },
+];
+const crossWorkspaceRandom = new Random(0x98a7);
+const CROSS_MODELS = [
+  "sixty_forty",
+  "all_weather",
+  "three_fund",
+  "awesome",
+  "growth",
+  "toString",
+  "SIXTY_FORTY",
+  "",
+  "sixty_fort y",
+];
+const CROSS_CURRENCIES = [
+  "EUR",
+  "usd",
+  "USD",
+  "GBP",
+  "CHF",
+  "JPY",
+  "zzz",
+  "12",
+  "eU r",
+  "",
+  "USDT",
+];
+const CROSS_SLEEVES = [
+  "stocks",
+  "bonds",
+  "gold",
+  "commodities",
+  "intl_stocks",
+  "savings",
+  "crypto",
+  "real_estate",
+];
+const CROSS_WEIGHTS = [0.5, 60, -1, 0, "50", "abc", null, 0.25, 1e6];
+while (crossWorkspaceSteps.length < 240) {
+  if (crossWorkspaceRandom.chance(0.5)) {
+    const body: Record<string, unknown> = {};
+    if (crossWorkspaceRandom.chance(0.6))
+      body.currency = crossWorkspaceRandom.pick(CROSS_CURRENCIES);
+    const branch = crossWorkspaceRandom.pick([0, 1, 2, 3]);
+    if (branch === 0) body.model = crossWorkspaceRandom.pick(CROSS_MODELS);
+    else if (branch <= 2) {
+      const weights: Record<string, unknown> = {};
+      for (
+        let sleeve = 0;
+        sleeve <= crossWorkspaceRandom.pick([1, 2, 3]);
+        sleeve++
+      ) {
+        weights[crossWorkspaceRandom.pick(CROSS_SLEEVES)] =
+          crossWorkspaceRandom.pick(CROSS_WEIGHTS);
+      }
+      body.targetWeights = weights;
+    }
+    if (crossWorkspaceRandom.chance(0.4))
+      body.availableCash = crossWorkspaceRandom.pick([
+        100,
+        -5,
+        0,
+        1e9,
+        "1",
+        "abc",
+        null,
+      ]);
+    crossWorkspaceSteps.push({
+      operationId: "computeRebalance",
+      method: "POST",
+      path: "/api/cross-workspace/rebalance",
+      body,
+    });
+  } else {
+    const body: Record<string, unknown> = {};
+    if (crossWorkspaceRandom.chance(0.7))
+      body.reserveFloor = crossWorkspaceRandom.pick([
+        0,
+        100,
+        12.345,
+        -1,
+        "50",
+        "abc",
+        null,
+        1e-4,
+      ]);
+    if (crossWorkspaceRandom.chance(0.5))
+      body.currency = crossWorkspaceRandom.pick(CROSS_CURRENCIES);
+    crossWorkspaceSteps.push({
+      operationId: "computeCommitmentAwareCash",
+      method: "POST",
+      path: "/api/cross-workspace/commitment-aware-cash",
+      body,
+    });
+  }
+}
+
 export const AREAS: Record<string, ParityArea> = {
   tags: {
     router: { module: "tags.ts", mountPath: "/api/tags" },
@@ -2846,6 +3211,95 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "getRecurringPatterns",
         method: "GET",
         path: "/api/info/recurring-patterns",
+      },
+      // The transaction count: the unconditional count, the optional exact-FK
+      // account filter, and every branch of `assertOptionalId` (absent, empty,
+      // repeated, malformed, out of range — with `account_id[]` a distinct
+      // Express 5 query key that reads as absent).
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=1",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=2",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=3",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id[]=1",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=1&account_id=2",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=0",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=-1",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=1.5",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=abc",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=2147483648",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=99999999999999999999",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=%201",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=01",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=999",
       },
     ],
   },
@@ -4805,6 +5259,102 @@ export const AREAS: Record<string, ParityArea> = {
         path: "/api/planned-transactions?active=false",
       },
     ],
+  },
+
+  // The cross-workspace computes (ADR-098): both routes are pure POSTs over the
+  // seeded budgeting + portfolio data, so this corpus has no writes to mutate —
+  // instead of a mutations twin it grows a seeded fuzz loop over hostile bodies.
+  // It records on the fixed clock: the cash horizon, the overdue-expense clamp and
+  // the 7-day rate-freshness cutoff are all today-dependent, and the seeded USD
+  // rate is fresh while GBP is stale and CHF has no row at all.
+  crossWorkspace: {
+    router: { module: "crossWorkspace.ts", mountPath: "/api/cross-workspace" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO recipients (id, name, normalized_name, created_at, updated_at) VALUES
+        (1, 'Shop', 'shop', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO accounts (id, name, display_name, institution, currency, type, liquidity_class, spendable,
+         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,
+         closed_at, created_at, updated_at, import_identity) VALUES
+        (1, 'Main', 'Main checking', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000cc01'),
+        (2, 'Dollar', NULL, 'ING', 'USD', 'savings', 'liquid', 1, 1, 'none', 'me', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000cc02'),
+        (3, 'Vault', NULL, NULL, 'EUR', 'savings', 'illiquid', 0, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000cc03'),
+        (4, 'Retired', NULL, NULL, 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 0, '2026-01-01T00:00:00.000000Z',
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000cc04')`,
+      `INSERT INTO transactions (id, date, amount, currency, balance, recipient_id, account_id, is_active,
+         created_at, updated_at) VALUES
+        (1, '2026-06-12', vision_numeric('1000', 18, 4), 'EUR', vision_numeric('1000', 18, 4), 1, 1, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-06-13', vision_numeric('-9.99', 18, 4), 'EUR', NULL, 1, 1, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-06-15', vision_numeric('12', 18, 4), 'EUR', NULL, 1, 1, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-06-12', vision_numeric('250', 18, 4), 'USD', vision_numeric('250', 18, 4), 1, 2, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-06-13', vision_numeric('-30.75', 18, 4), 'USD', NULL, 1, 2, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-06-14', vision_numeric('45', 18, 4), 'CHF', vision_numeric('45', 18, 4), 1, 2, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-06-12', vision_numeric('5000', 18, 4), 'EUR', vision_numeric('5000', 18, 4), 1, 3, 1,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-06-12', vision_numeric('77', 18, 4), 'EUR', vision_numeric('77', 18, 4), 1, 4, 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      // USD and CHF are fresh (the latest rows sit inside the 7-day cutoff), GBP is
+      // stale, JPY has no row: the branches of the rate checks (a missing target rate
+      // is what answers 500, via the seeded `currency: "JPY"` steps).
+      `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.85", "2026-06-01", 0)},
+        ${RATE_ROW("USD", "0.9", "2026-06-12", 1)},
+        ${RATE_ROW("GBP", "1.1541", "2026-01-05", 1)},
+        ${RATE_ROW("CHF", "0.95", "2026-06-11", 1)}`,
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.50', 18, 6), NULL,
+         1, 'manual', 'usd stock', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'City Loft', NULL, 'real_estate', 'EUR', vision_numeric('250000', 18, 6), NULL,
+         1, 'manual', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'Bond Fund', 'BOND', 'bond', 'EUR', vision_numeric('100', 18, 6), NULL,
+         1, 'manual', NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, fx_rate_to_eur, note, account_id, created_at, updated_at) VALUES
+        (1, 1, 'buy', '2024-01-10', vision_numeric('1505', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('150.50', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'USD',
+         vision_numeric('0.9', 20, 10), 'initial buy', 2, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 2, 'rent_income', '2024-02-01', vision_numeric('950.40', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR', NULL, 'february rent', NULL,
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 3, 'buy', '2024-02-01', vision_numeric('5000', 18, 4), vision_numeric('50', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         NULL, 'bond ladder', 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO planned_transactions (id, planned_date, amount, currency, memo, comment, url,
+         account_id, recipient_id, category_id, is_recurring, recurrence_pattern, recurrence_end_date,
+         max_occurrences, is_loan, loan_type, loan_principal, loan_annual_interest_rate, loan_term_months,
+         loan_start_date, loan_payment_day, is_executed, is_active, created_at, updated_at) VALUES
+        (1, '2026-06-05', vision_numeric('-100', 18, 4), 'EUR', 'RECURRING RENT', NULL, NULL, 1, 1, NULL,
+         1, 'monthly', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-06-20', vision_numeric('-50', 18, 4), 'USD', 'USD BILL', NULL, NULL, 2, NULL, NULL,
+         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-06-25', vision_numeric('2000', 18, 4), 'EUR', 'SALARY', NULL, NULL, 1, NULL, NULL,
+         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-07-01', vision_numeric('-29.5', 18, 4), 'EUR', 'WEEKLY GYM', NULL, NULL, 1, NULL, NULL,
+         1, 'weekly', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-05-01', vision_numeric('-15', 18, 4), 'EUR', 'OVERDUE', NULL, NULL, 1, NULL, NULL,
+         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-06-08', vision_numeric('-10', 18, 4), 'EUR', 'LATE BILL', NULL, NULL, 1, NULL, NULL,
+         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-07-05', vision_numeric('-20', 18, 4), 'CHF', 'CHF SUBSCRIPTION', NULL, NULL, 2, NULL, NULL,
+         1, 'monthly', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-10-01', vision_numeric('-100', 18, 4), 'EUR', 'BEYOND HORIZON', NULL, NULL, 1, NULL, NULL,
+         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (9, '2026-06-10', vision_numeric('-5', 18, 4), 'EUR', 'ALREADY EXECUTED', NULL, NULL, 1, NULL, NULL,
+         0, NULL, NULL, 1, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO planned_transaction_executions (planned_transaction_id, executed_transaction_id, execution_date, created_at) VALUES
+        (9, 3, '2026-06-10', '${SEED_TIME}')`,
+    ],
+    steps: crossWorkspaceSteps,
   },
 };
 
