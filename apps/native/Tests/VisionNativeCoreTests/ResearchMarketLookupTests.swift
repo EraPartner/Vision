@@ -131,6 +131,7 @@ struct ResearchMarketLookupTests {
         action.trade.units = "2"
         action.trade.broker = .unassigned
         #expect(action.effectiveBrokerId == nil)
+        await transport.waitForPresentations(1)
         await transport.pause("research-presentation")
         let first = Task { await action.recordTransaction() }
         await transport.waitForPause()
@@ -201,6 +202,9 @@ struct ResearchMarketLookupTests {
         action.trade.units = "2"
         action.trade.amount = "20"
         action.investment.name = "Keep both drafts"
+        // The trade edits queue a debounced math presentation; let it land first so the pause can only
+        // catch the validation that recordTransaction awaits.
+        await transport.waitForPresentations(1)
         await transport.pause("research-presentation")
         let stale = Task { await action.recordTransaction() }
         await transport.waitForPause()
@@ -289,7 +293,14 @@ private actor LookupTransport: APITransport {
         tradeWrites: [TaxValue] = [], investmentWrites: [TaxValue] = []
     private var pausePath: String?, gate: CheckedContinuation<Void, Never>?, waiter: CheckedContinuation<Void, Never>?
     private var began = false, createFails = false
+    private var presentationTarget = 0, presentationWaiter: CheckedContinuation<Void, Never>?
     func failCreate() { createFails = true }
+    func waitForPresentations(_ count: Int) async {
+        if presentations.count < count {
+            presentationTarget = count
+            await withCheckedContinuation { presentationWaiter = $0 }
+        }
+    }
     func pause(_ path: String) {
         pausePath = path
         began = false
@@ -311,6 +322,10 @@ private actor LookupTransport: APITransport {
     /// The research presentation runs in the app: the transport only scripts, records and pauses it.
     func presentation(_ input: TaxValue) async throws -> TaxValue {
         presentations.append(input)
+        if presentations.count >= presentationTarget, let waiter = presentationWaiter {
+            presentationWaiter = nil
+            waiter.resume()
+        }
         await pauseIfRequested("research-presentation")
         if input["kind"] == .string("providerQuote") {
             return .object([
