@@ -27,8 +27,8 @@ enum InsightsArea {
             try await database.run { session in try InsightsArea.count(session) }
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
-            let body = RequestBody.parseJavaScript(request.body)
-            try await database.run { session in try InsightsArea.dismiss(session, body: body) }
+            let body = try RequestBody.parseJavaScript(request.body)
+            return try await database.run { session in try InsightsArea.dismiss(session, body: body) }
         }
     }
 
@@ -70,7 +70,7 @@ enum InsightsArea {
         let isAlert = cashForecast?["prominence"]?.stringValue.map { AlertProminence.contains($0) } ?? false
         let digestCount = creep.new.count + creep.priceChanges.count + outliers.count + (isAlert ? 1 : 0)
         try saveCountIfVersion(session, count: digestCount, version: version)
-        return HandlerResult(data: .object(digest).envelopeValue)
+        return HandlerResult(data: JSValue.object(digest).envelopeValue)
     }
 
     /// `getInsightsCount`'s status values for `prominence: "alert"`.
