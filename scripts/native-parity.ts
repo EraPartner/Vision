@@ -6829,866 +6829,69 @@ export const AREAS: Record<string, ParityArea> = {
       { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
     ],
   },
-  analysisExtensions: {
+  analysisExecution: {
     router: { module: "analysis.ts", mountPath: "/api/analysis" },
-    // The P23 bounded extension operations over an already-fetched result: the
-    // preparation steps (convert, lookup/merge, append, calculate, unpivot, pivot),
-    // the calendar comparison, scenarios, sensitivity, goal seek and the formula
-    // model, each through the /extensions/evaluate route with its own validation
-    // and error surface. No ledger data is touched, so the seed stays empty.
-    seed: [],
+    // The P23 execution routes over the base datasets: the SQL mode of
+    // `/execute` (the executor's checks, the sandbox run, the page window and
+    // the workbench/formula pipeline over its result), the read-only
+    // rejections, and `/cancel` of a request that is not running. The visual
+    // plan, drill, pivot and saved-run paths join when the executor sub-phase
+    // ports them; the seed keeps three transactions the SQL reads. Records for
+    // the executor port: the corpus is committed once its replay exists, as
+    // `everyCorpusIsReplayed` requires.
+    now: `${SEED_TIME}`,
+    seed: [
+      `INSERT INTO accounts (id, name, currency, type) VALUES (1, 'Checking', 'EUR', 'checking')`,
+      `INSERT INTO recipients (id, name, normalized_name) VALUES (1, 'Grocer', 'grocer')`,
+      `INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, memo) VALUES
+(1, '2024-01-15', vision_numeric('100.5', 18, 4), 'EUR', 1, 1, 'groceries'),
+(2, '2024-02-20', vision_numeric('-3.25', 18, 4), 'EUR', 1, 1, 'refund'),
+(3, '2024-03-10', vision_numeric('7', 18, 4), 'USD', 1, 1, NULL)`,
+    ],
     steps: [
       {
-        operationId: "evaluateAnalysisExtension",
+        operationId: "executeAnalysis",
         method: "POST",
-        path: "/api/analysis/extensions/evaluate",
+        path: "/api/analysis/execute",
         body: {
-          operation: "prepare",
-          rows: [{ account: "a", amount: "abc" }],
+          mode: "sql",
+          requestId: "exec-0001",
+          sql: "SELECT transaction_id, amount, currency FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0002",
+          sql: "SELECT transaction_id, amount FROM vision_analysis.transactions_v2 WHERE currency = $1 ORDER BY transaction_id",
+          values: ["EUR"],
+          datasetIds: ["transactions"],
+          limit: 1,
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0003",
+          sql: "SELECT transaction_id, amount FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
           columns: [
-            { id: "account", type: "string" },
-            { id: "amount", type: "decimal" },
+            { id: "transaction_id", label: "Transaction", type: "integer" },
+            { id: "amount", label: "Amount", type: "decimal", nullable: true },
           ],
-          steps: [
-            {
-              type: "convert",
-              columnId: "amount",
-              targetType: "decimal",
-              onError: "null",
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            { kind: "food", amount: "abc" },
-            { kind: "rent", amount: "10" },
-          ],
-          columns: [
-            { id: "kind", type: "string" },
-            { id: "amount", type: "decimal" },
-          ],
-          steps: [{ type: "pivot", nameColumn: "kind", valueColumn: "amount" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            {
-              month: "2024-01-31",
-              account: "checking",
-              amount: "100.5",
-              active: "yes",
-            },
-            {
-              month: "bad-date",
-              account: "savings",
-              amount: "50",
-              active: "true",
-            },
-          ],
-          columns: [
-            { id: "month", type: "date" },
-            { id: "account", type: "string" },
-            { id: "amount", type: "decimal" },
-            { id: "active", type: "boolean" },
-          ],
-          steps: [
-            {
-              type: "convert",
-              columnId: "month",
-              targetType: "date",
-              onError: "null",
-            },
-            {
-              type: "convert",
-              columnId: "active",
-              targetType: "boolean",
-              onError: "null",
-            },
-            {
-              type: "convert",
-              columnId: "amount",
-              targetType: "integer",
-              onError: "null",
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            { account: "checking", amount: "100" },
-            { account: "savings", amount: "200" },
-            { account: "unknown", amount: "1" },
-          ],
-          columns: [
-            { id: "account", type: "string" },
-            { id: "amount", type: "decimal" },
-          ],
-          steps: [
-            {
-              type: "lookup",
-              keys: ["account"],
-              inputKeys: ["account_id"],
-              input: {
-                rows: [
-                  { account_id: "checking", rate: "0.5" },
-                  { account_id: "savings", rate: "0.25" },
-                ],
-                columns: [
-                  { id: "account_id", type: "string" },
-                  { id: "rate", type: "decimal" },
-                ],
-              },
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [{ account: "checking" }],
-          columns: [{ id: "account", type: "string" }],
-          steps: [
-            {
-              type: "lookup",
-              keys: ["account"],
-              inputKeys: ["account_id"],
-              input: {
-                rows: [
-                  { account_id: "checking", rate: "0.5" },
-                  { account_id: "checking", rate: "0.25" },
-                ],
-                columns: [
-                  { id: "account_id", type: "string" },
-                  { id: "rate", type: "decimal" },
-                ],
-              },
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [{ account: "checking" }, { account: "other" }],
-          columns: [{ id: "account", type: "string" }],
-          steps: [
-            {
-              type: "lookup",
-              keys: ["account"],
-              inputKeys: ["account_id"],
-              requireMatch: true,
-              input: {
-                rows: [{ account_id: "checking", rate: "0.5" }],
-                columns: [
-                  { id: "account_id", type: "string" },
-                  { id: "rate", type: "decimal" },
-                ],
-              },
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [{ account: "a", amount: "10" }],
-          columns: [
-            { id: "account", type: "string" },
-            { id: "amount", type: "decimal" },
-          ],
-          steps: [
-            {
-              type: "append",
-              input: {
-                rows: [
-                  { account: "b", amount: "20" },
-                  { account: "c", amount: null },
-                ],
-                columns: [
-                  { id: "account", type: "string" },
-                  { id: "amount", type: "decimal" },
-                ],
-              },
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [{ account: "a", amount: "10" }],
-          columns: [
-            { id: "account", type: "string" },
-            { id: "amount", type: "decimal" },
-          ],
-          steps: [
-            {
-              type: "append",
-              input: {
-                rows: [{ account: "b", amount: 20 }],
-                columns: [
-                  { id: "account", type: "string" },
-                  { id: "amount", type: "integer" },
-                ],
-              },
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          steps: [
-            {
-              type: "calculate",
-              formula: {
-                id: "double",
-                scope: "row",
-                expression: "row.amount * 2",
-              },
-              assumptions: {},
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          steps: [
-            {
-              type: "calculate",
-              formula: {
-                id: "total",
-                scope: "summary",
-                expression: "SUM(row.amount)",
-              },
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            { account: "checking", amount: "100", fee: "10" },
-            { account: "savings", amount: "200", fee: "5" },
-          ],
-          columns: [
-            { id: "account", type: "string" },
-            { id: "amount", type: "decimal" },
-            { id: "fee", type: "decimal" },
-          ],
-          steps: [{ type: "unpivot", columnIds: ["amount", "fee"] }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            { account: "checking", kind: "food", amount: "100" },
-            { account: "checking", kind: "rent", amount: "50" },
-            { account: "savings", kind: "food", amount: "200" },
-          ],
-          columns: [
-            { id: "account", type: "string" },
-            { id: "kind", type: "string" },
-            {
-              id: "amount",
-              type: "decimal",
-              unit: { kind: "money", currency: "EUR" },
-            },
-          ],
-          steps: [
-            {
-              type: "pivot",
-              groupColumns: ["account"],
-              nameColumn: "kind",
-              valueColumn: "amount",
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            { kind: "food", account: "checking" },
-            { kind: "food", account: "savings" },
-            { kind: "rent", account: "checking" },
-          ],
-          columns: [
-            { id: "kind", type: "string" },
-            { id: "account", type: "string" },
-          ],
-          steps: [
-            {
-              type: "pivot",
-              nameColumn: "kind",
-              valueColumn: "account",
-              aggregate: "count",
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: [
-            { kind: "food", amount: "100" },
-            { kind: "rent", amount: null },
-          ],
-          columns: [
-            { id: "kind", type: "string" },
-            { id: "amount", type: "decimal" },
-          ],
-          steps: [{ type: "pivot", nameColumn: "kind", valueColumn: "amount" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          steps: [{ type: "explode" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "prepare",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          steps: [{ type: "convert", columnId: "nope", targetType: "string" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "time",
-          rows: analysisExtensionRows,
-          columns: analysisExtensionColumns,
-          dateColumn: "month",
-          valueColumns: ["amount"],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "time",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          dateColumn: "month",
-          valueColumns: ["amount"],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "time",
-          rows: [
-            { month: "2024-01-01", amount: "10" },
-            { month: "2024-01-15", amount: "30" },
-          ],
-          columns: [
-            { id: "month", type: "date" },
-            { id: "amount", type: "decimal" },
-          ],
-          dateColumn: "month",
-          valueColumns: ["amount"],
-          bucket: "week",
-          missing: "zero",
-          from: "2024-01-01",
-          to: "2024-01-15",
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "time",
-          rows: analysisExtensionRows,
-          columns: analysisExtensionColumns,
-          dateColumn: "month",
-          valueColumns: ["amount"],
-          bucket: "decade",
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "time",
-          rows: analysisExtensionRows,
-          columns: analysisExtensionColumns,
-          dateColumn: "month",
-          valueColumns: ["account"],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "time",
-          rows: [
-            { month: "2024-01-31", balance: "100" },
-            { month: "2024-02-29", balance: "90" },
-          ],
-          columns: [
-            { id: "month", type: "date" },
-            { id: "balance", type: "decimal", temporalKind: "stock" },
-          ],
-          dateColumn: "month",
-          valueColumns: ["balance"],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "scenarios",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "total",
-              scope: "summary",
-              expression: "SUM(row.amount) + assumption.growth",
-            },
-          ],
-          assumptions: { growth: "10" },
-          assumptionUnits: { growth: "EUR" },
-          scenarios: [
-            { id: "base", name: "Base case" },
-            { id: "high", assumptions: { growth: "20" } },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "scenarios",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          scenarios: [{ id: "bad id" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "sensitivity",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "total",
-              scope: "summary",
-              expression: "SUM(row.amount) + assumption.growth",
-            },
-          ],
-          assumptions: {},
-          assumptionUnits: { growth: "EUR" },
-          outcomeId: "total",
-          variables: [{ id: "growth", values: ["5", "10", "15"] }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "sensitivity",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [{ id: "total", scope: "row", expression: "row.amount" }],
-          outcomeId: "total",
-          variables: [{ id: "growth", values: ["1"] }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "sensitivity",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            { id: "total", scope: "summary", expression: "SUM(row.amount)" },
-          ],
-          outcomeId: "total",
-          variables: [{ id: "growth", values: [] }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "goal",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "outcome",
-              scope: "summary",
-              expression: "SUM(row.amount) + assumption.growth",
-            },
-          ],
-          assumptionUnits: { growth: "EUR" },
-          outcomeId: "outcome",
-          variableId: "growth",
-          target: "360.75",
-          lower: "0",
-          upper: "100",
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "goal",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "outcome",
-              scope: "summary",
-              expression: "SUM(row.amount) + assumption.growth",
-            },
-          ],
-          outcomeId: "outcome",
-          variableId: "growth",
-          target: "1",
-          lower: "0",
-          upper: "100",
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "goal",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "outcome",
-              scope: "summary",
-              expression:
-                "(SUM(row.amount) + assumption.growth) * assumption.growth",
-            },
-          ],
-          outcomeId: "outcome",
-          variableId: "growth",
-          target: "4000",
-          lower: "0",
-          upper: "100",
-          maxIterations: 2,
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "goal",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "outcome",
-              scope: "summary",
-              expression: "SUM(row.amount) + assumption.growth",
-            },
-          ],
-          outcomeId: "outcome",
-          variableId: "growth",
-          target: "360.75",
-          lower: "0",
-          upper: "100",
-          maxIterations: 0,
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "goal",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "outcome",
-              scope: "summary",
-              expression: "SUM(row.amount) + 1/0",
-            },
-          ],
-          outcomeId: "outcome",
-          variableId: "growth",
-          target: "360.75",
-          lower: "0",
-          upper: "100",
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            { id: "net", scope: "row", expression: "ROUND(row.amount / 2, 0)" },
-            {
-              id: "flag",
-              scope: "row",
-              expression: 'IF(row.amount > 100, "high", "low")',
-            },
-            { id: "total", scope: "summary", expression: "SUM(row.amount)" },
-            { id: "avg", scope: "summary", expression: "AVERAGE(row.amount)" },
-            { id: "mn", scope: "summary", expression: "MIN(row.amount)" },
-            { id: "mx", scope: "summary", expression: "MAX(row.amount)" },
-            { id: "cnt", scope: "summary", expression: "COUNT(row.account)" },
-            {
-              id: "cf",
-              scope: "summary",
-              expression: 'COUNTIF(row.currency, "==", "EUR")',
-            },
-            {
-              id: "sf",
-              scope: "summary",
-              expression: 'SUMIF(row.account, "!=", "savings", row.amount)',
-            },
-            { id: "med", scope: "summary", expression: "MEDIAN(row.amount)" },
-            { id: "sd", scope: "summary", expression: "STDEV(row.amount)" },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: [
-            { currency: "EUR", open: "10" },
-            { currency: "EUR", open: "20" },
-          ],
-          columns: [
-            { id: "currency", type: "currency" },
-            {
-              id: "open",
-              type: "decimal",
-              unit: { kind: "money", currencyColumn: "currency" },
-            },
-          ],
-          formulas: [
-            { id: "m1", scope: "summary", expression: "SUM(row.open)" },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: [
-            { currency: "EUR", open: "10" },
-            { currency: "USD", open: "20" },
-          ],
-          columns: [
-            { id: "currency", type: "currency" },
-            {
-              id: "open",
-              type: "decimal",
-              unit: { kind: "money", currencyColumn: "currency" },
-            },
-          ],
-          formulas: [
-            { id: "m1", scope: "summary", expression: "SUM(row.open)" },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [{ id: "dz", scope: "row", expression: "row.amount / 0" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [{ id: "u", scope: "row", expression: "row.missing + 1" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [{ id: "u", scope: "row", expression: "row.amount % 2" }],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            { id: "dup", scope: "row", expression: "row.amount" },
-            { id: "dup", scope: "summary", expression: "SUM(row.amount)" },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            { id: "a", scope: "summary", expression: "formula.b + 1" },
-            { id: "b", scope: "summary", expression: "formula.a + 1" },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          formulas: [
-            {
-              id: "n",
-              scope: "summary",
-              expression: "SUM(row.amount) + MAX(row.amount)",
-            },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
-          inputComplete: false,
-          formulas: [
-            { id: "s", scope: "summary", expression: "SUM(row.amount)" },
-          ],
-        },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {
-          operation: "formulas",
-          rows: analysisExtensionCleanRows,
-          columns: analysisExtensionCleanColumns,
           workbench: {
             steps: [
               {
                 type: "calculate",
                 formula: {
-                  id: "double",
+                  id: "doubled",
                   scope: "row",
                   expression: "row.amount * 2",
                 },
@@ -7696,93 +6899,116 @@ export const AREAS: Record<string, ParityArea> = {
               },
             ],
           },
-          formulas: [
-            { id: "half", scope: "row", expression: "row.double / 4" },
-          ],
+          formulaModel: {
+            formulas: [
+              { id: "total", scope: "summary", expression: "SUM(row.doubled)" },
+            ],
+            assumptions: [],
+            assumptionValues: {},
+          },
         },
       },
       {
-        operationId: "evaluateAnalysisExtension",
+        operationId: "executeAnalysis",
         method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: { operation: "prepare", rows: [], complete: "yes" },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
+        path: "/api/analysis/execute",
         body: {
-          operation: "goal",
-          rows: [],
-          outcomeId: "o",
-          variableId: "v",
-          target: {},
-          lower: "0",
-          upper: "1",
+          mode: "sql",
+          sql: "SELECT transaction_id FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
         },
       },
       {
-        operationId: "evaluateAnalysisExtension",
+        operationId: "executeAnalysis",
         method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: { operation: "prepare", rows: [], formulas: "x" },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
+        path: "/api/analysis/execute",
         body: {
-          operation: "time",
-          rows: [],
-          dateColumn: 5,
-          valueColumns: "amount",
+          mode: "sql",
+          requestId: "exec-0004",
+          sql: "SELECT transaction_id FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
+          values: [["nested"]],
         },
       },
       {
-        operationId: "evaluateAnalysisExtension",
+        operationId: "executeAnalysis",
         method: "POST",
-        path: "/api/analysis/extensions/evaluate",
+        path: "/api/analysis/execute",
         body: {
-          operation: "time",
-          rows: [],
-          dateColumn: "month",
-          valueColumns: [1],
+          mode: "sql",
+          requestId: "exec-0005",
+          sql: "UPDATE vision_analysis.transactions_v2 SET amount = '1'",
+          datasetIds: ["transactions"],
         },
       },
       {
-        operationId: "evaluateAnalysisExtension",
+        operationId: "executeAnalysis",
         method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: { operation: "nope", rows: [] },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: {},
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: { operation: "prepare", rows: "x" },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
-        body: { operation: "prepare", rows: ["x"] },
-      },
-      {
-        operationId: "evaluateAnalysisExtension",
-        method: "POST",
-        path: "/api/analysis/extensions/evaluate",
+        path: "/api/analysis/execute",
         body: {
-          operation: "prepare",
-          rows: analysisExtensionCleanRows,
-          columns: ["x"],
-          steps: [],
+          mode: "sql",
+          requestId: "exec-0006",
+          sql: "SELECT transaction_id, account_name FROM vision_analysis.transactions_v2 t JOIN vision_analysis.accounts_v1 a ON a.account_id = t.account_id",
+          datasetIds: ["transactions"],
         },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0007",
+          sql: "SELECT transaction_id FROM sqlite_master",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0008",
+          sql: "SELECT transaction_id FROM vision_analysis.transactions_v2",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0009",
+          sql: "SELECT transaction_id FROM vision_analysis.holding_events_v1",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: { mode: "sql" },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: { datasetId: "transactions" },
+          requestId: "exec-0010",
+        },
+      },
+      {
+        operationId: "cancelAnalysis",
+        method: "POST",
+        path: "/api/analysis/cancel/not-running-id",
+      },
+      {
+        operationId: "cancelAnalysis",
+        method: "POST",
+        path: "/api/analysis/cancel/short",
       },
     ],
   },
