@@ -131,7 +131,7 @@ struct ResearchMarketLookupTests {
         action.trade.units = "2"
         action.trade.broker = .unassigned
         #expect(action.effectiveBrokerId == nil)
-        try await settleUnitMath(action)
+        await transport.waitForPresentations(1)
         await transport.pause("research-presentation")
         let first = Task { await action.recordTransaction() }
         await transport.waitForPause()
@@ -202,7 +202,9 @@ struct ResearchMarketLookupTests {
         action.trade.units = "2"
         action.trade.amount = "20"
         action.investment.name = "Keep both drafts"
-        try await settleUnitMath(action)
+        // The trade edits queue a debounced math presentation; let it land first so the pause can only
+        // catch the validation that recordTransaction awaits.
+        await transport.waitForPresentations(1)
         await transport.pause("research-presentation")
         let stale = Task { await action.recordTransaction() }
         await transport.waitForPause()
@@ -259,19 +261,6 @@ struct ResearchMarketLookupTests {
     }
 }
 
-/// Trade edits queue the debounced unit math (150 ms), which calls the presentation too. Waiting
-/// for it before a test pauses the presentation means the pause can only hold
-/// recordTransaction's own request; otherwise a late-starting record task lets the math request
-/// take the pause and the record runs unpaused.
-@MainActor private func settleUnitMath(_ action: ResearchMarketActionModel) async throws {
-    var waited = 0
-    while action.unitMath == nil, waited < 500 {
-        try await Task.sleep(nanoseconds: 10_000_000)
-        waited += 1
-    }
-    #expect(action.unitMath != nil)
-}
-
 private func lookupClient(_ transport: LookupTransport) -> PresentationStubService {
     PresentationStubService(
         base: .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0),
@@ -304,7 +293,14 @@ private actor LookupTransport: APITransport {
         tradeWrites: [TaxValue] = [], investmentWrites: [TaxValue] = []
     private var pausePath: String?, gate: CheckedContinuation<Void, Never>?, waiter: CheckedContinuation<Void, Never>?
     private var began = false, createFails = false
+    private var presentationTarget = 0, presentationWaiter: CheckedContinuation<Void, Never>?
     func failCreate() { createFails = true }
+    func waitForPresentations(_ count: Int) async {
+        if presentations.count < count {
+            presentationTarget = count
+            await withCheckedContinuation { presentationWaiter = $0 }
+        }
+    }
     func pause(_ path: String) {
         pausePath = path
         began = false
@@ -326,6 +322,10 @@ private actor LookupTransport: APITransport {
     /// The research presentation runs in the app: the transport only scripts, records and pauses it.
     func presentation(_ input: TaxValue) async throws -> TaxValue {
         presentations.append(input)
+        if presentations.count >= presentationTarget, let waiter = presentationWaiter {
+            presentationWaiter = nil
+            waiter.resume()
+        }
         await pauseIfRequested("research-presentation")
         if input["kind"] == .string("providerQuote") {
             return .object([
