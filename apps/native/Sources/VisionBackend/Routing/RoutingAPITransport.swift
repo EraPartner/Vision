@@ -54,7 +54,7 @@ public enum PortedOperations {
         "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog",
         "listSavedAnalyses", "getSavedAnalysis", "deleteSavedAnalysis", "listSavedAnalysisVersions",
         "createSavedAnalysis", "updateSavedAnalysis", "restoreSavedAnalysisVersion",
-        "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "runSavedAnalysis",
+        "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "runSavedAnalysis", "checkAnalysisMonitor",
     ]
 }
 

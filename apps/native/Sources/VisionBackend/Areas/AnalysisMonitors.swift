@@ -7,8 +7,10 @@ import VisionNativeCore
 /// their target, frozen and declared-column checks, the patch with its condition-change
 /// resets, the observation history, and the notification inbox with its idempotent read.
 ///
-/// `checkAnalysisMonitor` runs the saved analysis and stays on Bun until the executor
-/// sub-phase. The service throws plain errors the production error handler answers
+/// `checkAnalysisMonitor` runs in-process too (`Analysis/AnalysisMonitorChecks.swift`):
+/// the lease claim, the saved-analysis run through the ported executor with its
+/// threshold classification, the dossier evidence hash, and the observation state
+/// machine. The service throws plain errors the production error handler answers
 /// generically, so every failure the client sees is the status's generic message —
 /// the corpus pins that — including the 500 a threshold outside the decimal pattern
 /// raises (the schema's refine crashes, as zod 4 runs it past the failed regex).
@@ -203,7 +205,7 @@ enum AnalysisMonitors {
     }
 
     /// `mapObservation` of an observation table row (the driver's parsed timestamp).
-    private static func observation(_ row: SQLRow) throws -> JSONValue {
+    static func observation(_ row: SQLRow) throws -> JSONValue {
         .object([
             "id": .string(try row.text("id")),
             "monitorId": .string(try row.text("monitor_id")),
@@ -229,7 +231,7 @@ enum AnalysisMonitors {
     }
 
     /// A stored jsonb document echoed as `JSON.parse` reads it; SQL NULL stays null.
-    private static func jsonbDocument(_ row: SQLRow, _ column: String) throws -> JSONValue {
+    static func jsonbDocument(_ row: SQLRow, _ column: String) throws -> JSONValue {
         guard let text = try row.optionalText(column) else { return .null }
         return JSValue.parse(text)?.envelopeValue ?? .null
     }
@@ -318,6 +320,15 @@ enum AnalysisMonitors {
             let id = try AnalysisMonitors.uuidPath(request, "id")
             return try await database.run { session in
                 try AnalysisMonitors.read(session, id: id)
+            }
+        }
+        backend.serve(OpenAPIOperations.CheckAnalysisMonitor.self) { request in
+            let id = try AnalysisMonitors.uuidPath(request, "id")
+            return try await database.run { session in
+                guard let observation = try AnalysisMonitorChecks.check(session, id: id) else {
+                    throw AnalysisMonitors.failure(409)
+                }
+                return HandlerResult(data: observation)
             }
         }
     }

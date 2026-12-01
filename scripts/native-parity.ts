@@ -6212,10 +6212,14 @@ export const AREAS: Record<string, ParityArea> = {
   },
   analysisMonitors: {
     router: { module: "analysisMonitors.ts", mountPath: "/api/analysis/monitors" },
-    // The P23 monitor CRUD: the list with the latest observation embedded, the threshold
-    // and dossier creates (the target, frozen and field checks), the patch with its
-    // condition-change resets, the observations and the notification inbox with its
-    // idempotent read. The check stays on Bun until the executor lands.
+    // The P23 monitor CRUD and check: the list with the latest observation embedded,
+    // the threshold and dossier creates (the target, frozen and field checks), the patch
+    // with its condition-change resets, the observations, the notification inbox with
+    // its idempotent read, and the check itself — the multi-row analysis that cannot
+    // prove its condition, the single-row one whose seeded prior observation sits on the
+    // far side of its boundary (the crossing trigger writes its notification, then the
+    // next check reports the episode already handled), a first check's baseline, the
+    // dossier evidence hash, and the disabled and missing ids.
     seed: [
       `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES
 ('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}}'), vision_jsonb('[{"kind":"line"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
@@ -6231,7 +6235,7 @@ export const AREAS: Record<string, ParityArea> = {
          "name": "Frozen drift", "workspace": "portfolio", "expectedResult": {"columns": [{"id": "sum_amount", "label": "Net", "type": "decimal", "nullable": true}]}}'),
          '${SEED_TIME}')`,
       `INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES
-      ('11111111-1111-4111-8111-111111111111', 1, 'research', 'Growth dossier', vision_jsonb('{}'),
+      ('11111111-1111-4111-8111-111111111111', 2, 'research', 'Growth dossier', vision_jsonb('{"evidence":[{"id":"e-2","note":"first"},{"id":"e-1","note":"second"}]}'),
          '${SEED_TIME}', '${SEED_TIME}')`,
       `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
          historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
@@ -6258,6 +6262,39 @@ export const AREAS: Record<string, ParityArea> = {
          '44444444-4444-4444-8444-444444444444', 'analysis-threshold', 'Spending above threshold',
          'threshold-triggered', 'Spending crossed the threshold', '100', '123.5',
          '66666666-6666-4666-8666-666666666666', '${SEED_TIME}')`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, created_at, updated_at) VALUES
+      ('77777777-7777-4777-8777-77777777777a', 'analysis:custom-one', 'Total spending', 'budgeting', 1, 'live',
+         vision_jsonb('{}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at) VALUES
+      ('77777777-7777-4777-8777-77777777777a', 1, vision_jsonb('{"name":"Total spending","source":{"kind":"custom-sql","text":"SELECT 97.25 AS \\"sum_amount\\"","datasetIds":["transactions"]},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[],"assumptions":[],"calculations":[],"definitionId":"analysis:custom-one","presentations":[],"expectedResult":{"columns":[{"id":"sum_amount","type":"decimal","label":"Net","nullable":true}]},"contractVersion":1,"definitionVersion":1}'), '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('77777777-7777-4777-8777-77777777777b', 'analysis-threshold', 'Watch the total', 1,
+         '77777777-7777-4777-8777-77777777777a', NULL, '77777777-7777-4777-8777-77777777777a',
+         'Total spending', 'sum_amount', 'below', '100', 60, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'analysis-threshold', 'First watch', 1,
+         '77777777-7777-4777-8777-77777777777a', NULL, '77777777-7777-4777-8777-77777777777a',
+         'Total spending', 'sum_amount', 'above', '90', 60, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitor_observations (id, monitor_id, status, previous_value, current_value,
+         analysis_definition_version, analysis_run_status, coverage_json, reason_code, reason, checked_at,
+         condition_revision) VALUES
+      ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '77777777-7777-4777-8777-77777777777b', 'unchanged', '100',
+         '150', 1, 'completed', vision_jsonb('{"status": "unknown"}'), 'threshold-not-met',
+         'The threshold condition is not met.', '${SEED_TIME}', 1)`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('88888888-8888-4888-8888-888888888888', 'analysis-threshold', 'Paused watch', 0,
+         '77777777-7777-4777-8777-77777777777a', NULL, '77777777-7777-4777-8777-77777777777a',
+         'Total spending', 'sum_amount', 'below', '90', 60, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
     ],
     steps: [{ operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
       { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=1&offset=1" },
@@ -6405,6 +6442,54 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "readAnalysisMonitorNotification",
         method: "POST",
         path: "/api/analysis/monitors/notifications/99999999-9999-4999-8999-999999999999/read",
+      },
+      // The check: the multi-row analysis cannot prove its condition, the single-row
+      // one baselines then crosses below its boundary, the dossier's evidence hashes
+      // to a baseline, and the disabled and missing ids answer 409/404.
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/77777777-7777-4777-8777-77777777777b/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/77777777-7777-4777-8777-77777777777b/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/88888888-8888-4888-8888-888888888888/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999/check",
+      },
+      {
+        operationId: "listAnalysisMonitorNotifications",
+        method: "GET",
+        path: "/api/analysis/monitors/notifications",
       },
       {
         operationId: "deleteAnalysisMonitor",

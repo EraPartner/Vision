@@ -16,9 +16,23 @@ enum SavedAnalysisRuns {
         var code: String?
     }
 
+    /// An execution failure `runSavedAnalysis` re-threw, tagged with its run id
+    /// (`tagWithMonitor`); the production handler answers the cause generically, the
+    /// monitor check reads the run it left behind.
+    struct TaggedRunFailure: Error {
+        let cause: Error
+        let runId: String  // lint:allow raw-id the saved analysis run id the monitor check reads
+    }
+
     /// `runSavedAnalysis(id)`: execute the saved definition, store the run, answer the
     /// updated saved analysis.
     static func run(_ session: BackendSession, id: String) throws -> JSONValue {
+        try runWithId(session, id: id).saved
+    }
+
+    /// `runSavedAnalysis(id, { includeRunId: true })`: the updated saved analysis and
+    /// the id of the run that just executed.
+    static func runWithId(_ session: BackendSession, id: String) throws -> (saved: JSONValue, runId: String) {  // lint:allow raw-id the saved analysis run id the monitor check reads
         guard let saved = try SavedAnalysesArea.savedRow(session, id: id) else {
             throw BackendHTTPError(
                 status: 404, code: "INVALID_ANALYSIS_REQUEST", message: "Saved analysis not found")
@@ -70,13 +84,7 @@ enum SavedAnalysisRuns {
             }
         } catch {
             let cancelled = (error as? AnalysisExecutor.Failure)?.code == "57014"  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
-            let message = (error as? Failure)?.message
-                ?? (error as? AnalysisExecutor.Failure)?.message
-                ?? (error as? AnalysisFinancialDatasets.Failure)?.message
-                ?? (error as? AnalysisSQLRules.Violation)?.message
-                ?? (error as? VisualCompiler.Failure)?.message
-                ?? (error as? BackendHTTPError)?.message
-                ?? String(describing: error)
+            let message = failureMessage(error)
             let errorJson = JSObject([
                 ("code", .string(cancelled ? "cancelled" : "execution-failed")),
                 ("message", .string(message)),
@@ -92,13 +100,26 @@ enum SavedAnalysisRuns {
                     "UPDATE saved_analyses SET refresh_status = 'failed', last_error_json = vision_jsonb(?), updated_at = now() WHERE id = ?",
                     [.text(JSValue.object(errorJson).jsonText), .text(id)])
             }
-            throw error
+            throw TaggedRunFailure(cause: error, runId: runId)
         }
         guard let updated = try SavedAnalysesArea.read(session, id: id) else {
             throw BackendHTTPError(
                 status: 404, code: "INVALID_ANALYSIS_REQUEST", message: "Saved analysis not found")
         }
-        return updated
+        return (updated, runId)
+    }
+
+    /// `errorMessage(caught)`: the message of an execution failure, the cause of a
+    /// tagged one included.
+    static func failureMessage(_ error: Error) -> String {
+        if let tagged = error as? TaggedRunFailure { return failureMessage(tagged.cause) }
+        return (error as? Failure)?.message
+            ?? (error as? AnalysisExecutor.Failure)?.message
+            ?? (error as? AnalysisFinancialDatasets.Failure)?.message
+            ?? (error as? AnalysisSQLRules.Violation)?.message
+            ?? (error as? VisualCompiler.Failure)?.message
+            ?? (error as? BackendHTTPError)?.message
+            ?? String(describing: error)
     }
 
     // MARK: - runtimeRequest
