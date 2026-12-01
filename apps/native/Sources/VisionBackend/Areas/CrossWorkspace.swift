@@ -555,7 +555,7 @@ enum CrossWorkspaceArea {
 
         let rows = try session.rows(
             """
-            SELECT a.id, a.name, a.currency, bal.balance_parts
+            SELECT a.id, a.name, a.currency, bp.balance_parts
               FROM accounts a
               \(AccountBalanceSQL.balancePartsJoin(asOfDate: "?1"))
              WHERE a.spendable AND a.is_active
