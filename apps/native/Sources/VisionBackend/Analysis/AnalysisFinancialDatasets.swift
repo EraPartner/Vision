@@ -1,0 +1,871 @@
+import Foundation
+
+/// `services/analysisFinancialDatasets.ts`: the six bounded financial service datasets of
+/// ADR-263 — the descriptors and their column metadata, `strictDatedConversion` over the
+/// stored FX table, `localRows` (the raw SQL the datasets read, the partitioned portfolio
+/// core behind positions), the filters, groups and measures computed over the source, and
+/// the canonical result with coverage and provenance.
+///
+/// `benchmark-history` needs the chart fetch of `researchAggregator` (P24); the Swift
+/// backend refuses it until that upstream is ported, the one deliberate gap.
+enum AnalysisFinancialDatasets {
+    /// A plain service Error: the execute route maps it to `ANALYSIS_EXECUTION_REJECTED`.
+    struct Failure: Error {
+        let message: String
+    }
+
+    /// `present()`: a value an invariant of the caller guarantees; breaking it is a bug.
+    private static func present<T>(_ value: T?, _ what: String) throws -> T {
+        guard let value else { throw Failure(message: "Financial analysis invariant broken: \(what) is missing") }
+        return value
+    }
+
+    // MARK: - The plan
+
+    /// `FinancialAnalysisPlan` as the route's visual plan holds it.
+    struct Plan {
+        let datasetId: String  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+        let fields: [String]
+        let groups: [String]
+        let measures: [String]
+        let filters: [Filter]
+        let orderBy: [(id: String, direction: String)]
+        let limit: Double?
+        let reportingCurrency: String?  // lint:allow raw-currency the plan's reporting currency code, passed through unvalidated
+        let from: String?
+        let to: String?
+        let symbol: String?
+        let range: String?
+        let costBasisMethod: String?
+
+        struct Filter {
+            let fieldId: String  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+            let `operator`: String
+            let value: JSValue?
+        }
+
+        /// The plan's keys as the service reads them; `null` counts as absent the way the
+        /// route schema's `nullAsAbsent` reads it.
+        static func planNumber(_ value: JSValue?) -> Double? {
+            if case .number(let number) = value { return number }
+            return nil
+        }
+
+        init(_ object: JSObject) {
+            datasetId = object["datasetId"]?.stringValue ?? ""
+            func list(_ key: String) -> [String] {
+                object[key]?.arrayValue?.compactMap(\.stringValue) ?? []
+            }
+            fields = list("fields")
+            groups = list("groups")
+            measures = list("measures")
+            filters = (object["filters"]?.arrayValue ?? []).compactMap { item in
+                guard let entry = item.objectValue, let fieldId = entry["fieldId"]?.stringValue,
+                    let op = entry["operator"]?.stringValue
+                else { return nil }
+                return Filter(fieldId: fieldId, operator: op, value: entry["value"])
+            }
+            orderBy = (object["orderBy"]?.arrayValue ?? []).compactMap { item in
+                guard let entry = item.objectValue, let id = entry["id"]?.stringValue,
+                    let direction = entry["direction"]?.stringValue
+                else { return nil }
+                return (id: id, direction: direction)
+            }
+            limit = planNumber(object["limit"])
+            func text(_ key: String) -> String? {
+                guard let value = object[key], value != .null else { return nil }
+                return value.stringValue
+            }
+            reportingCurrency = text("reportingCurrency")
+            from = text("from")
+            to = text("to")
+            symbol = text("symbol")
+            range = text("range")
+            costBasisMethod = text("costBasisMethod")
+        }
+    }
+
+    // MARK: - The descriptors
+
+    /// `financialColumnMetadata`: the unit, and the stock-column metadata, a decimal
+    /// field carries. `total_units` is a quantity, `return_pct` a percentage of 100,
+    /// `rate_to_eur` a ratio, and every other decimal a money amount in the plan's
+    /// `currency` parameter (the benchmark's in its own currency column).
+    private struct Field {
+        let id: String
+        let type: String
+        let label: String?
+        let unit: JSObject?
+        let stock: Bool
+        let additive: Bool
+
+        init(_ id: String, _ type: String, label: String? = nil, unit: JSObject? = nil, stock: Bool = false, additive: Bool = true) {
+            self.id = id
+            self.type = type
+            self.label = label
+            self.unit = unit
+            self.stock = stock
+            self.additive = additive
+        }
+    }
+
+    /// One field or measure as the result's columns carry it: id, label, type, then the
+    /// metadata keys, in `financialColumnMetadata`'s order.
+    private static func columnJSON(_ field: Field, id: String? = nil, label: String? = nil, accountKey: Bool = false) -> JSObject {
+        var column = JSObject()
+        column["id"] = .string(id ?? field.id)
+        column["label"] = .string(label ?? field.label ?? field.id.replacingOccurrences(of: "_", with: " "))
+        column["type"] = .string(field.type)
+        if let unit = field.unit { column["unit"] = .object(unit) }
+        if field.stock {
+            column["temporalKind"] = .string("stock")
+            column["aggregation"] = .string("last")
+            if accountKey { column["requiredTimeGroups"] = .array([.string("account_key")]) }
+        }
+        return column
+    }
+
+    private static let quantityUnit = JSObject([("kind", .string("quantity")), ("instrumentColumn", .string("investment_id"))])
+    private static let percentUnit = JSObject([("kind", .string("percentage")), ("percentageBasis", .string("percent"))])
+    private static let ratioUnit = JSObject([("kind", .string("percentage")), ("percentageBasis", .string("ratio"))])
+    private static let moneyParameterUnit = JSObject([("kind", .string("money")), ("currencyParameterId", .string("currency"))])
+    private static let moneyColumnUnit = JSObject([("kind", .string("money")), ("currencyColumn", .string("currency"))])
+
+    private static let positionFields: [Field] = [
+        Field("investment_id", "integer"),
+        Field("investment_name", "string"),
+        Field("symbol", "string"),
+        Field("asset_class", "string"),
+        Field("currency", "currency"),
+        Field("original_currency", "currency"),
+        Field("total_units", "decimal", unit: quantityUnit),
+        Field("current_value", "decimal", unit: moneyParameterUnit),
+        Field("total_invested", "decimal", unit: moneyParameterUnit),
+        Field("avg_cost_basis", "decimal", unit: moneyParameterUnit, additive: false),
+        Field("realized_gain", "decimal", unit: moneyParameterUnit),
+        Field("unrealized_gain", "decimal", unit: moneyParameterUnit),
+        Field("gain_loss", "decimal", unit: moneyParameterUnit),
+        Field("return_pct", "decimal", unit: percentUnit, additive: false),
+        Field("coverage", "string"),
+    ]
+    private static let historyFields: [Field] = [
+        Field("date", "date"),
+        Field("currency", "currency"),
+        Field("value", "decimal", unit: moneyParameterUnit, stock: true),
+        Field("invested", "decimal", unit: moneyParameterUnit, stock: true),
+        Field("gain_loss", "decimal", unit: moneyParameterUnit, stock: true),
+        Field("return_pct", "decimal", unit: percentUnit, stock: true, additive: false),
+    ]
+    private static let fxHistoryFields: [Field] = [
+        Field("date", "date"),
+        Field("currency", "currency"),
+        Field("rate_to_eur", "decimal", unit: ratioUnit, stock: true, additive: false),
+    ]
+    private static let benchmarkHistoryFields: [Field] = [
+        Field("date", "date"),
+        Field("symbol", "string"),
+        Field("currency", "currency"),
+        Field("close", "decimal", unit: moneyColumnUnit, stock: true, additive: false),
+        Field("return_pct", "decimal", unit: percentUnit, stock: true, additive: false),
+    ]
+
+    /// One dataset: its label, fields, and the `count` plus avg/min/max(/sum) measures the
+    /// decimal fields give, in `FINANCIAL_ANALYSIS_DATASETS`' declaration order.
+    private static func descriptor(_ datasetId: String) -> (fields: [Field], measures: [Field], accountKey: Bool)? {  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+        let fields: [Field]
+        var accountKey = false
+        switch datasetId {
+        case "positions":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            fields = positionFields
+        case "cost-basis":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            fields = positionFields
+        case "portfolio-history":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            fields = historyFields
+        case "broker-history":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            fields = historyFields + [
+                Field("account_key", "string"),
+                Field("account_id", "integer"),
+                Field("account_name", "string"),
+            ]
+        case "fx-history":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            fields = fxHistoryFields
+        case "benchmark-history":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            fields = benchmarkHistoryFields
+        default:
+            return nil
+        }
+        var measures = [Field("count", "integer", label: "Row count")]
+        for field in fields where field.unit != nil {
+            let ops = ["avg", "min", "max"] + (field.additive ? ["sum"] : [])
+            for op in ops {
+                measures.append(
+                    Field(
+                        "\(op)_\(field.id)", "decimal", unit: field.unit, stock: field.stock,
+                        additive: field.additive))
+            }
+        }
+        return (fields, measures, accountKey)
+    }
+
+    /// `isFinancialAnalysisDataset`: the six service dataset ids.
+    static func isFinancialDataset(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return descriptor(id) != nil
+    }
+
+    // MARK: - strictDatedConversion
+
+    /// A stored rate: decimal text that keeps the stored precision.
+    private struct StoredRate {
+        let date: String
+        let rate: String
+    }
+
+    /// `strictDatedConversion`: convert at the most recent stored rate strictly on or
+    /// before the date; a missing rate is never a 1:1 estimate.
+    static func strictDatedConversion(
+        _ amount: DecimalJS, from: String, to: String, date: String, rates: [String: [StoredRate]]
+    ) -> (value: String?, coverage: String) {
+        func rate(_ code: String) -> DecimalJS? {
+            guard code != "EUR" else { return .one }
+            guard let entries = rates[code] else { return nil }
+            var lo = 0
+            var hi = entries.count - 1
+            while lo <= hi {
+                let mid = (lo + hi) / 2
+                if entries[mid].date == date { return decimalGTZero(entries[mid].rate) }
+                if entries[mid].date < date { lo = mid + 1 } else { hi = mid - 1 }
+            }
+            return hi >= 0 ? decimalGTZero(entries[hi].rate) : nil
+        }
+        if from == to {
+            return (amount.description, "complete")
+        }
+        guard let source = rate(from), let target = rate(to) else {
+            return (nil, "partial")
+        }
+        return (((try? amount.times(source).dividedBy(target)) ?? DecimalJS.zero).description, "complete")
+    }
+
+    /// The rate as `toDecimal(value).gt(0)` reads it; text `toDecimal` refuses counts as absent.
+    private static func decimalGTZero(_ text: String) -> DecimalJS? {
+        guard let value = try? DecimalJS.from(text) else { return nil }
+        return value.gt(.zero) ? value : nil
+    }
+
+    /// `toDecimal` of `lib/money.ts`: null, undefined and "" are 0; a number is its digits.
+    private static func toDecimal(_ value: JSValue) throws -> DecimalJS {
+        switch value {
+        case .null: return .zero
+        case .number(let number): return (try? DecimalJS(number)) ?? .zero
+        case .string(let text):
+            if text.isEmpty { return .zero }
+            guard let decimal = try? DecimalJS.from(text) else {
+                throw Failure(message: "[not a valid decimal]")
+            }
+            return decimal
+        case .bool, .array, .object: return .zero
+        }
+    }
+
+    // MARK: - localRows
+
+    /// One source row: pg values as the service reads them (text for NUMERIC, numbers for
+    /// INTEGER, null for NULL), plus the positions' `missing_quote` and `missing_fx` flags.
+    private static func rowObject(_ pairs: [(String, JSValue)]) -> JSObject {
+        var row = JSObject()
+        for (key, value) in pairs { row[key] = value }
+        return row
+    }
+
+    private static let MAX_ROWS = 100000
+
+    private static func bounded<R>(_ rows: [R]) throws -> [R] {
+        if rows.count > MAX_ROWS { throw Failure(message: "Financial dataset exceeds source row limit") }
+        return rows
+    }
+
+    /// `localRows`: the raw SQL each local dataset reads over the database.
+    private static func localRows(_ session: BackendSession, _ plan: Plan, currency: String) throws -> [JSObject] {
+        if plan.datasetId == "fx-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            let rows = try session.rows(
+                """
+                SELECT to_char(rate_date,'YYYY-MM-DD') AS date, currency_code AS currency, rate_to_eur \
+                FROM exchange_rates WHERE rate_date BETWEEN ? AND ? ORDER BY rate_date,currency_code
+                """,
+                [.text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
+            return try bounded(
+                rows.map { row in
+                    rowObject([
+                        ("date", .string(try row.text("date"))),
+                        ("currency", .string(try row.text("currency"))),
+                        ("rate_to_eur", .string(try row.text("rate_to_eur"))),
+                    ])
+                })
+        }
+        if plan.datasetId.hasSuffix("history") {
+            let broker = plan.datasetId == "broker-history"  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            if broker {
+                let schema = try session.rows(
+                    "SELECT name AS relation FROM sqlite_schema WHERE type = 'table' AND name = 'portfolio_broker_snapshots'")
+                guard let relation = try schema.first?.optionalText("relation"), !relation.isEmpty else { return [] }
+            }
+            let table = broker ? "portfolio_broker_snapshots" : "portfolio_performance_snapshots"
+            let returnColumn = broker
+                ? "CASE WHEN dec_sign(invested) <> 0 THEN dec_mul(dec_div(gain_loss, invested), 100) ELSE NULL END AS return_pct"
+                : "return_pct"
+            let order = broker ? " ORDER BY snapshot_date,account_key" : " ORDER BY snapshot_date"
+            let rows = try session.rows(
+                "SELECT to_char(snapshot_date,'YYYY-MM-DD') AS date, currency, value, invested, gain_loss, "
+                    + (broker ? "\(returnColumn), account_key, account_id, account_name" : returnColumn)
+                    + " FROM \(table) WHERE currency = ? AND snapshot_date BETWEEN ? AND ?" + order,
+                [.text(currency), .text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
+            return try bounded(
+                rows.map { row in
+                    var pairs: [(String, JSValue)] = [
+                        ("date", .string(try row.text("date"))),
+                        ("currency", .string(try row.text("currency"))),
+                        ("value", .string(try row.text("value"))),
+                        ("invested", .string(try row.text("invested"))),
+                        ("gain_loss", .string(try row.text("gain_loss"))),
+                        ("return_pct", textOrNull(try row.optionalText("return_pct"))),
+                    ]
+                    if broker {
+                        pairs.append(("account_key", .string(try row.text("account_key"))))
+                        pairs.append(("account_id", .number(Double(try row.int64("account_id")))))
+                        pairs.append(("account_name", .string(try row.text("account_name"))))
+                    }
+                    return rowObject(pairs)
+                })
+        }
+        if plan.from != nil || plan.to != nil {
+            throw Failure(message: "Current positions cannot be valued at a historical date")
+        }
+        let storedMethod = plan.costBasisMethod == nil
+            ? try session.rows("SELECT value FROM user_settings WHERE key = ?", [.text("cost_basis_method")])
+                .first?.optionalText("value")
+            : nil
+        let costBasisMethod = plan.costBasisMethod
+            ?? (storedMethod.flatMap { PortfolioCore.isCostBasisMethod($0) ? $0 : nil } ?? "weighted_avg")
+        if !PortfolioCore.isCostBasisMethod(costBasisMethod) {
+            throw Failure(message: "Unsupported cost basis method")
+        }
+        let investments = try bounded(
+            try session.rows(
+                """
+                SELECT id,name,symbol,asset_class,currency,current_price,interest_rate FROM investments \
+                WHERE is_active = 1 ORDER BY id
+                """))
+        let events = try bounded(
+            try session.rows(
+                """
+                SELECT p.id,p.investment_id,p.account_id,p.type,to_char(p.date,'YYYY-MM-DD') AS date,p.amount,p.units,\
+                p.fees,p.taxes,p.currency,p.fx_rate_to_eur FROM portfolio_transactions p \
+                JOIN investments i ON i.id = p.investment_id WHERE i.is_active = 1 ORDER BY p.date,p.id
+                """))
+        let rateRows = try session.rows(
+            """
+            SELECT currency_code,to_char(rate_date,'YYYY-MM-DD') AS rate_date,rate_to_eur \
+            FROM exchange_rates ORDER BY rate_date,currency_code
+            """)
+        var rates: [String: [StoredRate]] = [:]
+        for row in rateRows {
+            rates[try row.text("currency_code"), default: []].append(
+                StoredRate(date: try row.text("rate_date"), rate: try row.text("rate_to_eur")))
+        }
+        var eventsByInvestment: [Double: [SQLRow]] = [:]  // lint:allow raw-id investment ids
+        for row in events {
+            let id = Double(try row.int64("investment_id"))
+            eventsByInvestment[id, default: []].append(row)
+        }
+        let today = session.today()
+        return try investments.map { inv in
+            let id = Double(try inv.int64("id"))
+            let native = try inv.optionalText("currency") ?? "EUR"
+            let current = strictDatedConversion(.one, from: native, to: currency, date: today, rates: rates)
+            var missing = current.value == nil
+            var txns: [PortfolioCore.Txn] = []
+            for row in eventsByInvestment[id] ?? [] {
+                let rowCurrency = try row.text("currency")
+                let rowDate = try row.text("date")
+                let stamped = try row.optionalText("fx_rate_to_eur")
+                let convertedValue: String?
+                if rowCurrency == currency {
+                    convertedValue = "1"
+                } else if let stamped, (try? DecimalJS.from(stamped))?.gt(.zero) == true {
+                    convertedValue = strictDatedConversion(
+                        (try? DecimalJS.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
+                } else {
+                    convertedValue = strictDatedConversion(
+                        .one, from: rowCurrency, to: currency, date: rowDate, rates: rates).value
+                }
+                if convertedValue == nil { missing = true }
+                txns.append(
+                    PortfolioCore.Txn(
+                        id: Double(try row.int64("id")),
+                        type: try row.text("type"),
+                        date: rowDate,
+                        fxMultiplier: convertedValue.map { PortfolioCore.Numeric.text($0) },
+                        units: numeric(try row.optionalText("units")),
+                        amount: numeric(try row.optionalText("amount")),
+                        fees: numeric(try row.optionalText("fees")),
+                        taxes: numeric(try row.optionalText("taxes")),
+                        accountId: (try? row.optionalInt64("account_id")).flatMap { Double($0) },
+                        currency: rowCurrency))
+            }
+            let assetClass = try inv.text("asset_class")
+            let core: PortfolioCore.PartitionedCore
+            do {
+                core = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
+                    PortfolioCore.Investment(
+                        assetClass: assetClass,
+                        currentPrice: numeric(try inv.optionalText("current_price")),
+                        interestRate: numeric(try inv.optionalText("interest_rate"))),
+                    txns,
+                    opts: PortfolioCore.Options(
+                        costBasisMethod: costBasisMethod, todayYmd: today,
+                        fxMultiplierNow: PortfolioCore.Numeric.text(current.value ?? "1")))
+            } catch let failure as PortfolioCore.Failure {
+                throw Failure(message: failure.message)
+            } catch {
+                throw Failure(message: String(describing: error))
+            }
+            let cv = core.core.converted
+            let price = try inv.optionalText("current_price")
+            let quoteMissing =
+                PortfolioCore.unitBasedClasses.contains(assetClass)
+                && core.core.totalUnits.gt(.zero)
+                && (price == nil || price == "" || (try? DecimalJS.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            let valuationMissing = missing || quoteMissing
+            return rowObject([
+                ("investment_id", .number(id)),
+                ("investment_name", .string(try inv.text("name"))),
+                ("symbol", textOrNull(try inv.optionalText("symbol"))),
+                ("asset_class", .string(assetClass)),
+                ("currency", .string(currency)),
+                ("original_currency", .string(native)),
+                ("total_units", .string(core.core.totalUnits.description)),
+                ("current_value", current.value == nil || quoteMissing ? .null : .string(cv.currentValue.description)),
+                ("total_invested", missing ? .null : .string(cv.totalInvested.description)),
+                ("avg_cost_basis", missing ? .null : .string(cv.avgCostBasis.description)),
+                ("realized_gain", missing ? .null : .string(cv.realizedGain.description)),
+                ("unrealized_gain", valuationMissing ? .null : .string(cv.unrealizedGain.description)),
+                ("gain_loss", valuationMissing ? .null : .string(cv.gainLoss.description)),
+                ("return_pct", valuationMissing ? .null : .string(cv.gainLossPercent.description)),
+                ("coverage", .string(valuationMissing ? "partial" : "complete")),
+                ("missing_quote", .bool(quoteMissing)),
+                ("missing_fx", .bool(missing)),
+            ])
+        }
+    }
+
+    /// A NUMERIC cell the core reads: its text, or the 0 `toDecimal(null)` leaves.
+    private static func numeric(_ text: String?) -> PortfolioCore.Numeric {
+        text.map(PortfolioCore.Numeric.text) ?? .null
+    }
+
+    private static func textOrNull(_ text: String?) -> JSValue {
+        text.map(JSValue.string) ?? .null
+    }
+
+    // MARK: - executeFinancialAnalysis
+
+    /// `executeFinancialAnalysis`: validate the plan, read the source, filter, group and
+    /// measure it, and shape the canonical result with coverage and provenance.
+    ///
+    /// `benchmark-history` needs the chart fetch of `researchAggregator` (P24); the Swift
+    /// backend refuses it until that upstream is ported, the one deliberate gap.
+    static func execute(
+        _ session: BackendSession, plan object: JSObject, requestId: String?, offset: Double?, limit: Double?  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+    ) throws -> JSObject {
+        let startedAt = Self.nowISO(session)
+        if let requestId, !Self.matchesRequestId(requestId) {
+            throw Failure(message: "A valid request ID is required")
+        }
+        if let offset, !(offset.isFinite && offset == offset.rounded(.towardZero) && abs(offset) <= 9_007_199_254_740_991 && offset >= 0) {
+            throw Failure(message: "Financial offset must be a nonnegative integer")
+        }
+        let plan = Plan(object)
+        for date in [plan.from, plan.to].compactMap({ $0 }) {
+            if !Self.isValidDateText(date) { throw Failure(message: "Invalid financial date range") }
+        }
+        if let from = plan.from, let to = plan.to, from > to {
+            throw Failure(message: "Invalid financial date range")
+        }
+        guard let definition = descriptor(plan.datasetId) else {
+            throw Failure(message: "Unsupported financial analysis dataset")
+        }
+        var fields: [String] = []
+        for field in plan.fields where !fields.contains(field) { fields.append(field) }
+        var groups: [String] = []
+        for group in plan.groups where !groups.contains(group) { groups.append(group) }
+        var measures: [String] = []
+        for measure in plan.measures where !measures.contains(measure) { measures.append(measure) }
+        let fieldMap = [String: Field](definition.fields.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let measureMap = [String: Field](definition.measures.map { ($0.id, $0) }, uniquingKeys: { first, _ in first })
+        if fields.isEmpty && measures.isEmpty {
+            throw Failure(message: "Select a financial field or measure")
+        }
+        if (object["joins"]?.arrayValue?.isEmpty ?? true) == false
+            || fields.contains(where: { fieldMap[$0] == nil })
+            || groups.contains(where: { !fields.contains($0) })
+            || measures.contains(where: { measureMap[$0] == nil })
+        {
+            throw Failure(message: "Unsupported financial field, measure or join")
+        }
+        if !measures.isEmpty && fields.contains(where: { !groups.contains($0) }) {
+            throw Failure(message: "Financial measure fields must be grouped")
+        }
+        let filters = plan.filters
+        if filters.contains(where: { filter in
+            !["is-null", "is-not-null"].contains(filter.operator)
+                && (filter.value == nil || filter.value == .null || filter.value == .string(""))
+        }) {
+            throw Failure(message: "Financial filters require a value")
+        }
+        for filter in filters {
+            let valueKind: String?
+            switch filter.value {
+            case .string: valueKind = "string"
+            case .number: valueKind = "number"
+            case .bool: valueKind = "boolean"
+            default: valueKind = nil
+            }
+            if fieldMap[filter.fieldId] == nil
+                || !["eq", "neq", "lt", "lte", "gt", "gte", "contains", "starts-with", "is-null", "is-not-null"]
+                    .contains(filter.operator)
+                || (filter.value != nil && filter.value != .null && valueKind == nil)
+            {
+                throw Failure(message: "Unsupported financial filter")
+            }
+        }
+        if measures.contains(where: { $0.hasSuffix("total_units") })
+            && !groups.contains("investment_id")
+            && !filters.contains(where: { $0.fieldId == "investment_id" && $0.operator == "eq" })  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        {
+            throw Failure(message: "Units require one investment or investment grouping")
+        }
+        if plan.datasetId == "fx-history" && !measures.isEmpty && !groups.contains("currency")  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            && !filters.contains(where: { $0.fieldId == "currency" && $0.operator == "eq" })  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        {
+            throw Failure(message: "Exchange rates require currency partitions")
+        }
+        let provider: String? = nil
+        let benchmarkCurrency: String? = nil  // lint:allow raw-currency the plan's reporting currency code, passed through unvalidated
+        let source: [JSObject]
+        if plan.datasetId == "benchmark-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            guard let symbol = plan.symbol, symbol.range(of: "^[A-Za-z0-9^=._-]{1,40}$", options: .regularExpression) != nil else {
+                throw Failure(message: "A benchmark symbol is required")
+            }
+            if !["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"].contains(plan.range ?? "1y") {
+                throw Failure(message: "Unsupported benchmark range")
+            }
+            // The chart fetch of `researchAggregator` (P24) is not ported to Swift yet.
+            throw Failure(
+                message: "Benchmark chart fetching is not available in the Swift backend yet")
+        } else {
+            let currency = plan.reportingCurrency ?? "EUR"
+            if currency.range(of: "^[A-Z]{3}$", options: .regularExpression) == nil {
+                throw Failure(message: "Reporting currency must be an uppercase currency code")
+            }
+            let from = plan.from ?? "1900-01-01"
+            let to = plan.to ?? session.today()
+            if !Self.isValidDateText(from) || !Self.isValidDateText(to) || from > to {
+                throw Failure(message: "Invalid financial date range")
+            }
+            source = try localRows(session, plan, currency: currency)
+        }
+        if source.count > MAX_ROWS || JSValue.array(source.map(JSValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
+            throw Failure(message: "Financial source exceeds resource limit")
+        }
+        let filtered = source.filter { row in
+            filters.allSatisfy { filter in
+                let value = row[filter.fieldId] ?? .null
+                let target = filter.value ?? .null
+                if filter.operator == "is-null" { return value == .null }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                if filter.operator == "is-not-null" { return value != .null }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                if value == .null || target == .null { return false }
+                if filter.operator == "contains" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                    return AnalysisExtensions.valueText(value).lowercased()
+                        .contains(AnalysisExtensions.valueText(target).lowercased())
+                }
+                if filter.operator == "starts-with" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                    return AnalysisExtensions.valueText(value).lowercased()
+                        .hasPrefix(AnalysisExtensions.valueText(target).lowercased())
+                }
+                let type = (try? present(fieldMap[filter.fieldId], "field \(filter.fieldId)"))?.type
+                let compare: Int
+                if type == "decimal" || type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                    compare = (try? toDecimal(value).compared(to: toDecimal(target))) ?? 0
+                } else {
+                    let left = AnalysisExtensions.valueText(value)
+                    let right = AnalysisExtensions.valueText(target)
+                    compare = left == right ? 0 : (left < right ? -1 : 1)
+                }
+                switch filter.operator {
+                case "eq": return compare == 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                case "neq": return compare != 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                case "lt": return compare < 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                case "lte": return compare <= 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                case "gt": return compare > 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                case "gte": return compare >= 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                default: return false
+                }
+            }
+        }
+        var rows: [JSObject]
+        if !measures.isEmpty {
+            var buckets: [(key: String, rows: [JSObject])] = []
+            for row in filtered {
+                let key = JSValue.array(groups.map { row[$0] ?? .null }).jsonText
+                if let index = buckets.firstIndex(where: { $0.key == key }) {
+                    buckets[index].rows.append(row)
+                } else {
+                    buckets.append((key, [row]))
+                }
+            }
+            if groups.isEmpty && buckets.isEmpty { buckets.append(("[]", [])) }
+            rows = try buckets.map { bucket in
+                var out = JSObject()
+                for field in fields { out[field] = bucket.rows.first?[field] ?? .null }
+                for measure in measures {
+                    if measure == "count" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                        out[measure] = .int(bucket.rows.count)
+                        continue
+                    }
+                    let parts = measure.split(separator: "_", maxSplits: 1)
+                    guard parts.count == 2 else {
+                        out[measure] = .null
+                        continue
+                    }
+                    let field = String(parts[1])
+                    var contributors = bucket.rows
+                    if fieldMap[field]?.stock == true {
+                        var closing: [(key: String, row: JSObject)] = []
+                        for row in bucket.rows {
+                            var parts: [JSValue] = [row["currency"] ?? .null]
+                            if plan.datasetId == "broker-history" { parts.append(row["account_key"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                            if plan.datasetId == "benchmark-history" { parts.append(row["symbol"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                            let key = JSValue.array(parts).jsonText
+                            if let index = closing.firstIndex(where: { $0.key == key }) {
+                                let previous = closing[index].row
+                                if let rowDate = row["date"]?.stringValue,
+                                    let previousDate = previous["date"]?.stringValue, rowDate >= previousDate
+                                {
+                                    closing[index].row = row
+                                }
+                            } else {
+                                closing.append((key, row))
+                            }
+                        }
+                        contributors = closing.map(\.row)
+                    }
+                    let values = contributors.map { $0[field] ?? .null }
+                    if values.isEmpty || values.contains(.null) {
+                        out[measure] = .null
+                        continue
+                    }
+                    guard var value = try? toDecimal(values[0]) else {
+                        out[measure] = .null
+                        continue
+                    }
+                    let decimals = try values.map(toDecimal)
+                    if measure.hasPrefix("sum_") || measure.hasPrefix("avg_") {
+                        value = decimals.reduce(DecimalJS.zero) { $0.plus($1) }
+                    }
+                    if measure.hasPrefix("avg_") { value = (try? value.dividedBy(DecimalJS(decimals.count))) ?? value }
+                    if measure.hasPrefix("min_") { value = decimals.reduce(decimals[0]) { $0.lt($1) ? $0 : $1 } }
+                    if measure.hasPrefix("max_") { value = decimals.reduce(decimals[0]) { $0.gt($1) ? $0 : $1 } }
+                    out[measure] = .string(value.description)
+                }
+                return out
+            }
+        } else {
+            rows = filtered.map { row in
+                var out = JSObject()
+                for field in fields { out[field] = row[field] ?? .null }
+                return out
+            }
+        }
+        let columns: [JSObject] = (fields.compactMap { fieldMap[$0] }.map { columnJSON($0, accountKey: definition.accountKey) }
+            + measures.compactMap { measureMap[$0] }.map { columnJSON($0, accountKey: definition.accountKey) })
+            .map { column in
+                var nullable = column
+                nullable["nullable"] = .bool(true)
+                return nullable
+            }
+        for sort in plan.orderBy {
+            if !columns.contains(where: { $0["id"]?.stringValue == sort.id })
+                || !["asc", "desc"].contains(sort.direction)
+            {
+                throw Failure(message: "Unsupported financial sort")
+            }
+        }
+        let sortColumns: [(id: String, direction: String, type: String)] = plan.orderBy.map { sort in
+            (
+                sort.id, sort.direction,
+                columns.first { $0["id"]?.stringValue == sort.id }?["type"]?.stringValue ?? "string")
+        }
+        let sorted = rows.enumerated().sorted { left, right in
+            for sort in sortColumns {
+                let x = left.element[sort.id] ?? .null
+                let y = right.element[sort.id] ?? .null
+                let cmp: Int
+                if x == .null {
+                    cmp = y == .null ? 0 : 1
+                } else if y == .null {
+                    cmp = -1
+                } else if type == "decimal" || type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                    cmp = (try? toDecimal(x).compared(to: toDecimal(y))) ?? 0
+                } else {
+                    let leftText = AnalysisExtensions.valueText(x)
+                    let rightText = AnalysisExtensions.valueText(y)
+                    cmp = leftText == rightText ? 0 : (leftText < rightText ? -1 : 1)
+                }
+                if cmp != 0 { return sort.direction == "desc" ? cmp > 0 : cmp < 0 }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            }
+            return left.offset < right.offset
+        }.map(\.element)
+        rows = sorted
+        let limitValue = min(max(nonZeroOr(limit ?? plan.limit, 500), 1), 1000)
+        let offsetValue = max(offset ?? 0, 0)
+        let totalRows = rows.count
+        rows = Array(rows.dropFirst(offsetValue).prefix(limitValue))
+        let rowsJSON = JSValue.array(rows.map(JSValue.object))
+        if rowsJSON.jsonText.utf8.count > 2 * 1024 * 1024 {
+            throw Failure(message: "Financial output exceeds 2 MiB; narrow the query")
+        }
+        var selectedNumericFields: Set<String> = []
+        for field in fields where fieldMap[field]?.type == "decimal" { selectedNumericFields.insert(field) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        for measure in measures where measure != "count" {
+            let parts = measure.split(separator: "_", maxSplits: 1)
+            if parts.count == 2 { selectedNumericFields.insert(String(parts[1])) }
+        }
+        if plan.datasetId == "benchmark-history" { selectedNumericFields.insert("close") }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        if plan.datasetId == "portfolio-history" || plan.datasetId == "broker-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            selectedNumericFields.insert("value")
+        }
+        if plan.datasetId == "fx-history" { selectedNumericFields.insert("rate_to_eur") }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        func unavailable(_ row: JSObject) -> Bool {
+            row["coverage"] == .string("partial")
+                || selectedNumericFields.contains { row[$0] == nil || row[$0] == .null }
+        }
+        let partial =
+            source.contains(where: unavailable)
+            || (plan.datasetId.hasSuffix("history") && source.isEmpty)
+            || (plan.datasetId == "benchmark-history" && (source.isEmpty || benchmarkCurrency == nil))  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        let instrumentFilter = filters.first { $0.fieldId == "investment_id" && $0.operator == "eq" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+        let declaredColumns: [JSObject] = columns.map { column in
+            var declared = column
+            if column["type"]?.stringValue == "decimal" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                let id = column["id"]?.stringValue ?? ""
+                let unit: JSObject
+                if id.contains("units") {
+                    var quantity = JSObject()
+                    quantity["kind"] = .string("quantity")
+                    if let filter = instrumentFilter {
+                        quantity["instrumentId"] = .string(AnalysisExtensions.valueText(filter.value ?? .null))
+                    } else {
+                        quantity["instrumentColumn"] = .string("investment_id")
+                    }
+                    unit = quantity
+                } else if id.contains("return_pct") {
+                    unit = percentUnit
+                } else if id.contains("rate_to_eur") {
+                    unit = ratioUnit
+                } else if plan.datasetId == "benchmark-history" && benchmarkCurrency == nil {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                    unit = moneyColumnUnit
+                } else {
+                    unit = JSObject([
+                        ("kind", .string("money")),
+                        ("currency", .string(benchmarkCurrency ?? plan.reportingCurrency ?? "EUR")),
+                    ])
+                }
+                declared["unit"] = .object(unit)
+            }
+            return declared
+        }
+        var coverageReasons: [String] = []
+        for row in source {
+            if row["missing_quote"] == .bool(true), !coverageReasons.contains("market-quote-missing") {
+                coverageReasons.append("market-quote-missing")
+            }
+            if row["missing_fx"] == .bool(true), !coverageReasons.contains("dated-exchange-rate-missing") {
+                coverageReasons.append("dated-exchange-rate-missing")
+            }
+            if unavailable(row) && row["coverage"] != .string("partial"),
+                !coverageReasons.contains("financial-observation-missing")
+            {
+                coverageReasons.append("financial-observation-missing")
+            }
+        }
+        var data = JSObject()
+        if let requestId { data["requestId"] = .string(requestId) }
+        data["startedAt"] = .string(startedAt)
+        data["completedAt"] = .string(Self.nowISO(session))
+        data["byteLength"] = .int(rowsJSON.jsonText.utf8.count)
+        data["executor"] = .string("canonical-financial-v1")
+        data["columns"] = .array(columns.map(JSValue.object))
+        data["declaredColumns"] = .array(declaredColumns.map(JSValue.object))
+        data["rows"] = rowsJSON
+        data["window"] = .object(
+            JSObject([
+                ("kind", .string("page")),
+                ("offset", .int(Int(offsetValue))),
+                ("limit", .int(Int(limitValue))),
+                ("hasMore", .bool(offsetValue + rows.count < totalRows)),
+                ("returnedRows", .int(rows.count)),
+                ("totalRows", .int(totalRows)),
+            ]))
+        data["coverage"] = .object(
+            JSObject([
+                ("status", .string(partial ? "partial" : "complete")),
+                ("sourceRows", .int(source.count)),
+                ("unavailableRows", .int(source.filter(unavailable).count)),
+                ("missingQuoteRows", .int(source.filter { $0["missing_quote"] == .bool(true) }.count)),
+                ("missingRateRows", .int(source.filter { $0["missing_fx"] == .bool(true) }.count)),
+            ]))
+        var provenance = JSObject()
+        provenance["datasetId"] = .string(plan.datasetId)
+        provenance["schemaVersion"] = .int(1)
+        provenance["engine"] = .string("canonical-portfolio-v1")
+        provenance["reportingCurrency"] = plan.datasetId == "benchmark-history"  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            ? (benchmarkCurrency.map(JSValue.string) ?? .null)
+            : .string(plan.reportingCurrency ?? "EUR")
+        provenance["methodology"] = .string(
+            plan.datasetId == "benchmark-history"  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                ? "price-return from first positive close in selected date range; excludes dividend reinvestment"
+                : "gain divided by invested capital; not time-weighted return")
+        if let provider { provenance["provider"] = .string(provider) }
+        provenance["coverageReasons"] = .array(coverageReasons.map(JSValue.string))
+        data["provenance"] = .object(provenance)
+        return data
+    }
+
+    /// `new Date().toISOString()`: the canonical instant cut to milliseconds.
+    private static func nowISO(_ session: BackendSession) -> String {
+        let canonical = (try? SQLTimestamps.formatInstant(session.currentInstant())) ?? ""
+        return SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
+    }
+
+    /// `/^[A-Za-z0-9_-]{8,128}$/`.
+    static func matchesRequestId(_ value: String) -> Bool {
+        value.count >= 8 && value.count <= 128
+            && value.allSatisfy { ($0.isLetter && $0.isASCII) || ($0.isNumber && $0.isASCII) || $0 == "_" || $0 == "-" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+    }
+
+    /// `^\d{4}-\d{2}-\d{2}$` plus the real calendar date it must name.
+    private static func isValidDateText(_ date: String) -> Bool {
+        guard date.count == 10, date.range(of: "^\\d{4}-\\d{2}-\\d{2}$", options: .regularExpression) != nil else {
+            return false
+        }
+        guard let parsed = try? SQLTimestamps.parseDate(date) else { return false }
+        return String(format: "%04lld-%02lld-%02lld", parsed.year, parsed.month, parsed.day) == date
+    }
+
+    /// `value || fallback` of a number: NaN, 0 (and absent) take the fallback.
+    private static func nonZeroOr(_ value: Double?, _ fallback: Double) -> Double {
+        guard let value, value.isFinite, value != 0 else { return fallback }
+        return value
+    }
+}
