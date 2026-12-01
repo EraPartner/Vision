@@ -71,6 +71,7 @@ import {
   foldTargetSleeves,
   normalizeWeights,
 } from "../apps/node-backend/src/services/portfolio/allocationAnalytics.ts";
+import { classifyDeduction } from "../apps/node-backend/src/services/tax/deductionClassifier.ts";
 import {
   AnalysisFormulaError,
   evaluateAnalysisFormulas,
@@ -327,6 +328,8 @@ const PORTFOLIO_IMPORT = repoPath(
 const CROSS_WORKSPACE = repoPath(
   "apps/native/parity/plans/cross-workspace.jsonl",
 );
+/** `{ op, r }` lines of the deduction classifier: see `evaluateDeductions`. */
+const DEDUCTIONS = repoPath("apps/native/parity/plans/deductions.jsonl");
 /** `{ op, r }` lines of the portfolio summary core: see `evaluatePortfolioCore`. */
 const PORTFOLIO_CORE = repoPath(
   "apps/native/parity/plans/portfolio-core.jsonl",
@@ -1978,6 +1981,17 @@ function evaluateLoan(op: readonly unknown[]): unknown {
   }
 }
 
+/**
+ * One operation of the deduction classifier (`services/tax/deductionClassifier.ts`):
+ * `["classify", general, detail]` answers the deduction type or null.
+ */
+function evaluateDeductions(op: readonly unknown[]): unknown {
+  const [name, ...args] = op;
+  if (name !== "classify")
+    throw new Error(`unknown deduction operation: ${String(name)}`);
+  return classifyDeduction(args[0] as string | null, args[1] as string | null);
+}
+
 async function rerecordAsync(
   file: string,
   line: (recorded: string) => Promise<unknown>,
@@ -2142,6 +2156,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateCrossWorkspace(op) };
+    },
+    check,
+  );
+  rerecord(
+    DEDUCTIONS,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateDeductions(op) };
     },
     check,
   );

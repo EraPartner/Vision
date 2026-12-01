@@ -1,0 +1,73 @@
+{"op":["classify","PENSION","SAVINGS"],"r":"pensionSavings"}
+{"op":["classify","PENSIOEN","SPAREN"],"r":"pensionSavings"}
+{"op":["classify","PENSIOENSPAREN",""],"r":"pensionSavings"}
+{"op":["classify","","PENSIOENSPAREN"],"r":"pensionSavings"}
+{"op":["classify","GROUP","LIFE INSURANCE"],"r":"groupInsurance"}
+{"op":["classify","GROEP","PENSIOEN VERZEKERING"],"r":"groupInsurance"}
+{"op":["classify","GROEPSVERZEKERING",""],"r":"groupInsurance"}
+{"op":["classify","","GROEPSVERZEKERINGEN"],"r":"groupInsurance"}
+{"op":["classify","INSURANCE","LIFE"],"r":"lifeInsurance"}
+{"op":["classify","VERZEKERING","LEVEN"],"r":"lifeInsurance"}
+{"op":["classify","LEVENSVERZEKERING",""],"r":"lifeInsurance"}
+{"op":["classify","","LEVENSVERZEKERINGEN"],"r":"lifeInsurance"}
+{"op":["classify","DONATION",""],"r":"charitableDonations"}
+{"op":["classify","DONATIONS",""],"r":"charitableDonations"}
+{"op":["classify","DONATIE",""],"r":"charitableDonations"}
+{"op":["classify","DONATIES",""],"r":"charitableDonations"}
+{"op":["classify","CHARITY",""],"r":"charitableDonations"}
+{"op":["classify","CHARITIES",""],"r":"charitableDonations"}
+{"op":["classify","LIEFDADIGHEID",""],"r":"charitableDonations"}
+{"op":["classify","GIFTEN",""],"r":"charitableDonations"}
+{"op":["classify","GOEDE","DOEL"],"r":"charitableDonations"}
+{"op":["classify","GOEDE","DOELEN"],"r":"charitableDonations"}
+{"op":["classify","CHARITABLE","GIFT"],"r":"charitableDonations"}
+{"op":["classify","CHARITABLE","GIFTS"],"r":"charitableDonations"}
+{"op":["classify","CHILDCARE",""],"r":"childcare"}
+{"op":["classify","DAYCARE",""],"r":"childcare"}
+{"op":["classify","KINDEROPVANG",""],"r":"childcare"}
+{"op":["classify","CRÈCHE",""],"r":"childcare"}
+{"op":["classify","KINDERDAGVERBLIJF",""],"r":"childcare"}
+{"op":["classify","CHILD","CARE"],"r":"childcare"}
+{"op":["classify","DAY","CARE"],"r":"childcare"}
+{"op":["classify","ALIMONY",""],"r":"alimony"}
+{"op":["classify","ONDERHOUDSGELD",""],"r":"alimony"}
+{"op":["classify","ALIMENTATIE",""],"r":"alimony"}
+{"op":["classify","SPOUSAL","MAINTENANCE"],"r":"alimony"}
+{"op":["classify","VAKBOND",""],"r":"unionDues"}
+{"op":["classify","VAKBONDSBIJDRAGE",""],"r":"unionDues"}
+{"op":["classify","VAKBONDSBIJDRAGEN",""],"r":"unionDues"}
+{"op":["classify","UNION","DUES"],"r":"unionDues"}
+{"op":["classify","TRADE","UNION"],"r":"unionDues"}
+{"op":["classify","MORTGAGE","INTEREST"],"r":"mortgageInterest"}
+{"op":["classify","HYPOTHEEK","RENTE"],"r":"mortgageInterest"}
+{"op":["classify","MORTGAGE","INTREST"],"r":"mortgageInterest"}
+{"op":["classify","HYPOTHEEK","INTRESTEN"],"r":"mortgageInterest"}
+{"op":["classify","HYPOTHEEKRENTE",""],"r":"mortgageInterest"}
+{"op":["classify","","HYPOTHEEKRENTE"],"r":"mortgageInterest"}
+{"op":["classify","GIFT",""],"r":null}
+{"op":["classify","GIFTS","BIRTHDAY"],"r":null}
+{"op":["classify","MAINTENANCE",""],"r":null}
+{"op":["classify","UNION",""],"r":null}
+{"op":["classify","CREDIT UNION",""],"r":null}
+{"op":["classify","MORTGAGE",""],"r":null}
+{"op":["classify","HYPOTHEEK",""],"r":null}
+{"op":["classify","INSURANCE",""],"r":null}
+{"op":["classify","INSURANCE","CAR"],"r":null}
+{"op":["classify","AUTO","INSURANCE"],"r":null}
+{"op":["classify","HOME","VERZEKERING"],"r":null}
+{"op":["classify","WONING","VERZEKERINGEN"],"r":null}
+{"op":["classify","MEDICAL",""],"r":null}
+{"op":["classify","TUITION",""],"r":null}
+{"op":["classify","TAX",""],"r":null}
+{"op":["classify","",""],"r":null}
+{"op":["classify","GROUP","LIFE INSURANCE PENSION"],"r":"groupInsurance"}
+{"op":["classify","GROUP","PENSION SAVINGS INSURANCE"],"r":"groupInsurance"}
+{"op":["classify","MORTGAGE","RENTE EXTRA"],"r":"mortgageInterest"}
+{"op":["classify","UNION DUES","PHRASE"],"r":"unionDues"}
+{"op":["classify","TRADE","UNION DUES"],"r":"unionDues"}
+{"op":["classify","pension.savings!",""],"r":"pensionSavings"}
+{"op":["classify","PENSION 2026","SAVINGS"],"r":"pensionSavings"}
+{"op":["classify","CRÈCHE-FAMILLE",""],"r":"childcare"}
+{"op":["classify","ça","CRÈCHE"],"r":"childcare"}
+{"op":["classify","PENSIOEN SPAREN","EXTRA"],"r":"pensionSavings"}
+{"op":["classify","LEVENS","VERZEKERING"],"r":null}

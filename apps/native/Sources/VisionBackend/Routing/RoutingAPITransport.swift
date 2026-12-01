@@ -29,7 +29,7 @@ public enum PortedOperations {
         "getImportBatches", "deleteImportBatch",
         "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch",
         "uploadAttachment", "getSupportedAdapters", "getInfoBanks", "getRecurringPatterns",
-        "getTransactionCount",
+        "getTransactionCount", "getDeductionCandidates",
         "getPortfolioPerformanceByBroker", "getPortfolioSummary", "getPortfolioPerformance",
         "getNetWorth", "getNetWorthByAccount",
         "importCsv", "importCsvCustom", "importCsvStream", "importRecipients", "importCategories",
