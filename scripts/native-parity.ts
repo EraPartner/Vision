@@ -3534,6 +3534,11 @@ export const AREAS: Record<string, ParityArea> = {
   belgianTax: {
     router: { module: "belgianTax.ts", mountPath: "/api/belgian-tax" },
     now: "2026-06-15T09:00:00.000Z",
+    // No provider answers: the dashboard's per-date conversion would otherwise fetch the
+    // live ECB history, and a recording with network access baked a real 2025 USD rate
+    // into the corpus. A missing historical rate falls back to the stored latest rate on
+    // both sides.
+    fetch: {},
     seed: [
       `INSERT INTO user_settings (key, value, updated_at) VALUES
         ('cost_basis_method', vision_jsonb('"weighted_avg"'), '${SEED_TIME}'),
@@ -3792,11 +3797,9 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/belgian-tax/portfolio-dashboard?year=2025",
       },
-      {
-        operationId: "getBelgianPortfolioTaxDashboard",
-        method: "GET",
-        path: "/api/belgian-tax/portfolio-dashboard?currency=usd",
-      },
+      // No non-EUR portfolio dashboard case: Swift deliberately converts the euro thresholds,
+      // exemptions and manual adjustments into the display currency (Astra report 1, findings
+      // 5 and 34; AstraReportBackendTests) and TypeScript does not.
       {
         operationId: "getBelgianPortfolioTaxDashboard",
         method: "GET",

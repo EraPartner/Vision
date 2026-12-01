@@ -17,6 +17,9 @@ import { repoPath } from "./lib/nativeCodegen.ts";
  * on the same line or on the comment line directly above. Ratchet rules count
  * hits per file in apps/native/lint-baseline.txt; the total per rule may only
  * go down. Annotated hits are not counted for either kind.
+ *
+ * It also fails when two .swift files in one Sources or Tests target share a basename, which
+ * Xcode rejects with an error the CI build log does not show next to the module errors.
  */
 
 export const SOURCES_DIR = "apps/native/Sources";
@@ -443,13 +446,57 @@ export function lowerBaseline(baseline: Counts, current: Counts): Counts {
   return next;
 }
 
+const TARGET_ROOTS = ["apps/native/Sources", "apps/native/Tests"];
+
+/**
+ * Xcode refuses a target with two sources of the same basename ("filename used twice"), and
+ * the build log then shows only follow-on module errors. Each directory below a root is one
+ * target; Generated directories are included because they compile too.
+ */
+export function duplicateBasenames(
+  roots: string[] = TARGET_ROOTS.map((r) => repoPath(r)),
+  relativeTo: string = repoPath(),
+): string[] {
+  const failures: string[] = [];
+  const rel = (p: string) =>
+    path.relative(relativeTo, p).split(path.sep).join("/");
+  for (const root of roots) {
+    if (!fs.existsSync(root)) continue;
+    for (const target of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!target.isDirectory()) continue;
+      const byName = new Map<string, string[]>();
+      const visit = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) visit(full);
+          else if (entry.name.endsWith(".swift"))
+            byName.set(entry.name, [...(byName.get(entry.name) ?? []), full]);
+        }
+      };
+      visit(path.join(root, target.name));
+      for (const [name, files] of [...byName].sort(([a], [b]) =>
+        a.localeCompare(b),
+      )) {
+        if (files.length < 2) continue;
+        failures.push(
+          `[duplicate-basename] ${name} is used ${files.length} times in target ${target.name}: ${files.map(rel).sort().join(", ")}`,
+        );
+      }
+    }
+  }
+  return failures;
+}
+
 export function lintRepo(): { failures: string[]; hits: Hit[] } {
   const hits = scanTree();
   const baselinePath = repoPath(BASELINE_FILE);
   const baseline = fs.existsSync(baselinePath)
     ? parseBaseline(fs.readFileSync(baselinePath, "utf8"))
     : new Map<string, Map<string, number>>();
-  return { failures: evaluate(hits, baseline), hits };
+  return {
+    failures: [...duplicateBasenames(), ...evaluate(hits, baseline)],
+    hits,
+  };
 }
 
 function main(): void {
@@ -470,7 +517,7 @@ function main(): void {
   const refreshed = args.includes("--update-baseline")
     ? parseBaseline(fs.readFileSync(baselinePath, "utf8"))
     : baseline;
-  const failures = evaluate(hits, refreshed);
+  const failures = [...duplicateBasenames(), ...evaluate(hits, refreshed)];
   const current = countHits(hits);
   for (const rule of RULES.filter((r) => r.kind === "ratchet")) {
     console.log(

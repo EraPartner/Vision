@@ -247,7 +247,7 @@ enum BelgianTaxArea {
     /// `settingsRepository.getAllWithBaselines`: the settings and their CAS baselines from
     /// one read, exactly as `GET /api/settings?with_baselines=true` answers them.
     static func settingsWithBaselines(_ session: BackendSession) throws -> (settings: JSObject, expected: JSObject) {
-        guard let outer = SettingsArea.list(session, withBaselines: true).objectValue,
+        guard let outer = try SettingsArea.list(session, withBaselines: true).objectValue,
             let settings = outer["settings"]?.objectValue, let expected = outer["expected"]?.objectValue
         else { throw BelgianTaxError.malformed("settings") }
         return (settings, expected)
@@ -256,7 +256,7 @@ enum BelgianTaxArea {
     /// `getTaxOverview`: `buildTaxOverview` over the stored settings.
     static func taxOverview(_ session: BackendSession, year: Int?) throws -> JSONValue {
         let (settings, expected) = try settingsWithBaselines(session)
-        return try BelgianTaxSettings.overview(
+        return try HouseholdTaxSettings.overview(
             // lint:allow double-money a tax year, the engine's JavaScript number
             settings: settings, expected: expected, requestedYear: year.map(Double.init)
         ).envelopeValue
@@ -378,7 +378,7 @@ enum BelgianTaxArea {
         var currencies = Set(foreign.map(currencyOf))
         currencies.insert(to)
         let index = try PricesArea.historicalRateIndex(session, currencies: Array(currencies))
-        return rows.map { row in
+        return try rows.map { row in
             let from = currencyOf(row)
             if from == to || row.date == nil { return row }
             let day = String(row.date?.prefix(10) ?? "")
@@ -390,19 +390,19 @@ enum BelgianTaxArea {
             } else if let stamped, stamped.isFinite, stamped > 0 {
                 rateFrom = stamped
             } else {
-                rateFrom = PricesArea.find(index, from, day)
+                rateFrom = PricesArea.findRate(index, from, day)
             }
-            let rateTo = to == "EUR" ? 1 : PricesArea.find(index, to, day)  // lint:allow string-literal-compare the fixed base currency of the FX index
+            let rateTo = to == "EUR" ? 1 : PricesArea.findRate(index, to, day)  // lint:allow string-literal-compare the fixed base currency of the FX index
             guard let rateFrom, let rateTo, rateTo > 0 else { return row }
             let multiplier = try DecimalJS(rateFrom).dividedBy(DecimalJS(rateTo))
             // lint:allow double-money the TypeScript multiplies JavaScript numbers
-            func restate(_ value: Double?) -> Double? {
-                value.map { try DecimalJS($0).times(multiplier).toNumber }
+            func restate(_ value: Double?) throws -> Double? {
+                try value.map { try DecimalJS($0).times(multiplier).toNumber }
             }
             var restated = row
-            restated.amount = restate(row.amount)
-            restated.taxes = restate(row.taxes)
-            restated.fees = restate(row.fees)
+            restated.amount = try restate(row.amount)
+            restated.taxes = try restate(row.taxes)
+            restated.fees = try restate(row.fees)
             restated.currency = to
             return restated
         }
@@ -420,10 +420,13 @@ enum BelgianTaxArea {
         // `getPortfolioSummary(target, { activeInvestmentsOnly: false, throughDate })` twice:
         // the tax year's realized gain is the lifetime figure through its end minus the one
         // through the previous year's end (ADR-240).
-        func summary(through: String) throws -> PortfolioSummaryResponse.Result {
+        func summary(through: String?) throws -> PortfolioSummaryResponse.Result {
             try PortfolioSummaryResponse.build(
                 session, target: target, activeInvestmentsOnly: false, throughDate: through)
         }
+        // `holdings`: the current summary, whatever the tax year; only its realized gain is
+        // replaced by the year's.
+        let holdings = try summary(through: nil)
         let through = try summary(through: "\(overviewYear)-12-31")
         let before = try summary(through: "\(overviewYear - 1)-12-31")
         // lint:allow double-money the summary's realized gain, a JavaScript number
@@ -438,7 +441,7 @@ enum BelgianTaxArea {
             realizedInYear[investment.id] = delta
         }
         var canonical: [Int: PortfolioSummaryResponse.Summary] = [:]  // lint:allow raw-id investment ids
-        for investment in through.summaries { canonical[investment.id] = investment }
+        for investment in holdings.summaries { canonical[investment.id] = investment }
 
         // `investmentRepository.getAllWithCount({ limit: 500, offset: 0, active: false })`:
         // `active` is falsy, so the first 500 rows carry no activity filter at all.
@@ -522,14 +525,13 @@ enum BelgianTaxArea {
                 message: "Portfolio tax overview has no valid PIT calculation")
         }
         let (settings, expected) = try settingsWithBaselines(session)
-        let filingStatus =
-            try HouseholdMigration.project(
-                overviewObject["household"]?.objectValue ?? JSObject(),
-                jointFiling: BelgianTaxSettings.filesJointly)
-            ["filingStatus"]?.stringValue ?? "single"
+        let projected = try HouseholdMigration.project(
+            overviewObject["household"]?.objectValue ?? JSObject(),
+            jointFiling: HouseholdTaxSettings.filesJointly)
+        let filingStatus = projected["filingStatus"]?.stringValue ?? "single"
         let live = try HouseholdMigration.project(
             overviewObject["liveHousehold"]?.objectValue ?? JSObject(),
-            jointFiling: BelgianTaxSettings.filesJointly)
+            jointFiling: HouseholdTaxSettings.filesJointly)
         let hasProfile =
             live.flag("profileConfigured")
             || (live["grossAnnualIncome"]?.javaScriptNumber ?? 0) > 0
@@ -540,13 +542,13 @@ enum BelgianTaxArea {
             adjustments: settings["portfolio_tax_adjustments_v1"],
             classifications: settings["portfolio_tax_classifications_v1"],
             convert: try latestRateConverter(session, target: target))
-        guard case .object(let fields)? = dashboard.objectValue else {
+        guard let fields = dashboard.objectValue else {
             throw BelgianTaxError.malformed("portfolio dashboard")
         }
         var body = fields
-        body["records"] = .array(
-            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key in
-                .object(
+        body["records"] = JSValue.array(
+            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key -> JSValue in
+                JSValue.object(
                     JSObject([
                         ("key", .string(key)),
                         ("value", settings[key] ?? .null),
