@@ -5990,6 +5990,20 @@ export const AREAS: Record<string, ParityArea> = {
     ],
     steps: crossWorkspaceSteps,
   },
+  analysisCatalog: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 catalog read: the approved datasets, their fields, measures and
+    // joins, plus the financial service datasets. The answer is static, so the
+    // seed stays empty and the area needs no mutations corpus.
+    seed: [],
+    steps: [
+      {
+        operationId: "getAnalysisCatalog",
+        method: "GET",
+        path: "/api/analysis/catalog",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

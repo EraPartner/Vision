@@ -51,7 +51,7 @@ public enum PortedOperations {
         "getRecipientByYear", "getRecipientPivot", "getTagPivot", "getSankey",
         "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy",
         "computeBelgianTax", "getBelgianTaxOverview", "getBelgianTaxDashboard",
-        "getBelgianPortfolioTaxDashboard",
+        "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog",
     ]
 }
 
@@ -202,6 +202,7 @@ public struct InProcessBackend: Sendable {
         SankeyArea.register(&backend, database: database)
         BelgianTaxArea.register(&backend, database: database)
         ForecastRoutesArea.register(&backend, database: database)
+        AnalysisCatalogArea.register(&backend, database: database)
         return backend
     }
 

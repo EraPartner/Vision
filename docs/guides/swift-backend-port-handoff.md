@@ -469,9 +469,11 @@ The pure `Tax` core is on main.
 
 The pure `Analysis` core (formulas, SQL rules) is on main.
 
-- [ ] Run: `getAnalysisCatalog`, `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
+- [ ] Run: `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
       `executeAnalysisPivot`, `evaluateAnalysisExtension`. The SQL sandbox must stay synchronized with
       `tools/analysis-sandbox.js` (packaging/AGENTS.md).
+- [x] `getAnalysisCatalog` (P23, `Areas/AnalysisCatalog.swift`; the static catalog answer,
+      recorded as the `analysisCatalog` corpus).
 - [ ] Saved: `listSavedAnalyses`, `createSavedAnalysis`, `updateSavedAnalysis`,
       `deleteSavedAnalysis`, `runSavedAnalysis`, `listSavedAnalysisVersions`,
       `restoreSavedAnalysisVersion`

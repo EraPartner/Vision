@@ -931,6 +931,19 @@ v2 with partner B and an income-source category, a 2024 snapshot with a frozen f
 USD portfolio rows with a stamped and a dated rate, transactions across the owner accounts
 and both tax years).
 
+The analysis catalog runs in-process (`Areas/AnalysisCatalog.swift`, the first P23
+sub-phase): the approved datasets, their fields, measures and joins, plus the six
+financial service datasets of `FINANCIAL_ANALYSIS_DATASETS`. The answer is static —
+no request input and no database read — so the empty-seed `analysisCatalog` corpus
+(one catalog read) pins the whole shape: the four base datasets with the date buckets
+the catalog constructor appends (`day`, `week`, `quarter`, `year` after a dataset's own
+fields), the measures' currency markers, the many-to-one account joins, and the
+financial fields' column metadata (`unit`, the stock columns' `temporalKind: stock` and
+`aggregation: last`, `broker-history`'s `requiredTimeGroups: [account_key]`) with a
+`count` measure and the avg/min/max(/sum) measures the `nonAdditive` set shortens. The
+execution, drill, pivot and extension routes stay on Bun until the sandbox executor
+lands.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
