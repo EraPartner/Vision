@@ -62,6 +62,16 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { buildPortfolioImportReconciliationPlan } from "../apps/node-backend/src/services/portfolioImportReconciliationService.ts";
 import {
+  resolveDeployableCash,
+  rebalanceDeployment,
+} from "../apps/node-backend/src/services/crossWorkspaceAnalytics.ts";
+import { projectCommitmentAwareCash } from "../apps/node-backend/src/services/commitmentAwareCash.ts";
+import {
+  CLASSIC_PORTFOLIOS,
+  foldTargetSleeves,
+  normalizeWeights,
+} from "../apps/node-backend/src/services/portfolio/allocationAnalytics.ts";
+import {
   AnalysisFormulaError,
   evaluateAnalysisFormulas,
 } from "../apps/node-backend/src/services/analysisFormulaEngine.ts";
@@ -312,6 +322,10 @@ const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
   "apps/native/parity/plans/portfolio-import.jsonl",
+);
+/** `{ op, r }` lines of the cross-workspace pure helpers: see `evaluateCrossWorkspace`. */
+const CROSS_WORKSPACE = repoPath(
+  "apps/native/parity/plans/cross-workspace.jsonl",
 );
 /** `{ op, r }` lines of the portfolio summary core: see `evaluatePortfolioCore`. */
 const PORTFOLIO_CORE = repoPath(
@@ -1649,7 +1663,9 @@ function evaluatePlanned(op: readonly unknown[]): unknown {
 /** A row of the portfolio corpus as Bun keeps it: JSON fields only. */
 type PortfolioRow = Record<string, unknown>;
 
-const portfolioOptions = (opts: PortfolioRow): InvestmentSummaryCoreOptions => ({
+const portfolioOptions = (
+  opts: PortfolioRow,
+): InvestmentSummaryCoreOptions => ({
   costBasisMethod: opts.costBasisMethod as never,
   todayYmd: (opts.todayYmd ?? "") as string,
   fxMultiplierNow: opts.fxMultiplierNow as never,
@@ -1695,12 +1711,12 @@ function portfolioLotWire(lot: CustodyLot): Record<string, unknown> {
 
 /** A projected partition row, as the Swift test re-reads it. */
 function portfolioLegWire(row: ProjectedCustodyTxn): Record<string, unknown> {
-  const lots
-    = row.transferredLots === undefined
+  const lots =
+    row.transferredLots === undefined
       ? null
       : row.transferredLots.map(portfolioLotWire);
-  const consumedLots
-    = row.consumedLots === undefined
+  const consumedLots =
+    row.consumedLots === undefined
       ? null
       : row.consumedLots.map(portfolioLotWire);
   return {
@@ -1737,8 +1753,11 @@ function portfolioLegWire(row: ProjectedCustodyTxn): Record<string, unknown> {
 }
 
 /** One summary core, as the Swift test re-reads it. */
-function portfolioCoreWire(core: InvestmentSummaryCore): Record<string, unknown> {
-  const d = (value: ReturnType<typeof toDecimal>) => portfolioDecimalText(value);
+function portfolioCoreWire(
+  core: InvestmentSummaryCore,
+): Record<string, unknown> {
+  const d = (value: ReturnType<typeof toDecimal>) =>
+    portfolioDecimalText(value);
   return {
     totalUnits: d(core.totalUnits),
     avgCostBasis: d(core.avgCostBasis),
@@ -1799,7 +1818,9 @@ export function evaluatePortfolioCore(op: readonly unknown[]): unknown {
     const arg = (index: number): unknown => args[index] ?? undefined;
     const method = (index: number): CostBasisMethod | undefined => {
       const value = arg(index);
-      return value === undefined ? undefined : (value as string) as CostBasisMethod;
+      return value === undefined
+        ? undefined
+        : (value as string as CostBasisMethod);
     };
     switch (name) {
       case "daysBetween":
@@ -1853,9 +1874,10 @@ export function evaluatePortfolioCore(op: readonly unknown[]): unknown {
           method(1),
           arg(2) === undefined ? {} : { defaultFxMultiplier: args[2] as never },
         );
-        return [...streams.entries()].map(
-          ([key, rows]) => [key, rows.map(portfolioLegWire)],
-        );
+        return [...streams.entries()].map(([key, rows]) => [
+          key,
+          rows.map(portfolioLegWire),
+        ]);
       }
       case "custody": {
         const rows = portfolioLegs(args[0] as PortfolioRow[]);
@@ -1864,9 +1886,10 @@ export function evaluatePortfolioCore(op: readonly unknown[]): unknown {
           method(1),
           arg(2) === undefined ? {} : { defaultFxMultiplier: args[2] as never },
         );
-        return [...streams.entries()].map(
-          ([key, streamRows]) => [key, streamRows.map(portfolioLegWire)],
-        );
+        return [...streams.entries()].map(([key, streamRows]) => [
+          key,
+          streamRows.map(portfolioLegWire),
+        ]);
       }
       case "oversell": {
         const deficits = partitionOversellDeficits(args[0] as never);
@@ -1874,6 +1897,65 @@ export function evaluatePortfolioCore(op: readonly unknown[]): unknown {
       }
       default:
         return null;
+    }
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/**
+ * One operation of the cross-workspace pure helpers (ADR-098): the deployable-cash
+ * floor/clamp and the shortfall-proportional deployment of
+ * `services/crossWorkspaceAnalytics.ts`, the end-of-day projection of
+ * `services/commitmentAwareCash.ts`, and the sleeve folding, weight normalization
+ * and canonical model portfolios of `services/portfolio/allocationAnalytics.ts`.
+ * A thrown `RangeError` is recorded as its message.
+ */
+function evaluateCrossWorkspace(op: readonly unknown[]): unknown {
+  const [name, ...args] = op;
+  const number = (index: number) => Number(args[index]);
+  const weights = (index: number) =>
+    Object.fromEntries(
+      Object.entries(args[index] as Record<string, unknown>).map(([k, v]) => [
+        k,
+        Number(v),
+      ]),
+    );
+  try {
+    switch (name) {
+      case "deployableCash":
+        return resolveDeployableCash({
+          availableCash: number(0),
+          cap: args.length > 1 ? (args[1] as number | null) : undefined,
+        });
+      case "deployment":
+        return rebalanceDeployment({
+          actualValues: weights(0),
+          targetWeights: weights(1),
+          availableCash: number(2),
+        });
+      case "project":
+        return projectCommitmentAwareCash({
+          currentCash: number(0),
+          reserveFloor: number(1),
+          today: String(args[2]),
+          horizonEnd: String(args[3]),
+          occurrences: args[4] as Array<{ date: string; amount: number }>,
+        });
+      case "fold":
+        return foldTargetSleeves(weights(0));
+      case "normalize":
+        return normalizeWeights(weights(0));
+      case "model": {
+        const name = String(args[0]);
+        return Object.hasOwn(CLASSIC_PORTFOLIOS, name)
+          ? CLASSIC_PORTFOLIOS[name as keyof typeof CLASSIC_PORTFOLIOS]
+          : null;
+      }
+      case "precedes":
+        return String(args[0]).localeCompare(String(args[1])) < 0;
+      default:
+        throw new Error(`unknown cross-workspace operation: ${String(name)}`);
     }
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
@@ -2052,6 +2134,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluatePortfolioCore(op) };
+    },
+    check,
+  );
+  rerecord(
+    CROSS_WORKSPACE,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateCrossWorkspace(op) };
     },
     check,
   );

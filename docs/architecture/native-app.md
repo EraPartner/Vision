@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 tags:
   [
     architecture,
@@ -780,6 +780,26 @@ filters no longer exist.` (`translateMembershipError` matches the mapped foreign
 dangling membership, the epoch-number date that reaches the read as a 500, the 404s) and
 `savedCharts-mutations` (421 seeded steps over mutated bodies, random ids and random
 pagination).
+
+The cross-workspace computes (ADR-098) run in-process (`Areas/CrossWorkspace.swift`, P21):
+`POST /api/cross-workspace/rebalance` and `POST /api/cross-workspace/commitment-aware-cash`, the
+pure cores of `crossWorkspaceAnalytics.ts` (the deployable-cash clamp, the
+shortfall-proportional deployment with its largest-remainder cent reconciliation),
+`commitmentAwareCash.ts` (the 90-day end-of-day projection; its `RangeError` is the route's
+masked 500) and the rebalance half of `allocationAnalytics.ts` (`CLASSIC_PORTFOLIOS` behind
+`Object.hasOwn`, so `toString` stays an unknown model, `foldTargetSleeves`, `normalizeWeights`)
+ported as `AllocationAnalytics`/`CrossWorkspaceAnalytics`/`CommitmentAwareCashCore`, over
+`crossWorkspaceDataService.ts`'s assembly (the sleeve rollup, the per-currency-partition cash
+with unconverted currencies listed, never counted) and `commitmentAwareCashService.ts`'s rate
+checks (a missing or stale rate is a masked 500, exactly the messages the service throws). The
+wire quirks are pinned by the corpus: a non-string currency means EUR, a truthy non-object
+`targetWeights` falls through to `model`, numeric strings coerce as weights, and the
+commitment-aware-cash body validates with zod's `path: message` issues
+(`reserveFloor: must be a non-negative finite number`). Because both routes are pure computes
+with no writes, the `crossWorkspace` corpus (240 steps on the fixed clock — the hand-written
+branches plus a seeded fuzz loop over hostile bodies, with fresh, stale and missing rates
+seeded side by side) replaces the usual mutations twin, and the plan corpus
+`parity/plans/cross-workspace.jsonl` replays the pure helpers directly.
 
 The attachment upload (`uploadAttachment`, the hand-written multipart `POST
 /api/attachments/transaction/:id`) runs in-process too: `HTTP/MultipartParts.swift` parses the

@@ -1,0 +1,6939 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO recipients (id, name, normalized_name, created_at, updated_at) VALUES\n        (1, 'Shop', 'shop', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO accounts (id, name, display_name, institution, currency, type, liquidity_class, spendable,\n         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,\n         closed_at, created_at, updated_at, import_identity) VALUES\n        (1, 'Main', 'Main checking', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 1, 1, NULL, 1, NULL,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000cc01'),\n        (2, 'Dollar', NULL, 'ING', 'USD', 'savings', 'liquid', 1, 1, 'none', 'me', 1, 1, NULL, 1, NULL,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000cc02'),\n        (3, 'Vault', NULL, NULL, 'EUR', 'savings', 'illiquid', 0, 1, 'none', 'me', 0, 1, NULL, 1, NULL,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000cc03'),\n        (4, 'Retired', NULL, NULL, 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 0, '2026-01-01T00:00:00.000000Z',\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000cc04')",
+    "INSERT INTO transactions (id, date, amount, currency, balance, recipient_id, account_id, is_active,\n         created_at, updated_at) VALUES\n        (1, '2026-06-12', vision_numeric('1000', 18, 4), 'EUR', vision_numeric('1000', 18, 4), 1, 1, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, '2026-06-13', vision_numeric('-9.99', 18, 4), 'EUR', NULL, 1, 1, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, '2026-06-15', vision_numeric('12', 18, 4), 'EUR', NULL, 1, 1, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (4, '2026-06-12', vision_numeric('250', 18, 4), 'USD', vision_numeric('250', 18, 4), 1, 2, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (5, '2026-06-13', vision_numeric('-30.75', 18, 4), 'USD', NULL, 1, 2, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (6, '2026-06-14', vision_numeric('45', 18, 4), 'CHF', vision_numeric('45', 18, 4), 1, 2, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (7, '2026-06-12', vision_numeric('5000', 18, 4), 'EUR', vision_numeric('5000', 18, 4), 1, 3, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (8, '2026-06-12', vision_numeric('77', 18, 4), 'EUR', vision_numeric('77', 18, 4), 1, 4, 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES\n        ('USD', vision_numeric('0.85', 20, 10), '2026-06-01', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        ('USD', vision_numeric('0.9', 20, 10), '2026-06-12', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        ('GBP', vision_numeric('1.1541', 20, 10), '2026-01-05', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        ('CHF', vision_numeric('0.95', 20, 10), '2026-06-11', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,\n         is_active, price_provider, notes, created_at, updated_at) VALUES\n        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.50', 18, 6), NULL,\n         1, 'manual', 'usd stock', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'City Loft', NULL, 'real_estate', 'EUR', vision_numeric('250000', 18, 6), NULL,\n         1, 'manual', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'Bond Fund', 'BOND', 'bond', 'EUR', vision_numeric('100', 18, 6), NULL,\n         1, 'manual', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,\n         fees, taxes, currency, fx_rate_to_eur, note, account_id, created_at, updated_at) VALUES\n        (1, 1, 'buy', '2024-01-10', vision_numeric('1505', 18, 4), vision_numeric('10', 18, 8),\n         vision_numeric('150.50', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'USD',\n         vision_numeric('0.9', 20, 10), 'initial buy', 2, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 2, 'rent_income', '2024-02-01', vision_numeric('950.40', 18, 4), NULL, NULL,\n         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR', NULL, 'february rent', NULL,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 3, 'buy', '2024-02-01', vision_numeric('5000', 18, 4), vision_numeric('50', 18, 8),\n         vision_numeric('100', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',\n         NULL, 'bond ladder', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO planned_transactions (id, planned_date, amount, currency, memo, comment, url,\n         account_id, recipient_id, category_id, is_recurring, recurrence_pattern, recurrence_end_date,\n         max_occurrences, is_loan, loan_type, loan_principal, loan_annual_interest_rate, loan_term_months,\n         loan_start_date, loan_payment_day, is_executed, is_active, created_at, updated_at) VALUES\n        (1, '2026-06-05', vision_numeric('-100', 18, 4), 'EUR', 'RECURRING RENT', NULL, NULL, 1, 1, NULL,\n         1, 'monthly', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, '2026-06-20', vision_numeric('-50', 18, 4), 'USD', 'USD BILL', NULL, NULL, 2, NULL, NULL,\n         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, '2026-06-25', vision_numeric('2000', 18, 4), 'EUR', 'SALARY', NULL, NULL, 1, NULL, NULL,\n         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (4, '2026-07-01', vision_numeric('-29.5', 18, 4), 'EUR', 'WEEKLY GYM', NULL, NULL, 1, NULL, NULL,\n         1, 'weekly', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (5, '2026-05-01', vision_numeric('-15', 18, 4), 'EUR', 'OVERDUE', NULL, NULL, 1, NULL, NULL,\n         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (6, '2026-06-08', vision_numeric('-10', 18, 4), 'EUR', 'LATE BILL', NULL, NULL, 1, NULL, NULL,\n         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (7, '2026-07-05', vision_numeric('-20', 18, 4), 'CHF', 'CHF SUBSCRIPTION', NULL, NULL, 2, NULL, NULL,\n         1, 'monthly', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (8, '2026-10-01', vision_numeric('-100', 18, 4), 'EUR', 'BEYOND HORIZON', NULL, NULL, 1, NULL, NULL,\n         0, NULL, NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (9, '2026-06-10', vision_numeric('-5', 18, 4), 'EUR', 'ALREADY EXECUTED', NULL, NULL, 1, NULL, NULL,\n         0, NULL, NULL, 1, 0, NULL, NULL, NULL, NULL, NULL, NULL, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO planned_transaction_executions (planned_transaction_id, executed_transaction_id, execution_date, created_at) VALUES\n        (9, 3, '2026-06-10', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "all_weather"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.3,
+            "bonds": 0.55,
+            "gold": 0.15
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 556.35,
+            "gold": 685.74
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "three_fund"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "awesome"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "real_estate": 0.2,
+            "stocks": 0.2,
+            "gold": 0.2,
+            "bonds": 0.2,
+            "savings": 0.2
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 399.58,
+            "stocks": 43.35,
+            "gold": 399.58,
+            "savings": 399.58
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty",
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5555.56,
+            "real_estate": 0
+          },
+          "availableCash": 1380.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 266.75,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1113.34,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1380.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": 60,
+          "bonds": 40
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": -1
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {}
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights must include at least one positive weight"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "growth"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'growth' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "toString"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'toString' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": "hi",
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": 0,
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": 60,
+          "bonds": 40
+        },
+        "model": "awesome"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty",
+        "availableCash": 50
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 50,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 50
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty",
+        "availableCash": "abc"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty",
+        "availableCash": -5
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": 5,
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USD",
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5555.56,
+            "real_estate": 0
+          },
+          "availableCash": 1380.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 266.75,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1113.34,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1380.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "CHF",
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "CHF",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1425.79,
+            "bonds": 5263.16,
+            "real_estate": 0
+          },
+          "availableCash": 1307.46,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 252.71,
+              "balanceCurrency": "CHF",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1054.75,
+              "balanceCurrency": "CHF",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1307.46
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": "50",
+          "bonds": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.5,
+            "bonds": 0.5
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": "abc"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "commodities": 1
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "gold": 1
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "gold": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": 1,
+          "bonds": 1,
+          "gold": "x"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.gold must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty",
+        "currency": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty",
+        "currency": ""
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": 0.1,
+          "bonds": 0.2,
+          "savings": 0.7
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.1,
+            "bonds": 0.2,
+            "savings": 0.7
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "savings": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 100,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 290.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "50"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "US"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": 12
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "CHF"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "CHF",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1307.46,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 411.14,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 411.14,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "JPY"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "USD",
+        "reserveFloor": 25.5
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 25.5,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 408.48,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": [],
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received array"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.005
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.58,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "zzz": 1
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "GBP",
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "EUR"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "12",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001,
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "zzz",
+        "targetWeights": {
+          "gold": 0,
+          "stocks": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights must include at least one positive weight"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345,
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": "50",
+          "real_estate": 60,
+          "gold": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.3125,
+            "real_estate": 0.375,
+            "gold": 0.3125
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 202.85,
+            "real_estate": 566.86,
+            "gold": 472.38
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USD",
+        "model": "three_fund"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5555.56,
+            "real_estate": 0
+          },
+          "availableCash": 1380.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 266.75,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1113.34,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1380.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": "50",
+          "savings": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.5,
+            "savings": 0.5
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 486.28,
+            "savings": 755.81
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "zzz",
+        "targetWeights": {
+          "gold": "abc",
+          "intl_stocks": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.gold must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "awesome",
+        "availableCash": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "real_estate": 0.2,
+            "stocks": 0.2,
+            "gold": 0.2,
+            "bonds": 0.2,
+            "savings": 0.2
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 399.58,
+            "stocks": 43.35,
+            "gold": 399.58,
+            "savings": 399.58
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "usd",
+        "targetWeights": {
+          "savings": null,
+          "gold": 60,
+          "crypto": 60
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "targetWeights": {
+            "savings": 0,
+            "gold": 0.5,
+            "crypto": 0.5
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5555.56,
+            "real_estate": 0
+          },
+          "availableCash": 1380.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 266.75,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1113.34,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "gold": 690.05,
+            "crypto": 690.04
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "availableCash": "1"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 12.34,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 378.24,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "50",
+        "currency": "zzz"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "GBP",
+        "targetWeights": {
+          "stocks": -1,
+          "gold": -1
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001,
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "zzz",
+        "targetWeights": {
+          "crypto": 0.25,
+          "real_estate": 1000000,
+          "savings": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "ZZZ",
+          "targetWeights": {
+            "crypto": 2.499874381312339e-7,
+            "real_estate": 0.9999497525249357,
+            "savings": 0.000049997487626246784
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "ZZZ",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "ZZZ",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "usd",
+        "model": "SIXTY_FORTY",
+        "availableCash": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'SIXTY_FORTY' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "targetWeights": {
+          "crypto": -1,
+          "gold": 0.5,
+          "intl_stocks": -1
+        },
+        "availableCash": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.crypto must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "50"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "targetWeights": {
+          "stocks": 1000000,
+          "savings": -1,
+          "gold": 0.5
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.savings must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USDT",
+        "targetWeights": {
+          "stocks": "abc",
+          "intl_stocks": null,
+          "real_estate": 1000000
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "real_estate": null,
+          "intl_stocks": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "real_estate": 0,
+            "stocks": 1
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r",
+        "model": "three_fund"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EU R",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "EU R",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "EU R",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "all_weather"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.3,
+            "bonds": 0.55,
+            "gold": 0.15
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 556.35,
+            "gold": 685.74
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "JPY"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "bonds": 60,
+          "savings": 60
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "bonds": 0.5,
+            "savings": 0.5
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": -1,
+          "intl_stocks": 60,
+          "gold": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "EUR",
+        "targetWeights": {
+          "crypto": "abc",
+          "savings": 1000000
+        },
+        "availableCash": 0
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.crypto must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "GBP",
+        "targetWeights": {
+          "real_estate": 60,
+          "commodities": 0.5
+        },
+        "availableCash": "abc"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "GBP",
+          "targetWeights": {
+            "real_estate": 0.9917355371900827,
+            "gold": 0.008264462809917356
+          },
+          "actualValues": {
+            "stocks": 1173.64,
+            "bonds": 4332.38,
+            "real_estate": 0
+          },
+          "availableCash": 1076.24,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 208.02,
+              "balanceCurrency": "GBP",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 868.22,
+              "balanceCurrency": "GBP",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 1067.35,
+            "gold": 8.89
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001,
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "GBP"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": 1000000,
+          "crypto": 0.5
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.99999950000025,
+            "crypto": 4.99999750000125e-7
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09,
+            "crypto": 0
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1,
+        "currency": "USD"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "model": "three_fund"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "12",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "50",
+        "currency": "CHF"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "model": "toString",
+        "availableCash": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'toString' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "sixty_forty"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 100,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 290.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "targetWeights": {
+          "crypto": "50",
+          "savings": null,
+          "stocks": "abc"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "abc",
+        "currency": "JPY"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USDT",
+        "targetWeights": {
+          "crypto": -1,
+          "gold": "abc",
+          "real_estate": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.crypto must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USD",
+        "availableCash": -5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0,
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r",
+        "model": "sixty_fort y"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'sixty_fort y' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "usd",
+        "model": "sixty_fort y"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'sixty_fort y' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100,
+        "currency": "zzz"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "50",
+        "currency": "JPY"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0,
+        "currency": "JPY"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "",
+        "availableCash": 100
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USD",
+        "targetWeights": {
+          "bonds": 0.25,
+          "gold": 0.5,
+          "commodities": 0.5
+        },
+        "availableCash": "abc"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "targetWeights": {
+            "bonds": 0.2,
+            "gold": 0.8
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5555.56,
+            "real_estate": 0
+          },
+          "availableCash": 1380.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 266.75,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1113.34,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "gold": 1380.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USDT",
+        "model": "growth",
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'growth' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "usd",
+        "targetWeights": {
+          "crypto": null,
+          "savings": -1
+        },
+        "availableCash": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.savings must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "availableCash": "1"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100,
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 100,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 333.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r",
+        "targetWeights": {
+          "intl_stocks": 0.25,
+          "gold": null,
+          "real_estate": "abc",
+          "stocks": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.real_estate must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345,
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100,
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "zzz"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "awesome"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "real_estate": 0.2,
+            "stocks": 0.2,
+            "gold": 0.2,
+            "bonds": 0.2,
+            "savings": 0.2
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 399.58,
+            "stocks": 43.35,
+            "gold": 399.58,
+            "savings": 399.58
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "crypto": 0.25,
+          "commodities": 0.25
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "crypto": 0.5,
+            "gold": 0.5
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "crypto": 621.05,
+            "gold": 621.04
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1,
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number; currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USDT",
+        "availableCash": 100
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "three_fund"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "zzz",
+        "model": "awesome"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "ZZZ",
+          "targetWeights": {
+            "real_estate": 0.2,
+            "stocks": 0.2,
+            "gold": 0.2,
+            "bonds": 0.2,
+            "savings": 0.2
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "ZZZ",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "ZZZ",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "intl_stocks": null,
+          "gold": 0.5,
+          "bonds": 0.25
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0,
+            "gold": 0.6666666666666666,
+            "bonds": 0.3333333333333333
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "gold": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1,
+        "currency": "GBP"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345,
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "CHF"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "growth"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'growth' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "intl_stocks": 1000000,
+          "bonds": null,
+          "gold": 1000000
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 0.5,
+            "bonds": 0,
+            "gold": 0.5
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 486.28,
+            "gold": 755.81
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "targetWeights": {
+          "real_estate": 60,
+          "crypto": 0.25,
+          "savings": 0.25
+        },
+        "availableCash": 1000000000
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "12",
+          "targetWeights": {
+            "real_estate": 0.9917355371900827,
+            "crypto": 0.004132231404958678,
+            "savings": 0.004132231404958678
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 100,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 290.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "",
+        "targetWeights": {
+          "real_estate": 0.5,
+          "commodities": "abc"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.commodities must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "zzz"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USDT",
+        "model": "sixty_forty",
+        "availableCash": 1000000000
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USDT",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "USDT",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "USDT",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "GBP",
+        "model": "sixty_fort y"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'sixty_fort y' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "USD"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 100,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 290.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 12.34,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 378.24,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "commodities": null,
+          "bonds": 0,
+          "real_estate": 0
+        },
+        "availableCash": 100
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights must include at least one positive weight"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "stocks": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "stocks": 1
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "zzz"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "zzz"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "CHF"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "awesome"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "real_estate": 0.2,
+            "stocks": 0.2,
+            "gold": 0.2,
+            "bonds": 0.2,
+            "savings": 0.2
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 399.58,
+            "stocks": 43.35,
+            "gold": 399.58,
+            "savings": 399.58
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": "50",
+        "currency": "GBP"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "availableCash": -5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "crypto": 0,
+          "savings": 60,
+          "gold": 0.5
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "crypto": 0,
+            "savings": 0.9917355371900827,
+            "gold": 0.008264462809917356
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r",
+        "targetWeights": {
+          "savings": "50",
+          "intl_stocks": "abc",
+          "crypto": "abc",
+          "bonds": 60
+        },
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.intl_stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100,
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "targetWeights": {
+          "crypto": "50",
+          "real_estate": 0.5
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "12",
+          "targetWeights": {
+            "crypto": 0.9900990099009901,
+            "real_estate": 0.009900990099009901
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "12",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "",
+        "targetWeights": {
+          "intl_stocks": -1,
+          "bonds": 1000000
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.intl_stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "commodities": null,
+          "real_estate": 1000000
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "gold": 0,
+            "real_estate": 1
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "stocks": 1000000,
+          "crypto": 0.25
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "stocks": 0.9999997500000625,
+            "crypto": 2.4999993750001564e-7
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "availableCash": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 12.34,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 378.24,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "USD"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "crypto": 0.5,
+          "bonds": -1,
+          "savings": 60
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.bonds must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "zzz"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "gold": 0.25,
+          "stocks": "50"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "gold": 0.004975124378109453,
+            "stocks": 0.9950248756218906
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "gold": 7.52,
+            "stocks": 1234.57
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "stocks": "50",
+          "intl_stocks": 1000000
+        },
+        "availableCash": "abc"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "stocks": 1
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USD",
+        "targetWeights": {
+          "crypto": 0,
+          "stocks": "50",
+          "commodities": 1000000
+        },
+        "availableCash": 100
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "targetWeights": {
+            "crypto": 0,
+            "stocks": 0.00004999750012499375,
+            "gold": 0.999950002499875
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5555.56,
+            "real_estate": 0
+          },
+          "availableCash": 100,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 266.75,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1113.34,
+              "balanceCurrency": "USD",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "gold": 100
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "CHF"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "CHF",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1307.46,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 411.14,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 411.14,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "",
+        "model": "awesome",
+        "availableCash": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "",
+          "targetWeights": {
+            "real_estate": 0.2,
+            "stocks": 0.2,
+            "gold": 0.2,
+            "bonds": 0.2,
+            "savings": 0.2
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "real_estate": 399.58,
+            "stocks": 43.35,
+            "gold": 399.58,
+            "savings": 399.58
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 12.345
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 12.34,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 378.24,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: must be a three-letter code"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "bonds": 0.5,
+          "intl_stocks": 0.5,
+          "commodities": 0.25
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "targetWeights": {
+            "bonds": 0.4,
+            "stocks": 0.4,
+            "gold": 0.2
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 653,
+            "gold": 589.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "",
+        "availableCash": 100
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "EUR",
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "growth"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'growth' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "stocks": "abc",
+          "intl_stocks": "50",
+          "commodities": -1
+        },
+        "availableCash": 100
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights.stocks must be a non-negative number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "SIXTY_FORTY"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'SIXTY_FORTY' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "stocks": 1000000,
+          "gold": 0.25
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "stocks": 0.9999997500000625,
+            "gold": 2.4999993750001564e-7
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USD",
+        "model": "toString"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'toString' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "JPY",
+        "targetWeights": {
+          "commodities": 1000000,
+          "real_estate": 0.25
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "JPY",
+          "targetWeights": {
+            "gold": 0.9999997500000625,
+            "real_estate": 2.4999993750001564e-7
+          },
+          "actualValues": {
+            "stocks": 1505,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 0,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "CHF",
+                "USD"
+              ]
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 0,
+              "balanceCurrency": "JPY",
+              "unconvertedCurrencies": [
+                "EUR"
+              ]
+            }
+          ],
+          "unconvertedCurrencies": [
+            "CHF",
+            "EUR",
+            "USD"
+          ],
+          "deployment": {},
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0,
+        "currency": "CHF"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "CHF",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1307.46,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 411.14,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 411.14,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0,
+        "currency": "usd"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "USD",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1380.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 433.98,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 433.98,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 100
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 100,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 290.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "zzz"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "currency": "GBP"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "",
+        "model": "three_fund"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "",
+          "targetWeights": {
+            "stocks": 0.6,
+            "bonds": 0.4
+          },
+          "actualValues": {
+            "stocks": 1354.5,
+            "bonds": 5000,
+            "real_estate": 0
+          },
+          "availableCash": 1242.09,
+          "cashAccounts": [
+            {
+              "id": 2,
+              "name": "Dollar",
+              "accountCurrency": "USD",
+              "balance": 240.08,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            },
+            {
+              "id": 1,
+              "name": "Main",
+              "accountCurrency": "EUR",
+              "balance": 1002.01,
+              "balanceCurrency": "EUR",
+              "unconvertedCurrencies": []
+            }
+          ],
+          "unconvertedCurrencies": [],
+          "deployment": {
+            "stocks": 1242.09
+          },
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r",
+        "availableCash": -5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "reserveFloor: must be a non-negative finite number"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "model": "growth"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'growth' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "targetWeights": {
+          "commodities": null,
+          "gold": null,
+          "real_estate": null
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "targetWeights must include at least one positive weight"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "usd",
+        "availableCash": 100
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": 0.0001,
+        "currency": "zzz"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "eU r"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null,
+        "currency": "JPY"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "availableCash": "1"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "USDT"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Provide either `model` or `targetWeights`"
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {
+        "reserveFloor": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeCommitmentAwareCash",
+      "method": "POST",
+      "path": "/api/cross-workspace/commitment-aware-cash",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "currency": "EUR",
+          "today": "{{today}}",
+          "horizonEnd": "2026-09-13",
+          "horizonDays": 90,
+          "currentCash": 1242.09,
+          "reserveFloor": 0,
+          "minimumProjectedBalance": 390.59,
+          "minimumDate": "2026-09-09",
+          "candidateCashCap": 390.59,
+          "occurrenceCount": 21,
+          "assumptions": {
+            "plannedOnly": true,
+            "excludesStatisticalForecast": true,
+            "excludesFutureIncome": true,
+            "excludesUnplannedExpenses": true,
+            "currencyConversionAtRecentRates": true
+          }
+        }
+      }
+    },
+    {
+      "operationId": "computeRebalance",
+      "method": "POST",
+      "path": "/api/cross-workspace/rebalance",
+      "body": {
+        "currency": "12",
+        "model": "toString",
+        "availableCash": 1000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown model 'toString' (expected one of: sixty_forty, all_weather, three_fund, awesome)"
+        }
+      }
+    }
+  ]
+}
