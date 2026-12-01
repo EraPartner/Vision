@@ -9196,6 +9196,184 @@ function mutationAreas(): Record<string, ParityArea> {
       ],
       steps: asRecorded(accountTotalsSteps),
     },
+    "aggregations": {
+      router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
+      // The P20 aggregation reads: every route of the area beside bank-balances
+      // (which keeps its own corpus). The ledger spans several months and two
+      // currencies with stored rates plus one without, so the per-date
+      // conversion paths and the unconverted tally both run. The clock is the
+      // bank-balances one (2026-06-15), and no provider answers, so a missing
+      // historical rate stays missing on both sides.
+      now: "2026-06-15T09:00:00.000Z",
+      fetch: {},
+      seed: [
+        `INSERT INTO accounts (id, name, institution, currency, type, liquidity_class, spendable,
+         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,
+         closed_at, created_at, updated_at, import_identity) VALUES
+        (1, 'Bank One', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-000000000a01'),
+        (2, 'Bank Two', 'ING', 'USD', 'checking', 'liquid', 1, 1, 'none', 'partner', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-000000000a02')`,
+
+        `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.85", "2025-11-01", 0)},
+        ${RATE_ROW("USD", "0.9", "2026-05-01", 1)},
+        ${RATE_ROW("GBP", "1.2", "2026-05-01", 1)}`,
+
+        `INSERT INTO categories (id, general, detail, name, path_name, hierarchy_only, legacy_compatible, is_active, created_at, updated_at) VALUES
+        (1, 'Income', '', 'Income', 'Income', 1, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Food', '', 'Food', 'Food', 1, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'Home', '', 'Home', 'Home', 1, 0, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO recipients (id, name, normalized_name, default_category_id, primary_recipient_id, created_at, updated_at) VALUES
+        (1, 'Grocer', 'grocer', 2, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Power Co', 'power co', 3, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'Grocer Alias', 'grocer alias', NULL, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO tags (id, slug, color, is_active, created_at, updated_at) VALUES
+        (1, 'holiday', '#00aaff', 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'business', NULL, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, category_id,
+         is_active, is_transfer, bank_sequence, created_at, updated_at) VALUES
+        (1, '2026-01-05', vision_numeric('2000', 18, 4), 'EUR', 2, 1, 1, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-01-06', vision_numeric('-60.25', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-02-03', vision_numeric('-55', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-02-20', vision_numeric('-90', 18, 4), 'USD', 2, 2, 3, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-03-07', vision_numeric('-70.10', 18, 4), 'EUR', 3, 1, 2, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-04-02', vision_numeric('-45', 18, 4), 'GBP', 1, 2, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-04-25', vision_numeric('-80', 18, 4), 'CHF', 2, 2, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-05-05', vision_numeric('-65', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (9, '2026-05-28', vision_numeric('-120', 18, 4), 'EUR', 2, 1, 3, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (10, '2026-06-10', vision_numeric('-40', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (11, '2026-06-14', vision_numeric('500', 18, 4), 'EUR', 2, 1, 1, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (12, '2026-06-14', vision_numeric('-500', 18, 4), 'EUR', 1, 2, NULL, 1, 1, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (13, '2025-12-30', vision_numeric('-100', 18, 4), 'EUR', 2, 1, 3, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO transaction_tags (transaction_id, tag_id) VALUES
+        (2, 1), (3, 1), (5, 2), (8, 1), (10, 2)`,
+
+        `INSERT INTO planned_transactions (id, planned_date, amount, currency, recipient_id, account_id,
+         is_active, is_executed, created_at, updated_at) VALUES
+        (1, '2026-06-20', vision_numeric('-30', 18, 4), 'EUR', 1, 1, 1, 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-07-05', vision_numeric('-25', 18, 4), 'USD', 2, 2, 1, 0, '${SEED_TIME}', '${SEED_TIME}')`,
+
+        `INSERT INTO mv_monthly_summary (month_start, month, year, currency, transaction_count,
+         total_income, total_spending, net_amount, category_id, category_id_key, category_name)
+        SELECT date_trunc('month', t.date), date_part('month', t.date), date_part('year', t.date), t.currency,
+               count(*),
+               dec_sum(CASE WHEN dec_sign(t.amount) >= 0 THEN t.amount ELSE 0 END),
+               dec_sum(CASE WHEN dec_sign(t.amount) < 0 THEN t.amount ELSE 0 END),
+               dec_sum(t.amount),
+               c.id, COALESCE(c.id, -1), COALESCE(c.path_name, 'UNCATEGORISED')
+        FROM transactions t
+        LEFT JOIN recipients r ON t.recipient_id = r.id
+        LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
+        LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
+        WHERE t.is_active = 1 AND t.is_transfer = 0
+        GROUP BY date_trunc('month', t.date), date_part('month', t.date), date_part('year', t.date),
+                 t.currency, c.id, COALESCE(c.path_name, 'UNCATEGORISED')`,
+      ],
+      steps: [
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?currency=USD" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?all_time=true" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start_date=2026-02-01&end_date=2026-04-30" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?excluded_category_ids=2" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?excluded_recipient_ids=1&excluded_category_ids=2,3" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start=2026-01-01" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start_date=2026-13-01" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start_date=2026-05-01&end_date=2026-02-01" },
+        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?excluded_category_ids=abc" },
+        { operationId: "getAverageVsCurrent", method: "GET", path: "/api/aggregations/average-vs-current" },
+        { operationId: "getAverageVsCurrent", method: "GET", path: "/api/aggregations/average-vs-current?currency=usd" },
+        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights" },
+        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3" },
+        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights?start_date=2026-03-01&end_date=2026-06-30" },
+        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights?excluded_recipient_ids=3" },
+        { operationId: "getCategoryPivot", method: "GET", path: "/api/aggregations/category-pivot" },
+        { operationId: "getCategoryPivot", method: "GET", path: "/api/aggregations/category-pivot?currency=USD&start_date=2026-02-01" },
+        { operationId: "getCategoryPivot", method: "GET", path: "/api/aggregations/category-pivot?excluded_category_ids=2&excluded_recipient_ids=1" },
+        { operationId: "getRecipientByYear", method: "GET", path: "/api/aggregations/recipient-by-year" },
+        { operationId: "getRecipientByYear", method: "GET", path: "/api/aggregations/recipient-by-year?end_date=2026-05-31" },
+        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot" },
+        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?bucket=yearly" },
+        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?recipient_ids=1,3" },
+        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?recipient_ids=99&excluded_recipient_ids=2" },
+        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?recipient_ids=abc" },
+        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?start_date=2026-04-01&bucket=yearly" },
+        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot" },
+        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?all=1" },
+        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?all=true&bucket=yearly" },
+        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?tag_ids=1&currency=USD" },
+        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?all_tags=1" },
+        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?tag_ids=0" },
+        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey" },
+        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=2026" },
+        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=1999&currency=USD" },
+        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=abc" },
+        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=2026&excluded_category_ids=2" },
+        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=2030" },
+      ],
+    },
+    "forecast": {
+      router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
+      // The three P20 forecast routes. The methods call runs its backtest and
+      // writes the MC cache and the accuracy rows, so the corpus covers the
+      // cache-hit path and the accuracy route's grouping in the same recording.
+      // The clock matches the aggregations area; the seed reuses its ledger
+      // shape (a year of daily-ish history in two rated currencies).
+      now: "2026-06-15T09:00:00.000Z",
+      fetch: {},
+      seed: [
+        `INSERT INTO recipients (id, name, normalized_name, created_at, updated_at) VALUES
+        (1, 'Grocer', 'grocer', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Power Co', 'power co', '${SEED_TIME}', '${SEED_TIME}')`,
+        `INSERT INTO accounts (id, name, institution, currency, type, liquidity_class, spendable,
+         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,
+         closed_at, created_at, updated_at, import_identity) VALUES
+        (1, 'Bank One', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-000000000f01'),
+        (2, 'Bank Two', 'ING', 'USD', 'checking', 'liquid', 1, 1, 'none', 'me', 1, 1, NULL, 1, NULL,
+         '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-000000000f02')`,
+        `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.85", "2025-11-01", 0)},
+        ${RATE_ROW("USD", "0.9", "2026-05-01", 1)}`,
+        `INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, category_id,
+         is_active, is_transfer, bank_sequence, created_at, updated_at) VALUES
+        (1, '2026-01-05', vision_numeric('2000', 18, 4), 'EUR', 2, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-01-20', vision_numeric('-60.25', 18, 4), 'EUR', 1, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-02-05', vision_numeric('-55', 18, 4), 'EUR', 1, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-02-20', vision_numeric('-90', 18, 4), 'USD', 2, 2, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-03-07', vision_numeric('-70.10', 18, 4), 'EUR', 2, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2026-04-02', vision_numeric('-45', 18, 4), 'USD', 1, 2, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-05-05', vision_numeric('-65', 18, 4), 'EUR', 1, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-05-28', vision_numeric('-120', 18, 4), 'EUR', 2, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (9, '2026-06-02', vision_numeric('-40', 18, 4), 'EUR', 1, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (10, '2026-06-10', vision_numeric('600', 18, 4), 'EUR', 2, 1, NULL, 1, 0, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (11, '2026-06-14', vision_numeric('-500', 18, 4), 'EUR', 1, 2, NULL, 1, 1, NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+        `INSERT INTO planned_transactions (id, planned_date, amount, currency, recipient_id, account_id,
+         is_active, is_executed, created_at, updated_at) VALUES
+        (1, '2026-06-20', vision_numeric('-30', 18, 4), 'EUR', 1, 1, 1, 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-07-05', vision_numeric('-25', 18, 4), 'USD', 2, 2, 1, 0, '${SEED_TIME}', '${SEED_TIME}')`,
+      ],
+      steps: [
+        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods" },
+        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods" },
+        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?include_breakdown=true" },
+        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?mc_paths=50&mc_percentiles=25&mc_percentiles=75&include_backtest=false" },
+        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?history_months=6&include_planned=1&currency=USD" },
+        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?excluded_category_ids=abc" },
+        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?days_back=30&days_forward=30" },
+        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?mc_paths=500&mc_percentiles=25&mc_percentiles=75&days_back=20&days_forward=20" },
+        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?mc_paths=500&mc_percentiles=25&mc_percentiles=75&days_back=20&days_forward=20" },
+        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?days_back=10&days_forward=10" },
+        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?days_back=60&days_forward=20" },
+        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?include_backtest=true&mc_paths=20&days_back=5&days_forward=5" },
+        { operationId: "getCashflowForecastAccuracy", method: "GET", path: "/api/aggregations/cashflow-forecast-accuracy" },
+        { operationId: "getCashflowForecastAccuracy", method: "GET", path: "/api/aggregations/cashflow-forecast-accuracy?limit_months=1" },
+      ],
+    },
     "bank-balances": {
       router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
       // The headline partitions anchor on today and the 12-month history grid

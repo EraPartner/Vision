@@ -153,3 +153,86 @@ enum ForecastBacktest {
         return results
     }
 }
+
+extension ForecastBacktest {
+    /// One scored window of `walkForwardBacktestRolling`.
+    struct WindowResult: Equatable, Sendable {
+        let windowEnd: String
+        let mae: Double
+        let rmse: Double
+        let mape: Double?
+        let sampleDays: Int
+    }
+
+    /// `walkForwardBacktestRolling`: each method forecasts a past `daysForward` window
+    /// (anchored `k x daysForward` back from today, trained on the dense history through the
+    /// window's end), scored against what happened, and the windows averaged.
+    struct RollingMethodResult: Equatable, Sendable {
+        let id: String
+        let label: String
+        var perWindow: [WindowResult] = []
+        var mae = 0.0
+        var rmse = 0.0
+        var mape: Double?
+        var windows = 0
+    }
+
+    static func walkForwardRolling(
+        history: [DailyNet], methods: [Method], todayIso: String, daysForward: Int, windowCount: Int = 8
+    ) throws -> [RollingMethodResult] {
+        var results = methods.map { RollingMethodResult(id: $0.id, label: $0.label) }
+        var actualByDate: [String: Double] = [:]
+        for row in history { actualByDate[row.date] = row.net }
+
+        for k in 1...windowCount {
+            let anchorEndOffset = -(k * daysForward)
+            let anchorEnd = try CalendarDays.adding(anchorEndOffset, to: todayIso)
+            var forecastDates: [String] = []
+            for day in (anchorEndOffset + 1)...(anchorEndOffset + daysForward) {
+                forecastDates.append(try CalendarDays.adding(day, to: todayIso))
+            }
+            if forecastDates.isEmpty { continue }
+
+            let training = try ForecastCalendar.densify(
+                history.filter { $0.date <= anchorEnd }, through: anchorEnd)
+            if training.isEmpty { continue }
+
+            let actual = forecastDates.map { DailyNet(date: $0, net: actualByDate[$0] ?? 0) }
+            for (index, method) in methods.enumerated() {
+                let predicted =
+                    (try? method.forecast(training, forecastDates)) ?? forecastDates.map { ForecastPoint(date: $0, value: 0) }
+                let scored = score(predicted, actual)
+                results[index].perWindow.append(
+                    WindowResult(
+                        windowEnd: anchorEnd, mae: scored.mae, rmse: scored.rmse, mape: scored.mape,
+                        sampleDays: scored.sampleDays))
+            }
+        }
+
+        for index in results.indices {
+            guard !results[index].perWindow.isEmpty else {
+                results[index].mape = nil
+                results[index].windows = 0
+                continue
+            }
+            var mae = 0.0
+            var rmse = 0.0
+            var mape = 0.0
+            var percentageSamples = 0
+            for window in results[index].perWindow {
+                mae += window.mae
+                rmse += window.rmse
+                if let value = window.mape {
+                    mape += value
+                    percentageSamples += 1
+                }
+            }
+            let count = results[index].perWindow.count
+            results[index].mae = mae / Double(count)
+            results[index].rmse = rmse / Double(count)
+            results[index].mape = percentageSamples > 0 ? mape / Double(percentageSamples) : nil
+            results[index].windows = count
+        }
+        return results
+    }
+}

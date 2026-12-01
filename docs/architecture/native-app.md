@@ -765,6 +765,33 @@ opening carry, a mid-window stamp, quiet months and a future-dated row) and
 days, keeping the answers small), both on the 2026-06-15 fixed clock with an empty
 provider-answer map so a missing historical rate stays missing on both sides.
 
+The remaining P20 aggregation reads run in-process too (`Areas/AggregationMonthly.swift`,
+`Areas/AggregationPivots.swift`, `Areas/AggregationQueries.swift`, `Areas/Sankey.swift`): the
+dashboard's 6-month history (`GET /api/aggregations/monthly-summary`, the `mv_monthly_summary`
+fast path only while every view row is already in the target currency and no exclusion, window
+or the transfer setting forces the live per-(date, currency) path), the rolling statistics card
+(`average-vs-current`, the observed-month divisor of `countObservedMonths`), the merchant lens
+(`recipient-insights`, `recipient-by-year` — transfers always excluded, per-date conversion), the
+statistics pivots (`category-pivot` with the ADR-201 owner legs, `recipient-pivot` with its
+alias-resolved inclusion narrowing, `tag-pivot`) and the Sankey graph, reconciled in integer
+cents. The canonical exclusion clauses (`lib/filterBuilder.ts`) port as `ExclusionClauses`: a
+category excludes its subtree through `category_ancestors`, a recipient its whole primary group,
+and the query schemas answer the routes' pinned zod messages. The three forecast routes run
+in-process (`Areas/CashflowForecastRoutes.swift` over `Forecast/CashflowForecastRoutes.swift`):
+the full `computeCashflowForecast` parametrized past the digest's defaults (currency,
+exclusions, planned overlay, `history_months`, the MC knobs, `include_backtest`,
+`include_breakdown` with the reconciled category breakdown), the rolling window with its
+`walkForwardBacktestRolling`, and the accuracy history grouped per method. The MC caches
+(`cashflow_forecast_mc`, `cashflow_forecast_mc_rolling`) port with their 6-hour freshness
+window; the in-process payload memo does not. The nightly `refreshCashflowForecastMc` job stays
+on the Bun side (`startup/warmup.ts`): it warms the same `cashflow_forecast_mc` table the Swift
+route reads, and Bun's caches only reuse what the same data gives again. The corpora are
+`aggregations` (39 steps over a two-currency ledger with a missing CHF rate) and `forecast`
+(14 steps: the methods route's live and cache-hit answers, its validation 400s, the rolling
+window from the 10-day axis to the 60+20-day one, the rolling cache-hit pair and the
+accuracy history after the backtests wrote their rows), both on the 2026-06-15 fixed clock with
+an empty provider-answer map.
+
 The saved charts of the statistics page run in-process (`Areas/SavedCharts.swift`, opening P21):
 the four CRUD routes of `routes/savedCharts.ts` over `saved_charts` and its three membership
 tables. The create and update bodies go through the ported zod schemas with their quirks

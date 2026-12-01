@@ -449,6 +449,14 @@ import VisionNativeCore
         try await Self.replay("insights")
     }
 
+    @Test func aggregations() async throws {
+        try await Self.replay("aggregations")
+    }
+
+    @Test func forecast() async throws {
+        try await Self.replay("forecast")
+    }
+
     /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
@@ -477,6 +485,7 @@ import VisionNativeCore
             "categories-mutations", "recipients-mutations", "transactions-mutations", "planned-mutations",
             "importParsers-mutations", "importBatches-mutations", "importReview-mutations",
             "importUploads-mutations", "investments-mutations", "portfolio-transactions-mutations",
+            "aggregations", "forecast",
             "prices-mutations", "exposure-mutations", "portfolio-parsers-mutations",
             "portfolio-batches-mutations", "portfolio-overrides-mutations",
             "portfolio-reconciliation-mutations", "portfolio-commit-mutations",
