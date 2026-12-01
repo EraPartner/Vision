@@ -73,6 +73,8 @@ indirect enum Zod: Sendable {
     case object([(String, Zod)], UnknownKeys)
     /// `z.record(key, value)`; `partial` is `z.partialRecord` over an enum.
     case record(key: Zod, value: Zod, partial: Bool)
+    /// `.default(v)`: an absent or undefined input parses as `v`.
+    case defaulted(Zod, JSValue)
     case optionalOf(Zod)
     case nullableOf(Zod)
     case checked(Zod, [ZodCheck])
@@ -100,6 +102,9 @@ indirect enum Zod: Sendable {
     }
 
     var optional: Zod { .optionalOf(self) }
+
+    /// `.default(v)`: undefined (or an absent key) parses as `v` with no issue.
+    func defaulted(_ value: JSValue) -> Zod { .defaulted(self, value) }
     var nullable: Zod { .nullableOf(self) }
     var nullish: Zod { .optionalOf(.nullableOf(self)) }
 
@@ -112,6 +117,7 @@ indirect enum Zod: Sendable {
         case .optionalOf: return true
         case .nullableOf(let inner), .checked(let inner, _), .errored(let inner, _): return inner.acceptsAbsent
         case .transform(let inner, _): return inner.acceptsAbsent
+        case .defaulted(_, _): return true
         default: return false
         }
     }
@@ -204,6 +210,12 @@ indirect enum Zod: Sendable {
             }
             payload = inner.run(payload)
             return Self.runChecks(payload, checks)
+        case .defaulted(let inner, let fallback):
+            if payload.value == nil {
+                payload.value = fallback
+                return payload
+            }
+            return inner.run(payload)
         case .transform(let inner, let transform):
             // `handlePipeResult`: any issue but an unrecognized key stops the pipe.
             payload = inner.run(payload)
