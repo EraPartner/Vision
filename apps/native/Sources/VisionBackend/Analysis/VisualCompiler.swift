@@ -57,6 +57,15 @@ enum VisualCompiler {
         let columns: [JSONValue]
         let primaryKey: String?
         let visualPlan: JSONValue
+        /// The compiled plan's own lists, as the definition contract builds from them.
+        let datasetId: String  // lint:allow raw-id the TypeScript catalog dataset id, echoed into the compiled plan
+        let fields: [String]
+        let groups: [String]
+        let measures: [String]
+        let joins: [String]
+        let filters: [(field: String, name: String, value: JSValue?)]
+        let orderBy: [(id: String, direction: String)]
+        let limit: Int
     }
 
     /// `compileVisualAnalysis(plan)`: the plan as the route's zod parsed it.
@@ -213,7 +222,10 @@ enum VisualCompiler {
             columns: columns,
             primaryKey: dataset.primaryKey,
             visualPlan: echo(
-                plan, fields: fields, groups: groups, measures: measures, joins: joins, limit: limit, sql: sql))
+                plan, fields: fields, groups: groups, measures: measures, joins: joins, limit: limit, sql: sql),
+            datasetId: id, fields: fields, groups: groups, measures: measures, joins: joins,
+            filters: filters.map { ($0.field, $0.operatorName, $0.value) },
+            orderBy: try orderBy(plan), limit: limit)
     }
 
     // MARK: - The financial branch
@@ -255,7 +267,9 @@ enum VisualCompiler {
             primaryKey: nil,
             visualPlan: echo(
                 plan, fields: fields, groups: names(plan, "groups"), measures: measures, joins: [],
-                limit: limit, sql: nil))
+                limit: limit, sql: nil),
+            datasetId: datasetId, fields: fields, groups: names(plan, "groups"), measures: measures,
+            joins: [], filters: [], orderBy: [], limit: limit)
     }
 
     /// The money unit override: the plan's reporting currency (EUR by default), except
@@ -465,16 +479,16 @@ enum VisualCompiler {
 
     /// A `/^[A-Z]{3}$/` currency code.
     private static func isCurrencyCode(_ value: JSValue?) -> Bool {
-        guard case .string(let text)?? = value, text.utf8.count == 3 else { return false }
+        guard case .string(let text)? = value, text.utf8.count == 3 else { return false }
         return text.utf8.allSatisfy { $0 >= 65 && $0 <= 90 }
     }
 
     /// A positive safe integer: a number or the decimal text of one.
     private static func isPositiveId(_ value: JSValue?) -> Bool {
-        if case .number(let number)?? = value {
+        if case .number(let number)? = value {
             return number == number.rounded() && number > 0 && number < 9_007_199_254_740_992
         }
-        if case .string(let text)?? = value, !text.isEmpty {
+        if case .string(let text)? = value, !text.isEmpty {
             return text.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } && text.first != UInt8(ascii: "0")
         }
         return false

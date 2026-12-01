@@ -53,6 +53,7 @@ public enum PortedOperations {
         "computeBelgianTax", "getBelgianTaxOverview", "getBelgianTaxDashboard",
         "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog",
         "listSavedAnalyses", "getSavedAnalysis", "deleteSavedAnalysis", "listSavedAnalysisVersions",
+        "createSavedAnalysis", "updateSavedAnalysis", "restoreSavedAnalysisVersion",
     ]
 }
 

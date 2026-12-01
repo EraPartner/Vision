@@ -958,6 +958,25 @@ until the definition contract sub-phase: they write what these reads echo. The
 one with a failed refresh and a recorded error, one with a successful run's result, two
 versions per analysis including a legacy one without state) pins them.
 
+The saved-analysis writes run in-process too (`Areas/SavedAnalyses.swift` with
+`Analysis/VisualCompiler.swift`, `Analysis/DefinitionContract.swift` and
+`Analysis/ScenarioModel.swift`, the third P23 sub-phase): the create builds the
+definition contract document through the compiled plan (`buildDefinition`: the metric
+calculations and visual-plan source, the custom SQL source with its visual origin, the
+formula calculations and their row-scope result columns, the reporting parameters with
+the app-zone today), validates it against the contract (the zod issue array of the
+corpus's classes, byte for byte: the identifier pattern, the string size, the value-type
+enums, the unit rules, the typed-value defaults and the rounding bound) and writes the
+row with its first version and state; the update adds the next version behind the
+`expectedVersion` check (the 409 conflict and the 404 of a missing analysis carrying
+`INVALID_ANALYSIS_REQUEST`, as `inputError` maps them), and the restore replays a
+recorded version's definition and state, refusing the legacy version without state. The
+scenario model's join bindings run in full; the schema's own structural issues and the
+definition-level superRefines stay with the full contract port, and `runSavedAnalysis`
+waits for the executor. The `analysisSavedWrites` corpus (27 steps: five creates across
+the query modes, the zod and contract rejections, the update conflicts and the restore
+paths) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

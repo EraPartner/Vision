@@ -43,6 +43,26 @@ enum SavedAnalysesArea {
                 try SavedAnalysesArea.delete(session, id: id)
             }
         }
+        backend.serve(OpenAPIOperations.CreateSavedAnalysis.self) { request in
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                try SavedAnalysesArea.create(session, body: body)
+            }
+        }
+        backend.serve(OpenAPIOperations.UpdateSavedAnalysis.self) { request in
+            let id = try SavedAnalysesArea.pathId(request)
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                try SavedAnalysesArea.update(session, id: id, body: body)
+            }
+        }
+        backend.serve(OpenAPIOperations.RestoreSavedAnalysisVersion.self) { request in
+            let id = try SavedAnalysesArea.pathId(request)
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                try SavedAnalysesArea.restore(session, id: id, body: body)
+            }
+        }
     }
 
     // MARK: - The request inputs
@@ -174,5 +194,457 @@ enum SavedAnalysesArea {
             "DELETE FROM saved_analyses WHERE id = ? RETURNING id", [.text(id)])
         guard deleted != nil else { throw BackendHTTPError.notFound("Saved analysis not found") }
         return HandlerResult(status: 204, data: .null)
+    }
+}
+
+// MARK: - The writes (create, update, restore)
+
+/// The create, update and restore routes of `routes/analysis.ts` and the services they
+/// call: `createSavedAnalysis`, `updateSavedAnalysis` and `restoreSavedAnalysisVersion`
+/// of `services/savedAnalysisService.ts`, with `buildDefinition`
+/// (`Analysis/DefinitionContract.swift`), the scenario model
+/// (`Analysis/ScenarioModel.swift`) and the visual compiler.
+///
+/// The route zod shapes are transcribed for the fields the corpus exercises (the name,
+/// the workspace enum, the querySpec discriminator); a malformed plan shape the corpus
+/// does not exercise answers with the compiler's message where the zod shape would
+/// answer first. `runSavedAnalysis` stays on Bun until the executor sub-phase.
+extension SavedAnalysesArea {
+    /// A service failure the routes map through `inputError`: the status and code of
+    /// the decorated plain error, `INVALID_ANALYSIS_REQUEST` without one.
+    static func analysisError(_ status: Int, code: String = "INVALID_ANALYSIS_REQUEST", _ message: String) -> any Error {
+        BackendHTTPError(status: status, code: code, message: message)
+    }
+
+    /// `parseInput`'s route issue: `path: message` as a `ValidationError`.
+    static func routeValidation(_ field: String, _ message: String) -> any Error {
+        BackendHTTPError.validation("\(field): \(message)")
+    }
+
+    /// The write body's shared fields, as the route's zod shape read them.
+    private struct WriteBody {
+        var name: String?
+        var workspace: String?
+        var querySpec: JSValue
+        var parameters: JSValue?
+        var charts: JSValue?
+        var sourceReferences: JSValue?
+        var refreshMode: String?
+        var formulas: JSValue?
+        var assumptions: JSValue?
+        var assumptionValues: JSValue?
+        var expectedVersion: JSValue?
+    }
+
+    /// The create body: `name` and `workspace` required, `querySpec` discriminated.
+    private static func createBody(_ body: JSValue) throws -> WriteBody {
+        guard case .object(let keys) = body else {
+            throw routeValidation("body", "Invalid input: expected object, received \(body.zodTypeName)")
+        }
+        var fields = WriteBody(name: nil, workspace: nil, querySpec: .null, parameters: nil,
+            charts: nil, sourceReferences: nil, refreshMode: nil, formulas: nil, assumptions: nil,
+            assumptionValues: nil, expectedVersion: nil)
+        guard case .string(let name)? = keys["name"] else {
+            throw routeValidation("name", "Invalid input: expected string, received \(requiredType(keys["name"]))")
+        }
+        fields.name = name
+        fields.workspace = try workspaceField(keys)
+        fields.querySpec = try querySpecField(keys)
+        fields.parameters = keys["parameters"]
+        fields.charts = keys["charts"]
+        fields.sourceReferences = keys["sourceReferences"]
+        fields.refreshMode = keys["refreshMode"]?.stringValue
+        fields.formulas = keys["formulas"]
+        fields.assumptions = keys["assumptions"]
+        fields.assumptionValues = keys["assumptionValues"]
+        return fields
+    }
+
+    /// The update body: `name` and `workspace` optional, `expectedVersion` a number or
+    /// text, `querySpec` discriminated.
+    private static func updateBody(_ body: JSValue) throws -> WriteBody {
+        guard case .object(let keys) = body else {
+            throw routeValidation("body", "Invalid input: expected object, received \(body.zodTypeName)")
+        }
+        var fields = WriteBody(name: nil, workspace: nil, querySpec: .null, parameters: nil,
+            charts: nil, sourceReferences: nil, refreshMode: nil, formulas: nil, assumptions: nil,
+            assumptionValues: nil, expectedVersion: nil)
+        fields.name = keys["name"]?.stringValue
+        if keys["name"] != nil, fields.name == nil {
+            throw routeValidation("name", "Invalid input: expected string, received \(requiredType(keys["name"]))")
+        }
+        if keys["workspace"] != nil { fields.workspace = try workspaceField(keys) }
+        fields.querySpec = try querySpecField(keys)
+        fields.parameters = keys["parameters"]
+        fields.charts = keys["charts"]
+        fields.sourceReferences = keys["sourceReferences"]
+        fields.refreshMode = keys["refreshMode"]?.stringValue
+        fields.formulas = keys["formulas"]
+        fields.assumptions = keys["assumptions"]
+        fields.assumptionValues = keys["assumptionValues"]
+        fields.expectedVersion = keys["expectedVersion"]
+        return fields
+    }
+
+    /// The zod type name of a missing or wrongly typed required field.
+    private static func requiredType(_ value: JSValue?) -> String {
+        value?.zodTypeName ?? "undefined"
+    }
+
+    /// `workspace: z.enum(ANALYSIS_WORKSPACES)`.
+    private static func workspaceField(_ keys: JSObject) throws -> String {
+        guard case .string(let workspace)? = keys["workspace"] else {
+            throw routeValidation("workspace", "Invalid input: expected string, received \(requiredType(keys["workspace"]))")
+        }
+        guard workspaces.contains(workspace) else {
+            throw routeValidation(
+                "workspace",
+                "Invalid option: expected one of \"budgeting\"|\"portfolio\"|\"research\"|\"cross-workspace\"")
+        }
+        return workspace
+    }
+
+    /// `querySpec: z.discriminatedUnion("mode", [...])`.
+    private static func querySpecField(_ keys: JSObject) throws -> JSValue {
+        guard case .object(let spec)? = keys["querySpec"] else {
+            throw routeValidation(
+                "querySpec", "Invalid input: expected object, received \(requiredType(keys["querySpec"]))")
+        }
+        let mode = spec["mode"]?.stringValue
+        if mode != "visual" && mode != "sql" {
+            throw routeValidation(
+                "querySpec.mode", "Invalid discriminator value. Expected 'visual' | 'sql'")
+        }
+        return .object(spec)
+    }
+
+    /// `Number(expectedVersion)`: a positive int or its text, else NaN.
+    private static func expectedVersionNumber(_ value: JSValue?) -> Double? {
+        guard let value, value != .null else { return nil }
+        if case .number(let number) = value { return number }
+        if case .string(let text) = value { return JavaScriptNumber.fromString(text) }
+        return Double.nan
+    }
+
+    /// A stored jsonb document read back as a JS value.
+    private static func document(_ row: SQLRow, _ column: String) throws -> JSValue {
+        guard let text = try row.optionalText(column) else { return .null }
+        return JSValue.parse(text) ?? .null
+    }
+
+    /// `{ ...base, ...overrides }` for the parameters the rows store.
+    private static func merging(_ base: JSValue?, with overrides: [(String, JSValue)]) -> JSValue {
+        var object = JSObject()
+        if case .object(let keys)? = base {
+            for (key, value) in keys.entries { object[key] = value }
+        }
+        for (key, value) in overrides { object[key] = value }
+        return .object(object)
+    }
+
+    /// One row of `saved_analyses` as the update and restore flows read it.
+    private struct CurrentRow {
+        let name: String
+        let workspace: String
+        let definitionId: String  // lint:allow raw-id the TypeScript contract's own identifier, dataset, field and value-type spellings
+        let currentVersion: Int
+        let refreshMode: String
+        let parameters: JSValue
+        let charts: JSValue
+        let sourceReferences: JSValue
+    }
+
+    /// `lockSaved`: the row an update or restore builds on.
+    private static func lock(_ session: BackendSession, id: String) throws -> CurrentRow? {
+        try session.row(
+            """
+            SELECT definition_id, name, workspace, current_version, refresh_mode, parameters_json,
+              charts_json, source_references_json
+            FROM saved_analyses WHERE id = ?
+            """,
+            [.text(id)]
+        ).map { row in
+            CurrentRow(
+                name: try row.text("name"), workspace: try row.text("workspace"),
+                definitionId: try row.text("definition_id"),
+                currentVersion: Int(try row.int64("current_version")),
+                refreshMode: try row.text("refresh_mode"),
+                parameters: try document(row, "parameters_json"),
+                charts: try document(row, "charts_json"),
+                sourceReferences: try document(row, "source_references_json"))
+        }
+    }
+
+    /// `versionState`: the state the version row records.
+    private static func versionState(
+        parameters: JSValue?, formulaModel: JSValue, charts: JSValue?, sourceReferences: JSValue?,
+        refreshMode: String?
+    ) -> JSValue {
+        .object([
+            "parameters": merging(parameters, with: [("formulaModel", formulaModel)]),
+            "charts": charts ?? .array([]),
+            "sourceReferences": sourceReferences ?? .array([]),
+            "refreshMode": .string(refreshMode ?? "live"),
+        ])
+    }
+
+    /// `resolveFormulaModel`: the body's formulas, the nested model, then the current.
+    private static func resolveFormulaModel(_ input: WriteBody, _ current: JSValue) -> JSValue {
+        var empty = JSObject()
+        empty["formulas"] = .array([])
+        empty["assumptions"] = .array([])
+        empty["assumptionValues"] = .object(JSObject())
+        let currentModel = current.objectValue?["formulaModel"] ?? .object(empty)
+        let nested = input.parameters?.objectValue?["formulaModel"]
+        func entry(_ key: String, top: JSValue?, nested: JSValue?) -> JSValue {
+            top ?? nested ?? currentModel.objectValue?[key] ?? .array([])
+        }
+        return merging(
+            nil,
+            with: [
+                ("formulas", entry("formulas", top: input.formulas, nested: nested?.objectValue?["formulas"])),
+                (
+                    "assumptions",
+                    entry("assumptions", top: input.assumptions, nested: nested?.objectValue?["assumptions"])
+                ),
+                (
+                    "assumptionValues",
+                    input.assumptionValues ?? nested?.objectValue?["assumptionValues"]
+                        ?? currentModel.objectValue?["assumptionValues"] ?? .object(JSObject())
+                ),
+            ])
+    }
+
+    /// The definition and the state a write builds, or the service's own error.
+    private static func builtDefinition(
+        _ input: WriteBody, definitionId: String, version: Int, name: String, workspace: String,  // lint:allow raw-id the TypeScript contract's own identifier, dataset, field and value-type spellings
+        formulaModel: JSValue, scenarioSource: JSValue, session: BackendSession
+    ) throws -> (definition: JSONValue, columns: [(id: String, type: String)]) {
+        let definition = try DefinitionContract.build(
+            DefinitionContract.Input(
+                definitionId: definitionId, version: version, name: name, workspace: workspace,
+                querySpec: input.querySpec, parameters: input.parameters,
+                formulas: formulaModel.objectValue?["formulas"],
+                assumptions: formulaModel.objectValue?["assumptions"]),
+            timezone: session.time.timeZone.identifier, today: session.today())
+        if let message = DefinitionContract.validate(definition) {
+            throw analysisError(400, message)
+        }
+        var columns: [(id: String, type: String)] = []
+        if case .object(let expected)? = definition["expectedResult"],
+            case .array(let list)? = expected["columns"]
+        {
+            columns = list.compactMap { column in
+                guard case .object(let keys) = column,
+                    let id = keys["id"]?.stringValue,
+                    let type = keys["type"]?.stringValue,
+                    keys["calculationVersion"]?.stringValue != "vision-formula-v1"
+                else { return nil }
+                return (id, type)
+            }
+        }
+        _ = try ScenarioModel.validate(scenarioSource, resultColumns: columns)
+        return (definition, columns)
+    }
+
+    /// `POST /saved`: the definition built, the row and its first version written.
+    static func create(_ session: BackendSession, body: JSValue) throws -> HandlerResult {
+        let input = try createBody(body)
+        let id = UUID().uuidString.lowercased()
+        let definitionId = "analysis:\(UUID().uuidString.lowercased())"
+        let formulaModel = merging(
+            nil,
+            with: [
+                ("formulas", input.formulas ?? .array([])),
+                ("assumptions", input.assumptions ?? .array([])),
+                ("assumptionValues", input.assumptionValues ?? .object(JSObject())),
+            ])
+        let scenarioModel = try ScenarioModel.parse(input.parameters?.objectValue?["scenarioModel"])
+        let (definition, _) = try builtDefinition(
+            input, definitionId: definitionId, version: 1, name: input.name ?? "",
+            workspace: input.workspace ?? "", formulaModel: formulaModel, scenarioSource: scenarioModel,
+            session: session)
+        let refreshMode = input.refreshMode ?? "live"
+        let parameters = merging(
+            input.parameters, with: [("formulaModel", formulaModel), ("scenarioModel", scenarioModel)])
+        let state = versionState(
+            parameters: merging(input.parameters, with: [("scenarioModel", scenarioModel)]),
+            formulaModel: formulaModel, charts: input.charts, sourceReferences: input.sourceReferences,
+            refreshMode: refreshMode)
+        let charts = input.charts ?? .array([])
+        let sourceReferences = input.sourceReferences ?? .array([])
+        try session.transaction {
+            try session.write(
+                """
+                INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+                  parameters_json, charts_json, source_references_json)
+                VALUES (?, ?, ?, ?, 1, ?, vision_jsonb(?), vision_jsonb(?), vision_jsonb(?))
+                """,
+                [
+                    .text(id), .text(definitionId), .text(input.name ?? ""), .text(input.workspace ?? ""),
+                    .text(refreshMode), .text(parameters.jsonText), .text(charts.jsonText),
+                    .text(sourceReferences.jsonText),
+                ])
+            try session.write(
+                """
+                INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, state_json)
+                VALUES (?, 1, vision_jsonb(?), vision_jsonb(?))
+                """,
+                [.text(id), .text(compactText(definition)), .text(state.jsonText)])
+        }
+        guard let saved = try read(session, id: id) else {
+            throw analysisError(404, "Saved analysis not found")
+        }
+        return HandlerResult(status: 201, data: saved)
+    }
+
+    /// `PUT /saved/:id`: the next version of the definition, with the row's
+    /// optimistic-concurrency check.
+    static func update(_ session: BackendSession, id: String, body: JSValue) throws -> HandlerResult {
+        let input = try updateBody(body)
+        let updated: HandlerResult = try session.transaction {
+            guard let current = try lock(session, id: id) else {
+                throw analysisError(404, "Saved analysis not found")
+            }
+            if let expected = expectedVersionNumber(input.expectedVersion),
+                expected != Double(current.currentVersion)
+            {
+                throw BackendHTTPError(
+                    status: 409, code: "ANALYSIS_VERSION_CONFLICT",
+                    message: "Saved analysis changed since this edit was prepared")
+            }
+            let version = current.currentVersion + 1
+            let formulaModel = resolveFormulaModel(input, current.parameters)
+            let scenarioModel = try ScenarioModel.parse(
+                input.parameters?.objectValue?["scenarioModel"]
+                    ?? current.parameters.objectValue?["scenarioModel"])
+            let (definition, _) = try builtDefinition(
+                input, definitionId: current.definitionId, version: version,
+                name: input.name ?? current.name, workspace: input.workspace ?? current.workspace,
+                formulaModel: formulaModel, scenarioSource: scenarioModel, session: session)
+            let refreshMode = input.refreshMode ?? current.refreshMode
+            let parameters = merging(
+                input.parameters ?? current.parameters,
+                with: [("formulaModel", formulaModel), ("scenarioModel", scenarioModel)])
+            let charts = input.charts ?? current.charts
+            let sourceReferences = input.sourceReferences ?? current.sourceReferences
+            let state = versionState(
+                parameters: merging(
+                    input.parameters ?? current.parameters, with: [("scenarioModel", scenarioModel)]),
+                formulaModel: formulaModel, charts: charts, sourceReferences: sourceReferences,
+                refreshMode: refreshMode)
+            try session.write(
+                """
+                INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, state_json)
+                VALUES (?, ?, vision_jsonb(?), vision_jsonb(?))
+                """,
+                [.text(id), .integer(Int64(version)), .text(compactText(definition)), .text(state.jsonText)])
+            try session.write(
+                """
+                UPDATE saved_analyses SET name = ?, workspace = ?, current_version = ?, refresh_mode = ?,
+                  parameters_json = vision_jsonb(?), charts_json = vision_jsonb(?),
+                  source_references_json = vision_jsonb(?), updated_at = now()
+                WHERE id = ?
+                """,
+                [
+                    .text(input.name ?? current.name), .text(input.workspace ?? current.workspace),
+                    .integer(Int64(version)), .text(refreshMode), .text(parameters.jsonText),
+                    .text(charts.jsonText), .text(sourceReferences.jsonText), .text(id),
+                ])
+            guard let saved = try read(session, id: id) else {
+                throw analysisError(404, "Saved analysis not found")
+            }
+            return HandlerResult(data: saved)
+        }
+        return updated
+    }
+
+    /// `POST /saved/:id/restore`: the recorded version's definition and state as a new
+    /// version.
+    static func restore(_ session: BackendSession, id: String, body: JSValue) throws -> HandlerResult {
+        guard case .object(let keys) = body else {
+            throw routeValidation("body", "Invalid input: expected object, received \(body.zodTypeName)")
+        }
+        let version = try positiveInt(keys["version"], "version")
+        let expectedVersion = try positiveInt(keys["expectedVersion"], "expectedVersion")
+        return try session.transaction {
+            guard let current = try lock(session, id: id) else {
+                throw analysisError(404, "Saved analysis not found")
+            }
+            if Double(expectedVersion) != Double(current.currentVersion) {
+                throw BackendHTTPError(
+                    status: 409, code: "ANALYSIS_VERSION_CONFLICT",
+                    message: "Saved analysis changed since this restore was prepared")
+            }
+            let source = try session.row(
+                "SELECT definition_json, state_json FROM saved_analysis_definition_versions"
+                    + " WHERE saved_analysis_id = ? AND version = ?",
+                [.text(id), .integer(Int64(version))])
+            guard let source else { throw analysisError(404, "Saved analysis version not found") }
+            let state = try document(source, "state_json")
+            guard state != .null else {
+                throw BackendHTTPError(
+                    status: 409, code: "ANALYSIS_LEGACY_VERSION_STATE_UNAVAILABLE",
+                    message: "This legacy version does not contain enough state for a safe restore")
+            }
+            let next = current.currentVersion + 1
+            var restored = JSObject()
+            if let definitionText = try source.optionalText("definition_json"),
+                let definition = JSValue.parse(definitionText)
+            {
+                for (key, value) in (definition.objectValue?.entries ?? []) { restored[key] = value }
+            }
+            restored["definitionVersion"] = .int(next)
+            var stateObject = JSObject()
+            for (key, value) in (state.objectValue?.entries ?? []) { stateObject[key] = value }
+            let stateParameters = stateObject["parameters"] ?? current.parameters
+            let stateCharts = stateObject["charts"] ?? current.charts
+            let stateReferences = stateObject["sourceReferences"] ?? current.sourceReferences
+            let stateRefreshMode = stateObject["refreshMode"]?.stringValue ?? current.refreshMode
+            try session.write(
+                """
+                INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, state_json)
+                VALUES (?, ?, vision_jsonb(?), vision_jsonb(?))
+                """,
+                [
+                    .text(id), .integer(Int64(next)), .text(JSValue.object(restored).jsonText),
+                    .text(state.jsonText),
+                ])
+            try session.write(
+                """
+                UPDATE saved_analyses SET current_version = ?, name = ?, workspace = ?,
+                  parameters_json = vision_jsonb(?), charts_json = vision_jsonb(?),
+                  source_references_json = vision_jsonb(?), refresh_mode = ?, updated_at = now()
+                WHERE id = ?
+                """,
+                [
+                    .integer(Int64(next)), .text(restored["name"]?.stringValue ?? current.name),
+                    .text(restored["workspace"]?.stringValue ?? current.workspace),
+                    .text(stateParameters.jsonText), .text(stateCharts.jsonText),
+                    .text(stateReferences.jsonText), .text(stateRefreshMode), .text(id),
+                ])
+            guard let saved = try read(session, id: id) else {
+                throw analysisError(404, "Saved analysis not found")
+            }
+            return HandlerResult(data: saved)
+        }
+    }
+
+    /// A JSONValue as compact JSON text, for the jsonb the writes store
+    /// (`vision_jsonb` canonicalizes it on the way in).
+    static func compactText(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = (try? encoder.encode(value)) ?? Data("null".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// `z.int().positive()` of the restore body.
+    private static func positiveInt(_ value: JSValue?, _ field: String) throws -> Int {
+        guard case .number(let number)? = value, number == number.rounded(), number > 0 else {
+            throw routeValidation(
+                field, "Invalid input: expected number, received \(value?.zodTypeName ?? "undefined")")
+        }
+        return Int(number)
     }
 }

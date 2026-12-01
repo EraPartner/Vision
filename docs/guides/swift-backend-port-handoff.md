@@ -474,12 +474,16 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `tools/analysis-sandbox.js` (packaging/AGENTS.md).
 - [x] `getAnalysisCatalog` (P23, `Areas/AnalysisCatalog.swift`; the static catalog answer,
       recorded as the `analysisCatalog` corpus).
-- [ ] Saved: `createSavedAnalysis`, `updateSavedAnalysis`,
-      `runSavedAnalysis`, `restoreSavedAnalysisVersion` (the definition contract schema of
-      `@vision/types/analysis` gates the writes; `runSavedAnalysis` waits for the executor)
+- [ ] Saved: `runSavedAnalysis` (waits for the executor)
 - [x] Saved reads: `listSavedAnalyses`, `getSavedAnalysis`, `deleteSavedAnalysis`,
       `listSavedAnalysisVersions` (P23, `Areas/SavedAnalyses.swift`; the `analysisSaved`
       corpus)
+- [x] Saved writes: `createSavedAnalysis`, `updateSavedAnalysis`, `restoreSavedAnalysisVersion`
+      (P23, `Areas/SavedAnalyses.swift` + `Analysis/VisualCompiler.swift`,
+      `Analysis/DefinitionContract.swift`, `Analysis/ScenarioModel.swift`; the
+      `analysisSavedWrites` corpus. The definition contract validation covers the corpus's
+      issue classes; the definition-level superRefines (duplicates/references) and the
+      scenario schema's structural issues stay with the full contract port)
 - [ ] AI proposals: `generateAnalysisProposal`, `previewAnalysisProposal`, `applyAnalysisProposal`
 - [ ] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
       `deleteAnalysisMonitor`, `checkAnalysisMonitor`, `listAnalysisMonitorObservations`,
