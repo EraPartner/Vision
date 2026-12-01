@@ -142,6 +142,9 @@ extension AggregationsArea {
                    to_char(add_months(?, -1), 'YYYY-MM') AS prev_period
             """,
             [.text(todayYmd), .text(todayYmd)])
+        guard let periodRow else {
+            throw SQLRowDecodingError(column: "current_period", problem: "the period query returned no row")
+        }
         let currentPeriod = try periodRow.text("current_period")
         let prevPeriod = try periodRow.text("prev_period")
 
@@ -348,7 +351,7 @@ extension AggregationsArea {
             periods[row.period, default: [:]][row.entityId] = entity
         }
         var pivot = JSObject()
-        for period in periods.keys.sorted({ Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
+        for period in periods.keys.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
             var list: [(total: Double, json: JSValue)] = []
             for id in order[period] ?? [] {
                 guard var entity = periods[period]?[id] else { continue }
@@ -428,6 +431,7 @@ extension AggregationsArea {
               \(dateRangeClause(startDate, endDate))
             GROUP BY COALESCE(pr.id, r.id), COALESCE(pr.name, r.name), \(periodExpr), t.date, t.currency
             """)
+        var discardedTally = UnconvertedTally()
         let converted = try convert(
             session, rows: try rows.map { row in
                 ConvertibleRow(
@@ -438,7 +442,7 @@ extension AggregationsArea {
                     entityId: Int((try? row.int64("recipient_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
                     label: try row.text("recipient_name"),
                     period: try row.text("period"))
-            }, target: target, tally: &UnconvertedTally())
+            }, target: target, tally: &discardedTally)
         let all = converted
 
         var data = JSObject()
@@ -494,6 +498,7 @@ extension AggregationsArea {
               \(filters)
             GROUP BY tt.tag_id, tg.slug, \(periodExpr), t.date, t.currency
             """)
+        var discardedTally = UnconvertedTally()
         let converted = try convert(
             session, rows: try rows.map { row in
                 ConvertibleRow(
@@ -504,7 +509,7 @@ extension AggregationsArea {
                     entityId: Int((try? row.int64("tag_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
                     label: try row.text("tag_slug"),
                     period: try row.text("period"))
-            }, target: target, tally: &UnconvertedTally())
+            }, target: target, tally: &discardedTally)
 
         var data = JSObject()
         data["tagPivot"] = .object(periodPivot(converted, idKey: "tagId", labelKey: "slug"))
@@ -579,11 +584,16 @@ extension AggregationsArea {
             let period = try row.text("period")
             let rawCategoryId = (try? row.optionalInt64("category_id")).flatMap { Int($0) }
             let name = try row.text("category_name")
-            let pathIds = (try? row.optionalText("category_path_ids")).flatMap { text -> [Int]? in
+            let pathIdsText: String? = (try? row.optionalText("category_path_ids")) ?? nil
+            let pathIds = pathIdsText.flatMap { text -> [Int]? in
                 guard case .array(let values)? = JSValue.parse(text) else { return nil }
-                return values.compactMap { $0.numberValue.flatMap { Int(exactly: $0) } }
+                return values.compactMap { value -> Int? in
+                    guard case .number(let number) = value else { return nil }
+                    return Int(exactly: number)
+                }
             } ?? []
-            let segments = (try? row.optionalText("category_path_segments")).flatMap { text -> [String]? in
+            let segmentsText: String? = (try? row.optionalText("category_path_segments")) ?? nil
+            let segments = segmentsText.flatMap { text -> [String]? in
                 guard case .array(let values)? = JSValue.parse(text) else { return nil }
                 return values.compactMap { $0.stringValue }
             } ?? []

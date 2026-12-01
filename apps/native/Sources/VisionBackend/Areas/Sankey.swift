@@ -123,7 +123,7 @@ enum SankeyArea {
         }
 
         // The wire graph reconciles in integer cents.
-        func toCents(_ value: Double) throws -> Int { Int((try Money.roundMoney(DecimalJS(value)) * 100).rounded()) }
+        func toCents(_ value: Double) throws -> Int { Int((DecimalMoney.roundMoney(try DecimalJS(value)) * 100).rounded()) }
         func fromCents(_ cents: Int) throws -> Double { (try DecimalJS(cents).dividedBy(DecimalJS(100))).toNumber }
         let categoriesInCents = try sortedCategories.map { (id: $0.id, label: $0.label, cents: try toCents($0.value)) }
             .filter { $0.cents > 0 }
@@ -134,10 +134,10 @@ enum SankeyArea {
         let incomeAppliedCents = Swift.min(incomeCents, spendingCents)
 
         var nodes: [JSValue] = [
-            node(SankeyArea.incomeNode, fromCents(incomeCents)),
+            try node(SankeyArea.incomeNode, fromCents(incomeCents)),
         ]
-        if fundingGapCents > 0 { nodes.append(node(SankeyArea.fundingGapNode, fromCents(fundingGapCents))) }
-        nodes.append(node(SankeyArea.spendingNode, fromCents(spendingCents)))
+        if fundingGapCents > 0 { nodes.append(try node(SankeyArea.fundingGapNode, fromCents(fundingGapCents))) }
+        nodes.append(try node(SankeyArea.spendingNode, fromCents(spendingCents)))
         for category in categoriesInCents { nodes.append(try node(category.id, fromCents(category.cents), label: category.label)) }
         if savingsCents > 0 { nodes.append(try node(SankeyArea.savingsNode, fromCents(savingsCents))) }
 

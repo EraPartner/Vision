@@ -35,7 +35,7 @@ extension AggregationsArea {
         let income = try roundMoney(month.totalIncome)
         rounded.totalSpending = spending
         rounded.totalIncome = income
-        rounded.netAmount = try Money.roundMoney(DecimalJS(income).plus(DecimalJS(spending)))
+        rounded.netAmount = try DecimalMoney.roundMoney(DecimalJS(income).plus(DecimalJS(spending)))
         return rounded
     }
 
@@ -225,15 +225,14 @@ extension AggregationsArea {
             let month = Int((try row.optionalDouble("month")) ?? 0)
             let year = Int((try row.optionalDouble("year")) ?? 0)
             let key = yearMonthKey(year, month)
-            guard let totals = monthMap[key],
+            guard let existing = monthMap[key],
                 let income = incomeConverted[index].amountEur,
                 let spending = spendingConverted[index].amountEur
             else {
                 tally.note(try row.text("currency"), Int(Double((try? row.int64("cnt")) ?? 0)))
                 continue
             }
-            _ = totals
-            var totals = totals
+            var totals = existing
             totals.totalIncome = try DecimalJS(totals.totalIncome).plus(DecimalJS(income)).toNumber
             totals.totalSpending = try DecimalJS(totals.totalSpending).plus(DecimalJS(spending)).toNumber
             totals.netAmount = try DecimalJS(totals.totalIncome).plus(DecimalJS(totals.totalSpending)).toNumber
@@ -455,7 +454,7 @@ extension AggregationsArea {
         let currentMonthStart = try CalendarDays.firstOfMonth(todayYmd, monthOffset: 0)
         let calendarDaysObserved = Swift.max(
             1, try CalendarDays.difference(from: observedStartDay, to: currentMonthStart))
-        let avgDailySpending = totalMonthlySpending.toNumber / calendarDaysObserved
+        let avgDailySpending = totalMonthlySpending.toNumber / Double(calendarDaysObserved)
 
         var dailyMap: [String: (spending: Double, income: Double)] = [:]
         var dayOrder: [String] = []
@@ -472,7 +471,7 @@ extension AggregationsArea {
         }
         var dailyData: [JSValue] = []
         var totalCurrentSpending = DecimalJS.zero
-        for date in dayOrder.sorted({ Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
+        for date in dayOrder.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)
@@ -497,7 +496,7 @@ extension AggregationsArea {
         ]))
         data["current_month"] = .object(JSObject([
             ("daily_data", .array(dailyData)),
-            ("total_spending", ForecastJSON.number(Money.roundMoney(totalCurrentSpending))),
+            ("total_spending", ForecastJSON.number(DecimalMoney.roundMoney(totalCurrentSpending))),
             ("days_elapsed", .number(daysElapsed)),
             ("days_in_month", .number(Double(daysInMonth))),
         ]))

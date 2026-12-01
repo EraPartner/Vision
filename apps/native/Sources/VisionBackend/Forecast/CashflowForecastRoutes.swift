@@ -472,6 +472,35 @@ extension CashflowForecast {
         return (payload, "live")
     }
 
+    /// One rolling backtest method as the diagnostics' `backtest` entry.
+    static func rollingBacktestJson(_ result: ForecastBacktest.RollingMethodResult) -> JSValue {
+        let mape: JSValue = result.mape.map { ForecastJSON.number($0) } ?? .null
+        let perMonth: [JSValue] = result.perWindow.map(rollingWindowJson)
+        let fields: [(String, JSValue)] = [
+            ("method_id", .string(result.id)),
+            ("label", .string(result.label)),
+            ("mae", ForecastJSON.number(result.mae)),
+            ("rmse", ForecastJSON.number(result.rmse)),
+            ("mape", mape),
+            ("months", .number(Double(result.windows))),
+            ("per_month", .array(perMonth)),
+        ]
+        return .object(JSObject(fields))
+    }
+
+    /// One window of a rolling backtest method (`per_month`).
+    static func rollingWindowJson(_ window: ForecastBacktest.WindowResult) -> JSValue {
+        let mape: JSValue = window.mape.map { ForecastJSON.number($0) } ?? .null
+        let fields: [(String, JSValue)] = [
+            ("month", .string(window.windowEnd)),
+            ("mae", ForecastJSON.number(window.mae)),
+            ("rmse", ForecastJSON.number(window.rmse)),
+            ("mape", mape),
+            ("sample_days", .number(Double(window.sampleDays))),
+        ]
+        return .object(JSObject(fields))
+    }
+
     /// The simple-average method's daily series of a payload, the breakdown's reconciliation
     /// reference (`augmentPayloadWithBreakdown`).
     private static func referenceDaily(of payload: JSObject, future: [String]) -> [ForecastPoint] {
@@ -480,7 +509,7 @@ extension CashflowForecast {
             return (object["daily"]?.arrayValue ?? []).compactMap { point in
                 guard let values = point.objectValue,
                     let date = values["date"]?.stringValue,
-                    let value = values["value"]?.numberValue
+                    case .number(let value)? = values["value"]
                 else { return nil }
                 return ForecastPoint(date: date, value: value)
             }
@@ -537,29 +566,11 @@ extension CashflowForecast {
                 inputs.history + inputs.currentActual.filter { $0.date <= todayIso }, through: todayIso)
             let backtest = try ForecastBacktest.walkForwardRolling(
                 history: trainHistory, methods: allMethods(seed: seed), todayIso: todayIso,
-                daysBack: options.daysBack, daysForward: options.daysForward)
+                daysForward: options.daysForward)  // `walkForwardBacktestRolling` ignores daysBack
             var built = JSObject()
             built["history_months"] = .number(Double(options.historyMonths))
             built["ensemble_weights"] = weightsJson(engine.ensembleWeights)
-            built["backtest"] = .array(backtest.map { result in
-                .object(JSObject([
-                    ("method_id", .string(result.id)),
-                    ("label", .string(result.label)),
-                    ("mae", ForecastJSON.number(result.mae)),
-                    ("rmse", ForecastJSON.number(result.rmse)),
-                    ("mape", result.mape.map { ForecastJSON.number($0) } ?? .null),
-                    ("months", .number(Double(result.windows))),
-                    ("per_month", .array(result.perWindow.map { window in
-                        .object(JSObject([
-                            ("month", .string(window.windowEnd)),
-                            ("mae", ForecastJSON.number(window.mae)),
-                            ("rmse", ForecastJSON.number(window.rmse)),
-                            ("mape", window.mape.map { ForecastJSON.number($0) } ?? .null),
-                            ("sample_days", .number(Double(window.sampleDays))),
-                        ]))
-                    })),
-                ]))
-            })
+            built["backtest"] = .array(backtest.map(rollingBacktestJson))
             diagnostics = built
         }
 
