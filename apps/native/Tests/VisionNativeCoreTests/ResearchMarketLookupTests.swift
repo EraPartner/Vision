@@ -117,10 +117,7 @@ struct ResearchMarketLookupTests {
         #expect(action.step == .choose)
         #expect(!action.isPresented)
     }
-    // TEMPORARY (revert before merge): repeat to show the pause synchronization is deterministic.
-    @Test(arguments: 0..<200)
-    func recordBusyGatePreventsDuplicatePostAndPreservesSummaryCurrencyAndExplicitUnassignedBroker(_ iteration: Int)
-        async throws
+    @Test func recordBusyGatePreventsDuplicatePostAndPreservesSummaryCurrencyAndExplicitUnassignedBroker() async throws
     {
         let transport = LookupTransport()
         let action = ResearchMarketActionModel(service: lookupClient(transport))
@@ -194,9 +191,7 @@ struct ResearchMarketLookupTests {
         #expect((await transport.requests).filter { $0.url.path == "/api/market/quote" }.count == 1)
         model.didDisappear()
     }
-    // TEMPORARY (revert before merge): repeat to show the pause synchronization is deterministic.
-    @Test(arguments: 0..<200)
-    func bookingCurrencyChangeRetiresAwaitedTradeValidationWithoutDiscardingDraft(_ iteration: Int) async throws {
+    @Test func bookingCurrencyChangeRetiresAwaitedTradeValidationWithoutDiscardingDraft() async throws {
         let transport = LookupTransport()
         let action = ResearchMarketActionModel(service: lookupClient(transport))
         let quote = try lookupQuote("SYNTH", price: 10)
