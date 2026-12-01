@@ -3304,6 +3304,144 @@ export const AREAS: Record<string, ParityArea> = {
     ],
   },
 
+  // The deduction-candidates route (`routes/info/statistics.ts`): its own area because
+  // its seed would perturb the `info` corpus's transaction counts. Categories whose
+  // name chains tokenize into the classifier's vocabulary (one per deduction type,
+  // plus the deliberate misses the classifier must answer null for), accounts with
+  // the three owners, and outflows across 2025/2026 with the shapes the service
+  // skips. The fixed clock pins the default year.
+  deductions: {
+    router: { module: "info.ts", mountPath: "/api/info" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO categories (id, general, detail, name, path_name, legacy_compatible, created_at, updated_at) VALUES
+        (31, 'PENSION', 'PENSION SAVINGS', 'PENSION SAVINGS', 'PENSION SAVINGS', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (32, 'GROUP', 'GROUP LIFE INSURANCE', 'GROUP LIFE INSURANCE', 'GROUP LIFE INSURANCE', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (33, 'CHARITY', 'CHARITY DONATIONS', 'CHARITY DONATIONS', 'CHARITY DONATIONS', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (34, 'DAYCARE', 'DAYCARE', 'DAYCARE', 'DAYCARE', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (35, 'ALIMONY', 'ALIMONY', 'ALIMONY', 'ALIMONY', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (36, 'VAKBOND', 'VAKBOND', 'VAKBOND', 'VAKBOND', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (37, 'MORTGAGE', 'MORTGAGE INTEREST', 'MORTGAGE INTEREST', 'MORTGAGE INTEREST', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (38, 'INSURANCE', 'CAR INSURANCE', 'CAR INSURANCE', 'CAR INSURANCE', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (39, 'GIFT', 'GIFT', 'GIFT', 'GIFT', 0, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO recipients (id, name, normalized_name, default_category_id, is_active, created_at, updated_at) VALUES
+        (1, 'SHOP', 'shop', NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (9, 'INSURANCE CO', 'CO INSURANCE', 32, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO accounts (id, name, currency, type, owner, spendable, is_active, created_at, updated_at, import_identity) VALUES
+        (1, 'Mine', 'EUR', 'checking', 'me', 1, 1, '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000de01'),
+        (2, 'Theirs', 'EUR', 'checking', 'partner', 1, 1, '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000de02'),
+        (3, 'Ours', 'EUR', 'savings', 'joint', 1, 1, '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000de03')`,
+      `INSERT INTO transactions (id, date, amount, currency, memo, recipient_id, account_id, category_id, is_active, created_at, updated_at) VALUES
+        (201, '2026-02-05', vision_numeric('-1000.50', 18, 4), 'EUR', 'PILLAR 2', 9, 2, 32, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (202, '2026-03-05', vision_numeric('-1000.25', 18, 4), 'EUR', 'PILLAR 2 AGAIN', 9, 3, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (203, '2026-01-15', vision_numeric('-300', 18, 4), 'EUR', 'PENSION', 1, 1, 31, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (204, '2026-02-15', vision_numeric('-300.75', 18, 4), 'EUR', 'PENSION', 1, 1, 31, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (205, '2026-04-01', vision_numeric('-120', 18, 4), 'EUR', 'DONATION', 1, 3, 33, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (206, '2026-05-01', vision_numeric('-750', 18, 4), 'EUR', 'DAYCARE', 1, 2, 34, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (207, '2026-06-01', vision_numeric('-900', 18, 4), 'EUR', 'ALIMONY', 1, NULL, 35, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (208, '2026-06-02', vision_numeric('-25', 18, 4), 'EUR', 'UNION', 1, NULL, 36, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (209, '2026-06-03', vision_numeric('-800.40', 18, 4), 'EUR', 'MORTGAGE INTEREST', 1, 1, 37, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (210, '2026-06-04', vision_numeric('-45', 18, 4), 'EUR', 'CAR INSURANCE', 1, 1, 38, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (211, '2026-06-05', vision_numeric('-60', 18, 4), 'EUR', 'BIRTHDAY GIFT', 1, 1, 39, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (212, '2026-06-06', vision_numeric('500', 18, 4), 'EUR', 'PENSION REFUND', 1, 1, 31, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (213, '2026-06-07', vision_numeric('-70', 18, 4), 'EUR', 'INACTIVE UNION', 1, 1, 36, 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (214, '2025-11-11', vision_numeric('-111.11', 18, 4), 'EUR', 'LAST YEAR DONATION', 1, 1, 33, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (215, '2027-01-02', vision_numeric('-222.22', 18, 4), 'EUR', 'NEXT YEAR DONATION', 1, 1, 33, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    steps: [
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2025",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2024",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2027",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year[]=2025",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=%202025%20",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=%2B2025",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2025abc",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2025.0",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=1969",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=3001",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=abc",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=0x10",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2025&year=2026",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=99999999999999999999",
+      },
+      {
+        operationId: "getDeductionCandidates",
+        method: "GET",
+        path: "/api/info/deduction-candidates?year=2026&zzz=1",
+      },
+    ],
+  },
+
   attachments: {
     router: { module: "attachments.ts", mountPath: "/api/attachments" },
     // The whole area records on the fixed clock: the list after the last upload is
