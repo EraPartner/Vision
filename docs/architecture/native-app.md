@@ -944,6 +944,20 @@ financial fields' column metadata (`unit`, the stock columns' `temporalKind: sto
 execution, drill, pivot and extension routes stay on Bun until the sandbox executor
 lands.
 
+The saved-analysis reads and the delete run in-process too
+(`Areas/SavedAnalyses.swift`, the second P23 sub-phase): the list
+(`updated_at` descending, the optional `workspace` enum query whose zod issue answers
+`workspace: Invalid input`, including the array a repeated key builds), the joined read
+of one analysis (the current definition version inner-joined, the last successful run's
+result left-joined, the stored jsonb documents echoed as `JSON.parse` reads them), the
+version history (`version` descending, a legacy version's state null, a missing
+analysis answering the empty list) and the delete (204, the 404 without a row, the
+version and run rows cascading). The create, update, restore and run routes stay on Bun
+until the definition contract sub-phase: they write what these reads echo. The
+`analysisSaved` corpus (13 steps, its own seed: three analyses across the workspaces,
+one with a failed refresh and a recorded error, one with a successful run's result, two
+versions per analysis including a legacy one without state) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

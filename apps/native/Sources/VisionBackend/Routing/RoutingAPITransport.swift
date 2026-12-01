@@ -52,6 +52,7 @@ public enum PortedOperations {
         "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy",
         "computeBelgianTax", "getBelgianTaxOverview", "getBelgianTaxDashboard",
         "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog",
+        "listSavedAnalyses", "getSavedAnalysis", "deleteSavedAnalysis", "listSavedAnalysisVersions",
     ]
 }
 
@@ -203,6 +204,7 @@ public struct InProcessBackend: Sendable {
         BelgianTaxArea.register(&backend, database: database)
         ForecastRoutesArea.register(&backend, database: database)
         AnalysisCatalogArea.register(&backend, database: database)
+        SavedAnalysesArea.register(&backend, database: database)
         return backend
     }
 

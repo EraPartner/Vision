@@ -5990,6 +5990,66 @@ export const AREAS: Record<string, ParityArea> = {
     ],
     steps: crossWorkspaceSteps,
   },
+  analysisSaved: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 saved-analysis reads and the delete: the list over the current-version
+    // join with its last successful run, the 404s, the version history (with a legacy
+    // version whose state is NULL) and the idempotent delete. The create, update,
+    // restore and run routes stay on Bun until the definition contract sub-phase.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id,
+         last_error_json, created_at, updated_at) VALUES
+      ('sa-one', 'analysis:one', 'Monthly spending', 'budgeting', 2, 'live',
+         vision_jsonb('{"currency": "EUR", "formulaModel": {"formulas": [], "assumptions": [], "assumptionValues": {}}}'),
+         vision_jsonb('[]'), vision_jsonb('[]'), 'succeeded', NULL, NULL, '${SEED_TIME}', '2026-05-02T08:00:00.000000Z'),
+      ('sa-two', 'analysis:two', 'Broker drift', 'portfolio', 1, 'frozen',
+         vision_jsonb('{"currency": "USD"}'), vision_jsonb('[{"kind": "line"}]'), vision_jsonb('[]'),
+         'failed', NULL, vision_jsonb('{"code": "execution-failed", "message": "sandbox timeout"}'),
+         '${SEED_TIME}', '2026-06-03T08:00:00.000000Z'),
+      ('sa-three', 'analysis:three', 'FX scan', 'cross-workspace', 2, 'live',
+         vision_jsonb('{"currency": "EUR", "scenarioModel": {"attachments": [], "joins": []}}'),
+         vision_jsonb('[]'), vision_jsonb('[{"kind": "dossier", "id": "d1"}]'),
+         'succeeded', NULL, NULL, '${SEED_TIME}', '2026-07-04T08:00:00.000000Z')`,
+
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+      ('sa-one', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:one", "definitionVersion": 1, "name": "Monthly spending", "workspace": "budgeting"}'),
+         '${SEED_TIME}', NULL),
+      ('sa-one', 2, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:one", "definitionVersion": 2, "name": "Monthly spending", "workspace": "budgeting"}'),
+         '2026-05-02T08:00:00.000000Z',
+         vision_jsonb('{"parameters": {"currency": "EUR"}, "charts": [], "sourceReferences": [], "refreshMode": "live"}')),
+      ('sa-two', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:two", "definitionVersion": 1, "name": "Broker drift", "workspace": "portfolio"}'),
+         '${SEED_TIME}',
+         vision_jsonb('{"parameters": {"currency": "USD"}, "charts": [{"kind": "line"}], "sourceReferences": [], "refreshMode": "frozen"}')),
+      ('sa-three', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:three", "definitionVersion": 1, "name": "FX scan", "workspace": "cross-workspace"}'),
+         '${SEED_TIME}', NULL),
+      ('sa-three', 2, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:three", "definitionVersion": 2, "name": "FX scan", "workspace": "cross-workspace"}'),
+         '2026-07-04T08:00:00.000000Z',
+         vision_jsonb('{"parameters": {"currency": "EUR"}, "charts": [], "sourceReferences": [{"kind": "dossier", "id": "d1"}], "refreshMode": "live"}'))`,
+
+      `INSERT INTO saved_analysis_runs (id, saved_analysis_id, definition_version, status, parameters_json,
+         result_json, error_json, started_at, completed_at, created_at) VALUES
+      ('run-one', 'sa-three', 2, 'completed', vision_jsonb('{"currency": "EUR"}'),
+         vision_jsonb('{"rows": [], "columns": [], "complete": true}'), NULL, '${SEED_TIME}', '${SEED_TIME}', '${SEED_TIME}')`,
+
+      `UPDATE saved_analyses SET last_successful_run_id = 'run-one' WHERE id = 'sa-three'`,
+    ],
+    steps: [
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=budgeting" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=research" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=bogus" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=budgeting&workspace=portfolio" },
+      { operationId: "getSavedAnalysis", method: "GET", path: "/api/analysis/saved/sa-one" },
+      { operationId: "getSavedAnalysis", method: "GET", path: "/api/analysis/saved/missing" },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/sa-three/versions" },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/missing/versions" },
+      { operationId: "deleteSavedAnalysis", method: "DELETE", path: "/api/analysis/saved/sa-two" },
+      { operationId: "deleteSavedAnalysis", method: "DELETE", path: "/api/analysis/saved/sa-two" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+    ],
+  },
   analysisCatalog: {
     router: { module: "analysis.ts", mountPath: "/api/analysis" },
     // The P23 catalog read: the approved datasets, their fields, measures and

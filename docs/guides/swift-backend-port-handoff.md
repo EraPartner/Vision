@@ -474,9 +474,12 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `tools/analysis-sandbox.js` (packaging/AGENTS.md).
 - [x] `getAnalysisCatalog` (P23, `Areas/AnalysisCatalog.swift`; the static catalog answer,
       recorded as the `analysisCatalog` corpus).
-- [ ] Saved: `listSavedAnalyses`, `createSavedAnalysis`, `updateSavedAnalysis`,
-      `deleteSavedAnalysis`, `runSavedAnalysis`, `listSavedAnalysisVersions`,
-      `restoreSavedAnalysisVersion`
+- [ ] Saved: `createSavedAnalysis`, `updateSavedAnalysis`,
+      `runSavedAnalysis`, `restoreSavedAnalysisVersion` (the definition contract schema of
+      `@vision/types/analysis` gates the writes; `runSavedAnalysis` waits for the executor)
+- [x] Saved reads: `listSavedAnalyses`, `getSavedAnalysis`, `deleteSavedAnalysis`,
+      `listSavedAnalysisVersions` (P23, `Areas/SavedAnalyses.swift`; the `analysisSaved`
+      corpus)
 - [ ] AI proposals: `generateAnalysisProposal`, `previewAnalysisProposal`, `applyAnalysisProposal`
 - [ ] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
       `deleteAnalysisMonitor`, `checkAnalysisMonitor`, `listAnalysisMonitorObservations`,
