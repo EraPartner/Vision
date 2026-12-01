@@ -420,10 +420,13 @@ enum BelgianTaxArea {
         // `getPortfolioSummary(target, { activeInvestmentsOnly: false, throughDate })` twice:
         // the tax year's realized gain is the lifetime figure through its end minus the one
         // through the previous year's end (ADR-240).
-        func summary(through: String) throws -> PortfolioSummaryResponse.Result {
+        func summary(through: String?) throws -> PortfolioSummaryResponse.Result {
             try PortfolioSummaryResponse.build(
                 session, target: target, activeInvestmentsOnly: false, throughDate: through)
         }
+        // `holdings`: the current summary, whatever the tax year; only its realized gain is
+        // replaced by the year's.
+        let holdings = try summary(through: nil)
         let through = try summary(through: "\(overviewYear)-12-31")
         let before = try summary(through: "\(overviewYear - 1)-12-31")
         // lint:allow double-money the summary's realized gain, a JavaScript number
@@ -438,7 +441,7 @@ enum BelgianTaxArea {
             realizedInYear[investment.id] = delta
         }
         var canonical: [Int: PortfolioSummaryResponse.Summary] = [:]  // lint:allow raw-id investment ids
-        for investment in through.summaries { canonical[investment.id] = investment }
+        for investment in holdings.summaries { canonical[investment.id] = investment }
 
         // `investmentRepository.getAllWithCount({ limit: 500, offset: 0, active: false })`:
         // `active` is falsy, so the first 500 rows carry no activity filter at all.
