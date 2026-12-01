@@ -484,7 +484,10 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `analysisSavedWrites` corpus. The definition contract validation covers the corpus's
       issue classes; the definition-level superRefines (duplicates/references) and the
       scenario schema's structural issues stay with the full contract port)
-- [ ] AI proposals: `generateAnalysisProposal`, `previewAnalysisProposal`, `applyAnalysisProposal`
+- [ ] AI proposals: `generateAnalysisProposal` (needs the P25 Ollama upstream)
+- [x] AI proposals: `previewAnalysisProposal`, `applyAnalysisProposal` (P23,
+      `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
+      real create service seeded: the pointer walk, the version checks and the schema rejections)
 - [ ] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
       `deleteAnalysisMonitor`, `checkAnalysisMonitor`, `listAnalysisMonitorObservations`,
       `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification`, plus

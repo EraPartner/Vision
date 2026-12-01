@@ -1,0 +1,1043 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}}'), vision_jsonb('[{\"kind\":\"line\"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{\"name\":\"Monthly spending\",\"source\":{\"kind\":\"visual-plan\",\"joins\":[{\"type\":\"left\",\"pathId\":\"transactions.account\",\"datasetId\":\"accounts\"}],\"limit\":50,\"select\":[{\"id\":\"month\",\"source\":{\"kind\":\"field\",\"columnId\":\"month\",\"datasetId\":\"transactions\"}},{\"id\":\"currency\",\"source\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"}},{\"id\":\"sum_amount\",\"source\":{\"kind\":\"metric\",\"calculationId\":\"sum_amount\"}}],\"filters\":[{\"left\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"},\"right\":{\"kind\":\"literal\",\"value\":\"EUR\"},\"operator\":\"eq\"}],\"groupBy\":[\"month\",\"currency\"],\"orderBy\":[{\"outputId\":\"sum_amount\",\"direction\":\"desc\"}],\"datasetId\":\"transactions\",\"planVersion\":1,\"generatedSql\":\"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\\"month\\\", analysis_base.currency AS \\\"currency\\\", dec_sum(amount) AS \\\"sum_amount\\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST\"},\"datasets\":[{\"id\":\"transactions\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"},{\"id\":\"accounts\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"}],\"reporting\":{\"dateToParameterId\":\"date_to\",\"currencyParameterId\":\"currency\",\"dateFromParameterId\":\"date_from\",\"timezoneParameterId\":\"timezone\"},\"workspace\":\"budgeting\",\"parameters\":[{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Reporting currency\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"USD\"},{\"id\":\"timezone\",\"type\":\"string\",\"label\":\"Reporting timezone\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"Europe/Brussels\"},{\"id\":\"date_from\",\"type\":\"date\",\"label\":\"From\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2000-01-01\"},{\"id\":\"date_to\",\"type\":\"date\",\"label\":\"To\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2026-12-01\"}],\"assumptions\":[],\"calculations\":[{\"id\":\"sum_amount\",\"kind\":\"metric\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"expression\":\"sum_amount\",\"resultType\":\"decimal\",\"dependencies\":[],\"metricVersion\":\"analysis-catalog-v1\",\"languageVersion\":\"analysis-sql-v1\"}],\"definitionId\":\"analysis:72e220cd-b323-4143-8287-c4e1238b7174\",\"presentations\":[],\"expectedResult\":{\"columns\":[{\"id\":\"month\",\"type\":\"date\",\"label\":\"Month\",\"nullable\":true},{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Currency\",\"nullable\":true},{\"id\":\"sum_amount\",\"type\":\"decimal\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"nullable\":false,\"calculationId\":\"sum_amount\",\"calculationVersion\":\"analysis-catalog-v1\"}]},\"contractVersion\":1,\"definitionVersion\":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{\"charts\":[{\"kind\":\"line\"}],\"parameters\":{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}},\"refreshMode\":\"live\",\"sourceReferences\":[]}'))"
+  ],
+  "steps": [
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Rename and widen the plan",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/name",
+            "value": "Monthly spending edited"
+          },
+          {
+            "op": "add",
+            "path": "/charts/-",
+            "value": {
+              "kind": "bar"
+            }
+          },
+          {
+            "op": "remove",
+            "path": "/parameters/currency"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Rename and widen the plan",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "Monthly spending edited"
+              },
+              {
+                "op": "add",
+                "path": "/charts/-",
+                "value": {
+                  "kind": "bar"
+                }
+              },
+              {
+                "op": "remove",
+                "path": "/parameters/currency"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Monthly spending edited",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              },
+              {
+                "kind": "bar"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 2,
+        "rationale": "Bad base",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/name",
+            "value": "Nope"
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_VERSION_CONFLICT",
+          "message": "Saved analysis changed since this proposal was created"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "missing-analysis",
+        "baseVersion": 1,
+        "rationale": "Missing",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/name",
+            "value": "Nope"
+          }
+        ]
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Bad path",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/nope",
+            "value": "x"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "operations.0.path: Invalid string: must match pattern /^\\/(name|parameters|charts|querySpec)(\\/.*)?$/"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Bad array index",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/charts/5",
+            "value": "x"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Proposal array index is invalid: /charts/5"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Forbidden property",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/parameters/__proto__",
+            "value": "x"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Proposal path contains a forbidden property"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "No operations",
+        "operations": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "operations: Too small: expected array to have >=1 items"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 2,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Wrong schema",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/name",
+            "value": "x"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "schemaVersion: Invalid input: expected 1"
+        }
+      }
+    },
+    {
+      "operationId": "previewAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/preview",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Invalid plan edit",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/querySpec/plan/fields",
+            "value": [
+              "nope"
+            ]
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Unsupported analysis field: nope"
+        }
+      }
+    },
+    {
+      "operationId": "applyAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/apply",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Apply the rename",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/name",
+            "value": "Monthly spending applied"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "afb08242-255a-420f-a383-b69d512d48cd",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Monthly spending applied",
+          "workspace": "budgeting",
+          "version": 2,
+          "refreshMode": "live",
+          "parameters": {
+            "currency": "USD",
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [
+            {
+              "kind": "line"
+            }
+          ],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2026-12-01T18:24:15.595Z",
+          "definition": {
+            "name": "Monthly spending applied",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [
+                {
+                  "type": "left",
+                  "pathId": "transactions.account",
+                  "datasetId": "accounts"
+                }
+              ],
+              "limit": 50,
+              "select": [
+                {
+                  "id": "month",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "month",
+                    "datasetId": "transactions"
+                  }
+                },
+                {
+                  "id": "currency",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "transactions"
+                  }
+                },
+                {
+                  "id": "sum_amount",
+                  "source": {
+                    "kind": "metric",
+                    "calculationId": "sum_amount"
+                  }
+                }
+              ],
+              "filters": [
+                {
+                  "left": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "transactions"
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": "EUR"
+                  },
+                  "operator": "eq"
+                }
+              ],
+              "groupBy": [
+                "month",
+                "currency"
+              ],
+              "orderBy": [
+                {
+                  "outputId": "sum_amount",
+                  "direction": "desc"
+                }
+              ],
+              "datasetId": "transactions",
+              "planVersion": 1,
+              "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.currency = $1\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+            },
+            "datasets": [
+              {
+                "id": "transactions",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              },
+              {
+                "id": "accounts",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "budgeting",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "USD"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [
+              {
+                "id": "sum_amount",
+                "kind": "metric",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "Net amount",
+                "expression": "sum_amount",
+                "resultType": "decimal",
+                "dependencies": [],
+                "metricVersion": "analysis-catalog-v1",
+                "languageVersion": "analysis-sql-v1"
+              }
+            ],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "month",
+                  "type": "date",
+                  "label": "Month",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "type": "currency",
+                  "label": "Currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  },
+                  "label": "Net amount",
+                  "nullable": false,
+                  "calculationId": "sum_amount",
+                  "calculationVersion": "analysis-catalog-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 2
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "applyAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/ai-proposals/apply",
+      "body": {
+        "schemaVersion": 1,
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "baseVersion": 1,
+        "rationale": "Stale base",
+        "operations": [
+          {
+            "op": "replace",
+            "path": "/name",
+            "value": "Again"
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_VERSION_CONFLICT",
+          "message": "Saved analysis changed since this proposal was created"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalysisVersions",
+      "method": "GET",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/versions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "version": 2,
+              "definition": {
+                "name": "Monthly spending applied",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [
+                    {
+                      "type": "left",
+                      "pathId": "transactions.account",
+                      "datasetId": "accounts"
+                    }
+                  ],
+                  "limit": 50,
+                  "select": [
+                    {
+                      "id": "month",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "month",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "sum_amount",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "sum_amount"
+                      }
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "transactions"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "EUR"
+                      },
+                      "operator": "eq"
+                    }
+                  ],
+                  "groupBy": [
+                    "month",
+                    "currency"
+                  ],
+                  "orderBy": [
+                    {
+                      "outputId": "sum_amount",
+                      "direction": "desc"
+                    }
+                  ],
+                  "datasetId": "transactions",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.currency = $1\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  },
+                  {
+                    "id": "accounts",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "USD"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "sum_amount",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "Net amount",
+                    "expression": "sum_amount",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "month",
+                      "type": "date",
+                      "label": "Month",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "sum_amount",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Net amount",
+                      "nullable": false,
+                      "calculationId": "sum_amount",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "state": {
+                "charts": [
+                  {
+                    "kind": "line"
+                  }
+                ],
+                "parameters": {
+                  "currency": "USD",
+                  "formulaModel": {
+                    "formulas": [],
+                    "assumptions": [],
+                    "assumptionValues": {}
+                  },
+                  "scenarioModel": {
+                    "joins": [],
+                    "attachments": []
+                  }
+                },
+                "refreshMode": "live",
+                "sourceReferences": []
+              },
+              "createdAt": "2026-12-01T18:24:15.595Z"
+            },
+            {
+              "version": 1,
+              "definition": {
+                "name": "Monthly spending",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [
+                    {
+                      "type": "left",
+                      "pathId": "transactions.account",
+                      "datasetId": "accounts"
+                    }
+                  ],
+                  "limit": 50,
+                  "select": [
+                    {
+                      "id": "month",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "month",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "sum_amount",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "sum_amount"
+                      }
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "transactions"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "EUR"
+                      },
+                      "operator": "eq"
+                    }
+                  ],
+                  "groupBy": [
+                    "month",
+                    "currency"
+                  ],
+                  "orderBy": [
+                    {
+                      "outputId": "sum_amount",
+                      "direction": "desc"
+                    }
+                  ],
+                  "datasetId": "transactions",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.currency = $1\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  },
+                  {
+                    "id": "accounts",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "USD"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "sum_amount",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "Net amount",
+                    "expression": "sum_amount",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "month",
+                      "type": "date",
+                      "label": "Month",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "sum_amount",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Net amount",
+                      "nullable": false,
+                      "calculationId": "sum_amount",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "state": {
+                "charts": [
+                  {
+                    "kind": "line"
+                  }
+                ],
+                "parameters": {
+                  "currency": "USD",
+                  "formulaModel": {
+                    "formulas": [],
+                    "assumptions": [],
+                    "assumptionValues": {}
+                  },
+                  "scenarioModel": {
+                    "joins": [],
+                    "attachments": []
+                  }
+                },
+                "refreshMode": "live",
+                "sourceReferences": []
+              },
+              "createdAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 2
+        }
+      }
+    }
+  ]
+}

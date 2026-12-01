@@ -121,6 +121,38 @@ enum SavedAnalysesArea {
         ])
     }
 
+    /// One saved analysis as the write flows and the proposals read it: the stored jsonb
+    /// documents as `JSON.parse` holds them.
+    struct SavedJSON {
+        let name: String
+        let workspace: String
+        let definitionId: String  // lint:allow raw-id the TypeScript contract's own saved-analysis, source and pointer spellings
+        let version: Int
+        let refreshMode: String
+        let parameters: JSValue
+        let charts: JSValue
+        let sourceReferences: JSValue
+        let definition: JSValue
+    }
+
+    /// The joined row as `SavedJSON`, or nil without one.
+    static func savedRow(_ session: BackendSession, id: String) throws -> SavedJSON? {
+        try session.row(
+            "\(selectSaved) WHERE sa.id = ?",
+            [.text(id)]
+        ).map { row in
+            SavedJSON(
+                name: try row.text("name"), workspace: try row.text("workspace"),
+                definitionId: try row.text("definition_id"),
+                version: Int(try row.int64("current_version")),
+                refreshMode: try row.text("refresh_mode"),
+                parameters: JSValue.parse(try row.text("parameters_json")) ?? .null,
+                charts: JSValue.parse(try row.text("charts_json")) ?? .null,
+                sourceReferences: JSValue.parse(try row.text("source_references_json")) ?? .null,
+                definition: JSValue.parse(try row.text("definition_json")) ?? .null)
+        }
+    }
+
     /// `selectSaved()`: the current definition version inner-joined, the last
     /// successful run's result left-joined.
     static let selectSaved = """

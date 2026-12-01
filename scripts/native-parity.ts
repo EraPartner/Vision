@@ -5990,6 +5990,159 @@ export const AREAS: Record<string, ParityArea> = {
     ],
     steps: crossWorkspaceSteps,
   },
+  analysisProposals: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 AI edit proposals: preview and apply over a saved analysis built by the
+    // real create service (the seed is the row and version it wrote, with fixed ids and
+    // stamps). The pointer walk, the version checks and the schema rejections are the
+    // corpus's ground truth; generateAnalysisProposal needs the P25 Ollama upstream and
+    // stays on Bun.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}}'), vision_jsonb('[{"kind":"line"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{"name":"Monthly spending","source":{"kind":"visual-plan","joins":[{"type":"left","pathId":"transactions.account","datasetId":"accounts"}],"limit":50,"select":[{"id":"month","source":{"kind":"field","columnId":"month","datasetId":"transactions"}},{"id":"currency","source":{"kind":"field","columnId":"currency","datasetId":"transactions"}},{"id":"sum_amount","source":{"kind":"metric","calculationId":"sum_amount"}}],"filters":[{"left":{"kind":"field","columnId":"currency","datasetId":"transactions"},"right":{"kind":"literal","value":"EUR"},"operator":"eq"}],"groupBy":["month","currency"],"orderBy":[{"outputId":"sum_amount","direction":"desc"}],"datasetId":"transactions","planVersion":1,"generatedSql":"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\"month\\", analysis_base.currency AS \\"currency\\", dec_sum(amount) AS \\"sum_amount\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"},{"id":"accounts","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[{"id":"currency","type":"currency","label":"Reporting currency","required":true,"sensitive":false,"defaultValue":"USD"},{"id":"timezone","type":"string","label":"Reporting timezone","required":true,"sensitive":false,"defaultValue":"Europe/Brussels"},{"id":"date_from","type":"date","label":"From","required":true,"sensitive":false,"defaultValue":"2000-01-01"},{"id":"date_to","type":"date","label":"To","required":true,"sensitive":false,"defaultValue":"2026-12-01"}],"assumptions":[],"calculations":[{"id":"sum_amount","kind":"metric","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","expression":"sum_amount","resultType":"decimal","dependencies":[],"metricVersion":"analysis-catalog-v1","languageVersion":"analysis-sql-v1"}],"definitionId":"analysis:72e220cd-b323-4143-8287-c4e1238b7174","presentations":[],"expectedResult":{"columns":[{"id":"month","type":"date","label":"Month","nullable":true},{"id":"currency","type":"currency","label":"Currency","nullable":true},{"id":"sum_amount","type":"decimal","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","nullable":false,"calculationId":"sum_amount","calculationVersion":"analysis-catalog-v1"}]},"contractVersion":1,"definitionVersion":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{"charts":[{"kind":"line"}],"parameters":{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}},"refreshMode":"live","sourceReferences":[]}'))`,
+    ],
+    steps: [
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Rename and widen the plan",
+          operations: [
+            { op: "replace", path: "/name", value: "Monthly spending edited" },
+            { op: "add", path: "/charts/-", value: { kind: "bar" } },
+            { op: "remove", path: "/parameters/currency" },
+          ],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 2,
+          rationale: "Bad base",
+          operations: [{ op: "replace", path: "/name", value: "Nope" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "missing-analysis",
+          baseVersion: 1,
+          rationale: "Missing",
+          operations: [{ op: "replace", path: "/name", value: "Nope" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Bad path",
+          operations: [{ op: "replace", path: "/nope", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Bad array index",
+          operations: [{ op: "replace", path: "/charts/5", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Forbidden property",
+          operations: [{ op: "replace", path: "/parameters/__proto__", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "No operations",
+          operations: [],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 2,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Wrong schema",
+          operations: [{ op: "replace", path: "/name", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Invalid plan edit",
+          operations: [{ op: "replace", path: "/querySpec/plan/fields", value: ["nope"] }],
+        },
+      },
+      {
+        operationId: "applyAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/apply",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Apply the rename",
+          operations: [{ op: "replace", path: "/name", value: "Monthly spending applied" }],
+        },
+      },
+      {
+        operationId: "applyAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/apply",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Stale base",
+          operations: [{ op: "replace", path: "/name", value: "Again" }],
+        },
+      },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/versions" },
+    ],
+  },
   analysisSavedWrites: {
     router: { module: "analysis.ts", mountPath: "/api/analysis" },
     // The P23 saved-analysis writes: create (a visual plan, a financial service plan,

@@ -977,6 +977,20 @@ waits for the executor. The `analysisSavedWrites` corpus (27 steps: five creates
 the query modes, the zod and contract rejections, the update conflicts and the restore
 paths) pins them.
 
+The AI edit proposals run in-process too (`Areas/AnalysisProposals.swift`, the fourth P23
+sub-phase): `previewAnalysisProposal` and `applyAnalysisProposal` parse the strict
+proposal schema (`aiAnalysisEditProposalSchema`), rebuild the saved analysis's editable
+shape from its stored definition (`visualPlanFromSource`, `querySpecFromDefinition`), run
+the RFC 6902-like pointer walk over a JSON clone of it (own keys only, the forbidden
+prototype properties refused, in-range array indices, `-` appending, `replace` needing
+the key, `remove` on `-` taking the first element as `splice(NaN)` does), and build the
+definition the result would write — validated, with the version checks answering the
+409 `ANALYSIS_VERSION_CONFLICT` and a missing analysis the 404. The apply writes through
+the update route the saved writes port serves. `generateAnalysisProposal` calls the
+P25 Ollama upstream and stays on Bun. The `analysisProposals` corpus (12 steps over a
+saved analysis the real create service seeded: the pointer errors, the schema
+rejections, the version conflicts and the applied version history) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
