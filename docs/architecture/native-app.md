@@ -926,14 +926,14 @@ over the stored adjustments and classifications with their setting records). The
 zod shapes — the four-digit year (the plain pattern of the overview, the 1900..2200 bounds
 of the dashboards), the three-letter upper-cased currency, the excluded id lists, the
 Bun-date then calendar date bounds, the retired `start`/`end` aliases — and the stateless
-compute's issues are pinned by the `belgianTax` corpus (34 steps, its own seed: a household
+compute's issues are pinned by the `belgianTax` corpus (33 steps, its own seed: a household
 v2 with partner B and an income-source category, a 2024 snapshot with a frozen filing,
 USD portfolio rows with a stamped and a dated rate, transactions across the owner accounts
 and both tax years). The area records with provider fetches blocked, so the dated rate comes
 from the seed rather than a live ECB history. The portfolio dashboard deliberately converts the
-EUR manual taxes and fees into the display currency (Astra report 1, findings 5 and 34) where
-the TypeScript route leaves them unconverted; its currency case is therefore recorded for 2025,
-the year without a manual adjustment.
+euro thresholds, the dividend exemption and the manual taxes and fees into the display currency
+(Astra report 1, findings 5 and 34) where the TypeScript route leaves them in euros, so the
+corpus has no non-EUR portfolio dashboard case; `AstraReportBackendTests` covers the conversion.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

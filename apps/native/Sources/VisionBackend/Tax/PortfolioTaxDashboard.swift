@@ -328,9 +328,7 @@ enum PortfolioTaxDashboard {
             ("dividendWhtRecorded", number(withheld.toNumber)), ("grossDividendBase", optional(grossBase)),
             ("grossDividendWht", number(withheld.toNumber)), ("dividendWhtReclaim", optional(reclaim)),
             ("dividendWhtNetCost", optional(netCost)), ("unknownDividendConventionCount", .int(unknownConventions)),
-            // `{ ...dividend, dividendExemption: table.dividendExemption }`: the output field is
-            // the table's EUR amount; only the reclaim above uses it converted.
-            ("dividendExemption", number(table.dividendExemption)),
+            ("dividendExemption", number(table.dividendExemption * euro)),
         ])
 
         // Estimates
