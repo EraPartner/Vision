@@ -1,0 +1,767 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}}'), vision_jsonb('[{\"kind\":\"line\"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{\"name\":\"Monthly spending\",\"source\":{\"kind\":\"visual-plan\",\"joins\":[{\"type\":\"left\",\"pathId\":\"transactions.account\",\"datasetId\":\"accounts\"}],\"limit\":50,\"select\":[{\"id\":\"month\",\"source\":{\"kind\":\"field\",\"columnId\":\"month\",\"datasetId\":\"transactions\"}},{\"id\":\"currency\",\"source\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"}},{\"id\":\"sum_amount\",\"source\":{\"kind\":\"metric\",\"calculationId\":\"sum_amount\"}}],\"filters\":[{\"left\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"},\"right\":{\"kind\":\"literal\",\"value\":\"EUR\"},\"operator\":\"eq\"}],\"groupBy\":[\"month\",\"currency\"],\"orderBy\":[{\"outputId\":\"sum_amount\",\"direction\":\"desc\"}],\"datasetId\":\"transactions\",\"planVersion\":1,\"generatedSql\":\"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\\"month\\\", analysis_base.currency AS \\\"currency\\\", dec_sum(amount) AS \\\"sum_amount\\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST\"},\"datasets\":[{\"id\":\"transactions\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"},{\"id\":\"accounts\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"}],\"reporting\":{\"dateToParameterId\":\"date_to\",\"currencyParameterId\":\"currency\",\"dateFromParameterId\":\"date_from\",\"timezoneParameterId\":\"timezone\"},\"workspace\":\"budgeting\",\"parameters\":[{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Reporting currency\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"USD\"},{\"id\":\"timezone\",\"type\":\"string\",\"label\":\"Reporting timezone\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"Europe/Brussels\"},{\"id\":\"date_from\",\"type\":\"date\",\"label\":\"From\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2000-01-01\"},{\"id\":\"date_to\",\"type\":\"date\",\"label\":\"To\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2026-12-01\"}],\"assumptions\":[],\"calculations\":[{\"id\":\"sum_amount\",\"kind\":\"metric\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"expression\":\"sum_amount\",\"resultType\":\"decimal\",\"dependencies\":[],\"metricVersion\":\"analysis-catalog-v1\",\"languageVersion\":\"analysis-sql-v1\"}],\"definitionId\":\"analysis:72e220cd-b323-4143-8287-c4e1238b7174\",\"presentations\":[],\"expectedResult\":{\"columns\":[{\"id\":\"month\",\"type\":\"date\",\"label\":\"Month\",\"nullable\":true},{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Currency\",\"nullable\":true},{\"id\":\"sum_amount\",\"type\":\"decimal\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"nullable\":false,\"calculationId\":\"sum_amount\",\"calculationVersion\":\"analysis-catalog-v1\"}]},\"contractVersion\":1,\"definitionVersion\":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{\"charts\":[{\"kind\":\"line\"}],\"parameters\":{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}},\"refreshMode\":\"live\",\"sourceReferences\":[]}'))",
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,\n         parameters_json, charts_json, source_references_json, refresh_status, created_at, updated_at) VALUES\n      ('frozen-one', 'analysis:frozen', 'Frozen drift', 'portfolio', 1, 'frozen',\n         vision_jsonb('{\"currency\": \"USD\"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run',\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at) VALUES\n      ('frozen-one', 1, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:frozen\", \"definitionVersion\": 1,\n         \"name\": \"Frozen drift\", \"workspace\": \"portfolio\", \"expectedResult\": {\"columns\": [{\"id\": \"sum_amount\", \"label\": \"Net\", \"type\": \"decimal\", \"nullable\": true}]}}'),\n         '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES\n      ('11111111-1111-4111-8111-111111111111', 1, 'research', 'Growth dossier', vision_jsonb('{}'),\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,\n         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,\n         next_due_at, condition_revision, created_at, updated_at) VALUES\n      ('22222222-2222-4222-8222-222222222222', 'analysis-threshold', 'Watch spending', 1,\n         'afb08242-255a-420f-a383-b69d512d48cd', NULL, 'afb08242-255a-420f-a383-b69d512d48cd',\n         'Monthly spending', 'sum_amount', 'above', '100', 60, 30, '2025-03-01T09:00:00.000000Z', 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,\n         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,\n         next_due_at, condition_revision, created_at, updated_at) VALUES\n      ('33333333-3333-4333-8333-333333333333', 'dossier-evidence', 'Watch the dossier', 1, NULL,\n         '11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111',\n         'Growth dossier', NULL, NULL, NULL, 1440, 1440, '2025-03-01T09:00:00.000000Z', 1,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO analysis_monitor_observations (id, monitor_id, status, previous_value, current_value,\n         analysis_definition_version, analysis_run_status, coverage_json, reason_code, reason, checked_at,\n         condition_revision) VALUES\n      ('44444444-4444-4444-8444-444444444444', '22222222-2222-4222-8222-222222222222', 'baseline', NULL, '123.5',\n         1, 'completed', vision_jsonb('{\"status\": \"unknown\"}'), 'baseline', 'First check', '2025-03-01T09:00:00.000000Z', 1)",
+    "INSERT INTO analysis_monitor_notifications (id, monitor_id, observation_id, kind, title, reason_code,\n         reason, previous_value, current_value, episode_key, created_at) VALUES\n      ('55555555-5555-4555-8555-555555555555', '22222222-2222-4222-8222-222222222222',\n         '44444444-4444-4444-8444-444444444444', 'analysis-threshold', 'Spending above threshold',\n         'threshold-triggered', 'Spending crossed the threshold', '100', '123.5',\n         '66666666-6666-4666-8666-666666666666', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "steps": [
+    {
+      "operationId": "listAnalysisMonitors",
+      "method": "GET",
+      "path": "/api/analysis/monitors",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "kind": "dossier-evidence",
+              "title": "Watch the dossier",
+              "enabled": true,
+              "savedAnalysisId": null,
+              "dossierId": "{{uuid}}",
+              "historicalTargetId": "{{uuid}}",
+              "targetLabel": "Growth dossier",
+              "targetAvailable": true,
+              "fieldId": null,
+              "operator": null,
+              "threshold": null,
+              "intervalMinutes": 1440,
+              "cooldownMinutes": 1440,
+              "nextDueAt": "2025-03-01T09:00:00.000Z",
+              "lastCheckedAt": null,
+              "lastStatus": null,
+              "lastObservation": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "kind": "analysis-threshold",
+              "title": "Watch spending",
+              "enabled": true,
+              "savedAnalysisId": "{{uuid}}",
+              "dossierId": null,
+              "historicalTargetId": "{{uuid}}",
+              "targetLabel": "Monthly spending",
+              "targetAvailable": true,
+              "fieldId": "sum_amount",
+              "operator": "above",
+              "threshold": "100",
+              "intervalMinutes": 60,
+              "cooldownMinutes": 30,
+              "nextDueAt": "2025-03-01T09:00:00.000Z",
+              "lastCheckedAt": null,
+              "lastStatus": null,
+              "lastObservation": {
+                "id": "{{uuid}}",
+                "monitorId": "{{uuid}}",
+                "status": "baseline",
+                "previousValue": null,
+                "currentValue": "123.5",
+                "previousEvidenceVersion": null,
+                "currentEvidenceVersion": null,
+                "analysisDefinitionVersion": 1,
+                "analysisRunId": null,
+                "historicalAnalysisRunId": null,
+                "analysisRunStatus": "completed",
+                "analysisWindow": null,
+                "coverage": {
+                  "status": "unknown"
+                },
+                "reasonCode": "baseline",
+                "reason": "First check",
+                "checkedAt": "2025-03-01T09:00:00.000000Z"
+              },
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 2,
+          "limit": 50,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitors",
+      "method": "GET",
+      "path": "/api/analysis/monitors?limit=1&offset=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "kind": "analysis-threshold",
+              "title": "Watch spending",
+              "enabled": true,
+              "savedAnalysisId": "{{uuid}}",
+              "dossierId": null,
+              "historicalTargetId": "{{uuid}}",
+              "targetLabel": "Monthly spending",
+              "targetAvailable": true,
+              "fieldId": "sum_amount",
+              "operator": "above",
+              "threshold": "100",
+              "intervalMinutes": 60,
+              "cooldownMinutes": 30,
+              "nextDueAt": "2025-03-01T09:00:00.000Z",
+              "lastCheckedAt": null,
+              "lastStatus": null,
+              "lastObservation": {
+                "id": "{{uuid}}",
+                "monitorId": "{{uuid}}",
+                "status": "baseline",
+                "previousValue": null,
+                "currentValue": "123.5",
+                "previousEvidenceVersion": null,
+                "currentEvidenceVersion": null,
+                "analysisDefinitionVersion": 1,
+                "analysisRunId": null,
+                "historicalAnalysisRunId": null,
+                "analysisRunStatus": "completed",
+                "analysisWindow": null,
+                "coverage": {
+                  "status": "unknown"
+                },
+                "reasonCode": "baseline",
+                "reason": "First check",
+                "checkedAt": "2025-03-01T09:00:00.000000Z"
+              },
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 2,
+          "limit": 1,
+          "offset": 1
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitors",
+      "method": "GET",
+      "path": "/api/analysis/monitors?limit=0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit: Too small: expected number to be >=1"
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitors",
+      "method": "GET",
+      "path": "/api/analysis/monitors?limit=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit: Invalid input: expected number, received NaN"
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "analysis-threshold",
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "fieldId": "sum_amount",
+        "operator": "above",
+        "threshold": "100",
+        "title": "Watch net cash flow",
+        "intervalMinutes": 60,
+        "cooldownMinutes": 30
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "kind": "analysis-threshold",
+          "title": "Watch net cash flow",
+          "enabled": true,
+          "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+          "dossierId": null,
+          "historicalTargetId": "afb08242-255a-420f-a383-b69d512d48cd",
+          "targetLabel": "Monthly spending",
+          "targetAvailable": true,
+          "fieldId": "sum_amount",
+          "operator": "above",
+          "threshold": "100",
+          "intervalMinutes": 60,
+          "cooldownMinutes": 30,
+          "nextDueAt": "2026-12-01T18:36:31.007Z",
+          "lastCheckedAt": null,
+          "lastStatus": null,
+          "lastObservation": null,
+          "createdAt": "2026-12-01T18:36:31.007Z",
+          "updatedAt": "2026-12-01T18:36:31.007Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "analysis-threshold",
+        "savedAnalysisId": "99999999-9999-4999-8999-999999999999",
+        "fieldId": "sum_amount",
+        "operator": "above",
+        "threshold": "100",
+        "title": "Missing target"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "analysis-threshold",
+        "savedAnalysisId": "frozen-one",
+        "fieldId": "sum_amount",
+        "operator": "above",
+        "threshold": "100",
+        "title": "Frozen target"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Bad Request"
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "analysis-threshold",
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "fieldId": "nope",
+        "operator": "above",
+        "threshold": "100",
+        "title": "Bad field"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Bad Request"
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "analysis-threshold",
+        "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+        "fieldId": "sum_amount",
+        "operator": "above",
+        "threshold": "12.5.7",
+        "title": "Bad threshold"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "dossier-evidence",
+        "dossierId": "11111111-1111-4111-8111-111111111111",
+        "title": "Watch the dossier"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "kind": "dossier-evidence",
+          "title": "Watch the dossier",
+          "enabled": true,
+          "savedAnalysisId": null,
+          "dossierId": "11111111-1111-4111-8111-111111111111",
+          "historicalTargetId": "11111111-1111-4111-8111-111111111111",
+          "targetLabel": "Growth dossier",
+          "targetAvailable": true,
+          "fieldId": null,
+          "operator": null,
+          "threshold": null,
+          "intervalMinutes": 1440,
+          "cooldownMinutes": 1440,
+          "nextDueAt": "2026-12-01T18:36:31.042Z",
+          "lastCheckedAt": null,
+          "lastStatus": null,
+          "lastObservation": null,
+          "createdAt": "2026-12-01T18:36:31.042Z",
+          "updatedAt": "2026-12-01T18:36:31.042Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAnalysisMonitor",
+      "method": "POST",
+      "path": "/api/analysis/monitors",
+      "body": {
+        "kind": "dossier-evidence",
+        "dossierId": "99999999-9999-4999-8999-999999999999",
+        "title": "Missing dossier"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "patchAnalysisMonitor",
+      "method": "PATCH",
+      "path": "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+      "body": {
+        "title": "Watch net cash flow renamed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "kind": "analysis-threshold",
+          "title": "Watch net cash flow renamed",
+          "enabled": true,
+          "savedAnalysisId": "{{uuid}}",
+          "dossierId": null,
+          "historicalTargetId": "{{uuid}}",
+          "targetLabel": "Monthly spending",
+          "targetAvailable": true,
+          "fieldId": "sum_amount",
+          "operator": "above",
+          "threshold": "100",
+          "intervalMinutes": 60,
+          "cooldownMinutes": 30,
+          "nextDueAt": "2025-03-01T09:00:00.000Z",
+          "lastCheckedAt": null,
+          "lastStatus": null,
+          "lastObservation": {
+            "id": "{{uuid}}",
+            "monitorId": "22222222-2222-4222-8222-222222222222",
+            "status": "baseline",
+            "previousValue": null,
+            "currentValue": "123.5",
+            "previousEvidenceVersion": null,
+            "currentEvidenceVersion": null,
+            "analysisDefinitionVersion": 1,
+            "analysisRunId": null,
+            "historicalAnalysisRunId": null,
+            "analysisRunStatus": "completed",
+            "analysisWindow": null,
+            "coverage": {
+              "status": "unknown"
+            },
+            "reasonCode": "baseline",
+            "reason": "First check",
+            "checkedAt": "2025-03-01T09:00:00.000000Z"
+          },
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2026-12-01T18:36:31.056Z"
+        }
+      }
+    },
+    {
+      "operationId": "patchAnalysisMonitor",
+      "method": "PATCH",
+      "path": "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+      "body": {
+        "threshold": "250",
+        "operator": "below"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "kind": "analysis-threshold",
+          "title": "Watch net cash flow renamed",
+          "enabled": true,
+          "savedAnalysisId": "{{uuid}}",
+          "dossierId": null,
+          "historicalTargetId": "{{uuid}}",
+          "targetLabel": "Monthly spending",
+          "targetAvailable": true,
+          "fieldId": "sum_amount",
+          "operator": "below",
+          "threshold": "250",
+          "intervalMinutes": 60,
+          "cooldownMinutes": 30,
+          "nextDueAt": "2026-12-01T18:36:31.067Z",
+          "lastCheckedAt": null,
+          "lastStatus": null,
+          "lastObservation": {
+            "id": "{{uuid}}",
+            "monitorId": "22222222-2222-4222-8222-222222222222",
+            "status": "baseline",
+            "previousValue": null,
+            "currentValue": "123.5",
+            "previousEvidenceVersion": null,
+            "currentEvidenceVersion": null,
+            "analysisDefinitionVersion": 1,
+            "analysisRunId": null,
+            "historicalAnalysisRunId": null,
+            "analysisRunStatus": "completed",
+            "analysisWindow": null,
+            "coverage": {
+              "status": "unknown"
+            },
+            "reasonCode": "baseline",
+            "reason": "First check",
+            "checkedAt": "2025-03-01T09:00:00.000000Z"
+          },
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2026-12-01T18:36:31.067Z"
+        }
+      }
+    },
+    {
+      "operationId": "patchAnalysisMonitor",
+      "method": "PATCH",
+      "path": "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Bad Request"
+        }
+      }
+    },
+    {
+      "operationId": "patchAnalysisMonitor",
+      "method": "PATCH",
+      "path": "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      "body": {
+        "threshold": "10"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Bad Request"
+        }
+      }
+    },
+    {
+      "operationId": "patchAnalysisMonitor",
+      "method": "PATCH",
+      "path": "/api/analysis/monitors/99999999-9999-4999-8999-999999999999",
+      "body": {
+        "title": "Missing"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitorObservations",
+      "method": "GET",
+      "path": "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/observations",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "monitorId": "22222222-2222-4222-8222-222222222222",
+              "status": "baseline",
+              "previousValue": null,
+              "currentValue": "123.5",
+              "previousEvidenceVersion": null,
+              "currentEvidenceVersion": null,
+              "analysisDefinitionVersion": 1,
+              "analysisRunId": null,
+              "historicalAnalysisRunId": null,
+              "analysisRunStatus": "completed",
+              "analysisWindow": null,
+              "coverage": {
+                "status": "unknown"
+              },
+              "reasonCode": "baseline",
+              "reason": "First check",
+              "checkedAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 1,
+          "limit": 50,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitorObservations",
+      "method": "GET",
+      "path": "/api/analysis/monitors/99999999-9999-4999-8999-999999999999/observations",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitorNotifications",
+      "method": "GET",
+      "path": "/api/analysis/monitors/notifications",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "monitorId": "{{uuid}}",
+              "observationId": "{{uuid}}",
+              "kind": "analysis-threshold",
+              "title": "Spending above threshold",
+              "reasonCode": "threshold-triggered",
+              "reason": "Spending crossed the threshold",
+              "previousValue": "100",
+              "currentValue": "123.5",
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "readAt": null
+            }
+          ],
+          "total": 1,
+          "unreadCount": 1,
+          "limit": 50,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "readAnalysisMonitorNotification",
+      "method": "POST",
+      "path": "/api/analysis/monitors/notifications/55555555-5555-4555-8555-555555555555/read",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "monitorId": "{{uuid}}",
+          "observationId": "{{uuid}}",
+          "kind": "analysis-threshold",
+          "title": "Spending above threshold",
+          "reasonCode": "threshold-triggered",
+          "reason": "Spending crossed the threshold",
+          "previousValue": "100",
+          "currentValue": "123.5",
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "readAt": "2026-12-01T18:36:31.110Z"
+        }
+      }
+    },
+    {
+      "operationId": "readAnalysisMonitorNotification",
+      "method": "POST",
+      "path": "/api/analysis/monitors/notifications/55555555-5555-4555-8555-555555555555/read",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "monitorId": "{{uuid}}",
+          "observationId": "{{uuid}}",
+          "kind": "analysis-threshold",
+          "title": "Spending above threshold",
+          "reasonCode": "threshold-triggered",
+          "reason": "Spending crossed the threshold",
+          "previousValue": "100",
+          "currentValue": "123.5",
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "readAt": "2026-12-01T18:36:31.110Z"
+        }
+      }
+    },
+    {
+      "operationId": "readAnalysisMonitorNotification",
+      "method": "POST",
+      "path": "/api/analysis/monitors/notifications/99999999-9999-4999-8999-999999999999/read",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "deleteAnalysisMonitor",
+      "method": "DELETE",
+      "path": "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "deleteAnalysisMonitor",
+      "method": "DELETE",
+      "path": "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "listAnalysisMonitors",
+      "method": "GET",
+      "path": "/api/analysis/monitors",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "kind": "dossier-evidence",
+              "title": "Watch the dossier",
+              "enabled": true,
+              "savedAnalysisId": null,
+              "dossierId": "{{uuid}}",
+              "historicalTargetId": "{{uuid}}",
+              "targetLabel": "Growth dossier",
+              "targetAvailable": true,
+              "fieldId": null,
+              "operator": null,
+              "threshold": null,
+              "intervalMinutes": 1440,
+              "cooldownMinutes": 1440,
+              "nextDueAt": "2026-12-01T18:36:31.042Z",
+              "lastCheckedAt": null,
+              "lastStatus": null,
+              "lastObservation": null,
+              "createdAt": "2026-12-01T18:36:31.042Z",
+              "updatedAt": "2026-12-01T18:36:31.042Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "kind": "analysis-threshold",
+              "title": "Watch net cash flow",
+              "enabled": true,
+              "savedAnalysisId": "{{uuid}}",
+              "dossierId": null,
+              "historicalTargetId": "{{uuid}}",
+              "targetLabel": "Monthly spending",
+              "targetAvailable": true,
+              "fieldId": "sum_amount",
+              "operator": "above",
+              "threshold": "100",
+              "intervalMinutes": 60,
+              "cooldownMinutes": 30,
+              "nextDueAt": "2026-12-01T18:36:31.007Z",
+              "lastCheckedAt": null,
+              "lastStatus": null,
+              "lastObservation": null,
+              "createdAt": "2026-12-01T18:36:31.007Z",
+              "updatedAt": "2026-12-01T18:36:31.007Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "kind": "analysis-threshold",
+              "title": "Watch net cash flow renamed",
+              "enabled": true,
+              "savedAnalysisId": "{{uuid}}",
+              "dossierId": null,
+              "historicalTargetId": "{{uuid}}",
+              "targetLabel": "Monthly spending",
+              "targetAvailable": true,
+              "fieldId": "sum_amount",
+              "operator": "below",
+              "threshold": "250",
+              "intervalMinutes": 60,
+              "cooldownMinutes": 30,
+              "nextDueAt": "2026-12-01T18:36:31.067Z",
+              "lastCheckedAt": null,
+              "lastStatus": null,
+              "lastObservation": {
+                "id": "{{uuid}}",
+                "monitorId": "{{uuid}}",
+                "status": "baseline",
+                "previousValue": null,
+                "currentValue": "123.5",
+                "previousEvidenceVersion": null,
+                "currentEvidenceVersion": null,
+                "analysisDefinitionVersion": 1,
+                "analysisRunId": null,
+                "historicalAnalysisRunId": null,
+                "analysisRunStatus": "completed",
+                "analysisWindow": null,
+                "coverage": {
+                  "status": "unknown"
+                },
+                "reasonCode": "baseline",
+                "reason": "First check",
+                "checkedAt": "2025-03-01T09:00:00.000000Z"
+              },
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-12-01T18:36:31.067Z"
+            }
+          ],
+          "total": 3,
+          "limit": 50,
+          "offset": 0
+        }
+      }
+    }
+  ]
+}

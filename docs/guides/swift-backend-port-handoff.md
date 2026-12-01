@@ -488,10 +488,14 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 - [x] AI proposals: `previewAnalysisProposal`, `applyAnalysisProposal` (P23,
       `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
       real create service seeded: the pointer walk, the version checks and the schema rejections)
-- [ ] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
-      `deleteAnalysisMonitor`, `checkAnalysisMonitor`, `listAnalysisMonitorObservations`,
-      `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification`, plus
-      `startup/analysisMonitorScheduler.ts`
+- [ ] Monitors: `checkAnalysisMonitor`, plus `startup/analysisMonitorScheduler.ts`
+      (the check runs the saved analysis, so it waits for the executor)
+- [x] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
+      `deleteAnalysisMonitor`, `listAnalysisMonitorObservations`,
+      `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification` (P23,
+      `Areas/AnalysisMonitors.swift`; the `analysisMonitors` corpus. The production error
+      handler answers the service's decorated plain errors generically — Bad Request /
+      Not Found / the threshold pattern's 500 — which the corpus pins)
 
 ### P24 Research and markets
 

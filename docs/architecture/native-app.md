@@ -991,6 +991,20 @@ P25 Ollama upstream and stays on Bun. The `analysisProposals` corpus (12 steps o
 saved analysis the real create service seeded: the pointer errors, the schema
 rejections, the version conflicts and the applied version history) pins them.
 
+The monitor CRUD runs in-process too (`Areas/AnalysisMonitors.swift`, the fifth P23
+sub-phase): the list with the latest observation embedded as the LATERAL join's
+`json_object` built it (the jsonb columns as JSON, `checked_at` as the stored text, the
+table rows' as the reader's date), the threshold and dossier creates with their target,
+frozen and declared-numeric-column checks, the patch with its condition-change resets
+(`next_due_at`, the pending episode fields, `condition_revision`), the observation
+history and the notification inbox with its idempotent read and unread count. The
+production error handler answers the service's decorated plain errors generically, and
+the threshold schema's decimal refine crashes past its failed regex — the 500 the corpus
+pins — so the port answers the status's generic message for every service failure.
+`checkAnalysisMonitor` runs the saved analysis and stays on Bun until the executor
+sub-phase. The `analysisMonitors` corpus (25 steps: the pagination issues, seven
+creates, the patch paths, the history, the inbox and the deletes) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

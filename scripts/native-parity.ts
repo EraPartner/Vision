@@ -6143,6 +6143,215 @@ export const AREAS: Record<string, ParityArea> = {
       { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/versions" },
     ],
   },
+  analysisMonitors: {
+    router: { module: "analysisMonitors.ts", mountPath: "/api/analysis/monitors" },
+    // The P23 monitor CRUD: the list with the latest observation embedded, the threshold
+    // and dossier creates (the target, frozen and field checks), the patch with its
+    // condition-change resets, the observations and the notification inbox with its
+    // idempotent read. The check stays on Bun until the executor lands.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}}'), vision_jsonb('[{"kind":"line"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{"name":"Monthly spending","source":{"kind":"visual-plan","joins":[{"type":"left","pathId":"transactions.account","datasetId":"accounts"}],"limit":50,"select":[{"id":"month","source":{"kind":"field","columnId":"month","datasetId":"transactions"}},{"id":"currency","source":{"kind":"field","columnId":"currency","datasetId":"transactions"}},{"id":"sum_amount","source":{"kind":"metric","calculationId":"sum_amount"}}],"filters":[{"left":{"kind":"field","columnId":"currency","datasetId":"transactions"},"right":{"kind":"literal","value":"EUR"},"operator":"eq"}],"groupBy":["month","currency"],"orderBy":[{"outputId":"sum_amount","direction":"desc"}],"datasetId":"transactions","planVersion":1,"generatedSql":"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\"month\\", analysis_base.currency AS \\"currency\\", dec_sum(amount) AS \\"sum_amount\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"},{"id":"accounts","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[{"id":"currency","type":"currency","label":"Reporting currency","required":true,"sensitive":false,"defaultValue":"USD"},{"id":"timezone","type":"string","label":"Reporting timezone","required":true,"sensitive":false,"defaultValue":"Europe/Brussels"},{"id":"date_from","type":"date","label":"From","required":true,"sensitive":false,"defaultValue":"2000-01-01"},{"id":"date_to","type":"date","label":"To","required":true,"sensitive":false,"defaultValue":"2026-12-01"}],"assumptions":[],"calculations":[{"id":"sum_amount","kind":"metric","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","expression":"sum_amount","resultType":"decimal","dependencies":[],"metricVersion":"analysis-catalog-v1","languageVersion":"analysis-sql-v1"}],"definitionId":"analysis:72e220cd-b323-4143-8287-c4e1238b7174","presentations":[],"expectedResult":{"columns":[{"id":"month","type":"date","label":"Month","nullable":true},{"id":"currency","type":"currency","label":"Currency","nullable":true},{"id":"sum_amount","type":"decimal","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","nullable":false,"calculationId":"sum_amount","calculationVersion":"analysis-catalog-v1"}]},"contractVersion":1,"definitionVersion":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{"charts":[{"kind":"line"}],"parameters":{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}},"refreshMode":"live","sourceReferences":[]}'))`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, created_at, updated_at) VALUES
+      ('frozen-one', 'analysis:frozen', 'Frozen drift', 'portfolio', 1, 'frozen',
+         vision_jsonb('{"currency": "USD"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run',
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at) VALUES
+      ('frozen-one', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:frozen", "definitionVersion": 1,
+         "name": "Frozen drift", "workspace": "portfolio", "expectedResult": {"columns": [{"id": "sum_amount", "label": "Net", "type": "decimal", "nullable": true}]}}'),
+         '${SEED_TIME}')`,
+      `INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES
+      ('11111111-1111-4111-8111-111111111111', 1, 'research', 'Growth dossier', vision_jsonb('{}'),
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('22222222-2222-4222-8222-222222222222', 'analysis-threshold', 'Watch spending', 1,
+         'afb08242-255a-420f-a383-b69d512d48cd', NULL, 'afb08242-255a-420f-a383-b69d512d48cd',
+         'Monthly spending', 'sum_amount', 'above', '100', 60, 30, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('33333333-3333-4333-8333-333333333333', 'dossier-evidence', 'Watch the dossier', 1, NULL,
+         '11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111',
+         'Growth dossier', NULL, NULL, NULL, 1440, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitor_observations (id, monitor_id, status, previous_value, current_value,
+         analysis_definition_version, analysis_run_status, coverage_json, reason_code, reason, checked_at,
+         condition_revision) VALUES
+      ('44444444-4444-4444-8444-444444444444', '22222222-2222-4222-8222-222222222222', 'baseline', NULL, '123.5',
+         1, 'completed', vision_jsonb('{"status": "unknown"}'), 'baseline', 'First check', '${SEED_TIME}', 1)`,
+      `INSERT INTO analysis_monitor_notifications (id, monitor_id, observation_id, kind, title, reason_code,
+         reason, previous_value, current_value, episode_key, created_at) VALUES
+      ('55555555-5555-4555-8555-555555555555', '22222222-2222-4222-8222-222222222222',
+         '44444444-4444-4444-8444-444444444444', 'analysis-threshold', 'Spending above threshold',
+         'threshold-triggered', 'Spending crossed the threshold', '100', '123.5',
+         '66666666-6666-4666-8666-666666666666', '${SEED_TIME}')`,
+    ],
+    steps: [{ operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=1&offset=1" },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=0" },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=abc" },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "100",
+          title: "Watch net cash flow",
+          intervalMinutes: 60,
+          cooldownMinutes: 30,
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "99999999-9999-4999-8999-999999999999",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "100",
+          title: "Missing target",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "frozen-one",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "100",
+          title: "Frozen target",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          fieldId: "nope",
+          operator: "above",
+          threshold: "100",
+          title: "Bad field",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "12.5.7",
+          title: "Bad threshold",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "dossier-evidence",
+          dossierId: "11111111-1111-4111-8111-111111111111",
+          title: "Watch the dossier",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "dossier-evidence",
+          dossierId: "99999999-9999-4999-8999-999999999999",
+          title: "Missing dossier",
+        },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+        body: { title: "Watch net cash flow renamed" },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+        body: { threshold: "250", operator: "below" },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+        body: {},
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+        body: { threshold: "10" },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999",
+        body: { title: "Missing" },
+      },
+      {
+        operationId: "listAnalysisMonitorObservations",
+        method: "GET",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/observations",
+      },
+      {
+        operationId: "listAnalysisMonitorObservations",
+        method: "GET",
+        path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999/observations",
+      },
+      { operationId: "listAnalysisMonitorNotifications", method: "GET", path: "/api/analysis/monitors/notifications" },
+      {
+        operationId: "readAnalysisMonitorNotification",
+        method: "POST",
+        path: "/api/analysis/monitors/notifications/55555555-5555-4555-8555-555555555555/read",
+      },
+      {
+        operationId: "readAnalysisMonitorNotification",
+        method: "POST",
+        path: "/api/analysis/monitors/notifications/55555555-5555-4555-8555-555555555555/read",
+      },
+      {
+        operationId: "readAnalysisMonitorNotification",
+        method: "POST",
+        path: "/api/analysis/monitors/notifications/99999999-9999-4999-8999-999999999999/read",
+      },
+      {
+        operationId: "deleteAnalysisMonitor",
+        method: "DELETE",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      },
+      {
+        operationId: "deleteAnalysisMonitor",
+        method: "DELETE",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
+    ],
+  },
   analysisSavedWrites: {
     router: { module: "analysis.ts", mountPath: "/api/analysis" },
     // The P23 saved-analysis writes: create (a visual plan, a financial service plan,
