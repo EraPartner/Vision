@@ -28,7 +28,7 @@ enum InsightsArea {
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
             let body = try RequestBody.parseJavaScript(request.body)
-            try await database.run { session in try InsightsArea.dismiss(session, body: body) }
+            return try await database.run { session in try InsightsArea.dismiss(session, body: body) }
         }
     }
 
