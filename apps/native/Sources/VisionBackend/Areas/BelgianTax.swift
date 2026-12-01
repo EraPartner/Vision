@@ -378,7 +378,7 @@ enum BelgianTaxArea {
         var currencies = Set(foreign.map(currencyOf))
         currencies.insert(to)
         let index = try PricesArea.historicalRateIndex(session, currencies: Array(currencies))
-        return rows.map { row in
+        return try rows.map { row in
             let from = currencyOf(row)
             if from == to || row.date == nil { return row }
             let day = String(row.date?.prefix(10) ?? "")
