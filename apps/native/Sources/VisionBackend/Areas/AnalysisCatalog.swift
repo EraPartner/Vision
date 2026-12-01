@@ -276,7 +276,7 @@ enum AnalysisCatalogArea {
             FinancialField("realized_gain", "decimal", .moneyParameter),
             FinancialField("unrealized_gain", "decimal", .moneyParameter),
             FinancialField("gain_loss", "decimal", .moneyParameter),
-            FinancialField("return_pct", "decimal", .percent, stock: true, additive: false),
+            FinancialField("return_pct", "decimal", .percent, additive: false),
             FinancialField("coverage", "string"),
         ]
         let historyFields = [
@@ -347,7 +347,7 @@ enum AnalysisCatalogArea {
             FinancialField("realized_gain", "decimal", .moneyParameter),
             FinancialField("unrealized_gain", "decimal", .moneyParameter),
             FinancialField("gain_loss", "decimal", .moneyParameter),
-            FinancialField("return_pct", "decimal", .percent, stock: true, additive: false),
+            FinancialField("return_pct", "decimal", .percent, additive: false),
             FinancialField("coverage", "string"),
         ]
         let historyFields = [
