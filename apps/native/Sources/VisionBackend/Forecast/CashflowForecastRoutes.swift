@@ -246,7 +246,7 @@ extension CashflowForecast {
         accuracy: [ForecastEnsemble.Accuracy]
     ) throws -> EngineOutput {
         let todayIso = todayIndex > 0 ? all[todayIndex - 1] : ""
-        let trainHistory = ForecastCalendar.densify(
+        let trainHistory = try ForecastCalendar.densify(
             history + currentActual.filter { $0.date <= todayIso }, through: todayIso.isEmpty ? nil : todayIso)
 
         var actualByDate: [String: Double] = [:]
@@ -429,7 +429,7 @@ extension CashflowForecast {
 
         var diagnostics: JSObject? = nil
         if options.includeBacktest {
-            let trainHistory = ForecastCalendar.densify(
+            let trainHistory = try ForecastCalendar.densify(
                 inputs.history + inputs.currentActual.filter { $0.date <= today }, through: today)
             let backtest = try ForecastBacktest.walkForward(
                 history: trainHistory, methods: allMethods(seed: seed), asOfMonth: yyyymm)
@@ -533,7 +533,7 @@ extension CashflowForecast {
 
         var diagnostics: JSObject? = nil
         if options.includeBacktest {
-            let trainHistory = ForecastCalendar.densify(
+            let trainHistory = try ForecastCalendar.densify(
                 inputs.history + inputs.currentActual.filter { $0.date <= todayIso }, through: todayIso)
             let backtest = try ForecastBacktest.walkForwardRolling(
                 history: trainHistory, methods: allMethods(seed: seed), todayIso: todayIso,
