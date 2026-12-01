@@ -207,17 +207,24 @@ import VisionNativeCore
     }
 
     /// The first difference between `expected` and `actual`, or nil when they match.
+    /// `relativeTolerance` (0, exact, unless a corpus opts in) bounds the gap between two
+    /// non-integral numbers relative to their magnitude.
     static func difference(
-        _ expected: JSONValue, _ actual: JSONValue, at path: String, seedTimes: Set<String>, today: String = ""
+        _ expected: JSONValue, _ actual: JSONValue, at path: String, seedTimes: Set<String>, today: String = "",
+        relativeTolerance: Double = 0
     ) -> String? {
         switch (expected, actual) {
+        case (.double(let want), .double(let got)) where relativeTolerance > 0:
+            return abs(want - got) <= relativeTolerance * Swift.max(1, abs(want), abs(got))
+                ? nil : "\(path): \(expected) != \(actual)"
         case (.object(let want), .object(let got)):
             if Set(want.keys) != Set(got.keys) {
                 return "\(path): keys \(want.keys.sorted()) != \(got.keys.sorted())"
             }
             for key in want.keys.sorted() {
                 if let found = difference(
-                    want[key]!, got[key]!, at: "\(path).\(key)", seedTimes: seedTimes, today: today)
+                    want[key]!, got[key]!, at: "\(path).\(key)", seedTimes: seedTimes, today: today,
+                    relativeTolerance: relativeTolerance)
                 {
                     return found
                 }
@@ -227,7 +234,8 @@ import VisionNativeCore
             if want.count != got.count { return "\(path): \(want.count) items != \(got.count)" }
             for (index, pair) in zip(want, got).enumerated() {
                 if let found = difference(
-                    pair.0, pair.1, at: "\(path)[\(index)]", seedTimes: seedTimes, today: today)
+                    pair.0, pair.1, at: "\(path)[\(index)]", seedTimes: seedTimes, today: today,
+                    relativeTolerance: relativeTolerance)
                 {
                     return found
                 }
@@ -257,7 +265,7 @@ import VisionNativeCore
         return .object(fields)
     }
 
-    static func replay(_ area: String) async throws {
+    static func replay(_ area: String, relativeTolerance: Double = 0) async throws {
         let data = try Data(contentsOf: corpusDirectory.appendingPathComponent("\(area).json"))
         let corpus = try JSONDecoder().decode(Corpus.self, from: data)
         let file = try migratedDatabase(seed: corpus.seed)
@@ -342,7 +350,8 @@ import VisionNativeCore
             }
             let parsedBody = response.body.isEmpty ? JSONValue.object([:]) : try JSONDecoder().decode(JSONValue.self, from: response.body)
             let found = difference(
-                step.response, withoutRequestId(parsedBody), at: "response", seedTimes: seedTimes, today: today)
+                step.response, withoutRequestId(parsedBody), at: "response", seedTimes: seedTimes, today: today,
+                relativeTolerance: relativeTolerance)
             #expect(found == nil, "\(label): \(found ?? "")")
             if case .object(let fields) = parsedBody, case .object(let meta)? = fields["meta"] {
                 #expect(meta["requestId"] != nil, "\(label)")
@@ -449,6 +458,17 @@ import VisionNativeCore
         try await Self.replay("insights")
     }
 
+    @Test func aggregations() async throws {
+        try await Self.replay("aggregations")
+    }
+
+    @Test func forecast() async throws {
+        // prophet_lite and the backtests solve a linear system over sin/cos features, which
+        // magnifies a last-bit difference between JavaScriptCore's and the platform's libm
+        // (the same reason ForecastParityTests tolerates them); 1e-9 relative is far below a cent.
+        try await Self.replay("forecast", relativeTolerance: 1e-9)
+    }
+
     /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
@@ -477,6 +497,7 @@ import VisionNativeCore
             "categories-mutations", "recipients-mutations", "transactions-mutations", "planned-mutations",
             "importParsers-mutations", "importBatches-mutations", "importReview-mutations",
             "importUploads-mutations", "investments-mutations", "portfolio-transactions-mutations",
+            "aggregations", "forecast",
             "prices-mutations", "exposure-mutations", "portfolio-parsers-mutations",
             "portfolio-batches-mutations", "portfolio-overrides-mutations",
             "portfolio-reconciliation-mutations", "portfolio-commit-mutations",

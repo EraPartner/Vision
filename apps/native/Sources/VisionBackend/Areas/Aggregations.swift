@@ -14,6 +14,41 @@ enum AggregationsArea {
                 try AggregationsArea.bankBalances(session, request: request)
             }
         }
+        backend.serve(OpenAPIOperations.GetMonthlySummary.self) { request in
+            try await database.run { session in
+                try AggregationsArea.monthlySummary(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetAverageVsCurrent.self) { request in
+            try await database.run { session in
+                try AggregationsArea.averageVsCurrent(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetRecipientInsights.self) { request in
+            try await database.run { session in
+                try AggregationsArea.recipientInsights(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetCategoryPivot.self) { request in
+            try await database.run { session in
+                try AggregationsArea.categoryPivot(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetRecipientByYear.self) { request in
+            try await database.run { session in
+                try AggregationsArea.recipientByYear(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetRecipientPivot.self) { request in
+            try await database.run { session in
+                try AggregationsArea.recipientPivot(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.GetTagPivot.self) { request in
+            try await database.run { session in
+                try AggregationsArea.tagPivot(session, request: request)
+            }
+        }
     }
 
     // MARK: - Query parameters
