@@ -95,7 +95,9 @@ extension AggregationsArea {
         let hasExplicitRange = startDate != nil || endDate != nil
 
         var tally = UnconvertedTally()
-        var source = hasExplicitRange || allTime || !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
+        // `computeMonthlySummary` labels by the request alone: no filters is "mv" even when the
+        // repository fell back to the live query (transfers included, a mixed-currency view).
+        let source = hasExplicitRange || allTime || !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
             ? "live" : "mv"
 
         // ── The MV fast path ────────────────────────────────────────────────────────
@@ -117,26 +119,31 @@ extension AggregationsArea {
                 return try envelope(session, data: .object(data), source: "mv")
             }
         }
-        source = "live"
 
         // ── The live path ────────────────────────────────────────────────────────────
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
 
+        // Placeholders bind in SQL order: the range start, the range end, then the filters.
         var rangeStartSql = "add_months(date_trunc('month', ?), -5)"
         var rangeEndSql = "date_trunc('month', ?)"
-        var args: [SQLValue] = [.text(todayYmd), .text(todayYmd)]
+        var rangeStartArg: SQLValue = .text(todayYmd)
+        var rangeEndArg: SQLValue = .text(todayYmd)
+        var filterArgs: [SQLValue] = []
         var transactionFilters = ""
         if !allTime, let startDate {
             rangeStartSql = "date_trunc('month', ts_date(?))"
+            rangeStartArg = .text(startDate)
             transactionFilters += " AND t.date >= ts_date(?)"
-            args.append(.text(startDate))
+            filterArgs.append(.text(startDate))
         }
         if !allTime, let endDate {
             rangeEndSql = "date_trunc('month', ts_date(?))"
+            rangeEndArg = .text(endDate)
             transactionFilters += " AND t.date <= ts_date(?)"
-            args.append(.text(endDate))
+            filterArgs.append(.text(endDate))
         }
+        let args: [SQLValue] = [rangeStartArg, rangeEndArg] + filterArgs
         if allTime {
             rangeStartSql = """
             COALESCE((SELECT date_trunc('month', min(date)) FROM transactions WHERE is_active = 1), date_trunc('month', ?))
