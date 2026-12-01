@@ -471,7 +471,11 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 
 - [ ] Run: `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
       `executeAnalysisPivot`. The SQL sandbox must stay synchronized with
-      `tools/analysis-sandbox.js` (packaging/AGENTS.md).
+      `tools/analysis-sandbox.js` (packaging/AGENTS.md); its execution core is ported
+      (`Analysis/AnalysisSandbox.swift`, pinned by the `analysis-sandbox.jsonl` plan
+      corpus — the kind inference needs no column-origin metadata, see
+      `docs/architecture/native-app.md`), so what remains is the executor's view
+      copies, queueing and the routes.
 - [x] Extensions: `evaluateAnalysisExtension` (P23, `Areas/AnalysisExtensionsArea.swift` +
       `Analysis/AnalysisExtensions.swift`, `Analysis/AnalysisWorkbench.swift`; the
       `analysisExtensions` corpus: the six operations — the preparation steps, the calendar

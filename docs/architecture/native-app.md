@@ -1027,6 +1027,21 @@ and its invariant breaks as plain `INVALID_ANALYSIS_REQUEST`; the engine's schem
 corpus (53 steps: every step type, the six operations, the workbench path and the route
 schema's issue messages) pins them.
 
+The analysis SQL sandbox is ported too (`Analysis/AnalysisSandbox.swift`): a fresh
+in-memory SQLite connection with every Vision SQL function registered (the clock seeded
+from the request's start), the approved views copied as `vision_analysis.<view>` over
+per-row `vision_sandbox_tick` deadline checks, `query_only` on, and exactly one read
+statement run through `SQLStatementScan`'s rewrite with the prepare tail refused. The
+result columns' kinds come from the hint a name carries, else the declared type SQLite
+reports through the view (the copied column's own kind; a `TEXT_ARRAY` copy of
+PostgreSQL `integer[]` is told apart by its name — Apple's SQLite library does not
+export the column-origin metadata node:sqlite reads, and the declared type identifies
+the same column), else from the page's values. The `analysis-sandbox.jsonl` plan corpus
+(32 requests: every column kind, the hint aliases, parameters, paging, the
+`Infinity` specials and the read-only rejections with their SQLSTATEs) pins it,
+replayed by `AnalysisSandboxParityTests`. The executor itself — the view copies from
+the database, the queueing slot and the routes — is the next sub-phase.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

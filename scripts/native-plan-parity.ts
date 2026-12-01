@@ -21,6 +21,9 @@
  * generated, thinned to stay under the repository's file-size limit.
  * analysis-sql-rules.jsonl holds analysis SQL (the cases of the executor's tests and generated
  * text) with what `checkAnalysisSql`, `scanSql` and the column-type rules answer.
+ * analysis-sandbox.jsonl holds sandbox requests (SQL over small copies with every column
+ * kind, hint alias, parameters, limits and the read-only rejections) with the messages the
+ * child process answered.
  *
  * forecast.jsonl holds generated calls of the cash-flow forecast methods and of the
  * portfolio projection, with the seeded random draws as 32-bit integers.
@@ -145,8 +148,10 @@ import { getTaxTable } from "../packages/shared-utils/src/belgianTax/constants.t
 import type { ReconciliationPlanInput } from "../apps/node-backend/src/services/portfolioImportReconciliationService.ts";
 import {
   __analysisSqlRules,
+  __runSandbox,
   __validateAnalysisSql,
 } from "../apps/node-backend/src/services/analysisExecutor.ts";
+import type { SandboxRequest } from "../apps/node-backend/src/services/analysisSandbox.ts";
 import { scanSql } from "../apps/node-backend/src/database/sqlite/sqlText.ts";
 import {
   fnv1aHash,
@@ -314,6 +319,8 @@ const FOUNDATIONS = repoPath("apps/native/parity/plans/foundations.jsonl");
 const TAX = repoPath("apps/native/parity/plans/belgian-tax.jsonl");
 
 const SQL_RULES = repoPath("apps/native/parity/plans/analysis-sql-rules.jsonl");
+/** `{ input, messages }` lines: one sandbox request and what the child answered. */
+const SANDBOX = repoPath("apps/native/parity/plans/analysis-sandbox.jsonl");
 const FORECAST = repoPath("apps/native/parity/plans/forecast.jsonl");
 const INTEROP = repoPath("apps/native/parity/plans/import-interop.jsonl");
 const BANK_IMPORT = repoPath("apps/native/parity/plans/bank-import.jsonl");
@@ -2052,6 +2059,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateTax(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    SANDBOX,
+    async (text) => {
+      const { input } = JSON.parse(text) as { input: SandboxRequest };
+      return { input, messages: await __runSandbox(input) };
     },
     check,
   );
