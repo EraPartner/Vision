@@ -688,7 +688,14 @@ extension CashflowForecast {
                 guard cutoff?(row.date) ?? true else { continue }
                 let key = "\(row.date)|\(row.categoryId.map(String.init) ?? "null")"
                 if map[key] == nil { order.append(key) }
-                var entry = map[key] ?? row
+                // A new key starts from zero: `row` already carries its own net.
+                var entry: CategoryDayRow
+                if let existing = map[key] {
+                    entry = existing
+                } else {
+                    entry = row
+                    entry.net = 0
+                }
                 entry.net = (try? DecimalJS(entry.net).plus(DecimalJS(row.net)).toNumber) ?? entry.net
                 map[key] = entry
             }

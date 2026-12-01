@@ -161,7 +161,8 @@ extension AggregationsArea {
             t.date,
             COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS effective_category_id
           FROM transactions t
-          \(excl.joins)
+          LEFT JOIN recipients r ON t.recipient_id = r.id
+          LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
           WHERE t.is_active = 1
           \(includeTransfers ? "" : "AND t.is_transfer = 0")
           \(excl.whereClause)
