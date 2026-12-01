@@ -256,7 +256,7 @@ enum BelgianTaxArea {
     /// `getTaxOverview`: `buildTaxOverview` over the stored settings.
     static func taxOverview(_ session: BackendSession, year: Int?) throws -> JSONValue {
         let (settings, expected) = try settingsWithBaselines(session)
-        return try BelgianTaxSettings.overview(
+        return try HouseholdTaxSettings.overview(
             // lint:allow double-money a tax year, the engine's JavaScript number
             settings: settings, expected: expected, requestedYear: year.map(Double.init)
         ).envelopeValue
@@ -525,11 +525,11 @@ enum BelgianTaxArea {
         let filingStatus =
             try HouseholdMigration.project(
                 overviewObject["household"]?.objectValue ?? JSObject(),
-                jointFiling: BelgianTaxSettings.filesJointly)
+                jointFiling: HouseholdTaxSettings.filesJointly)
             ["filingStatus"]?.stringValue ?? "single"
         let live = try HouseholdMigration.project(
             overviewObject["liveHousehold"]?.objectValue ?? JSObject(),
-            jointFiling: BelgianTaxSettings.filesJointly)
+            jointFiling: HouseholdTaxSettings.filesJointly)
         let hasProfile =
             live.flag("profileConfigured")
             || (live["grossAnnualIncome"]?.javaScriptNumber ?? 0) > 0

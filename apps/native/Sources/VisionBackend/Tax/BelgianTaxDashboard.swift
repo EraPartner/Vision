@@ -125,11 +125,11 @@ enum BelgianTaxDashboard {
     ) throws -> JSValue {
         let missing = Missing()
         let profile = try HouseholdMigration.project(
-            object(overview["household"]), jointFiling: BelgianTaxSettings.filesJointly)
+            object(overview["household"]), jointFiling: HouseholdTaxSettings.filesJointly)
         let selected = Set(
             (profile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.javaScriptNumber))
         let liveProfile = try HouseholdMigration.project(
-            object(overview["liveHousehold"]), jointFiling: BelgianTaxSettings.filesJointly)
+            object(overview["liveHousehold"]), jointFiling: HouseholdTaxSettings.filesJointly)
         let liveSelected = Set(
             (liveProfile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.javaScriptNumber))
         let hasIncomeSources = !selected.isEmpty
@@ -202,7 +202,7 @@ enum BelgianTaxDashboard {
             if attributed == nil {
                 next = try HouseholdMigration.apply(
                     patch: JSObject([("grossAnnualIncome", .number(gross))]), to: household,
-                    jointFiling: BelgianTaxSettings.filesJointly)
+                    jointFiling: HouseholdTaxSettings.filesJointly)
             }
             next["taxYear"] = .number(year)
             let model = TaxHousehold(next)
