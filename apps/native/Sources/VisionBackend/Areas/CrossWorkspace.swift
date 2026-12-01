@@ -243,9 +243,11 @@ enum CrossWorkspaceArea {
                     Zod.checked(
                         Zod.errored(Zod.string, "must be a three-letter code"),
                         [
+                            // `/^[A-Z]{3}$/i`: exactly three ASCII letters. A regex `$` would
+                            // also accept a trailing newline, which JavaScript's does not.
                             .format("must be a three-letter code") { text in
-                                guard let text else { return true }
-                                return text.range(of: "^[A-Za-z]{3}$", options: .regularExpression) != nil
+                                text.unicodeScalars.count == 3
+                                    && text.unicodeScalars.allSatisfy { ("A"..."Z").contains($0) || ("a"..."z").contains($0) }
                             },
                         ]
                     ).optional
