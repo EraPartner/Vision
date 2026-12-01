@@ -26,6 +26,11 @@ enum InfoArea {
         backend.serve(OpenAPIOperations.GetTransactionCount.self) { request in
             try await database.run { session in try InfoArea.transactionCount(session, request: request) }
         }
+        backend.serve(OpenAPIOperations.GetDeductionCandidates.self) { request in
+            try await database.run { session in
+                try DeductionCandidates.deductionCandidates(session, request: request)
+            }
+        }
         backend.serve(OpenAPIOperations.GetPortfolioPerformanceByBroker.self) { request in
             try await database.run { session in try InfoArea.brokerPerformance(session, request: request) }
         }

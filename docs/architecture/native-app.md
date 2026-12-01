@@ -829,6 +829,22 @@ branches ported verbatim (absent or empty means no filter, a repeated key is Exp
 array and 400s, and only an ASCII-digit number from 1 to 2147483647 passes), so the
 `info` corpus grew the route's 17 hand-written steps over the same seed.
 
+The Belgian deduction-type candidates (`getDeductionCandidates`, P21) run in-process too
+(`Areas/DeductionCandidates.swift`): the name-token classifier of
+`services/tax/deductionClassifier.ts` (NFD-decomposed, diacritics stripped, split on every
+non-alphanumeric, with the group-insurance rule first and the deliberately ambiguous words
+answering null) over the year's outflows — the enriched `getAll` projection with the
+effective category id and the three-level category-name resolution, rolled up per deduction
+type with the contributing categories nested, the owner split (`me` takes the rounding
+remainder) and the two-partner attribution. `assertOptionalYear`'s contract is pinned by the
+corpus (`2025abc`, `2025.0`, `+2025`, a repeated key and `parseInt` overflow all 400; a spaced
+`%202025%20` and the distinct `year[]` key pass), and the route's graceful degradation (empty
+candidate list) answers any service failure. The `deductions` corpus (18 steps, its own seed:
+one category per deduction type plus deliberate misses, accounts with the three owners,
+outflows across 2025/2026 and the inactive/income/out-of-year skips) and the plan corpus
+`parity/plans/deductions.jsonl` (73 classifier cases: every word set and phrase, the
+precedence overlaps, the tokenizer's punctuation and diacritics) hold the replay.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
