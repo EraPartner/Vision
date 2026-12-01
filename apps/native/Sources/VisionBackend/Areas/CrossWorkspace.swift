@@ -34,7 +34,7 @@ enum AllocationAnalytics {
             let current = folded[key]?.javaScriptNumber ?? 0
             folded[key] = .number(nanToZero(current) + nanToZero(weight))
         }
-        return folded.entries.map { ($0.key, $0.value.javaScriptNumber) }
+        return folded.entries.map { ($0.0, $0.1.javaScriptNumber) }
     }
 
     /// `normalizeWeights`: values sum to 1, a no-op when the sum is not positive.
@@ -250,7 +250,7 @@ enum CrossWorkspaceArea {
                         ]
                     ).optional
                 ),
-            ])
+            ], .strip)
             .run(ZodPayload(value: value))
         guard payload.issues.isEmpty, case .object(let object)? = payload.value else {
             throw BackendHTTPError.validation(payload.issues.map(\.formatted).joined(separator: "; "))
@@ -265,7 +265,7 @@ enum CrossWorkspaceArea {
         _ session: BackendSession, _ input: (reserveFloor: Double, currency: String?)
     ) throws -> HandlerResult {
         let today = session.today()
-        let horizonEnd = CalendarDays.adding(horizonDays, to: today)
+        let horizonEnd = try CalendarDays.adding(horizonDays, to: today)
         let target = (input.currency ?? "EUR").uppercased()
 
         let stored = try latestStoredRates(session)
@@ -308,7 +308,7 @@ enum CrossWorkspaceArea {
         }
         conversionCurrencies.removeAll { $0 == Self.euroCode }
         if !conversionCurrencies.isEmpty {
-            let cutoff = CalendarDays.adding(-7, to: today)
+            let cutoff = try CalendarDays.adding(-7, to: today)
             for code in Set(conversionCurrencies).sorted() {
                 guard let rate = rates[code], rate.isFinite, rate > 0 else {
                     throw CashEstimateUnavailable(
@@ -392,7 +392,7 @@ enum CrossWorkspaceArea {
     }
 
     static func resolveTargetWeights(_ body: JSObject) throws -> [(String, Double)] {
-        if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object)? = rawTarget {
+        if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object) = rawTarget {
             var messages: [String] = []
             var weights = JSObject()
             for (sleeve, weight) in object.entries {
@@ -404,13 +404,13 @@ enum CrossWorkspaceArea {
                 weights[sleeve] = .number(number)
             }
             if messages.isEmpty {
-                let positive = weights.entries.contains { $0.value.javaScriptNumber > 0 }
+                let positive = weights.entries.contains { $0.1.javaScriptNumber > 0 }
                 if !positive { messages.append("targetWeights must include at least one positive weight") }
             }
             if !messages.isEmpty { throw BackendHTTPError.validation(messages.joined(separator: "; ")) }
             return AllocationAnalytics.normalizeWeights(
                 AllocationAnalytics.foldTargetSleeves(
-                    weights.entries.map { ($0.key, $0.value.javaScriptNumber) }))
+                    weights.entries.map { ($0.0, $0.1.javaScriptNumber) }))
         }
         if let model = body["model"], truthy(model) {
             let name = stringifyCell(model)
@@ -494,7 +494,7 @@ enum CrossWorkspaceArea {
             StoredRate(
                 code: try row.text("currency_code"),
                 rate: (try? DecimalJS.from(row.optionalText("rate_to_eur")).toNumber) ?? Double.nan,
-                rateDate: row.optionalText("rate_date").map { String($0.prefix(10)) })
+                rateDate: try row.optionalText("rate_date").map { String($0.prefix(10)) })
         }
     }
 
@@ -561,7 +561,7 @@ enum CrossWorkspaceArea {
             """,
             [.text(session.today())])
 
-        var out = RebalanceInputs(actualValues: actual.entries.map { ($0.key, $0.value.javaScriptNumber) })
+        var out = RebalanceInputs(actualValues: actual.entries.map { ($0.0, $0.1.javaScriptNumber) })
         var availableCash = DecimalJS.zero
         let rateTable = rates ?? latestDoubleRates(session, target)
         for row in rows {
