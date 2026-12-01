@@ -528,6 +528,22 @@ sub-phases are ported and corpus-pinned; the research reads and mappings below r
 (they sit on the provider adapter, governor and cache stack the research reads port
 brings).
 
+Notes for that stack, from the P24 branch's pass over it:
+
+- All eight adapters are wired in `providerRegistry.ADAPTERS`, but the five keyed ones
+  (twelve_data, finnhub, fmp, alpha_vantage, fred) are dropped from every chain while no
+  key is configured, and a parity corpus cannot carry a key (the recorder's stubs pass no
+  cookies and the Swift replay reads `ProcessInfo`), so the corpora can pin the keyless
+  paths only: Yahoo for search/chart/analyst/news (and the scorecard's fundamentals merge,
+  which reduces to Yahoo alone keyless), Eurostat and DBnomics for the macro routes.
+- The pure `PortfolioProjection` core of `researchPortfolioForecast` is already Swift
+  (`Forecast/PortfolioProjection.swift`); what the route adds is its own input assembly
+  (ADR-081's risk/drift decoupling over the portfolio core and the forward analyst
+  inputs) and the on-demand, unpersisted response.
+- The quota governor writes `provider_quota` rows and `provider_health` records, so its
+  corpus steps need the same fixed-clock discipline the insights area uses for its
+  caches.
+
 - [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
       (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
 - [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
