@@ -129,7 +129,7 @@ enum CashflowForecast {
             try session.rows(sql, args).map { row in
                 GroupedRow(
                     amount: (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0,
-                    count: (try? Int(JavaScriptInteger.parse(try row.optionalText("cnt") ?? "1") ?? 1)) ?? 1,
+                    count: Int(try row.optionalInt64("cnt::bigint") ?? 1),
                     currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
                     date: String(try row.text("date").prefix(10)))
             }
