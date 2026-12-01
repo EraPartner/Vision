@@ -825,7 +825,12 @@ grammar (known patterns, then the custom-regular check on the coefficient of var
 the last-three-pairs amount-change report, the planned-payment coverage probe, and the
 stable confidence sort. The area's corpus records on the fixed clock
 (`sub_interval(today(), '3 years')`); the service's 3-minute result cache does not port
-(the corpus is deterministic without it).
+(the corpus is deterministic without it). The transaction count
+(`getTransactionCount`, `P21`) joins them in `Areas/Info.swift`: one `count(*)` over the
+active transactions with the optional exact-FK account filter, `assertOptionalId`'s
+branches ported verbatim (absent or empty means no filter, a repeated key is Express 5's
+array and 400s, and only an ASCII-digit number from 1 to 2147483647 passes), so the
+`info` corpus grew the route's 17 hand-written steps over the same seed.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

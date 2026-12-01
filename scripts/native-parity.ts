@@ -3212,6 +3212,95 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/info/recurring-patterns",
       },
+      // The transaction count: the unconditional count, the optional exact-FK
+      // account filter, and every branch of `assertOptionalId` (absent, empty,
+      // repeated, malformed, out of range — with `account_id[]` a distinct
+      // Express 5 query key that reads as absent).
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=1",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=2",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=3",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id[]=1",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=1&account_id=2",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=0",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=-1",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=1.5",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=abc",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=2147483648",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=99999999999999999999",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=%201",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=01",
+      },
+      {
+        operationId: "getTransactionCount",
+        method: "GET",
+        path: "/api/info/transaction-count?account_id=999",
+      },
     ],
   },
 
