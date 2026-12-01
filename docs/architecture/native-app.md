@@ -777,7 +777,7 @@ alias-resolved inclusion narrowing, `tag-pivot`) and the Sankey graph, reconcile
 cents. The canonical exclusion clauses (`lib/filterBuilder.ts`) port as `ExclusionClauses`: a
 category excludes its subtree through `category_ancestors`, a recipient its whole primary group,
 and the query schemas answer the routes' pinned zod messages. The three forecast routes run
-in-process (`Areas/CashflowForecastRoutes.swift` over `Forecast/CashflowForecastRoutes.swift`):
+in-process (`Areas/ForecastRoutes.swift` over `Forecast/CashflowForecastRoutes.swift`):
 the full `computeCashflowForecast` parametrized past the digest's defaults (currency,
 exclusions, planned overlay, `history_months`, the MC knobs, `include_backtest`,
 `include_breakdown` with the reconciled category breakdown), the rolling window with its
