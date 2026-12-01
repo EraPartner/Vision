@@ -19,7 +19,7 @@ enum CashflowForecast {
     static let userId = "anonymous"
 
     /// The point methods (`methods/simpleAverage.ts` …), in registry order.
-    static let pointMethods: [(id: String, label: String, forecast: ([DailyNet], [String]) throws -> [ForecastPoint])] = [
+    static let pointMethods: [(id: String, label: String, forecast: @Sendable ([DailyNet], [String]) throws -> [ForecastPoint])] = [
         ("simple_avg", "Simple average", { try PointForecast.simpleAverage(history: $0, dates: $1) }),
         ("weighted_avg", "Weighted average", { try PointForecast.weightedAverage(history: $0, dates: $1) }),
         ("ewma", "EWMA", { try PointForecast.ewma(history: $0, dates: $1) }),
@@ -135,7 +135,7 @@ enum CashflowForecast {
             }
         }
 
-        let anchor = [.text(monthAnchor), .text(monthAnchor)]
+        let anchor: [SQLValue] = [.text(monthAnchor), .text(monthAnchor)]
         let rawHistory = try grouped(historySql, anchor)
         let rawCurrent = try grouped(currentSql, anchor)
         let rawPlannedCurrent = try grouped(plannedCurrentSql, anchor)
@@ -163,7 +163,8 @@ enum CashflowForecast {
 
         var unconvertedCurrencies: Set<String> = []
         var unconvertedCount = 0
-        for (currency, count) in histUnconverted + currentUnconverted + plannedCurUnconverted {
+        let unconvertedRows: [(String, Int)] = histUnconverted + currentUnconverted + plannedCurUnconverted
+        for (currency, count) in unconvertedRows {
             unconvertedCurrencies.insert(currency)
             unconvertedCount += count
         }
@@ -223,7 +224,7 @@ enum CashflowForecast {
         seed: Double, accuracy: [ForecastEnsemble.Accuracy]
     ) throws -> EngineOutput {
         let todayIso = todayIndex > 0 ? all[todayIndex - 1] : ""
-        let trainHistory = ForecastCalendar.densify(
+        let trainHistory = try ForecastCalendar.densify(
             history + currentActual.filter { $0.date <= todayIso }, through: todayIso.isEmpty ? nil : todayIso)
 
         // `actualCumulativeDaily`: actuals through `todayIndex`, null after, cumulative on
@@ -339,7 +340,7 @@ enum CashflowForecast {
     }
 
     /// The two Monte Carlo methods with the digest's seed bound (`McMethodModule`).
-    private static func mcMethodForecasts(_ seed: Double) -> [(id: String, label: String, forecast: ([DailyNet], [String]) throws -> SimulationSummary)] {
+    private static func mcMethodForecasts(_ seed: Double) -> [(id: String, label: String, forecast: @Sendable ([DailyNet], [String]) throws -> SimulationSummary)] {
         [
             ("monte_carlo_parametric", "Monte Carlo (parametric)", { history, dates in
                 try MonteCarloForecast.parametric(
@@ -401,7 +402,7 @@ enum CashflowForecast {
 
         // The walk-forward backtest over the same window, with its per-method accuracy
         // upserts — the digest's default `includeBacktest: true`.
-        let trainHistory = ForecastCalendar.densify(
+        let trainHistory = try ForecastCalendar.densify(
             inputs.history + inputs.currentActual.filter { $0.date <= today }, through: today)
         let backtest = try ForecastBacktest.walkForward(
             history: trainHistory, methods: allMethods(seed: seed), asOfMonth: yyyymm)
