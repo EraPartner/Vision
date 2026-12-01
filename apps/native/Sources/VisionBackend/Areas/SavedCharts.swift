@@ -282,7 +282,7 @@ enum SavedChartsArea {
                 ("allTags", boolField("allTags").defaulted(.bool(false))),
                 ("dateRangeStart", dateField("dateRangeStart")),
                 ("dateRangeEnd", dateField("dateRangeEnd")),
-            ])
+            ], .strip)
         .check(.superRefine { value in
             var issues: [ZodIssue] = []
             assertValidCombination(value, &issues)
@@ -305,7 +305,7 @@ enum SavedChartsArea {
                 ("allTags", boolField("allTags").optional),
                 ("dateRangeStart", dateField("dateRangeStart")),
                 ("dateRangeEnd", dateField("dateRangeEnd")),
-            ])
+            ], .strip)
         .check(.superRefine { value in
             var issues: [ZodIssue] = []
             assertValidCombination(value, &issues)
