@@ -1,0 +1,581 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO recipients (id, name, normalized_name, is_active, created_at, updated_at) VALUES\n        (1, 'GYM', 'gym', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'STREAM', 'stream', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'SALARY CO', 'co salary', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (4, 'ONEOFF', 'oneoff', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (5, 'MARKET', 'market', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (6, 'UTILITY CO', 'co utility', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO categories (id, general, detail, name, path_name, legacy_compatible, created_at, updated_at) VALUES\n        (51, 'GROCERIES', 'GROCERIES', 'GROCERIES', 'GROCERIES', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (52, 'UTILITIES', 'UTILITIES', 'UTILITIES', 'UTILITIES', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO accounts (id, name, currency, type, created_at, updated_at, import_identity) VALUES\n        (1, 'Main', 'EUR', 'checking', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000ef01')",
+    "INSERT INTO transactions (id, date, amount, currency, memo, recipient_id, account_id, category_id, is_active, created_at, updated_at) VALUES\n        (301, '2026-03-02', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (302, '2026-03-09', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (303, '2026-03-16', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (304, '2026-03-23', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (305, '2026-04-06', vision_numeric('-34.5', 18, 4), 'EUR', 'GYM RAISED', 1, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (306, '2026-04-13', vision_numeric('-34.5', 18, 4), 'EUR', 'GYM RAISED', 1, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (311, '2026-02-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (312, '2026-03-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (313, '2026-04-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (314, '2026-05-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (321, '2025-10-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (322, '2025-11-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (323, '2025-12-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (324, '2026-01-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (325, '2026-02-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (326, '2026-03-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (327, '2026-04-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (328, '2026-05-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (329, '2026-06-10', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (331, '2025-12-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (332, '2026-01-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (333, '2026-02-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (334, '2026-03-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (335, '2026-04-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (336, '2026-05-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (337, '2026-06-10', vision_numeric('-400', 18, 4), 'EUR', 'GROCERIES SPIKE', 5, 1, 51, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (341, '2026-01-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (342, '2026-02-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (343, '2026-03-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (344, '2026-04-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (345, '2026-05-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (346, '2026-06-09', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "getInsightsDigest",
+      "method": "GET",
+      "path": "/api/info/insights-digest",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "subscriptionCreep": {
+            "new": [
+              {
+                "recipientId": 6,
+                "recipientName": "UTILITY CO",
+                "findingType": "new",
+                "latestAmount": 100,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 31,
+                "predictedNext": "2026-07-10",
+                "confidence": 85
+              },
+              {
+                "recipientId": 2,
+                "recipientName": "STREAM",
+                "findingType": "new",
+                "latestAmount": 12.99,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 30,
+                "predictedNext": "2026-06-04",
+                "confidence": 80
+              },
+              {
+                "recipientId": 5,
+                "recipientName": "MARKET",
+                "findingType": "new",
+                "latestAmount": 400,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 31,
+                "predictedNext": "2026-07-11",
+                "confidence": 69
+              },
+              {
+                "recipientId": 1,
+                "recipientName": "GYM",
+                "findingType": "new",
+                "latestAmount": 34.5,
+                "currency": "EUR",
+                "detectedPattern": "weekly",
+                "intervalDays": 7,
+                "predictedNext": "2026-04-20",
+                "confidence": 65
+              }
+            ],
+            "priceChanges": [
+              {
+                "recipientId": 5,
+                "recipientName": "MARKET",
+                "findingType": "priceChange",
+                "previousAmount": 100,
+                "newAmount": 400,
+                "percentChange": 300,
+                "direction": "increased",
+                "currency": "EUR",
+                "confidence": 69
+              },
+              {
+                "recipientId": 1,
+                "recipientName": "GYM",
+                "findingType": "priceChange",
+                "previousAmount": 29.5,
+                "newAmount": 34.5,
+                "percentChange": 16.95,
+                "direction": "increased",
+                "currency": "EUR",
+                "confidence": 65
+              }
+            ]
+          },
+          "categoryOutliers": [
+            {
+              "categoryId": 51,
+              "categoryName": "GROCERIES",
+              "monthKey": "2026-06",
+              "comparisonEndDay": 15,
+              "currentAmount": 400,
+              "baselineMedian": 100,
+              "deviation": 202.35,
+              "direction": "increased"
+            }
+          ],
+          "cashForecast": {
+            "month": "2026-06",
+            "currency": "EUR",
+            "monthEndNetCashflow": 3190.44,
+            "monthEndNetCashflowLow": 932.82,
+            "monthEndNetCashflowHigh": 5732.55,
+            "movedSignificantly": false,
+            "prominence": "standing",
+            "methodId": "monte_carlo_parametric"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getInsightsCount",
+      "method": "GET",
+      "path": "/api/info/insights-count",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "count": 7,
+          "status": "ready",
+          "computed_at": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_new",
+        "recipient_id": 1
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "1",
+          "kind": "subscription_new",
+          "recipient_id": 1,
+          "dismissed_at": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_price_change",
+        "recipient_id": 1
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "2",
+          "kind": "subscription_price_change",
+          "recipient_id": 1,
+          "dismissed_at": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "category_outlier",
+        "category_id": 51,
+        "month_key": "2026-06"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "3",
+          "kind": "category_outlier",
+          "category_id": 51,
+          "month_key": "2026-06",
+          "dismissed_at": "2026-06-15T09:00:00.000Z",
+          "deviation_at_dismiss": 202.35
+        }
+      }
+    },
+    {
+      "operationId": "getInsightsDigest",
+      "method": "GET",
+      "path": "/api/info/insights-digest",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "subscriptionCreep": {
+            "new": [
+              {
+                "recipientId": 6,
+                "recipientName": "UTILITY CO",
+                "findingType": "new",
+                "latestAmount": 100,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 31,
+                "predictedNext": "2026-07-10",
+                "confidence": 85
+              },
+              {
+                "recipientId": 2,
+                "recipientName": "STREAM",
+                "findingType": "new",
+                "latestAmount": 12.99,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 30,
+                "predictedNext": "2026-06-04",
+                "confidence": 80
+              },
+              {
+                "recipientId": 5,
+                "recipientName": "MARKET",
+                "findingType": "new",
+                "latestAmount": 400,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 31,
+                "predictedNext": "2026-07-11",
+                "confidence": 69
+              }
+            ],
+            "priceChanges": [
+              {
+                "recipientId": 5,
+                "recipientName": "MARKET",
+                "findingType": "priceChange",
+                "previousAmount": 100,
+                "newAmount": 400,
+                "percentChange": 300,
+                "direction": "increased",
+                "currency": "EUR",
+                "confidence": 69
+              }
+            ]
+          },
+          "categoryOutliers": [],
+          "cashForecast": {
+            "month": "2026-06",
+            "currency": "EUR",
+            "monthEndNetCashflow": 3190.44,
+            "monthEndNetCashflowLow": 932.82,
+            "monthEndNetCashflowHigh": 5732.55,
+            "movedSignificantly": false,
+            "prominence": "standing",
+            "methodId": "monte_carlo_parametric"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getInsightsCount",
+      "method": "GET",
+      "path": "/api/info/insights-count",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "count": 4,
+          "status": "ready",
+          "computed_at": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "getInsightsDigest",
+      "method": "GET",
+      "path": "/api/info/insights-digest",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "subscriptionCreep": {
+            "new": [
+              {
+                "recipientId": 6,
+                "recipientName": "UTILITY CO",
+                "findingType": "new",
+                "latestAmount": 100,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 31,
+                "predictedNext": "2026-07-10",
+                "confidence": 85
+              },
+              {
+                "recipientId": 2,
+                "recipientName": "STREAM",
+                "findingType": "new",
+                "latestAmount": 12.99,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 30,
+                "predictedNext": "2026-06-04",
+                "confidence": 80
+              },
+              {
+                "recipientId": 5,
+                "recipientName": "MARKET",
+                "findingType": "new",
+                "latestAmount": 400,
+                "currency": "EUR",
+                "detectedPattern": "monthly",
+                "intervalDays": 31,
+                "predictedNext": "2026-07-11",
+                "confidence": 69
+              }
+            ],
+            "priceChanges": [
+              {
+                "recipientId": 5,
+                "recipientName": "MARKET",
+                "findingType": "priceChange",
+                "previousAmount": 100,
+                "newAmount": 400,
+                "percentChange": 300,
+                "direction": "increased",
+                "currency": "EUR",
+                "confidence": 69
+              }
+            ]
+          },
+          "categoryOutliers": [],
+          "cashForecast": {
+            "month": "2026-06",
+            "currency": "EUR",
+            "monthEndNetCashflow": 3190.44,
+            "monthEndNetCashflowLow": 932.82,
+            "monthEndNetCashflowHigh": 5732.55,
+            "movedSignificantly": false,
+            "prominence": "standing",
+            "methodId": "monte_carlo_parametric"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getInsightsCount",
+      "method": "GET",
+      "path": "/api/info/insights-count",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "count": 4,
+          "status": "ready",
+          "computed_at": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_new",
+        "recipient_id": 999
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Recipient is no longer available"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "category_outlier",
+        "category_id": 52,
+        "month_key": "2026-06"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Category outlier is no longer active"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "category_outlier",
+        "category_id": 51,
+        "month_key": "2026-05"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Category outlier is no longer active"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid discriminator value. Expected 'subscription_new' | 'subscription_price_change' | 'category_outlier'"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "other"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid discriminator value. Expected 'subscription_new' | 'subscription_price_change' | 'category_outlier'"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_new"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected number, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_new",
+        "recipient_id": 0
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Too small: expected number to be >0"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_new",
+        "recipient_id": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected number, received string"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "subscription_new",
+        "recipient_id": 1,
+        "extra": 1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unrecognized key: \"extra\""
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "category_outlier",
+        "category_id": 51,
+        "month_key": "2026-13"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid string: must match pattern /^\\d{4}-(0[1-9]|1[0-2])$/"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "category_outlier",
+        "category_id": 51
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected string, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": {
+        "kind": "category_outlier",
+        "category_id": 51,
+        "month_key": 5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected string, received number"
+        }
+      }
+    },
+    {
+      "operationId": "dismissInsight",
+      "method": "PUT",
+      "path": "/api/info/insight-dismissals",
+      "body": [],
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received array"
+        }
+      }
+    }
+  ]
+}
