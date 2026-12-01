@@ -22,6 +22,12 @@ struct YahooError: Error, Sendable {
 struct YahooClient: Sendable {
     /// `YF_QUERY_HOST`.
     static let queryHost = "query2.finance.yahoo.com"
+
+    /// The header the consent cookies arrive on.
+    static let cookieHeader = "set-cookie"
+
+    /// The `{ raw }` epoch-seconds wrapper the date-time coercion reads.
+    static let rawKey = "raw"
     static let fetchTimeout = 15.0
 
     private let fetcher: any ProviderFetching
@@ -54,7 +60,9 @@ struct YahooClient: Sendable {
     /// `yahooFinance.chart(symbol, { period1, period2?, interval: "1d", includePrePost: false })`:
     /// the module's `transformWith` (the second date defaults to now, `Date`s become
     /// `Math.floor(ms / 1000)`, equal periods throw) then the `return: "array"` result shape.
-    func chart(symbol: String, period1Ms: Double, period2Ms: Double?, nowMs: Double) async throws -> JSValue {
+    func chart(
+        symbol: String, period1Ms: Double, period2Ms: Double?, nowMs: Double, interval: String = "1d"
+    ) async throws -> JSValue {
         let period1 = Int((period1Ms / 1000).rounded(.down))
         let period2 = Int(((period2Ms ?? nowMs) / 1000).rounded(.down))
         if period1 == period2 {
@@ -64,7 +72,7 @@ struct YahooClient: Sendable {
         // `https://${YF_QUERY_HOST}/v8/finance/chart/` + symbol, with the module's defaults in
         // their declared order and the override dates appended by the transform.
         let params: [(String, String)] = [
-            ("useYfid", "true"), ("interval", "1d"), ("includePrePost", "false"),
+            ("useYfid", "true"), ("interval", interval), ("includePrePost", "false"),
             ("events", "div|split|earn"), ("lang", "en-US"), ("period1", String(period1)),
             ("period2", String(period2)),
         ]
@@ -125,27 +133,7 @@ struct YahooClient: Sendable {
     /// fetch fails the call when unreachable), then `quoteResponse.result` filtered of
     /// `quoteType: "NONE"`.
     func quote(symbols: [String], nowMs: Double) async throws -> JSValue {
-        guard let crumbURL = URL(string: "https://finance.yahoo.com/quote/AAPL") else {
-            throw YahooError("the crumb URL is not a URL")
-        }
-        let crumb: String
-        do {
-            // The page sets the session's consent cookies; `getcrumb` answers the crumb for
-            // them as plain text, and the quote request must carry it.
-            _ = try await fetcher.get(crumbURL, timeout: Self.fetchTimeout)
-            guard let getCrumbURL = URL(string: "https://\(Self.queryHost)/v1/test/getcrumb") else {
-                throw YahooError("the crumb URL is not a URL")
-            }
-            let answer = try await fetcher.get(getCrumbURL, timeout: Self.fetchTimeout)
-            let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard answer.ok, !text.isEmpty, !text.contains("<") else { throw YahooError("Could not get crumb") }
-            crumb = text
-        } catch let error as YahooError {
-            throw error
-        } catch {
-            // The crumb chase's failure surfaces as the module's own fetch error would.
-            throw YahooError("Could not get crumb")
-        }
+        let crumb = try await self.crumb()
         guard let url = URL(
             string: "https://\(Self.queryHost)/v7/finance/quote?symbols=\(Self.formEncoded(symbols.joined(separator: ",")))"
                 + "&crumb=\(Self.formEncoded(crumb))"
@@ -158,5 +146,147 @@ struct YahooClient: Sendable {
             throw YahooError("Unexpected result: \(body["quoteResponse"]?.jsonText ?? "undefined")")
         }
         return .array(results.filter { $0.objectValue?["quoteType"] != JSValue.string("NONE") })
+    }
+
+    /// `getCrumb` of the lib: the cookie page (whose set-cookie header the session's consent
+    /// cookies come from) then the `getcrumb` read, per call — the lib refetches whenever the
+    /// jar holds no unexpired cookie, which is every call against a stub without cookies.
+    private func crumb() async throws -> String {
+        guard let crumbURL = URL(string: "https://finance.yahoo.com/quote/AAPL") else {
+            throw YahooError("the crumb URL is not a URL")
+        }
+        let crumb: String
+        do {
+            // The page sets the session's consent cookies; a visit that yields none is the
+            // lib's `No set-cookie header present` failure. `getcrumb` answers the crumb for
+            // them as plain text, and the quote request must carry it.
+            let page = try await fetcher.get(crumbURL, timeout: Self.fetchTimeout)
+            let hasCookie = page.headers.keys.contains { $0.lowercased() == Self.cookieHeader }
+            guard hasCookie else {
+                throw YahooError(
+                    "No set-cookie header present in Yahoo's response.  Something must have "
+                        + "changed, please report.")
+            }
+            guard let getCrumbURL = URL(string: "https://query1.finance.yahoo.com/v1/test/getcrumb") else {
+                throw YahooError("the crumb URL is not a URL")
+            }
+            let answer = try await fetcher.get(getCrumbURL, timeout: Self.fetchTimeout)
+            let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard answer.ok, !text.isEmpty, !text.contains("<") else { throw YahooError("Could not get crumb") }
+            crumb = text
+        } catch let error as YahooError {
+            throw error
+        } catch {
+            // The crumb chase's failure surfaces as the module's own fetch error would.
+            throw YahooError("Could not get crumb")
+        }
+        return crumb
+    }
+
+    // MARK: - search()
+
+    /// `yahooFinance.search(query, { quotesCount, newsCount }, NO_VALIDATE)`: the merged
+    /// query options in the module defaults' order with the runtime `q` last, and the
+    /// result schema's date-time coercion of `news[].providerPublishTime` applied in place
+    /// (a number and a `{ raw }` object become dates of their seconds, a date-shaped string
+    /// a date, anything else stays as it was — `validateResult: false` only suppresses the
+    /// throw the coercion errors would raise).
+    func search(query: String, quotesCount: Int, newsCount: Int) async throws -> JSValue {
+        let params: [(String, String)] = [
+            ("lang", "en-US"), ("region", "US"), ("quotesCount", String(quotesCount)),
+            ("newsCount", String(newsCount)), ("enableFuzzyQuery", "false"),
+            ("quotesQueryId", "tss_match_phrase_query"),
+            ("multiQuoteQueryId", "multi_quote_single_token_query"),
+            ("newsQueryId", "news_cie_vespa"), ("enableCb", "true"), ("enableNavLinks", "true"),
+            ("enableEnhancedTrivialQuery", "true"), ("q", query),
+        ]
+        let urlString = "https://\(Self.queryHost)/v1/finance/search?"
+            + params.map { Self.formEncoded($0.0) + "=" + Self.formEncoded($0.1) }.joined(separator: "&")
+        guard let url = URL(string: urlString),
+            let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
+        else { throw YahooError("fetch failed: \(urlString)") }
+        guard var body = JSValue.parse(response.body)?.objectValue else {
+            throw YahooError("Yahoo search returned no result")
+        }
+        var news = body["news"]?.arrayValue ?? []
+        for index in news.indices {
+            guard var item = news[index].objectValue else { continue }
+            item["providerPublishTime"] = Self.coercedDateTime(item["providerPublishTime"])
+            news[index] = .object(item)
+        }
+        body["news"] = .array(news)
+        return .object(body)
+    }
+
+    /// The `date-time` coercion of `validateAndCoerceTypes` for one leaf: `nil` for the
+    /// `{}` an object-shaped null becomes, a date value for the shapes the coercion
+    /// accepts, and the untouched leaf for everything else (whose coercion error the
+    /// suppressed validation would have raised).
+    static func coercedDateTime(_ value: JSValue?) -> JSValue? {
+        switch value {
+        case nil, .null:
+            return value ?? .null
+        case .number(let number):
+            return .number(number * 1000)
+        case .object(let object):
+            if object.entries.isEmpty { return .null }
+            for (key, raw) in object.entries where key == Self.rawKey {
+                if case .number(let number) = raw { return .number(number * 1000) }
+            }
+            return value
+        case .string:
+            // Both accepted shapes and the leftovers reach `new Date(value)` unchanged.
+            return value
+        default:
+            return value
+        }
+    }
+
+    /// The two string shapes the date-time coercion accepts.
+    static func dateTimeText(_ text: String) -> Bool {
+        let bytes = Array(text.utf8)
+        func digits(_ range: Range<Int>) -> Bool {
+            range.allSatisfy { (48...57).contains(bytes[$0]) }
+        }
+        guard bytes.count == 10 || bytes.count == 20, digits(0..<4), bytes[4] == 45,
+            digits(5..<7), bytes[7] == 45, digits(8..<10)
+        else { return false }
+        if bytes.count == 10 { return true }
+        return bytes[10] == 84 && digits(11..<13) && bytes[13] == 58 && digits(14..<16)
+            && bytes[16] == 58 && digits(17..<19) && bytes[19] == 90
+    }
+
+    // MARK: - quoteSummary()
+
+    /// `yahooFinance.quoteSummary(symbol, { modules }, NO_VALIDATE)`: the crumb chase, the
+    /// module's merged options (`formatted=false`, the joined modules), and the result
+    /// transform (`quoteSummary.result[0]`, nil when the array holds nothing). The
+    /// history's `epochGradeDate` carries the date-time coercion.
+    func quoteSummary(symbol: String, modules: [String]) async throws -> JSValue? {
+        let crumb = try await self.crumb()
+        let params: [(String, String)] = [
+            ("formatted", "false"), ("modules", modules.joined(separator: ",")), ("crumb", crumb),
+        ]
+        let urlString = "https://\(Self.queryHost)/v10/finance/quoteSummary/\(symbol)?"
+            + params.map { Self.formEncoded($0.0) + "=" + Self.formEncoded($0.1) }.joined(separator: "&")
+        guard let url = URL(string: urlString),
+            let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
+        else { throw YahooError("fetch failed: \(urlString)") }
+        guard let body = JSValue.parse(response.body)?.objectValue else {
+            throw YahooError("Unexpected result: undefined")
+        }
+        guard let summary = body["quoteSummary"]?.objectValue else {
+            throw YahooError("Unexpected result: \(body.jsonText)")
+        }
+        guard var first = summary["result"]?.arrayValue?.first?.objectValue else { return nil }
+        if var history = first["upgradeDowngradeHistory"]?.objectValue?["history"]?.arrayValue {
+            for index in history.indices {
+                guard var item = history[index].objectValue else { continue }
+                item["epochGradeDate"] = Self.coercedDateTime(item["epochGradeDate"])
+                history[index] = .object(item)
+            }
+            first["upgradeDowngradeHistory"] = .object([("history", .array(history))])
+        }
+        return .object(first)
     }
 }

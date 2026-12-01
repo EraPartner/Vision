@@ -7470,6 +7470,210 @@ export const AREAS: Record<string, ParityArea> = {
       { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=5000" },
     ],
   },
+  market: {
+    router: { module: "marketLookup.ts", mountPath: "/api/market" },
+    // No table of its own: every answer comes from the stubbed provider calls.
+    seed: [],
+    // The quotes need the crumb chase, which the stubs cannot carry cookies through, so
+    // every quote step records the degraded empty batch both sides answer; the search,
+    // chart and news URLs carry the answers their shaping pins.
+    now: "2026-06-15T09:00:00.000Z",
+    fetch: {
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [
+              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              { shortname: "no symbol entry" },
+              { symbol: "MSFT", longname: "Microsoft", quoteType: 42, exchange: "XNAS" },
+            ],
+            news: [],
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1778803200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL", currency: "USD" },
+                  timestamp: [1781433600, 1781520000, 1781606400],
+                  indicators: {
+                    quote: [
+                      {
+                        close: [150.5, null, 152.75],
+                        high: [151, 153, 154],
+                        low: [149, 150.5, 152],
+                        open: [150, 152, 153],
+                        volume: [1000, 2000, 3000],
+                      },
+                    ],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1wk&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1623715200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL" },
+                  timestamp: [1623715200],
+                  indicators: {
+                    quote: [{ close: [130.2], high: [131], low: [129], open: [130], volume: [10] }],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      ...Object.fromEntries(
+        [
+          ["AAPL", 3],
+          ["AAPL", 20],
+          ["SPY", 20],
+          ["QQQ", 20],
+          ["DIA", 20],
+        ].map(([symbol, newsCount]) => [
+          `https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=0&newsCount=${newsCount}&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=${symbol}`,
+          {
+            status: 200,
+            body: JSON.stringify({
+              quotes: [],
+              news:
+                symbol === "AAPL"
+                  ? newsCount === 3
+                    ? [
+                        {
+                          title: "Apple announces thing",
+                          link: "https://finance.yahoo.com/apple",
+                          publisher: "Reuters",
+                          providerPublishTime: 1781433600,
+                          thumbnail: {
+                            resolutions: [
+                              { url: "https://img.yahoo.com/small.png" },
+                              { url: "http://img.yahoo.com/insecure.jpg" },
+                            ],
+                          },
+                        },
+                        { title: "Apple announces thing", publisher: "AP", providerPublishTime: 0 },
+                        {
+                          title: "Older apple note",
+                          link: null,
+                          publisher: "Bloomberg",
+                          providerPublishTime: "not-a-date",
+                        },
+                      ]
+                    : [
+                        {
+                          title: "Apple count fallback",
+                          publisher: "Reuters",
+                          providerPublishTime: 1781433600,
+                          thumbnail: { resolutions: [] },
+                        },
+                      ]
+                  : symbol === "SPY"
+                    ? [
+                        {
+                          title: "Index rally",
+                          publisher: "WSJ",
+                          providerPublishTime: 1781347200,
+                          thumbnail: {
+                            resolutions: [{ url: "//cdn.yahoo.com/spy.png" }],
+                          },
+                        },
+                        {
+                          title: "Index rally",
+                          publisher: "AP",
+                          providerPublishTime: 1781257200,
+                          thumbnail: { resolutions: [{ url: "ftp://nope" }] },
+                        },
+                      ]
+                    : symbol === "QQQ"
+                      ? [
+                          {
+                            title: "QQQ earnings",
+                            publisher: "Bloomberg",
+                            providerPublishTime: 1781520000,
+                          },
+                        ]
+                      : [],
+            }),
+          },
+        ]),
+      ),
+    },
+    steps: [
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=app" },
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search" },
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=" },
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=a&q=b" },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=AAPL,MSFT",
+      },
+      { operationId: "marketQuote", method: "GET", path: "/api/market/quote" },
+      { operationId: "marketQuote", method: "GET", path: "/api/market/quote?symbols=" },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols= AAPL , MSFT ,&detail=basic",
+      },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=AAPL&symbols=MSFT",
+      },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=AAPL&detail=a&detail=b",
+      },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&range=1mo&interval=1d",
+      },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&range=5y&interval=1wk",
+      },
+      { operationId: "marketChart", method: "GET", path: "/api/market/chart" },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&interval=2h",
+      },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&range=whatever",
+      },
+      { operationId: "marketNews", method: "GET", path: "/api/market/news?symbols=AAPL&count=3" },
+      { operationId: "marketNews", method: "GET", path: "/api/market/news" },
+      {
+        operationId: "marketNews",
+        method: "GET",
+        path: "/api/market/news?symbols=AAPL&count=abc",
+      },
+      { operationId: "marketNews", method: "GET", path: "/api/market/news?symbols=AAPL&count=0" },
+      {
+        operationId: "marketNews",
+        method: "GET",
+        path: "/api/market/news?symbols=AAPL&count=1&count=2",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

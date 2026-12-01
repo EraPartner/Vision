@@ -523,7 +523,8 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 
 ### P24 Research and markets
 
-- [ ] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
+- [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
+      (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
 - [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
       `researchNews`, `researchMacroSearch`, `researchMacroSeries`, `researchPortfolioForecast`
       (research cache)

@@ -1098,6 +1098,29 @@ statement, and the 404s of a missing row. The `watchlist` corpus (26 steps: the 
 filters and pagination clamps, the create shapes and their rejections, the multi-issue
 join, the patch paths, the delete and its 404) pins them.
 
+The market lookup runs in-process too (`Areas/MarketLookup.swift` plus the `search`/`quoteSummary`
+additions to `Prices/YahooClient.swift`, the second P24 sub-phase): the four thin routes over
+`marketLookupService.ts` — the symbol search (the quotes' `looseString` narrowing with the
+`shortname || longname` fallbacks and the `UNKNOWN`/empty defaults), the batch quote (the
+union of the string and the array a repeated `symbols` key builds, the trim-and-filter
+split, the per-symbol cache with its 60 s TTL and the in-flight coalescing, the
+`detail=basic` price-only mode, and the graceful per-symbol drop), the chart (`rangeToDate`'s
+calendar boundaries in the app timezone — the day offsets, the month/year arithmetic
+`Date.UTC` carries, `max`, and the one-month fallback — over the client's chart call with the
+route's interval), and the news feed (the `SPY,QQQ,DIA` default, `parseInt`'s
+`nonZeroOr(20)` capped at 50, the first ten symbols' searches, the `providerPublishTime`
+date-time coercion ×1000, the `pickBestThumbnail` last-resolution rule with the
+`http://`/`//` upgrades, the title dedup, the newest-first sort and the cap). The Yahoo
+crumb chase now mirrors the lib exactly: the cookie page must yield a `set-cookie` header
+(the lib's `No set-cookie header present` failure) and `getcrumb` lives on `query1`, so a
+corpus whose stubs carry no cookies degrades every quote to the dropped symbol on both
+sides. The `market` corpus (20 steps over the stubbed provider URLs: the search shapes, the
+quote modes and rejections, two chart ranges with the null-close filter and the missing
+currency key, the unknown range's fallback, the news dedup/sort/thumbnail paths and the
+count fallbacks) pins them; the full quote's summary merge (the module precedence order, the
+consensus buckets, the ten analyst actions with their coerced dates) has no crumb-carrying
+stub, so it stays covered by the Swift unit tests rather than the corpus.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

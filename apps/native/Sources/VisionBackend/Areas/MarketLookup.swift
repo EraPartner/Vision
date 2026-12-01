@@ -1,0 +1,658 @@
+import Foundation
+import VisionNativeCore
+
+/// `routes/marketLookup.ts` and `services/marketLookupService.ts` (ADR-067): the market
+/// lookup surface over the Yahoo client — symbol search, batch quotes with the per-symbol
+/// cache and in-flight coalescing, the historical chart, and the news feed.
+///
+/// The routes parse their query schemas (a repeated key is Express 5's array and answers
+/// the zod issue), then delegate; the service owns everything non-HTTP. Only successful
+/// quotes are cached, so a corpus whose crumb chase fails (its stubs carry no cookies)
+/// stays deterministic on both sides: every quote degrades to the dropped symbol exactly
+/// as the TypeScript one does.
+enum MarketLookupArea {
+    /// `QUOTE_CACHE_TTL_MS`.
+    static let quoteCacheTtlMs = 60_000.0
+
+    /// `QUOTE_FETCH_CONCURRENCY`, halved for the full mode's quote + summary pair.
+    static let quoteFetchConcurrency = 6
+
+    /// `CHART_INTERVALS`: the client's own interval vocabulary.
+    static let chartIntervals = [
+        "1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h", "1d", "5d", "1wk", "1mo", "3mo",
+    ]
+
+    /// The `z.enum` issue of an unknown interval.
+    static let intervalMessage =
+        "interval: Invalid option: expected one of \"1m\"|\"2m\"|\"5m\"|\"15m\"|\"30m\"|\"60m\""
+        + "|\"90m\"|\"1h\"|\"1d\"|\"5d\"|\"1wk\"|\"1mo\"|\"3mo\""
+
+    /// `upstreamError`: the 502 whose message production masks.
+    static func upstreamError(_ message: String) -> BackendHTTPError {
+        BackendHTTPError(
+            status: 502, code: "BAD_GATEWAY",
+            message: "An internal server error occurred. Please try again later.")
+    }
+
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, fetcher: any ProviderFetching
+    ) {
+        // One service behind every route: the quote cache and the in-flight map are the
+        // service's own module-level singletons in the TypeScript.
+        let service = MarketLookupService(fetcher: fetcher, database: database)
+        backend.serve(OpenAPIOperations.MarketSearch.self) { request in
+            let q = try text(request, "q")
+            guard let q, !q.isEmpty else {
+                return HandlerResult(data: .object(["items": .array([])]))
+            }
+            return HandlerResult(data: .object(try await service.searchSymbols(q)))
+        }
+        backend.serve(OpenAPIOperations.MarketQuote.self) { request in
+            let symbols = try symbolList(request, "symbols")
+            let detail = try text(request, "detail")
+            guard let symbols, !symbols.isEmpty else {
+                throw BackendHTTPError.validation("symbols parameter required")
+            }
+            let basic = detail.map { JavaScriptWhitespace.trim($0) } == Self.basicDetail
+            let list = symbols
+                .split(separator: ",", omittingEmptySubsequences: false)
+                .map { JavaScriptWhitespace.trim(String($0)) }
+                .filter { !$0.isEmpty }
+            let quotes = await service.getQuotes(list, basic: basic)
+            return HandlerResult(data: .object(quotes))
+        }
+        backend.serve(OpenAPIOperations.MarketChart.self) { request in
+            let symbol = try text(request, "symbol")
+            let range = try text(request, "range")
+            let interval = try chartInterval(request)
+            guard let symbol, !symbol.isEmpty else {
+                throw BackendHTTPError.validation("symbol parameter required")
+            }
+            do {
+                let chart = try await service.getChart(
+                    symbol, range: range, interval: interval)
+                return HandlerResult(data: .object(chart))
+            } catch {
+                throw Self.upstreamError("Market chart unavailable")
+            }
+        }
+        backend.serve(OpenAPIOperations.MarketNews.self) { request in
+            let symbols = try symbolList(request, "symbols")
+            let count = try text(request, "count")
+            let news = await service.getNews(symbols ?? "", count: count)
+            return HandlerResult(data: .object(news))
+        }
+    }
+
+    // MARK: - Query parsing
+
+    /// A query parameter as Express's parser holds it: absent, one string, or the array of
+    /// a repeated key (`InvestmentsArea.raw`).
+    static func raw(_ request: InProcessRequest, _ key: String) -> JSValue? {
+        let values = request.queryItems.filter { $0.name == key }
+            .map { JSValue.string($0.value ?? "") }
+        if values.isEmpty { return nil }
+        return values.count == 1 ? values[0] : .array(values)
+    }
+
+    /// `z.string().optional()`: a repeated key is the zod issue
+    /// `<field>: Invalid input: expected string, received array`.
+    static func text(_ request: InProcessRequest, _ field: String) throws -> String? {
+        switch raw(request, field) {
+        case .string(let text)?: return text
+        case nil: return nil
+        default: throw BackendHTTPError.validation(
+            "\(field): Invalid input: expected string, received array")
+        }
+    }
+
+    /// `symbolListSchema`: the union of a string and the array a repeated key builds, joined
+    /// with commas.
+    static func symbolList(_ request: InProcessRequest, _ field: String) throws -> String? {
+        if case .array(let values)? = raw(request, field) {
+            return values.compactMap { $0.stringValue }.joined(separator: ",")
+        }
+        return try text(request, field)
+    }
+
+    /// `detail=basic`.
+    static let basicDetail = "basic"
+
+    /// The `0m` bucket of the recommendation trend.
+    static let currentPeriod = "0m"
+
+    /// The chart ranges `rangeToDate` reads: the calendar offsets from today's
+    /// year/month/day (`1mo` the default the unknown ranges fall back to).
+    static let dayRanges: [String: Int] = ["1d": 1, "5d": 5]
+    static let calendarRanges: [String: (years: Int, months: Int)] = [
+        "1mo": (0, 1), "3mo": (0, 3), "6mo": (0, 6),
+        "1y": (1, 0), "2y": (2, 0), "5y": (5, 0),
+    ]
+    static let maxRange = "max"
+    static let monthRange = "1mo"
+
+    /// `z.enum(CHART_INTERVALS).optional()`: any value outside the vocabulary answers the
+    /// enum's own issue.
+    static func chartInterval(_ request: InProcessRequest) throws -> String? {
+        switch raw(request, "interval") {
+        case nil:
+            return nil
+        case .string(let text)?:
+            guard Self.chartIntervals.contains(text) else {
+                throw BackendHTTPError.validation(Self.intervalMessage)
+            }
+            return text
+        default:
+            throw BackendHTTPError.validation(Self.intervalMessage)
+        }
+    }
+}
+
+/// The non-HTTP half of `services/marketLookupService.ts`: the quote cache with in-flight
+/// coalescing, and the search/chart/news fetch-and-shape logic. Every function returns the
+/// response `data` payload the route emits, with `JSON.stringify`'s own key set (an
+/// `undefined` leaf is dropped, a `null` kept).
+struct MarketLookupService {
+    private let yahoo: YahooClient
+    private let instant: @Sendable () async -> SQLTimestamps.Instant
+
+    init(fetcher: any ProviderFetching, database: BackendDatabase) {
+        self.yahoo = YahooClient(fetcher: fetcher)
+        self.instant = { @Sendable in
+            await database.run { session in session.currentInstant() }
+        }
+    }
+
+    /// The whole request's instant, as the recorder's `setSystemTime` pinned it.
+    func now() async -> Double {
+        Double((await instant()).ms)
+    }
+
+    /// The cache and the in-flight map of `getCachedQuote`.
+    private let quoteCache = Mutex<[String: (quote: [String: JSONValue], expiresAt: Double)]>([:])
+    private let inFlight = Mutex<[String: Task<[String: JSONValue]?, Never>]>([:])
+
+    // MARK: - Tolerant payload leaves (`adapters/schemas.ts` over the client's answers)
+
+    /// `looseString`: a string leaf, nil for anything else.
+    static func looseString(_ value: JSValue?) -> String? {
+        if case .string(let text)? = value { return text }
+        return nil
+    }
+
+    /// `looseString`'s own output: an explicit null survives as null, so a reply key that
+    /// echoes the leaf keeps it where `JSON.stringify` does.
+    enum LooseLeaf: Equatable, Sendable {
+        case text(String)
+        case null
+
+        /// The reply field: `undefined` stays dropped at the caller.
+        var json: JSONValue? {
+            switch self {
+            case .text(let value): return .string(value)
+            case .null: return .null
+            }
+        }
+    }
+
+    static func looseLeaf(_ value: JSValue?) -> LooseLeaf? {
+        switch value {
+        case .string(let text)?: return .text(text)
+        case .null?: return .null
+        default: return nil
+        }
+    }
+
+    /// `optNumber` as a reply leaf: the number, a kept `null`, or a dropped `undefined`.
+    static func number(_ value: JSValue?) -> JSONValue? {
+        switch value {
+        case .number(let number)?: return .double(number)
+        case .null?: return .null
+        default: return nil
+        }
+    }
+
+    /// A string leaf as a reply field: dropped when the tolerant read found nothing.
+    static func text(_ value: String?) -> JSONValue? {
+        value.map(JSONValue.string)
+    }
+
+    /// `nonZeroOr(parseInt(count, 10), 20)`, capped at 50.
+    static func newsCount(_ count: String?) -> Int {
+        let parsed = count.flatMap { JavaScriptInteger.parse($0) }
+        let nonZero = parsed.flatMap { $0 == 0 ? nil : $0 } ?? 20
+        return Int(Swift.min(nonZero, 50))
+    }
+
+    // MARK: - search
+
+    /// `searchSymbols`: the `{ items }` payload of `GET /api/market/search`. A fetch failure
+    /// is the 502 `upstreamError`; a payload that is not an object is the plain
+    /// `requireYahooPayload` error, the 500 the production handler masks.
+    func searchSymbols(_ query: String) async throws -> [String: JSONValue] {
+        let payload: JSValue
+        do {
+            payload = try await yahoo.search(query: query, quotesCount: 8, newsCount: 0)
+        } catch {
+            throw MarketLookupArea.upstreamError("Market search unavailable")
+        }
+        guard let body = payload.objectValue else {
+            throw YahooError("Yahoo search returned no result")
+        }
+        var items: [JSONValue] = []
+        for entry in body["quotes"]?.arrayValue ?? [] {
+            guard let quote = entry.objectValue else { continue }
+            guard let symbol = Self.looseString(quote["symbol"]), !symbol.isEmpty else { continue }
+            let name = Self.looseString(quote["shortname"])
+                ?? Self.looseString(quote["longname"]) ?? symbol
+            items.append(
+                .object([
+                    "symbol": .string(symbol),
+                    "name": .string(name),
+                    "type": .string(Self.looseString(quote["quoteType"]) ?? "UNKNOWN"),
+                    "exchange": .string(
+                        Self.looseString(quote["exchDisp"]) ?? Self.looseString(quote["exchange"]) ?? ""),
+                ]))
+        }
+        return ["items": .array(items)]
+    }
+
+    // MARK: - quotes
+
+    /// `mapQuoteCore`: the price fields of one `quote()` answer.
+    static func quoteCore(_ quote: JSObject) -> [String: JSONValue] {
+        var out: [String: JSONValue] = [:]
+        let symbol = Self.looseString(quote["symbol"])
+        if let symbol { out["symbol"] = .string(symbol) }
+        let name = Self.looseString(quote["shortName"]) ?? Self.looseString(quote["longName"]) ?? symbol
+        if let name { out["name"] = .string(name) }
+        if let price = Self.number(quote["regularMarketPrice"]) { out["price"] = price }
+        if let change = Self.number(quote["regularMarketChange"]) { out["change"] = change }
+        if let changePercent = Self.number(quote["regularMarketChangePercent"]) {
+            out["changePercent"] = changePercent
+        }
+        out["currency"] = .string(Self.looseString(quote["currency"]) ?? "USD")
+        if let exchange = Self.looseString(quote["fullExchangeName"])
+            ?? Self.looseString(quote["exchange"])
+        {
+            out["exchange"] = .string(exchange)
+        }
+        if let type = Self.looseString(quote["quoteType"]) { out["type"] = .string(type) }
+        if let open = Self.number(quote["regularMarketOpen"]) { out["open"] = open }
+        if let dayHigh = Self.number(quote["regularMarketDayHigh"]) { out["dayHigh"] = dayHigh }
+        if let dayLow = Self.number(quote["regularMarketDayLow"]) { out["dayLow"] = dayLow }
+        if let prevClose = Self.number(quote["regularMarketPreviousClose"]) {
+            out["prevClose"] = prevClose
+        }
+        if let volume = Self.number(quote["regularMarketVolume"]) { out["volume"] = volume }
+        if let avgVolume = Self.number(quote["averageDailyVolume3Month"]) {
+            out["avgVolume"] = avgVolume
+        }
+        if let high52w = Self.number(quote["fiftyTwoWeekHigh"]) { out["high52w"] = high52w }
+        if let low52w = Self.number(quote["fiftyTwoWeekLow"]) { out["low52w"] = low52w }
+        return out
+    }
+
+    /// `buildQuote`'s summary merge: each field falls back through the service's
+    /// precedence order (`??` skips null and undefined alike), missing everywhere
+    /// meaning the dropped key.
+    static func firstNumber(_ values: [JSValue?]) -> JSONValue? {
+        for value in values {
+            if case .number(let number)? = value { return .double(number) }
+        }
+        return nil
+    }
+
+    /// `buildQuote`: one symbol's quote; `nil` when the upstream quote is unavailable. The
+    /// full mode merges the summary modules' fields over the core.
+    static func buildQuote(_ quote: JSObject?, summary: JSObject?) -> [String: JSONValue]? {
+        guard let quote else { return nil }
+        var out = quoteCore(quote)
+        guard let summary else { return out }
+        let sd = summary["summaryDetail"]?.objectValue
+        let ks = summary["defaultKeyStatistics"]?.objectValue
+        let pr = summary["price"]?.objectValue
+        if let marketCap = firstNumber([sd?["marketCap"], pr?["marketCap"], quote["marketCap"]]) {
+            out["marketCap"] = marketCap
+        }
+        if let pe = firstNumber([sd?["trailingPE"], ks?["trailingPE"], quote["trailingPE"]]) {
+            out["pe"] = pe
+        }
+        if let forwardPE = firstNumber([sd?["forwardPE"], ks?["forwardPE"], quote["forwardPE"]]) {
+            out["forwardPE"] = forwardPE
+        }
+        if let dividendYield = firstNumber([
+            sd?["dividendYield"], pr?["dividendYield"], quote["dividendYield"],
+        ]) {
+            out["dividendYield"] = dividendYield
+        }
+        if let eps = firstNumber([
+            pr?["epsTrailingTwelveMonths"], ks?["trailingEps"], quote["epsTrailingTwelveMonths"],
+        ]) {
+            out["eps"] = eps
+        }
+        if let beta = firstNumber([sd?["beta"], ks?["beta"], quote["beta"]]) {
+            out["beta"] = beta
+        }
+        if let priceToBook = firstNumber([ks?["priceToBook"], quote["priceToBook"]]) {
+            out["priceToBook"] = priceToBook
+        }
+
+        var consensus = JSONValue.null
+        if let trend = summary["recommendationTrend"]?.objectValue?["trend"]?.arrayValue {
+            let current = trend.first {
+                $0.objectValue?["period"]?.stringValue == Self.currentPeriod
+            } ?? trend.first
+            if let bucket = current?.objectValue {
+                func bucketNumber(_ value: JSValue?) -> JSONValue {
+                    if case .number(let number)? = value { return .double(number) }
+                    return .number(0)
+                }
+                consensus = .object([
+                    "strongBuy": bucketNumber(bucket["strongBuy"]),
+                    "buy": bucketNumber(bucket["buy"]),
+                    "hold": bucketNumber(bucket["hold"]),
+                    "sell": bucketNumber(bucket["sell"]),
+                    "strongSell": bucketNumber(bucket["strongSell"]),
+                ])
+            }
+        }
+        out["analystConsensus"] = consensus
+
+        var actions: [JSONValue] = []
+        for entry in summary["upgradeDowngradeHistory"]?.objectValue?["history"]?.arrayValue ?? [] {
+            guard actions.count < 10, let item = entry.objectValue else { continue }
+            actions.append(
+                .object([
+                    "date": yahooDate(item["epochGradeDate"]),
+                    "firm": Self.text(Self.looseString(item["firm"])),
+                    "toGrade": Self.text(Self.looseString(item["toGrade"])),
+                    "fromGrade": Self.text(Self.looseString(item["fromGrade"])),
+                    "action": Self.text(Self.looseString(item["action"])),
+                    "priceTarget": Self.number(item["currentPriceTarget"]),
+                ]))
+        }
+        out["recentAnalystActions"] = .array(actions)
+        return out
+    }
+
+    /// `yahooDateMs` then `JSON.stringify` of the Date it read: the epoch milliseconds, or
+    /// null when the Date constructor answered Invalid Date.
+    static func yahooDate(_ value: JSValue?) -> JSONValue {
+        switch value {
+        case .number(let number)?:
+            return .double(number)
+        case .string(let text)?:
+            if let ms = Self.parsedDate(text) { return .double(ms) }
+            return .null
+        default:
+            return .null
+        }
+    }
+
+    /// `new Date(text)` for the date-time shapes the module's coercion leaves as strings.
+    static func parsedDate(_ text: String) -> Double? {
+        let bytes = Array(text.utf8)
+        func digits(_ index: Int) -> Bool { (48...57).contains(bytes[index]) }
+        func number(_ range: Range<Int>) -> Int {
+            range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) }
+        }
+        guard bytes.count == 10 || bytes.count == 20 || bytes.count == 24,
+            digits(0), digits(1), digits(2), digits(3), bytes[4] == 45,
+            digits(5), digits(6), bytes[7] == 45, digits(8), digits(9)
+        else { return nil }
+        if bytes.count == 10 {
+            return Double(
+                AppTimeZone.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
+        }
+        guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
+            bytes[16] == 58, digits(17), digits(18)
+        else { return nil }
+        var millisecond = 0
+        if bytes.count == 24 {
+            guard bytes[19] == 46, digits(20), digits(21), digits(22), bytes[23] == 90 else { return nil }
+            millisecond = number(20..<23)
+        } else if bytes[19] != 90 {
+            return nil
+        }
+        return Double(
+            AppTimeZone.utc(
+                year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
+                hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
+        ) + Double(millisecond)
+    }
+
+    /// `getCachedQuote`: the cache hit, the shared in-flight fetch, or a fresh build. Only
+    /// successful quotes are cached; a failure answers nil so one bad symbol cannot fail
+    /// the batch.
+    func cachedQuote(_ symbol: String, basic: Bool) async -> [String: JSONValue]? {
+        let key = (basic ? "basic" : "full") + ":" + symbol
+        let now = await now()
+        if let cached = quoteCache.withLock({ $0[key] }), now < cached.expiresAt {
+            return cached.quote
+        }
+        let task = inFlight.withLock { flights -> Task<[String: JSONValue]?, Never> in
+            if let existing = flights[key] { return existing }
+            let task = Task<[String: JSONValue]?, Never> {
+                let quote = await self.buildQuote(symbol, basic: basic)
+                if let quote {
+                    self.quoteCache.withLock {
+                        $0[key] = (quote, now + MarketLookupArea.quoteCacheTtlMs)
+                    }
+                }
+                self.inFlight.withLock { $0[key] = nil }
+                return quote
+            }
+            flights[key] = task
+            return task
+        }
+        return await task.value
+    }
+
+    /// `buildQuote`: one symbol's live quote through the Yahoo client. A rejected quote
+    /// answers nil; a rejected summary leaves the merge without its fields.
+    func buildQuote(_ symbol: String, basic: Bool) async -> [String: JSONValue]? {
+        let now = await now()
+        do {
+            if basic {
+                let quotes = try await yahoo.quote(symbols: [symbol], nowMs: now)
+                return Self.buildQuote(quotes.arrayValue?.first?.objectValue, summary: nil)
+            }
+            async let quoteTask = yahoo.quote(symbols: [symbol], nowMs: now)
+            let summary = try? await yahoo.quoteSummary(symbol: symbol, modules: MarketLookupArea.summaryModules)
+            guard let quote = try await quoteTask.arrayValue?.first?.objectValue else { return nil }
+            return Self.buildQuote(quote, summary: summary?.objectValue)
+        } catch {
+            return nil
+        }
+    }
+
+    /// `getQuotes`: the canonical `{ items, total }` payload; a failed symbol is dropped
+    /// rather than failing the batch.
+    func getQuotes(_ symbolList: [String], basic: Bool) async -> [String: JSONValue] {
+        var unique: [String] = []
+        for symbol in symbolList where !unique.contains(symbol) { unique.append(symbol) }
+        let concurrency = basic
+            ? MarketLookupArea.quoteFetchConcurrency
+            : MarketLookupArea.quoteFetchConcurrency / 2
+        var answers: [String: [String: JSONValue]?] = [:]
+        await withTaskGroup(of: (String, [String: JSONValue]?).self) { group in
+            var next = 0
+            func addNext() {
+                let symbol = unique[next]
+                next += 1
+                group.addTask { await (symbol, self.cachedQuote(symbol, basic: basic)) }
+            }
+            for _ in 0..<Swift.min(concurrency, unique.count) { addNext() }
+            while let (symbol, quote) = await group.next() {
+                answers[symbol] = quote
+                if next < unique.count { addNext() }
+            }
+        }
+        var items: [JSONValue] = []
+        for symbol in symbolList {
+            if let quote = answers[symbol] ?? nil {
+                items.append(.object(quote))
+            }
+        }
+        return [
+            "items": .array(items),
+            "total": .int(items.count),
+        ]
+    }
+
+    // MARK: - chart
+
+    /// `rangeToDate`: the range's boundary in the app timezone, as `period1`'s epoch
+    /// milliseconds (`Date.UTC` carries the month and year arithmetic).
+    static func rangeToDate(_ range: String?, nowMs: Double, parts: (year: Int, month: Int, day: Int))
+        -> Double
+    {
+        let (year, month, day) = parts
+        if let days = Self.dayRanges[range ?? ""] {
+            return nowMs - Double(days) * 86_400_000
+        }
+        if range == Self.maxRange { return 0 }
+        let calendar = Self.calendarRanges[range ?? ""] ?? (0, 1)
+        return Double(
+            AppTimeZone.utc(
+                year: year - calendar.years, monthIndex: month - 1 - calendar.months, day: day))
+    }
+
+    /// `getChart`: the `{ symbol, currency, items, total }` payload of
+    /// `GET /api/market/chart`; an unusable payload answers the empty collection.
+    func getChart(_ symbol: String, range: String?, interval: String?) async throws
+        -> [String: JSONValue]
+    {
+        let now = await now()
+        let parts = AppTimeZone.app.parts(atEpochMilliseconds: Int(now))
+        let period1 = Self.rangeToDate(
+            range ?? "1mo", nowMs: now, parts: (parts.year, parts.month, parts.day))
+        let payload = try await yahoo.chart(
+            symbol: symbol, period1Ms: period1, period2Ms: nil, nowMs: now,
+            interval: interval ?? "1d")
+        guard let result = payload.objectValue else {
+            return ["items": .array([]), "total": .int(0)]
+        }
+        var points: [JSONValue] = []
+        for entry in result["quotes"]?.arrayValue ?? [] {
+            guard let bar = entry.objectValue else { continue }
+            guard case .number(let close)? = bar["close"] else { continue }
+            var point: [String: JSONValue] = [
+                "time": Self.yahooDate(bar["date"]),
+                "close": .double(close),
+            ]
+            if let high = Self.number(bar["high"]) { point["high"] = high }
+            if let low = Self.number(bar["low"]) { point["low"] = low }
+            if let volume = Self.number(bar["volume"]) { point["volume"] = volume }
+            points.append(.object(point))
+        }
+        var out: [String: JSONValue] = [
+            "items": .array(points),
+            "total": .int(points.count),
+        ]
+        if let meta = result["meta"]?.objectValue {
+            if let symbol = Self.looseLeaf(meta["symbol"])?.json { out["symbol"] = symbol }
+            if let currency = Self.looseLeaf(meta["currency"])?.json { out["currency"] = currency }
+        }
+        return out
+    }
+
+    // MARK: - news
+
+    /// `normalizeThumbnailUrl`.
+    static func normalizeThumbnailUrl(_ value: JSValue?) -> String? {
+        guard let url = Self.looseString(value) else { return nil }
+        let trimmed = JavaScriptWhitespace.trim(url)
+        if trimmed.isEmpty { return nil }
+        if trimmed.hasPrefix("//") { return "https:" + trimmed }
+        if trimmed.hasPrefix("http://") { return "https://" + trimmed.dropFirst(7) }
+        if trimmed.hasPrefix("https://") { return trimmed }
+        return nil
+    }
+
+    /// `pickBestThumbnail`: the last resolution that normalizes.
+    static func pickBestThumbnail(_ thumbnail: JSValue?) -> String? {
+        let resolutions = thumbnail?.objectValue?["resolutions"]?.arrayValue ?? []
+        for entry in resolutions.reversed() {
+            if let candidate = normalizeThumbnailUrl(entry.objectValue?["url"]) { return candidate }
+        }
+        return nil
+    }
+
+    /// `getNews`: the deduplicated, newest-first feed of `GET /api/market/news`. A symbol
+    /// whose search fails is dropped, as the settled promise filter does.
+    func getNews(_ symbols: String, count: String?) async -> [String: JSONValue] {
+        let querySymbols = symbols.isEmpty ? "SPY,QQQ,DIA" : symbols
+        let newsCount = Self.newsCount(count)
+
+        var allNews: [[String: JSONValue]] = []
+        let requested = querySymbols.split(separator: ",", omittingEmptySubsequences: false)
+            .map(String.init)
+            .prefix(10)
+        for symbol in requested {
+            let trimmed = JavaScriptWhitespace.trim(symbol)
+            do {
+                let payload = try await yahoo.search(
+                    query: trimmed, quotesCount: 0, newsCount: newsCount)
+                guard let body = payload.objectValue else {
+                    throw YahooError("Yahoo search returned no result")
+                }
+                for entry in body["news"]?.arrayValue ?? [] {
+                    guard let item = entry.objectValue else { continue }
+                    var news: [String: JSONValue] = [
+                        "publishedAt": Self.publishedAt(item["providerPublishTime"]),
+                        "thumbnail": Self.pickBestThumbnail(item["thumbnail"]).map(JSONValue.string) ?? .null,
+                        "relatedSymbols": .array([.string(trimmed)]),
+                    ]
+                    if let title = Self.looseLeaf(item["title"])?.json { news["title"] = title }
+                    if let link = Self.looseLeaf(item["link"])?.json { news["link"] = link }
+                    if let publisher = Self.looseLeaf(item["publisher"])?.json {
+                        news["publisher"] = publisher
+                    }
+                    allNews.append(news)
+                }
+            } catch {
+                continue
+            }
+        }
+
+        var seen = Set<String?>()
+        var articles: [[String: JSONValue]] = []
+        for item in allNews {
+            let title = item["title"]?.stringValue
+            if seen.contains(title) { continue }
+            seen.insert(title)
+            articles.append(item)
+        }
+        articles.sort { item, other in
+            let a = item["publishedAt"]?.doubleValue ?? 0
+            let b = other["publishedAt"]?.doubleValue ?? 0
+            return b < a
+        }
+        let capped = Array(articles.prefix(newsCount))
+        let items = capped.map { JSONValue.object($0) }
+        return [
+            "items": .array(items),
+            "total": .int(items.count),
+        ]
+    }
+
+    /// The news `publishedAt`: null for a null, empty or raw-zero publish time, the Date
+    /// the coercion built otherwise (a Date's milliseconds, or `new Date(text)` for the
+    /// strings the coercion left alone — an Invalid Date answers null, as `JSON.stringify`
+    /// writes NaN).
+    static func publishedAt(_ value: JSValue?) -> JSONValue {
+        switch value {
+        case nil, .null, .string(""):
+            return .null
+        case .number(let number):
+            return .double(number)
+        case .string(let text):
+            if let ms = Self.parsedDate(text) { return .double(ms) }
+            return .null
+        default:
+            return .null
+        }
+    }
+}
