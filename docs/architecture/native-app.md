@@ -1001,9 +1001,21 @@ history and the notification inbox with its idempotent read and unread count. Th
 production error handler answers the service's decorated plain errors generically, and
 the threshold schema's decimal refine crashes past its failed regex — the 500 the corpus
 pins — so the port answers the status's generic message for every service failure.
-`checkAnalysisMonitor` runs the saved analysis and stays on Bun until the executor
-sub-phase. The `analysisMonitors` corpus (25 steps: the pagination issues, seven
-creates, the patch paths, the history, the inbox and the deletes) pins them.
+The check runs in-process too (`Analysis/AnalysisMonitorChecks.swift`): the lease claim
+(`add_interval`-bound expiry, the disabled/missing distinction of a failed one), the two
+inspections — the saved-analysis run through the ported `runSavedAnalysis` (the run id it
+tags a re-thrown failure with, the definition-version and declared-column staleness, the
+one-row numeric classification with its `partial` reason codes) and the research dossier's
+canonically-keyed, id-sorted sha256 evidence hash — and the observation state machine:
+the baseline a first complete observation writes, the threshold crossing with its
+episode key and notification (the cooldown that follows, the episode already handled),
+the pending signature, and the run row the check leaves behind with its
+`next_due_at`/lease bookkeeping. `checkDueAnalysisMonitors` claims at most four overdue
+rules per tick; the 60-second interval itself is app-level startup wiring the native app
+attaches. The `analysisMonitors` corpus (34 steps: the pagination issues, seven creates,
+the patch paths, the history, the inbox, the deletes, and the check — the multi-row
+analysis that cannot prove its condition, the crossing trigger with its notification,
+the baseline, the dossier evidence hash, and the disabled and missing ids) pins them.
 
 The bounded extension operations run in-process too (`Areas/AnalysisExtensionsArea.swift`
 with `Analysis/AnalysisExtensions.swift` and `Analysis/AnalysisWorkbench.swift`, the sixth

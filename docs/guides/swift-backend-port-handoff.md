@@ -506,9 +506,14 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 - [x] AI proposals: `previewAnalysisProposal`, `applyAnalysisProposal` (P23,
       `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
       real create service seeded: the pointer walk, the version checks and the schema rejections)
-- [ ] Monitors: `checkAnalysisMonitor`, plus `startup/analysisMonitorScheduler.ts`
-      (the check now has the ported executor to run; the claim/lease, threshold and
-      evidence-hash engine of `analysisMonitorService.ts` remains)
+- [x] Monitors: `checkAnalysisMonitor` (P23, `Analysis/AnalysisMonitorChecks.swift`:
+      the lease claim, the saved-analysis inspection through the ported run, the
+      threshold classification and the dossier evidence hash, the observation state
+      machine with its notification; the `analysisMonitors` corpus's check steps).
+      The scheduler's 60-second tick of `startup/analysisMonitorScheduler.ts` is
+      app-level startup wiring that starts one catch-up then bounded local checks
+      (`checkDueAnalysisMonitors` is ported for it); the interval attaches with the
+      native startup loop sub-phase.
 - [x] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
       `deleteAnalysisMonitor`, `listAnalysisMonitorObservations`,
       `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification` (P23,
