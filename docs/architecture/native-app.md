@@ -1121,6 +1121,16 @@ count fallbacks) pins them; the full quote's summary merge (the module precedenc
 consensus buckets, the ten analyst actions with their coerced dates) has no crumb-carrying
 stub, so it stays covered by the Swift unit tests rather than the corpus.
 
+The research provider keys run in-process too (`Areas/ResearchProviderKeys.swift`, the third
+P24 sub-phase): the Settings surface of ADR-079 over `provider_api_keys` — the fixed roster
+with its labels and environment variables, the effective key through the Settings override
+before the environment, the masked `••••1234` answers that never carry a full key, the
+override map hydrated from the table once per backend (the TypeScript startup's `hydrate`),
+the upsert behind `researchSetProviderKey` with the route's trim-and-non-empty rule and the
+`Unknown keyed provider` refine, and the idempotent 204 delete. The `providerKeys` corpus
+(12 steps: the roster, the masked set and clear, the rejections of an unknown provider and
+every bad `api_key` shape) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

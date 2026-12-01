@@ -445,6 +445,10 @@ import VisionNativeCore
         try await Self.replay("market")
     }
 
+    @Test func providerKeys() async throws {
+        try await Self.replay("providerKeys")
+    }
+
     @Test func crossWorkspace() async throws {
         try await Self.replay("crossWorkspace")
     }
@@ -534,7 +538,7 @@ import VisionNativeCore
             "bank-balances-mutations", "savedCharts", "savedCharts-mutations", "crossWorkspace",
             "deductions", "insights", "belgianTax", "analysisCatalog", "analysisSaved",
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
-            "analysisExecution", "watchlist", "market",
+            "analysisExecution", "watchlist", "market", "providerKeys",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

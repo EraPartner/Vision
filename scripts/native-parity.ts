@@ -7674,6 +7674,68 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  providerKeys: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    // Only the provider-key routes of the research router: no outbound provider call and
+    // no timestamp in an answer, so no clock and no fetch stub.
+    seed: [],
+    steps: [
+      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/twelve_data",
+        body: { api_key: "  abcd1234  " },
+      },
+      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/yahoo",
+        body: { api_key: "x" },
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: { api_key: "   " },
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: {},
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: { api_key: null },
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: { api_key: 42 },
+      },
+      {
+        operationId: "researchClearProviderKey",
+        method: "DELETE",
+        path: "/api/research/provider-keys/twelve_data",
+      },
+      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchClearProviderKey",
+        method: "DELETE",
+        path: "/api/research/provider-keys/twelve_data",
+      },
+      {
+        operationId: "researchClearProviderKey",
+        method: "DELETE",
+        path: "/api/research/provider-keys/not_a_provider",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
