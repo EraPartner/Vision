@@ -50,6 +50,8 @@ public enum PortedOperations {
         "getMonthlySummary", "getAverageVsCurrent", "getRecipientInsights", "getCategoryPivot",
         "getRecipientByYear", "getRecipientPivot", "getTagPivot", "getSankey",
         "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy",
+        "computeBelgianTax", "getBelgianTaxOverview", "getBelgianTaxDashboard",
+        "getBelgianPortfolioTaxDashboard",
     ]
 }
 
@@ -198,6 +200,7 @@ public struct InProcessBackend: Sendable {
         CrossWorkspaceArea.register(&backend, database: database)
         InsightsArea.register(&backend, database: database)
         SankeyArea.register(&backend, database: database)
+        BelgianTaxArea.register(&backend, database: database)
         ForecastRoutesArea.register(&backend, database: database)
         return backend
     }

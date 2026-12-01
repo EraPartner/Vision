@@ -112,13 +112,21 @@ enum PortfolioSummaryResponse {
 
     static func build(
         _ session: BackendSession, target targetCurrency: String = "EUR",  // lint:allow raw-currency the normalized query currency of the route
-        activeInvestmentsOnly: Bool = true, includeArchivedPresentation: Bool = false
+        activeInvestmentsOnly: Bool = true, includeArchivedPresentation: Bool = false,
+        throughDate: String? = nil
     ) throws -> Result {
         let target = (targetCurrency.isEmpty ? "EUR" : targetCurrency).uppercased()
         let method = PortfolioSummaryService.costBasisMethod(session)
         let todayYmd = session.today()
         let investmentRows = try PortfolioSummaryService.investments(session, activeOnly: activeInvestmentsOnly)
         var txnRows = try PortfolioSummaryService.mathRows(session, activeOnly: activeInvestmentsOnly)
+
+        // `throughDate`: only transactions on or before this day replay (the tax dashboard's
+        // realized-gain-per-year reads use it); the filter runs before anything derives from
+        // the rows, as the TypeScript's `includedTxnRows` does.
+        if let throughDate {
+            txnRows = txnRows.filter { String($0.date.prefix(10)) <= throughDate }
+        }
 
         var activeIds = Set<Int>()  // lint:allow raw-id investment ids
         var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
@@ -182,7 +190,8 @@ enum PortfolioSummaryResponse {
         }
 
         let totalGainLoss = totals["totalGainLoss"].flatMap(numberOf) ?? 0
-        let fees = try brokerageCashFees(session, target: target, throughDate: todayYmd, investmentGain: totalGainLoss)
+        let fees = try brokerageCashFees(
+            session, target: target, throughDate: throughDate ?? todayYmd, investmentGain: totalGainLoss)
 
         let canonicalNow = try SQLTimestamps.formatInstant(session.currentInstant())
         var body: [String: JSONValue] = [

@@ -82,6 +82,13 @@ extension AggregationsArea {
     /// conversion happens, so a heterogeneous view falls through to the live path), else the
     /// live month series with canonical exclusions and per-date conversion.
     static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+        let (data, source) = try monthlySummaryData(session, request: request)
+        return try envelope(session, data: .object(data), source: source)
+    }
+
+    /// The route's data alone, for the tax dashboard's in-process call with the options the
+    /// tax route already validated.
+    static func monthlySummaryData(_ session: BackendSession, request: InProcessRequest) throws -> (data: JSObject, source: String) {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -116,7 +123,7 @@ extension AggregationsArea {
                 data["months"] = .array(months.map(monthJson))
                 data["summary"] = .object(try monthlySummaryTotals(months))
                 tally.fields(&data)
-                return try envelope(session, data: .object(data), source: "mv")
+                return (data, "mv")
             }
         }
 
@@ -257,7 +264,7 @@ extension AggregationsArea {
         data["months"] = .array(sorted.map(monthJson))
         data["summary"] = .object(try monthlySummaryTotals(sorted))
         tally.fields(&data)
-        return try envelope(session, data: .object(data), source: source)
+        return (data, source)
     }
 
     /// The MV path's grouped read and fold. The zero-fill keeps the same 6-month key set as the

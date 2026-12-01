@@ -522,6 +522,11 @@ extension AggregationsArea {
     /// `getCategoryPivot`: per-category, per-month income/expense cells with the canonical
     /// 3-level effective category, the ADR-201 owner legs, and both conversion legs per group.
     static func categoryPivot(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+        try envelope(session, data: .object(categoryPivotData(session, request: request)), source: "live")
+    }
+
+    /// The route's data alone, for the tax dashboard's in-process call.
+    static func categoryPivotData(_ session: BackendSession, request: InProcessRequest) throws -> JSObject {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -685,7 +690,7 @@ extension AggregationsArea {
         var data = JSObject()
         data["categoryPivot"] = .object(categoryPivotJson)
         tally.fields(&data)
-        return try envelope(session, data: .object(data), source: "live")
+        return data
     }
 
 }

@@ -453,6 +453,10 @@ function household(
   };
 }
 
+/** A fixture's JSON as a SQL string literal (single quotes doubled). */
+const householdJson = (value: unknown): string =>
+  JSON.stringify(value).replaceAll("'", "''");
+
 /** A partner of `household` with the given id and activities. */
 function partner(
   id: string,
@@ -3450,6 +3454,297 @@ export const AREAS: Record<string, ParityArea> = {
   // digest: the count's background refresh is a race a corpus cannot record
   // deterministically, and a digest first leaves the state row ready. The fixed
   // clock pins the month-end projection and the dismissal suppression window.
+
+
+  // The Belgian tax routes (P22): the overview over stored settings (the live household
+  // v2, a v2 snapshot for 2024 and the frozen meta that serves it), the stateless compute,
+  // the recorded-income dashboard (categories the household pins as income sources across
+  // accounts of all three owners, plus the portfolio pseudo-investment with taxes and fees
+  // in USD at dated rates), and the portfolio dashboard over the same investments. The
+  // fixed clock pins the live tax year (2026), the 24-month summary window and the USD
+  // rates (a dated historical row and a latest one, so a dated restatement and the
+  // latest-rate fallback answer differently).
+  belgianTax: {
+    router: { module: "belgianTax.ts", mountPath: "/api/belgian-tax" },
+    now: "2026-06-15T09:00:00.000Z",
+    // No provider answers: the dashboard's per-date conversion would otherwise fetch the
+    // live ECB history, and a recording with network access baked a real 2025 USD rate
+    // into the corpus. A missing historical rate falls back to the stored latest rate on
+    // both sides.
+    fetch: {},
+    seed: [
+      `INSERT INTO user_settings (key, value, updated_at) VALUES
+        ('cost_basis_method', vision_jsonb('"weighted_avg"'), '${SEED_TIME}'),
+        ('belgian_tax_household_v2', vision_jsonb('${householdJson(
+          household(2026, {
+            taxIncomeCategoryIds: [41],
+            partners: [
+              partner("A", [
+                { id: "act_a", kind: "employee", grossIncome: 30000 },
+              ]),
+              partner("B", [
+                { id: "act_b", kind: "employee", grossIncome: 18000 },
+              ]),
+            ],
+          }),
+        )}'), '${SEED_TIME}'),
+        ('belgian_tax_household_snapshots_v2', vision_jsonb('${householdJson({
+          "2024": household(2024),
+        })}'), '${SEED_TIME}'),
+        ('belgian_tax_profile_snapshot_meta_v1', vision_jsonb('${householdJson({
+          "2024": {
+            frozenCalculation: { grossIncome: 48000, totalPIT: 11000 },
+            frozenHouseholdResult: null,
+            filing: "filed 2025-04-06",
+          },
+          "2023": { frozenCalculation: 5 },
+        })}'), '${SEED_TIME}'),
+        ('portfolio_tax_adjustments_v1', vision_jsonb('${householdJson({
+          "2026:1": { taxes: 12.5, fees: 3.25 },
+        })}'), '${SEED_TIME}'),
+        ('portfolio_tax_classifications_v1', vision_jsonb('${householdJson({
+          "1": { etfStructure: "distributing" },
+        })}'), '${SEED_TIME}')`,
+      `INSERT INTO categories (id, general, detail, name, path_name, legacy_compatible, created_at, updated_at) VALUES
+        (41, 'SALARY', 'SALARY', 'SALARY', 'SALARY', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (42, 'RENT', 'RENT', 'RENT', 'RENT', 0, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO accounts (id, name, currency, type, owner, spendable, is_active, created_at, updated_at, import_identity) VALUES
+        (1, 'Mine', 'EUR', 'checking', 'me', 1, 1, '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bc01'),
+        (2, 'Theirs', 'EUR', 'checking', 'partner', 1, 1, '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bc02'),
+        (3, 'Ours', 'EUR', 'savings', 'joint', 1, 1, '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000bc03')`,
+      `INSERT INTO recipients (id, name, normalized_name, is_active, created_at, updated_at) VALUES
+        (1, 'EMPLOYER', 'employer', 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO transactions (id, date, amount, currency, memo, recipient_id, account_id, category_id, is_active, created_at, updated_at) VALUES
+        (301, '2026-01-31', vision_numeric('2000', 18, 4), 'EUR', 'january salary', 1, 1, 41, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (302, '2026-02-28', vision_numeric('1500', 18, 4), 'EUR', 'february salary', 1, 2, 41, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (303, '2026-03-31', vision_numeric('1000.55', 18, 4), 'EUR', 'march salary', 1, 3, 41, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (304, '2026-04-30', vision_numeric('-500', 18, 4), 'EUR', 'april rent', 1, 1, 42, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (305, '2025-06-15', vision_numeric('900', 18, 4), 'EUR', 'last year salary', 1, 1, 41, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (306, '2027-01-02', vision_numeric('-100', 18, 4), 'EUR', 'next year expense', 1, 1, 42, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ('USD', vision_numeric('0.92', 20, 10), '2026-01-15', 0, '2025-03-02T10:00:00.123456Z', '${SEED_TIME}'),
+        ('USD', vision_numeric('0.91', 20, 10), '2099-01-02', 1, '2025-03-02T10:00:00.123456Z', '${SEED_TIME}')`,
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.50', 18, 6), NULL,
+         1, 'manual', 'growth stock', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Old Fund', 'OLDF', 'etf', 'EUR', vision_numeric('42', 18, 6), NULL,
+         0, 'manual', 'closed', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, fx_rate_to_eur, note, created_at, updated_at) VALUES
+        (401, 1, 'buy', '2026-01-10', vision_numeric('-1000', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'USD',
+         vision_numeric('0.92', 20, 10), 'initial buy', '${SEED_TIME}', '${SEED_TIME}'),
+        (402, 1, 'dividend', '2026-02-01', vision_numeric('12.25', 18, 4), NULL, NULL,
+         vision_numeric('0.5', 18, 4), vision_numeric('2.75', 18, 4), 'USD', NULL, NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (403, 1, 'tax', '2026-03-01', vision_numeric('-3.5', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'USD', NULL, 'withholding', '${SEED_TIME}', '${SEED_TIME}'),
+        (404, 2, 'buy', '2024-06-01', vision_numeric('-840', 18, 4), vision_numeric('20', 18, 8),
+         vision_numeric('42', 18, 6), vision_numeric('2', 18, 4), vision_numeric('1', 18, 4), 'EUR',
+         NULL, 'old fund buy', '${SEED_TIME}', '${SEED_TIME}'),
+        (405, 2, 'sell', '2025-05-05', vision_numeric('945', 18, 4), vision_numeric('20', 18, 8),
+         vision_numeric('47.25', 18, 6), vision_numeric('1', 18, 4), vision_numeric('0.75', 18, 4), 'EUR',
+         NULL, 'old fund sell', '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    steps: [
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year=2024",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year=2025",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year=abc",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year=20250",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year=%202024%20",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year",
+      },
+      {
+        operationId: "getBelgianTaxOverview",
+        method: "GET",
+        path: "/api/belgian-tax/overview?year=2024&year=2025",
+      },
+      {
+        operationId: "computeBelgianTax",
+        method: "POST",
+        path: "/api/belgian-tax/compute",
+        body: {
+          household: household(2026, {
+            partners: [
+              partner("A", [
+                { id: "act_a", kind: "employee", grossIncome: 30000 },
+              ]),
+            ],
+          }),
+        },
+      },
+      {
+        operationId: "computeBelgianTax",
+        method: "POST",
+        path: "/api/belgian-tax/compute",
+        body: {
+          household: household(2025, {
+            partners: [
+              partner("A", [
+                {
+                  id: "act_a",
+                  kind: "self_employed_profits",
+                  grossIncome: 40000,
+                },
+              ]),
+              partner("B", [
+                { id: "act_b", kind: "pension", grossIncome: 18000 },
+              ]),
+            ],
+          }),
+        },
+      },
+      {
+        operationId: "computeBelgianTax",
+        method: "POST",
+        path: "/api/belgian-tax/compute",
+        body: {},
+      },
+      {
+        operationId: "computeBelgianTax",
+        method: "POST",
+        path: "/api/belgian-tax/compute",
+        body: { household: null },
+      },
+      {
+        operationId: "computeBelgianTax",
+        method: "POST",
+        path: "/api/belgian-tax/compute",
+        body: { household: { taxYear: 2025 }, extra: 1 },
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?year=2024",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?year=2023",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?currency=usd",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?excluded_category_ids=42",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?excluded_category_ids=41&excluded_recipient_ids=9,8",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?excluded_category_ids=abc",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?start_date=2026-01-01&end_date=2026-05-31",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?start_date=2026-05-31&end_date=2026-01-01",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?start_date=2025-02-30",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?end_date=2025-13-01",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?start=2025-01-01",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?year=1899",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?year=2201",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?currency=EURO",
+      },
+      {
+        operationId: "getBelgianTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/dashboard?year=2024&currency=usd",
+      },
+      {
+        operationId: "getBelgianPortfolioTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/portfolio-dashboard",
+      },
+      {
+        operationId: "getBelgianPortfolioTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/portfolio-dashboard?year=2025",
+      },
+      // No non-EUR portfolio dashboard case: Swift deliberately converts the euro thresholds,
+      // exemptions and manual adjustments into the display currency (Astra report 1, findings
+      // 5 and 34; AstraReportBackendTests) and TypeScript does not.
+      {
+        operationId: "getBelgianPortfolioTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/portfolio-dashboard?year=abc",
+      },
+      {
+        operationId: "getBelgianPortfolioTaxDashboard",
+        method: "GET",
+        path: "/api/belgian-tax/portfolio-dashboard?currency=12",
+      },
+    ],
+  },
   insights: {
     router: { module: "info.ts", mountPath: "/api/info" },
     now: "2026-06-15T09:00:00.000Z",

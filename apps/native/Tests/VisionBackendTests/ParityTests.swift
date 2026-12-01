@@ -458,6 +458,10 @@ import VisionNativeCore
         try await Self.replay("insights")
     }
 
+    @Test func belgianTax() async throws {
+        try await Self.replay("belgianTax")
+    }
+
     @Test func aggregations() async throws {
         try await Self.replay("aggregations")
     }
@@ -504,7 +508,7 @@ import VisionNativeCore
             "portfolio-uploads-mutations", "portfolio-rollback-mutations",
             "portfolio-repairs-mutations", "portfolio-figures-mutations", "account-totals-mutations",
             "bank-balances-mutations", "savedCharts", "savedCharts-mutations", "crossWorkspace",
-            "deductions", "insights",
+            "deductions", "insights", "belgianTax",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

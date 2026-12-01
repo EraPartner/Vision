@@ -900,6 +900,41 @@ baseline, salary history for the forecast) keeps every count step behind a diges
 because the route's background-refresh race cannot be recorded deterministically, and
 pins the dismissal union's zod messages, the 404 probes and the partial-index upserts.
 
+The four Belgian tax routes run in-process (`Areas/BelgianTax.swift` plus
+`Tax/BelgianTaxDashboard.swift`, P22): the stateless household computation
+(`computeBelgianTax`: the settings value schema wrapped in a strict object, the shared
+engine's result and calculation), the stored-settings overview (`getBelgianTaxOverview`:
+one settings read carries the household, snapshots, metadata and CAS baselines, the v1/v2
+hydration of `BelgianTaxSettings`, and the frozen-first figures), the recorded-income
+dashboard (`getBelgianTaxDashboard`: the overview plus the monthly summary and category
+pivot of P20 through their data builders — not their envelopes — the portfolio
+transactions restated at their own dates' rates (`transactionDateFx.ts`, the stamped
+`fx_rate_to_eur` else the historical index, a row without a dated rate keeping its own
+currency), the latest-rate converter for what a dated rate cannot cover, and the pure
+`buildTaxDashboard`/`buildDashboardSuggestions` ports: the per-month income by selected
+categories, the owner legs, the frozen proration `totalPIT * gross / frozenGross`, the
+per-year PIT previews through `householdForRecordedIncome`/`applyProfileV1PatchToHousehold`,
+the yearly/monthly chart series with raw-number accumulation as the web chart, the
+recorded portfolio taxes through the decimal type, the partner attribution, the frozen
+filing year cards, the breakdown rows read from the stored result so a frozen filing keeps
+its recorded figures, and the unconverted currencies/figures flags), and the portfolio tax
+dashboard (`getBelgianPortfolioTaxDashboard`: the canonical summary built twice with the
+new `throughDate` filter for the tax year's realized gain, the first 500 investment
+metadata rows without an activity filter as `getAllWithCount({active: false})`, the newest
+1000 transactions per listed investment, the dated restatement, and `PortfolioTaxDashboard`
+over the stored adjustments and classifications with their setting records). The routes'
+zod shapes — the four-digit year (the plain pattern of the overview, the 1900..2200 bounds
+of the dashboards), the three-letter upper-cased currency, the excluded id lists, the
+Bun-date then calendar date bounds, the retired `start`/`end` aliases — and the stateless
+compute's issues are pinned by the `belgianTax` corpus (33 steps, its own seed: a household
+v2 with partner B and an income-source category, a 2024 snapshot with a frozen filing,
+USD portfolio rows with a stamped and a dated rate, transactions across the owner accounts
+and both tax years). The area records with provider fetches blocked, so the dated rate comes
+from the seed rather than a live ECB history. The portfolio dashboard deliberately converts the
+euro thresholds, the dividend exemption and the manual taxes and fees into the display currency
+(Astra report 1, findings 5 and 34) where the TypeScript route leaves them in euros, so the
+corpus has no non-EUR portfolio dashboard case; `AstraReportBackendTests` covers the conversion.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
