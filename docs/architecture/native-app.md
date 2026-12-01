@@ -69,7 +69,7 @@ aliases: [vision native, native app, swift app]
 | `apps/native/Sources/VisionNativeCore/Design/`     | Generated design tokens, `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
 | `apps/native/Sources/VisionNativeCore/Navigation/` | Generated sidebar registry, routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
 | `apps/native/Sources/VisionNativeCore/Screens/`    | View models of native screens (Exchange rates, Admin, Planned, Imports, Transactions, Owes, Accounts, Categories, Recipients, Home/Insights, Tax, Portfolio/wealth tools, Analysis/Monitors, Research) |
-| `apps/native/Sources/VisionNativeUI/`              | SwiftUI shell, native screens and the generated `Resources/Strings/<language>.json` (phase 2)                                                                                                              |
+| `apps/native/Sources/VisionNativeUI/`              | SwiftUI shell, native screens and the generated `Resources/Strings/<language>.json` (phase 2)                                                                                                          |
 | `apps/native/Sources/VisionBackend/`               | In-process Swift backend (ADR-270): SQLite connection, SQL functions, ledger check, routing, envelope, ported areas                                                                                    |
 | `apps/native/openapi-operations.txt`               | The operationIds the Swift client is generated for                                                                                                                                                     |
 | `apps/native/i18n-keys.txt`                        | The `i18n/source` keys copied into the String Catalog                                                                                                                                                  |
@@ -1039,8 +1039,35 @@ export the column-origin metadata node:sqlite reads, and the declared type ident
 the same column), else from the page's values. The `analysis-sandbox.jsonl` plan corpus
 (32 requests: every column kind, the hint aliases, parameters, paging, the
 `Infinity` specials and the read-only rejections with their SQLSTATEs) pins it,
-replayed by `AnalysisSandboxParityTests`. The executor itself — the view copies from
-the database, the queueing slot and the routes — is the next sub-phase.
+replayed by `AnalysisSandboxParityTests`.
+
+The execution routes run in-process too (`Areas/AnalysisExecutionArea.swift` with
+`Analysis/AnalysisExecutor.swift`, `Analysis/AnalysisFinancialDatasets.swift`,
+`Analysis/AnalysisPivot.swift` and `Analysis/SavedAnalysisRuns.swift`, the seventh P23
+sub-phase): `/execute` compiles the visual plan (`Analysis/VisualCompiler.swift`) or takes
+the SQL, runs it through the executor's view copies (`referencedViews` of the declared
+datasets, `copyView` with the `::bigint`/`::text` stored-value hints, the in-process
+sandbox instead of the child-process slot and its queue) or the canonical financial
+service (`strictDatedConversion` over the stored decimal rates, the partitioned
+portfolio core behind positions with their FX and quote coverage), applies the
+scenario-model and workbench pipeline over the result, and the formula model last;
+`/cancel/:requestId` refuses a job the registry does not hold (`not-running`) or marks
+one cancelled before its sandbox starts; `/drill` rebuilds the plan of a result row
+(the fixed primary keys, at most eight of the dataset's fields, the `is-null` filters of
+absent group slots); `/pivot` re-aggregates the complete filtered source per level, in
+SQL (`UNION ALL` over the compiled levels) for the sandbox datasets and in the canonical
+service for the financial ones, with the `currency`/`investment_id` partitions the
+percentages need; and `/saved/:id/run` bookkeeps the run row, executes the definition
+(`runtimeRequest` over the stored definition and parameters), finalizes the stored
+result (the workbench and formula model, `sourceResult` when a transformation ran) and
+answers the updated analysis. Two deliberate gaps stay: `benchmark-history` needs the
+P24 chart fetch of `researchAggregator`, and a scenario model with joined inputs needs
+the P26 attachment pipeline; the Swift run refuses both where the TypeScript would
+execute them. The `analysisExecution` corpus (28 steps: the SQL and visual modes with
+the workbench keys over the result, the read-only rejections, the financial datasets
+with FX conversion and coverage, the drill, both pivots, the saved run with its stored
+result, and the cancel rejections) pins them, replayed by `ParityTests`'s
+`analysisExecution`.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

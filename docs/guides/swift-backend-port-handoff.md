@@ -469,13 +469,17 @@ The pure `Tax` core is on main.
 
 The pure `Analysis` core (formulas, SQL rules) is on main.
 
-- [ ] Run: `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
-      `executeAnalysisPivot`. The SQL sandbox must stay synchronized with
+- [x] Run: `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
+      `executeAnalysisPivot` (P23, `Areas/AnalysisExecutionArea.swift` +
+      `Analysis/AnalysisExecutor.swift`, `Analysis/AnalysisFinancialDatasets.swift`,
+      `Analysis/AnalysisPivot.swift`, `Analysis/SavedAnalysisRuns.swift`; the
+      `analysisExecution` corpus. The SQL sandbox stays synchronized with
       `tools/analysis-sandbox.js` (packaging/AGENTS.md); its execution core is ported
       (`Analysis/AnalysisSandbox.swift`, pinned by the `analysis-sandbox.jsonl` plan
-      corpus — the kind inference needs no column-origin metadata, see
-      `docs/architecture/native-app.md`), so what remains is the executor's view
-      copies, queueing and the routes.
+      corpus), and the executor now copies the named views in-process — the
+      child-process slot and its queue do not arise. `benchmark-history` waits for the
+      P24 chart fetch and a scenario model with joined inputs for the P26 attachment
+      pipeline; both are refused where the TypeScript would execute them.
 - [x] Extensions: `evaluateAnalysisExtension` (P23, `Areas/AnalysisExtensionsArea.swift` +
       `Analysis/AnalysisExtensions.swift`, `Analysis/AnalysisWorkbench.swift`; the
       `analysisExtensions` corpus: the six operations — the preparation steps, the calendar
@@ -485,7 +489,10 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       dispatcher shapes the `formulas` answer's columns, window and coverage)
 - [x] `getAnalysisCatalog` (P23, `Areas/AnalysisCatalog.swift`; the static catalog answer,
       recorded as the `analysisCatalog` corpus).
-- [ ] Saved: `runSavedAnalysis` (waits for the executor)
+- [x] Saved: `runSavedAnalysis` (P23, `Analysis/SavedAnalysisRuns.swift`: the run
+      bookkeeping, `runtimeRequest` over the stored definition, the workbench and
+      formula-model finalization of the stored result; the `analysisExecution` corpus's
+      saved-run steps)
 - [x] Saved reads: `listSavedAnalyses`, `getSavedAnalysis`, `deleteSavedAnalysis`,
       `listSavedAnalysisVersions` (P23, `Areas/SavedAnalyses.swift`; the `analysisSaved`
       corpus)
@@ -500,7 +507,8 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
       real create service seeded: the pointer walk, the version checks and the schema rejections)
 - [ ] Monitors: `checkAnalysisMonitor`, plus `startup/analysisMonitorScheduler.ts`
-      (the check runs the saved analysis, so it waits for the executor)
+      (the check now has the ported executor to run; the claim/lease, threshold and
+      evidence-hash engine of `analysisMonitorService.ts` remains)
 - [x] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
       `deleteAnalysisMonitor`, `listAnalysisMonitorObservations`,
       `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification` (P23,
