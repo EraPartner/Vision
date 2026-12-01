@@ -523,6 +523,10 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 
 ### P24 Research and markets
 
+In progress on the P24 branch: the watchlist, market lookup and provider key sub-phases are
+ported and corpus-pinned; the research reads, mappings and dossiers below remain (they all
+sit on the provider adapter, governor and cache stack the research reads port brings).
+
 - [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
       (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
 - [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
