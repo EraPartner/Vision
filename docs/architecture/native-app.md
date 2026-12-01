@@ -1399,12 +1399,17 @@ runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs
 
 The job prints `xcodebuild -version`, installs XcodeGen 2.46.0 from its release zip after checking a
 pinned SHA-256, generates the project and builds the Debug app with `CODE_SIGNING_ALLOWED=NO`
-(without a runtime payload). A failed build prints only the unique compiler errors. It then runs
+(without a runtime payload). A failed build prints the unique compiler errors, then target-level
+errors that carry no file prefix (a basename used twice in one target, a compiler crash, a link
+error), and, when the only prefixed errors are module-resolution errors, the last 80 lines of the
+log. It then runs
 separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, it runs the generator tests (`bun test scripts/native-tests`).
+only errors and failed tests. Last, it runs the generator tests (`bun test scripts/native-tests`),
+which include `native-lint`; it also fails when two `.swift` files in one Sources or Tests target
+share a basename.
 
 A change to `openapi.yaml`, the design tokens, `i18n/source` or `navigation.ts` does not run the
 job by itself. Run `bun run native:generate` and commit the outputs; `bun run native:test-generators`
