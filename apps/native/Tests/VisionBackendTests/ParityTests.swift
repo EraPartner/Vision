@@ -437,6 +437,10 @@ import VisionNativeCore
         try await Self.replay("savedCharts")
     }
 
+    @Test func watchlist() async throws {
+        try await Self.replay("watchlist")
+    }
+
     @Test func crossWorkspace() async throws {
         try await Self.replay("crossWorkspace")
     }
@@ -526,7 +530,7 @@ import VisionNativeCore
             "bank-balances-mutations", "savedCharts", "savedCharts-mutations", "crossWorkspace",
             "deductions", "insights", "belgianTax", "analysisCatalog", "analysisSaved",
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
-            "analysisExecution",
+            "analysisExecution", "watchlist",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

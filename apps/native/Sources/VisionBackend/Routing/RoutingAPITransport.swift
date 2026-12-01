@@ -55,6 +55,7 @@ public enum PortedOperations {
         "listSavedAnalyses", "getSavedAnalysis", "deleteSavedAnalysis", "listSavedAnalysisVersions",
         "createSavedAnalysis", "updateSavedAnalysis", "restoreSavedAnalysisVersion",
         "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "runSavedAnalysis", "checkAnalysisMonitor",
+        "getWatchlist", "addToWatchlist", "updateWatchlistItem", "deleteWatchlistItem",
     ]
 }
 
@@ -209,6 +210,7 @@ public struct InProcessBackend: Sendable {
         AnalysisExtensionsArea.register(&backend)
         SavedAnalysesArea.register(&backend, database: database)
         AnalysisExecutionArea.register(&backend, database: database)
+        WatchlistArea.register(&backend, database: database)
         return backend
     }
 

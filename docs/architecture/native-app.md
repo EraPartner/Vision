@@ -1081,6 +1081,23 @@ with FX conversion and coverage, the drill, both pivots, the saved run with its 
 result, and the cancel rejections) pins them, replayed by `ParityTests`'s
 `analysisExecution`.
 
+The watchlist runs in-process (`Areas/Watchlist.swift`, the first P24 sub-phase): the
+list (`getAllWithCount`: the asset-class filter behind `singleQueryValue`'s bare
+`asset_class must be a single value`, the clamped `limit`/`offset` of
+`parsePagination` with `maxLimit: 5000`, newest first, the window's full count), the
+create and patch through the loose body schemas (`nameField`'s empty-name message and the
+200-character bound, the `symbol`/`price_provider_id` width bounds, `priceField`'s
+`Number()` coercion with the finite/range messages and the zero-target rejection,
+`assertCurrency`'s upper-cased ISO code, the `asset_class` enum, the raw-body presence
+rule answering `name, asset_class, and target_price are required` before any field rule,
+and the patch's explicit `added_price cannot be updated after creation`), the repository's
+`|| null` coalescing, the NUMERIC writes through the driver's canonical decimal text
+(`vision_numeric(?, 18, 6)`, so `200.1234567` stores as `200.123457` and a loose `name: 123`
+bounds as the double's `123.0` text), the patch allow-list with `updated_at` in the
+statement, and the 404s of a missing row. The `watchlist` corpus (26 steps: the list
+filters and pagination clamps, the create shapes and their rejections, the multi-issue
+join, the patch paths, the delete and its 404) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

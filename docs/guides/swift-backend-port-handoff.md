@@ -531,7 +531,8 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `researchDeleteMapping`, `researchAuditMappings`
 - [ ] Provider keys: `researchListProviderKeys`, `researchSetProviderKey`,
       `researchClearProviderKey`. Never log or record real keys.
-- [ ] Watchlist: `getWatchlist`, `addToWatchlist`, `updateWatchlistItem`, `deleteWatchlistItem`
+- [x] Watchlist: `getWatchlist`, `addToWatchlist`, `updateWatchlistItem`, `deleteWatchlistItem`
+      (`Areas/Watchlist.swift`; `getWatchlistItem` is not in the native client's allow-list)
 - [ ] Dossiers: `listResearchDossiers`, `createResearchDossier`, `getResearchDossier`,
       `updateResearchDossier`, `deleteResearchDossier`, `listResearchDossierVersions`,
       `restoreResearchDossier`, `exportResearchDossiers`, `exportResearchDossier`
