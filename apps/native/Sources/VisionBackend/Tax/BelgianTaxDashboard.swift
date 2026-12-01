@@ -154,7 +154,7 @@ enum BelgianTaxDashboard {
                 let income = cell["income"]?.javaScriptNumber ?? 0
                 incomeByMonth[period] = (incomeByMonth[period] ?? 0) + income
                 var owners = ownersByMonth[period] ?? JSObject()
-                if !ownersByMonth.has(period) { ownersOrder.append(period) }
+                if ownersByMonth[period] == nil { ownersOrder.append(period) }
                 for key in ["partner", "joint"] {
                     if let ownerIncome = cell["incomeByOwner"]?.objectValue?[key]?.javaScriptNumber,
                         ownerIncome != 0
@@ -336,7 +336,7 @@ enum BelgianTaxDashboard {
                 let model = TaxHousehold(household)
                 let frozen = meta["frozenCalculation"]
                 let calculation =
-                    frozen ?? try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
+                    try frozen ?? BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
                 return .object(
                     JSObject([
                         ("year", TaxJSON.number(year)),
@@ -470,13 +470,14 @@ enum BelgianTaxDashboard {
         ) {
             items.append(
                 .object(
-                    JSObject([
+                    // An undefined field is left out of the JSON, as JSON.stringify drops it.
+                    JSObject(([
                         ("id", .string(id)), ("titleKey", .string(titleKey)),
                         ("descriptionKey", .string(descriptionKey)),
                         ("estimate", estimate.map(TaxJSON.number)),
                         ("noteKey", noteKey.map(JSValue.string)),
-                        ("descriptionParams", descriptionParams.map { .object($0) }),
-                    ])))
+                        ("descriptionParams", descriptionParams.map { JSValue.object($0) }),
+                    ] as [(String, JSValue?)]).compactMap { key, value in value.map { (key, $0) } })))
         }
 
         let year = profile["taxYear"]?.javaScriptNumber ?? 0

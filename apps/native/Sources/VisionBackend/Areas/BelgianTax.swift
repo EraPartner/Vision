@@ -247,7 +247,7 @@ enum BelgianTaxArea {
     /// `settingsRepository.getAllWithBaselines`: the settings and their CAS baselines from
     /// one read, exactly as `GET /api/settings?with_baselines=true` answers them.
     static func settingsWithBaselines(_ session: BackendSession) throws -> (settings: JSObject, expected: JSObject) {
-        guard let outer = SettingsArea.list(session, withBaselines: true).objectValue,
+        guard let outer = try SettingsArea.list(session, withBaselines: true).objectValue,
             let settings = outer["settings"]?.objectValue, let expected = outer["expected"]?.objectValue
         else { throw BelgianTaxError.malformed("settings") }
         return (settings, expected)
@@ -390,19 +390,19 @@ enum BelgianTaxArea {
             } else if let stamped, stamped.isFinite, stamped > 0 {
                 rateFrom = stamped
             } else {
-                rateFrom = PricesArea.find(index, from, day)
+                rateFrom = PricesArea.findRate(index, from, day)
             }
-            let rateTo = to == "EUR" ? 1 : PricesArea.find(index, to, day)  // lint:allow string-literal-compare the fixed base currency of the FX index
+            let rateTo = to == "EUR" ? 1 : PricesArea.findRate(index, to, day)  // lint:allow string-literal-compare the fixed base currency of the FX index
             guard let rateFrom, let rateTo, rateTo > 0 else { return row }
             let multiplier = try DecimalJS(rateFrom).dividedBy(DecimalJS(rateTo))
             // lint:allow double-money the TypeScript multiplies JavaScript numbers
-            func restate(_ value: Double?) -> Double? {
-                value.map { try DecimalJS($0).times(multiplier).toNumber }
+            func restate(_ value: Double?) throws -> Double? {
+                try value.map { try DecimalJS($0).times(multiplier).toNumber }
             }
             var restated = row
-            restated.amount = restate(row.amount)
-            restated.taxes = restate(row.taxes)
-            restated.fees = restate(row.fees)
+            restated.amount = try restate(row.amount)
+            restated.taxes = try restate(row.taxes)
+            restated.fees = try restate(row.fees)
             restated.currency = to
             return restated
         }
@@ -522,11 +522,10 @@ enum BelgianTaxArea {
                 message: "Portfolio tax overview has no valid PIT calculation")
         }
         let (settings, expected) = try settingsWithBaselines(session)
-        let filingStatus =
-            try HouseholdMigration.project(
-                overviewObject["household"]?.objectValue ?? JSObject(),
-                jointFiling: HouseholdTaxSettings.filesJointly)
-            ["filingStatus"]?.stringValue ?? "single"
+        let projected = try HouseholdMigration.project(
+            overviewObject["household"]?.objectValue ?? JSObject(),
+            jointFiling: HouseholdTaxSettings.filesJointly)
+        let filingStatus = projected["filingStatus"]?.stringValue ?? "single"
         let live = try HouseholdMigration.project(
             overviewObject["liveHousehold"]?.objectValue ?? JSObject(),
             jointFiling: HouseholdTaxSettings.filesJointly)
@@ -540,13 +539,13 @@ enum BelgianTaxArea {
             adjustments: settings["portfolio_tax_adjustments_v1"],
             classifications: settings["portfolio_tax_classifications_v1"],
             convert: try latestRateConverter(session, target: target))
-        guard case .object(let fields)? = dashboard.objectValue else {
+        guard let fields = dashboard.objectValue else {
             throw BelgianTaxError.malformed("portfolio dashboard")
         }
         var body = fields
-        body["records"] = .array(
-            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key in
-                .object(
+        body["records"] = JSValue.array(
+            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key -> JSValue in
+                JSValue.object(
                     JSObject([
                         ("key", .string(key)),
                         ("value", settings[key] ?? .null),
