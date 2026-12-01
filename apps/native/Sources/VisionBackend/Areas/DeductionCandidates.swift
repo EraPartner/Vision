@@ -324,7 +324,7 @@ enum DeductionCandidates {
                 "joint": JSValue.number(joint.toNumber).envelopeValue,
             ])
             // `attributeToPartners(total, byOwner, true)`.
-            let shares = BelgianTaxSettings.attribute(
+            let shares = RecordedIncomeAttribution.attribute(
                 totalNumber,
                 JSObject([
                     ("me", .number(me.toNumber)),
