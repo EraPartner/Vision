@@ -523,9 +523,10 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 
 ### P24 Research and markets
 
-In progress on the P24 branch: the watchlist, market lookup and provider key sub-phases are
-ported and corpus-pinned; the research reads, mappings and dossiers below remain (they all
-sit on the provider adapter, governor and cache stack the research reads port brings).
+In progress on the P24 branch: the watchlist, market lookup, provider key and dossier
+sub-phases are ported and corpus-pinned; the research reads and mappings below remain
+(they sit on the provider adapter, governor and cache stack the research reads port
+brings).
 
 - [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
       (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
@@ -539,9 +540,10 @@ sit on the provider adapter, governor and cache stack the research reads port br
       real keys.
 - [x] Watchlist: `getWatchlist`, `addToWatchlist`, `updateWatchlistItem`, `deleteWatchlistItem`
       (`Areas/Watchlist.swift`; `getWatchlistItem` is not in the native client's allow-list)
-- [ ] Dossiers: `listResearchDossiers`, `createResearchDossier`, `getResearchDossier`,
+- [x] Dossiers: `listResearchDossiers`, `createResearchDossier`, `getResearchDossier`,
       `updateResearchDossier`, `deleteResearchDossier`, `listResearchDossierVersions`,
       `restoreResearchDossier`, `exportResearchDossiers`, `exportResearchDossier`
+      (`Areas/ResearchDossiers.swift`)
 
 ### P25 AI
 

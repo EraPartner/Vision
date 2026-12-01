@@ -58,6 +58,9 @@ public enum PortedOperations {
         "getWatchlist", "addToWatchlist", "updateWatchlistItem", "deleteWatchlistItem",
         "marketSearch", "marketQuote", "marketChart", "marketNews",
         "researchListProviderKeys", "researchSetProviderKey", "researchClearProviderKey",
+        "listResearchDossiers", "createResearchDossier", "getResearchDossier",
+        "updateResearchDossier", "deleteResearchDossier", "listResearchDossierVersions",
+        "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier",
     ]
 }
 
@@ -215,6 +218,7 @@ public struct InProcessBackend: Sendable {
         WatchlistArea.register(&backend, database: database)
         MarketLookupArea.register(&backend, database: database, fetcher: fetcher)
         ResearchProviderKeysArea.register(&backend, database: database)
+        ResearchDossiersArea.register(&backend, database: database)
         return backend
     }
 

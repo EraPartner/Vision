@@ -1,0 +1,1215 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO categories (id, general, detail, path_name, name, legacy_compatible, is_active, created_at, updated_at) VALUES\n        (1, 'FOOD', 'GROCERIES', 'FOOD:GROCERIES', 'Food: Groceries', 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,\n         price_provider, created_at, updated_at) VALUES\n        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.5', 18, 6), 1, 'manual',\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, created_at, updated_at) VALUES\n        ('sa-1', 'def-1', 'My analysis', 'research', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version,\n         extraction_status, created_at, updated_at) VALUES\n        ('11111111-1111-4111-8111-111111111111', 'Annual report', 'manual.pdf', 'application/pdf',\n         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 2, 'ready', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO ai_research_passages (id, document_id, ordinal, content, created_at) VALUES\n        ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111', 0,\n         'the passage', '2025-03-01T09:00:00.000000Z'),\n        ('22222222-2222-4222-8222-222222222223', '11111111-1111-4111-8111-111111111111', 1,\n         'the second passage', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES\n        ('44444444-4444-4444-8444-444444444444', 1, 'research', 'Seeded dossier',\n         vision_jsonb('{\"title\":\"Seeded dossier\",\"workspace\":\"research\",\"question\":\"Why ACME?\",\"userThesis\":\"grows with index\",\"assumptions\":[\"markets rise\"],\"openQuestions\":[],\"conclusion\":\"\",\"reviewDate\":null,\"evidence\":[],\"links\":{\"categoryIds\":[1],\"investmentIds\":[],\"savedAnalysisIds\":[\"sa-1\"]}}'), '2026-06-01T08:00:00.000000Z', '2026-06-01T08:00:00.000000Z'),\n        ('55555555-5555-4555-8555-555555555555', 2, 'portfolio', 'Second dossier',\n         vision_jsonb('{\"title\":\"Seeded dossier v1\",\"workspace\":\"research\",\"question\":\"Why ACME?\",\"userThesis\":\"\",\"assumptions\":[],\"openQuestions\":[],\"conclusion\":\"\",\"reviewDate\":\"2026-01-15\",\"evidence\":[],\"links\":{\"categoryIds\":[],\"investmentIds\":[],\"savedAnalysisIds\":[]}}'), '2026-06-02T08:00:00.000000Z', '2026-06-03T08:00:00.000000Z')",
+    "INSERT INTO research_dossier_versions (dossier_id, version, snapshot_json, created_at) VALUES\n        ('44444444-4444-4444-8444-444444444444', 1, vision_jsonb('{\"title\":\"Seeded dossier\",\"workspace\":\"research\",\"question\":\"Why ACME?\",\"userThesis\":\"grows with index\",\"assumptions\":[\"markets rise\"],\"openQuestions\":[],\"conclusion\":\"\",\"reviewDate\":null,\"evidence\":[],\"links\":{\"categoryIds\":[1],\"investmentIds\":[],\"savedAnalysisIds\":[\"sa-1\"]}}'), '2026-06-01T08:00:00.000000Z'),\n        ('55555555-5555-4555-8555-555555555555', 1, vision_jsonb('{\"title\":\"Seeded dossier v1\",\"workspace\":\"research\",\"question\":\"Why ACME?\",\"userThesis\":\"\",\"assumptions\":[],\"openQuestions\":[],\"conclusion\":\"\",\"reviewDate\":\"2026-01-15\",\"evidence\":[],\"links\":{\"categoryIds\":[],\"investmentIds\":[],\"savedAnalysisIds\":[]}}'), '2026-06-02T08:00:00.000000Z'),\n        ('55555555-5555-4555-8555-555555555555', 2, vision_jsonb('{\"title\":\"Seeded dossier\",\"workspace\":\"research\",\"question\":\"Why ACME?\",\"userThesis\":\"grows with index\",\"assumptions\":[\"markets rise\"],\"openQuestions\":[],\"conclusion\":\"\",\"reviewDate\":null,\"evidence\":[],\"links\":{\"categoryIds\":[1],\"investmentIds\":[],\"savedAnalysisIds\":[\"sa-1\"]}}'), '2026-06-03T08:00:00.000000Z')",
+    "INSERT INTO research_dossier_links (dossier_id, link_type, ordinal, historical_id,\n         label_snapshot, category_id) VALUES\n        ('44444444-4444-4444-8444-444444444444', 'category', 0, '1', 'Food: Groceries', 1)",
+    "INSERT INTO research_dossier_links (dossier_id, link_type, ordinal, historical_id,\n         label_snapshot) VALUES\n        ('44444444-4444-4444-8444-444444444444', 'investment', 0, '9', 'Old fund')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "listResearchDossiers",
+      "method": "GET",
+      "path": "/api/research-dossiers",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "version": 2,
+              "workspace": "portfolio",
+              "title": "Second dossier",
+              "question": "Why ACME?",
+              "reviewDate": "2026-01-15",
+              "createdAt": "2026-06-02T08:00:00.000Z",
+              "updatedAt": "2026-06-03T08:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "version": 1,
+              "workspace": "research",
+              "title": "Seeded dossier",
+              "question": "Why ACME?",
+              "reviewDate": null,
+              "createdAt": "2026-06-01T08:00:00.000Z",
+              "updatedAt": "2026-06-01T08:00:00.000Z"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "listResearchDossiers",
+      "method": "GET",
+      "path": "/api/research-dossiers?limit=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "version": 2,
+              "workspace": "portfolio",
+              "title": "Second dossier",
+              "question": "Why ACME?",
+              "reviewDate": "2026-01-15",
+              "createdAt": "2026-06-02T08:00:00.000Z",
+              "updatedAt": "2026-06-03T08:00:00.000Z"
+            }
+          ],
+          "total": 2,
+          "limit": 1,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "listResearchDossiers",
+      "method": "GET",
+      "path": "/api/research-dossiers?limit=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit: Invalid input: expected number, received NaN"
+        }
+      }
+    },
+    {
+      "operationId": "listResearchDossiers",
+      "method": "GET",
+      "path": "/api/research-dossiers?limit=0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit: Too small: expected number to be >=1"
+        }
+      }
+    },
+    {
+      "operationId": "listResearchDossiers",
+      "method": "GET",
+      "path": "/api/research-dossiers?limit=501&offset=1.5",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "limit: Too big: expected number to be <=500; offset: Invalid input: expected int, received number"
+        }
+      }
+    },
+    {
+      "operationId": "exportResearchDossiers",
+      "method": "GET",
+      "path": "/api/research-dossiers/export",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "schemaVersion": 1,
+          "exportedAt": "2026-06-15T09:00:00.000Z",
+          "dossiers": [
+            {
+              "id": "{{uuid}}",
+              "version": 1,
+              "links": {
+                "categoryIds": [
+                  1
+                ],
+                "investmentIds": [],
+                "savedAnalysisIds": []
+              },
+              "title": "Seeded dossier",
+              "evidence": [],
+              "question": "Why ACME?",
+              "workspace": "research",
+              "conclusion": "",
+              "reviewDate": null,
+              "userThesis": "grows with index",
+              "assumptions": [
+                "markets rise"
+              ],
+              "openQuestions": [],
+              "linkDetails": [
+                {
+                  "kind": "category",
+                  "historicalId": "1",
+                  "labelSnapshot": "Food: Groceries",
+                  "liveId": 1,
+                  "status": "live"
+                },
+                {
+                  "kind": "investment",
+                  "historicalId": "9",
+                  "labelSnapshot": "Old fund",
+                  "liveId": null,
+                  "status": "deleted"
+                }
+              ],
+              "createdAt": "2026-06-01T08:00:00.000Z",
+              "updatedAt": "2026-06-01T08:00:00.000Z",
+              "versions": [
+                {
+                  "version": 1,
+                  "snapshot": {
+                    "links": {
+                      "categoryIds": [
+                        1
+                      ],
+                      "investmentIds": [],
+                      "savedAnalysisIds": [
+                        "sa-1"
+                      ]
+                    },
+                    "title": "Seeded dossier",
+                    "evidence": [],
+                    "question": "Why ACME?",
+                    "workspace": "research",
+                    "conclusion": "",
+                    "reviewDate": null,
+                    "userThesis": "grows with index",
+                    "assumptions": [
+                      "markets rise"
+                    ],
+                    "openQuestions": []
+                  },
+                  "createdAt": "2026-06-01T08:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "id": "{{uuid}}",
+              "version": 2,
+              "links": {
+                "categoryIds": [],
+                "investmentIds": [],
+                "savedAnalysisIds": []
+              },
+              "title": "Seeded dossier v1",
+              "evidence": [],
+              "question": "Why ACME?",
+              "workspace": "research",
+              "conclusion": "",
+              "reviewDate": "2026-01-15",
+              "userThesis": "",
+              "assumptions": [],
+              "openQuestions": [],
+              "linkDetails": [],
+              "createdAt": "2026-06-02T08:00:00.000Z",
+              "updatedAt": "2026-06-03T08:00:00.000Z",
+              "versions": [
+                {
+                  "version": 2,
+                  "snapshot": {
+                    "links": {
+                      "categoryIds": [
+                        1
+                      ],
+                      "investmentIds": [],
+                      "savedAnalysisIds": [
+                        "sa-1"
+                      ]
+                    },
+                    "title": "Seeded dossier",
+                    "evidence": [],
+                    "question": "Why ACME?",
+                    "workspace": "research",
+                    "conclusion": "",
+                    "reviewDate": null,
+                    "userThesis": "grows with index",
+                    "assumptions": [
+                      "markets rise"
+                    ],
+                    "openQuestions": []
+                  },
+                  "createdAt": "2026-06-03T08:00:00.000Z"
+                },
+                {
+                  "version": 1,
+                  "snapshot": {
+                    "links": {
+                      "categoryIds": [],
+                      "investmentIds": [],
+                      "savedAnalysisIds": []
+                    },
+                    "title": "Seeded dossier v1",
+                    "evidence": [],
+                    "question": "Why ACME?",
+                    "workspace": "research",
+                    "conclusion": "",
+                    "reviewDate": "2026-01-15",
+                    "userThesis": "",
+                    "assumptions": [],
+                    "openQuestions": []
+                  },
+                  "createdAt": "2026-06-02T08:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getResearchDossier",
+      "method": "GET",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "version": 1,
+          "links": {
+            "categoryIds": [
+              1
+            ],
+            "investmentIds": [],
+            "savedAnalysisIds": []
+          },
+          "title": "Seeded dossier",
+          "evidence": [],
+          "question": "Why ACME?",
+          "workspace": "research",
+          "conclusion": "",
+          "reviewDate": null,
+          "userThesis": "grows with index",
+          "assumptions": [
+            "markets rise"
+          ],
+          "openQuestions": [],
+          "linkDetails": [
+            {
+              "kind": "category",
+              "historicalId": "1",
+              "labelSnapshot": "Food: Groceries",
+              "liveId": 1,
+              "status": "live"
+            },
+            {
+              "kind": "investment",
+              "historicalId": "9",
+              "labelSnapshot": "Old fund",
+              "liveId": null,
+              "status": "deleted"
+            }
+          ],
+          "createdAt": "2026-06-01T08:00:00.000Z",
+          "updatedAt": "2026-06-01T08:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "listResearchDossierVersions",
+      "method": "GET",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444/versions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "version": 1,
+              "snapshot": {
+                "links": {
+                  "categoryIds": [
+                    1
+                  ],
+                  "investmentIds": [],
+                  "savedAnalysisIds": [
+                    "sa-1"
+                  ]
+                },
+                "title": "Seeded dossier",
+                "evidence": [],
+                "question": "Why ACME?",
+                "workspace": "research",
+                "conclusion": "",
+                "reviewDate": null,
+                "userThesis": "grows with index",
+                "assumptions": [
+                  "markets rise"
+                ],
+                "openQuestions": []
+              },
+              "createdAt": "2026-06-01T08:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "listResearchDossierVersions",
+      "method": "GET",
+      "path": "/api/research-dossiers/55555555-5555-4555-8555-555555555555/versions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "version": 2,
+              "snapshot": {
+                "links": {
+                  "categoryIds": [
+                    1
+                  ],
+                  "investmentIds": [],
+                  "savedAnalysisIds": [
+                    "sa-1"
+                  ]
+                },
+                "title": "Seeded dossier",
+                "evidence": [],
+                "question": "Why ACME?",
+                "workspace": "research",
+                "conclusion": "",
+                "reviewDate": null,
+                "userThesis": "grows with index",
+                "assumptions": [
+                  "markets rise"
+                ],
+                "openQuestions": []
+              },
+              "createdAt": "2026-06-03T08:00:00.000Z"
+            },
+            {
+              "version": 1,
+              "snapshot": {
+                "links": {
+                  "categoryIds": [],
+                  "investmentIds": [],
+                  "savedAnalysisIds": []
+                },
+                "title": "Seeded dossier v1",
+                "evidence": [],
+                "question": "Why ACME?",
+                "workspace": "research",
+                "conclusion": "",
+                "reviewDate": "2026-01-15",
+                "userThesis": "",
+                "assumptions": [],
+                "openQuestions": []
+              },
+              "createdAt": "2026-06-02T08:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getResearchDossier",
+      "method": "GET",
+      "path": "/api/research-dossiers/not-a-uuid",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid UUID"
+        }
+      }
+    },
+    {
+      "operationId": "getResearchDossier",
+      "method": "GET",
+      "path": "/api/research-dossiers/33333333-3333-4333-8333-333333333333",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_NOT_FOUND",
+          "message": "Research dossier not found"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "  Trimmed  ",
+        "question": "Why?",
+        "workspace": "research"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "version": 1,
+          "links": {
+            "categoryIds": [],
+            "investmentIds": [],
+            "savedAnalysisIds": []
+          },
+          "title": "Trimmed",
+          "evidence": [],
+          "question": "Why?",
+          "workspace": "research",
+          "conclusion": "",
+          "reviewDate": null,
+          "userThesis": "",
+          "assumptions": [],
+          "openQuestions": [],
+          "linkDetails": [],
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "With evidence",
+        "question": "Why?",
+        "workspace": "research",
+        "reviewDate": "2026-01-15",
+        "userThesis": "thesis text",
+        "assumptions": [
+          "a1",
+          "a2"
+        ],
+        "openQuestions": [
+          "q1"
+        ],
+        "conclusion": "done",
+        "evidence": [
+          {
+            "stance": "support",
+            "origin": "user",
+            "claim": "Revenue grew",
+            "notes": "from the annual report",
+            "source": {
+              "title": "Annual report citation",
+              "reference": "page 12",
+              "sourceDate": "2026-01-15",
+              "accessedAt": "2026-01-15T10:00:00.123Z",
+              "documentId": "11111111-1111-4111-8111-111111111111",
+              "passageOrdinal": 0
+            }
+          }
+        ],
+        "links": {
+          "categoryIds": [
+            1
+          ],
+          "investmentIds": [
+            1
+          ],
+          "savedAnalysisIds": [
+            "sa-1"
+          ]
+        }
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "version": 1,
+          "links": {
+            "categoryIds": [
+              1
+            ],
+            "investmentIds": [
+              1
+            ],
+            "savedAnalysisIds": [
+              "sa-1"
+            ]
+          },
+          "title": "With evidence",
+          "evidence": [
+            {
+              "id": "{{uuid}}",
+              "claim": "Revenue grew",
+              "notes": "from the annual report",
+              "origin": "user",
+              "source": {
+                "title": "Annual report citation",
+                "reference": "page 12",
+                "accessedAt": "2026-01-15T10:00:00.123Z",
+                "documentId": "11111111-1111-4111-8111-111111111111",
+                "sourceDate": "2026-01-15",
+                "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "passageOrdinal": 0,
+                "documentVersion": 2
+              },
+              "stance": "support"
+            }
+          ],
+          "question": "Why?",
+          "workspace": "research",
+          "conclusion": "done",
+          "reviewDate": "2026-01-15",
+          "userThesis": "thesis text",
+          "assumptions": [
+            "a1",
+            "a2"
+          ],
+          "openQuestions": [
+            "q1"
+          ],
+          "linkDetails": [
+            {
+              "kind": "category",
+              "historicalId": "1",
+              "labelSnapshot": "Food: Groceries",
+              "liveId": 1,
+              "status": "live"
+            },
+            {
+              "kind": "investment",
+              "historicalId": "1",
+              "labelSnapshot": "ACME Corp",
+              "liveId": 1,
+              "status": "live"
+            },
+            {
+              "kind": "saved-analysis",
+              "historicalId": "sa-1",
+              "labelSnapshot": "My analysis",
+              "liveId": "sa-1",
+              "status": "live"
+            }
+          ],
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Missing doc",
+        "question": "Why?",
+        "workspace": "research",
+        "evidence": [
+          {
+            "stance": "context",
+            "origin": "ai-draft",
+            "claim": "c",
+            "source": {
+              "title": "s",
+              "reference": "r",
+              "documentId": "99999999-9999-4999-8999-999999999999"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_SOURCE_MISMATCH",
+          "message": "Document source is unavailable; only an unchanged saved citation may be retained"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Version mismatch",
+        "question": "Why?",
+        "workspace": "research",
+        "evidence": [
+          {
+            "stance": "support",
+            "origin": "user",
+            "claim": "c",
+            "source": {
+              "title": "s",
+              "reference": "r",
+              "documentId": "11111111-1111-4111-8111-111111111111",
+              "documentVersion": 3
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_SOURCE_MISMATCH",
+          "message": "Document source no longer matches its saved version, digest, or passage"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Passage mismatch",
+        "question": "Why?",
+        "workspace": "research",
+        "evidence": [
+          {
+            "stance": "support",
+            "origin": "user",
+            "claim": "c",
+            "source": {
+              "title": "s",
+              "reference": "r",
+              "documentId": "11111111-1111-4111-8111-111111111111",
+              "passageOrdinal": 5
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_SOURCE_MISMATCH",
+          "message": "Document source no longer matches its saved version, digest, or passage"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Dup evidence",
+        "question": "Why?",
+        "workspace": "research",
+        "evidence": [
+          {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "stance": "support",
+            "origin": "user",
+            "claim": "c",
+            "source": {
+              "title": "s",
+              "reference": "r"
+            }
+          },
+          {
+            "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "stance": "oppose",
+            "origin": "user",
+            "claim": "c2",
+            "source": {
+              "title": "s2",
+              "reference": "r2"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER",
+          "message": "Duplicate evidence id"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Dup link",
+        "question": "Why?",
+        "workspace": "research",
+        "links": {
+          "categoryIds": [
+            1,
+            1
+          ],
+          "investmentIds": [],
+          "savedAnalysisIds": []
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER",
+          "message": "Duplicate dossier link"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Unknown link",
+        "question": "Why?",
+        "workspace": "research",
+        "links": {
+          "categoryIds": [
+            99
+          ],
+          "investmentIds": [],
+          "savedAnalysisIds": []
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER_LINK",
+          "message": "Unknown category link: 99"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "Unknown analysis link",
+        "question": "Why?",
+        "workspace": "research",
+        "links": {
+          "categoryIds": [],
+          "investmentIds": [],
+          "savedAnalysisIds": [
+            "sa-x"
+          ]
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER_LINK",
+          "message": "Unknown saved-analysis link: sa-x"
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "  ",
+        "question": "Why?",
+        "workspace": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER",
+          "message": "title: Too small: expected string to have >=1 characters; workspace: Invalid option: expected one of \"budgeting\"|\"portfolio\"|\"research\"|\"cross-workspace\""
+        }
+      }
+    },
+    {
+      "operationId": "createResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers",
+      "body": {
+        "title": "t",
+        "question": "Why?",
+        "workspace": "research",
+        "zzz": 1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER",
+          "message": "body: Unrecognized key: \"zzz\""
+        }
+      }
+    },
+    {
+      "operationId": "updateResearchDossier",
+      "method": "PUT",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+      "body": {
+        "title": "Seeded dossier",
+        "question": "Why ACME now?",
+        "workspace": "research",
+        "expectedVersion": 1,
+        "assumptions": [],
+        "openQuestions": [],
+        "links": {
+          "categoryIds": [
+            1
+          ],
+          "investmentIds": [
+            1
+          ],
+          "savedAnalysisIds": []
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "version": 2,
+          "links": {
+            "categoryIds": [
+              1
+            ],
+            "investmentIds": [
+              1
+            ],
+            "savedAnalysisIds": []
+          },
+          "title": "Seeded dossier",
+          "evidence": [],
+          "question": "Why ACME now?",
+          "workspace": "research",
+          "conclusion": "",
+          "reviewDate": null,
+          "userThesis": "",
+          "assumptions": [],
+          "openQuestions": [],
+          "linkDetails": [
+            {
+              "kind": "category",
+              "historicalId": "1",
+              "labelSnapshot": "Food: Groceries",
+              "liveId": 1,
+              "status": "live"
+            },
+            {
+              "kind": "investment",
+              "historicalId": "1",
+              "labelSnapshot": "ACME Corp",
+              "liveId": 1,
+              "status": "live"
+            },
+            {
+              "kind": "investment",
+              "historicalId": "9",
+              "labelSnapshot": "Old fund",
+              "liveId": null,
+              "status": "deleted"
+            }
+          ],
+          "createdAt": "2026-06-01T08:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateResearchDossier",
+      "method": "PUT",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+      "body": {
+        "title": "Seeded dossier",
+        "question": "Why ACME now?",
+        "workspace": "research",
+        "expectedVersion": 1
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_VERSION_CONFLICT",
+          "message": "Dossier version changed; reload before saving"
+        }
+      }
+    },
+    {
+      "operationId": "updateResearchDossier",
+      "method": "PUT",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+      "body": {
+        "title": "Seeded dossier",
+        "question": "Why?",
+        "workspace": "research",
+        "expectedVersion": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_DOSSIER",
+          "message": "expectedVersion: Invalid input: expected number, received string"
+        }
+      }
+    },
+    {
+      "operationId": "restoreResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444/restore",
+      "body": {
+        "version": 1,
+        "expectedVersion": 2
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "version": 3,
+          "links": {
+            "categoryIds": [
+              1
+            ],
+            "investmentIds": [],
+            "savedAnalysisIds": [
+              "sa-1"
+            ]
+          },
+          "title": "Seeded dossier",
+          "evidence": [],
+          "question": "Why ACME?",
+          "workspace": "research",
+          "conclusion": "",
+          "reviewDate": null,
+          "userThesis": "grows with index",
+          "assumptions": [
+            "markets rise"
+          ],
+          "openQuestions": [],
+          "linkDetails": [
+            {
+              "kind": "category",
+              "historicalId": "1",
+              "labelSnapshot": "Food: Groceries",
+              "liveId": 1,
+              "status": "live"
+            },
+            {
+              "kind": "investment",
+              "historicalId": "9",
+              "labelSnapshot": "Old fund",
+              "liveId": null,
+              "status": "deleted"
+            },
+            {
+              "kind": "saved-analysis",
+              "historicalId": "sa-1",
+              "labelSnapshot": "My analysis",
+              "liveId": "sa-1",
+              "status": "live"
+            }
+          ],
+          "createdAt": "2026-06-01T08:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "restoreResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444/restore",
+      "body": {
+        "version": 99,
+        "expectedVersion": 3
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_VERSION_NOT_FOUND",
+          "message": "Dossier version not found"
+        }
+      }
+    },
+    {
+      "operationId": "restoreResearchDossier",
+      "method": "POST",
+      "path": "/api/research-dossiers/55555555-5555-4555-8555-555555555555/restore",
+      "body": {
+        "version": 1,
+        "expectedVersion": 99
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_VERSION_CONFLICT",
+          "message": "Dossier version changed; reload before saving"
+        }
+      }
+    },
+    {
+      "operationId": "exportResearchDossier",
+      "method": "GET",
+      "path": "/api/research-dossiers/44444444-4444-4444-8444-444444444444/export",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "schemaVersion": 1,
+          "exportedAt": "2026-06-15T09:00:00.000Z",
+          "dossiers": [
+            {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "version": 3,
+              "links": {
+                "categoryIds": [
+                  1
+                ],
+                "investmentIds": [],
+                "savedAnalysisIds": [
+                  "sa-1"
+                ]
+              },
+              "title": "Seeded dossier",
+              "evidence": [],
+              "question": "Why ACME?",
+              "workspace": "research",
+              "conclusion": "",
+              "reviewDate": null,
+              "userThesis": "grows with index",
+              "assumptions": [
+                "markets rise"
+              ],
+              "openQuestions": [],
+              "linkDetails": [
+                {
+                  "kind": "category",
+                  "historicalId": "1",
+                  "labelSnapshot": "Food: Groceries",
+                  "liveId": 1,
+                  "status": "live"
+                },
+                {
+                  "kind": "investment",
+                  "historicalId": "9",
+                  "labelSnapshot": "Old fund",
+                  "liveId": null,
+                  "status": "deleted"
+                },
+                {
+                  "kind": "saved-analysis",
+                  "historicalId": "sa-1",
+                  "labelSnapshot": "My analysis",
+                  "liveId": "sa-1",
+                  "status": "live"
+                }
+              ],
+              "createdAt": "2026-06-01T08:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z",
+              "versions": [
+                {
+                  "version": 3,
+                  "snapshot": {
+                    "links": {
+                      "categoryIds": [
+                        1
+                      ],
+                      "investmentIds": [],
+                      "savedAnalysisIds": [
+                        "sa-1"
+                      ]
+                    },
+                    "title": "Seeded dossier",
+                    "evidence": [],
+                    "question": "Why ACME?",
+                    "workspace": "research",
+                    "conclusion": "",
+                    "reviewDate": null,
+                    "userThesis": "grows with index",
+                    "assumptions": [
+                      "markets rise"
+                    ],
+                    "openQuestions": []
+                  },
+                  "createdAt": "2026-06-15T09:00:00.000Z"
+                },
+                {
+                  "version": 2,
+                  "snapshot": {
+                    "links": {
+                      "categoryIds": [
+                        1
+                      ],
+                      "investmentIds": [
+                        1
+                      ],
+                      "savedAnalysisIds": []
+                    },
+                    "title": "Seeded dossier",
+                    "evidence": [],
+                    "question": "Why ACME now?",
+                    "workspace": "research",
+                    "conclusion": "",
+                    "reviewDate": null,
+                    "userThesis": "",
+                    "assumptions": [],
+                    "openQuestions": []
+                  },
+                  "createdAt": "2026-06-15T09:00:00.000Z"
+                },
+                {
+                  "version": 1,
+                  "snapshot": {
+                    "links": {
+                      "categoryIds": [
+                        1
+                      ],
+                      "investmentIds": [],
+                      "savedAnalysisIds": [
+                        "sa-1"
+                      ]
+                    },
+                    "title": "Seeded dossier",
+                    "evidence": [],
+                    "question": "Why ACME?",
+                    "workspace": "research",
+                    "conclusion": "",
+                    "reviewDate": null,
+                    "userThesis": "grows with index",
+                    "assumptions": [
+                      "markets rise"
+                    ],
+                    "openQuestions": []
+                  },
+                  "createdAt": "2026-06-01T08:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "deleteResearchDossier",
+      "method": "DELETE",
+      "path": "/api/research-dossiers/55555555-5555-4555-8555-555555555555",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "deleteResearchDossier",
+      "method": "DELETE",
+      "path": "/api/research-dossiers/55555555-5555-4555-8555-555555555555",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DOSSIER_NOT_FOUND",
+          "message": "Research dossier not found"
+        }
+      }
+    }
+  ]
+}

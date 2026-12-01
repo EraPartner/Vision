@@ -1131,6 +1131,26 @@ the upsert behind `researchSetProviderKey` with the route's trim-and-non-empty r
 (12 steps: the roster, the masked set and clear, the rejections of an unknown provider and
 every bad `api_key` shape) pins them.
 
+The research dossiers run in-process too (`Areas/ResearchDossiers.swift`, the fourth P24
+sub-phase): the local, versioned dossiers of `services/researchDossierService.ts` — the
+strict content schema over the Zod engine (the trimmed non-empty bounds, the calendar-date
+pattern-and-refine pair, the offset datetime, the UUID and digest formats, the evidence and
+link caps, the strict objects' `Unrecognized key` issues, the defaults, and the
+`<path>: <message>` join the 400 `INVALID_DOSSIER` carries), the evidence ids assigned at
+`normalizeContent` with the duplicate refusals, the document provenance checks (the
+unchanged-snapshot exemption, the unavailable source and the version/digest/passage
+mismatches of `DOSSIER_SOURCE_MISMATCH`, and the save-time pinning of a live citation's
+version and digest), the live link resolution (`categories`/`investments`/`saved_analyses`
+labels, the `INVALID_DOSSIER_LINK` refusal) with the unavailable links kept after the live
+ones by their continuing ordinals, the versioned writes with the `expectedVersion`
+conflict (409 `DOSSIER_VERSION_CONFLICT`), the restore through its recorded snapshot, and
+the two JSON exports under `schemaVersion: 1`. The `researchDossiers` corpus (31 steps: the
+coerced list query with its NaN/int/bounds messages, the summaries with the
+`content_json->>` projection, both exports, the hydrate with live and deleted link
+details, the create shapes — trimmed, full with the pinned citation, and the eight
+rejections — the update and its conflict, the restore paths, and the delete) pins them; the
+random ids and the written timestamps compare by form, as the tokens do.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

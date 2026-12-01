@@ -7736,6 +7736,321 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  researchDossiers: {
+    router: { module: "researchDossiers.ts", mountPath: "/api/research-dossiers" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO categories (id, general, detail, path_name, name, legacy_compatible, is_active, created_at, updated_at) VALUES
+        (1, 'FOOD', 'GROCERIES', 'FOOD:GROCERIES', 'Food: Groceries', 0, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,
+         price_provider, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.5', 18, 6), 1, 'manual',
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, created_at, updated_at) VALUES
+        ('sa-1', 'def-1', 'My analysis', 'research', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version,
+         extraction_status, created_at, updated_at) VALUES
+        ('11111111-1111-4111-8111-111111111111', 'Annual report', 'manual.pdf', 'application/pdf',
+         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 2, 'ready', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO ai_research_passages (id, document_id, ordinal, content, created_at) VALUES
+        ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111', 0,
+         'the passage', '${SEED_TIME}'),
+        ('22222222-2222-4222-8222-222222222223', '11111111-1111-4111-8111-111111111111', 1,
+         'the second passage', '${SEED_TIME}')`,
+      // Two seeded dossiers: one with a live category link and one unavailable investment
+      // link (its live target never existed), the second with two versions for the restore.
+      `INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', 1, 'research', 'Seeded dossier',
+         vision_jsonb('{"title":"Seeded dossier","workspace":"research","question":"Why ACME?","userThesis":"grows with index","assumptions":["markets rise"],"openQuestions":[],"conclusion":"","reviewDate":null,"evidence":[],"links":{"categoryIds":[1],"investmentIds":[],"savedAnalysisIds":["sa-1"]}}'), '2026-06-01T08:00:00.000000Z', '2026-06-01T08:00:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', 2, 'portfolio', 'Second dossier',
+         vision_jsonb('{"title":"Seeded dossier v1","workspace":"research","question":"Why ACME?","userThesis":"","assumptions":[],"openQuestions":[],"conclusion":"","reviewDate":"2026-01-15","evidence":[],"links":{"categoryIds":[],"investmentIds":[],"savedAnalysisIds":[]}}'), '2026-06-02T08:00:00.000000Z', '2026-06-03T08:00:00.000000Z')`,
+      `INSERT INTO research_dossier_versions (dossier_id, version, snapshot_json, created_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', 1, vision_jsonb('{"title":"Seeded dossier","workspace":"research","question":"Why ACME?","userThesis":"grows with index","assumptions":["markets rise"],"openQuestions":[],"conclusion":"","reviewDate":null,"evidence":[],"links":{"categoryIds":[1],"investmentIds":[],"savedAnalysisIds":["sa-1"]}}'), '2026-06-01T08:00:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', 1, vision_jsonb('{"title":"Seeded dossier v1","workspace":"research","question":"Why ACME?","userThesis":"","assumptions":[],"openQuestions":[],"conclusion":"","reviewDate":"2026-01-15","evidence":[],"links":{"categoryIds":[],"investmentIds":[],"savedAnalysisIds":[]}}'), '2026-06-02T08:00:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', 2, vision_jsonb('{"title":"Seeded dossier","workspace":"research","question":"Why ACME?","userThesis":"grows with index","assumptions":["markets rise"],"openQuestions":[],"conclusion":"","reviewDate":null,"evidence":[],"links":{"categoryIds":[1],"investmentIds":[],"savedAnalysisIds":["sa-1"]}}'), '2026-06-03T08:00:00.000000Z')`,
+      `INSERT INTO research_dossier_links (dossier_id, link_type, ordinal, historical_id,
+         label_snapshot, category_id) VALUES
+        ('44444444-4444-4444-8444-444444444444', 'category', 0, '1', 'Food: Groceries', 1)`,
+      `INSERT INTO research_dossier_links (dossier_id, link_type, ordinal, historical_id,
+         label_snapshot) VALUES
+        ('44444444-4444-4444-8444-444444444444', 'investment', 0, '9', 'Old fund')`,
+    ],
+    steps: [
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=1" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=abc" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=0" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=501&offset=1.5" },
+      { operationId: "exportResearchDossiers", method: "GET", path: "/api/research-dossiers/export" },
+      {
+        operationId: "getResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+      },
+      {
+        operationId: "listResearchDossierVersions",
+        method: "GET",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/versions",
+      },
+      {
+        operationId: "listResearchDossierVersions",
+        method: "GET",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555/versions",
+      },
+      { operationId: "getResearchDossier", method: "GET", path: "/api/research-dossiers/not-a-uuid" },
+      {
+        operationId: "getResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/33333333-3333-4333-8333-333333333333",
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: { title: "  Trimmed  ", question: "Why?", workspace: "research" },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "With evidence",
+          question: "Why?",
+          workspace: "research",
+          reviewDate: "2026-01-15",
+          userThesis: "thesis text",
+          assumptions: ["a1", "a2"],
+          openQuestions: ["q1"],
+          conclusion: "done",
+          evidence: [
+            {
+              stance: "support",
+              origin: "user",
+              claim: "Revenue grew",
+              notes: "from the annual report",
+              source: {
+                title: "Annual report citation",
+                reference: "page 12",
+                sourceDate: "2026-01-15",
+                accessedAt: "2026-01-15T10:00:00.123Z",
+                documentId: "11111111-1111-4111-8111-111111111111",
+                passageOrdinal: 0,
+              },
+            },
+          ],
+          links: { categoryIds: [1], investmentIds: [1], savedAnalysisIds: ["sa-1"] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Missing doc",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              stance: "context",
+              origin: "ai-draft",
+              claim: "c",
+              source: {
+                title: "s",
+                reference: "r",
+                documentId: "99999999-9999-4999-8999-999999999999",
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Version mismatch",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              stance: "support",
+              origin: "user",
+              claim: "c",
+              source: {
+                title: "s",
+                reference: "r",
+                documentId: "11111111-1111-4111-8111-111111111111",
+                documentVersion: 3,
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Passage mismatch",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              stance: "support",
+              origin: "user",
+              claim: "c",
+              source: {
+                title: "s",
+                reference: "r",
+                documentId: "11111111-1111-4111-8111-111111111111",
+                passageOrdinal: 5,
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Dup evidence",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              stance: "support",
+              origin: "user",
+              claim: "c",
+              source: { title: "s", reference: "r" },
+            },
+            {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              stance: "oppose",
+              origin: "user",
+              claim: "c2",
+              source: { title: "s2", reference: "r2" },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Dup link",
+          question: "Why?",
+          workspace: "research",
+          links: { categoryIds: [1, 1], investmentIds: [], savedAnalysisIds: [] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Unknown link",
+          question: "Why?",
+          workspace: "research",
+          links: { categoryIds: [99], investmentIds: [], savedAnalysisIds: [] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Unknown analysis link",
+          question: "Why?",
+          workspace: "research",
+          links: { categoryIds: [], investmentIds: [], savedAnalysisIds: ["sa-x"] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: { title: "  ", question: "Why?", workspace: "x" },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: { title: "t", question: "Why?", workspace: "research", zzz: 1 },
+      },
+      {
+        operationId: "updateResearchDossier",
+        method: "PUT",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+        body: {
+          title: "Seeded dossier",
+          question: "Why ACME now?",
+          workspace: "research",
+          expectedVersion: 1,
+          assumptions: [],
+          openQuestions: [],
+          links: { categoryIds: [1], investmentIds: [1], savedAnalysisIds: [] },
+        },
+      },
+      {
+        operationId: "updateResearchDossier",
+        method: "PUT",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+        body: {
+          title: "Seeded dossier",
+          question: "Why ACME now?",
+          workspace: "research",
+          expectedVersion: 1,
+        },
+      },
+      {
+        operationId: "updateResearchDossier",
+        method: "PUT",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+        body: {
+          title: "Seeded dossier",
+          question: "Why?",
+          workspace: "research",
+          expectedVersion: "x",
+        },
+      },
+      {
+        operationId: "restoreResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/restore",
+        body: { version: 1, expectedVersion: 2 },
+      },
+      {
+        operationId: "restoreResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/restore",
+        body: { version: 99, expectedVersion: 3 },
+      },
+      {
+        operationId: "restoreResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555/restore",
+        body: { version: 1, expectedVersion: 99 },
+      },
+      {
+        operationId: "exportResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/export",
+      },
+      {
+        operationId: "deleteResearchDossier",
+        method: "DELETE",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555",
+      },
+      {
+        operationId: "deleteResearchDossier",
+        method: "DELETE",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
