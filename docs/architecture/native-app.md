@@ -771,8 +771,11 @@ tables. The create and update bodies go through the ported zod schemas with thei
 (`categoryIds` is a required `validateIntArray`, so an absent key answers `categoryIds contains
 invalid value: undefined`; null or "" clears a date bound; any value `new Date` cannot parse is
 `Invalid date for "dateRangeStart"`, checked through the JavaScriptCore engine like the
-recipient patterns; the create defaults run before the `chartType`/`chartVariant` combination
-rule), the memberships are replaced delete-plus-insert through `json_each` with unique ids
+recipient patterns, except a date-only text, where Bun trims whitespace and rolls any day 1-31
+of a real month that the system engine rejects; the create defaults run before the
+`chartType`/`chartVariant` combination rule), a text date bound is written through `ts_date`
+as `writePlugin` converts a DATE column (a timestamp keeps its written date, `2025-02-30` is
+the 22008 500), the memberships are replaced delete-plus-insert through `json_each` with unique ids
 ascending, and a dangling membership id is the service's 400 `One or more selected saved-chart
 filters no longer exist.` (`translateMembershipError` matches the mapped foreign-key SQLSTATE,
 `database/sqlite/errors.ts`), not the constraint 500 of a later read. The corpora are

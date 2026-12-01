@@ -210,21 +210,30 @@ enum SavedChartsArea {
         Zod.transform(.unknown) { value, issues in
             if case .null? = value { return .null }
             if case .string("")? = value { return .null }
-            switch value {
-            case .string?, .number?:
-                guard JavaScriptRegExp.shared.dateIsValid(value) else {
-                    issues.append(ZodIssue(message: "Invalid date for \"\(field)\""))
-                    return nil
-                }
-                return value
-            default:
-                guard JavaScriptRegExp.shared.dateIsValid(value) else {
-                    issues.append(ZodIssue(message: "Invalid date for \"\(field)\""))
-                    return nil
-                }
-                return value
+            guard dateIsValid(value) else {
+                issues.append(ZodIssue(message: "Invalid date for \"\(field)\""))
+                return nil
             }
+            return value
         }.optional
+    }
+
+    /// Bun's `new Date(value)` validity. Bun's parser differs from the system
+    /// JavaScriptCore on a date-only text: it trims surrounding whitespace and accepts
+    /// any day 1-31 of a real month, rolling the overflow (`"2025-02-30"` is 2 March),
+    /// where the system engine answers Invalid Date. That form is decided here; every
+    /// other value goes to the engine.
+    static func dateIsValid(_ value: JSValue?) -> Bool {
+        if case .string(let text)? = value {
+            let bytes = Array(JavaScriptWhitespace.trim(text).utf8)
+            if bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
+                [0, 1, 2, 3, 5, 6, 8, 9].allSatisfy({ (48...57).contains(bytes[$0]) })
+            {
+                func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) } }
+                return (1...12).contains(number(5..<7)) && (1...31).contains(number(8..<10))
+            }
+        }
+        return JavaScriptRegExp.shared.dateIsValid(value)
     }
 
     /// `nameField`: the custom message for a missing value, a non-string or blank text,
@@ -359,13 +368,15 @@ enum SavedChartsArea {
         }
     }
 
-    /// A date bound as the repository binds it: the raw value (`to_char` reads a text
-    /// date; a number was always passed through as the shape the caller sent).
-    static func dateValue(_ value: JSValue?) -> SQLValue {
+    /// A date bound as `writePlugin`'s `dateValue` converts it for the DATE column: text
+    /// through PostgreSQL's date input (`ts_date`, so a timestamp keeps its written date
+    /// and an out-of-range day is the 22008 500), a number bound raw (the column's type
+    /// check answers the 500), null as null.
+    static func dateValue(_ value: JSValue?) -> (placeholder: String, value: SQLValue) {
         switch value {
-        case .string(let text)?: return .text(text)
-        case .number(let number)?: return .real(number)
-        default: return .null
+        case .string(let text)?: return ("ts_date(?)", .text(text))
+        case .number(let number)?: return ("?", .real(number))
+        default: return ("?", .null)
         }
     }
 
@@ -375,12 +386,14 @@ enum SavedChartsArea {
         guard let name = input.name else {
             throw BackendHTTPError.validation("saved chart insert needs a name")
         }
+        let start = Self.dateValue(input.dateRangeStart)
+        let end = Self.dateValue(input.dateRangeEnd)
         let row = try session.transaction { () throws -> SavedChartRow? in
             let inserted = try session.row(
                 """
                 INSERT INTO saved_charts (name, chart_type, all_categories, all_recipients, all_tags,
                   chart_variant, time_bucket, date_range_start, date_range_end)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                VALUES (?, ?, ?, ?, ?, ?, ?, \(start.placeholder), \(end.placeholder)) RETURNING id
                 """,
                 [
                     .text(name),
@@ -390,8 +403,8 @@ enum SavedChartsArea {
                     .integer(input.allTags == true ? 1 : 0),
                     input.chartVariant.map(SQLValue.text) ?? .null,
                     input.timeBucket.map(SQLValue.text) ?? .null,
-                    Self.dateValue(input.dateRangeStart),
-                    Self.dateValue(input.dateRangeEnd),
+                    start.value,
+                    end.value,
                 ])
             guard let id = try inserted?.integerId("id") else {
                 throw SQLRowDecodingError(column: "id", problem: "the saved chart insert returned no row")
@@ -456,12 +469,14 @@ enum SavedChartsArea {
                 arguments.append(.text(timeBucket))
             }
             if let dateRangeStart = input.dateRangeStart {
-                sets.append("date_range_start = ?")
-                arguments.append(dateValue(dateRangeStart))
+                let date = dateValue(dateRangeStart)
+                sets.append("date_range_start = \(date.placeholder)")
+                arguments.append(date.value)
             }
             if let dateRangeEnd = input.dateRangeEnd {
-                sets.append("date_range_end = ?")
-                arguments.append(dateValue(dateRangeEnd))
+                let date = dateValue(dateRangeEnd)
+                sets.append("date_range_end = \(date.placeholder)")
+                arguments.append(date.value)
             }
             if !sets.isEmpty {
                 arguments.append(.integer(Int64(id)))

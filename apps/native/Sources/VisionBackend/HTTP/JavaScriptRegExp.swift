@@ -81,8 +81,9 @@ final class JavaScriptRegExp: @unchecked Sendable {
     }
 
     /// `new Date(value).getTime()` for any JSON value: true when the engine parses it to a
-    /// valid date, false for an Invalid Date. The engine is JavaScriptCore, so the accepted
-    /// forms match the TypeScript backend's `new Date` exactly.
+    /// valid date, false for an Invalid Date, as the system JavaScriptCore parses it. Bun's
+    /// parser is more lenient on some forms (`SavedChartsArea.dateIsValid` covers the
+    /// date-only text).
     func dateIsValid(_ value: JSValue?) -> Bool {
         withEngine { engine in
             let script = "visionDateValid(\(value.map { $0.jsonText } ?? "undefined"))"
