@@ -147,7 +147,7 @@ enum AnalysisExecutor {
             columns: columns,
             rows: rows.map { row in
                 columns.map { column in
-                    (try? row.value("\(column.name)\(storedValueHint(column.declaredType))) ?? .null
+                    (try? row.value("\(column.name)\(storedValueHint(column.declaredType))")) ?? .null
                 }
             })
     }
