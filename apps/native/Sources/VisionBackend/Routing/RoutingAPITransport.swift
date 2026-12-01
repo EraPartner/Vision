@@ -29,7 +29,7 @@ public enum PortedOperations {
         "getImportBatches", "deleteImportBatch",
         "previewImportBatch", "overrideImportRow", "overrideImportRowCategory", "commitImportBatch",
         "uploadAttachment", "getSupportedAdapters", "getInfoBanks", "getRecurringPatterns",
-        "getTransactionCount", "getDeductionCandidates",
+        "getTransactionCount", "getDeductionCandidates", "getInsightsDigest", "dismissInsight", "getInsightsCount",
         "getPortfolioPerformanceByBroker", "getPortfolioSummary", "getPortfolioPerformance",
         "getNetWorth", "getNetWorthByAccount",
         "importCsv", "importCsvCustom", "importCsvStream", "importRecipients", "importCategories",
@@ -193,6 +193,7 @@ public struct InProcessBackend: Sendable {
         PortfolioImportUploadsArea.register(&backend, database: database)
         SavedChartsArea.register(&backend, database: database)
         CrossWorkspaceArea.register(&backend, database: database)
+        InsightsArea.register(&backend, database: database)
         return backend
     }
 

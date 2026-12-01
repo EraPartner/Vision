@@ -848,6 +848,31 @@ outflows across 2025/2026 and the inactive/income/out-of-year skips) and the pla
 `parity/plans/deductions.jsonl` (73 classifier cases: every word set and phrase, the
 precedence overlaps, the tokenizer's punctuation and diacritics) hold the replay.
 
+The insights digest stack (`getInsightsDigest`, `getInsightsCount`, `dismissInsight`, P21)
+runs in-process (`Areas/Insights.swift` plus `Forecast/CashflowForecast.swift`): the digest
+answers the subscription-creep findings (the recurring-pattern detector reused through
+`InfoArea.detectRecurringPatterns`, filtered by the dismissal records and capped to five
+per list by confidence), the category outliers (the day-1..N like-for-like window over six
+prior months, median and MAD, modified z 0.6745 with the near-zero-MAD floor, and the
+dismissal suppression with the 14-day window, the +0.5 re-alert margin and the
+latest-dismissal-wins rule), and the cash forecast insight (the primary method's month-end
+projection with the p10/p90 bands, the moved-significantly margin and the `alert` prominence),
+all degraded to an empty digest on any failure as the TS route does. The count answers the
+singleton `insight_digest_state` row: ready with the persisted count while the dirty version
+matches and the 216-hour freshness holds, pending or unavailable otherwise. The forecast
+orchestrator behind the insight is the P20 `computeCashflowForecast` port pared to the
+digest's defaults: the four grouped queries with the 36-month history window, the per-day
+Decimal aggregation through the rate converter, the point methods, the ensemble and the two
+Monte Carlo methods, the walk-forward backtest with its per-method accuracy upserts, and
+the `cashflow_forecast_mc` cache (6 h TTL, unique on user/month/filter hash) — the accuracy
+rows the first digest writes change a recomputation's ensemble weights, so the DB cache is
+load-bearing and ports, while the detectors' 3-minute in-process caches cannot expire under
+the frozen replay clock and stay out. The corpus (22 steps, its own seed: weekly/monthly
+recipients with a mid-year price change, a spiked groceries month against a regular
+baseline, salary history for the forecast) keeps every count step behind a digest step
+because the route's background-refresh race cannot be recorded deterministically, and
+pins the dismissal union's zod messages, the 404 probes and the partial-index upserts.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

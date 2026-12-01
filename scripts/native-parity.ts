@@ -3442,6 +3442,210 @@ export const AREAS: Record<string, ParityArea> = {
     ],
   },
 
+  // The insights digest (`routes/info/statistics.ts`): the three detectors over one
+  // seed — the recurring-expense patterns the subscription-creep slice reads, a
+  // category with a flat baseline and a current-month overspend (the modified
+  // z-score's near-zero-MAD branch), a stable control category, and the monthly
+  // ledger the Monte-Carlo forecast needs. The steps keep every count behind a
+  // digest: the count's background refresh is a race a corpus cannot record
+  // deterministically, and a digest first leaves the state row ready. The fixed
+  // clock pins the month-end projection and the dismissal suppression window.
+  insights: {
+    router: { module: "info.ts", mountPath: "/api/info" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO recipients (id, name, normalized_name, is_active, created_at, updated_at) VALUES
+        (1, 'GYM', 'gym', 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'STREAM', 'stream', 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'SALARY CO', 'co salary', 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, 'ONEOFF', 'oneoff', 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, 'MARKET', 'market', 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, 'UTILITY CO', 'co utility', 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO categories (id, general, detail, name, path_name, legacy_compatible, created_at, updated_at) VALUES
+        (51, 'GROCERIES', 'GROCERIES', 'GROCERIES', 'GROCERIES', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (52, 'UTILITIES', 'UTILITIES', 'UTILITIES', 'UTILITIES', 0, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO accounts (id, name, currency, type, created_at, updated_at, import_identity) VALUES
+        (1, 'Main', 'EUR', 'checking', '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-00000000ef01')`,
+      `INSERT INTO transactions (id, date, amount, currency, memo, recipient_id, account_id, category_id, is_active, created_at, updated_at) VALUES
+        (301, '2026-03-02', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (302, '2026-03-09', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (303, '2026-03-16', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (304, '2026-03-23', vision_numeric('-29.5', 18, 4), 'EUR', 'GYM', 1, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (305, '2026-04-06', vision_numeric('-34.5', 18, 4), 'EUR', 'GYM RAISED', 1, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (306, '2026-04-13', vision_numeric('-34.5', 18, 4), 'EUR', 'GYM RAISED', 1, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (311, '2026-02-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (312, '2026-03-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (313, '2026-04-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (314, '2026-05-05', vision_numeric('-12.99', 18, 4), 'EUR', 'STREAM', 2, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (321, '2025-10-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (322, '2025-11-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (323, '2025-12-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (324, '2026-01-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (325, '2026-02-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (326, '2026-03-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (327, '2026-04-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (328, '2026-05-25', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (329, '2026-06-10', vision_numeric('2500', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (331, '2025-12-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (332, '2026-01-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (333, '2026-02-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (334, '2026-03-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (335, '2026-04-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (336, '2026-05-05', vision_numeric('-100', 18, 4), 'EUR', 'GROCERIES', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (337, '2026-06-10', vision_numeric('-400', 18, 4), 'EUR', 'GROCERIES SPIKE', 5, 1, 51, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (341, '2026-01-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (342, '2026-02-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (343, '2026-03-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (344, '2026-04-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (345, '2026-05-07', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (346, '2026-06-09', vision_numeric('-100', 18, 4), 'EUR', 'UTILITIES', 6, 1, 52, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    steps: [
+      {
+        operationId: "getInsightsDigest",
+        method: "GET",
+        path: "/api/info/insights-digest",
+      },
+      {
+        operationId: "getInsightsCount",
+        method: "GET",
+        path: "/api/info/insights-count",
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_new", recipient_id: 1 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_price_change", recipient_id: 1 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: {
+          kind: "category_outlier",
+          category_id: 51,
+          month_key: "2026-06",
+        },
+      },
+      {
+        operationId: "getInsightsDigest",
+        method: "GET",
+        path: "/api/info/insights-digest",
+      },
+      {
+        operationId: "getInsightsCount",
+        method: "GET",
+        path: "/api/info/insights-count",
+      },
+      {
+        operationId: "getInsightsDigest",
+        method: "GET",
+        path: "/api/info/insights-digest",
+      },
+      {
+        operationId: "getInsightsCount",
+        method: "GET",
+        path: "/api/info/insights-count",
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_new", recipient_id: 999 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: {
+          kind: "category_outlier",
+          category_id: 52,
+          month_key: "2026-06",
+        },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: {
+          kind: "category_outlier",
+          category_id: 51,
+          month_key: "2026-05",
+        },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: {},
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "other" },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_new" },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_new", recipient_id: 0 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_new", recipient_id: "abc" },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "subscription_new", recipient_id: 1, extra: 1 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: {
+          kind: "category_outlier",
+          category_id: 51,
+          month_key: "2026-13",
+        },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "category_outlier", category_id: 51 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: { kind: "category_outlier", category_id: 51, month_key: 5 },
+      },
+      {
+        operationId: "dismissInsight",
+        method: "PUT",
+        path: "/api/info/insight-dismissals",
+        body: [],
+      },
+    ],
+  },
+
   attachments: {
     router: { module: "attachments.ts", mountPath: "/api/attachments" },
     // The whole area records on the fixed clock: the list after the last upload is
