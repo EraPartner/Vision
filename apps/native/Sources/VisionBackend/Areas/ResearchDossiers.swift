@@ -578,6 +578,15 @@ enum ResearchDossiersArea {
     static func writeVersion(
         _ session: BackendSession, id: String, expectedVersion: Int, content: inout JSObject
     ) throws -> [String: JSONValue] {
+        // `withTransaction`: a failed version insert or link rewrite rolls the update back.
+        try session.transaction { () throws -> [String: JSONValue] in
+            try writeVersionInTransaction(session, id: id, expectedVersion: expectedVersion, content: &content)
+        }
+    }
+
+    private static func writeVersionInTransaction(
+        _ session: BackendSession, id: String, expectedVersion: Int, content: inout JSObject
+    ) throws -> [String: JSONValue] {
         let current = try getRow(session, id: id)
         if try current.integerId("version") != expectedVersion { throw versionConflict }
         try validateDocuments(
@@ -783,6 +792,8 @@ extension ResearchDossiersArea {
                     "expectedVersion: Invalid input: expected number, received undefined")
             }
             content["expectedVersion"] = nil
+            // `writeVersion(id, expectedVersion, normalizeContent(content))`.
+            content = try Self.normalizeContent(.object(content))
             return try await database.run { session in
                 HandlerResult(
                     data: .object(

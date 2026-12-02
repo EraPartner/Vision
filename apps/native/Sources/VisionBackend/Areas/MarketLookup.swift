@@ -630,7 +630,10 @@ struct MarketLookupService {
             let b = other["publishedAt"]?.doubleValue ?? 0
             return b < a
         }
-        let capped = Array(articles.prefix(newsCount))
+        // `.slice(0, newsCount)`: a negative end counts back from the end (`?count=-1` drops
+        // the last article); `prefix` would trap on it.
+        let end = newsCount < 0 ? max(articles.count + newsCount, 0) : newsCount
+        let capped = Array(articles.prefix(end))
         let items = capped.map { JSONValue.object($0) }
         return [
             "items": .array(items),

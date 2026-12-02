@@ -85,6 +85,8 @@ enum ResearchMappingsArea {
         if case .array(let items)? = value {
             return items.isEmpty ? "" : JavaScriptWhitespace.trim(looseText(items.first))
         }
+        // `if (value == null) return ""`.
+        guard let value, value != .null else { return "" }
         return JavaScriptWhitespace.trim(looseText(value))
     }
 
