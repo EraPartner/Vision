@@ -9268,6 +9268,645 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+
+  // The research document routes of routes/aiResearchDocuments.ts: the bounded list, the
+  // multipart ingest over services/aiResearchDocuments.ts (the extraction, the Ollama
+  // embeddings, the duplicate and version rules of the repository) and the delete. GET
+  // /:id is not in the native client's allow-list and stays on Bun. A ready upload's
+  // Ollama /api/embed answer is stubbed by URL exactly like the chat stubs; an
+  // unreachable embedding endpoint degrades to passages without embeddings, the
+  // service's own fallback. The whole area records under the fixed clock: the ingest
+  // writes now() timestamps the replay compares by form.
+  aiResearchDocuments: {
+    router: {
+      module: "aiResearchDocuments.ts",
+      mountPath: "/api/ai-research/documents",
+    },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version, extraction_status, extraction_error, created_at, updated_at) VALUES
+        ('aaaaaaaa-0000-4000-8000-000000000001', 'ACME annual report', 'ACME report', 'text/plain', '1111111111111111111111111111111111111111111111111111111111111111', 2, 'ready', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO ai_research_passages (id, document_id, ordinal, page_number, section, content, created_at) VALUES
+        ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 0, NULL, 'Margins', 'What were ACME margins in 2024? The gross margin was 42 percent.', '2025-03-01T09:00:00.000000Z')`,
+    ],
+    fetch: {
+      "http://127.0.0.1:11434/api/embed": {
+        status: 200,
+        body: JSON.stringify({
+          model: "nomic-embed-text",
+          embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+        }),
+      },
+    },
+    steps: [
+      {
+        operationId: "listAiResearchDocuments",
+        method: "GET",
+        path: "/api/ai-research/documents",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/not-a-uuid",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/99999999-9999-4999-8999-999999999999",
+      },
+      // The happy path: a ready text upload with both text fields, one passage.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "Q1 notes", source_name: "q1-notes.txt" },
+          files: [
+            filePart(
+              textBytes(
+                "What were ACME margins in 2024? The gross margin was 42 percent.",
+              ),
+              "q1.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // The same source and bytes return the stored document unchanged: the duplicate rule.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "Q1 notes again", source_name: "q1-notes.txt" },
+          files: [
+            filePart(
+              textBytes(
+                "What were ACME margins in 2024? The gross margin was 42 percent.",
+              ),
+              "q1-copy.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // The same source with new bytes is the next version.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [
+            filePart(
+              textBytes(
+                "The 2025 gross margin improved to 44 percent of revenue.",
+              ),
+              "q1-v2.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // An unreachable embedding endpoint degrades to a ready document without embeddings.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        fetch: {},
+        multipart: {
+          fields: { source_name: "offline-notes.txt" },
+          files: [
+            filePart(
+              textBytes("Offline evidence text."),
+              "offline.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // The embed stub comes back for the rest of the area.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        fetch: {
+          "http://127.0.0.1:11434/api/embed": {
+            status: 200,
+            body: JSON.stringify({
+              model: "nomic-embed-text",
+              embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+            }),
+          },
+        },
+        multipart: {
+          files: [
+            filePart(
+              textBytes("%PDF-1.4 fake pdf bytes"),
+              "report.pdf",
+              "application/pdf",
+            ),
+          ],
+        },
+      },
+      // text/html runs the entity-aware cleaner; the status stays ready.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "ACME html notes", source_name: "acme.html" },
+          files: [
+            filePart(
+              textBytes(
+                "<html><body><p>Gross margin &amp;lt; was 42%.</p><script>evil()</script><p>Second line.</p></body></html>",
+              ),
+              "acme.html",
+              "text/html",
+            ),
+          ],
+        },
+      },
+      // A NUL byte in the text fails the utf-8 decode.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [filePart([65, 0, 66], "binary.txt", "text/plain")],
+        },
+      },
+      // An empty file reaches the service's own guard and becomes the wrapped 400.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [filePart([], "empty.txt", "text/plain")],
+        },
+      },
+      // No file part at all is the route's own 400.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "No file" },
+          files: [],
+        },
+      },
+      // Empty text fields fall back to the uploaded file's name.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "", source_name: "" },
+          files: [
+            filePart(
+              textBytes("Named by the file."),
+              "fallback.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // An unsupported type that is not the PDF special case.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [
+            filePart(
+              textBytes("raw bytes"),
+              "blob.bin",
+              "application/octet-stream",
+            ),
+          ],
+        },
+      },
+      // A markdown heading becomes the passage's section.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { source_name: "notes.md" },
+          files: [
+            filePart(
+              textBytes("# Heading\n\nBody under the heading."),
+              "notes.md",
+              "text/markdown",
+            ),
+          ],
+        },
+      },
+      // The list again: every ingest, newest first.
+      {
+        operationId: "listAiResearchDocuments",
+        method: "GET",
+        path: "/api/ai-research/documents",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/aaaaaaaa-0000-4000-8000-000000000001",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/aaaaaaaa-0000-4000-8000-000000000001",
+      },
+    ],
+  },
+
+  // The AI investigations of routes/ai.ts's sibling routes/aiResearch.ts: the strict
+  // request schema, the job rows, the resume of waiting/failed/queued jobs and the
+  // cancel. The jobs the routes start run against the stubbed Ollama (/api/chat for the
+  // planner and the synthesis, /api/embed for the document search); the seeded jobs have
+  // fixed ids because a created job's random id never reaches a later step's path. The
+  // area records under the fixed clock: every timestamp the run writes compares by form.
+  aiResearch: {
+    router: { module: "aiResearch.ts", mountPath: "/api/ai-research" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version, extraction_status, extraction_error, created_at, updated_at) VALUES
+        ('aaaaaaaa-0000-4000-8000-000000000001', 'ACME annual report', 'ACME report', 'text/plain', '1111111111111111111111111111111111111111111111111111111111111111', 2, 'ready', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO ai_research_passages (id, document_id, ordinal, page_number, section, content, created_at) VALUES
+        ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 0, NULL, 'Margins', 'What were ACME margins in 2024? The gross margin was 42 percent.', '2025-03-01T09:00:00.000000Z')`,
+      // A waiting job: the comparison ambiguity stopped it before any step ran.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, created_at, updated_at) VALUES
+        ('11111111-0000-4000-8000-000000000001', 'Compare my spending this month', 'local', NULL, 'quick', 'en', 'waiting',
+          vision_jsonb('{"scope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{"schemaVersion":1,"resolvedScope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"assumptions":["All accounts in the selected workspaces are in scope."],"ambiguity":{"material":true,"question":"Which comparison periods should Vision use?"},"steps":[{"id":"context","tool":"getCategories","args":{},"purpose":"Establish the available analysis context","dependsOn":[],"canRunInParallel":true}],"answerDepth":"quick","language":"en"}'),
+          vision_jsonb('{}'), '2025-03-02T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z')`,
+      // A completed job with a stored plan, result and checkpoint.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, result_json, started_at, completed_at, created_at, updated_at) VALUES
+        ('22222222-0000-4000-8000-000000000002', 'What is my category tree?', 'local', NULL, 'quick', 'en', 'completed',
+          vision_jsonb('{"scope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{"schemaVersion":1,"resolvedScope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"assumptions":["All accounts in the selected workspaces are in scope."],"ambiguity":{"material":false,"question":null},"steps":[{"id":"context","tool":"getCategories","args":{},"purpose":"Establish the available analysis context","dependsOn":[],"canRunInParallel":true}],"answerDepth":"quick","language":"en"}'),
+          vision_jsonb('{}'),
+          vision_jsonb('{"schemaVersion":1,"status":"complete","depth":"quick","language":"en","summary":"The category tree is empty.","facts":[],"calculations":[],"interpretations":[],"assumptions":[],"missingInformation":[],"conflicts":[],"evidence":[],"analysisReference":null}'),
+          '2025-03-02T09:00:05.000000Z', '2025-03-02T09:00:06.000000Z', '2025-03-02T09:00:00.000000Z', '2025-03-02T09:00:06.000000Z')`,
+      // A queued job, for the cancel of a live one.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES
+        ('33333333-0000-4000-8000-000000000003', 'What were ACME margins?', 'local', NULL, 'quick', 'en', 'queued',
+          vision_jsonb('{"scope":{"workspaces":["research"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{}'), '2025-03-03T09:00:00.000000Z', '2025-03-03T09:00:00.000000Z')`,
+      // A failed job with a completed local step and a stored provider result, for the
+      // resume that resets the retryable steps and clears the checkpoint.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, result_json, error_json, started_at, completed_at, created_at, updated_at) VALUES
+        ('44444444-0000-4000-8000-000000000004', 'What are my balances?', 'local', NULL, 'quick', 'en', 'failed',
+          vision_jsonb('{"scope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{"schemaVersion":1,"resolvedScope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"assumptions":["All accounts in the selected workspaces are in scope."],"ambiguity":{"material":false,"question":null},"steps":[{"id":"balances","tool":"getBankBalances","args":{},"purpose":"Establish current account balances","dependsOn":[],"canRunInParallel":true}],"answerDepth":"quick","language":"en"}'),
+          vision_jsonb('{"providerResult":{"schemaVersion":1,"status":"abstained","depth":"quick","language":"en","summary":"There is not enough verified evidence to answer this question.","facts":[],"calculations":[],"interpretations":[],"assumptions":[],"missingInformation":["A valid structured model response is unavailable."],"conflicts":[],"evidence":[],"analysisReference":null}}'),
+          vision_jsonb('{"schemaVersion":1,"status":"abstained","depth":"quick","language":"en","summary":"There is not enough verified evidence to answer this question.","facts":[],"calculations":[],"interpretations":[],"assumptions":[],"missingInformation":["A valid structured model response is unavailable."],"conflicts":[],"evidence":[],"analysisReference":null}'),
+          vision_jsonb('{"code":"SYNTHESIS_FAILED","message":"the model was offline"}'),
+          '2025-03-04T09:00:05.000000Z', '2025-03-04T09:00:06.000000Z', '2025-03-04T09:00:00.000000Z', '2025-03-04T09:00:06.000000Z')`,
+      `INSERT INTO ai_investigation_steps (job_id, step_id, state, attempt, result_json, started_at, completed_at, updated_at) VALUES
+        ('44444444-0000-4000-8000-000000000004', 'balances', 'completed', 1, vision_jsonb('{"ok":true,"data":[],"meta":{}}'), '2025-03-04T09:00:01.000000Z', '2025-03-04T09:00:02.000000Z', '2025-03-04T09:00:02.000000Z')`,
+      // A queued detailed job with the research workspace, for the planner pass.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES
+        ('55555555-0000-4000-8000-000000000005', 'What were ACME margins?', 'local', NULL, 'detailed', 'en', 'queued',
+          vision_jsonb('{"scope":{"workspaces":["research"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{}'), '2025-03-05T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')`,
+      // A queued quick job, for the synthesis failure pass.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES
+        ('66666666-0000-4000-8000-000000000006', 'What were ACME margins?', 'local', NULL, 'quick', 'en', 'queued',
+          vision_jsonb('{"scope":{"workspaces":["research"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{}'), '2025-03-06T09:00:00.000000Z', '2025-03-06T09:00:00.000000Z')`,
+    ],
+    fetch: {
+      "http://127.0.0.1:11434/api/chat": {
+        status: 200,
+        body: JSON.stringify({
+          message: {
+            role: "assistant",
+            content:
+              "Vision answer: " +
+              JSON.stringify({
+                schemaVersion: 1,
+                status: "complete",
+                depth: "quick",
+                language: "en",
+                summary: "Groceries spending stayed within the usual range.",
+                facts: [],
+                calculations: [],
+                interpretations: [],
+                assumptions: [],
+                missingInformation: [],
+                conflicts: [],
+                evidence: [],
+                analysisReference: null,
+              }),
+          },
+          done: true,
+          eval_count: 30,
+          prompt_eval_count: 210,
+        }),
+      },
+      "http://127.0.0.1:11434/api/embed": {
+        status: 200,
+        body: JSON.stringify({
+          model: "nomic-embed-text",
+          embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+        }),
+      },
+    },
+    steps: [
+      // The create answers with the queued row; the job the background task runs is
+      // never read again (its id is masked), so its timing stays unobservable.
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Summarize my balances",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      // A comparison question without dates stops at the waiting state.
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Compare my spending this month",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      // The request schema's own 400s, in the order the checks run.
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: { question: "No scope" },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: { question: "Empty workspaces", scope: { workspaces: [] } },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Unknown key",
+          scope: { workspaces: ["budgeting"] },
+          extra: 1,
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad range",
+          scope: {
+            workspaces: ["budgeting"],
+            dateFrom: "2026-06-02",
+            dateTo: "2026-06-01",
+          },
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Web mode",
+          scope: { workspaces: ["research"] },
+          researchMode: "public-web",
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Providers mode",
+          scope: { workspaces: ["portfolio"] },
+          researchMode: "public-providers",
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad symbol",
+          scope: { workspaces: ["portfolio"] },
+          researchMode: "public-providers",
+          publicSymbols: ["!!!"],
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad route",
+          route: "cloud",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: { question: "", scope: { workspaces: ["budgeting"] } },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad depth",
+          depth: "deep",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+      },
+      // The seeded waiting job: the stored plan, no steps, no provider calls.
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001",
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/not-a-uuid",
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/99999999-9999-4999-8999-999999999999",
+      },
+      // The resume of the waiting job: the clarification, then the date range, then the
+      // run to completion against the stubbed Ollama.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+        body: {},
+      },
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+        body: { clarification: "This month" },
+      },
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+        body: {
+          clarification: "This month",
+          scope: {
+            workspaces: ["budgeting"],
+            dateFrom: "2026-06-01",
+            dateTo: "2026-06-15",
+          },
+        },
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001",
+      },
+      // A completed job: resume is a no-op, cancel is a 404.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002/resume",
+        body: {},
+      },
+      {
+        operationId: "cancelAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002/cancel",
+      },
+      // A live queued job cancels into the cancelled state.
+      {
+        operationId: "cancelAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003/cancel",
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      },
+      {
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      },
+      {
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      },
+      // The failed job before and after its resume: the reset step reruns, the stored
+      // provider result is cleared and re-stored, the synthesis completes.
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004",
+      },
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004/resume",
+        body: {},
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004",
+      },
+      // The detailed planner pass: the stub's answer serves the planner (no stepIds, so
+      // the baseline order stays) and the synthesis; the documents step cites the seeded
+      // passage.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/55555555-0000-4000-8000-000000000005/resume",
+        body: {},
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/55555555-0000-4000-8000-000000000005",
+      },
+      // With every provider unreachable, the steps still collect the keyword evidence
+      // and the synthesis failure falls back to the partial answer.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/66666666-0000-4000-8000-000000000006/resume",
+        body: {},
+        fetch: {},
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/66666666-0000-4000-8000-000000000006",
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: JSON.stringify({
+              message: {
+                role: "assistant",
+                content:
+                  "Vision answer: " +
+                  JSON.stringify({
+                    schemaVersion: 1,
+                    status: "complete",
+                    depth: "quick",
+                    language: "en",
+                    summary:
+                      "Groceries spending stayed within the usual range.",
+                    facts: [],
+                    calculations: [],
+                    interpretations: [],
+                    assumptions: [],
+                    missingInformation: [],
+                    conflicts: [],
+                    evidence: [],
+                    analysisReference: null,
+                  }),
+              },
+              done: true,
+              eval_count: 30,
+              prompt_eval_count: 210,
+            }),
+          },
+          "http://127.0.0.1:11434/api/embed": {
+            status: 200,
+            body: JSON.stringify({
+              model: "nomic-embed-text",
+              embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+            }),
+          },
+        },
+      },
+      {
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

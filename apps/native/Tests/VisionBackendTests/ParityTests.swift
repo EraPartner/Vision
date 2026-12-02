@@ -562,6 +562,14 @@ import VisionNativeCore
         try await Self.replay("aiChat")
     }
 
+    @Test func aiResearchDocuments() async throws {
+        try await Self.replay("aiResearchDocuments")
+    }
+
+    @Test func aiResearch() async throws {
+        try await Self.replay("aiResearch")
+    }
+
     /// Every recorded corpus in `parity/` is replayed by a test above, so a recording added
     /// without its replay (as `importBatches-mutations` once was) fails here.
     @Test func everyCorpusIsReplayed() throws {
@@ -584,7 +592,7 @@ import VisionNativeCore
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
             "analysisExecution", "watchlist", "market", "providerKeys", "researchDossiers",
             "research", "researchMacro", "researchForecast", "researchMappings",
-            "aiConversations", "aiModels", "aiChat",
+            "aiConversations", "aiModels", "aiChat", "aiResearchDocuments", "aiResearch",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

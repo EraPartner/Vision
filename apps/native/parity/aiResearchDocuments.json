@@ -1,0 +1,603 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version, extraction_status, extraction_error, created_at, updated_at) VALUES\n        ('aaaaaaaa-0000-4000-8000-000000000001', 'ACME annual report', 'ACME report', 'text/plain', '1111111111111111111111111111111111111111111111111111111111111111', 2, 'ready', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO ai_research_passages (id, document_id, ordinal, page_number, section, content, created_at) VALUES\n        ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 0, NULL, 'Margins', 'What were ACME margins in 2024? The gross margin was 42 percent.', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "fetch": {
+    "http://127.0.0.1:11434/api/embed": {
+      "status": 200,
+      "body": "{\"model\":\"nomic-embed-text\",\"embeddings\":[[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25]]}"
+    }
+  },
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "listAiResearchDocuments",
+      "method": "GET",
+      "path": "/api/ai-research/documents",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "ACME annual report",
+              "sourceName": "ACME report",
+              "mediaType": "text/plain",
+              "contentSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "version": 2,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 1
+        }
+      }
+    },
+    {
+      "operationId": "deleteAiResearchDocument",
+      "method": "DELETE",
+      "path": "/api/ai-research/documents/not-a-uuid",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid research document id"
+        }
+      }
+    },
+    {
+      "operationId": "deleteAiResearchDocument",
+      "method": "DELETE",
+      "path": "/api/ai-research/documents/99999999-9999-4999-8999-999999999999",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Research document not found"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "fields": {
+          "title": "Q1 notes",
+          "source_name": "q1-notes.txt"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "q1.txt",
+            "contentType": "text/plain",
+            "base64": "V2hhdCB3ZXJlIEFDTUUgbWFyZ2lucyBpbiAyMDI0PyBUaGUgZ3Jvc3MgbWFyZ2luIHdhcyA0MiBwZXJjZW50Lg=="
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "Q1 notes",
+          "sourceName": "q1-notes.txt",
+          "mediaType": "text/plain",
+          "contentSha256": "4ced5572a2adb8de867426d025953b1c10b46ebaee9fa7275b241a7e4c7ac3b4",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "fields": {
+          "title": "Q1 notes again",
+          "source_name": "q1-notes.txt"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "q1-copy.txt",
+            "contentType": "text/plain",
+            "base64": "V2hhdCB3ZXJlIEFDTUUgbWFyZ2lucyBpbiAyMDI0PyBUaGUgZ3Jvc3MgbWFyZ2luIHdhcyA0MiBwZXJjZW50Lg=="
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "Q1 notes",
+          "sourceName": "q1-notes.txt",
+          "mediaType": "text/plain",
+          "contentSha256": "4ced5572a2adb8de867426d025953b1c10b46ebaee9fa7275b241a7e4c7ac3b4",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "files": [
+          {
+            "name": "file",
+            "filename": "q1-v2.txt",
+            "contentType": "text/plain",
+            "base64": "VGhlIDIwMjUgZ3Jvc3MgbWFyZ2luIGltcHJvdmVkIHRvIDQ0IHBlcmNlbnQgb2YgcmV2ZW51ZS4="
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "q1-v2.txt",
+          "sourceName": "q1-v2.txt",
+          "mediaType": "text/plain",
+          "contentSha256": "3147b27d31b9c2afebf990484c1a8a1dcec4bb431e2f6a8bfb6798590025eb62",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "fetch": {},
+      "multipart": {
+        "fields": {
+          "source_name": "offline-notes.txt"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "offline.txt",
+            "contentType": "text/plain",
+            "base64": "T2ZmbGluZSBldmlkZW5jZSB0ZXh0Lg=="
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "offline.txt",
+          "sourceName": "offline-notes.txt",
+          "mediaType": "text/plain",
+          "contentSha256": "9a1d62e5c11da8bfa034819747de7487800b7c839ababfdddbb02dda801c492f",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "fetch": {
+        "http://127.0.0.1:11434/api/embed": {
+          "status": 200,
+          "body": "{\"model\":\"nomic-embed-text\",\"embeddings\":[[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25]]}"
+        }
+      },
+      "multipart": {
+        "files": [
+          {
+            "name": "file",
+            "filename": "report.pdf",
+            "contentType": "application/pdf",
+            "base64": "JVBERi0xLjQgZmFrZSBwZGYgYnl0ZXM="
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "report.pdf",
+          "sourceName": "report.pdf",
+          "mediaType": "application/pdf",
+          "contentSha256": "2825bfc89e1fae627faeee6aa8007367636d00604e36f711fb12b8dee3255ad5",
+          "version": 1,
+          "extractionStatus": "unsupported",
+          "extractionError": "PDF extraction is not installed. Export a text or Markdown copy; scanned PDFs require OCR.",
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "fields": {
+          "title": "ACME html notes",
+          "source_name": "acme.html"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "acme.html",
+            "contentType": "text/html",
+            "base64": "PGh0bWw+PGJvZHk+PHA+R3Jvc3MgbWFyZ2luICZhbXA7bHQ7IHdhcyA0MiUuPC9wPjxzY3JpcHQ+ZXZpbCgpPC9zY3JpcHQ+PHA+U2Vjb25kIGxpbmUuPC9wPjwvYm9keT48L2h0bWw+"
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "ACME html notes",
+          "sourceName": "acme.html",
+          "mediaType": "text/html",
+          "contentSha256": "1d539e29cf9fdb2876505f9a8254924b03692424ea7e826b8759f8d1e5cefd9a",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "files": [
+          {
+            "name": "file",
+            "filename": "binary.txt",
+            "contentType": "text/plain",
+            "base64": "QQBC"
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "binary.txt",
+          "sourceName": "binary.txt",
+          "mediaType": "text/plain",
+          "contentSha256": "76fe3925c7167317f2df68454339f5ec3650e4062178b4f2be219b105a507907",
+          "version": 1,
+          "extractionStatus": "failed",
+          "extractionError": "Document contains binary data",
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "files": [
+          {
+            "name": "file",
+            "filename": "empty.txt",
+            "contentType": "text/plain",
+            "base64": ""
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "The research document could not be ingested"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "fields": {
+          "title": "No file"
+        },
+        "files": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "A file is required"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "fields": {
+          "title": "",
+          "source_name": ""
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "fallback.txt",
+            "contentType": "text/plain",
+            "base64": "TmFtZWQgYnkgdGhlIGZpbGUu"
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "fallback.txt",
+          "sourceName": "fallback.txt",
+          "mediaType": "text/plain",
+          "contentSha256": "121273334c4ee11758cd0a397bf30412fce8702ab763b2d6902032c04821e47e",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "files": [
+          {
+            "name": "file",
+            "filename": "blob.bin",
+            "contentType": "application/octet-stream",
+            "base64": "cmF3IGJ5dGVz"
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "blob.bin",
+          "sourceName": "blob.bin",
+          "mediaType": "application/octet-stream",
+          "contentSha256": "9ab366ad455508d5f47b0128d7d243a2c0e4f5ce399b5f85cd10b343e745a4dc",
+          "version": 1,
+          "extractionStatus": "unsupported",
+          "extractionError": "Unsupported document type: application/octet-stream",
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiResearchDocument",
+      "method": "POST",
+      "path": "/api/ai-research/documents",
+      "multipart": {
+        "fields": {
+          "source_name": "notes.md"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "notes.md",
+            "contentType": "text/markdown",
+            "base64": "IyBIZWFkaW5nCgpCb2R5IHVuZGVyIHRoZSBoZWFkaW5nLg=="
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "title": "notes.md",
+          "sourceName": "notes.md",
+          "mediaType": "text/markdown",
+          "contentSha256": "57c64f738eac56796bcb8d2700492ffbb8334ce29aefe71f1578568c8b9aad15",
+          "version": 1,
+          "extractionStatus": "ready",
+          "extractionError": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "listAiResearchDocuments",
+      "method": "GET",
+      "path": "/api/ai-research/documents",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "Q1 notes",
+              "sourceName": "q1-notes.txt",
+              "mediaType": "text/plain",
+              "contentSha256": "4ced5572a2adb8de867426d025953b1c10b46ebaee9fa7275b241a7e4c7ac3b4",
+              "version": 1,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "q1-v2.txt",
+              "sourceName": "q1-v2.txt",
+              "mediaType": "text/plain",
+              "contentSha256": "3147b27d31b9c2afebf990484c1a8a1dcec4bb431e2f6a8bfb6798590025eb62",
+              "version": 1,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "offline.txt",
+              "sourceName": "offline-notes.txt",
+              "mediaType": "text/plain",
+              "contentSha256": "9a1d62e5c11da8bfa034819747de7487800b7c839ababfdddbb02dda801c492f",
+              "version": 1,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "report.pdf",
+              "sourceName": "report.pdf",
+              "mediaType": "application/pdf",
+              "contentSha256": "2825bfc89e1fae627faeee6aa8007367636d00604e36f711fb12b8dee3255ad5",
+              "version": 1,
+              "extractionStatus": "unsupported",
+              "extractionError": "PDF extraction is not installed. Export a text or Markdown copy; scanned PDFs require OCR.",
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "ACME html notes",
+              "sourceName": "acme.html",
+              "mediaType": "text/html",
+              "contentSha256": "1d539e29cf9fdb2876505f9a8254924b03692424ea7e826b8759f8d1e5cefd9a",
+              "version": 1,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "binary.txt",
+              "sourceName": "binary.txt",
+              "mediaType": "text/plain",
+              "contentSha256": "76fe3925c7167317f2df68454339f5ec3650e4062178b4f2be219b105a507907",
+              "version": 1,
+              "extractionStatus": "failed",
+              "extractionError": "Document contains binary data",
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "fallback.txt",
+              "sourceName": "fallback.txt",
+              "mediaType": "text/plain",
+              "contentSha256": "121273334c4ee11758cd0a397bf30412fce8702ab763b2d6902032c04821e47e",
+              "version": 1,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "blob.bin",
+              "sourceName": "blob.bin",
+              "mediaType": "application/octet-stream",
+              "contentSha256": "9ab366ad455508d5f47b0128d7d243a2c0e4f5ce399b5f85cd10b343e745a4dc",
+              "version": 1,
+              "extractionStatus": "unsupported",
+              "extractionError": "Unsupported document type: application/octet-stream",
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "notes.md",
+              "sourceName": "notes.md",
+              "mediaType": "text/markdown",
+              "contentSha256": "57c64f738eac56796bcb8d2700492ffbb8334ce29aefe71f1578568c8b9aad15",
+              "version": 1,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2026-06-15T09:00:00.000Z",
+              "updatedAt": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "ACME annual report",
+              "sourceName": "ACME report",
+              "mediaType": "text/plain",
+              "contentSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "version": 2,
+              "extractionStatus": "ready",
+              "extractionError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 10
+        }
+      }
+    },
+    {
+      "operationId": "deleteAiResearchDocument",
+      "method": "DELETE",
+      "path": "/api/ai-research/documents/aaaaaaaa-0000-4000-8000-000000000001",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "deleteAiResearchDocument",
+      "method": "DELETE",
+      "path": "/api/ai-research/documents/aaaaaaaa-0000-4000-8000-000000000001",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Research document not found"
+        }
+      }
+    }
+  ]
+}

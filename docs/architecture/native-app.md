@@ -2,7 +2,7 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-02
+date: 2026-12-03
 updated: 2026-12-02
 tags:
   [
@@ -1290,6 +1290,26 @@ schema's 400s, the unknown-conversation and retry error frames, the retry replay
 persisted row read back, the plain streamed turn, the default-title rename with the model
 override, the pre-call digest, the unreachable Ollama and the iteration-cap tool loop) records
 the raw SSE text under the area's fixed clock.
+
+The research AI routes run in-process too: the documents of `Areas/AiResearchDocumentsArea.swift`
+(`listAiResearchDocuments`, the multipart `createAiResearchDocument`, `deleteAiResearchDocument`)
+over the ingest of `AI/AiResearchDocumentRepository.swift` — the fatal utf-8 decode, the
+entity-aware HTML cleaner, the markdown-heading sections, the passage assembly around the
+1800-character target, the duplicate and version rules of the single transaction, and the
+degradation to unembedded passages when the embedding model is not configured — and the
+investigations of `Areas/AiInvestigationsArea.swift` (`createAiInvestigation`, `getAiInvestigation`,
+`resumeAiInvestigation`, `cancelAiInvestigation`, `deleteAiInvestigation`) over the plan, the step
+execution, the evidence collection and the synthesis of `AI/Chat/AiInvestigationService.swift` with
+the job and step rows of `AI/AiInvestigationRepository.swift`. The jobs the create and the resume
+start run beside the answered row, exactly as the Bun backend's background task has finished by
+the time the next request reads the job; the resume's clarification and scope guards keep the
+middleware's forwarded-4xx shape (400 "Bad Request" with `VALIDATION_ERROR`, 409 "Conflict" with
+`CONFLICT`), and a synthesis failure falls back to the partial answer with the `NETWORK_ERROR`
+detail the corpus pins. The `aiResearchDocuments` corpus (18 steps) and the `aiResearch` corpus
+(34 steps) both record under the fixed clock against the stubbed loopback Ollama; a created job's
+random id never reaches a later step's path, so the corpus seeds the jobs it resumes with fixed
+ids instead. GET `/:id` of the documents and `GET /investigations` are not in the native client's
+allow-list and stay on Bun, like JSON `POST /api/ai/chat`.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

@@ -598,9 +598,16 @@ Swift (ADR-246).
       prompt shaping, the tuned request plan and the tool dispatcher over the already-ported
       area engines — with the `aiChat` corpus recording the raw SSE text under a fixed clock.
       No P25 sub-phase has a `*-mutations` corpus; the dedicated P25 fuzzing task remains.)
-- [ ] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
+- [x] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
       `deleteAiResearchDocument`, `createAiInvestigation`, `getAiInvestigation`,
       `deleteAiInvestigation`, `resumeAiInvestigation`, `cancelAiInvestigation`
+      (P25: `Areas/AiResearchDocumentsArea.swift` over `AI/AiResearchDocumentRepository.swift`
+      and `Areas/AiInvestigationsArea.swift` over `AI/Chat/AiInvestigationService.swift` +
+      `AI/AiInvestigationRepository.swift`; the `aiResearchDocuments` corpus (18 steps) and the
+      `aiResearch` corpus (34 steps) record under the fixed clock against the stubbed loopback
+      Ollama, the seeded jobs carry fixed ids because a created job's masked id never reaches a
+      later step's path, and the jobs the routes start run beside the answered row the way the
+      Bun background task does by the time the next request reads the job.)
 
 ### P26 Admin
 

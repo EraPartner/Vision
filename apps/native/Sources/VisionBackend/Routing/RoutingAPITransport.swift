@@ -69,6 +69,9 @@ public enum PortedOperations {
         "updateAiConversation", "deleteAiConversation",
         "getAiStatus", "getAiModels", "getAiModelFit", "warmAiModel", "releaseAiModel",
         "aiChatStream",
+        "listAiResearchDocuments", "createAiResearchDocument", "deleteAiResearchDocument",
+        "createAiInvestigation", "getAiInvestigation", "deleteAiInvestigation",
+        "resumeAiInvestigation", "cancelAiInvestigation",
     ]
 }
 
@@ -238,6 +241,10 @@ public struct InProcessBackend: Sendable {
         AiChatArea.register(
             &backend, database: database,
             service: AiChatService(database: database, stack: aiStack, research: researchStack))
+        AiResearchDocumentsArea.register(&backend, database: database, stack: aiStack)
+        AiInvestigationsArea.register(
+            &backend,
+            service: AiInvestigationService(database: database, stack: aiStack, research: researchStack))
         return backend
     }
 

@@ -69,6 +69,15 @@ enum AiChatTools {
                 pages += 1
                 return spent
             }
+
+            /// The budget an investigation resumes with: the web steps' prior attempts,
+            /// `runInvestigationJob`'s `researchBudget` rebuild from the stored step rows.
+            func restore(searches: Int, pages: Int) {
+                mutex.lock()
+                defer { mutex.unlock() }
+                self.searches = searches
+                self.pages = pages
+            }
         }
 
         struct Scope: Sendable {
