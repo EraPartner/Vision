@@ -61,26 +61,28 @@ enum AiInvestigationRepository {
         /// The row as `res.ok(job)` writes it: the columns in `COLUMNS` order, the stored
         /// jsonb text's own key order, the timestamps as the recorder's ISO form.
         var json: JSONValue {
-            .object([
-                "id": .string(id),
-                "conversationId": conversationId.map(JSONValue.string) ?? .null,
-                "question": .string(question),
-                "route": .string(route),
-                "model": model.map(JSONValue.string) ?? .null,
-                "depth": .string(depth),
-                "language": .string(language),
-                "state": .string(state),
-                "scope": scope.map { $0.envelopeValue } ?? .null,
-                "plan": plan.map { $0.envelopeValue } ?? .null,
-                "checkpoint": checkpoint.map { $0.envelopeValue } ?? .null,
-                "result": result.map { $0.envelopeValue } ?? .null,
-                "error": error.map { $0.envelopeValue } ?? .null,
-                "cancelRequestedAt": cancelRequestedAt.map(JSONValue.string) ?? .null,
-                "startedAt": startedAt.map(JSONValue.string) ?? .null,
-                "completedAt": completedAt.map(JSONValue.string) ?? .null,
-                "createdAt": .string(createdAt),
-                "updatedAt": .string(updatedAt),
-            ])
+            func text(_ value: String?) -> JSONValue { value.map { JSONValue.string($0) } ?? .null }
+            func stored(_ value: JSValue?) -> JSONValue { value?.envelopeValue ?? .null }
+            var fields: [String: JSONValue] = [:]
+            fields["id"] = .string(id)
+            fields["conversationId"] = text(conversationId)
+            fields["question"] = .string(question)
+            fields["route"] = .string(route)
+            fields["model"] = text(model)
+            fields["depth"] = .string(depth)
+            fields["language"] = .string(language)
+            fields["state"] = .string(state)
+            fields["scope"] = stored(scope)
+            fields["plan"] = stored(plan)
+            fields["checkpoint"] = stored(checkpoint)
+            fields["result"] = stored(result)
+            fields["error"] = stored(error)
+            fields["cancelRequestedAt"] = text(cancelRequestedAt)
+            fields["startedAt"] = text(startedAt)
+            fields["completedAt"] = text(completedAt)
+            fields["createdAt"] = .string(createdAt)
+            fields["updatedAt"] = .string(updatedAt)
+            return .object(fields)
         }
     }
 
@@ -147,7 +149,7 @@ enum AiInvestigationRepository {
                 fields["error"] = entry.step.error ?? .null
                 fields["startedAt"] = entry.startedAt.map(JSValue.string) ?? .null
                 fields["completedAt"] = entry.completedAt.map(JSValue.string) ?? .null
-                return .object(fields).envelopeValue
+                return JSValue.object(fields).envelopeValue
             })
     }
 

@@ -187,6 +187,6 @@ enum AiResearchDocuments {
             ("semanticStatus", .string(semanticStatus)),
             ("partial", .bool(mode != "keyword" && semanticStatus != "available")),
         ]))
-        return (.array(Array(passages)), meta)
+        return (Array(passages), meta)
     }
 }

@@ -15,18 +15,19 @@ enum AiResearchDocumentRepository {
 
     /// One `ai_research_documents` row as `res.json` writes it (`researchDocumentRowSchema`).
     static func documentJSON(_ row: SQLRow) throws -> JSONValue {
-        .object([
-            "id": .string(try row.text("id")),
-            "title": .string(try row.text("title")),
-            "sourceName": .string(try row.text("sourceName")),
-            "mediaType": .string(try row.text("mediaType")),
-            "contentSha256": .string(try row.text("contentSha256")),
-            "version": .int(Int(try row.int64("version"))),
-            "extractionStatus": .string(try row.text("extractionStatus")),
-            "extractionError": (try row.optionalText("extractionError")).map(JSONValue.string) ?? .null,
-            "createdAt": .string(try row.instant("createdAt").text),
-            "updatedAt": .string(try row.instant("updatedAt").text),
-        ])
+        let extractionError: String? = try row.optionalText("extractionError")
+        var fields: [String: JSONValue] = [:]
+        fields["id"] = .string(try row.text("id"))
+        fields["title"] = .string(try row.text("title"))
+        fields["sourceName"] = .string(try row.text("sourceName"))
+        fields["mediaType"] = .string(try row.text("mediaType"))
+        fields["contentSha256"] = .string(try row.text("contentSha256"))
+        fields["version"] = .int(Int(try row.int64("version")))
+        fields["extractionStatus"] = .string(try row.text("extractionStatus"))
+        fields["extractionError"] = extractionError.map { JSONValue.string($0) } ?? .null
+        fields["createdAt"] = .string(try row.instant("createdAt").text)
+        fields["updatedAt"] = .string(try row.instant("updatedAt").text)
+        return .object(fields)
     }
 
     /// `listDocuments`, newest first.
@@ -87,7 +88,7 @@ enum AiResearchDocumentRepository {
                     """,
                     [
                         .text(title), .text(sourceName), .text(mediaType), .text(contentSha256),
-                        try next.int64("version"), .text(extractionStatus),
+                        .integer(try next.int64("version")), .text(extractionStatus),
                         extractionError.map(SQLValue.text) ?? .null,
                     ])
             else {
@@ -150,7 +151,7 @@ enum AiResearchIngest {
             value, "<(script|style|noscript|iframe)[^>]*>[\\s\\S]*?</\\1>", " ", caseInsensitive: true)
         text = replace(text, "<br\\s*/?>", "\n", caseInsensitive: true)
         text = replace(text, "</p>|</div>|</h[1-6]>", "\n", caseInsensitive: true)
-        text = replace(text, "<[^>]+>", " ")
+        text = replace(text, "<[^>]+>", " ", caseInsensitive: false)
         text = replace(text, "&nbsp;", " ", caseInsensitive: true)
         text = replace(text, "&lt;", "<", caseInsensitive: true)
         text = replace(text, "&gt;", ">", caseInsensitive: true)
