@@ -1,4 +1,3 @@
-import { prepareViewsAfterBackfill } from "./prepareViews.ts";
 /**
  * Startup warmup tasks.
  *
@@ -46,31 +45,17 @@ import { isInternetReachable } from "../lib/network.ts";
 import { getNetworkPolicy } from "../lib/networkPolicy.ts";
 import { createDailyJob } from "./dailyJobs.ts";
 import { pruneOldImportBatches } from "./importBatchPruning.ts";
+import { runWarmupPlan, type WarmupStatus } from "./warmupRun.ts";
 import {
   hasLivePriceRefreshConfig,
   selectPersistedPrices,
   splitStartupPriceRefresh,
-  startupDataGates,
-  startupPriceDispatch,
-  exchangeRateTickActions,
-  quotesTickAction,
-  dailyPriceRefreshDue,
-  holdingGapBackfillDue,
 } from "./warmupGates.ts";
 import investmentRepository from "../repositories/investmentRepository.ts";
 import type { ResolvedPrice } from "../services/priceProviderService.ts";
 import { asInvestmentId } from "@vision/types/brands";
 
-/**
- * Each value is tri-state: 'pending' | 'ready' | 'failed' (see module doc
- * comment above). Typed as a plain string index signature, not named
- * literal-union properties, to match what main.ts actually constructs and
- * passes in by reference: `Object.fromEntries(WARMUP_KEYS.map((k) => [k,
- * 'pending']))`, which TS infers as `{ [k: string]: string }` (main.ts is
- * outside this ratchet slice, so that construction site isn't itself typed
- * more precisely).
- */
-export type WarmupStatus = Record<string, string>;
+export type { WarmupStatus } from "./warmupRun.ts";
 
 export interface RunWarmupTasksArgs {
   warmupStatus: WarmupStatus;
@@ -85,50 +70,10 @@ export interface WarmupIntervals {
   startupPriceRefreshTimer: NodeJS.Timeout | null;
 }
 
-const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
-const ONE_HOUR_MS = 60 * 60 * 1000;
-const DAILY_JOB_POLL_MS = 60 * 1000;
-/**
- * Outbound quote backfill and live-price refresh wait this long after boot so
- * they do not compete with the first Dashboard load. The Dashboard reads
- * stored prices, so nothing waits on them.
- */
-export const STARTUP_PRICE_REFRESH_DELAY_MS = 20 * 1000;
+export { STARTUP_PRICE_REFRESH_DELAY_MS } from "./warmupRun.ts";
 
-
-/**
- * Wrap a scheduled async task so a slow run can't overlap the next interval
- * tick — if the previous invocation is still running, this one is skipped.
- *
- * @param name  label used in the skip log line
- */
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
-}
-
-function withInFlightGuard(
-  name: string,
-  fn: () => Promise<void>,
-): () => void {
-  let running = false;
-  return () => {
-    if (running) {
-      logger.debug(
-        `Skipping scheduled "${name}" — previous run still in progress`,
-      );
-      return;
-    }
-    running = true;
-    fn()
-      .catch((err: unknown) => {
-        logger.error(`Scheduled "${name}" failed`, {
-          error: errorMessage(err),
-        });
-      })
-      .finally(() => {
-        running = false;
-      });
-  };
 }
 
 async function persistRefreshedPrices(
@@ -205,9 +150,11 @@ async function refreshInvestmentPricesOnStartup() {
     }, 0);
   }
 }
-
 /**
  * Run the full warmup sequence and schedule recurring refreshes.
+ *
+ * The composition lives in `warmupRun.ts` over injected effects, so the plan-parity
+ * recorder can trace it; this passes the real services, timers and daily jobs.
  *
  * Sequencing:
  *  1. Probe internet once. When offline, skip outbound fetches to avoid
@@ -229,299 +176,50 @@ export async function runWarmupTasks({
   warmupStatus,
   bootMark,
 }: RunWarmupTasksArgs): Promise<WarmupIntervals> {
-  // Load Settings-managed research provider API keys into the in-memory override
-  // map so keyed providers reflect Settings on boot. Defensive: a missing table
-  // (migration 0043 not applied) or DB hiccup must not break warmup — the env-var
-  // fallback still applies.
-  try {
-    const hydrated = await researchProviderKeyService.hydrate();
-    logger.info(
-      `Hydrated ${hydrated} research provider API key override(s) from settings`,
-    );
-  } catch (err) {
-    logger.warn(
-      "Could not hydrate research provider API keys; using env fallback",
-      { error: errorMessage(err) },
-    );
-  }
-
-  // Whole materialized-view lifecycle — fill, index, refresh — runs here, not
-  // pre-`listen`. Filling is a no-op once the tables hold rows: on a
-  // first-ever boot, or after a migration that empties a table to redefine it,
-  // each fill is a full aggregation scan of `transactions` in a write
-  // transaction (ADR-263), which pre-listen would serialize ahead of `/health`
-  // inside the window the Electron 60s poll budget races. Requests that land
-  // before the tables are filled are correct, just slower: `mvAvailable()`
-  // sees an empty table and the repositories take their base-table path.
-  //
-  // Failure is degradation, not a boot failure — the pre-listen call used to
-  // abort `start()` (exit 1) instead. MVs are derived artifacts, so a creation
-  // failure is reported exactly like the refresh failure it replaces: the flag
-  // settles 'failed', /health/detailed reports `degraded: true`, and every read
-  // falls back to the live query.
-  const markPhase = <T>(
-    phase: string,
-    operation: () => Promise<T>,
-  ): Promise<T> => {
-    const end = bootMark?.(phase);
-    return operation().finally(() => end?.());
-  };
-  // Finish the one-time transfer rewrite before the initial refresh so the
-  // same aggregation covers both normal preparation and upgraded data.
-  const materializedViewsReady = prepareViewsAfterBackfill({
-    prepare: () =>
-      markPhase("materialized_views_create", createMaterializedViews).then(() =>
-        markPhase("materialized_views_indexes", ensureMaterializedViewIndexes),
-      ),
-    backfill: backfillTransfersOnce,
-    refresh: () =>
-      markPhase("materialized_views_refresh", refreshMaterializedViews),
-    backfillFailed: (error) =>
-      logger.error("Internal-transfer backfill failed on startup", {
-        error: String(error),
-      }),
-    // Serve the previous launch's aggregates for the first screen; the
-    // concurrent refresh replaces them without blocking reads.
-    readable: () => {
-      warmupStatus.materializedViews = "ready";
-    },
-  })
-    .then(() => {
-      warmupStatus.materializedViews = "ready";
-    })
-    .catch((err: unknown) => {
-      warmupStatus.materializedViews = "failed";
-      logger.error("Failed to prepare materialized views on startup", {
-        error: errorMessage(err),
-      });
-    });
-
-  // Prune only terminal import staging.
-  // Never rejects: each table's prune failure is caught and logged.
-  void pruneOldImportBatches();
-
-  const online = await isInternetReachable();
-  const policy = await getNetworkPolicy();
-  const { fxOnline, skipReason } = startupDataGates(online, policy);
-  if (!online) {
-    logger.warn(
-      "No internet connectivity detected — skipping external data refresh on startup; using cached/DB data only",
-    );
-  }
-
-  const exchangeRateWarmPromise = (
-    fxOnline ? warmExchangeRateCache() : Promise.resolve()
-  )
-    .then(() => {
-      warmupStatus.exchangeRates = "ready";
-    })
-    .catch((err: unknown) => {
-      warmupStatus.exchangeRates = "failed";
-      logger.error("Failed to warm exchange rate cache on startup", {
-        error: errorMessage(err),
-      });
-    });
-
-  warmInflationCache({ allowExternal: online && policy.sources.inflation })
-    .then(() => {
-      warmupStatus.inflation = "ready";
-    })
-    .catch((err: unknown) => {
-      warmupStatus.inflation = "failed";
-      logger.error("Failed to warm Belgian inflation cache on startup", {
-        error: errorMessage(err),
-      });
-    });
-
-  const fxBackfillPromise = (
-    fxOnline ? backfillPortfolioHistoricalRates() : Promise.resolve()
-  ).catch((err: unknown) => {
-    logger.error(
-      "Failed to backfill portfolio historical exchange rates on startup",
-      { error: errorMessage(err) },
-    );
-  });
-
-
-  sanitizePersistedKinesisHistory().catch((err: unknown) => {
-    logger.error("Failed to sanitize persisted Kinesis history on startup", {
-      error: errorMessage(err),
-    });
-  });
-
-  const portfolioWarmPromise = Promise.all([
-    exchangeRateWarmPromise,
-    fxBackfillPromise,
-  ])
-    .then(() => markPhase("portfolio_snapshots", computeAndStoreSnapshots))
-    .then(() => {
-      warmupStatus.portfolioSnapshots = "ready";
-      return markPhase("info_caches", warmInfoCaches)
-        .then(() => {
-          warmupStatus.infoCaches = "ready";
-        })
-        .catch((err: unknown) => {
-          warmupStatus.infoCaches = "failed";
-          logger.error("Failed to warm info caches on startup", {
-            error: errorMessage(err),
-          });
-        });
-    })
-    .catch((err: unknown) => {
-      warmupStatus.portfolioSnapshots = "failed";
-      warmupStatus.infoCaches = "failed";
-      logger.error(
-        "Failed to compute portfolio performance snapshots on startup",
-        { error: errorMessage(err) },
-      );
-    });
-
-  // The launch-time price work: historical backfill plus a live refresh.
-  const runStartupPriceWork = async () => {
-    const results = await Promise.allSettled([
-      backfillHistoricalAssetQuotes().catch((err: unknown) => {
-        logger.error("Failed to backfill historical asset quotes on startup", {
-          error: errorMessage(err),
-        });
-        throw err;
-      }),
-      refreshInvestmentPricesOnStartup().catch((err: unknown) => {
-        logger.error("Failed to refresh investment prices on startup", {
-          error: errorMessage(err),
-        });
-        throw err;
-      }),
-    ]);
-    return results.every((result) => result.status === "fulfilled");
-  };
-  // `priceRefresh: "daily"`: the launch work plus the holdings' quotes, at
-  // most once a day across restarts; the hourly tick only checks it is due.
-  const refreshDailyPrices = createDailyJob("price_refresh", async () => {
-    const current = await getNetworkPolicy();
-    if (!dailyPriceRefreshDue(current)) return false;
-    if (!(await isInternetReachable())) return false;
-    const launchOk = await runStartupPriceWork();
-    let quotesOk = true;
-    await refreshActiveHoldingQuotes().catch((err: unknown) => {
-      quotesOk = false;
-      logger.error("Daily quote refresh failed", { error: errorMessage(err) });
-    });
-    return launchOk && quotesOk;
-  });
-
-  const launchPriceDispatch = startupPriceDispatch(online, policy);
-  let startupPriceRefreshTimer: NodeJS.Timeout | null = null;
-  if (launchPriceDispatch) {
-    startupPriceRefreshTimer = setTimeout(() => {
-      startupPriceRefreshTimer = null;
-      if (launchPriceDispatch === "daily") void refreshDailyPrices();
-      else void runStartupPriceWork();
-    }, STARTUP_PRICE_REFRESH_DELAY_MS);
-  } else {
-    logger.info(
-      "Skipping startup quote backfill and investment price refresh",
-      {
-        reason: skipReason,
-      },
-    );
-  }
-
-  const exchangeRateRefreshInterval = setInterval(
-    withInFlightGuard("exchange rate refresh", async () => {
-      if (!(await isInternetReachable())) {
-        logger.debug("Skipping scheduled exchange rate refresh — offline");
-        return;
-      }
-      const current = await getNetworkPolicy();
-      for (const action of exchangeRateTickActions(true, current)) {
-        if (action === "exchange-rates") {
-          logger.info("Running scheduled exchange rate refresh...");
-          clearExchangeRateCache();
-          await warmExchangeRateCache().catch((err: unknown) => {
-            logger.error("Scheduled exchange rate refresh failed", {
-              error: errorMessage(err),
-            });
-          });
-        } else {
-          clearInflationMemoryCache();
-          await warmInflationCache().catch((err: unknown) => {
-            logger.error("Scheduled Belgian inflation refresh failed", {
-              error: errorMessage(err),
-            });
-          });
-        }
-      }
-    }),
-    TWELVE_HOURS_MS,
-  );
-
-  const quotesRefreshInterval = setInterval(
-    withInFlightGuard("quote refresh", async () => {
-      const current = await getNetworkPolicy();
-      // The probe only runs once the policy allows a fetch, as before.
-      if (quotesTickAction(true, current) === "skip-policy") return;
-      const action = quotesTickAction(await isInternetReachable(), current);
-      if (action === "skip-offline") {
-        logger.debug("Skipping periodic quote refresh — offline");
-        return;
-      }
-      if (action === "daily") {
-        await refreshDailyPrices();
-        return;
-      }
-      await refreshActiveHoldingQuotes().catch((err: unknown) => {
-        logger.error("Periodic quote refresh failed", {
-          error: errorMessage(err),
-        });
-      });
-    }),
-    ONE_HOUR_MS,
-  );
-
-  const refreshDailyForecast = createDailyJob("cashflow_forecast", async () => {
-    await portfolioWarmPromise;
-    const result = await markPhase(
-      "cashflow_forecast_job",
+  const handle = await runWarmupPlan({
+    warmupStatus,
+    ...(bootMark ? { bootMark } : {}),
+    effects: {
+      hydrateResearchKeys: () => researchProviderKeyService.hydrate(),
+      createMaterializedViews,
+      ensureMaterializedViewIndexes,
+      backfillTransfersOnce,
+      refreshMaterializedViews,
+      pruneOldImportBatches,
+      isInternetReachable,
+      getNetworkPolicy,
+      warmExchangeRateCache,
+      clearExchangeRateCache,
+      warmInflationCache,
+      clearInflationMemoryCache,
+      backfillPortfolioHistoricalRates,
+      sanitizePersistedKinesisHistory,
+      computeAndStoreSnapshots,
+      warmInfoCaches,
+      backfillHistoricalAssetQuotes,
+      refreshInvestmentPricesOnStartup,
+      refreshActiveHoldingQuotes,
+      backfillHoldingGaps,
       refreshCashflowForecastMc,
-    );
-    return result.failed === 0;
+    },
+    scheduler: {
+      interval: (_name, ms, tick) => setInterval(tick, ms),
+      timeout: (_name, ms, run) => setTimeout(run, ms),
+    },
+    dailyJobs: {
+      priceRefresh: (run) => createDailyJob("price_refresh", run),
+      cashflowForecast: (run) => createDailyJob("cashflow_forecast", run),
+      holdingGaps: (run) => createDailyJob("holding_gaps", run),
+    },
   });
-  const backfillDailyGaps = createDailyJob("holding_gaps", async () => {
-    await portfolioWarmPromise;
-    await materializedViewsReady;
-    const current = await getNetworkPolicy();
-    // Not done (retried hourly) while automatic price fetching is off.
-    if (!holdingGapBackfillDue(current)) return false;
-    if (!(await isInternetReachable())) return false;
-    const result = await backfillHoldingGaps();
-    // Always recompute: an earlier attempt may have persisted quotes before
-    // failing to persist snapshots, including across a process restart.
-    await computeAndStoreSnapshots();
-    return result.failed === 0;
-  });
-  // Catch up once after startup dependencies settle. Timer ticks use the same
-  // guard and successful-completion checkpoint, so restarts cannot postpone work.
-  // None of these reject: the warm-up promises end in .catch and daily jobs
-  // log their own failures.
-  void Promise.all([exchangeRateWarmPromise, fxBackfillPromise]).then(() =>
-    refreshDailyForecast(),
-  );
-  void materializedViewsReady.then(() => backfillDailyGaps());
-  const cashflowForecastRefreshInterval = setInterval(
-    () => void refreshDailyForecast(),
-    DAILY_JOB_POLL_MS,
-  );
-  const holdingGapBackfillInterval = setInterval(
-    () => void backfillDailyGaps(),
-    DAILY_JOB_POLL_MS,
-  );
-
   return {
-    exchangeRateRefreshInterval,
-    quotesRefreshInterval,
-    cashflowForecastRefreshInterval,
-    holdingGapBackfillInterval,
-    startupPriceRefreshTimer,
+    exchangeRateRefreshInterval: handle.intervals.exchangeRateRefresh as NodeJS.Timeout,
+    quotesRefreshInterval: handle.intervals.quotesRefresh as NodeJS.Timeout,
+    cashflowForecastRefreshInterval: handle.intervals
+      .cashflowForecastRefresh as NodeJS.Timeout,
+    holdingGapBackfillInterval: handle.intervals.holdingGapBackfill as NodeJS.Timeout,
+    startupPriceRefreshTimer: handle.intervals
+      .startupPriceRefreshTimer as NodeJS.Timeout | null,
   };
 }
 

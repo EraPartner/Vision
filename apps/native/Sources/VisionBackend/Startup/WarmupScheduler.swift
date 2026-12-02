@@ -23,7 +23,7 @@ enum Warmup {
     }
 
     /// `policy.sources[key]` through `Boolean()`.
-    private static func source(_ policy: JSObject, _ key: String) -> Bool {
+    static func source(_ policy: JSObject, _ key: String) -> Bool {
         guard case .object(let sources)? = policy["sources"] else { return false }
         return truthy(sources[key])
     }

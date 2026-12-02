@@ -666,6 +666,22 @@ daily jobs' due checks. The warmup effects (the fetches, cache clears and writes
 on-duty gates) and the boot wiring that schedules the intervals and the `DailyJob`s are the
 app-side work that follows; nothing that ran a fetch changed behaviour on the Bun side.
 
+Seventh sub-phase done: the warmup orchestration itself is in Swift with recorded runs
+(`Startup/WarmupTasks.swift` + `parity/plans/warmup-run.jsonl`, 44 scripted runs,
+`WarmupRunParityTests`). The composition moved out of `startup/warmup.ts` into
+`startup/warmupRun.ts` (`runWarmupPlan`): every outbound call is an injected effect, every
+timer an injected scheduler, every daily job an injected factory over the real
+`createDailyJob`; `warmup.ts` passes the real services, so the Bun boot behaviour is
+unchanged. The corpus records each run's event trace tagged per chain (startup, the MV
+lifecycle's three chains, prune, rates, inflation, fx, kinesis, portfolio, price, dailyPrice,
+quotes, forecast, gaps) — each chain answers in causal order, so the trace pins the
+orchestration (the kickoff order, the status settles, the launch dispatch, the interval
+registrations, every tick's actions, the daily checkpoint reads and writes) without pinning
+one runtime's cross-chain interleaving. The Swift `WarmupTasks.run` mirrors it over
+`WarmupEffects`/`WarmupScheduler`/`WarmupDailyJobs`; the app-side wiring — real effect
+adapters for the still-unported services and the boot hookup in the runtime supervisor —
+follows those ports.
+
 Fifth sub-phase done: the price cache item needs no new Swift — its pure core
 (`PriceHistory.swift`), the TTL cache (`PriceMemoryCache`) and the `asset_price_history`
 persistence (`Areas/Prices.swift`) were already ported and wired. What it needed was the

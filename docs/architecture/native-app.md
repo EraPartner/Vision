@@ -1458,6 +1458,22 @@ switch edges, plus generated mutations) pins them, replayed by `WarmupPlanParity
 warmup effects behind the gates — the fetches, cache clears and writes — and the boot
 wiring that schedules the intervals and the daily jobs are the app-side work that follows.
 
+The orchestration that owns those effects is ported too (`Startup/WarmupTasks.swift`, the
+seventh P27 sub-phase). On the TypeScript side the composition moved out of `warmup.ts`
+into `startup/warmupRun.ts` (`runWarmupPlan`): every outbound call an injected effect,
+every timer an injected scheduler, every daily job an injected factory over the real
+`createDailyJob`, with `warmup.ts` passing the real services so the Bun boot behaviour is
+unchanged. In Swift, `WarmupTasks.run` mirrors it over `WarmupEffects` (a closure per
+effect, wired to its service as that service's port lands), `WarmupScheduler` (the app's
+adapter starts the real repeating tasks; the interval ticks carry the in-flight guard) and
+`WarmupDailyJobs` (the real `DailyJob` over the settings store). The `warmup-run` plan corpus
+(44 scripted runs: online/offline, every policy shape, every effect's failure, the transfer
+backfill's rewrite and skip, the launch dispatch's three outcomes, every tick including the
+daily jobs' fresh/stale/absent/rejected checkpoints) pins it, replayed by
+`WarmupRunParityTests`. The trace is tagged per chain, so each chain's events answer in
+causal order and the corpus pins the orchestration itself — the kickoff order, the status
+settles, the catch-up sequencing — without pinning one runtime's cross-chain interleaving.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

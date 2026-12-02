@@ -79,6 +79,13 @@
  * hourly quote tick, the launch price dispatch, the two daily jobs' due checks), over each
  * provider and policy shape, offline variants, and generated mutations.
  *
+ * warmup-run.jsonl holds full runs of the warmup orchestration (`runWarmupPlan` of
+ * `startup/warmupRun.ts`) over scripted effects, a fake scheduler and the real `createDailyJob`
+ * over a fixture store: the semantic event trace each run produced — the kickoff order, the
+ * status-flag settle, the MV lifecycle with the backfill rewrite, the launch price dispatch,
+ * the interval registrations, and every tick's actions, including the daily jobs' checkpoint
+ * reads and writes.
+ *
  * import-prune.jsonl holds runs of the startup import-batch retention sweep
  * (`pruneOldImportBatches` of `startup/warmup.ts`) over scratch copies of the migrated
  * schema: the 30-day cutoff boundary, every terminal and non-terminal status, each
@@ -333,6 +340,8 @@ import {
   startupDataGates,
   startupPriceDispatch,
 } from "../apps/node-backend/src/startup/warmupGates.ts";
+import type { WarmupPolicy } from "../apps/node-backend/src/startup/warmupGates.ts";
+import { runWarmupPlan } from "../apps/node-backend/src/startup/warmupRun.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
   LEDGER_TABLE,
@@ -426,6 +435,8 @@ const RATE_HISTORY = repoPath(
 );
 /** `{ op, r }` lines of the warmup scheduler's decision core: see `evaluateWarmup`. */
 const WARMUP = repoPath("apps/native/parity/plans/warmup.jsonl");
+/** `{ op, r }` lines of the warmup orchestration traces: see `evaluateWarmupRun`. */
+const WARMUP_RUN = repoPath("apps/native/parity/plans/warmup-run.jsonl");
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -2239,6 +2250,186 @@ export function evaluateWarmup(op: unknown[]): unknown {
 }
 
 /**
+ * One run of the warmup orchestration (`runWarmupPlan` of `startup/warmupRun.ts`) over
+ * scripted effects, a fake scheduler and the real `createDailyJob` over a fixture store,
+ * answered with the semantic event trace the composition produced. The script fixes the
+ * startup online/policy state, which effects fail, the transfer backfill's `skipped`, the
+ * forecast/gap failure counts, the daily checkpoint, and the interval/timer ticks to fire
+ * (each tick may override the online/policy state its calls see).
+ */
+export async function evaluateWarmupRun(script: unknown): Promise<unknown> {
+  const given = script as {
+    online: boolean;
+    policy: WarmupPolicy;
+    fail: string[];
+    backfillSkipped?: boolean;
+    forecastFailed?: number;
+    gapsFailed?: number;
+    checkpoint?: "fresh" | "stale" | "none" | "reject";
+    ticks?: { which: string; online?: boolean; policy?: WarmupPolicy }[];
+  };
+  const chains = [
+    "startup",
+    "viewsPrepare",
+    "viewsBackfill",
+    "views",
+    "prune",
+    "rates",
+    "inflation",
+    "fx",
+    "kinesis",
+    "portfolio",
+    "price",
+    "dailyPrice",
+    "quotes",
+    "forecast",
+    "gaps",
+  ];
+  const events = new Map<string, string[]>(chains.map((chain) => [chain, []]));
+  const trace = (chain: string, text: string) => {
+    (events.get(chain) ?? events.set(chain, []).get(chain)!).push(text);
+  };
+  const failing = new Set(given.fail ?? []);
+  const maybe = (name: string, run: () => Promise<unknown>) =>
+    failing.has(name) ? Promise.reject(new Error(`fixture: ${name}`)) : run();
+
+  // The scripted reachability/policy state a tick may override while it runs.
+  const current = { online: given.online, policy: given.policy };
+
+  const effects = {
+    hydrateResearchKeys: () =>
+      maybe("hydrate", () => Promise.resolve(3)) as Promise<number>,
+    createMaterializedViews: () => maybe("mvCreate", () => Promise.resolve({})),
+    ensureMaterializedViewIndexes: () =>
+      maybe("mvIndex", () => Promise.resolve({})),
+    backfillTransfersOnce: () =>
+      maybe("backfillTransfers", () =>
+        Promise.resolve({
+          skipped: given.backfillSkipped === true ? true : undefined,
+        }),
+      ) as Promise<{ skipped?: boolean }>,
+    refreshMaterializedViews: () =>
+      maybe("mvRefresh", () => Promise.resolve({})),
+    pruneOldImportBatches: () => maybe("prune", () => Promise.resolve({})),
+    isInternetReachable: () => Promise.resolve(current.online),
+    getNetworkPolicy: () => Promise.resolve(current.policy),
+    warmExchangeRateCache: () => maybe("warmRates", () => Promise.resolve({})),
+    clearExchangeRateCache: () => {
+      trace("fx", "clear-exchange-rates");
+    },
+    warmInflationCache: () => maybe("warmInflation", () => Promise.resolve({})),
+    clearInflationMemoryCache: () => {
+      trace("fx", "clear-inflation");
+    },
+    backfillPortfolioHistoricalRates: () =>
+      maybe("fxBackfill", () => Promise.resolve({})),
+    sanitizePersistedKinesisHistory: () =>
+      maybe("kinesis", () => Promise.resolve({})),
+    computeAndStoreSnapshots: () =>
+      maybe("snapshots", () => Promise.resolve({})),
+    warmInfoCaches: () => maybe("infoCaches", () => Promise.resolve({})),
+    backfillHistoricalAssetQuotes: () =>
+      maybe("priceBackfill", () => Promise.resolve({})),
+    refreshInvestmentPricesOnStartup: () =>
+      maybe("priceRefresh", () => Promise.resolve({})),
+    refreshActiveHoldingQuotes: () =>
+      maybe("quotesRefresh", () => Promise.resolve({})),
+    backfillHoldingGaps: () =>
+      maybe("gaps", () =>
+        Promise.resolve({ failed: given.gapsFailed ?? 0 }),
+      ) as Promise<{ failed: number }>,
+    refreshCashflowForecastMc: () =>
+      maybe("forecast", () =>
+        Promise.resolve({ failed: given.forecastFailed ?? 0 }),
+      ) as Promise<{ failed: number }>,
+  };
+
+  const timers = new Map<string, { ms: number; fire: () => void }>();
+  const scheduler = {
+    interval: (name: string, ms: number, tick: () => void) => {
+      trace("startup", `interval:${name}=${ms}`);
+      timers.set(name, { ms, fire: tick });
+      return {};
+    },
+    timeout: (name: string, ms: number, run: () => void) => {
+      trace("startup", `scheduled:${name}=${ms}`);
+      timers.set(name, { ms, fire: run });
+      return {};
+    },
+  };
+
+  // The real daily job over a fixture store, so the checkpoint semantics stay in the trace.
+  const jobChain = (key: string) =>
+    key.endsWith("price_refresh")
+      ? "dailyPrice"
+      : key.endsWith("cashflow_forecast")
+        ? "forecast"
+        : "gaps";
+  const store = {
+    get: (key: string) => {
+      trace(jobChain(key), `daily:get:${key}`);
+      if (given.checkpoint === "reject")
+        return Promise.reject(new Error("fixture: checkpoint"));
+      if (given.checkpoint === "fresh") return Promise.resolve(863_000_000);
+      if (given.checkpoint === "stale") return Promise.resolve(0);
+      return Promise.resolve(undefined);
+    },
+    set: (key: string, _at: number) => {
+      trace(jobChain(key), `daily:set:${key}`);
+      return Promise.resolve();
+    },
+  };
+  const dailyJobs = {
+    priceRefresh: (run: () => Promise<boolean>) =>
+      createDailyJob("price_refresh", run, { store, now: () => 864_000_000 }),
+    cashflowForecast: (run: () => Promise<boolean>) =>
+      createDailyJob("cashflow_forecast", run, {
+        store,
+        now: () => 864_000_000,
+      }),
+    holdingGaps: (run: () => Promise<boolean>) =>
+      createDailyJob("holding_gaps", run, { store, now: () => 864_000_000 }),
+  };
+
+  const drain = async () => {
+    for (let i = 0; i < 8; i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  const handle = await runWarmupPlan({
+    warmupStatus: {},
+    effects,
+    scheduler,
+    dailyJobs,
+    trace,
+  });
+  await Promise.all([
+    handle.settle.materializedViewsReady,
+    handle.settle.portfolioWarm,
+    handle.settle.exchangeRateWarm,
+    handle.settle.fxBackfill,
+  ]);
+  await drain();
+
+  for (const tick of given.ticks ?? []) {
+    const savedOnline = current.online;
+    const savedPolicy = current.policy;
+    if (tick.online !== undefined) current.online = tick.online;
+    if (tick.policy !== undefined) current.policy = tick.policy;
+    const timer = timers.get(tick.which);
+    if (timer) {
+      timer.fire();
+      await drain();
+    }
+    current.online = savedOnline;
+    current.policy = savedPolicy;
+  }
+
+  return Object.fromEntries(
+    chains.map((chain) => [chain, events.get(chain) ?? []]),
+  );
+}
+/**
  * One recorded run of the startup import-batch retention sweep, answered by the real
  * `pruneOldImportBatches` over a scratch copy of the migrated schema. The op names the
  * epoch-ms instant the sweep runs at; the seed statements are executed with the foreign
@@ -2648,6 +2839,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateWarmup(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    WARMUP_RUN,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateWarmupRun(op[1]) };
     },
     check,
   );
