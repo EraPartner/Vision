@@ -1151,6 +1151,33 @@ details, the create shapes — trimmed, full with the pinned citation, and the e
 rejections — the update and its conflict, the restore paths, and the delete) pins them; the
 random ids and the written timestamps compare by form, as the tokens do.
 
+The research reads run in-process too (`Areas/ResearchReads.swift` over
+`Research/ResearchStack.swift`, the fifth P24 sub-phase, with the scorecard riding it): the
+provider-agnostic research surface of ADR-079 — `researchSearch`, `researchChart`,
+`researchAnalyst`, `researchNews` and `researchScorecard`, one endpoint per capability-map data
+type, each answering the unified envelope with its provenance `meta` (`provider` and `source`
+beside the request id, which the envelope now merges as `wrapResponse` does). The stack is the
+TypeScript's whole research layer: the type-aware TTL cache (`researchCache.ts` over the wall
+clock, its keys and TTLs exact), the quota governor with its in-memory minute buckets and the
+`provider_quota`-backed day counters (`tryReserveDay`'s atomic upsert, failing closed), the
+static capability chains, and the race-to-first aggregator with its in-flight coalescing, its
+field-level fundamentals merge (FMP preferred, nulls and non-finite numbers never clobbering)
+and its `provider_health` recording. The five keyed providers stay wired with their exact
+method sets so the chains and the mapping service's support checks see them as the TypeScript
+does, but their calls are key-gated stubs: without a key they answer `requireProviderKey`'s
+own error, and with one they fail as unimplemented — the gap the corpora cannot reach, since
+a recording cannot carry a key. The Yahoo adapter rides the ported client (the search shaping,
+the chart's `rangeToDate` calendar boundaries in the app timezone, the news pipeline with its
+publish-time coercions and last-resolution thumbnail rule), and the pure
+`fundamentalsScorecard.ts` engine (the sixteen rules with their stable `code`/`reasonKey`, the
+penalty score and the worst-first flag order) answers for a live merge. The `research` corpus
+(23 steps: the search shapes with the repeated-key first value, the live/cache/unavailable
+provenance, three chart ranges with the null-close filter and the null high kept, the missing
+currency key and the symbol fallback, the ignored `provider` param, the degraded analyst and
+scorecard paths the cookie-less stubs pin, the news pipeline with the raw-wrapped and
+unparseable publish times, and the `symbol parameter required` rejections) pins them — the
+crumb-dependent quote paths stay degraded on both sides, exactly as the market corpus's do.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

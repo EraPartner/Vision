@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-11-28
+date: 2026-12-01
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -547,8 +547,19 @@ Notes for that stack, from the P24 branch's pass over it:
 - [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
       (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
 - [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
-      `researchNews`, `researchMacroSearch`, `researchMacroSeries`, `researchPortfolioForecast`
-      (research cache)
+      `researchNews` (the fifth P24 sub-phase: `Areas/ResearchReads.swift` over
+      `Research/ResearchStack.swift` — the cache, the quota governor over `provider_quota`,
+      the capability map, the adapter registry whose five keyed providers are key-gated stubs
+      with the exact TS method sets, the race-to-first aggregator, and the pure scorecard
+      engine; the `research` corpus, 23 steps). The crumb-dependent analyst and scorecard
+      merges stay degraded on both sides, as the market corpus's quotes do.
+  - [ ] `researchMacroSearch`, `researchMacroSeries` (macroCatalog, macroRange, the Eurostat/
+      DBnomics adapters — keyless, so a corpus with their stub URLs pins them)
+  - [ ] `researchPortfolioForecast` (the route's input assembly over the already-ported
+      `Forecast/PortfolioProjection.swift` core; ADR-081's risk/drift decoupling, the
+      on-demand unpersisted response)
+- [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
+      `researchDeleteMapping`, `researchAuditMappings`
 - [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
       `researchDeleteMapping`, `researchAuditMappings`
 - [x] Provider keys: `researchListProviderKeys`, `researchSetProviderKey`,

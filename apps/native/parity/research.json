@@ -1,0 +1,551 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "fetch": {
+    "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app": {
+      "status": 200,
+      "body": "{\"quotes\":[{\"symbol\":\"AAPL\",\"shortname\":\"Apple Inc.\",\"quoteType\":\"EQUITY\",\"exchDisp\":\"NasdaqGS\"},{\"shortname\":\"no symbol entry\"},{\"symbol\":\"MSFT\",\"longname\":\"Microsoft\",\"quoteType\":42,\"exchange\":\"XNAS\"}],\"news\":[]}"
+    },
+    "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1778803200&period2=1781514000": {
+      "status": 200,
+      "body": "{\"chart\":{\"result\":[{\"meta\":{\"symbol\":\"AAPL\",\"currency\":\"USD\"},\"timestamp\":[1781433600,1781520000,1781606400],\"indicators\":{\"quote\":[{\"close\":[150.5,null,152.75],\"high\":[151,153,null],\"low\":[149,150.5,152],\"open\":[150,152,153],\"volume\":[1000,null,3000]}]}}],\"error\":null}}"
+    },
+    "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1623715200&period2=1781514000": {
+      "status": 200,
+      "body": "{\"chart\":{\"result\":[{\"meta\":{\"symbol\":\"AAPL\"},\"timestamp\":[1623715200],\"indicators\":{\"quote\":[{\"close\":[130.2],\"high\":[131],\"low\":[129],\"open\":[130],\"volume\":[10]}]}}],\"error\":null}}"
+    },
+    "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1773532800&period2=1781514000": {
+      "status": 200,
+      "body": "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\"},\"timestamp\":[1773532800,1776211200],\"indicators\":{\"quote\":[{\"close\":[99.5,100.25],\"high\":[100,101],\"low\":[99,100],\"open\":[99,100],\"volume\":[10,20]}]}}],\"error\":null}}"
+    },
+    "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=0&newsCount=20&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=AAPL": {
+      "status": 200,
+      "body": "{\"quotes\":[],\"news\":[{\"title\":\"Apple announces thing\",\"link\":\"https://finance.yahoo.com/apple\",\"publisher\":\"Reuters\",\"providerPublishTime\":1781433600,\"thumbnail\":{\"resolutions\":[{\"url\":\"https://img.yahoo.com/small.png\"},{\"url\":\"http://img.yahoo.com/insecure.jpg\"}]}},{\"title\":\"Apple announces thing\",\"publisher\":\"AP\",\"providerPublishTime\":0},{\"title\":\"Older apple note\",\"link\":null,\"publisher\":\"Bloomberg\",\"providerPublishTime\":\"not-a-date\"},{\"title\":\"Raw wrapped time\",\"publisher\":\"AP\",\"providerPublishTime\":{\"raw\":1781347200},\"thumbnail\":{\"resolutions\":[{\"url\":\"//cdn.yahoo.com/raw.png\"}]}}]}"
+    }
+  },
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "researchSearch",
+      "method": "GET",
+      "path": "/api/research/search?q=app",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "symbol": "AAPL",
+              "name": "Apple Inc.",
+              "type": "EQUITY",
+              "exchange": "NasdaqGS"
+            },
+            {
+              "symbol": "MSFT",
+              "name": "Microsoft",
+              "type": "UNKNOWN",
+              "exchange": "XNAS"
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchSearch",
+      "method": "GET",
+      "path": "/api/research/search",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchSearch",
+      "method": "GET",
+      "path": "/api/research/search?q=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchSearch",
+      "method": "GET",
+      "path": "/api/research/search?q=a&q=b",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchSearch",
+      "method": "GET",
+      "path": "/api/research/search?q=app",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "symbol": "AAPL",
+              "name": "Apple Inc.",
+              "type": "EQUITY",
+              "exchange": "NasdaqGS"
+            },
+            {
+              "symbol": "MSFT",
+              "name": "Microsoft",
+              "type": "UNKNOWN",
+              "exchange": "XNAS"
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "cache"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=AAPL",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "symbol": "AAPL",
+          "currency": "USD",
+          "points": [
+            {
+              "time": 1781433600000,
+              "close": 150.5,
+              "high": 151,
+              "low": 149,
+              "volume": 1000
+            },
+            {
+              "time": 1781606400000,
+              "close": 152.75,
+              "high": null,
+              "low": 152,
+              "volume": 3000
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=AAPL&range=5y",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "symbol": "AAPL",
+          "points": [
+            {
+              "time": 1623715200000,
+              "close": 130.2,
+              "high": 131,
+              "low": 129,
+              "volume": 10
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=AAPL&range=3mo",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "symbol": "AAPL",
+          "currency": "USD",
+          "points": [
+            {
+              "time": 1773532800000,
+              "close": 99.5,
+              "high": 100,
+              "low": 99,
+              "volume": 10
+            },
+            {
+              "time": 1776211200000,
+              "close": 100.25,
+              "high": 101,
+              "low": 100,
+              "volume": 20
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=AAPL&range=zz&provider=twelve_data",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "symbol": "AAPL",
+          "currency": "USD",
+          "points": [
+            {
+              "time": 1781433600000,
+              "close": 150.5,
+              "high": 151,
+              "low": 149,
+              "volume": 1000
+            },
+            {
+              "time": 1781606400000,
+              "close": 152.75,
+              "high": null,
+              "low": 152,
+              "volume": 3000
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=NOPE&range=1mo&asset_class=stock",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "points": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=AAPL",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "symbol": "AAPL",
+          "currency": "USD",
+          "points": [
+            {
+              "time": 1781433600000,
+              "close": 150.5,
+              "high": 151,
+              "low": 149,
+              "volume": 1000
+            },
+            {
+              "time": 1781606400000,
+              "close": 152.75,
+              "high": null,
+              "low": 152,
+              "volume": 3000
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "cache"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol parameter required"
+        }
+      }
+    },
+    {
+      "operationId": "researchChart",
+      "method": "GET",
+      "path": "/api/research/chart?symbol=",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol parameter required"
+        }
+      }
+    },
+    {
+      "operationId": "researchAnalyst",
+      "method": "GET",
+      "path": "/api/research/analyst?symbol=AAPL",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": null,
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchAnalyst",
+      "method": "GET",
+      "path": "/api/research/analyst",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol parameter required"
+        }
+      }
+    },
+    {
+      "operationId": "researchAnalyst",
+      "method": "GET",
+      "path": "/api/research/analyst?symbol=AAPL&asset_class=stock",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": null,
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchNews",
+      "method": "GET",
+      "path": "/api/research/news?symbol=AAPL",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "articles": [
+            {
+              "title": "Apple announces thing",
+              "link": "https://finance.yahoo.com/apple",
+              "publisher": "Reuters",
+              "publishedAt": 1781433600000,
+              "thumbnail": "https://img.yahoo.com/insecure.jpg",
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            },
+            {
+              "title": "Apple announces thing",
+              "publisher": "AP",
+              "publishedAt": 0,
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            },
+            {
+              "title": "Older apple note",
+              "link": null,
+              "publisher": "Bloomberg",
+              "publishedAt": null,
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            },
+            {
+              "title": "Raw wrapped time",
+              "publisher": "AP",
+              "publishedAt": 1781347200000,
+              "thumbnail": "https://cdn.yahoo.com/raw.png",
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchNews",
+      "method": "GET",
+      "path": "/api/research/news",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol parameter required"
+        }
+      }
+    },
+    {
+      "operationId": "researchNews",
+      "method": "GET",
+      "path": "/api/research/news?symbol=zzz",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "articles": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchNews",
+      "method": "GET",
+      "path": "/api/research/news?symbol=AAPL",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "articles": [
+            {
+              "title": "Apple announces thing",
+              "link": "https://finance.yahoo.com/apple",
+              "publisher": "Reuters",
+              "publishedAt": 1781433600000,
+              "thumbnail": "https://img.yahoo.com/insecure.jpg",
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            },
+            {
+              "title": "Apple announces thing",
+              "publisher": "AP",
+              "publishedAt": 0,
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            },
+            {
+              "title": "Older apple note",
+              "link": null,
+              "publisher": "Bloomberg",
+              "publishedAt": null,
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            },
+            {
+              "title": "Raw wrapped time",
+              "publisher": "AP",
+              "publishedAt": 1781347200000,
+              "thumbnail": "https://cdn.yahoo.com/raw.png",
+              "relatedSymbols": [
+                "AAPL"
+              ]
+            }
+          ]
+        },
+        "meta": {
+          "provider": "yahoo",
+          "source": "cache"
+        }
+      }
+    },
+    {
+      "operationId": "researchScorecard",
+      "method": "GET",
+      "path": "/api/research/scorecard?symbol=AAPL",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": null,
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchScorecard",
+      "method": "GET",
+      "path": "/api/research/scorecard",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol parameter required"
+        }
+      }
+    },
+    {
+      "operationId": "researchScorecard",
+      "method": "GET",
+      "path": "/api/research/scorecard?symbol=AAPL&asset_class=stock",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": null,
+        "meta": {
+          "provider": null,
+          "source": "unavailable"
+        }
+      }
+    }
+  ]
+}

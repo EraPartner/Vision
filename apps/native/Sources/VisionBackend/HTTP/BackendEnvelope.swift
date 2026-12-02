@@ -41,12 +41,19 @@ public struct HandlerResult: Sendable, Equatable {
     /// `res.sendFile`: the raw bytes of a file answer, served with `headers`; the
     /// envelope and `data` do not apply.
     public let file: Data?
+    /// Route-specific envelope metadata (`res.ok(data, meta)`), spread after the
+    /// request id, as `wrapResponse` merges it.
+    public let meta: [String: JSONValue]
 
-    public init(status: Int = 200, data: JSONValue, headers: [String: String] = [:], file: Data? = nil) {
+    public init(
+        status: Int = 200, data: JSONValue, headers: [String: String] = [:], file: Data? = nil,
+        meta: [String: JSONValue] = [:]
+    ) {
         self.status = status
         self.data = data
         self.headers = headers
         self.file = file
+        self.meta = meta
     }
 
     /// `res.status(204).send()`: no envelope and no body.
@@ -107,9 +114,13 @@ enum BackendEnvelope {
                 status: result.status, body: file,
                 headers: ["x-request-id": requestId].merging(result.headers) { _, route in route })
         }
+        var meta: [String: JSONValue] = ["requestId": .string(requestId)]
+        for (key, value) in result.meta { meta[key] = value }
         var response = try response(
             status: result.status,
-            body: .object(["ok": .bool(true), "data": result.data, "meta": .object(["requestId": .string(requestId)])]),
+            body: .object([
+                "ok": .bool(true), "data": result.data, "meta": .object(meta),
+            ]),
             requestId: requestId)
         if !result.headers.isEmpty {
             response = APIResponse(

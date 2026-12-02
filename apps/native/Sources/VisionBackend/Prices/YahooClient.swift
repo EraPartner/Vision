@@ -155,32 +155,29 @@ struct YahooClient: Sendable {
         guard let crumbURL = URL(string: "https://finance.yahoo.com/quote/AAPL") else {
             throw YahooError("the crumb URL is not a URL")
         }
-        let crumb: String
-        do {
-            // The page sets the session's consent cookies; a visit that yields none is the
-            // lib's `No set-cookie header present` failure. `getcrumb` answers the crumb for
-            // them as plain text, and the quote request must carry it.
-            let page = try await fetcher.get(crumbURL, timeout: Self.fetchTimeout)
-            let hasCookie = page.headers.keys.contains { $0.lowercased() == Self.cookieHeader }
-            guard hasCookie else {
-                throw YahooError(
-                    "No set-cookie header present in Yahoo's response.  Something must have "
-                        + "changed, please report.")
-            }
-            guard let getCrumbURL = URL(string: "https://query1.finance.yahoo.com/v1/test/getcrumb") else {
-                throw YahooError("the crumb URL is not a URL")
-            }
-            let answer = try await fetcher.get(getCrumbURL, timeout: Self.fetchTimeout)
-            let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard answer.ok, !text.isEmpty, !text.contains("<") else { throw YahooError("Could not get crumb") }
-            crumb = text
-        } catch let error as YahooError {
-            throw error
-        } catch {
-            // The crumb chase's failure surfaces as the module's own fetch error would.
-            throw YahooError("Could not get crumb")
+        // The page sets the session's consent cookies; a visit that yields none is the
+        // lib's `No set-cookie header present` failure. `getcrumb` answers the crumb for
+        // them as plain text, and the quote request must carry it. An unreachable host
+        // surfaces as the fetch's own rejection (`fetch failed: <url>`), as it does through
+        // the lib.
+        guard let page = try? await fetcher.get(crumbURL, timeout: Self.fetchTimeout) else {
+            throw YahooError("fetch failed: \(crumbURL.absoluteString)")
         }
-        return crumb
+        let hasCookie = page.headers.keys.contains { $0.lowercased() == Self.cookieHeader }
+        guard hasCookie else {
+            throw YahooError(
+                "No set-cookie header present in Yahoo's response.  Something must have "
+                    + "changed, please report.")
+        }
+        guard let getCrumbURL = URL(string: "https://query1.finance.yahoo.com/v1/test/getcrumb") else {
+            throw YahooError("the crumb URL is not a URL")
+        }
+        guard let answer = try? await fetcher.get(getCrumbURL, timeout: Self.fetchTimeout) else {
+            throw YahooError("fetch failed: \(getCrumbURL.absoluteString)")
+        }
+        let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard answer.ok, !text.isEmpty, !text.contains("<") else { throw YahooError("Could not get crumb") }
+        return text
     }
 
     // MARK: - search()

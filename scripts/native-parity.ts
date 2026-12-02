@@ -8051,6 +8051,187 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  // The research reads of routes/research.ts over the aggregator stack. Only the
+  // keyless providers can answer: Yahoo for search/chart/news (the quote-dependent
+  // analyst and fundamentals adapters need the crumb chase, which the stubs cannot
+  // carry cookies through, so both answer the degraded unavailable path), so the
+  // corpus pins the cached race-to-first, the empty shapes and the route schemas.
+  research: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [],
+    fetch: {
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [
+              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              { shortname: "no symbol entry" },
+              { symbol: "MSFT", longname: "Microsoft", quoteType: 42, exchange: "XNAS" },
+            ],
+            news: [],
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1778803200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL", currency: "USD" },
+                  timestamp: [1781433600, 1781520000, 1781606400],
+                  indicators: {
+                    quote: [
+                      {
+                        close: [150.5, null, 152.75],
+                        high: [151, 153, null],
+                        low: [149, 150.5, 152],
+                        open: [150, 152, 153],
+                        volume: [1000, null, 3000],
+                      },
+                    ],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1623715200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL" },
+                  timestamp: [1623715200],
+                  indicators: {
+                    quote: [{ close: [130.2], high: [131], low: [129], open: [130], volume: [10] }],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1773532800&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { currency: "USD" },
+                  timestamp: [1773532800, 1776211200],
+                  indicators: {
+                    quote: [{ close: [99.5, 100.25], high: [100, 101], low: [99, 100], open: [99, 100], volume: [10, 20] }],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=0&newsCount=20&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=AAPL":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [],
+            news: [
+              {
+                title: "Apple announces thing",
+                link: "https://finance.yahoo.com/apple",
+                publisher: "Reuters",
+                providerPublishTime: 1781433600,
+                thumbnail: {
+                  resolutions: [
+                    { url: "https://img.yahoo.com/small.png" },
+                    { url: "http://img.yahoo.com/insecure.jpg" },
+                  ],
+                },
+              },
+              { title: "Apple announces thing", publisher: "AP", providerPublishTime: 0 },
+              {
+                title: "Older apple note",
+                link: null,
+                publisher: "Bloomberg",
+                providerPublishTime: "not-a-date",
+              },
+              {
+                title: "Raw wrapped time",
+                publisher: "AP",
+                providerPublishTime: { raw: 1781347200 },
+                thumbnail: { resolutions: [{ url: "//cdn.yahoo.com/raw.png" }] },
+              },
+            ],
+          }),
+        },
+    },
+    steps: [
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=app" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=a&q=b" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=app" },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL&range=5y",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL&range=3mo",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL&range=zz&provider=twelve_data",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=NOPE&range=1mo&asset_class=stock",
+      },
+      { operationId: "researchChart", method: "GET", path: "/api/research/chart?symbol=AAPL" },
+      { operationId: "researchChart", method: "GET", path: "/api/research/chart" },
+      { operationId: "researchChart", method: "GET", path: "/api/research/chart?symbol=" },
+      {
+        operationId: "researchAnalyst",
+        method: "GET",
+        path: "/api/research/analyst?symbol=AAPL",
+      },
+      { operationId: "researchAnalyst", method: "GET", path: "/api/research/analyst" },
+      {
+        operationId: "researchAnalyst",
+        method: "GET",
+        path: "/api/research/analyst?symbol=AAPL&asset_class=stock",
+      },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=AAPL" },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news" },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=zzz" },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=AAPL" },
+      {
+        operationId: "researchScorecard",
+        method: "GET",
+        path: "/api/research/scorecard?symbol=AAPL",
+      },
+      { operationId: "researchScorecard", method: "GET", path: "/api/research/scorecard" },
+      {
+        operationId: "researchScorecard",
+        method: "GET",
+        path: "/api/research/scorecard?symbol=AAPL&asset_class=stock",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

@@ -26,8 +26,9 @@ enum ResearchProviderKeysArea {
         return key.count > 4 ? "••••" + String(key.suffix(4)) : "••••"
     }
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
-        let service = ResearchProviderKeyService(database: database)
+    static func register(
+        _ backend: inout InProcessBackend, service: ResearchProviderKeyService
+    ) {
         backend.serve(OpenAPIOperations.ResearchListProviderKeys.self) { _ in
             await service.hydrateIfNeeded()
             let items = service.listKeyStatuses()
@@ -85,8 +86,9 @@ enum ResearchProviderKeysArea {
 }
 
 /// The key service: the override map hydrated from `provider_api_keys`, the effective-key
-/// resolution and the masked statuses.
-struct ResearchProviderKeyService {
+/// resolution and the masked statuses. One instance serves the routes and the research
+/// stack, so a Settings change is visible to both in the same process.
+struct ResearchProviderKeyService: Sendable {
     private let database: BackendDatabase
     private let overrides = Mutex<[String: String]>([:])
     private let hydrated = Mutex(false)
