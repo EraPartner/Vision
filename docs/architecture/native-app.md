@@ -1426,6 +1426,21 @@ rate bounds, duplicate and nested day blocks, the lookback boundary, `Date.UTC` 
 including far-future dates, index normalisation and invalid rows, and the thrown-message
 paths, plus seeded mutations) pins them, replayed by `ExchangeRatesHistoryParityTests`.
 
+The price cache needs no new Swift either: its pure core (`normalizeHistoryPoints`,
+`filterPointsByRange`, `needsHistoryRefresh`, `countChangedPointPrices` and the numeric
+gates) is `PriceHistory.swift`, the TTL cache is `PriceMemoryCache`, and the
+`asset_price_history` read/upsert layer (`loadHistoricalPointsFromDatabase`,
+`loadLatestHistoricalPointByInvestmentIds`, `saveHistoricalPointsToDatabase` with its
+change-only upsert) is the `Areas/Prices.swift` extension, all wired into the price flows.
+The sub-phase's change is on the TypeScript side: `PROVIDERS.binance` in
+`priceProviderRegistry.ts` still labelled every non-EUR symbol USD, the bug Astra report 1
+finding 37 had already fixed in the Swift port (`binanceQuoteCurrency` there drops a
+symbol with no known fiat or dollar-stablecoin quote suffix). The registry now applies the
+same rule, and with it the `prices` plan corpus re-records byte-identically to its
+committed answers (one Binance scenario had been hand-set to the fixed answer at the
+time of that fix while the TypeScript still answered the old way, which is what made the
+corpus read as stale).
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

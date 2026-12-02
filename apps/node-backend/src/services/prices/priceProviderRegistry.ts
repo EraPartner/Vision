@@ -510,6 +510,26 @@ export function getHistoricalPriceAt(
  * `yahoo` batch by a resolved provider id and key their result by that id;
  * `custom` and `kinesis` take investment rows and key by `inv.id`.
  */
+/** USD stablecoins a Binance pair can be quoted in, longest first. */
+const BINANCE_DOLLAR_QUOTES = ['FDUSD', 'USDT', 'USDC', 'BUSD', 'TUSD', 'USDP', 'USD'];
+/** Fiat currencies a Binance pair can be quoted in. */
+const BINANCE_FIAT_QUOTES = [
+  'EUR', 'GBP', 'TRY', 'BRL', 'AUD', 'JPY', 'PLN', 'RON', 'ZAR', 'MXN', 'ARS', 'UAH', 'IDR', 'CZK', 'COP',
+];
+
+/**
+ * The currency of a Binance pair's price: its fiat quote, USD for a dollar
+ * stablecoin, and undefined for a crypto quote such as `ETHBTC`, which is not
+ * a currency (Astra report 1, finding 37; the Swift backend already applies
+ * this rule as `binanceQuoteCurrency`).
+ */
+function binanceQuoteCurrency(symbol: string): string | undefined {
+  if (BINANCE_DOLLAR_QUOTES.some(quote => symbol.endsWith(quote) && symbol.length > quote.length)) {
+    return 'USD';
+  }
+  return BINANCE_FIAT_QUOTES.find(quote => symbol.endsWith(quote) && symbol.length > quote.length);
+}
+
 export const PROVIDERS = {
   /**
    * @param providerIds Binance ticker symbols
@@ -538,13 +558,10 @@ export const PROVIDERS = {
       }
 
       for (const symbol of uniqueSymbols) {
-        if (priceMap[symbol] !== undefined) {
-          prices[symbol] = {
-            price: priceMap[symbol],
-            currency: symbol.endsWith('EUR') ? 'EUR' : 'USD',
-            source: 'live',
-          };
-        }
+        const price = priceMap[symbol];
+        const currency = binanceQuoteCurrency(symbol);
+        if (price === undefined || currency === undefined) continue;
+        prices[symbol] = { price, currency, source: 'live' };
       }
     } catch (err) {
       logger.warn(`Binance fetch failed: ${_errorText(err)}`);

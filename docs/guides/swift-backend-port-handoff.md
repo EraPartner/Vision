@@ -649,9 +649,21 @@ First sub-phase done: the two shared helpers are in Swift with recorded vectors
 `StartupPlanParityTests`). `createDailyJob` keeps the settings-store checkpoint
 (`daily_job_<name>`) and injects the store and clock; `prepareViewsAfterBackfill` keeps
 the prepare/backfill/refresh ordering. The warmup wiring and the items below pick them
-up. Note: `bun run native:parity-plans -- --check` reports five older corpora as stale
-(analysis-formulas, bank-import, belgian-tax, forecast, prices); that staleness already
-exists at the P26 branch head without any P27 change.
+up. Note: `bun run native:parity-plans -- --check` reports four older corpora as stale
+(analysis-formulas, bank-import, belgian-tax, forecast); that staleness already exists at
+the P26 branch head without any P27 change. (The `prices` corpus was stale the same way;
+its fix is the fifth sub-phase below, not a re-record.)
+
+Fifth sub-phase done: the price cache item needs no new Swift — its pure core
+(`PriceHistory.swift`), the TTL cache (`PriceMemoryCache`) and the `asset_price_history`
+persistence (`Areas/Prices.swift`) were already ported and wired. What it needed was the
+missing TypeScript counterpart of Astra report 1 finding 37: `PROVIDERS.binance` still
+gave every non-EUR symbol a USD currency, while the Swift port (introduced with the fix)
+drops a symbol with no known fiat or dollar-stablecoin quote suffix. The registry now
+applies the same `binanceQuoteCurrency` rule, and with it the `prices` plan corpus
+re-records byte-identically to the committed answers (the #495 recording had hand-set one
+Binance scenario to the fixed Swift answer while the TypeScript still answered the old
+way, which is why the corpus read as stale).
 
 Fourth sub-phase done: the rate fetcher's historical half is in Swift with recorded
 vectors (the `ExchangeRates.swift` extension + `parity/plans/exchange-rates-history.jsonl`,
@@ -676,7 +688,10 @@ port; the inflation routes are not in the generated client and stay on Bun.
 - [ ] `startup/warmup.ts` (startup price refresh, import batch pruning, …)
 - [ ] `startup/prepareViews.ts`
 - [ ] Rate fetcher (`services/currency/rateFetcher.ts`)
-- [ ] Price cache refresh (`services/prices/priceCache.ts`)
+- [x] Price cache refresh (`services/prices/priceCache.ts`; the pure core is
+      `PriceHistory.swift`, the TTL cache `PriceMemoryCache` and the persistence
+      `Areas/Prices.swift` — all already ported and wired. The sub-phase's change is the
+      TypeScript registry fix above, which makes the `prices` corpus truthful again)
 - [ ] Inflation (`services/belgianInflationService.ts`)
 - [x] Aggregation and MV refresh (`aggregationRefresh.ts`; the debounce, the MV refill and
       the forecast MC cache clears are `LedgerFollowUps` + `MaterializedViewRefresher`, wired
