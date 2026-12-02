@@ -139,7 +139,12 @@ enum BackendEnvelope {
         var fields: [String: JSONValue]
         if let error = error as? BackendHTTPError {
             status = error.status
-            fields = ["code": .string(error.code), "message": .string(error.message)]
+            // 4xx messages are authored and safe to expose; a 5xx message is masked in
+            // production (the packaged backend's handler does the same).
+            let message =
+                error.status >= 500
+                ? "An internal server error occurred. Please try again later." : error.message
+            fields = ["code": .string(error.code), "message": .string(message)]
             if let details = error.details { fields["details"] = details }
         } else {
             status = 500

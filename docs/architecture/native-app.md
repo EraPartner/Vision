@@ -1249,6 +1249,24 @@ variants, the create shapes, the presented read, the renames and the deletes) pi
 chat routes themselves arrive with the chat sub-phase; JSON `POST /api/ai/chat` is not in the
 native client's allow-list and stays on Bun.
 
+The AI model routes run in-process too (`Areas/AiModels.swift` over `AI/OllamaClient.swift`,
+`AI/ContextTuner.swift` and `AI/AppleFoundation.swift`, the second P25 sub-phase): the Ollama
+REST client with its loose response schemas and error normalization (the unreachable, the
+HTTP error with Ollama's own `error` detail, the non-JSON and oversized bodies), the context
+tuner of ADR-248 (the 4k/8k/16k/32k buckets, the RAM-share ceiling with the weights and the
+f16 KV-cache bytes from `/api/show`, the loaded window that never steps down, the 10m/2m
+residency with the quarter-of-RAM unload), and the Apple Foundation wrapper of ADR-246 (the
+helper that speaks the Ollama chat format over stdin/stdout, with the 4,096-token trimming of
+`fitForAppleModel`). `getAiStatus` answers the normalized health probe (never throwing),
+`getAiModels` the installed models, and `warm`/`release` the best-effort residency hints that
+answer 204 whatever happens — registered before the enabled check, so a disabled chat is a
+no-op. `getAiModelFit` reports the machine's total memory, which no corpus can pin across
+hosts, so `AiModelTests` pins it (and the tuner's arithmetic) with an injected memory instead;
+the `aiModels` corpus (10 steps: the unreachable, the lists, the upstream 502 with its masked
+production message and `ollamaCode` detail, and the residency hints) pins the rest. The
+corpus stubs the loopback Ollama URL the way a deployment points `OLLAMA_URL` at the real one
+(the recorder grew a per-area `env` for it).
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

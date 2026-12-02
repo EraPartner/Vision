@@ -99,9 +99,13 @@ import VisionNativeCore
     }
 
     /// The recorder's `fetch`: a recorded answer by URL, anything else unreachable. A step can
-    /// replace the answers for the steps from it on.
-    final class StubFetcher: ProviderFetching {
-        struct Unreachable: Error { let url: URL }
+    /// replace the answers for the steps from it on. The Ollama client's POST answers come
+    /// from the same recorded stubs (the corpus's stubbed Ollama ignores the request body).
+    final class StubFetcher: OllamaFetching {
+        struct Unreachable: Error, ProviderFailure {
+            let url: URL
+            var failureMessage: String { "fetch failed: \(url.absoluteString)" }
+        }
         private let stubs: Mutex<[String: Stub]>
 
         init(stubs: [String: Stub]) { self.stubs = Mutex(stubs) }
@@ -109,6 +113,11 @@ import VisionNativeCore
         func replace(_ next: [String: Stub]) { stubs.withLock { $0 = next } }
 
         func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+            guard let stub = stubs.withLock({ $0[url.absoluteString] }) else { throw Unreachable(url: url) }
+            return ProviderResponse(status: stub.status, body: Data(stub.body.utf8))
+        }
+
+        func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
             guard let stub = stubs.withLock({ $0[url.absoluteString] }) else { throw Unreachable(url: url) }
             return ProviderResponse(status: stub.status, body: Data(stub.body.utf8))
         }
@@ -259,6 +268,9 @@ import VisionNativeCore
 
     static func replay(_ area: String) async throws {
         let data = try Data(contentsOf: corpusDirectory.appendingPathComponent("\(area).json"))
+        // The AI areas' `OLLAMA_URL` (the recorder sets it from the corpus before the backend
+        // loads; the Swift backend reads it live for the same stubbed loopback Ollama).
+        setenv("OLLAMA_URL", "http://127.0.0.1:11434", 1)
         let corpus = try JSONDecoder().decode(Corpus.self, from: data)
         let file = try migratedDatabase(seed: corpus.seed)
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
