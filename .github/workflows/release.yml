@@ -181,7 +181,8 @@ jobs:
       - name: Setup Node (for electron-builder native deps)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4
         with:
-          node-version: 20
+          # tar 8 (the desktop override under electron-builder) requires Node >= 22.
+          node-version: 22
 
       - name: Generate locales (writes packaging/electron/i18n)
         run: CI=1 bun run generate-locales
