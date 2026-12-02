@@ -1411,6 +1411,21 @@ millisecond, every terminal and non-terminal status, each preservation link alon
 combination, plus seeded mutations) pins it, replayed by `ImportPruneParityTests` through
 the same migrations, seeds and fixed clock.
 
+The rate fetcher's historical half runs in-process too (the extension of
+`Areas/ExchangeRates.swift`, the fourth P27 sub-phase): `parseEcbHistoricalXml` splitting
+an ECB history document into per-day rate tables over the already-ported `parseEcbXml`,
+`normalizeDateInput` (a `Date` is the pg driver's shape and cannot arrive over JSON; the
+SQLite driver's text days are what this backend reads), `rateOnOrBeforeFromMap` with its
+calendar-day walk (JS `Date.UTC` rollover and year-0–99 carry included, and the NaN date
+throwing Bun's `Invalid Date` message), `buildHistoricalRateIndex` over stored
+`exchange_rates` rows (an unparseable rate throwing `DecimalError` as `toDecimal` does),
+and the `findRateOnOrBeforeInIndex` binary search. The 90-day/full feed fetches, their
+caches and the persistence statements stay with the warmup port. The
+`exchange-rates-history` plan corpus (192 scenarios: every quote and spacing shape,
+rate bounds, duplicate and nested day blocks, the lookback boundary, `Date.UTC` rollover
+including far-future dates, index normalisation and invalid rows, and the thrown-message
+paths, plus seeded mutations) pins them, replayed by `ExchangeRatesHistoryParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

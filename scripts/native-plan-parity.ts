@@ -67,6 +67,11 @@
  * month-name table, the database month key, the truthiness rule and the range filter, over
  * hand-written provider shapes and generated mutations of them.
  *
+ * exchange-rates-history.jsonl holds calls of the rate fetcher's historical half
+ * (`services/currency/rateFetcher.ts`): the ECB history-document splitter, the date-input
+ * normalisation, the on-or-before map walk with its lookback, the stored-row index builder
+ * and its binary-search lookup, over hand-written ECB shapes and generated mutations.
+ *
  * import-prune.jsonl holds runs of the startup import-batch retention sweep
  * (`pruneOldImportBatches` of `startup/warmup.ts`) over scratch copies of the migrated
  * schema: the 30-day cutoff boundary, every terminal and non-terminal status, each
@@ -223,6 +228,13 @@ import {
 } from "../apps/node-backend/src/startup/dailyJobs.ts";
 import { prepareViewsAfterBackfill } from "../apps/node-backend/src/startup/prepareViews.ts";
 import { __pruneOldImportBatches as pruneOldImportBatches } from "../apps/node-backend/src/startup/importBatchPruning.ts";
+import {
+  buildHistoricalRateIndex,
+  findRateOnOrBeforeInIndex,
+  normalizeDateInput,
+  parseEcbHistoricalXml,
+  rateOnOrBeforeFromMap,
+} from "../apps/node-backend/src/services/currency/rateFetcher.ts";
 import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
 import { db } from "../apps/node-backend/src/database/db.ts";
 import type { SQLInputValue } from "node:sqlite";
@@ -389,6 +401,10 @@ const STARTUP = repoPath("apps/native/parity/plans/startup.jsonl");
 const INFLATION = repoPath("apps/native/parity/plans/inflation.jsonl");
 /** `{ op, r }` lines of the import-batch retention sweep: see `evaluateImportPrune`. */
 const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
+/** `{ op, r }` lines of the rate fetcher's historical half: see `evaluateRateHistory`. */
+const RATE_HISTORY = repoPath(
+  "apps/native/parity/plans/exchange-rates-history.jsonl",
+);
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -2073,6 +2089,86 @@ function evaluateLoan(op: readonly unknown[]): unknown {
  * `["classify", general, detail]` answers the deduction type or null.
  */
 /**
+ * One recorded call of the rate fetcher's historical half, answered by the real TypeScript
+ * of `services/currency/rateFetcher.ts`. A `parseHistorical` line splits one ECB history
+ * document into per-day rate tables, a `normalizeDate` line coerces a date input, an
+ * `onOrBefore` line walks a by-date map looking back at most the given days, a `buildIndex`
+ * line groups stored `exchange_rates` rows, and a `findOnOrBefore` line binary-searches a
+ * built index. Maps travel as `[key, value]` arrays; a thrown message (the malformed-date
+ * walk) is recorded as `{ error }`.
+ */
+export function evaluateRateHistory(op: unknown[]): unknown {
+  const [name, ...args] = op;
+  const failure = (error: unknown): { error: string } => ({
+    error: error instanceof Error ? error.message : String(error),
+  });
+  if (name === "parseHistorical") {
+    try {
+      const byDate = parseEcbHistoricalXml(args[0] as string);
+      return [...byDate.entries()].map(([date, rates]) => [
+        date,
+        Object.entries(rates),
+      ]);
+    } catch (error) {
+      return failure(error);
+    }
+  }
+  if (name === "normalizeDate") {
+    return normalizeDateInput(args[0] as string | null) ?? null;
+  }
+  if (name === "onOrBefore") {
+    const [entries, currency, date, lookback] = args as [
+      [string, Record<string, number>][],
+      string,
+      string,
+      number | null,
+    ];
+    const byDate = new Map<string, Record<string, number>>(
+      entries.map(([date, rates]) => [date, rates]),
+    );
+    try {
+      return (
+        rateOnOrBeforeFromMap(byDate, currency, date, lookback ?? 7) ?? null
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  }
+  if (name === "buildIndex") {
+    try {
+      const index = buildHistoricalRateIndex(
+        (args[0] as Array<Record<string, unknown>>).map((row) => ({
+          currency_code: row.currency_code as string,
+          rate_date: row.rate_date as string,
+          rate_to_eur: row.rate_to_eur as string,
+        })) as Parameters<typeof buildHistoricalRateIndex>[0],
+      );
+      return [...index.entries()].map(([currency, points]) => [
+        currency,
+        points.map((point) => [point.date, point.rate]),
+      ]);
+    } catch (error) {
+      return failure(error);
+    }
+  }
+  if (name === "findOnOrBefore") {
+    const [entries, currency, date] = args as [
+      [string, [string, number][]][],
+      string,
+      string,
+    ];
+    const index = new Map(
+      entries.map(([currency, points]) => [
+        currency,
+        points.map(([date, rate]) => ({ date, rate })),
+      ]),
+    );
+    return findRateOnOrBeforeInIndex(index, currency, date) ?? null;
+  }
+  throw new Error(`unknown rate history operation: ${String(name)}`);
+}
+
+/**
  * One recorded run of the startup import-batch retention sweep, answered by the real
  * `pruneOldImportBatches` over a scratch copy of the migrated schema. The op names the
  * epoch-ms instant the sweep runs at; the seed statements are executed with the foreign
@@ -2466,6 +2562,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluate(op) };
+    },
+    check,
+  );
+  rerecord(
+    RATE_HISTORY,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateRateHistory(op) };
     },
     check,
   );

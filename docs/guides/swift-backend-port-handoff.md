@@ -653,6 +653,12 @@ up. Note: `bun run native:parity-plans -- --check` reports five older corpora as
 (analysis-formulas, bank-import, belgian-tax, forecast, prices); that staleness already
 exists at the P26 branch head without any P27 change.
 
+Fourth sub-phase done: the rate fetcher's historical half is in Swift with recorded
+vectors (the `ExchangeRates.swift` extension + `parity/plans/exchange-rates-history.jsonl`,
+192 scenarios, `ExchangeRatesHistoryParityTests`; `parseEcbHistoricalXml` is exported to
+the recorder). The 90-day/full ECB feed fetches, their caches and the persistence
+statements of `rateFetcher.ts` stay with the warmup port.
+
 Third sub-phase done: the startup import-batch retention sweep is in Swift with recorded
 vectors (`Startup/ImportBatchPruning.swift` + `parity/plans/import-prune.jsonl`, 49
 scenarios over scratch migrated schemas, `ImportPruneParityTests`; `pruneOldImportBatches`

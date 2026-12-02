@@ -141,7 +141,7 @@ function parseEcbXml(xmlText: string): RateTable | null {
 /**
  * Split an ECB history document into per-day rate tables.
  */
-function parseEcbHistoricalXml(xmlText: string): RatesByDate {
+export function parseEcbHistoricalXml(xmlText: string): RatesByDate {
   const byDate: RatesByDate = new Map();
   const dayBlocks =
     xmlText.match(
