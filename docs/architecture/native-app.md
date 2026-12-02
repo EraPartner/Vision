@@ -1198,6 +1198,24 @@ matches, both JSON-stat index forms, the 1y trim against the 5y default, the dbn
 and string-value handling, the not-found series, FRED's key-gated refusal, and the provider
 and seriesId rejections) pins them.
 
+The portfolio forecast runs in-process too (`Areas/ResearchForecast.swift`, the seventh P24
+sub-phase): ADR-081's `researchPortfolioForecast`, the Monte-Carlo projection of the portfolio's
+value, on-demand and never persisted. The pure core (`Forecast/PortfolioProjection.swift`,
+the seeded PRNG, both simulators, the flow-adjusted returns and the quantile aggregation) was
+already Swift; what the route adds is its own input assembly — the snake_case-only body with
+its lenient `Number()` knobs, the effective horizon both cross-field rules read (the schedule
+bound and the goal-month/target pair, with their recorded messages), the clamps and fallbacks
+the service applies — and the dependencies: the portfolio summary (`totalPortfolioValue`,
+`totalInvested` and every holding's identity, symbol, asset class and value), the value
+snapshots the drift and volatility come from, today in the app timezone, and the forward view
+through the aggregator's quote/analyst/fundamentals fetches for every eligible holding, whose
+absence (a cookie-less corpus cannot serve the crumb-dependent adapters) leaves the
+projection on its historical drift exactly as the TypeScript's does. The `researchForecast`
+corpus (10 steps over a seeded portfolio: both simulators, the goal month with its target
+probability, the contribution schedule, the forward blend without a forward signal, the
+insufficient history of an unseeded currency, and the cross-field rejections and the
+NaN/coercion fallbacks) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

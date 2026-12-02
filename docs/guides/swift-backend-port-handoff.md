@@ -557,9 +557,11 @@ Notes for that stack, from the P24 branch's pass over it:
       `Research/MacroCatalog.swift`: the curated catalog search union, the provider-pinned
       series fetch, the JSON-stat and DBnomics parsers with their range trim; the
       `researchMacro` corpus, 18 steps over the stubbed Eurostat/DBnomics URLs)
-  - [ ] `researchPortfolioForecast` (the route's input assembly over the already-ported
-      `Forecast/PortfolioProjection.swift` core; ADR-081's risk/drift decoupling, the
-      on-demand unpersisted response)
+  - [x] `researchPortfolioForecast` (P24, `Areas/ResearchForecast.swift`: the route's input
+      assembly over the already-ported `Forecast/PortfolioProjection.swift` core — the
+      cross-field schedule and goal rules, the portfolio summary, the snapshots and the
+      forward view through the aggregator; the `researchForecast` corpus, 10 steps over a
+      seeded portfolio)
 - [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
       `researchDeleteMapping`, `researchAuditMappings`
 - [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,

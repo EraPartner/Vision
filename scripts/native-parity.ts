@@ -8408,6 +8408,113 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  // The portfolio forecast (ADR-081): the route's input assembly over the pure
+  // projection core and the portfolio summary/snapshot services. The forward
+  // view needs the quote/analyst/fundamentals adapters, which a cookie-less stub
+  // cannot serve, so the corpus pins the assembly and both simulators without it.
+  researchForecast: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, price_provider_id, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,
+         1, 'yahoo', 'ACME.YH', 'held stock', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Bond Fund', 'BOND', 'bond', 'EUR', vision_numeric('100', 18, 6), NULL,
+         1, 'manual', NULL, NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, note, account_id, created_at, updated_at) VALUES
+        (1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'initial buy', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 1, 'buy', '2024-03-10', vision_numeric('505', 18, 4), vision_numeric('5', 18, 8),
+         vision_numeric('101', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'second buy', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 2, 'buy', '2024-02-01', vision_numeric('5000', 18, 4), vision_numeric('50', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'bond ladder', NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_performance_snapshots (snapshot_date, currency, value, invested, gain_loss,
+         return_pct, computed_at) VALUES
+        ('2026-01-15', 'EUR', vision_numeric('1502', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('0.5', 18, 6), vision_numeric('0.03', 10, 4), '${SEED_TIME}'),
+        ('2026-02-15', 'EUR', vision_numeric('1510', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('8.5', 18, 6), vision_numeric('0.56', 10, 4), '${SEED_TIME}'),
+        ('2026-03-15', 'EUR', vision_numeric('1517', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('15.5', 18, 6), vision_numeric('1.03', 10, 4), '${SEED_TIME}'),
+        ('2026-04-15', 'EUR', vision_numeric('1521', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('19.5', 18, 6), vision_numeric('1.3', 10, 4), '${SEED_TIME}'),
+        ('2026-05-15', 'EUR', vision_numeric('1530', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('28.5', 18, 6), vision_numeric('1.9', 10, 4), '${SEED_TIME}')`,
+    ],
+    steps: [
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, monthly_contribution: 100, paths: 100, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: {
+          horizon_months: 6,
+          monthly_contribution: 100,
+          paths: 100,
+          seed: "probe-seed",
+          method: "block_bootstrap",
+        },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, target_value: 3000, goal_month: 3, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, monthly_contribution_schedule: [100, 200], seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, forward_blend: 1, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, currency: "usd", seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, monthly_contribution_schedule: [1, 2, 3, 4, 5, 6, 7] },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, goal_month: 3 },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, target_value: 3000, goal_month: 9, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: "abc", paths: 3, forward_blend: 2, method: "zz", seed: "probe-seed" },
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

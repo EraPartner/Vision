@@ -1,0 +1,1885 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,\n         is_active, price_provider, price_provider_id, notes, created_at, updated_at) VALUES\n        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,\n         1, 'yahoo', 'ACME.YH', 'held stock', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'Bond Fund', 'BOND', 'bond', 'EUR', vision_numeric('100', 18, 6), NULL,\n         1, 'manual', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,\n         fees, taxes, currency, note, account_id, created_at, updated_at) VALUES\n        (1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),\n         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',\n         'initial buy', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 1, 'buy', '2024-03-10', vision_numeric('505', 18, 4), vision_numeric('5', 18, 8),\n         vision_numeric('101', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',\n         'second buy', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 2, 'buy', '2024-02-01', vision_numeric('5000', 18, 4), vision_numeric('50', 18, 8),\n         vision_numeric('100', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',\n         'bond ladder', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO portfolio_performance_snapshots (snapshot_date, currency, value, invested, gain_loss,\n         return_pct, computed_at) VALUES\n        ('2026-01-15', 'EUR', vision_numeric('1502', 18, 6), vision_numeric('1501.5', 18, 6),\n         vision_numeric('0.5', 18, 6), vision_numeric('0.03', 10, 4), '2025-03-01T09:00:00.000000Z'),\n        ('2026-02-15', 'EUR', vision_numeric('1510', 18, 6), vision_numeric('1501.5', 18, 6),\n         vision_numeric('8.5', 18, 6), vision_numeric('0.56', 10, 4), '2025-03-01T09:00:00.000000Z'),\n        ('2026-03-15', 'EUR', vision_numeric('1517', 18, 6), vision_numeric('1501.5', 18, 6),\n         vision_numeric('15.5', 18, 6), vision_numeric('1.03', 10, 4), '2025-03-01T09:00:00.000000Z'),\n        ('2026-04-15', 'EUR', vision_numeric('1521', 18, 6), vision_numeric('1501.5', 18, 6),\n         vision_numeric('19.5', 18, 6), vision_numeric('1.3', 10, 4), '2025-03-01T09:00:00.000000Z'),\n        ('2026-05-15', 'EUR', vision_numeric('1530', 18, 6), vision_numeric('1501.5', 18, 6),\n         vision_numeric('28.5', 18, 6), vision_numeric('1.9', 10, 4), '2025-03-01T09:00:00.000000Z')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "monthly_contribution": 100,
+        "paths": 100,
+        "seed": "probe-seed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": true,
+          "currency": "EUR",
+          "method": "parametric",
+          "horizonMonths": 6,
+          "paths": 100,
+          "seed": "probe-seed",
+          "historyDays": 4,
+          "flowArtifactDays": 0,
+          "lowConfidence": true,
+          "startValue": 7257.5,
+          "startInvested": 6506.5,
+          "monthlyContribution": 100,
+          "totalContributions": 600,
+          "netInvested": 7106.5,
+          "expectedAnnualReturn": 2.2015,
+          "historicalAnnualReturn": 2.2015,
+          "annualVolatility": 0.0226,
+          "forwardBlend": 0,
+          "usedForward": false,
+          "forwardHoldings": [],
+          "projected": {
+            "mean": 13715.56,
+            "p10": 13474.53,
+            "p25": 13592.5,
+            "p50": 13725.57,
+            "p75": 13820.91,
+            "p90": 13947.4
+          },
+          "probBelowInvested": 0,
+          "points": [
+            {
+              "monthIndex": 1,
+              "date": "2026-07-01",
+              "netInvested": 6606.5,
+              "p10": 8035.2,
+              "p25": 8060.74,
+              "p50": 8092.9,
+              "p75": 8130.47,
+              "p90": 8162.6
+            },
+            {
+              "monthIndex": 2,
+              "date": "2026-08-01",
+              "netInvested": 6706.5,
+              "p10": 8929.02,
+              "p25": 8966.06,
+              "p50": 9000.57,
+              "p75": 9063.73,
+              "p90": 9104.11
+            },
+            {
+              "monthIndex": 3,
+              "date": "2026-09-01",
+              "netInvested": 6806.5,
+              "p10": 9899.77,
+              "p25": 9957.51,
+              "p50": 10017.32,
+              "p75": 10087.33,
+              "p90": 10138.65
+            },
+            {
+              "monthIndex": 4,
+              "date": "2026-10-01",
+              "netInvested": 6906.5,
+              "p10": 10974.91,
+              "p25": 11039.43,
+              "p50": 11142.53,
+              "p75": 11235.71,
+              "p90": 11299.87
+            },
+            {
+              "monthIndex": 5,
+              "date": "2026-11-01",
+              "netInvested": 7006.5,
+              "p10": 12134.91,
+              "p25": 12264.53,
+              "p50": 12386.42,
+              "p75": 12499.49,
+              "p90": 12581.28
+            },
+            {
+              "monthIndex": 6,
+              "date": "2026-12-01",
+              "netInvested": 7106.5,
+              "p10": 13474.53,
+              "p25": 13592.5,
+              "p50": 13725.57,
+              "p75": 13820.91,
+              "p90": 13947.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "monthly_contribution": 100,
+        "paths": 100,
+        "seed": "probe-seed",
+        "method": "block_bootstrap"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": true,
+          "currency": "EUR",
+          "method": "block_bootstrap",
+          "horizonMonths": 6,
+          "paths": 100,
+          "seed": "probe-seed",
+          "historyDays": 4,
+          "flowArtifactDays": 0,
+          "lowConfidence": true,
+          "startValue": 7257.5,
+          "startInvested": 6506.5,
+          "monthlyContribution": 100,
+          "totalContributions": 600,
+          "netInvested": 7106.5,
+          "expectedAnnualReturn": 2.2015,
+          "historicalAnnualReturn": 2.2015,
+          "annualVolatility": 0.0226,
+          "forwardBlend": 0,
+          "usedForward": false,
+          "forwardHoldings": [],
+          "projected": {
+            "mean": 13751.41,
+            "p10": 13645.61,
+            "p25": 13700.61,
+            "p50": 13744.76,
+            "p75": 13803.02,
+            "p90": 13858.8
+          },
+          "probBelowInvested": 0,
+          "points": [
+            {
+              "monthIndex": 1,
+              "date": "2026-07-01",
+              "netInvested": 6606.5,
+              "p10": 8070.48,
+              "p25": 8080.65,
+              "p50": 8096.56,
+              "p75": 8106.96,
+              "p90": 8127.3
+            },
+            {
+              "monthIndex": 2,
+              "date": "2026-08-01",
+              "netInvested": 6706.5,
+              "p10": 8974.01,
+              "p25": 8997.47,
+              "p50": 9024.24,
+              "p75": 9036.47,
+              "p90": 9050.23
+            },
+            {
+              "monthIndex": 3,
+              "date": "2026-09-01",
+              "netInvested": 6806.5,
+              "p10": 9972.18,
+              "p25": 10001.44,
+              "p50": 10036.32,
+              "p75": 10060.01,
+              "p90": 10091.78
+            },
+            {
+              "monthIndex": 4,
+              "date": "2026-10-01",
+              "netInvested": 6906.5,
+              "p10": 11087.57,
+              "p25": 11117.24,
+              "p50": 11158.84,
+              "p75": 11190.31,
+              "p90": 11227.07
+            },
+            {
+              "monthIndex": 5,
+              "date": "2026-11-01",
+              "netInvested": 7006.5,
+              "p10": 12316.88,
+              "p25": 12344.59,
+              "p50": 12389.34,
+              "p75": 12438.27,
+              "p90": 12478.7
+            },
+            {
+              "monthIndex": 6,
+              "date": "2026-12-01",
+              "netInvested": 7106.5,
+              "p10": 13645.61,
+              "p25": 13700.61,
+              "p50": 13744.76,
+              "p75": 13803.02,
+              "p90": 13858.8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "target_value": 3000,
+        "goal_month": 3,
+        "seed": "probe-seed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": true,
+          "currency": "EUR",
+          "method": "parametric",
+          "horizonMonths": 6,
+          "paths": 1000,
+          "seed": "probe-seed",
+          "historyDays": 4,
+          "flowArtifactDays": 0,
+          "lowConfidence": true,
+          "startValue": 7257.5,
+          "startInvested": 6506.5,
+          "monthlyContribution": 0,
+          "totalContributions": 0,
+          "netInvested": 6506.5,
+          "expectedAnnualReturn": 2.2015,
+          "historicalAnnualReturn": 2.2015,
+          "annualVolatility": 0.0226,
+          "forwardBlend": 0,
+          "usedForward": false,
+          "forwardHoldings": [],
+          "projected": {
+            "mean": 12976.14,
+            "p10": 12715.4,
+            "p25": 12839.71,
+            "p50": 12972.54,
+            "p75": 13116.5,
+            "p90": 13239.97
+          },
+          "probBelowInvested": 0,
+          "targetValue": 3000,
+          "goalMonth": 3,
+          "probTarget": 1,
+          "points": [
+            {
+              "monthIndex": 1,
+              "date": "2026-07-01",
+              "netInvested": 6506.5,
+              "p10": 7934.35,
+              "p25": 7961.51,
+              "p50": 7999.56,
+              "p75": 8036.37,
+              "p90": 8071.3
+            },
+            {
+              "monthIndex": 2,
+              "date": "2026-08-01",
+              "netInvested": 6506.5,
+              "p10": 8712.14,
+              "p25": 8760.99,
+              "p50": 8815.73,
+              "p75": 8868.91,
+              "p90": 8914.65
+            },
+            {
+              "monthIndex": 3,
+              "date": "2026-09-01",
+              "netInvested": 6506.5,
+              "p10": 9562.32,
+              "p25": 9635.29,
+              "p50": 9706.59,
+              "p75": 9778.81,
+              "p90": 9850.08
+            },
+            {
+              "monthIndex": 4,
+              "date": "2026-10-01",
+              "netInvested": 6506.5,
+              "p10": 10517.47,
+              "p25": 10600.6,
+              "p50": 10699.33,
+              "p75": 10788.34,
+              "p90": 10876.13
+            },
+            {
+              "monthIndex": 5,
+              "date": "2026-11-01",
+              "netInvested": 6506.5,
+              "p10": 11556.44,
+              "p25": 11668.82,
+              "p50": 11780.26,
+              "p75": 11899.71,
+              "p90": 11998.29
+            },
+            {
+              "monthIndex": 6,
+              "date": "2026-12-01",
+              "netInvested": 6506.5,
+              "p10": 12715.4,
+              "p25": 12839.71,
+              "p50": 12972.54,
+              "p75": 13116.5,
+              "p90": 13239.97
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "monthly_contribution_schedule": [
+          100,
+          200
+        ],
+        "seed": "probe-seed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": true,
+          "currency": "EUR",
+          "method": "parametric",
+          "horizonMonths": 6,
+          "paths": 1000,
+          "seed": "probe-seed",
+          "historyDays": 4,
+          "flowArtifactDays": 0,
+          "lowConfidence": true,
+          "startValue": 7257.5,
+          "startInvested": 6506.5,
+          "monthlyContribution": 0,
+          "totalContributions": 300,
+          "netInvested": 6806.5,
+          "expectedAnnualReturn": 2.2015,
+          "historicalAnnualReturn": 2.2015,
+          "annualVolatility": 0.0226,
+          "forwardBlend": 0,
+          "usedForward": false,
+          "forwardHoldings": [],
+          "projected": {
+            "mean": 13432.78,
+            "p10": 13164.06,
+            "p25": 13294.02,
+            "p50": 13428,
+            "p75": 13577.78,
+            "p90": 13699.43
+          },
+          "probBelowInvested": 0,
+          "points": [
+            {
+              "monthIndex": 1,
+              "date": "2026-07-01",
+              "netInvested": 6606.5,
+              "p10": 8034.35,
+              "p25": 8061.51,
+              "p50": 8099.56,
+              "p75": 8136.37,
+              "p90": 8171.3
+            },
+            {
+              "monthIndex": 2,
+              "date": "2026-08-01",
+              "netInvested": 6806.5,
+              "p10": 9021.67,
+              "p25": 9071.33,
+              "p50": 9125.49,
+              "p75": 9179.68,
+              "p90": 9224.95
+            },
+            {
+              "monthIndex": 3,
+              "date": "2026-09-01",
+              "netInvested": 6806.5,
+              "p10": 9901,
+              "p25": 9975.65,
+              "p50": 10047.96,
+              "p75": 10122.36,
+              "p90": 10195.3
+            },
+            {
+              "monthIndex": 4,
+              "date": "2026-10-01",
+              "netInvested": 6806.5,
+              "p10": 10892.28,
+              "p25": 10975.44,
+              "p50": 11075.07,
+              "p75": 11165.47,
+              "p90": 11256.24
+            },
+            {
+              "monthIndex": 5,
+              "date": "2026-11-01",
+              "netInvested": 6806.5,
+              "p10": 11964.84,
+              "p25": 12080.73,
+              "p50": 12195.83,
+              "p75": 12318.51,
+              "p90": 12418.52
+            },
+            {
+              "monthIndex": 6,
+              "date": "2026-12-01",
+              "netInvested": 6806.5,
+              "p10": 13164.06,
+              "p25": 13294.02,
+              "p50": 13428,
+              "p75": 13577.78,
+              "p90": 13699.43
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "forward_blend": 1,
+        "seed": "probe-seed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": true,
+          "currency": "EUR",
+          "method": "parametric",
+          "horizonMonths": 6,
+          "paths": 1000,
+          "seed": "probe-seed",
+          "historyDays": 4,
+          "flowArtifactDays": 0,
+          "lowConfidence": true,
+          "startValue": 7257.5,
+          "startInvested": 6506.5,
+          "monthlyContribution": 0,
+          "totalContributions": 0,
+          "netInvested": 6506.5,
+          "expectedAnnualReturn": 2.2015,
+          "historicalAnnualReturn": 2.2015,
+          "annualVolatility": 0.0226,
+          "forwardBlend": 1,
+          "usedForward": false,
+          "forwardHoldings": [],
+          "projected": {
+            "mean": 12976.14,
+            "p10": 12715.4,
+            "p25": 12839.71,
+            "p50": 12972.54,
+            "p75": 13116.5,
+            "p90": 13239.97
+          },
+          "probBelowInvested": 0,
+          "points": [
+            {
+              "monthIndex": 1,
+              "date": "2026-07-01",
+              "netInvested": 6506.5,
+              "p10": 7934.35,
+              "p25": 7961.51,
+              "p50": 7999.56,
+              "p75": 8036.37,
+              "p90": 8071.3
+            },
+            {
+              "monthIndex": 2,
+              "date": "2026-08-01",
+              "netInvested": 6506.5,
+              "p10": 8712.14,
+              "p25": 8760.99,
+              "p50": 8815.73,
+              "p75": 8868.91,
+              "p90": 8914.65
+            },
+            {
+              "monthIndex": 3,
+              "date": "2026-09-01",
+              "netInvested": 6506.5,
+              "p10": 9562.32,
+              "p25": 9635.29,
+              "p50": 9706.59,
+              "p75": 9778.81,
+              "p90": 9850.08
+            },
+            {
+              "monthIndex": 4,
+              "date": "2026-10-01",
+              "netInvested": 6506.5,
+              "p10": 10517.47,
+              "p25": 10600.6,
+              "p50": 10699.33,
+              "p75": 10788.34,
+              "p90": 10876.13
+            },
+            {
+              "monthIndex": 5,
+              "date": "2026-11-01",
+              "netInvested": 6506.5,
+              "p10": 11556.44,
+              "p25": 11668.82,
+              "p50": 11780.26,
+              "p75": 11899.71,
+              "p90": 11998.29
+            },
+            {
+              "monthIndex": 6,
+              "date": "2026-12-01",
+              "netInvested": 6506.5,
+              "p10": 12715.4,
+              "p25": 12839.71,
+              "p50": 12972.54,
+              "p75": 13116.5,
+              "p90": 13239.97
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "currency": "usd",
+        "seed": "probe-seed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": false,
+          "reason": "insufficient_history",
+          "historyDays": 0
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "monthly_contribution_schedule": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "monthly_contribution_schedule must contain at most horizon_months non-negative amounts"
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "goal_month": 3
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "goal_month must be within horizon_months and accompanied by a positive target_value"
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": 6,
+        "target_value": 3000,
+        "goal_month": 9,
+        "seed": "probe-seed"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "goal_month must be within horizon_months and accompanied by a positive target_value"
+        }
+      }
+    },
+    {
+      "operationId": "researchPortfolioForecast",
+      "method": "POST",
+      "path": "/api/research/portfolio-forecast",
+      "body": {
+        "horizon_months": "abc",
+        "paths": 3,
+        "forward_blend": 2,
+        "method": "zz",
+        "seed": "probe-seed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "available": true,
+          "currency": "EUR",
+          "method": "parametric",
+          "horizonMonths": 120,
+          "paths": 100,
+          "seed": "probe-seed",
+          "historyDays": 4,
+          "flowArtifactDays": 0,
+          "lowConfidence": true,
+          "startValue": 7257.5,
+          "startInvested": 6506.5,
+          "monthlyContribution": 0,
+          "totalContributions": 0,
+          "netInvested": 6506.5,
+          "expectedAnnualReturn": 2.2015,
+          "historicalAnnualReturn": 2.2015,
+          "annualVolatility": 0.0226,
+          "forwardBlend": 1,
+          "usedForward": false,
+          "forwardHoldings": [],
+          "projected": {
+            "mean": 814488044.63,
+            "p10": 749490719.76,
+            "p25": 778950660.63,
+            "p50": 811456901.65,
+            "p75": 849137852.14,
+            "p90": 883541621.65
+          },
+          "probBelowInvested": 0,
+          "points": [
+            {
+              "monthIndex": 1,
+              "date": "2026-07-01",
+              "netInvested": 6506.5,
+              "p10": 7925.8,
+              "p25": 7969.07,
+              "p50": 8006.82,
+              "p75": 8045.45,
+              "p90": 8078.07
+            },
+            {
+              "monthIndex": 2,
+              "date": "2026-08-01",
+              "netInvested": 6506.5,
+              "p10": 8714.32,
+              "p25": 8766.04,
+              "p50": 8828.64,
+              "p75": 8884.11,
+              "p90": 8937.79
+            },
+            {
+              "monthIndex": 3,
+              "date": "2026-09-01",
+              "netInvested": 6506.5,
+              "p10": 9592.17,
+              "p25": 9644.86,
+              "p50": 9723.63,
+              "p75": 9809.79,
+              "p90": 9874.22
+            },
+            {
+              "monthIndex": 4,
+              "date": "2026-10-01",
+              "netInvested": 6506.5,
+              "p10": 10553.98,
+              "p25": 10643.85,
+              "p50": 10737.89,
+              "p75": 10824.48,
+              "p90": 10910.86
+            },
+            {
+              "monthIndex": 5,
+              "date": "2026-11-01",
+              "netInvested": 6506.5,
+              "p10": 11606.17,
+              "p25": 11695.08,
+              "p50": 11803.17,
+              "p75": 11942.58,
+              "p90": 12055.06
+            },
+            {
+              "monthIndex": 6,
+              "date": "2026-12-01",
+              "netInvested": 6506.5,
+              "p10": 12766.4,
+              "p25": 12868.87,
+              "p50": 13007.71,
+              "p75": 13166.24,
+              "p90": 13262.57
+            },
+            {
+              "monthIndex": 7,
+              "date": "2027-01-01",
+              "netInvested": 6506.5,
+              "p10": 14073.44,
+              "p25": 14189.05,
+              "p50": 14367.71,
+              "p75": 14550.77,
+              "p90": 14702.1
+            },
+            {
+              "monthIndex": 8,
+              "date": "2027-02-01",
+              "netInvested": 6506.5,
+              "p10": 15445.8,
+              "p25": 15641.73,
+              "p50": 15829.74,
+              "p75": 15981.76,
+              "p90": 16193.12
+            },
+            {
+              "monthIndex": 9,
+              "date": "2027-03-01",
+              "netInvested": 6506.5,
+              "p10": 16987.16,
+              "p25": 17197.56,
+              "p50": 17443.37,
+              "p75": 17665.27,
+              "p90": 17837.41
+            },
+            {
+              "monthIndex": 10,
+              "date": "2027-04-01",
+              "netInvested": 6506.5,
+              "p10": 18716.93,
+              "p25": 18934.96,
+              "p50": 19194.06,
+              "p75": 19509.62,
+              "p90": 19663.68
+            },
+            {
+              "monthIndex": 11,
+              "date": "2027-05-01",
+              "netInvested": 6506.5,
+              "p10": 20612.12,
+              "p25": 20898.35,
+              "p50": 21175.32,
+              "p75": 21466.89,
+              "p90": 21693.79
+            },
+            {
+              "monthIndex": 12,
+              "date": "2027-06-01",
+              "netInvested": 6506.5,
+              "p10": 22662.3,
+              "p25": 22981.85,
+              "p50": 23336.5,
+              "p75": 23647.25,
+              "p90": 23910.14
+            },
+            {
+              "monthIndex": 13,
+              "date": "2027-07-01",
+              "netInvested": 6506.5,
+              "p10": 24864.21,
+              "p25": 25343.03,
+              "p50": 25755.43,
+              "p75": 26039.28,
+              "p90": 26319.88
+            },
+            {
+              "monthIndex": 14,
+              "date": "2027-08-01",
+              "netInvested": 6506.5,
+              "p10": 27443.18,
+              "p25": 27839.51,
+              "p50": 28301.93,
+              "p75": 28714.37,
+              "p90": 29077.55
+            },
+            {
+              "monthIndex": 15,
+              "date": "2027-09-01",
+              "netInvested": 6506.5,
+              "p10": 30187.22,
+              "p25": 30672.38,
+              "p50": 31220.33,
+              "p75": 31683.61,
+              "p90": 32109.27
+            },
+            {
+              "monthIndex": 16,
+              "date": "2027-10-01",
+              "netInvested": 6506.5,
+              "p10": 33191.81,
+              "p25": 33835.94,
+              "p50": 34471.28,
+              "p75": 34978.14,
+              "p90": 35365.77
+            },
+            {
+              "monthIndex": 17,
+              "date": "2027-11-01",
+              "netInvested": 6506.5,
+              "p10": 36630.34,
+              "p25": 37148.08,
+              "p50": 37978.51,
+              "p75": 38601.08,
+              "p90": 38986.35
+            },
+            {
+              "monthIndex": 18,
+              "date": "2027-12-01",
+              "netInvested": 6506.5,
+              "p10": 40145.33,
+              "p25": 40870.73,
+              "p50": 41901.07,
+              "p75": 42626.34,
+              "p90": 42972.44
+            },
+            {
+              "monthIndex": 19,
+              "date": "2028-01-01",
+              "netInvested": 6506.5,
+              "p10": 44253.14,
+              "p25": 45073.7,
+              "p50": 46242.87,
+              "p75": 46829.86,
+              "p90": 47364.47
+            },
+            {
+              "monthIndex": 20,
+              "date": "2028-02-01",
+              "netInvested": 6506.5,
+              "p10": 48860.34,
+              "p25": 49710.52,
+              "p50": 50820.53,
+              "p75": 51529.44,
+              "p90": 52278.7
+            },
+            {
+              "monthIndex": 21,
+              "date": "2028-03-01",
+              "netInvested": 6506.5,
+              "p10": 53760.05,
+              "p25": 54611.21,
+              "p50": 55933.16,
+              "p75": 56899.04,
+              "p90": 57669.14
+            },
+            {
+              "monthIndex": 22,
+              "date": "2028-04-01",
+              "netInvested": 6506.5,
+              "p10": 59394.97,
+              "p25": 60375.07,
+              "p50": 61564.26,
+              "p75": 62740.28,
+              "p90": 63617
+            },
+            {
+              "monthIndex": 23,
+              "date": "2028-05-01",
+              "netInvested": 6506.5,
+              "p10": 65242.17,
+              "p25": 66529.3,
+              "p50": 67680.43,
+              "p75": 69159.2,
+              "p90": 70241.54
+            },
+            {
+              "monthIndex": 24,
+              "date": "2028-06-01",
+              "netInvested": 6506.5,
+              "p10": 71641.03,
+              "p25": 73167.66,
+              "p50": 74642.75,
+              "p75": 76187.96,
+              "p90": 77222.87
+            },
+            {
+              "monthIndex": 25,
+              "date": "2028-07-01",
+              "netInvested": 6506.5,
+              "p10": 78767.1,
+              "p25": 80789.06,
+              "p50": 82047.45,
+              "p75": 84073.41,
+              "p90": 85356.91
+            },
+            {
+              "monthIndex": 26,
+              "date": "2028-08-01",
+              "netInvested": 6506.5,
+              "p10": 86882.64,
+              "p25": 88816.82,
+              "p50": 90746.71,
+              "p75": 92552.72,
+              "p90": 94375.06
+            },
+            {
+              "monthIndex": 27,
+              "date": "2028-09-01",
+              "netInvested": 6506.5,
+              "p10": 95743.62,
+              "p25": 98238.05,
+              "p50": 99909.33,
+              "p75": 102107.31,
+              "p90": 103533.68
+            },
+            {
+              "monthIndex": 28,
+              "date": "2028-10-01",
+              "netInvested": 6506.5,
+              "p10": 105429.28,
+              "p25": 108064.77,
+              "p50": 110027.47,
+              "p75": 112623.76,
+              "p90": 114197.96
+            },
+            {
+              "monthIndex": 29,
+              "date": "2028-11-01",
+              "netInvested": 6506.5,
+              "p10": 116223.84,
+              "p25": 118944.1,
+              "p50": 121257.55,
+              "p75": 124065.97,
+              "p90": 126121.72
+            },
+            {
+              "monthIndex": 30,
+              "date": "2028-12-01",
+              "netInvested": 6506.5,
+              "p10": 126848.16,
+              "p25": 130957.97,
+              "p50": 133156.62,
+              "p75": 136583.16,
+              "p90": 139378.27
+            },
+            {
+              "monthIndex": 31,
+              "date": "2029-01-01",
+              "netInvested": 6506.5,
+              "p10": 140393.95,
+              "p25": 143800.69,
+              "p50": 147097.92,
+              "p75": 150471.01,
+              "p90": 154112.4
+            },
+            {
+              "monthIndex": 32,
+              "date": "2029-02-01",
+              "netInvested": 6506.5,
+              "p10": 154378.24,
+              "p25": 158617.88,
+              "p50": 162628.42,
+              "p75": 166455.55,
+              "p90": 170041.65
+            },
+            {
+              "monthIndex": 33,
+              "date": "2029-03-01",
+              "netInvested": 6506.5,
+              "p10": 170531.54,
+              "p25": 174299.19,
+              "p50": 179618.4,
+              "p75": 183305.57,
+              "p90": 186970.39
+            },
+            {
+              "monthIndex": 34,
+              "date": "2029-04-01",
+              "netInvested": 6506.5,
+              "p10": 187679.26,
+              "p25": 192005.82,
+              "p50": 197205.72,
+              "p75": 202113.9,
+              "p90": 205923.79
+            },
+            {
+              "monthIndex": 35,
+              "date": "2029-05-01",
+              "netInvested": 6506.5,
+              "p10": 208131.87,
+              "p25": 211540.04,
+              "p50": 217529.49,
+              "p75": 223370.32,
+              "p90": 227341.23
+            },
+            {
+              "monthIndex": 36,
+              "date": "2029-06-01",
+              "netInvested": 6506.5,
+              "p10": 228756.87,
+              "p25": 233768.86,
+              "p50": 239903.48,
+              "p75": 246353.43,
+              "p90": 251395.13
+            },
+            {
+              "monthIndex": 37,
+              "date": "2029-07-01",
+              "netInvested": 6506.5,
+              "p10": 251500.03,
+              "p25": 257676.84,
+              "p50": 263403.72,
+              "p75": 271715.33,
+              "p90": 277781.44
+            },
+            {
+              "monthIndex": 38,
+              "date": "2029-08-01",
+              "netInvested": 6506.5,
+              "p10": 277997.32,
+              "p25": 283662.21,
+              "p50": 290706.39,
+              "p75": 300264.89,
+              "p90": 306836.02
+            },
+            {
+              "monthIndex": 39,
+              "date": "2029-09-01",
+              "netInvested": 6506.5,
+              "p10": 306219.56,
+              "p25": 312153.58,
+              "p50": 319990.86,
+              "p75": 330493.96,
+              "p90": 338605.83
+            },
+            {
+              "monthIndex": 40,
+              "date": "2029-10-01",
+              "netInvested": 6506.5,
+              "p10": 335952.18,
+              "p25": 342926.54,
+              "p50": 352324.33,
+              "p75": 365205.31,
+              "p90": 372659.87
+            },
+            {
+              "monthIndex": 41,
+              "date": "2029-11-01",
+              "netInvested": 6506.5,
+              "p10": 370872.91,
+              "p25": 378413.18,
+              "p50": 387136.18,
+              "p75": 403186.46,
+              "p90": 410168.13
+            },
+            {
+              "monthIndex": 42,
+              "date": "2029-12-01",
+              "netInvested": 6506.5,
+              "p10": 408310.26,
+              "p25": 416552.49,
+              "p50": 427096.82,
+              "p75": 443785.15,
+              "p90": 453169.86
+            },
+            {
+              "monthIndex": 43,
+              "date": "2030-01-01",
+              "netInvested": 6506.5,
+              "p10": 449388.04,
+              "p25": 459388.93,
+              "p50": 471754.5,
+              "p75": 489710.57,
+              "p90": 498192.89
+            },
+            {
+              "monthIndex": 44,
+              "date": "2030-02-01",
+              "netInvested": 6506.5,
+              "p10": 495125.85,
+              "p25": 507673.72,
+              "p50": 520411.27,
+              "p75": 540319.92,
+              "p90": 547803.86
+            },
+            {
+              "monthIndex": 45,
+              "date": "2030-03-01",
+              "netInvested": 6506.5,
+              "p10": 541593.44,
+              "p25": 557373.21,
+              "p50": 572798.04,
+              "p75": 594641.22,
+              "p90": 600984.66
+            },
+            {
+              "monthIndex": 46,
+              "date": "2030-04-01",
+              "netInvested": 6506.5,
+              "p10": 596043.07,
+              "p25": 614764.79,
+              "p50": 629612.07,
+              "p75": 652714.89,
+              "p90": 662772.04
+            },
+            {
+              "monthIndex": 47,
+              "date": "2030-05-01",
+              "netInvested": 6506.5,
+              "p10": 657271.49,
+              "p25": 677337.76,
+              "p50": 694163.2,
+              "p75": 720387.53,
+              "p90": 731800.75
+            },
+            {
+              "monthIndex": 48,
+              "date": "2030-06-01",
+              "netInvested": 6506.5,
+              "p10": 720794.37,
+              "p25": 745304.9,
+              "p50": 766704.86,
+              "p75": 791674.25,
+              "p90": 806235.89
+            },
+            {
+              "monthIndex": 49,
+              "date": "2030-07-01",
+              "netInvested": 6506.5,
+              "p10": 791426.1,
+              "p25": 821304.62,
+              "p50": 844215.51,
+              "p75": 872619.67,
+              "p90": 888778.29
+            },
+            {
+              "monthIndex": 50,
+              "date": "2030-08-01",
+              "netInvested": 6506.5,
+              "p10": 875582.28,
+              "p25": 905272.72,
+              "p50": 929590.97,
+              "p75": 961699.36,
+              "p90": 979815.96
+            },
+            {
+              "monthIndex": 51,
+              "date": "2030-09-01",
+              "netInvested": 6506.5,
+              "p10": 959805.03,
+              "p25": 997296,
+              "p50": 1028650.8,
+              "p75": 1062700.13,
+              "p90": 1078913.12
+            },
+            {
+              "monthIndex": 52,
+              "date": "2030-10-01",
+              "netInvested": 6506.5,
+              "p10": 1062887.16,
+              "p25": 1101354.04,
+              "p50": 1131952.25,
+              "p75": 1168926.64,
+              "p90": 1192341.79
+            },
+            {
+              "monthIndex": 53,
+              "date": "2030-11-01",
+              "netInvested": 6506.5,
+              "p10": 1169767.81,
+              "p25": 1212749,
+              "p50": 1246987.28,
+              "p75": 1288125.32,
+              "p90": 1311853.75
+            },
+            {
+              "monthIndex": 54,
+              "date": "2030-12-01",
+              "netInvested": 6506.5,
+              "p10": 1291980.06,
+              "p25": 1331893.56,
+              "p50": 1374364.47,
+              "p75": 1418816.44,
+              "p90": 1452372.79
+            },
+            {
+              "monthIndex": 55,
+              "date": "2031-01-01",
+              "netInvested": 6506.5,
+              "p10": 1424692.46,
+              "p25": 1471906.52,
+              "p50": 1513315.08,
+              "p75": 1563388.26,
+              "p90": 1596110.8
+            },
+            {
+              "monthIndex": 56,
+              "date": "2031-02-01",
+              "netInvested": 6506.5,
+              "p10": 1570842.66,
+              "p25": 1624133.66,
+              "p50": 1668697.43,
+              "p75": 1719508.34,
+              "p90": 1759936.34
+            },
+            {
+              "monthIndex": 57,
+              "date": "2031-03-01",
+              "netInvested": 6506.5,
+              "p10": 1738792.29,
+              "p25": 1781607.94,
+              "p50": 1843992.47,
+              "p75": 1899467.61,
+              "p90": 1942012.53
+            },
+            {
+              "monthIndex": 58,
+              "date": "2031-04-01",
+              "netInvested": 6506.5,
+              "p10": 1911873.17,
+              "p25": 1969893.04,
+              "p50": 2022620.1,
+              "p75": 2092490.31,
+              "p90": 2135253.64
+            },
+            {
+              "monthIndex": 59,
+              "date": "2031-05-01",
+              "netInvested": 6506.5,
+              "p10": 2090088.03,
+              "p25": 2166113.28,
+              "p50": 2230810.59,
+              "p75": 2303966.19,
+              "p90": 2354557.03
+            },
+            {
+              "monthIndex": 60,
+              "date": "2031-06-01",
+              "netInvested": 6506.5,
+              "p10": 2299930.51,
+              "p25": 2380670.53,
+              "p50": 2455572.73,
+              "p75": 2536532.98,
+              "p90": 2597563.73
+            },
+            {
+              "monthIndex": 61,
+              "date": "2031-07-01",
+              "netInvested": 6506.5,
+              "p10": 2531966.73,
+              "p25": 2619593.33,
+              "p50": 2696107.09,
+              "p75": 2781293.18,
+              "p90": 2853856.47
+            },
+            {
+              "monthIndex": 62,
+              "date": "2031-08-01",
+              "netInvested": 6506.5,
+              "p10": 2796394.67,
+              "p25": 2894466.33,
+              "p50": 2964741.33,
+              "p75": 3065378.42,
+              "p90": 3149366.69
+            },
+            {
+              "monthIndex": 63,
+              "date": "2031-09-01",
+              "netInvested": 6506.5,
+              "p10": 3069946.98,
+              "p25": 3191928.2,
+              "p50": 3264539.56,
+              "p75": 3370436.01,
+              "p90": 3487382.53
+            },
+            {
+              "monthIndex": 64,
+              "date": "2031-10-01",
+              "netInvested": 6506.5,
+              "p10": 3385042.18,
+              "p25": 3520328.13,
+              "p50": 3599247.28,
+              "p75": 3720939.06,
+              "p90": 3832288.48
+            },
+            {
+              "monthIndex": 65,
+              "date": "2031-11-01",
+              "netInvested": 6506.5,
+              "p10": 3732728.95,
+              "p25": 3877091.4,
+              "p50": 3958102.3,
+              "p75": 4101624.44,
+              "p90": 4206703.85
+            },
+            {
+              "monthIndex": 66,
+              "date": "2031-12-01",
+              "netInvested": 6506.5,
+              "p10": 4094723.28,
+              "p25": 4262674.48,
+              "p50": 4373445.63,
+              "p75": 4525450.76,
+              "p90": 4631462.92
+            },
+            {
+              "monthIndex": 67,
+              "date": "2032-01-01",
+              "netInvested": 6506.5,
+              "p10": 4532187.17,
+              "p25": 4683390.11,
+              "p50": 4818906.7,
+              "p75": 4988812.24,
+              "p90": 5114550.73
+            },
+            {
+              "monthIndex": 68,
+              "date": "2032-02-01",
+              "netInvested": 6506.5,
+              "p10": 5002869.4,
+              "p25": 5135556.25,
+              "p50": 5312516.69,
+              "p75": 5500609.76,
+              "p90": 5624169.49
+            },
+            {
+              "monthIndex": 69,
+              "date": "2032-03-01",
+              "netInvested": 6506.5,
+              "p10": 5504633.46,
+              "p25": 5649011.19,
+              "p50": 5854418.63,
+              "p75": 6037594.18,
+              "p90": 6207943.57
+            },
+            {
+              "monthIndex": 70,
+              "date": "2032-04-01",
+              "netInvested": 6506.5,
+              "p10": 6059943.98,
+              "p25": 6227911.15,
+              "p50": 6465639.46,
+              "p75": 6660694.46,
+              "p90": 6862573.03
+            },
+            {
+              "monthIndex": 71,
+              "date": "2032-05-01",
+              "netInvested": 6506.5,
+              "p10": 6683266.07,
+              "p25": 6841020.87,
+              "p50": 7117399.33,
+              "p75": 7351888.93,
+              "p90": 7537494.7
+            },
+            {
+              "monthIndex": 72,
+              "date": "2032-06-01",
+              "netInvested": 6506.5,
+              "p10": 7377941.52,
+              "p25": 7572372.79,
+              "p50": 7823912.32,
+              "p75": 8097829.62,
+              "p90": 8338838.23
+            },
+            {
+              "monthIndex": 73,
+              "date": "2032-07-01",
+              "netInvested": 6506.5,
+              "p10": 8127264.42,
+              "p25": 8336371.11,
+              "p50": 8643462.42,
+              "p75": 8923912.93,
+              "p90": 9173811.11
+            },
+            {
+              "monthIndex": 74,
+              "date": "2032-08-01",
+              "netInvested": 6506.5,
+              "p10": 8993124.52,
+              "p25": 9212821.01,
+              "p50": 9513170.77,
+              "p75": 9830444.13,
+              "p90": 10113933.33
+            },
+            {
+              "monthIndex": 75,
+              "date": "2032-09-01",
+              "netInvested": 6506.5,
+              "p10": 9929608.09,
+              "p25": 10130361.31,
+              "p50": 10510679.03,
+              "p75": 10850524.85,
+              "p90": 11190515.69
+            },
+            {
+              "monthIndex": 76,
+              "date": "2032-10-01",
+              "netInvested": 6506.5,
+              "p10": 10878106.67,
+              "p25": 11135065.27,
+              "p50": 11580440.14,
+              "p75": 11944269.04,
+              "p90": 12373859.88
+            },
+            {
+              "monthIndex": 77,
+              "date": "2032-11-01",
+              "netInvested": 6506.5,
+              "p10": 11981627.5,
+              "p25": 12276938.16,
+              "p50": 12749523.42,
+              "p75": 13167608.54,
+              "p90": 13568531.15
+            },
+            {
+              "monthIndex": 78,
+              "date": "2032-12-01",
+              "netInvested": 6506.5,
+              "p10": 13209226.73,
+              "p25": 13534553.14,
+              "p50": 13981404.58,
+              "p75": 14498342.91,
+              "p90": 14924442.54
+            },
+            {
+              "monthIndex": 79,
+              "date": "2033-01-01",
+              "netInvested": 6506.5,
+              "p10": 14510774.51,
+              "p25": 14905694.65,
+              "p50": 15440146.03,
+              "p75": 16038442.63,
+              "p90": 16533533.65
+            },
+            {
+              "monthIndex": 80,
+              "date": "2033-02-01",
+              "netInvested": 6506.5,
+              "p10": 15974136.38,
+              "p25": 16368652.5,
+              "p50": 17023537.72,
+              "p75": 17684013.34,
+              "p90": 18316325.98
+            },
+            {
+              "monthIndex": 81,
+              "date": "2033-03-01",
+              "netInvested": 6506.5,
+              "p10": 17607783.98,
+              "p25": 18093667.84,
+              "p50": 18767750.87,
+              "p75": 19415264.67,
+              "p90": 20186232.63
+            },
+            {
+              "monthIndex": 82,
+              "date": "2033-04-01",
+              "netInvested": 6506.5,
+              "p10": 19475830.6,
+              "p25": 20011948.01,
+              "p50": 20591559.27,
+              "p75": 21366627.18,
+              "p90": 22201167.1
+            },
+            {
+              "monthIndex": 83,
+              "date": "2033-05-01",
+              "netInvested": 6506.5,
+              "p10": 21355763.85,
+              "p25": 22009756.73,
+              "p50": 22736040.49,
+              "p75": 23547662.26,
+              "p90": 24660142.15
+            },
+            {
+              "monthIndex": 84,
+              "date": "2033-06-01",
+              "netInvested": 6506.5,
+              "p10": 23619080.3,
+              "p25": 24182015.17,
+              "p50": 25107555.84,
+              "p75": 25907108.19,
+              "p90": 27029722.45
+            },
+            {
+              "monthIndex": 85,
+              "date": "2033-07-01",
+              "netInvested": 6506.5,
+              "p10": 25965813.62,
+              "p25": 26764874.48,
+              "p50": 27622749.81,
+              "p75": 28515905.31,
+              "p90": 29726688.04
+            },
+            {
+              "monthIndex": 86,
+              "date": "2033-08-01",
+              "netInvested": 6506.5,
+              "p10": 28681089.94,
+              "p25": 29505062.2,
+              "p50": 30386713.79,
+              "p75": 31440810.12,
+              "p90": 32600116.98
+            },
+            {
+              "monthIndex": 87,
+              "date": "2033-09-01",
+              "netInvested": 6506.5,
+              "p10": 31529233.18,
+              "p25": 32518045.71,
+              "p50": 33609760.69,
+              "p75": 34638720.61,
+              "p90": 35965350.82
+            },
+            {
+              "monthIndex": 88,
+              "date": "2033-10-01",
+              "netInvested": 6506.5,
+              "p10": 34877949.78,
+              "p25": 35712156.14,
+              "p50": 37103497.67,
+              "p75": 38207339.13,
+              "p90": 39607842.26
+            },
+            {
+              "monthIndex": 89,
+              "date": "2033-11-01",
+              "netInvested": 6506.5,
+              "p10": 38458466.26,
+              "p25": 39298229.15,
+              "p50": 40847134.26,
+              "p75": 41913948.34,
+              "p90": 43587211.24
+            },
+            {
+              "monthIndex": 90,
+              "date": "2033-12-01",
+              "netInvested": 6506.5,
+              "p10": 42439682.53,
+              "p25": 43299143.95,
+              "p50": 44844402.94,
+              "p75": 46300846.05,
+              "p90": 47974439.89
+            },
+            {
+              "monthIndex": 91,
+              "date": "2034-01-01",
+              "netInvested": 6506.5,
+              "p10": 46753598.56,
+              "p25": 47728164.13,
+              "p50": 49433860.58,
+              "p75": 51021750.87,
+              "p90": 52614420.84
+            },
+            {
+              "monthIndex": 92,
+              "date": "2034-02-01",
+              "netInvested": 6506.5,
+              "p10": 51391446.58,
+              "p25": 52435982.32,
+              "p50": 54451013.75,
+              "p75": 56131869.46,
+              "p90": 57910903.03
+            },
+            {
+              "monthIndex": 93,
+              "date": "2034-03-01",
+              "netInvested": 6506.5,
+              "p10": 56444255.04,
+              "p25": 57527674.91,
+              "p50": 59657413.26,
+              "p75": 62096940.78,
+              "p90": 63792935.21
+            },
+            {
+              "monthIndex": 94,
+              "date": "2034-04-01",
+              "netInvested": 6506.5,
+              "p10": 62146777.81,
+              "p25": 63300113.64,
+              "p50": 65903226.45,
+              "p75": 68407116.98,
+              "p90": 70520512.8
+            },
+            {
+              "monthIndex": 95,
+              "date": "2034-05-01",
+              "netInvested": 6506.5,
+              "p10": 68830162.49,
+              "p25": 69835553.05,
+              "p50": 72543236.66,
+              "p75": 75244701.19,
+              "p90": 77564902.66
+            },
+            {
+              "monthIndex": 96,
+              "date": "2034-06-01",
+              "netInvested": 6506.5,
+              "p10": 75595070.42,
+              "p25": 76790085.86,
+              "p50": 79874791.25,
+              "p75": 82707293.7,
+              "p90": 85426898.32
+            },
+            {
+              "monthIndex": 97,
+              "date": "2034-07-01",
+              "netInvested": 6506.5,
+              "p10": 83296281.2,
+              "p25": 84652040.08,
+              "p50": 87768267.15,
+              "p75": 91333848.64,
+              "p90": 93921728.86
+            },
+            {
+              "monthIndex": 98,
+              "date": "2034-08-01",
+              "netInvested": 6506.5,
+              "p10": 91175863.23,
+              "p25": 93233916.24,
+              "p50": 96313705.72,
+              "p75": 100746696.23,
+              "p90": 104241446.23
+            },
+            {
+              "monthIndex": 99,
+              "date": "2034-09-01",
+              "netInvested": 6506.5,
+              "p10": 100421053.43,
+              "p25": 102650709.82,
+              "p50": 106282876.22,
+              "p75": 111338438.73,
+              "p90": 114161486.8
+            },
+            {
+              "monthIndex": 100,
+              "date": "2034-10-01",
+              "netInvested": 6506.5,
+              "p10": 109903736.88,
+              "p25": 113561343.81,
+              "p50": 117219013.37,
+              "p75": 122572213.14,
+              "p90": 126438249.44
+            },
+            {
+              "monthIndex": 101,
+              "date": "2034-11-01",
+              "netInvested": 6506.5,
+              "p10": 121100286.29,
+              "p25": 124302447.06,
+              "p50": 128942769.8,
+              "p75": 135149924.39,
+              "p90": 138297281.37
+            },
+            {
+              "monthIndex": 102,
+              "date": "2034-12-01",
+              "netInvested": 6506.5,
+              "p10": 133577039.96,
+              "p25": 137175945.77,
+              "p50": 142204284.2,
+              "p75": 149020956.63,
+              "p90": 152624446.9
+            },
+            {
+              "monthIndex": 103,
+              "date": "2035-01-01",
+              "netInvested": 6506.5,
+              "p10": 146888164.26,
+              "p25": 150787581.38,
+              "p50": 157141091.72,
+              "p75": 163730418.88,
+              "p90": 169289544.31
+            },
+            {
+              "monthIndex": 104,
+              "date": "2035-02-01",
+              "netInvested": 6506.5,
+              "p10": 160773516.71,
+              "p25": 166570310.33,
+              "p50": 172775906.41,
+              "p75": 181599257.61,
+              "p90": 187021494.5
+            },
+            {
+              "monthIndex": 105,
+              "date": "2035-03-01",
+              "netInvested": 6506.5,
+              "p10": 178617215.51,
+              "p25": 183479471.01,
+              "p50": 189907414.94,
+              "p75": 199529773.02,
+              "p90": 205607503.3
+            },
+            {
+              "monthIndex": 106,
+              "date": "2035-04-01",
+              "netInvested": 6506.5,
+              "p10": 196309858.81,
+              "p25": 202039536.61,
+              "p50": 208842591.73,
+              "p75": 219881465.3,
+              "p90": 227025092.09
+            },
+            {
+              "monthIndex": 107,
+              "date": "2035-05-01",
+              "netInvested": 6506.5,
+              "p10": 215347553.58,
+              "p25": 223101826.62,
+              "p50": 230350544.54,
+              "p75": 242550592.86,
+              "p90": 250555490.69
+            },
+            {
+              "monthIndex": 108,
+              "date": "2035-06-01",
+              "netInvested": 6506.5,
+              "p10": 235688223.41,
+              "p25": 246906434.98,
+              "p50": 254054459.53,
+              "p75": 267002047.58,
+              "p90": 275928896.76
+            },
+            {
+              "monthIndex": 109,
+              "date": "2035-07-01",
+              "netInvested": 6506.5,
+              "p10": 260646024.07,
+              "p25": 270735596.75,
+              "p50": 278473434.29,
+              "p75": 293696047.54,
+              "p90": 304555338.19
+            },
+            {
+              "monthIndex": 110,
+              "date": "2035-08-01",
+              "netInvested": 6506.5,
+              "p10": 286237070.91,
+              "p25": 298489078.36,
+              "p50": 308419341.9,
+              "p75": 323374133.83,
+              "p90": 336267821.06
+            },
+            {
+              "monthIndex": 111,
+              "date": "2035-09-01",
+              "netInvested": 6506.5,
+              "p10": 316773177.08,
+              "p25": 328280814.71,
+              "p50": 340928749.55,
+              "p75": 355783588.33,
+              "p90": 371936305.84
+            },
+            {
+              "monthIndex": 112,
+              "date": "2035-10-01",
+              "netInvested": 6506.5,
+              "p10": 348795348.48,
+              "p25": 362702085.24,
+              "p50": 374304515.14,
+              "p75": 390879798.86,
+              "p90": 408149976.01
+            },
+            {
+              "monthIndex": 113,
+              "date": "2035-11-01",
+              "netInvested": 6506.5,
+              "p10": 384217715.22,
+              "p25": 398950538.72,
+              "p50": 412075406.59,
+              "p75": 432569432.76,
+              "p90": 448037225.59
+            },
+            {
+              "monthIndex": 114,
+              "date": "2035-12-01",
+              "netInvested": 6506.5,
+              "p10": 421765212,
+              "p25": 438289267.61,
+              "p50": 454976738.72,
+              "p75": 476421205.77,
+              "p90": 491090595.96
+            },
+            {
+              "monthIndex": 115,
+              "date": "2036-01-01",
+              "netInvested": 6506.5,
+              "p10": 462919632.41,
+              "p25": 484636906.5,
+              "p50": 500282131.99,
+              "p75": 529294510.59,
+              "p90": 542373613.24
+            },
+            {
+              "monthIndex": 116,
+              "date": "2036-02-01",
+              "netInvested": 6506.5,
+              "p10": 510571351.83,
+              "p25": 531439009.66,
+              "p50": 549943309.45,
+              "p75": 580260388.08,
+              "p90": 593002682.61
+            },
+            {
+              "monthIndex": 117,
+              "date": "2036-03-01",
+              "netInvested": 6506.5,
+              "p10": 562854536.66,
+              "p25": 583821519.46,
+              "p50": 605757634.34,
+              "p75": 639631027.03,
+              "p90": 659537535.8
+            },
+            {
+              "monthIndex": 118,
+              "date": "2036-04-01",
+              "netInvested": 6506.5,
+              "p10": 619263426.42,
+              "p25": 643954245.19,
+              "p50": 669336438.62,
+              "p75": 704222946.46,
+              "p90": 727391090.81
+            },
+            {
+              "monthIndex": 119,
+              "date": "2036-05-01",
+              "netInvested": 6506.5,
+              "p10": 679677992.5,
+              "p25": 707931010.7,
+              "p50": 737128004.74,
+              "p75": 772374836.75,
+              "p90": 803861911.24
+            },
+            {
+              "monthIndex": 120,
+              "date": "2036-06-01",
+              "netInvested": 6506.5,
+              "p10": 749490719.76,
+              "p25": 778950660.63,
+              "p50": 811456901.65,
+              "p75": 849137852.14,
+              "p90": 883541621.65
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
