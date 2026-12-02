@@ -143,7 +143,8 @@ enum MacroCatalog {
             let dataset = seriesId[seriesId.startIndex..<query]
             let dimensions = seriesId[seriesId.index(after: query)...]
             guard !dataset.isEmpty, !dimensions.isEmpty else { return false }
-            return dataset.allSatisfy { plain($0) && $0.isLowercase }
+            // `[a-z0-9_]+`: no capitals in the dataset code, digits and underscores allowed.
+            return dataset.allSatisfy { plain($0) && !$0.isUppercase }
                 && dimensions.allSatisfy { plain($0) || "=&%.,:+-".contains($0) }
         default:
             return false
@@ -165,7 +166,7 @@ enum MacroCatalog {
         else { return points }
         let parts = AppTimeZone.app.parts(atEpochMilliseconds: Int(last.time))
         let start = Double(
-            AppTimeZone.utc(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
+            CalendarDays.utc(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
         return points.filter { $0.time >= start }
     }
 
@@ -181,7 +182,7 @@ enum MacroCatalog {
             range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) }
         }
         func at(_ year: Int, _ monthIndex: Int, _ day: Int) -> Double {
-            Double(AppTimeZone.utc(year: year, monthIndex: monthIndex, day: day))
+            Double(CalendarDays.utc(year: year, monthIndex: monthIndex, day: day))
         }
         guard bytes.count >= 4, digits(0..<4) else { return Self.parsed(s) }
         let year = number(0..<4)
@@ -219,13 +220,13 @@ enum MacroCatalog {
         let month = Int(String(decoding: bytes[5..<7], as: UTF8.self)) ?? 0
         guard (1...12).contains(month) else { return MarketLookupService.parsedDate(text) }
         if bytes.count == 7 {
-            return Double(AppTimeZone.utc(year: year, monthIndex: month - 1, day: 1))
+            return Double(CalendarDays.utc(year: year, monthIndex: month - 1, day: 1))
         }
         guard bytes[7] == UInt8(ascii: "-"), digits(8..<10) else {
             return MarketLookupService.parsedDate(text)
         }
         let day = Int(String(decoding: bytes[8..<10], as: UTF8.self)) ?? 0
-        return Double(AppTimeZone.utc(year: year, monthIndex: month - 1, day: day))
+        return Double(CalendarDays.utc(year: year, monthIndex: month - 1, day: day))
     }
 
     /// `num` of `httpClient.ts`: null and the empty string answer undefined, anything else
@@ -280,27 +281,29 @@ enum MacroAdapters {
     ) async throws -> JSObject {
         let data = try await getJson(fetcher, "\(eurostatBase)/\(seriesId)")
         var points: [(time: Double, close: Double)] = []
-        if let body = data.objectValue,
-            let index = body["dimension"]?.objectValue?["time"]?.objectValue?["category"]?
-                .objectValue?["index"]?.objectValue,
-            let values = body["value"]?.objectValue
-        {
-            // The id → position map form; the dense array form carries positions as its keys.
-            for (period, position) in index.entries {
-                guard let time = MacroCatalog.periodToMs(period) else { continue }
-                guard let close = MacroCatalog.num(values[position.javaScriptString]) else { continue }
-                points.append((time, close))
+        // `parseJsonStat`: the time index and the observations each come as a map or as a
+        // dense array (JSON-stat allows either, independently). The index becomes
+        // `[String(id), position]` pairs; an observation is `values[String(position)]`.
+        let body = data.objectValue
+        let index = body?["dimension"]?.objectValue?["time"]?.objectValue?["category"]?
+            .objectValue?["index"]
+        let values = body?["value"]
+        let indexIsContainer = index?.objectValue != nil || index?.arrayValue != nil
+        let valuesAreContainer = values?.objectValue != nil || values?.arrayValue != nil
+        if let index, let values, indexIsContainer, valuesAreContainer {
+            let entries: [(String, JSValue)] =
+                index.arrayValue?.enumerated().map { ($1.javaScriptString, .number(Double($0))) }
+                ?? index.objectValue?.entries ?? []
+            func observation(_ key: String) -> JSValue? {
+                if let object = values.objectValue { return object[key] }
+                guard let items = values.arrayValue, let position = Int(key), String(position) == key,
+                    position >= 0, position < items.count
+                else { return nil }
+                return items[position]
             }
-        } else if let body = data.objectValue,
-            let index = body["dimension"]?.objectValue?["time"]?.objectValue?["category"]?
-                .objectValue?["index"]?.arrayValue,
-            let values = body["value"]?.arrayValue
-        {
-            for (position, period) in index.enumerated() {
-                guard let period = period.stringValue else { continue }
+            for (period, position) in entries {
+                guard let close = MacroCatalog.num(observation(position.javaScriptString)) else { continue }
                 guard let time = MacroCatalog.periodToMs(period) else { continue }
-                guard position < values.count, let close = MacroCatalog.num(values[position])
-                else { continue }
                 points.append((time, close))
             }
         }
@@ -350,7 +353,7 @@ enum MacroAdapters {
             let time: Double?
             if truthy {
                 let parsed = MarketLookupService.parsedDate(MacroCatalog.valueText(day))
-                time = parsed.isFinite ? parsed : nil
+                time = parsed.flatMap { $0.isFinite ? $0 : nil }
             } else {
                 time = MacroCatalog.periodToMs(
                     index < periods.count ? MacroCatalog.valueText(periods[index]) : nil)

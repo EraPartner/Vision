@@ -57,18 +57,19 @@ import Testing
         let lines = try String(contentsOf: Self.corpus, encoding: .utf8)
             .split(separator: "\n").filter { !$0.isEmpty }
         var failures: [String] = []
-        for (index, line in lines.enumerated()) {
+        for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             let expected = PlanFixture.canonical(.array(recorded["messages"]?.arrayValue ?? []))
-            let actual = PlanFixture.canonical(
-                .array(AnalysisSandbox.run(request(recorded["input"]?.objectValue ?? JSObject())))
-                    .map(\.jsonValue))
+            let messages = AnalysisSandbox.run(Self.request(recorded["input"]?.objectValue ?? JSObject()))
+            let actual = PlanFixture.canonical(.array(messages.map(\.jsonValue)))
             if expected != actual {
                 failures.append(
                     "case \(index + 1)\n  sql      \(recorded["input"]?.objectValue?["sql"]?.jsonText ?? "")"
                     + "\n  expected \(expected)\n  actual   \(actual)")
             }
         }
-        if !failures.isEmpty { Issue.record("\(failures.count) cases differ:\n" + failures.joined(separator: "\n")) }
+        if !failures.isEmpty {
+            Issue.record("\(failures.count) cases differ:\n\(failures.joined(separator: "\n"))")
+        }
     }
 }

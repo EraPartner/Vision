@@ -507,12 +507,25 @@ jobs:
         run: xcodegen generate --spec apps/native/project.yml
 
       # On failure print only the unique compiler errors; the full log holds huge command lines.
+      # Target-level failures (a basename used twice in one target, a compiler crash, a link
+      # error) carry no path:line:col prefix, so they get a second filter. When the prefixed
+      # errors are only follow-on module-resolution errors, the tail of the log shows the cause.
+      # The shell runs with -e and pipefail, so every filter ends in `|| true`.
       - name: Build the app (Debug, unsigned)
         run: |
+          log="$RUNNER_TEMP/build.log"
           xcodebuild -quiet -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" \
             -configuration Debug CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES \
-            build > "$RUNNER_TEMP/build.log" 2>&1 || {
-            grep -E ': (error|fatal error): ' "$RUNNER_TEMP/build.log" | sed "s#^$GITHUB_WORKSPACE/##" | sort -u | head -500
+            build > "$log" 2>&1 || {
+            prefixed=$(grep -E ': (error|fatal error): ' "$log" | sed "s#^$GITHUB_WORKSPACE/##" | sort -u || true)
+            printf '%s\n' "$prefixed" | head -500 || true
+            echo "--- target-level errors ---"
+            grep -E '^(error|fatal error): |error: .*used twice|failed due to signal|^ld: |^clang: error: |Command .* failed' "$log" \
+              | grep -v -E '^[^ ]+:[0-9]+:[0-9]+: ' | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-400 | sort -u | head -50 || true
+            if ! printf '%s\n' "$prefixed" | grep -v -E 'Unable to resolve module dependency|no such module' | grep -q .; then
+              echo "--- last 80 lines of build.log ---"
+              tail -80 "$log" | sed "s#$GITHUB_WORKSPACE/##g" | cut -c1-400 || true
+            fi
             exit 1
           }
 

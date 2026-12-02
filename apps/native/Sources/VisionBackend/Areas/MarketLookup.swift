@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// `routes/marketLookup.ts` and `services/marketLookupService.ts` (ADR-067): the market
@@ -121,6 +122,12 @@ enum MarketLookupArea {
     /// The `0m` bucket of the recommendation trend.
     static let currentPeriod = "0m"
 
+    /// `getQuote`'s `quoteSummary` modules.
+    static let summaryModules = [
+        "summaryDetail", "defaultKeyStatistics", "price", "financialData", "recommendationTrend",
+        "upgradeDowngradeHistory",
+    ]
+
     /// The chart ranges `rangeToDate` reads: the calendar offsets from today's
     /// year/month/day (`1mo` the default the unknown ranges fall back to).
     static let dayRanges: [String: Int] = ["1d": 1, "5d": 5]
@@ -152,14 +159,15 @@ enum MarketLookupArea {
 /// coalescing, and the search/chart/news fetch-and-shape logic. Every function returns the
 /// response `data` payload the route emits, with `JSON.stringify`'s own key set (an
 /// `undefined` leaf is dropped, a `null` kept).
-struct MarketLookupService {
+final class MarketLookupService: Sendable {
     private let yahoo: YahooClient
     private let instant: @Sendable () async -> SQLTimestamps.Instant
 
     init(fetcher: any ProviderFetching, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
         self.instant = { @Sendable in
-            await database.run { session in session.currentInstant() }
+            (try? await database.run { session in session.currentInstant() })
+                ?? SQLTimestamps.Instant(ms: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)))
         }
     }
 
@@ -264,17 +272,18 @@ struct MarketLookupService {
         var out: [String: JSONValue] = [:]
         let symbol = Self.looseString(quote["symbol"])
         if let symbol { out["symbol"] = .string(symbol) }
-        let name = Self.looseString(quote["shortName"]) ?? Self.looseString(quote["longName"]) ?? symbol
+        // `||`: an empty string falls through like an absent one.
+        func filled(_ key: String) -> String? { Self.looseString(quote[key]).flatMap { $0.isEmpty ? nil : $0 } }
+        // `q.shortName || q.longName || q.symbol`: the last operand is kept as it is.
+        let name = filled("shortName") ?? filled("longName") ?? symbol
         if let name { out["name"] = .string(name) }
         if let price = Self.number(quote["regularMarketPrice"]) { out["price"] = price }
         if let change = Self.number(quote["regularMarketChange"]) { out["change"] = change }
         if let changePercent = Self.number(quote["regularMarketChangePercent"]) {
             out["changePercent"] = changePercent
         }
-        out["currency"] = .string(Self.looseString(quote["currency"]) ?? "USD")
-        if let exchange = Self.looseString(quote["fullExchangeName"])
-            ?? Self.looseString(quote["exchange"])
-        {
+        out["currency"] = .string(filled("currency") ?? "USD")
+        if let exchange = filled("fullExchangeName") ?? Self.looseString(quote["exchange"]) {
             out["exchange"] = .string(exchange)
         }
         if let type = Self.looseString(quote["quoteType"]) { out["type"] = .string(type) }
@@ -341,12 +350,12 @@ struct MarketLookupService {
         var consensus = JSONValue.null
         if let trend = summary["recommendationTrend"]?.objectValue?["trend"]?.arrayValue {
             let current = trend.first {
-                $0.objectValue?["period"]?.stringValue == Self.currentPeriod
+                $0.objectValue?["period"]?.stringValue == MarketLookupArea.currentPeriod
             } ?? trend.first
             if let bucket = current?.objectValue {
                 func bucketNumber(_ value: JSValue?) -> JSONValue {
-                    if case .number(let number)? = value { return .double(number) }
-                    return .number(0)
+                    if case .number(let number)? = value { return JSValue.number(number).envelopeValue }
+                    return .int(0)
                 }
                 consensus = .object([
                     "strongBuy": bucketNumber(bucket["strongBuy"]),
@@ -362,18 +371,47 @@ struct MarketLookupService {
         var actions: [JSONValue] = []
         for entry in summary["upgradeDowngradeHistory"]?.objectValue?["history"]?.arrayValue ?? [] {
             guard actions.count < 10, let item = entry.objectValue else { continue }
-            actions.append(
-                .object([
-                    "date": yahooDate(item["epochGradeDate"]),
-                    "firm": Self.text(Self.looseString(item["firm"])),
-                    "toGrade": Self.text(Self.looseString(item["toGrade"])),
-                    "fromGrade": Self.text(Self.looseString(item["fromGrade"])),
-                    "action": Self.text(Self.looseString(item["action"])),
-                    "priceTarget": Self.number(item["currentPriceTarget"]),
-                ]))
+            // `fromGrade: h.fromGrade || null` and `priceTarget: ... ?? null` are always there;
+            // an undefined firm, grade or action is left out, as `JSON.stringify` drops it.
+            let fromGrade = Self.looseString(item["fromGrade"]).flatMap { $0.isEmpty ? nil : $0 }
+            var action: [String: JSONValue] = [
+                "fromGrade": fromGrade.map(JSONValue.string) ?? .null,
+                "priceTarget": Self.number(item["currentPriceTarget"]) ?? .null,
+            ]
+            let optional: [(String, JSONValue?)] = [
+                ("date", Self.analystDate(item["epochGradeDate"])),
+                ("firm", Self.text(Self.looseString(item["firm"]))),
+                ("toGrade", Self.text(Self.looseString(item["toGrade"]))),
+                ("action", Self.text(Self.looseString(item["action"]))),
+            ]
+            for (key, value) in optional { if let value { action[key] = value } }
+            actions.append(.object(action))
         }
         out["recentAnalystActions"] = .array(actions)
         return out
+    }
+
+    /// An analyst action's `date: h.epochGradeDate` as the reply's `JSON.stringify` writes
+    /// it: the Date yahoo-finance2's coercion made (the client's milliseconds, or a
+    /// date-shaped string) as its `toISOString()` text, null for a null or Invalid Date,
+    /// a string the coercion could not read kept as it is, and an absent one dropped.
+    static func analystDate(_ value: JSValue?) -> JSONValue? {
+        func iso(_ milliseconds: Double) -> JSONValue {
+            guard milliseconds.isFinite, abs(milliseconds) <= 8.64e15 else { return .null }
+            let instant = SQLTimestamps.Instant(ms: Int64(milliseconds))
+            guard let canonical = try? SQLTimestamps.formatInstant(instant),
+                let text = SQLRow.isoMilliseconds(fromCanonical: canonical)
+            else { return .null }
+            return .string(text)
+        }
+        switch value {
+        case nil: return nil
+        case .number(let milliseconds)?: return iso(milliseconds)
+        case .string(let text)?:
+            if let milliseconds = Self.parsedDate(text) { return iso(milliseconds) }
+            return .string(text)
+        default: return .null
+        }
     }
 
     /// `yahooDateMs` then `JSON.stringify` of the Date it read: the epoch milliseconds, or
@@ -403,7 +441,7 @@ struct MarketLookupService {
         else { return nil }
         if bytes.count == 10 {
             return Double(
-                AppTimeZone.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
+                CalendarDays.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
         }
         guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
             bytes[16] == 58, digits(17), digits(18)
@@ -416,7 +454,7 @@ struct MarketLookupService {
             return nil
         }
         return Double(
-            AppTimeZone.utc(
+            CalendarDays.utc(
                 year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
                 hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
         ) + Double(millisecond)
@@ -461,7 +499,9 @@ struct MarketLookupService {
             async let quoteTask = yahoo.quote(symbols: [symbol], nowMs: now)
             let summary = try? await yahoo.quoteSummary(symbol: symbol, modules: MarketLookupArea.summaryModules)
             guard let quote = try await quoteTask.arrayValue?.first?.objectValue else { return nil }
-            return Self.buildQuote(quote, summary: summary?.objectValue)
+            // A rejected or unparsable summary is `s = undefined` in the full path: the
+            // fallbacks still run, with a null consensus and no analyst actions.
+            return Self.buildQuote(quote, summary: summary?.objectValue ?? JSObject())
         } catch {
             return nil
         }
@@ -509,13 +549,13 @@ struct MarketLookupService {
         -> Double
     {
         let (year, month, day) = parts
-        if let days = Self.dayRanges[range ?? ""] {
+        if let days = MarketLookupArea.dayRanges[range ?? ""] {
             return nowMs - Double(days) * 86_400_000
         }
-        if range == Self.maxRange { return 0 }
-        let calendar = Self.calendarRanges[range ?? ""] ?? (0, 1)
+        if range == MarketLookupArea.maxRange { return 0 }
+        let calendar = MarketLookupArea.calendarRanges[range ?? ""] ?? (0, 1)
         return Double(
-            AppTimeZone.utc(
+            CalendarDays.utc(
                 year: year - calendar.years, monthIndex: month - 1 - calendar.months, day: day))
     }
 
@@ -630,7 +670,10 @@ struct MarketLookupService {
             let b = other["publishedAt"]?.doubleValue ?? 0
             return b < a
         }
-        let capped = Array(articles.prefix(newsCount))
+        // `.slice(0, newsCount)`: a negative end counts back from the end (`?count=-1` drops
+        // the last article); `prefix` would trap on it.
+        let end = newsCount < 0 ? max(articles.count + newsCount, 0) : newsCount
+        let capped = Array(articles.prefix(end))
         let items = capped.map { JSONValue.object($0) }
         return [
             "items": .array(items),

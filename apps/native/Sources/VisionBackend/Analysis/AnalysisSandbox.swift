@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import VisionNativeCore
 
 /// One table the sandbox copied from an approved view (`SandboxTable`): the view's
@@ -104,13 +105,15 @@ enum AnalysisSandbox {
         unsafeBitCast(-1, to: sqlite3_destructor_type.self)
     }
 
-    private static let hintPattern = /::(bool|json|timestamptz|date|bigint|text)$/
+    private static var hintPattern: Regex<(Substring, Substring)> { /::(bool|json|timestamptz|date|bigint|text)$/ }
     private static let hintKinds: [String: String] = [
         "bool": "boolean", "json": "json", "timestamptz": "datetime", "date": "date", "bigint": "bigint",
         "text": "string",
     ]
-    private static let canonicalTimestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})\d{3}Z$/
-    private static let decimalText = /^-?\d+(\.\d+)?$/
+    private static var canonicalTimestamp: Regex<(Substring, Substring)> {
+        /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})\d{3}Z$/
+    }
+    private static var decimalText: Regex<(Substring, Substring?)> { /^-?\d+(\.\d+)?$/ }
 
     /// `main(request, post)`: every message the request's statement answers.
     static func run(_ request: AnalysisSandboxRequest) -> [AnalysisSandboxMessage] {
@@ -181,7 +184,7 @@ enum AnalysisSandbox {
             throw SandboxError(message: "Exactly one SQL statement is allowed", code: "42601")
         }
         var statement: OpaquePointer?
-        var tail: UnsafeMutablePointer<CChar>?
+        var tail: UnsafePointer<CChar>?
         guard sqlite3_prepare_v2(connection.handle, scanned.text, -1, &statement, &tail) == SQLITE_OK,
             let statement else {
             throw DatabaseError.translate(
@@ -205,7 +208,7 @@ enum AnalysisSandbox {
             if step != SQLITE_ROW {
                 if step != SQLITE_DONE {
                     throw DatabaseError.translate(
-                        sqliteCode: sqlite3_extended_errcode(statement),
+                        sqliteCode: sqlite3_extended_errcode(connection.handle),
                         message: String(cString: sqlite3_errmsg(connection.handle)))
                 }
                 break
@@ -328,7 +331,7 @@ enum AnalysisSandbox {
             if let hint = name.firstMatch(of: hintPattern) {
                 columns.append(
                     PlannedColumn(
-                        id: String(name.dropLast(hint.count)),
+                        id: String(name.dropLast(hint.0.count)),
                         kind: hintKinds[String(hint.1)] ?? "string"))
                 continue
             }
@@ -365,7 +368,7 @@ enum AnalysisSandbox {
             case SQLITE_BLOB:
                 let size = Int(sqlite3_column_bytes(statement, column))
                 let bytes = sqlite3_column_blob(statement, column).map {
-                    Array(UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self).prefix(size))
+                    Array(UnsafeBufferPointer(start: $0.assumingMemoryBound(to: UInt8.self), count: size))
                 } ?? []
                 return .blob(bytes)
             default: return .null
@@ -423,6 +426,9 @@ enum AnalysisSandbox {
                 if let parsed = Instant(text) {
                     return Output(value: .string(Instant(date: parsed.date).text), special: nil)
                 }
+                if let local = localDateTime(text) {
+                    return Output(value: .string(Instant(date: local).text), special: nil)
+                }
             }
         case "json", "string[]", "integer[]":  // lint:allow string-literal-compare the TypeScript sandbox's own column-kind spellings
             if let text = value.textValue {
@@ -454,6 +460,32 @@ enum AnalysisSandbox {
         case .real(let number): return SQLArguments.javaScriptText(number)
         default: return nil
         }
+    }
+
+    /// `Date.parse` of a date-time without a zone (`YYYY-MM-DD HH:mm[:ss[.fff]]`, or with
+    /// `T`): the process's local time, as the sandbox child (spawned with the parent's
+    /// `TZ`) reads it.
+    private static func localDateTime(_ text: String) -> Date? {
+        let pattern = /(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?/
+        guard let match = text.wholeMatch(of: pattern) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        var components = DateComponents()
+        components.year = Int(match.1)
+        components.month = Int(match.2)
+        components.day = Int(match.3)
+        components.hour = Int(match.4)
+        components.minute = Int(match.5)
+        components.second = match.6.flatMap { Int($0) } ?? 0
+        guard let month = components.month, (1...12).contains(month),
+            let day = components.day, (1...31).contains(day),
+            let hour = components.hour, hour <= 24, let minute = components.minute, minute <= 59,
+            let second = components.second, second <= 59,
+            let date = calendar.date(from: components)
+        else { return nil }
+        let fraction = match.7.map { String($0).padding(toLength: 3, withPad: "0", startingAt: 0) }
+        let milliseconds = fraction.flatMap { Double($0) } ?? 0
+        return date.addingTimeInterval(milliseconds / 1000)
     }
 
     /// The request's `startedAt`, as `now()` reads it.

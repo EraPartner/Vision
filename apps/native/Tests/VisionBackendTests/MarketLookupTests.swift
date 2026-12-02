@@ -15,15 +15,33 @@ import VisionNativeCore
         JSValue.parse(Data(text.utf8))?.objectValue
     }
 
+    /// The expected reply as a `JSONValue`.
+    static func expected(_ text: String) throws -> JSONValue {
+        normalized(try JSONValue.parse(Data(text.utf8)))
+    }
+
     /// The reply object without the `undefined` keys `JSON.stringify` drops, compared as
     /// JSON values.
     static func json(_ fields: [String: JSONValue]?) throws -> JSONValue? {
-        fields.map { JSONValue.object($0) }
+        fields.map { normalized(JSONValue.object($0)) }
+    }
+
+    /// One number form for both sides: a whole double compares as the integer the
+    /// envelope writes, so `52300000` equals `52300000.0`.
+    static func normalized(_ value: JSONValue) -> JSONValue {
+        switch value {
+        case .double(let number):
+            if number.rounded(.towardZero) == number, abs(number) < 9.0e15 { return .int(Int(number)) }
+            return value
+        case .array(let items): return .array(items.map(normalized))
+        case .object(let fields): return .object(fields.mapValues(normalized))
+        default: return value
+        }
     }
 
     /// `mapQuoteCore`: every price field of a full quote answer, with the dropped keys.
     @Test func quoteCore() throws {
-        let quote = try #unwrap(Self.object(
+        let quote = try #require(Self.object(
             #"""
             {
               "symbol": "AAPL",
@@ -38,14 +56,14 @@ import VisionNativeCore
               "regularMarketDayHigh": 190.1,
               "regularMarketDayLow": 187.9,
               "regularMarketPreviousClose": 188.25,
-              "regularMarketVolume": 52_300_000,
-              "averageDailyVolume3Month": 55_000_000,
+              "regularMarketVolume": 52300000,
+              "averageDailyVolume3Month": 55000000,
               "fiftyTwoWeekHigh": 199.62,
               "fiftyTwoWeekLow": 164.08
             }
             """#))
         let core = MarketLookupService.quoteCore(quote)
-        #expect(try Self.json(core) == JSONValue.parse(
+        #expect(try Self.json(core) == Self.expected(
             #"""
             {"symbol":"AAPL","name":"Apple Inc.","price":189.5,"change":1.25,
              "changePercent":0.66,"currency":"USD","exchange":"NasdaqGS","type":"EQUITY",
@@ -57,12 +75,12 @@ import VisionNativeCore
     /// `mapQuoteCore`'s fallbacks: the long name, the default currency and exchange, the
     /// dropped absent fields.
     @Test func quoteCoreFallbacks() throws {
-        let quote = try #unwrap(Self.object(
+        let quote = try #require(Self.object(
             #"""
             {"symbol": "BRK.B", "longName": "Berkshire Hathaway", "exchange": "NYQ"}
             """#))
         let core = MarketLookupService.quoteCore(quote)
-        #expect(try Self.json(core) == JSONValue.parse(
+        #expect(try Self.json(core) == Self.expected(
             #"""
             {"symbol":"BRK.B","name":"Berkshire Hathaway","currency":"USD","exchange":"NYQ"}
             """#))
@@ -70,62 +88,69 @@ import VisionNativeCore
 
     /// `buildQuote`'s summary merge: each field through the service's precedence order,
     /// the trend's `0m` bucket with its `?? 0` defaults, and the first ten actions with the
-    /// coerced grade dates (a number's seconds, a date-shaped string, a kept null).
+    /// grade dates as the reply serializes the coerced Dates (the client's milliseconds and
+    /// a date-shaped string as ISO text, a kept null).
     @Test func fullQuoteMerge() throws {
-        let quote = try #unwrap(Self.object(
+        let quote = try #require(Self.object(
             #"""
             {"symbol": "AAPL", "shortName": "Apple Inc.", "regularMarketPrice": 189.5,
-             "currency": "USD", "marketCap": 2_900_000_000_000, "beta": 1.21}
+             "currency": "USD", "marketCap": 2900000000000, "beta": 1.21}
             """#))
-        let summary = try #unwrap(Self.object(
+        let summary = try #require(Self.object(
             #"""
-            {"summaryDetail": {"marketCap": 3_000_000_000_000, "trailingPE": 30.1, "beta": 1.2,
+            {"summaryDetail": {"marketCap": 3000000000000, "trailingPE": 30.1, "beta": 1.2,
                                "dividendYield": 0.44},
              "defaultKeyStatistics": {"priceToBook": 44.5, "trailingEps": 6.01},
-             "price": {"epsTrailingTwelveMonths": 6.04, "marketCap": 3_100_000_000_000},
+             "price": {"epsTrailingTwelveMonths": 6.04, "marketCap": 3100000000000},
              "recommendationTrend": {"trend": [
                {"period": "-1m", "strongBuy": 9},
                {"period": "0m", "strongBuy": 3, "buy": 12, "hold": null},
                {"period": "-2m", "sell": 4}
              ]},
              "upgradeDowngradeHistory": {"history": [
-               {"epochGradeDate": 1767225600, "firm": "Morgan Stanley", "toGrade": "Overweight",
+               {"epochGradeDate": 1767225600000, "firm": "Morgan Stanley", "toGrade": "Overweight",
                 "fromGrade": "Equal-weight", "action": "up", "currentPriceTarget": 220.5},
                {"epochGradeDate": "2025-11-01", "firm": "JP", "toGrade": "Neutral", "action": "down"},
                {"epochGradeDate": null, "firm": "UBS", "toGrade": "Buy", "fromGrade": "",
                 "action": "init", "currentPriceTarget": 0}
              ]}}
             """#))
-        let full = try #unwrap(MarketLookupService.buildQuote(quote, summary: summary))
-        #expect(try Self.json(full) == JSONValue.parse(
+        let full = try #require(MarketLookupService.buildQuote(quote, summary: summary))
+        #expect(try Self.json(full) == Self.expected(
             #"""
             {"symbol":"AAPL","name":"Apple Inc.","price":189.5,"currency":"USD",
              "marketCap":3000000000000,"pe":30.1,"dividendYield":0.44,
              "eps":6.04,"beta":1.2,"priceToBook":44.5,
              "analystConsensus":{"strongBuy":3,"buy":12,"hold":0,"sell":0,"strongSell":0},
              "recentAnalystActions":[
-               {"date":1767225600000,"firm":"Morgan Stanley","toGrade":"Overweight",
+               {"date":"2026-01-01T00:00:00.000Z","firm":"Morgan Stanley","toGrade":"Overweight",
                 "fromGrade":"Equal-weight","action":"up","priceTarget":220.5},
-               {"date":1767225600000,"firm":"JP","toGrade":"Neutral","fromGrade":null,
+               {"date":"2025-11-01T00:00:00.000Z","firm":"JP","toGrade":"Neutral","fromGrade":null,
                 "action":"down","priceTarget":null},
                {"date":null,"firm":"UBS","toGrade":"Buy","fromGrade":null,"action":"init",
                 "priceTarget":0}]}
             """#))
     }
 
-    /// A missing quote answer is the unavailable quote; a missing summary keeps the core.
+    /// A missing quote answer is the unavailable quote. Without a summary (`detail=basic`)
+    /// the answer is `mapQuoteCore`, whose name falls back to the symbol; an empty summary
+    /// (the full path's rejected one) adds the null consensus and no analyst actions.
     @Test func quoteAvailability() throws {
         #expect(MarketLookupService.buildQuote(nil, summary: nil) == nil)
-        let quote = try #unwrap(Self.object(#"{"symbol": "AAPL"}"#))
-        let bare = try #unwrap(MarketLookupService.buildQuote(quote, summary: nil))
-        #expect(try Self.json(bare) == JSONValue.parse(
-            #"{"symbol":"AAPL","currency":"USD"}"#))
+        let quote = try #require(Self.object(#"{"symbol": "AAPL"}"#))
+        let bare = try #require(MarketLookupService.buildQuote(quote, summary: nil))
+        #expect(try Self.json(bare) == Self.expected(
+            #"{"symbol":"AAPL","name":"AAPL","currency":"USD"}"#))
+        let unsummarized = try #require(MarketLookupService.buildQuote(quote, summary: JSObject()))
+        #expect(try Self.json(unsummarized) == Self.expected(
+            #"{"symbol":"AAPL","name":"AAPL","currency":"USD","analystConsensus":null,"recentAnalystActions":[]}"#))
     }
 
     /// `publishedAt`: the coercion's milliseconds, the strings the coercion left alone, and
     /// the nulls of a null, empty or unparseable publish time.
     @Test func newsPublishedAt() {
-        #expect(MarketLookupService.publishedAt(.number(1_767_225_600)) == .double(1_767_225_600_000))
+        // The client has already coerced the publish time's seconds to milliseconds.
+        #expect(MarketLookupService.publishedAt(.number(1_767_225_600_000)) == .double(1_767_225_600_000))
         #expect(MarketLookupService.publishedAt(.number(0)) == .double(0))
         #expect(MarketLookupService.publishedAt(.null) == .null)
         #expect(MarketLookupService.publishedAt(.string("")) == .null)
@@ -155,7 +180,7 @@ import VisionNativeCore
     /// `pickBestThumbnail`: the last resolution that normalizes, with the `//` and
     /// `http://` upgrades and the refused schemes.
     @Test func thumbnails() throws {
-        let thumbnail = try #unwrap(Self.object(
+        let thumbnail = try #require(Self.object(
             #"""
             {"resolutions": [{"url": "https://img.yahoo.com/small.png"},
                              {"url": "http://img.yahoo.com/insecure.jpg"},
@@ -167,7 +192,7 @@ import VisionNativeCore
                 == "https://cdn.yahoo.com/two-slash.png")
         #expect(MarketLookupService.pickBestThumbnail(.null) == nil)
         #expect(
-            MarketLookupService.pickBestThumbnail(.object(try Self.object(#"{"resolutions": []}"#)))
+            MarketLookupService.pickBestThumbnail(.object(try #require(Self.object(#"{"resolutions": []}"#))))
                 == nil)
     }
 }

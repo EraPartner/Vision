@@ -2,7 +2,7 @@
   "generatedBy": "bun run native:parity",
   "seed": [
     "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}}'), vision_jsonb('[{\"kind\":\"line\"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
-    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{\"name\":\"Monthly spending\",\"source\":{\"kind\":\"visual-plan\",\"joins\":[{\"type\":\"left\",\"pathId\":\"transactions.account\",\"datasetId\":\"accounts\"}],\"limit\":50,\"select\":[{\"id\":\"month\",\"source\":{\"kind\":\"field\",\"columnId\":\"month\",\"datasetId\":\"transactions\"}},{\"id\":\"currency\",\"source\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"}},{\"id\":\"sum_amount\",\"source\":{\"kind\":\"metric\",\"calculationId\":\"sum_amount\"}}],\"filters\":[{\"left\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"},\"right\":{\"kind\":\"literal\",\"value\":\"EUR\"},\"operator\":\"eq\"}],\"groupBy\":[\"month\",\"currency\"],\"orderBy\":[{\"outputId\":\"sum_amount\",\"direction\":\"desc\"}],\"datasetId\":\"transactions\",\"planVersion\":1,\"generatedSql\":\"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\\"month\\\", analysis_base.currency AS \\\"currency\\\", dec_sum(amount) AS \\\"sum_amount\\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST\"},\"datasets\":[{\"id\":\"transactions\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"},{\"id\":\"accounts\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"}],\"reporting\":{\"dateToParameterId\":\"date_to\",\"currencyParameterId\":\"currency\",\"dateFromParameterId\":\"date_from\",\"timezoneParameterId\":\"timezone\"},\"workspace\":\"budgeting\",\"parameters\":[{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Reporting currency\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"USD\"},{\"id\":\"timezone\",\"type\":\"string\",\"label\":\"Reporting timezone\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"Europe/Brussels\"},{\"id\":\"date_from\",\"type\":\"date\",\"label\":\"From\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2000-01-01\"},{\"id\":\"date_to\",\"type\":\"date\",\"label\":\"To\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2026-12-01\"}],\"assumptions\":[],\"calculations\":[{\"id\":\"sum_amount\",\"kind\":\"metric\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"expression\":\"sum_amount\",\"resultType\":\"decimal\",\"dependencies\":[],\"metricVersion\":\"analysis-catalog-v1\",\"languageVersion\":\"analysis-sql-v1\"}],\"definitionId\":\"analysis:72e220cd-b323-4143-8287-c4e1238b7174\",\"presentations\":[],\"expectedResult\":{\"columns\":[{\"id\":\"month\",\"type\":\"date\",\"label\":\"Month\",\"nullable\":true},{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Currency\",\"nullable\":true},{\"id\":\"sum_amount\",\"type\":\"decimal\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"nullable\":false,\"calculationId\":\"sum_amount\",\"calculationVersion\":\"analysis-catalog-v1\"}]},\"contractVersion\":1,\"definitionVersion\":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{\"charts\":[{\"kind\":\"line\"}],\"parameters\":{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}},\"refreshMode\":\"live\",\"sourceReferences\":[]}'))",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{\"name\":\"Monthly spending\",\"source\":{\"kind\":\"visual-plan\",\"joins\":[{\"type\":\"left\",\"pathId\":\"transactions.account\",\"datasetId\":\"accounts\"}],\"limit\":50,\"select\":[{\"id\":\"month\",\"source\":{\"kind\":\"field\",\"columnId\":\"month\",\"datasetId\":\"transactions\"}},{\"id\":\"currency\",\"source\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"}},{\"id\":\"sum_amount\",\"source\":{\"kind\":\"metric\",\"calculationId\":\"sum_amount\"}}],\"filters\":[{\"left\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"},\"right\":{\"kind\":\"literal\",\"value\":\"EUR\"},\"operator\":\"eq\"}],\"groupBy\":[\"month\",\"currency\"],\"orderBy\":[{\"outputId\":\"sum_amount\",\"direction\":\"desc\"}],\"datasetId\":\"transactions\",\"planVersion\":1,\"generatedSql\":\"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\\"month\\\", analysis_base.currency AS \\\"currency\\\", dec_sum(amount) AS \\\"sum_amount\\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST\"},\"datasets\":[{\"id\":\"transactions\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"},{\"id\":\"accounts\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"}],\"reporting\":{\"dateToParameterId\":\"date_to\",\"currencyParameterId\":\"currency\",\"dateFromParameterId\":\"date_from\",\"timezoneParameterId\":\"timezone\"},\"workspace\":\"budgeting\",\"parameters\":[{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Reporting currency\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"USD\"},{\"id\":\"timezone\",\"type\":\"string\",\"label\":\"Reporting timezone\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"Europe/Brussels\"},{\"id\":\"date_from\",\"type\":\"date\",\"label\":\"From\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2000-01-01\"},{\"id\":\"date_to\",\"type\":\"date\",\"label\":\"To\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2026-05-31\"}],\"assumptions\":[],\"calculations\":[{\"id\":\"sum_amount\",\"kind\":\"metric\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"expression\":\"sum_amount\",\"resultType\":\"decimal\",\"dependencies\":[],\"metricVersion\":\"analysis-catalog-v1\",\"languageVersion\":\"analysis-sql-v1\"}],\"definitionId\":\"analysis:72e220cd-b323-4143-8287-c4e1238b7174\",\"presentations\":[],\"expectedResult\":{\"columns\":[{\"id\":\"month\",\"type\":\"date\",\"label\":\"Month\",\"nullable\":true},{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Currency\",\"nullable\":true},{\"id\":\"sum_amount\",\"type\":\"decimal\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"nullable\":false,\"calculationId\":\"sum_amount\",\"calculationVersion\":\"analysis-catalog-v1\"}]},\"contractVersion\":1,\"definitionVersion\":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{\"charts\":[{\"kind\":\"line\"}],\"parameters\":{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}},\"refreshMode\":\"live\",\"sourceReferences\":[]}'))",
     "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,\n         parameters_json, charts_json, source_references_json, refresh_status, created_at, updated_at) VALUES\n      ('frozen-one', 'analysis:frozen', 'Frozen drift', 'portfolio', 1, 'frozen',\n         vision_jsonb('{\"currency\": \"USD\"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run',\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
     "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at) VALUES\n      ('frozen-one', 1, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:frozen\", \"definitionVersion\": 1,\n         \"name\": \"Frozen drift\", \"workspace\": \"portfolio\", \"expectedResult\": {\"columns\": [{\"id\": \"sum_amount\", \"label\": \"Net\", \"type\": \"decimal\", \"nullable\": true}]}}'),\n         '2025-03-01T09:00:00.000000Z')",
     "INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES\n      ('11111111-1111-4111-8111-111111111111', 2, 'research', 'Growth dossier', vision_jsonb('{\"evidence\":[{\"id\":\"e-2\",\"note\":\"first\"},{\"id\":\"e-1\",\"note\":\"second\"}]}'),\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
@@ -278,12 +278,12 @@
           "threshold": "100",
           "intervalMinutes": 60,
           "cooldownMinutes": 30,
-          "nextDueAt": "2026-12-01T21:32:09.956Z",
+          "nextDueAt": "2026-12-02T01:30:38.407Z",
           "lastCheckedAt": null,
           "lastStatus": null,
           "lastObservation": null,
-          "createdAt": "2026-12-01T21:32:09.956Z",
-          "updatedAt": "2026-12-01T21:32:09.956Z"
+          "createdAt": "2026-12-02T01:30:38.407Z",
+          "updatedAt": "2026-12-02T01:30:38.407Z"
         }
       }
     },
@@ -398,12 +398,12 @@
           "threshold": null,
           "intervalMinutes": 1440,
           "cooldownMinutes": 1440,
-          "nextDueAt": "2026-12-01T21:32:09.993Z",
+          "nextDueAt": "2026-12-02T01:30:38.433Z",
           "lastCheckedAt": null,
           "lastStatus": null,
           "lastObservation": null,
-          "createdAt": "2026-12-01T21:32:09.993Z",
-          "updatedAt": "2026-12-01T21:32:09.993Z"
+          "createdAt": "2026-12-02T01:30:38.433Z",
+          "updatedAt": "2026-12-02T01:30:38.433Z"
         }
       }
     },
@@ -474,7 +474,7 @@
             "checkedAt": "2025-03-01T09:00:00.000000Z"
           },
           "createdAt": "2025-03-01T09:00:00.000Z",
-          "updatedAt": "2026-12-01T21:32:10.010Z"
+          "updatedAt": "2026-12-02T01:30:38.444Z"
         }
       }
     },
@@ -504,7 +504,7 @@
           "threshold": "250",
           "intervalMinutes": 60,
           "cooldownMinutes": 30,
-          "nextDueAt": "2026-12-01T21:32:10.021Z",
+          "nextDueAt": "2026-12-02T01:30:38.453Z",
           "lastCheckedAt": null,
           "lastStatus": null,
           "lastObservation": {
@@ -528,7 +528,7 @@
             "checkedAt": "2025-03-01T09:00:00.000000Z"
           },
           "createdAt": "2025-03-01T09:00:00.000Z",
-          "updatedAt": "2026-12-01T21:32:10.021Z"
+          "updatedAt": "2026-12-02T01:30:38.453Z"
         }
       }
     },
@@ -675,7 +675,7 @@
           "previousValue": "100",
           "currentValue": "123.5",
           "createdAt": "2025-03-01T09:00:00.000Z",
-          "readAt": "2026-12-01T21:32:10.068Z"
+          "readAt": "2026-12-02T01:30:38.488Z"
         }
       }
     },
@@ -697,7 +697,7 @@
           "previousValue": "100",
           "currentValue": "123.5",
           "createdAt": "2025-03-01T09:00:00.000Z",
-          "readAt": "2026-12-01T21:32:10.068Z"
+          "readAt": "2026-12-02T01:30:38.488Z"
         }
       }
     },
@@ -746,7 +746,7 @@
           },
           "reasonCode": "analysis-window-incomplete",
           "reason": "Analysis result is truncated, incomplete, or not exactly one row.",
-          "checkedAt": "2026-12-01T21:32:10.192Z"
+          "checkedAt": "2026-12-02T01:30:38.559Z"
         }
       }
     },
@@ -782,7 +782,7 @@
           },
           "reasonCode": "analysis-window-incomplete",
           "reason": "Analysis result is truncated, incomplete, or not exactly one row.",
-          "checkedAt": "2026-12-01T21:32:10.319Z"
+          "checkedAt": "2026-12-02T01:30:38.616Z"
         }
       }
     },
@@ -818,7 +818,7 @@
           },
           "reasonCode": "threshold-crossed",
           "reason": "Threshold crossed the explicit boundary.",
-          "checkedAt": "2026-12-01T21:32:10.425Z"
+          "checkedAt": "2026-12-02T01:30:38.666Z"
         }
       }
     },
@@ -854,7 +854,7 @@
           },
           "reasonCode": "threshold-already-met",
           "reason": "The threshold remains met; its episode was already handled.",
-          "checkedAt": "2026-12-01T21:32:10.526Z"
+          "checkedAt": "2026-12-02T01:30:38.715Z"
         }
       }
     },
@@ -890,7 +890,7 @@
           },
           "reasonCode": "baseline",
           "reason": "First complete local observation; future changes can be compared.",
-          "checkedAt": "2026-12-01T21:32:10.622Z"
+          "checkedAt": "2026-12-02T01:30:38.762Z"
         }
       }
     },
@@ -920,7 +920,7 @@
           },
           "reasonCode": "baseline",
           "reason": "First complete local observation; future changes can be compared.",
-          "checkedAt": "2026-12-01T21:32:10.656Z"
+          "checkedAt": "2026-12-02T01:30:38.773Z"
         }
       }
     },
@@ -969,7 +969,7 @@
               "reason": "Threshold crossed the explicit boundary.",
               "previousValue": "150",
               "currentValue": "97.25",
-              "createdAt": "2026-12-01T21:32:10.425Z",
+              "createdAt": "2026-12-02T01:30:38.666Z",
               "readAt": null
             },
             {
@@ -983,7 +983,7 @@
               "previousValue": "100",
               "currentValue": "123.5",
               "createdAt": "2025-03-01T09:00:00.000Z",
-              "readAt": "2026-12-01T21:32:10.068Z"
+              "readAt": "2026-12-02T01:30:38.488Z"
             }
           ],
           "total": 2,
@@ -1037,12 +1037,12 @@
               "threshold": null,
               "intervalMinutes": 1440,
               "cooldownMinutes": 1440,
-              "nextDueAt": "2026-12-01T21:32:09.993Z",
+              "nextDueAt": "2026-12-02T01:30:38.433Z",
               "lastCheckedAt": null,
               "lastStatus": null,
               "lastObservation": null,
-              "createdAt": "2026-12-01T21:32:09.993Z",
-              "updatedAt": "2026-12-01T21:32:09.993Z"
+              "createdAt": "2026-12-02T01:30:38.433Z",
+              "updatedAt": "2026-12-02T01:30:38.433Z"
             },
             {
               "id": "{{uuid}}",
@@ -1059,12 +1059,12 @@
               "threshold": "100",
               "intervalMinutes": 60,
               "cooldownMinutes": 30,
-              "nextDueAt": "2026-12-01T21:32:09.956Z",
+              "nextDueAt": "2026-12-02T01:30:38.407Z",
               "lastCheckedAt": null,
               "lastStatus": null,
               "lastObservation": null,
-              "createdAt": "2026-12-01T21:32:09.956Z",
-              "updatedAt": "2026-12-01T21:32:09.956Z"
+              "createdAt": "2026-12-02T01:30:38.407Z",
+              "updatedAt": "2026-12-02T01:30:38.407Z"
             },
             {
               "id": "{{uuid}}",
@@ -1081,8 +1081,8 @@
               "threshold": "90",
               "intervalMinutes": 60,
               "cooldownMinutes": 1440,
-              "nextDueAt": "2026-12-01T22:32:10.622Z",
-              "lastCheckedAt": "2026-12-01T21:32:10.622Z",
+              "nextDueAt": "2026-12-02T02:30:38.762Z",
+              "lastCheckedAt": "2026-12-02T01:30:38.762Z",
               "lastStatus": "baseline",
               "lastObservation": {
                 "id": "{{uuid}}",
@@ -1109,10 +1109,10 @@
                 },
                 "reasonCode": "baseline",
                 "reason": "First complete local observation; future changes can be compared.",
-                "checkedAt": "2026-12-01T21:32:10.622000Z"
+                "checkedAt": "2026-12-02T01:30:38.762000Z"
               },
               "createdAt": "2025-03-01T09:00:00.000Z",
-              "updatedAt": "2026-12-01T21:32:10.622Z"
+              "updatedAt": "2026-12-02T01:30:38.762Z"
             },
             {
               "id": "{{uuid}}",
@@ -1151,8 +1151,8 @@
               "threshold": "100",
               "intervalMinutes": 60,
               "cooldownMinutes": 1440,
-              "nextDueAt": "2026-12-01T22:32:10.526Z",
-              "lastCheckedAt": "2026-12-01T21:32:10.526Z",
+              "nextDueAt": "2026-12-02T02:30:38.715Z",
+              "lastCheckedAt": "2026-12-02T01:30:38.715Z",
               "lastStatus": "unchanged",
               "lastObservation": {
                 "id": "{{uuid}}",
@@ -1179,10 +1179,10 @@
                 },
                 "reasonCode": "threshold-already-met",
                 "reason": "The threshold remains met; its episode was already handled.",
-                "checkedAt": "2026-12-01T21:32:10.526000Z"
+                "checkedAt": "2026-12-02T01:30:38.715000Z"
               },
               "createdAt": "2025-03-01T09:00:00.000Z",
-              "updatedAt": "2026-12-01T21:32:10.526Z"
+              "updatedAt": "2026-12-02T01:30:38.715Z"
             },
             {
               "id": "{{uuid}}",
@@ -1199,8 +1199,8 @@
               "threshold": "250",
               "intervalMinutes": 60,
               "cooldownMinutes": 30,
-              "nextDueAt": "2026-12-01T22:32:10.319Z",
-              "lastCheckedAt": "2026-12-01T21:32:10.319Z",
+              "nextDueAt": "2026-12-02T02:30:38.616Z",
+              "lastCheckedAt": "2026-12-02T01:30:38.616Z",
               "lastStatus": "partial",
               "lastObservation": {
                 "id": "{{uuid}}",
@@ -1227,10 +1227,10 @@
                 },
                 "reasonCode": "analysis-window-incomplete",
                 "reason": "Analysis result is truncated, incomplete, or not exactly one row.",
-                "checkedAt": "2026-12-01T21:32:10.319000Z"
+                "checkedAt": "2026-12-02T01:30:38.616000Z"
               },
               "createdAt": "2025-03-01T09:00:00.000Z",
-              "updatedAt": "2026-12-01T21:32:10.319Z"
+              "updatedAt": "2026-12-02T01:30:38.616Z"
             }
           ],
           "total": 6,

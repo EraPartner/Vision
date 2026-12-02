@@ -122,11 +122,11 @@ enum FundamentalsScorecard {
     /// `[severity, reason, benchmark, slug]`.
     typealias Verdict = (severity: String, reason: String, benchmark: String, slug: String)
 
-    struct Rule {
+    struct Rule: Sendable {
         let key: String
         let category: String
         let better: String
-        let evaluate: (Double) -> Verdict
+        let evaluate: @Sendable (Double) -> Verdict
     }
 
     static func verdict(

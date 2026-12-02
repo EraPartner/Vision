@@ -98,6 +98,17 @@ import VisionNativeCore
         let body: String
     }
 
+    /// The replay's wall clock. For a corpus recorded on the real clock it advances one
+    /// millisecond per step, so every write of one request shares a time and a later step
+    /// writes a later one, as the recorder's clock did (lists ordered by `updated_at` keep
+    /// their recorded order); a corpus with its own `now` keeps that instant.
+    final class StepClock: Sendable {
+        private let ms: Mutex<Int64>
+        init(_ start: Int64) { ms = Mutex(start) }
+        func set(_ value: Int64) { ms.withLock { $0 = value } }
+        func instant() -> SQLTimestamps.Instant { SQLTimestamps.Instant(ms: ms.withLock { $0 }) }
+    }
+
     /// The recorder's `fetch`: a recorded answer by URL, anything else unreachable. A step can
     /// replace the answers for the steps from it on. The Ollama client's POST answers come
     /// from the same recorded stubs (the corpus's stubbed Ollama ignores the request body).
@@ -186,9 +197,13 @@ import VisionNativeCore
         return found
     }
 
+    /// `toISOString()` text, or the stored microsecond text a `json_object` embeds.
     static func isTimestampForm(_ text: String) -> Bool {
-        text.count == 24 && text.hasSuffix("Z") && Instant(text) != nil
-            && SQLRow.isoMilliseconds(fromCanonical: String(text.dropLast()) + "000Z") != nil
+        guard text.hasSuffix("Z"), Instant(text) != nil else { return false }
+        if text.count == 24 {
+            return SQLRow.isoMilliseconds(fromCanonical: String(text.dropLast()) + "000Z") != nil
+        }
+        return text.count == 27 && SQLRow.isoMilliseconds(fromCanonical: text) != nil
     }
 
     static let uuidToken = "{{uuid}}"
@@ -216,17 +231,24 @@ import VisionNativeCore
     }
 
     /// The first difference between `expected` and `actual`, or nil when they match.
+    /// `relativeTolerance` (0, exact, unless a corpus opts in) bounds the gap between two
+    /// non-integral numbers relative to their magnitude.
     static func difference(
-        _ expected: JSONValue, _ actual: JSONValue, at path: String, seedTimes: Set<String>, today: String = ""
+        _ expected: JSONValue, _ actual: JSONValue, at path: String, seedTimes: Set<String>, today: String = "",
+        relativeTolerance: Double = 0
     ) -> String? {
         switch (expected, actual) {
+        case (.double(let want), .double(let got)) where relativeTolerance > 0:
+            return abs(want - got) <= relativeTolerance * Swift.max(1, abs(want), abs(got))
+                ? nil : "\(path): \(expected) != \(actual)"
         case (.object(let want), .object(let got)):
             if Set(want.keys) != Set(got.keys) {
                 return "\(path): keys \(want.keys.sorted()) != \(got.keys.sorted())"
             }
             for key in want.keys.sorted() {
                 if let found = difference(
-                    want[key]!, got[key]!, at: "\(path).\(key)", seedTimes: seedTimes, today: today)
+                    want[key]!, got[key]!, at: "\(path).\(key)", seedTimes: seedTimes, today: today,
+                    relativeTolerance: relativeTolerance)
                 {
                     return found
                 }
@@ -236,7 +258,8 @@ import VisionNativeCore
             if want.count != got.count { return "\(path): \(want.count) items != \(got.count)" }
             for (index, pair) in zip(want, got).enumerated() {
                 if let found = difference(
-                    pair.0, pair.1, at: "\(path)[\(index)]", seedTimes: seedTimes, today: today)
+                    pair.0, pair.1, at: "\(path)[\(index)]", seedTimes: seedTimes, today: today,
+                    relativeTolerance: relativeTolerance)
                 {
                     return found
                 }
@@ -266,7 +289,7 @@ import VisionNativeCore
         return .object(fields)
     }
 
-    static func replay(_ area: String) async throws {
+    static func replay(_ area: String, relativeTolerance: Double = 0) async throws {
         let data = try Data(contentsOf: corpusDirectory.appendingPathComponent("\(area).json"))
         // The AI areas' `OLLAMA_URL` (the recorder sets it from the corpus before the backend
         // loads; the Swift backend reads it live for the same stubbed loopback Ollama).
@@ -282,7 +305,11 @@ import VisionNativeCore
         } else {
             now = Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))
         }
-        let wall: @Sendable () -> SQLTimestamps.Instant = { SQLTimestamps.Instant(ms: now) }
+        let clock = StepClock(now)
+        // A corpus with its own `now` recorded on that frozen clock; one recorded on the real
+        // clock wrote a later time at every step.
+        let advancesPerStep = corpus.now == nil
+        let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
@@ -297,6 +324,7 @@ import VisionNativeCore
         }
         for (index, step) in corpus.steps.enumerated() {
             let label = "\(area) step \(index): \(step.method) \(step.path)"
+            if advancesPerStep { clock.set(now + Int64(index)) }
             if let next = step.fetch { fetcher.replace(next) }
             let url = try #require(URL(string: "http://127.0.0.1:3001" + Self.fetchEncoded(step.path)))
             let method = try #require(HTTPMethod(rawValue: step.method), "\(label)")
@@ -323,6 +351,8 @@ import VisionNativeCore
             let response = try await transport.send(request)
             if response.status >= 500, step.status < 500 {
                 print("parity server-error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
+            } else if response.status != step.status, response.status >= 400 {
+                print("parity unexpected error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
             }
             #expect(response.status == step.status, "\(label)")
             // Headers the route set itself, such as execute's `Idempotent-Replay`.
@@ -354,7 +384,8 @@ import VisionNativeCore
             }
             let parsedBody = response.body.isEmpty ? JSONValue.object([:]) : try JSONDecoder().decode(JSONValue.self, from: response.body)
             let found = difference(
-                step.response, withoutRequestId(parsedBody), at: "response", seedTimes: seedTimes, today: today)
+                step.response, withoutRequestId(parsedBody), at: "response", seedTimes: seedTimes, today: today,
+                relativeTolerance: relativeTolerance)
             #expect(found == nil, "\(label): \(found ?? "")")
             if case .object(let fields) = parsedBody, case .object(let meta)? = fields["meta"] {
                 #expect(meta["requestId"] != nil, "\(label)")
@@ -502,7 +533,10 @@ import VisionNativeCore
     }
 
     @Test func forecast() async throws {
-        try await Self.replay("forecast")
+        // prophet_lite and the backtests solve a linear system over sin/cos features, which
+        // magnifies a last-bit difference between JavaScriptCore's and the platform's libm
+        // (the same reason ForecastParityTests tolerates them); 1e-9 relative is far below a cent.
+        try await Self.replay("forecast", relativeTolerance: 1e-9)
     }
 
     @Test func analysisCatalog() async throws {

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// `services/analysisExecutor.ts`: `executeAnalysisSql` over the approved analysis
 /// views — the request checks (`checkParameters`, `checkAnalysisSql` of
@@ -44,29 +45,30 @@ enum AnalysisExecutor {
         var cancelled: Failure?
     }
 
-    private static let jobsLock = NSLock()
-    private static var jobs: [String: Job] = [:]
+    private static let jobs = Mutex<[String: Job]>([:])
 
     /// `cancelAnalysisQuery`: mark the request's job cancelled, if one is running.
     static func cancel(_ requestId: String) -> (cancelled: Bool, reason: String?) {  // lint:allow raw-id the analysis request id the registry keys by
-        jobsLock.lock()
-        defer { jobsLock.unlock() }
-        guard let job = jobs[requestId] else { return (false, "not-running") }
-        job.cancelled = Failure(
-            message: "canceling statement due to user request", code: "57014")
-        return (true, nil)
+        jobs.withLock { jobs in
+            guard let job = jobs[requestId] else { return (false, "not-running") }
+            job.cancelled = Failure(
+                message: "canceling statement due to user request", code: "57014")
+            return (true, nil)
+        }
     }
 
     private static func jobCancelled(_ requestId: String) -> Failure? {  // lint:allow raw-id the analysis request id the registry keys by
-        jobsLock.lock()
-        defer { jobsLock.unlock() }
-        return jobs[requestId]?.cancelled
+        jobs.withLock { $0[requestId]?.cancelled }
+    }
+
+    private static func register(_ requestId: String, _ job: Job) {  // lint:allow raw-id the analysis request id the registry keys by
+        jobs.withLock { $0[requestId] = job }
     }
 
     private static func unregister(_ requestId: String, _ job: Job) {  // lint:allow raw-id the analysis request id the registry keys by
-        jobsLock.lock()
-        defer { jobsLock.unlock() }
-        if jobs[requestId] === job { jobs[requestId] = nil }
+        jobs.withLock { jobs in
+            if jobs[requestId] === job { jobs[requestId] = nil }
+        }
     }
 
     // MARK: - The view copies
@@ -147,7 +149,7 @@ enum AnalysisExecutor {
             columns: columns,
             rows: rows.map { row in
                 columns.map { column in
-                    (try? row.value("\(column.name)\(storedValueHint(column.declaredType))) ?? .null
+                    (try? row.value("\(column.name)\(storedValueHint(column.declaredType))")) ?? .null
                 }
             })
     }
@@ -186,9 +188,7 @@ enum AnalysisExecutor {
         let pageLimit = min(max(nonZeroOr(request.limit, Double(defaultRows)), 1), Double(maxRows))
         let pageOffset = max(nanToZero(request.offset), 0)
         let job = Job()
-        jobsLock.lock()
-        jobs[requestId] = job
-        jobsLock.unlock()
+        register(requestId, job)
         defer { unregister(requestId, job) }
         let startedAt = AnalysisFinancialDatasets.nowISO(session)
         var tables: [AnalysisSandboxTable] = []

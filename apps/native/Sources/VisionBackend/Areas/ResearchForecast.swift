@@ -59,7 +59,7 @@ enum ResearchForecastArea {
             } else {
                 valid = false
             }
-            guard valid, parsed.count <= horizon else {
+            guard valid, Double(parsed.count) <= horizon else {
                 throw BackendHTTPError.validation(
                     "monthly_contribution_schedule must contain at most horizon_months non-negative amounts"
                 )
@@ -68,7 +68,7 @@ enum ResearchForecastArea {
         }
         let targetValue = fields["target_value"]?.javaScriptNumber
         if let goalMonth = fields["goal_month"] {
-            guard case .number(let month)? = goalMonth, month == month.rounded(.down),
+            guard case .number(let month) = goalMonth, month == month.rounded(.down),
                 month >= 1, month <= horizon,
                 let target = targetValue, target.isFinite, target > 0
             else {
@@ -164,7 +164,7 @@ enum ResearchForecastArea {
                 else { continue }
                 guard providerData[symbol] == nil else { continue }
                 func data(_ result: ResearchStack.FetchResult?) -> JSObject? {
-                    guard let result, result.source != "unavailable" else { return nil }
+                    guard let result, result.source != .unavailable else { return nil }
                     return result.data?.objectValue
                 }
                 let quote = try? await stack.fetch(.quote, symbol: symbol, assetClass: "stock")

@@ -14,7 +14,7 @@ enum ScenarioModel {
     /// the model as the parameters store it.
     static func parse(_ input: JSValue?) throws -> JSValue {
         guard let input, input != .null else {
-            return .object(["attachments": .array([]), "joins": .array([])])
+            return .object(JSObject([("attachments", .array([])), ("joins", .array([]))]))
         }
         guard case .object(let keys) = input else {
             throw VisualCompiler.Failure(message: "Invalid input: expected object, received \(input.zodTypeName)")

@@ -50,7 +50,7 @@ enum VisualCompiler {
 
     // MARK: - The compiled answer
 
-    struct Compiled: Sendable, Equatable {
+    struct Compiled: Sendable {
         let sql: String
         let values: [JSValue]
         let datasetIds: [String]
@@ -143,7 +143,7 @@ enum VisualCompiler {
         var values: [JSValue] = []
         var whereClauses: [String] = []
         for filter in filters {
-            let filterType = try field(dataset, filter.fieldId).entry.type
+            let filterType = try field(dataset, filter.field).entry.type
             guard let sqlOperator = operators[filter.operatorName] else {
                 throw Failure(message: "Unsupported analysis filter: \(filter.operatorName)")
             }
@@ -164,7 +164,7 @@ enum VisualCompiler {
             let parameter = values.count
             if sqlOperator == "ILIKE" {  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
                 whereClauses.append("ilike(\(left), $\(parameter))")
-            } else if filterType == "decimal", let comparison = decimalComparisons[filter.operator] {  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
+            } else if filterType == "decimal", let comparison = decimalComparisons[filter.operatorName] {  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
                 whereClauses.append("\(comparison)(\(left), $\(parameter))")
             } else {
                 whereClauses.append("\(left) \(sqlOperator) $\(parameter)")
@@ -214,7 +214,8 @@ enum VisualCompiler {
         }
         if !order.isEmpty { sql += "\nORDER BY \(order.joined(separator: ", "))" }
 
-        let limit = min(max(nonZeroOr(number(optional(plan, "limit")), 500), 1), 1000)
+        // `visualPlanSchema` makes the limit a positive integer, so the bound value is whole.
+        let limit = Int(min(max(nonZeroOr(number(optional(plan, "limit")), 500), 1), 1000))
         return Compiled(
             sql: sql,
             values: values,
@@ -251,14 +252,14 @@ enum VisualCompiler {
                 "id": .string(column.id), "label": .string(column.label), "type": .string(column.type),
                 "nullable": .bool(true),
             ]
-            if let unit = financialUnit(column, datasetId: datasetId, plan: plan) ?? column.unit {
+            if let unit = financialUnit(column, dataset: datasetId, plan: plan) ?? column.unit {
                 json["unit"] = unit
             }
             for (key, value) in column.metadata { json[key] = value }
             columns.append(.object(json))
         }
         if columns.isEmpty { throw Failure(message: "Select at least one field or measure") }
-        let limit = min(nonZeroOr(number(optional(plan, "limit")), 500), 1000)
+        let limit = Int(min(nonZeroOr(number(optional(plan, "limit")), 500), 1000))
         return Compiled(
             sql: "/* Canonical financial service; SQL execution is unavailable */",
             values: [],
@@ -325,7 +326,13 @@ enum VisualCompiler {
         }
         if !joined { return expression }
         if isPlainIdentifier(expression) { return "analysis_base.\(expression)" }
-        return expression
+        // `expression.replace(/date_trunc\('(day|...|year)',\s*([a-z_][a-z0-9_]*)\)/i, ...)`:
+        // the first bucket call's column gains the base alias.
+        let bucketCall = /date_trunc\('(day|week|month|quarter|year)',\s*([a-z_][a-z0-9_]*)\)/.ignoresCase()
+        guard let match = expression.firstMatch(of: bucketCall) else { return expression }
+        var rewritten = expression
+        rewritten.replaceSubrange(match.range, with: "date_trunc('\(match.1)', analysis_base.\(match.2))")
+        return rewritten
     }
 
     /// `/^[a-z_][a-z0-9_]*$/i`.
@@ -489,7 +496,7 @@ enum VisualCompiler {
             return number == number.rounded() && number > 0 && number < 9_007_199_254_740_992
         }
         if case .string(let text)? = value, !text.isEmpty {
-            return text.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } && text.first != UInt8(ascii: "0")
+            return text.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } && text.utf8.first != UInt8(ascii: "0")
         }
         return false
     }
