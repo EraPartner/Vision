@@ -105,6 +105,12 @@ extension JSValue {
         return nil
     }
 
+    /// The number of a `.number`, nil for anything else (`typeof value === "number"`).
+    var numberValue: Double? {
+        if case .number(let number) = self { return number }
+        return nil
+    }
+
     /// `Number(value)` (ToNumber).
     var javaScriptNumber: Double {
         switch self {
