@@ -114,7 +114,7 @@ enum AnalysisExtensions {
             if case .finite(let decimal) = DecimalJS.parse(text) { return decimal }
         case .number(let number):
             if let decimal = try? DecimalJS(number) { return decimal }
-        case .bool, .array, .object: break
+        case .null, .bool, .array, .object: break
         }
         throw AnalysisExtensionFailure(code: nil, message: "[DecimalError] Invalid argument: \(valueText(value))")
     }
@@ -213,7 +213,7 @@ enum AnalysisExtensions {
                     return text.wholeMatch(of: /[A-Z]{3}/) != nil
                 }
                 if !everyKnown
-                    || (!groups.contains(scope) && Set(values.map { $0 ?? .null }).count != 1) {
+                    || (!groups.contains(scope) && Set(values.map { $0?.stringValue ?? "" }).count != 1) {
                     try fail("Money aggregation requires resolved currency provenance")
                 }
             }
@@ -243,7 +243,7 @@ enum AnalysisExtensions {
                 guard case .string(let text)? = value else { return false }
                 return text.wholeMatch(of: /[A-Z]{3}/) != nil
             }
-            if values.isEmpty || !everyKnown || Set(values.map { $0 ?? .null }).count != 1 {
+            if values.isEmpty || !everyKnown || Set(values.map { $0?.stringValue ?? "" }).count != 1 {
                 try fail("Output money unit cannot resolve its omitted currency scope")
             }
             var resolved = unit
@@ -327,15 +327,15 @@ enum AnalysisExtensions {
                 unmatchedRows = try lookup(step, data: &data, schema: &schema)
             case "append": try append(step, complete: complete, data: &data, schema: schema)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
             case "calculate":  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-                try calculate(step, data: &data, schema: &schema, complete: complete, index: index, into: &errors)
+                try calculate(step, data: &data, schema: &schema, complete: complete, index: index, &errors)
             case "unpivot": try unpivot(step, complete: complete, data: &data, schema: &schema)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-            default: try pivot(step, complete: complete, data: &data, schema: &schema, index: index, into: &errors)
+            default: try pivot(step, complete: complete, data: &data, schema: &schema, index: index, &errors)
             }
             try bounded(rows: data, columns: schema)
             var entry = JSObject()
             if let input = step["input"] {
                 entry["sourceHash"] = .string(
-                    SHA256.hash(data: Data(JSValue.object(input).jsonText.utf8))
+                    SHA256.hash(data: Data(input.jsonText.utf8))
                         .map { String(format: "%02x", $0) }.joined())
             }
             entry["stepIndex"] = .int(index)
@@ -432,14 +432,16 @@ enum AnalysisExtensions {
                 return (inputId, outputId)
             }
         } else {
-            let prefix = step["prefix"]?.stringValue ?? "input"
+            // `step.prefix || "input"`.
+            let prefix = step["prefix"].isTruthy ? (step["prefix"] ?? .null).javaScriptString : "input"
             bindings = inputColumns
                 .filter { column in !right.contains(column["id"]?.stringValue ?? "") }
-                .map { (($0["id"]?.stringValue ?? "undefined"), "\($0["id"]?.stringValue ?? "undefined")") }
-                .map { inputId in (inputId, "\(prefix).\(inputId)") }
+                .map { $0["id"]?.stringValue ?? "undefined" }
+                .map { inputId in (inputId: inputId, outputId: "\(prefix).\(inputId)") }
         }
+        // `new Map(...)`: a repeated input id keeps its last output id.
         let outputBindings = [String: String](
-            bindings.map { ($0.inputId, $0.outputId) }, uniquingKeysWith { first, _ in first })
+            bindings.map { ($0.inputId, $0.outputId) }, uniquingKeysWith: { _, last in last })
         for binding in bindings {
             let sourceColumn = try field(inputColumns, binding.inputId)
             var unit = self.unit(sourceColumn)
@@ -474,7 +476,7 @@ enum AnalysisExtensions {
             joined.append(row)
         }
         data = joined
-        if step["requireMatch"]?.bool == true, unmatchedRows > 0 {
+        if step["requireMatch"]?.boolValue == true, unmatchedRows > 0 {
             try fail("Lookup has \(unmatchedRows) unmatched rows")
         }
         return unmatchedRows
@@ -491,8 +493,7 @@ enum AnalysisExtensions {
         let matches = schema.count == inputColumns.count && schema.allSatisfy { column in
             guard let source = try? field(inputColumns, column["id"]) else { return false }
             return source["type"] == column["type"]
-                && JSValue.object(source["unit"] ?? .null).jsonText
-                    == JSValue.object(column["unit"] ?? .null).jsonText
+                && (source["unit"] ?? .null).jsonText == (column["unit"] ?? .null).jsonText
         }
         if !matches { try fail("Append requires matching column identifiers and types") }
         for row in inputRows {
@@ -552,8 +553,7 @@ enum AnalysisExtensions {
         for id in ids {
             let column = try field(schema, id)
             if column["type"] != valueSchema["type"]
-                || JSValue.object(column["unit"] ?? .null).jsonText
-                    != JSValue.object(valueSchema["unit"] ?? .null).jsonText {
+                || (column["unit"] ?? .null).jsonText != (valueSchema["unit"] ?? .null).jsonText {
                 try fail("Unpivot value columns must have matching types and units")
             }
         }
@@ -681,9 +681,9 @@ enum AnalysisExtensions {
         let present = values.compactMap { $0 }
         switch aggregate {
         case "count": return .string(String(values.count))  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "min": return .string(DecimalJS.min(present).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "max": return .string(DecimalJS.max(present).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "average": return .string(DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "min": return .string(present.dropFirst().reduce(present[0], DecimalJS.min).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "max": return .string(present.dropFirst().reduce(present[0], DecimalJS.max).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "average": return .string(try DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
         default: return .string(DecimalJS.sum(present).toFixed)
         }
     }
@@ -767,7 +767,7 @@ enum AnalysisExtensions {
             let period = try bucketDate(row[dateColumn] ?? .null, bucket).text
             if partitions[partitionKey]?.periods[period] == nil {
                 partitions[partitionKey]?.periods[period] = [String: [DecimalJS?]](
-                    valueColumns.map { ($0, []) }, uniquingKeysWith { first, _ in first })
+                    valueColumns.map { ($0, []) }, uniquingKeysWith: { first, _ in first })
             }
             for id in valueColumns {
                 partitions[partitionKey]?.periods[period]?[id]?.append(try cellDecimal(row[id]))
@@ -783,10 +783,10 @@ enum AnalysisExtensions {
         for partitionKey in partitionOrder {
             let partition = partitions[partitionKey]!  // lint:allow force-unwrap partitionOrder holds inserted keys
             let dates = partition.periods.keys.sorted()
-            let first = from.map { try bucketDate(.string($0), bucket).text }
-                ?? try present(dates.first, "first period")
-            let last = to.map { try bucketDate(.string($0), bucket).text }
-                ?? try present(dates.last, "last period")
+            let first = try from.map { try bucketDate(.string($0), bucket).text }
+                ?? present(dates.first, "first period")
+            let last = try to.map { try bucketDate(.string($0), bucket).text }
+                ?? present(dates.last, "last period")
             if first > last { try fail("Comparison start date must not exceed end date") }
             var series: [JSObject] = []
             var current = first
@@ -813,17 +813,17 @@ enum AnalysisExtensions {
                     row[id] = try periodValue(source?[id], aggregation, missing)
                 }
                 series.append(row)
-                current = try shift(.string(current), bucket, 1).text
+                current = try shift(current, bucket, 1).text
             }
             var byDate: [String: JSObject] = [:]
             for row in series { byDate[row[dateColumn]?.stringValue ?? ""] = row }
-            var totals = [String: DecimalJS](valueColumns.map { ($0, .zero) }, uniquingKeysWith { first, _ in first })
+            var totals = [String: DecimalJS](valueColumns.map { ($0, .zero) }, uniquingKeysWith: { first, _ in first })
             var incomplete: Set<String> = []
             for (i, var row) in series.enumerated() {
                 for id in valueColumns {
                     let current = try cellDecimal(row[id])
                     let currentDate = row[dateColumn]?.stringValue ?? ""
-                    let prior = byDate[try shift(.string(currentDate), bucket, -1).text]?[id]
+                    let prior = byDate[try shift(currentDate, bucket, -1).text]?[id]
                     let yoy = byDate[
                         try bucketDate(.string(previousYear(currentDate)), bucket).text
                     ]?[id]
@@ -835,7 +835,7 @@ enum AnalysisExtensions {
                     if let current, let prior, prior != .null, let priorDecimal = try cellDecimal(prior),
                         !priorDecimal.isZero {
                         row["\(id)_change_percent"] = .string(
-                            current.minus(priorDecimal).dividedBy(priorDecimal.abs).times(DecimalJS(100)).toFixed)
+                            try current.minus(priorDecimal).dividedBy(priorDecimal.abs).times(DecimalJS(100)).toFixed)
                     } else { row["\(id)_change_percent"] = .null }
                     if let current, let yoy, yoy != .null, let yoyDecimal = try cellDecimal(yoy) {
                         row["\(id)_yoy_change"] = .string(current.minus(yoyDecimal).toFixed)
@@ -843,7 +843,7 @@ enum AnalysisExtensions {
                     if let current, let yoy, yoy != .null, let yoyDecimal = try cellDecimal(yoy),
                         !yoyDecimal.isZero {
                         row["\(id)_yoy_percent"] = .string(
-                            current.minus(yoyDecimal).dividedBy(yoyDecimal.abs).times(DecimalJS(100)).toFixed)
+                            try current.minus(yoyDecimal).dividedBy(yoyDecimal.abs).times(DecimalJS(100)).toFixed)
                     } else { row["\(id)_yoy_percent"] = .null }
                     let windowValues = series[max(0, i - window + 1)...i].map { $0[id] ?? .null }
                     if windowValues.contains(where: { $0 == .null }) {
@@ -851,7 +851,7 @@ enum AnalysisExtensions {
                     } else {
                         let decimals = try windowValues.compactMap { try cellDecimal($0) }
                         row["\(id)_rolling_average"] = .string(
-                            DecimalJS.sum(decimals).dividedBy(DecimalJS(windowValues.count)).toFixed)
+                            try DecimalJS.sum(decimals).dividedBy(DecimalJS(windowValues.count)).toFixed)
                     }
                     if let current {
                         totals[id] = try present(totals[id], "running total").plus(current)
@@ -919,7 +919,7 @@ enum AnalysisExtensions {
         let present = values.compactMap { $0 }
         switch aggregation {
         case "last": return .string(present[present.count - 1].toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "average": return .string(DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "average": return .string(try DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
         default: return .string(DecimalJS.sum(present).toFixed)
         }
     }
@@ -1158,7 +1158,7 @@ enum AnalysisExtensions {
             var outcome = lowOutcome
             iterationsRun = 1
             while iterationsRun <= iterationLimit {
-                value = lo.plus(hi).dividedBy(DecimalJS(2))
+                value = try lo.plus(hi).dividedBy(DecimalJS(2))
                 outcome = try attempt(value)
                 let delta = outcome.minus(desired)
                 if delta.abs.lte(epsilon) {
@@ -1233,18 +1233,18 @@ enum AnalysisExtensions {
     }
 }
 
-extension DecimalJS {
-    /// `isInteger()`: a value without fractional digits (the coefficient carries no
-    /// trailing zeros, so a negative exponent means there are some).
-    var isInteger: Bool { exponent >= 0 }
-}
-
 /// A calendar date the comparison buckets and shifts, with JavaScript `Date`'s
 /// component arithmetic: the components roll over instead of clamping.
 struct CalendarDate: Equatable, Sendable {
     var year: Int
     var month: Int
     var day: Int
+
+    init(year: Int, month: Int, day: Int) {
+        self.year = year
+        self.month = month
+        self.day = day
+    }
 
     init?(_ text: String) {
         guard text.count == 10, text.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil else { return nil }
@@ -1274,9 +1274,10 @@ struct CalendarDate: Equatable, Sendable {
     var dayNumber: Int {
         let y = month <= 2 ? year - 1 : year
         let era = (y >= 0 ? y : y - 399) / 400
+        let yearOfEra = y - era * 400
         let monthIndex = month > 2 ? month - 3 : month + 9
         let dayOfYear = (153 * monthIndex + 2) / 5 + day - 1
-        return era * 146_097 + y * 365 + y / 4 - y / 100 + dayOfYear - 719_468
+        return era * 146_097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719_468
     }
 
     static func days(in month: Int, of year: Int) -> Int {

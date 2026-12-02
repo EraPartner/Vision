@@ -166,7 +166,7 @@ enum AnalysisExecutionArea {
                 sql = text
                 values = try scalarList(object["values"], "values")
                 datasetIds = try stringList(object["datasetIds"], "datasetIds") ?? []
-                fallbackColumns = .array(sqlColumns.map(JSValue.object))
+                fallbackColumns = sqlColumns.map(JSValue.object)
             }
             let raw: JSObject
             if let plan = financialPlan {
@@ -187,7 +187,7 @@ enum AnalysisExecutionArea {
             if let declared = raw["declaredColumns"] {
                 result["declaredColumns"] = declared
             } else {
-                result["declaredColumns"] = fallbackColumns
+                result["declaredColumns"] = .array(fallbackColumns)
             }
             result["generatedSql"] = .string(sql)
             if let scenarioModel, (scenarioModel["joins"]?.arrayValue ?? []).isEmpty == false {
@@ -300,7 +300,7 @@ enum AnalysisExecutionArea {
         out["declaredColumns"] = .array(appended(working).map(JSValue.object))
         out["formulaSummaries"] = .object(evaluated.summaries)
         out["formulaErrors"] = .array(evaluated.errors.map(\.jsonValue))
-        out["formulaLanguageVersion"] = .string(AnalysisFormulaEngine.languageVersion)
+        out["formulaLanguageVersion"] = .string(AnalysisFormulaEvaluation.languageVersion)
         return out
     }
 
@@ -325,7 +325,7 @@ enum AnalysisExecutionArea {
             declaredColumns: result["declaredColumns"]?.arrayValue?.compactMap(\.objectValue),
             window: result["window"]?.objectValue ?? JSObject(),
             coverage: result["coverage"]?.objectValue,
-            complete: result["complete"]?.bool).isComplete
+            complete: result["complete"]?.boolValue).isComplete
     }
 
     // MARK: - /cancel/:requestId
@@ -415,7 +415,7 @@ enum AnalysisExecutionArea {
         var out = result
         out["generatedSql"] = .string(compiled.sql)
         if result["declaredColumns"] == nil {
-            out["declaredColumns"] = jsColumns(compiled.columns)
+            out["declaredColumns"] = .array(jsColumns(compiled.columns))
         }
         return out
     }

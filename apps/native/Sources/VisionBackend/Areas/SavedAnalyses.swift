@@ -412,12 +412,12 @@ extension SavedAnalysesArea {
         parameters: JSValue?, formulaModel: JSValue, charts: JSValue?, sourceReferences: JSValue?,
         refreshMode: String?
     ) -> JSValue {
-        .object([
-            "parameters": merging(parameters, with: [("formulaModel", formulaModel)]),
-            "charts": charts ?? .array([]),
-            "sourceReferences": sourceReferences ?? .array([]),
-            "refreshMode": .string(refreshMode ?? "live"),
-        ])
+        .object(JSObject([
+            ("parameters", merging(parameters, with: [("formulaModel", formulaModel)])),
+            ("charts", charts ?? .array([])),
+            ("sourceReferences", sourceReferences ?? .array([])),
+            ("refreshMode", .string(refreshMode ?? "live")),
+        ]))
     }
 
     /// `resolveFormulaModel`: the body's formulas, the nested model, then the current.

@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import VisionNativeCore
 
 /// One table the sandbox copied from an approved view (`SandboxTable`): the view's
@@ -104,13 +105,15 @@ enum AnalysisSandbox {
         unsafeBitCast(-1, to: sqlite3_destructor_type.self)
     }
 
-    private static let hintPattern = /::(bool|json|timestamptz|date|bigint|text)$/
+    private static var hintPattern: Regex<(Substring, Substring)> { /::(bool|json|timestamptz|date|bigint|text)$/ }
     private static let hintKinds: [String: String] = [
         "bool": "boolean", "json": "json", "timestamptz": "datetime", "date": "date", "bigint": "bigint",
         "text": "string",
     ]
-    private static let canonicalTimestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})\d{3}Z$/
-    private static let decimalText = /^-?\d+(\.\d+)?$/
+    private static var canonicalTimestamp: Regex<(Substring, Substring)> {
+        /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})\d{3}Z$/
+    }
+    private static var decimalText: Regex<(Substring, Substring?)> { /^-?\d+(\.\d+)?$/ }
 
     /// `main(request, post)`: every message the request's statement answers.
     static func run(_ request: AnalysisSandboxRequest) -> [AnalysisSandboxMessage] {
@@ -205,7 +208,7 @@ enum AnalysisSandbox {
             if step != SQLITE_ROW {
                 if step != SQLITE_DONE {
                     throw DatabaseError.translate(
-                        sqliteCode: sqlite3_extended_errcode(statement),
+                        sqliteCode: sqlite3_extended_errcode(connection.handle),
                         message: String(cString: sqlite3_errmsg(connection.handle)))
                 }
                 break

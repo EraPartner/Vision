@@ -14,7 +14,7 @@ import VisionNativeCore
 /// be in range, `-` appends, and `replace` needs the key to exist.
 enum AnalysisProposals {
     /// A proposal's own operation.
-    private struct Operation {
+    struct Operation {
         let name: String
         let path: String
         let value: JSValue?
@@ -22,7 +22,7 @@ enum AnalysisProposals {
 
     /// The parsed proposal: the echoed body (the schema is strict, so the echo is the
     /// parse) with its own fields read out.
-    private struct Proposal {
+    struct Proposal {
         let savedAnalysisId: String  // lint:allow raw-id the TypeScript contract's own saved-analysis, source and pointer spellings
         let baseVersion: Int
         let operations: [Operation]
@@ -145,7 +145,7 @@ enum AnalysisProposals {
 
     /// `querySpecFromDefinition`: the source back as the update's querySpec.
     private static func querySpec(from definition: JSValue) -> JSValue {
-        guard case .object(let keys)? = definition, let source = keys["source"]?.objectValue else {
+        guard case .object(let keys) = definition, let source = keys["source"]?.objectValue else {
             return .null
         }
         if source["kind"]?.stringValue == "custom-sql" {  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings

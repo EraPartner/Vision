@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import VisionNativeCore
 
 /// `checkAnalysisMonitor` and `checkDueAnalysisMonitors` of
 /// `services/analysisMonitorService.ts`: the lease claim of a check, the two
@@ -328,7 +329,7 @@ enum AnalysisMonitorChecks {
             else { return nil }
             if try locked.optionalText("lease_token") != claim.token { return nil }
             let conditionRevision = try locked.int64("condition_revision")
-            if conditionRevision != try row.int64("condition_revision") {
+            if try conditionRevision != row.int64("condition_revision") {
                 try session.write(
                     """
                     UPDATE analysis_monitors SET lease_token = NULL, lease_expires_at = NULL, next_due_at = now()
