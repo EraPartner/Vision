@@ -86,6 +86,12 @@
  * the interval registrations, and every tick's actions, including the daily jobs' checkpoint
  * reads and writes.
  *
+ * kinesis-sanitize.jsonl holds runs of the Kinesis history sanitize sweep
+ * (`sanitizePersistedKinesisHistory` of `services/prices/priceProviderRegistry.ts`) over
+ * scratch copies of the migrated schema: the sweep's counts and the persisted series after
+ * it, over kinesis and non-kinesis investments, short and clean series, isolated spikes and
+ * multiple investments.
+ *
  * import-prune.jsonl holds runs of the startup import-batch retention sweep
  * (`pruneOldImportBatches` of `startup/warmup.ts`) over scratch copies of the migrated
  * schema: the 30-day cutoff boundary, every terminal and non-terminal status, each
@@ -250,6 +256,11 @@ import {
   rateOnOrBeforeFromMap,
 } from "../apps/node-backend/src/services/currency/rateFetcher.ts";
 import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
+import {
+  planColumn,
+  readsBigint,
+  withBigIntInput,
+} from "../apps/node-backend/src/database/sqlite/values.ts";
 import { db } from "../apps/node-backend/src/database/db.ts";
 import type { SQLInputValue } from "node:sqlite";
 // The backend's own kysely: this script's folder has no dependencies of its own. The
@@ -322,6 +333,7 @@ import {
   resolveKinesisConfig,
   resolveYahooSymbol,
   sanitizeKinesisIsolatedSpikes,
+  sanitizePersistedKinesisHistory,
 } from "../apps/node-backend/src/services/prices/priceProviderRegistry.ts";
 import type {
   CustomHistoryConfig,
@@ -437,6 +449,10 @@ const RATE_HISTORY = repoPath(
 const WARMUP = repoPath("apps/native/parity/plans/warmup.jsonl");
 /** `{ op, r }` lines of the warmup orchestration traces: see `evaluateWarmupRun`. */
 const WARMUP_RUN = repoPath("apps/native/parity/plans/warmup-run.jsonl");
+/** `{ op, r }` lines of the Kinesis history sanitize sweep: see `evaluateKinesisSanitize`. */
+const KINESIS_SANITIZE = repoPath(
+  "apps/native/parity/plans/kinesis-sanitize.jsonl",
+);
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -2444,17 +2460,50 @@ export async function evaluateWarmupRun(script: unknown): Promise<unknown> {
  */
 function scratchExecutor(file: string): typeof db {
   const sqlite = openDatabase(file);
+  // Statements decode their columns exactly as the backend's connection layer does
+  // (the row contracts read the driver shapes, dates and NUMERIC text included).
+  const prepared = new Map<
+    string,
+    {
+      stmt: ReturnType<DatabaseSync["prepare"]>;
+      plan: ReturnType<typeof planColumn>[] | null;
+    }
+  >();
+  const prepareLike = (text: string) => {
+    let cached = prepared.get(text);
+    if (cached) return cached;
+    const stmt = sqlite.prepare(text);
+    const columns = stmt.columns();
+    stmt.setReturnArrays(true);
+    let plan = columns.length > 0 ? columns.map((column) => planColumn(column.name, column.type)) : null;
+    if (plan?.some((column) => readsBigint(column.read))) {
+      stmt.setReadBigInts(true);
+      plan = plan.map((column) => ({ ...column, read: withBigIntInput(column.read) }));
+    }
+    cached = { stmt, plan };
+    prepared.set(text, cached);
+    return cached;
+  };
   const connection = {
     executeQuery(compiled: {
       sql: string;
       parameters: readonly SQLInputValue[];
       query: { kind: string };
     }): Promise<{ rows: unknown[]; numAffectedRows?: bigint }> {
-      const statement = sqlite.prepare(compiled.sql);
-      if (compiled.query.kind === "SelectQueryNode") {
-        return Promise.resolve({ rows: statement.all(...compiled.parameters) });
+      const { stmt, plan } = prepareLike(compiled.sql);
+      if (compiled.query.kind === "SelectQueryNode" && plan) {
+        const raw = stmt.all(...compiled.parameters) as unknown as unknown[][];
+        const rows = raw.map((values) => {
+          const row: Record<string, unknown> = {};
+          for (let c = 0; c < plan.length; c += 1) {
+            const column = plan[c] as { key: string; read: (value: unknown) => unknown };
+            row[column.key] = column.read(values[c]);
+          }
+          return row;
+        });
+        return Promise.resolve({ rows });
       }
-      const info = statement.run(...compiled.parameters);
+      const info = stmt.run(...compiled.parameters);
       return Promise.resolve({
         rows: [],
         numAffectedRows: BigInt(info.changes),
@@ -2490,6 +2539,58 @@ function scratchExecutor(file: string): typeof db {
       createQueryCompiler: () => new SqliteQueryCompiler(),
     },
   }) as typeof db;
+}
+
+/**
+ * One run of the Kinesis history sanitize sweep (`sanitizePersistedKinesisHistory`) over a
+ * scratch copy of the migrated schema, answered with the sweep's counts and the persisted
+ * series after it (the points the detector moved, written back with their source).
+ */
+export async function evaluateKinesisSanitize(op: unknown[]): Promise<unknown> {
+  const [name, seed] = op as [string, string[]];
+  if (name !== "sanitize")
+    throw new Error(`unknown kinesis sanitize operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const counts = await sanitizePersistedKinesisHistory(scratchExecutor(file));
+    const connection = openDatabase(file);
+    try {
+      const rows = connection
+        .prepare(
+          "SELECT investment_id, price_date, close_price, source FROM asset_price_history \
+           ORDER BY investment_id, price_date, id",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as {
+            investment_id: number;
+            price_date: string;
+            close_price: string | number;
+            source: string;
+          };
+          return [
+            typed.investment_id,
+            typed.price_date,
+            typed.close_price,
+            typed.source,
+          ];
+        });
+      return { counts, rows };
+    } finally {
+      connection.close();
+    }
+  });
 }
 
 export async function evaluateImportPrune(op: unknown[]): Promise<unknown> {
@@ -2847,6 +2948,14 @@ if (isEntrypoint(import.meta)) {
     async (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: await evaluateWarmupRun(op[1]) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    KINESIS_SANITIZE,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateKinesisSanitize(op) };
     },
     check,
   );

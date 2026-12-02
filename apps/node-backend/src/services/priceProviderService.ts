@@ -745,62 +745,6 @@ export async function fetchHistoricalPrices(
 
 // ─── Kinesis DB sanitization ──────────────────────────────────────────────────
 
-export async function sanitizePersistedKinesisHistory() {
-  const { db } = await import("../database/db.ts");
-  const investments = await db
-    .selectFrom("investments")
-    .select("id")
-    .where("price_provider", "=", "kinesis")
-    .execute();
-  if (investments.length === 0) {
-    logger.info("Kinesis history sanitization skipped: no kinesis investments");
-    return { processed: 0, updated: 0, correctedPoints: 0, failed: 0 };
-  }
-
-  const { saveHistoricalPointsToDatabase } =
-    await import("./prices/priceCache.ts");
-  let updated = 0;
-  let correctedPoints = 0;
-  let failed = 0;
-
-  for (const investment of investments) {
-    try {
-      const points = await loadHistoricalPointsFromDatabase(investment.id);
-      if (!Array.isArray(points) || points.length < 3) continue;
-
-      const sanitized = sanitizeKinesisIsolatedSpikes(points);
-      const changed = countChangedPointPrices(points, sanitized);
-      if (changed > 0) {
-        await saveHistoricalPointsToDatabase(
-          investment.id,
-          sanitized,
-          "kinesis",
-        );
-        updated += 1;
-        correctedPoints += changed;
-      }
-    } catch (error) {
-      failed += 1;
-      logger.warn("Kinesis history sanitization failed for investment", {
-        investmentId: investment.id,
-        error: errorMessage(error),
-      });
-    }
-  }
-
-  const sanitizationStats = {
-    processed: investments.length,
-    updated,
-    correctedPoints,
-    failed,
-  };
-  if (correctedPoints > 0 || failed > 0) {
-    logger.info("Kinesis history sanitization complete", sanitizationStats);
-  } else {
-    logger.debug("Kinesis history sanitization complete", sanitizationStats);
-  }
-
-  return { processed: investments.length, updated, correctedPoints, failed };
-}
+export { sanitizePersistedKinesisHistory } from "./prices/priceProviderRegistry.ts";
 
 export { fetchLivePrices as __fetchLivePrices };

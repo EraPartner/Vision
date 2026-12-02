@@ -16,7 +16,16 @@ import {
   KINESIS_DEFAULT_FROM_DATE,
   getKinesisAssetConfig,
 } from '../../config/kinesisConfig.ts';
-import { toNumber, isValidPrice, readonlyArrayOrEmpty } from './priceCache.ts';
+import {
+  countChangedPointPrices,
+  loadHistoricalPointsFromDatabase,
+  readonlyArrayOrEmpty,
+  saveHistoricalPointsToDatabase,
+  toNumber,
+  isValidPrice,
+} from './priceCache.ts';
+import type { Kysely } from 'kysely';
+import type { DB } from '../../database/schema.generated.ts';
 import { madReturnStats, isRobustNeedle } from '../../lib/math.ts';
 import {
     convertCodeAtLatestRates,
@@ -755,3 +764,74 @@ export const PROVIDERS = {
 };
 
 export { _parseKinesisTrendlinePoints };
+
+// ─── Kinesis DB sanitization ────────────────────────────────────────────────
+
+/**
+ * The startup sweep that repairs isolated spikes in persisted Kinesis history: every
+ * Kinesis investment's stored series that the spike detector changes is written back
+ * (only the moved points, as the upsert rewrites). Runs against the global database, or
+ * the given executor — the plan-parity recorder passes a scratch one.
+ */
+export async function sanitizePersistedKinesisHistory(
+  executor?: Kysely<DB>,
+) {
+  const dbLayer = executor ?? (await import('../../database/db.ts')).db;
+  const investments = await dbLayer
+    .selectFrom("investments")
+    .select("id")
+    .where("price_provider", "=", "kinesis")
+    .execute();
+  if (investments.length === 0) {
+    logger.info("Kinesis history sanitization skipped: no kinesis investments");
+    return { processed: 0, updated: 0, correctedPoints: 0, failed: 0 };
+  }
+
+  let updated = 0;
+  let correctedPoints = 0;
+  let failed = 0;
+
+  for (const investment of investments) {
+    try {
+      const points = await loadHistoricalPointsFromDatabase(
+        investment.id,
+        {},
+        dbLayer,
+      );
+      if (!Array.isArray(points) || points.length < 3) continue;
+
+      const sanitized = sanitizeKinesisIsolatedSpikes(points);
+      const changed = countChangedPointPrices(points, sanitized);
+      if (changed > 0) {
+        await saveHistoricalPointsToDatabase(
+          investment.id,
+          sanitized,
+          "kinesis",
+          dbLayer,
+        );
+        updated += 1;
+        correctedPoints += changed;
+      }
+    } catch (error) {
+      failed += 1;
+      logger.warn("Kinesis history sanitization failed for investment", {
+        investmentId: investment.id,
+        error: _errorText(error),
+      });
+    }
+  }
+
+  const sanitizationStats = {
+    processed: investments.length,
+    updated,
+    correctedPoints,
+    failed,
+  };
+  if (correctedPoints > 0 || failed > 0) {
+    logger.info("Kinesis history sanitization complete", sanitizationStats);
+  } else {
+    logger.debug("Kinesis history sanitization complete", sanitizationStats);
+  }
+
+  return { processed: investments.length, updated, correctedPoints, failed };
+}

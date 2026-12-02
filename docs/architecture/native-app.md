@@ -1474,6 +1474,19 @@ daily jobs' fresh/stale/absent/rejected checkpoints) pins it, replayed by
 causal order and the corpus pins the orchestration itself — the kickoff order, the status
 settles, the catch-up sequencing — without pinning one runtime's cross-chain interleaving.
 
+The Kinesis history sanitize sweep — the warmup effect that repairs isolated spikes in the
+persisted series of every Kinesis investment — runs in-process too (the extension of
+`Prices/PriceProviders.swift`, the eighth P27 sub-phase): the sweep that `priceProviderService.ts`
+owned lives beside the spike detector in `services/prices/priceProviderRegistry.ts` now and takes
+an optional Kysely executor, as the `priceCache.ts` load and save do (the load runs its builder on
+that executor and validates the rows with `checkRows` itself, so the same statement, connection
+and validation run in production); the Swift side composes the already-ported
+`PricesArea.storedPoints`, `QuoteBackfill.sanitizeIsolatedSpikes`, `PriceHistory.changedPrices` and
+`PricesArea.storePoints`. The `kinesis-sanitize` plan corpus (14 scenarios over scratch migrated
+schemas: no or short series, clean series, isolated and double spikes, several investments,
+non-kinesis holdings ignored, the written-back source) pins it, replayed by
+`KinesisSanitizeParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

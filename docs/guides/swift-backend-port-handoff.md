@@ -666,6 +666,19 @@ daily jobs' due checks. The warmup effects (the fetches, cache clears and writes
 on-duty gates) and the boot wiring that schedules the intervals and the `DailyJob`s are the
 app-side work that follows; nothing that ran a fetch changed behaviour on the Bun side.
 
+Eighth sub-phase done: the first still-missing warmup effect is in Swift with recorded runs —
+the Kinesis history sanitize sweep (`PriceProviders.sanitizePersistedKinesisHistory`, an
+extension over the already-ported load/spike-detector/upsert pieces, +
+`parity/plans/kinesis-sanitize.jsonl`, 14 scratch-database scenarios,
+`KinesisSanitizeParityTests`). On the TypeScript side the sweep moved from
+`priceProviderService.ts` to `priceProviderRegistry.ts` (the service's Express-bound imports
+keep the recorder out of it, the same split as before) and takes an optional Kysely executor,
+as `loadHistoricalPointsFromDatabase` and `saveHistoricalPointsToDatabase` now do; the
+load also runs its builder on that executor and validates the rows with `checkRows` itself,
+so the same statement, connection and validation run in production. The recorder's scratch
+executor now decodes statement columns exactly as the connection layer does (the row
+contracts read the driver shapes, dates included).
+
 Seventh sub-phase done: the warmup orchestration itself is in Swift with recorded runs
 (`Startup/WarmupTasks.swift` + `parity/plans/warmup-run.jsonl`, 44 scripted runs,
 `WarmupRunParityTests`). The composition moved out of `startup/warmup.ts` into
