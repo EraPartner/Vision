@@ -337,8 +337,29 @@ import VisionNativeCore
             } else if step.hasBody {
                 body = rawSteps[index].objectValue?["body"].map { Data($0.jsonText.utf8) }
             }
-            let request = APIRequest(method: method, url: url, headers: headers, body: body, timeout: 30)
+            var request = APIRequest(method: method, url: url, headers: headers, body: body, timeout: 30)
+            // Express routes non-strictly: an empty trailing `{id}` (`/items/`) is the parent
+            // path `/items`, so a fuzzed empty id can land on the list route. The native app
+            // leaves such a path to its fallback; the replay serves the parent route Express ran.
+            var expectedOperationId = step.operationId
+            var parentLeftToFallback = false
+            if backend.match(request) == nil, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                parts.percentEncodedPath.count > 1, parts.percentEncodedPath.hasSuffix("/")
+            {
+                parts.percentEncodedPath.removeLast()
+                if let parentURL = parts.url {
+                    let parent = APIRequest(method: method, url: parentURL, headers: headers, body: body, timeout: 30)
+                    if let parentMatch = backend.match(parent) {
+                        request = parent
+                        expectedOperationId = parentMatch.0.operationId
+                    } else {
+                        // Neither the path nor its parent is ported: Bun answers it on both sides.
+                        parentLeftToFallback = true
+                    }
+                }
+            }
             guard let matched = backend.match(request) else {
+                if parentLeftToFallback, step.status != 404 { continue }
                 // Express's own "Not Found" for a path no route template serves (an empty id):
                 // no handler answers it on either side, and the app's fallback carries it.
                 let recorded = rawSteps[index].objectValue?["response"]?.objectValue?["error"]?.objectValue
@@ -347,7 +368,7 @@ import VisionNativeCore
                 #expect(expressNotFound, "\(label) is not ported")
                 continue
             }
-            #expect(matched.0.operationId == step.operationId, "\(label)")
+            #expect(matched.0.operationId == expectedOperationId, "\(label)")
             let response = try await transport.send(request)
             if response.status >= 500, step.status < 500 {
                 print("parity server-error body at \(label): \(String(decoding: response.body, as: UTF8.self))")

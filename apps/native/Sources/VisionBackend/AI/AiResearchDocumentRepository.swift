@@ -177,8 +177,13 @@ enum AiResearchIngest {
 
     /// `decodeUtf8`: the fatal decode and the NUL check, then `\r\n?` to `\n`.
     static func decodeUtf8(_ buffer: Data) throws -> String {
-        guard let text = String(data: buffer, encoding: .utf8) else {
-            throw IngestError("The encoded data is not valid.")
+        // `new TextDecoder("utf-8", { fatal: true })`: Bun's own message for invalid bytes,
+        // and a leading byte-order mark dropped (`ignoreBOM` is false).
+        guard var text = String(data: buffer, encoding: .utf8) else {
+            throw IngestError("The encoded data was not valid for encoding utf-8")
+        }
+        if buffer.starts(with: [0xEF, 0xBB, 0xBF]), text.unicodeScalars.first?.value == 0xFEFF {
+            text.unicodeScalars.removeFirst()
         }
         if text.contains("\u{0}") { throw IngestError("Document contains binary data") }
         var normalized = text.replacingOccurrences(of: "\r\n", with: "\n")

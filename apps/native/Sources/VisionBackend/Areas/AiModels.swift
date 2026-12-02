@@ -100,7 +100,8 @@ enum AiModelsArea {
     /// `residencyRoute`: the best-effort warm/release hints, 204 whatever happens. Registered
     /// before the enabled check, so a disabled chat is a no-op rather than a 503.
     static func residency(_ request: InProcessRequest, stack: AiChatStack, warm: Bool) async throws {
-        let model = (try? modelBody(request)) ?? AiSettings.defaultModel
+        // The body parse is the route's own 400; only the Ollama calls below are best-effort.
+        let model = try modelBody(request) ?? AiSettings.defaultModel
         guard AiSettings.aiChatEnabled, model != AppleFoundationModel.name else { return }
         do {
             let residency = await stack.tuner.residencyFor(model)

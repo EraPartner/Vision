@@ -43,15 +43,15 @@ enum AiResearchDocumentsArea {
             let sourceName = fields.optionalString("source_name", issues: &issues)
             try issues.check()
             let originalname = file.filename ?? ""
-            let mediaType = file.contentType.isEmpty
-                ? "application/octet-stream"  // the busboy default the route falls back to
-                : file.contentType
+            // `fields.title || originalname`: an empty field falls back to the file name.
+            let resolvedTitle = (title?.isEmpty ?? true) ? originalname : title
+            let resolvedSource = (sourceName?.isEmpty ?? true) ? originalname : sourceName
             do {
                 let row = try await AiResearchIngest.ingest(
                     database, stack: stack,
-                    title: title ?? originalname,
-                    sourceName: sourceName ?? originalname,
-                    mediaType: mediaType,
+                    title: resolvedTitle,
+                    sourceName: resolvedSource,
+                    mediaType: busboyMimeType(file.contentType),
                     buffer: file.data)
                 return HandlerResult(
                     status: 201, data: try AiResearchDocumentRepository.documentJSON(row))
@@ -62,12 +62,8 @@ enum AiResearchDocumentsArea {
             }
         }
         backend.serve(OpenAPIOperations.DeleteAiResearchDocument.self) { request in
-            guard
-                let id = request.pathParameters["id"],
-                id.range(
-                    of: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-                    options: .regularExpression) != nil
-            else {
+            // `z.uuid()`: versions 1–8 with the RFC variant, or the nil and max UUIDs.
+            guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isZodUUID(id) else {
                 throw BackendHTTPError.validation("Invalid research document id")
             }
             return try await database.run { session in
@@ -77,6 +73,27 @@ enum AiResearchDocumentsArea {
                 return HandlerResult(status: 204, data: .null)
             }
         }
+    }
+
+    /// `req.file.mimetype` as busboy sets it: `type/subtype` lowercased, parameters dropped,
+    /// and `text/plain` when the part's `Content-Type` is missing, empty or unparseable, so
+    /// the route's `|| "application/octet-stream"` never applies.
+    static func busboyMimeType(_ header: String) -> String {
+        func isToken(_ scalar: Unicode.Scalar) -> Bool {
+            guard scalar.isASCII, scalar.value > 32, scalar.value < 127 else { return false }
+            return !"()<>@,;:\\\"/[]?={}".unicodeScalars.contains(scalar)
+        }
+        let scalars = Array(header.unicodeScalars)
+        var index = 0
+        while index < scalars.count, isToken(scalars[index]) { index += 1 }
+        guard index > 0, index < scalars.count, scalars[index] == "/" else { return "text/plain" }  // lint:allow string-literal-compare the media type separator
+        let type = String(String.UnicodeScalarView(scalars[0..<index]))
+        let subtypeStart = index + 1
+        index = subtypeStart
+        while index < scalars.count, isToken(scalars[index]) { index += 1 }
+        guard index > subtypeStart else { return "text/plain" }
+        let subtype = String(String.UnicodeScalarView(scalars[subtypeStart..<index]))
+        return "\(type)/\(subtype)".lowercased()
     }
 
     /// The multipart text fields, as multer leaves them in `req.body`: the last value of a

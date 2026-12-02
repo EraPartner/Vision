@@ -68,8 +68,9 @@ struct AiInvestigationService {
     /// `aiInvestigationScopeSchema` (`strictObject`, with its defaults and superRefine).
     static let scopeSchema = Zod.strictObject([
         ("workspaces", Zod.array(.enumeration(["budgeting", "portfolio", "research", "cross-workspace"]), min: 1, max: 4)),
-        ("accountIds", Zod.array(Zod.number(min: 1, int: true), max: 100).defaulted(.array([]))),
-        ("investmentIds", Zod.array(Zod.number(min: 1, int: true), max: 100).defaulted(.array([]))),
+        // `z.number().int().positive()`: zod's exclusive `>0`, not `.min(1)`.
+        ("accountIds", Zod.array(Zod.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
+        ("investmentIds", Zod.array(Zod.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
         ("dateFrom", calendarDate.nullable.defaulted(.null)),
         ("dateTo", calendarDate.nullable.defaulted(.null)),
         (
@@ -84,7 +85,10 @@ struct AiInvestigationService {
         ("constraints", Zod.array(Zod.string(min: 1, max: 500), max: 30).defaulted(.array([]))),
     ]).check(.superRefine { value in
         let scope = value?.objectValue ?? JSObject()
-        guard let from = scope["dateFrom"]?.stringValue, let to = scope["dateTo"]?.stringValue else { return [] }
+        // `scope.dateFrom && scope.dateTo`: an empty string is falsy and skips the order check.
+        guard let from = scope["dateFrom"]?.stringValue, !from.isEmpty,
+            let to = scope["dateTo"]?.stringValue, !to.isEmpty
+        else { return [] }
         return from > to
             ? [ZodIssue(path: [.key("dateTo")], message: "dateTo must not be before dateFrom")] : []
     })
@@ -129,6 +133,7 @@ struct AiInvestigationService {
         var issues: [ZodIssue] = []
         if object["researchMode"]?.stringValue == "public-web",  // lint:allow string-literal-compare the TS literals, compared as recorded
             object["publicWebQuery"] == nil || object["publicWebQuery"] == .null
+                || object["publicWebQuery"] == .string("")  // `!request.publicWebQuery`: "" is falsy too
         {
             issues.append(
                 ZodIssue(

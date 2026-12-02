@@ -133,7 +133,8 @@ enum AiInvestigationRepository {
             FROM ai_investigation_steps WHERE job_id = ? ORDER BY step_id
             """,
             [.text(id)]).map { row in
-                (try Step(row), (try? row.optionalText("startedAt")), (try? row.optionalText("completedAt")))
+                // The recorder's ISO form (millisecond `Z`), as the job row's own timestamps.
+                (try Step(row), (try? row.instant("startedAt").text), (try? row.instant("completedAt").text))
             }
     }
 

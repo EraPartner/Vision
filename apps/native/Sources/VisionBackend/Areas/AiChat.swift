@@ -7,7 +7,7 @@ import VisionNativeCore
 /// themselves (POST /api/ai/chat and its SSE stream) arrive with the chat sub-phase.
 enum AiChatArea {
     /// `UUID_RE` of the router: case-insensitive, any case passes through unchanged.
-    static let uuidPattern = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    static let uuidPattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
     /// `MAX_TITLE_LENGTH`.
     static let maxTitleLength = 200
