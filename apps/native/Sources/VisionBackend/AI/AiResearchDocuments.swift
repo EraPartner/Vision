@@ -144,7 +144,7 @@ enum AiResearchDocuments {
         var merged: [String: JSValue] = [:]
         var scores: [String: Double] = [:]
         if mode != "semantic" {
-            let keyword = try database.run { session in
+            let keyword = try await database.run { session in
                 try keywordSearch(session, search: normalized, limit: boundedLimit * 2)
             }
             for (passage, score) in keyword {
@@ -159,7 +159,7 @@ enum AiResearchDocuments {
             do {
                 let embedded = try await stack.client.embed(
                     input: [normalized], keepAlive: embeddingKeepAlive)
-                let candidates = try database.run { session in try semanticCandidates(session) }
+                let candidates = try await database.run { session in try semanticCandidates(session) }
                 let semantic = candidates
                     .filter { $0.embeddingModel == embedded.model }
                     .map { passage in

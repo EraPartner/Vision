@@ -349,7 +349,7 @@ enum AiResearchIngest {
             ? await addEmbeddings(extracted.passages, stack: stack)
             : []
         let digest = SHA256.hash(data: buffer).map { String(format: "%02x", $0) }.joined()
-        return try database.run { session in
+        return try await database.run { session in
             try AiResearchDocumentRepository.createDocument(
                 session,
                 title: JavaScriptWhitespace.trim(title),

@@ -124,7 +124,7 @@ enum AiToolsPlanned {
                 let amount = AiToolSupport.dec(row.amount)
                 guard amount.lt(.zero) else { continue }
                 guard let multiplier = recurrenceToMonthly[row.recurrencePattern ?? ""] else { continue }
-                var normalized = amount.abs.times(DecimalJS(multiplier))
+                var normalized = amount.abs.times(AiToolSupport.dec(multiplier))
                 if period == "yearly" { normalized = normalized.times(DecimalJS(12)) }  // lint:allow string-literal-compare the tool period literal
                 let normalizedNumber = AiToolSupport.cents(normalized)
                 total = total.plus(normalized)
