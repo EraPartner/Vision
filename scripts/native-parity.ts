@@ -95,6 +95,12 @@ interface ParityArea {
    * `setSystemTime`; the Swift replay passes it to `BackendDatabase` as its wall clock.
    */
   now?: string;
+  /**
+   * Environment variables set before any backend module loads (the AI areas point
+   * `OLLAMA_URL` at the corpus's stubbed Ollama, the way a deployment points it at the real
+   * one).
+   */
+  env?: Record<string, string>;
 }
 
 /** Recorded in place of today's date (APP_TIMEZONE Europe/Brussels): the replay substitutes its own. */
@@ -8744,6 +8750,315 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+
+  // ── P25: the AI areas ──
+  //
+  // The Ollama REST API the AI routes call is stubbed by URL exactly like the providers are:
+  // the recorder's fetch stub replaces globalThis.fetch for every outbound call, so the
+  // corpus pins the client's normalization (the unreachable, the HTTP error with its
+  // upstream detail, the loose response schemas) and the residency hints' best-effort 204s.
+  // GET /api/ai/model/fit reports the machine's total memory (`os.totalmem()`), which no
+  // corpus can pin across hosts; its Swift port is covered by AiModelTests instead.
+  "aiModels": {
+    router: { module: "ai.ts", mountPath: "/api/ai" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    seed: [],
+    steps: [
+      // Unreachable: every status field degrades to the failure shape.
+      {
+        operationId: "getAiStatus",
+        method: "GET",
+        path: "/api/ai/status",
+      },
+      {
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+      },
+      // Reachable: the normalized status and the model list.
+      {
+        operationId: "getAiStatus",
+        method: "GET",
+        path: "/api/ai/status",
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 200,
+            body: JSON.stringify({
+              models: [
+                {
+                  name: "llama3.1:8b",
+                  size: 4944515488,
+                  modified_at: "2025-02-01T10:00:00.000Z",
+                  details: {
+                    family: "llama",
+                    parameter_size: "8.0B",
+                    quantization_level: "Q4_K_M",
+                  },
+                },
+                { name: "nomic-embed-text" },
+              ],
+            }),
+          },
+        },
+      },
+      {
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+      },
+      // An HTTP error with Ollama's own error body becomes the upstream 502.
+      {
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 500,
+            body: JSON.stringify({ error: "boom" }),
+          },
+        },
+      },
+      // The residency hints are best-effort: whatever happens, 204.
+      {
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body: { model: "llama3.1:8b" },
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 200,
+            body: JSON.stringify({
+              models: [{ name: "llama3.1:8b", size: 1024 }],
+            }),
+          },
+          "http://127.0.0.1:11434/api/show": {
+            status: 200,
+            body: JSON.stringify({
+              model_info: {
+                "general.architecture": "llama",
+                "llama.block_count": 32,
+                "llama.context_length": 131072,
+                "llama.embedding_length": 4096,
+                "llama.attention.head_count": 32,
+                "llama.attention.head_count_kv": 8,
+                "llama.attention.key_length": 128,
+                "llama.attention.value_length": 128,
+              },
+            }),
+          },
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: JSON.stringify({ done: true }),
+          },
+        },
+      },
+      // A blank model in the body is the schema's own 400.
+      {
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body: { model: " " },
+      },
+      // Release of a model that is not resident is a no-op.
+      {
+        operationId: "releaseAiModel",
+        method: "POST",
+        path: "/api/ai/model/release",
+        body: {},
+        fetch: {
+          "http://127.0.0.1:11434/api/ps": {
+            status: 200,
+            body: JSON.stringify({ models: [] }),
+          },
+        },
+      },
+      // Release of the resident model asks Ollama to unload it.
+      {
+        operationId: "releaseAiModel",
+        method: "POST",
+        path: "/api/ai/model/release",
+        body: { model: "llama3.1:8b" },
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 200,
+            body: JSON.stringify({
+              models: [{ name: "llama3.1:8b", size: 1024 }],
+            }),
+          },
+          "http://127.0.0.1:11434/api/ps": {
+            status: 200,
+            body: JSON.stringify({
+              models: [{ name: "llama3.1:8b", model: "llama3.1:8b" }],
+            }),
+          },
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: JSON.stringify({ done: true }),
+          },
+        },
+      },
+      // A fetch failure during a hint is swallowed: still 204.
+      {
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body: {},
+      },
+    ],
+  },
+
+  // The conversation CRUD of routes/ai.ts: the bounded list, the loose create schema, the
+  // read with the presented tool messages, the rename and the delete. The chat routes need
+  // the tool dispatcher and arrive with their own corpus in the chat sub-phase.
+  "aiConversations": {
+    router: { module: "ai.ts", mountPath: "/api/ai" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    seed: [
+      `INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES
+        ('11111111-1111-4111-8111-111111111111', 'Groceries month', 'llama3.1:8b', '2025-03-01T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z'),
+        ('22222222-2222-4222-8222-222222222222', 'New conversation', 'mistral:7b', '2025-03-03T09:00:00.000000Z', '2025-03-03T10:00:00.000000Z'),
+        ('33333333-3333-4333-8333-333333333333', 'Portfolio review', 'llama3.1:8b', '2025-03-04T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, created_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', 'user', 'What did I spend on groceries?', '2025-03-01T09:01:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', 'assistant', 'You spent 42.50 EUR.', '2025-03-01T09:01:05.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, tool_name, tool_args, tool_result, created_at) VALUES
+        ('66666666-6666-4666-8666-666666666666', '33333333-3333-4333-8333-333333333333', 'tool', null, 'getSpendByCategory',
+          vision_jsonb('{"from":"2025-01-01","to":"2025-01-31"}'),
+          vision_jsonb('{"ok":true,"data":[{"category":"Groceries","total":42.5,"count":2},{"category":"Rent","total":10,"count":1}],"meta":{"from":"2025-01-01","to":"2025-01-31","rowsScanned":3,"categoryCount":2,"currency":"EUR","renderAs":"bar","xField":"category","yField":"total"}}'),
+          '2025-03-04T09:01:00.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES
+        ('77777777-7777-4777-8777-777777777777', '33333333-3333-4333-8333-333333333333', 'assistant', 'The groceries category dominates.', 'error', '2025-03-04T09:01:06.000000Z')`,
+    ],
+    steps: [
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?limit=2",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?limit=0",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?limit=999&offset=1",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?offset=2&limit=1.9",
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: {},
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "  Tax questions  " },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "x".repeat(200) },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "x".repeat(201) },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: 5 },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "", model: "" },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { model: null },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "Too long", model: " ", extra: 1 },
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/11111111-1111-4111-8111-111111111111",
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/33333333-3333-4333-8333-333333333333",
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/not-a-uuid",
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/99999999-9999-4999-8999-999999999999",
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+        body: { title: "Renamed" },
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+        body: { title: " " },
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+        body: { title: "x".repeat(201) },
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/99999999-9999-4999-8999-999999999999",
+        body: { title: "Missing" },
+      },
+      {
+        operationId: "deleteAiConversation",
+        method: "DELETE",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      },
+      {
+        operationId: "deleteAiConversation",
+        method: "DELETE",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
@@ -12734,6 +13049,10 @@ async function recordArea(
   if (area.now !== undefined) {
     const { setSystemTime } = await import("bun:test");
     setSystemTime(new Date(area.now));
+  }
+  // Before any backend module loads its settings (the AI client reads OLLAMA_URL once).
+  for (const [key, value] of Object.entries(area.env ?? {})) {
+    process.env[key] = value;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vision-parity-${name}-`));
   const file = path.join(dir, "vision.sqlite3");

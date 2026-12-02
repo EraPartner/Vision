@@ -1235,6 +1235,20 @@ recorded fetch-failure text, the crumb chase's own passthrough. The `researchMap
 refused — the save with its zod issue texts and upsert shapes, the audits, and the deletes with
 their id rejections) pins them.
 
+The AI conversation CRUD runs in-process (`Areas/AiChat.swift` + `AI/AiChatRepository.swift`,
+the first P25 sub-phase): the five routes of `routes/ai.ts` over the `ai_conversations` and
+`ai_messages` tables — the bounded list (default 50, cap 200, `updated_at` newest first with
+the window's full count), the create with its loose title/model schema (an empty title is
+allowed, only type and the 200-character cap are checked; an explicit null model is the
+schema's own 400), the read with the presented tool rows (`toolResultPresentation` of the
+shared utils adds the card inference — rows, columns, axes and the pie sectors — only on the
+outgoing paths, never to what the model replays), the rename (trim, collapse, 60-character
+cap with an ellipsis) and the delete with its cascading messages. The case-insensitive UUID
+check of the router keeps any-case ids, and the `aiConversations` corpus (23 steps: the list
+variants, the create shapes, the presented read, the renames and the deletes) pins them. The
+chat routes themselves arrive with the chat sub-phase; JSON `POST /api/ai/chat` is not in the
+native client's allow-list and stays on Bun.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
