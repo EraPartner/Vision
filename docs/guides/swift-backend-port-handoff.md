@@ -666,6 +666,25 @@ daily jobs' due checks. The warmup effects (the fetches, cache clears and writes
 on-duty gates) and the boot wiring that schedules the intervals and the `DailyJob`s are the
 app-side work that follows; nothing that ran a fetch changed behaviour on the Bun side.
 
+Ninth sub-phase done: the nightly cashflow-forecast MC refresh is in Swift (the extension of
+`Forecast/CashflowForecastRoutes.swift`: `activeUserIds` and `refreshNightlyMc` over the
+already-ported `computeMonth` with `_forceCache`; the compute is pinned by the forecast corpus
+and its route tests, the warmup's call of the job by the `warmup-run` corpus). The info caches
+resolve as a non-port: `warmInfoCaches` warms TTL response caches in front of the Express
+routes, and the in-process backend has no response plane to cache — the same ADR-270 decision as
+the forecast payload memo; the `WarmupEffects.warmInfoCaches` adapter will be a documented no-op.
+The research-key hydrate was already done (the Swift `Areas/ResearchProviderKeys.swift`
+hydrates from the table when the backend is built).
+
+The remaining warmup effects are each their own future sub-phase, because their fetch and
+persistence halves are still unported: the Belgian inflation orchestration
+(`getInflationRates`' memory/DB/fetch layers and the `belgian_inflation_rates` read/save), the
+portfolio FX backfill (`backfillPortfolioHistoricalRates` with the full-history fetch and
+repair), the portfolio performance snapshots (`snapshotBuilder.ts`'s daily aggregation), and
+the quote backfill entry points (`fetchHistoricalPrices`' provider fetches behind
+`backfillHistoricalAssetQuotes`, `refreshActiveHoldingQuotes` and `backfillHoldingGaps`). The
+app-side `WarmupEffects` adapters and the runtime-supervisor boot hookup land with them.
+
 Eighth sub-phase done: the first still-missing warmup effect is in Swift with recorded runs —
 the Kinesis history sanitize sweep (`PriceProviders.sanitizePersistedKinesisHistory`, an
 extension over the already-ported load/spike-detector/upsert pieces, +

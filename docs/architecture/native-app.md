@@ -1487,6 +1487,16 @@ schemas: no or short series, clean series, isolated and double spikes, several i
 non-kinesis holdings ignored, the written-back source) pins it, replayed by
 `KinesisSanitizeParityTests`.
 
+The nightly MC refresh runs in-process too (the extension of
+`Forecast/CashflowForecastRoutes.swift`, the ninth P27 sub-phase): `getActiveUserIds`' distinct
+forecast users with `anonymous` always included, then `computeMonth` with the default knobs and
+`_forceCache` for each — the same cache write the routes read. Bun's three-way concurrency is a
+throughput cap, not a result, so the Swift loop runs the users in the statement's order with the
+same counts. The info caches (`warmInfoCaches` of `routes/info.ts`) do not port: they are TTL
+response caches in front of the Express routes, and the in-process backend has no response plane
+to cache — the same ADR-270 decision as the forecast payload memo; the figures themselves
+(`Areas/InfoFigures.swift`, `Areas/NetWorthSeries.swift`) are computed on demand.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

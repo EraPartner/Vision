@@ -963,3 +963,44 @@ extension CashflowForecast {
              .integer(Int64(result.perMonth.reduce(0) { $0 + $1.sampleDays }))])
     }
 }
+
+// MARK: - The nightly MC refresh of `jobs/refreshCashflowForecastMc.ts`
+
+extension CashflowForecast {
+    /// `getActiveUserIds({ strict: true })` of `cashflowForecastMcRepository.ts`: the distinct
+    /// users that ever triggered a forecast, `anonymous` always included; the strict read's
+    /// failure is the job's failure.
+    static func activeUserIds(_ session: BackendSession) throws -> [String] {
+        let ids = try session
+            .rows("SELECT DISTINCT user_id FROM cashflow_forecast_accuracy", [])
+            .map { try $0.text("user_id") }
+        return ids.contains("anonymous") ? ids : ids + ["anonymous"]
+    }
+
+    /// `refreshCashflowForecastMc`: the nightly job that materialises the MC + point-estimate
+    /// cache of every known user with the default knobs (1000 paths, the 10/50/90 percentiles,
+    /// the backtest, `_forceCache`), so daytime requests hit the cache instead of re-running
+    /// the simulation. Bun's three-way concurrency is a throughput cap, not a result: the
+    /// users run in the statement's order here, the counts are the same. The compute itself
+    /// is pinned by the forecast corpus and its route tests; the warmup's call of the job by
+    /// the `warmup-run` corpus.
+    static func refreshNightlyMc(
+        _ session: BackendSession
+    ) throws -> (success: Int, failed: Int) {
+        let userIds = try activeUserIds(session)
+        var success = 0
+        var failed = 0
+        for userId in userIds {
+            var options = MonthOptions()
+            options.userId = userId
+            options.forceCache = true
+            do {
+                _ = try computeMonth(session, options: options)
+                success += 1
+            } catch {
+                failed += 1
+            }
+        }
+        return (success, failed)
+    }
+}
