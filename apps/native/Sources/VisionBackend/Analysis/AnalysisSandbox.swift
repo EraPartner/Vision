@@ -184,7 +184,7 @@ enum AnalysisSandbox {
             throw SandboxError(message: "Exactly one SQL statement is allowed", code: "42601")
         }
         var statement: OpaquePointer?
-        var tail: UnsafeMutablePointer<CChar>?
+        var tail: UnsafePointer<CChar>?
         guard sqlite3_prepare_v2(connection.handle, scanned.text, -1, &statement, &tail) == SQLITE_OK,
             let statement else {
             throw DatabaseError.translate(
@@ -331,7 +331,7 @@ enum AnalysisSandbox {
             if let hint = name.firstMatch(of: hintPattern) {
                 columns.append(
                     PlannedColumn(
-                        id: String(name.dropLast(hint.count)),
+                        id: String(name.dropLast(hint.0.count)),
                         kind: hintKinds[String(hint.1)] ?? "string"))
                 continue
             }
@@ -368,7 +368,7 @@ enum AnalysisSandbox {
             case SQLITE_BLOB:
                 let size = Int(sqlite3_column_bytes(statement, column))
                 let bytes = sqlite3_column_blob(statement, column).map {
-                    Array(UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self).prefix(size))
+                    Array(UnsafeBufferPointer(start: $0.assumingMemoryBound(to: UInt8.self), count: size))
                 } ?? []
                 return .blob(bytes)
             default: return .null

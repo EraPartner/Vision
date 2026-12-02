@@ -911,7 +911,7 @@ enum AnalysisExtensions {
     /// The cell of one period: its aggregate, or the fill for a missing one.
     private static func periodValue(
         _ values: [DecimalJS?]?, _ aggregation: String, _ missing: String
-    ) -> JSValue {
+    ) throws -> JSValue {
         guard let values, !values.isEmpty else {
             return missing == "zero" && values == nil ? .string("0") : .null  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
         }

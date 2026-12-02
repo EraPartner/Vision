@@ -496,8 +496,10 @@ enum AnalysisMonitorChecks {
                     .text("\(String(try row.int64("interval_minutes"))) minutes"),
                     episodeKey.map(SQLValue.text) ?? .null,
                     pendingSignature.map(SQLValue.text) ?? .null,
-                    pendingSince.map { SQLValue.text(SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) } ?? .null,
-                    lastNotifiedAt.map { SQLValue.text(SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) } ?? .null,
+                    try pendingSince.map { SQLValue.text(try SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) }
+                        ?? .null,
+                    try lastNotifiedAt.map { SQLValue.text(try SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) }
+                        ?? .null,
                     .text(monitorId),
                 ])
             return try AnalysisMonitors.observation(observation)
