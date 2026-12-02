@@ -691,11 +691,24 @@ as in production. The warn throttle only shapes log output and does not port. Th
 `WarmupEffects.warmInflationCache` adapter and the boot hookup land with the warmup wiring
 sub-phase at the end of the stack.
 
+Eleventh sub-phase done: the portfolio FX backfill is in Swift with recorded runs
+(`Areas/FxBackfill.swift` + `parity/plans/fx-backfill.jsonl`, 19 scratch-database scenarios,
+`FxBackfillParityTests`): `backfillPortfolioHistoricalRates` with the one-time
+`repairHistoricalRatesFromFullHistory` (its settings flag and tolerance), the
+`getRateToEurForDate` tier walk and persistence, the stamp UPDATE with its provenance
+filters, `getUnindexedRatesToEurForDates`' set-based resolver, and the rate fetcher's
+deferred fetch half — the memoised 90-day and full ECB feeds with the full history's idle
+eviction. The TypeScript side takes its collaborators as injected options (a `QueryRunner`
+client for the reads, a Kysely executor for the writes, `FxBackfillDeps` for the backfill,
+the defaults the production ones), and the recorder's scratch executor now binds its
+parameters through `toSqlParams`, so a boolean reaches SQLite as 0/1 exactly as the
+connection layer does. The real `WarmupEffects.backfillPortfolioHistoricalRates` adapter and
+the boot hookup land with the warmup wiring sub-phase at the end of the stack.
+
 The remaining warmup effects are each their own future sub-phase, because their fetch and
-persistence halves are still unported: the portfolio FX backfill
-(`backfillPortfolioHistoricalRates` with the full-history fetch and repair), the portfolio
-performance snapshots (`snapshotBuilder.ts`'s daily aggregation), and the quote backfill entry
-points (`fetchHistoricalPrices`' provider fetches behind `backfillHistoricalAssetQuotes`,
+persistence halves are still unported: the portfolio performance snapshots
+(`snapshotBuilder.ts`'s daily aggregation), and the quote backfill entry points
+(`fetchHistoricalPrices`' provider fetches behind `backfillHistoricalAssetQuotes`,
 `refreshActiveHoldingQuotes` and `backfillHoldingGaps`). The app-side `WarmupEffects` adapters
 and the runtime-supervisor boot hookup land with them.
 
@@ -761,7 +774,10 @@ port; the inflation routes are not in the generated client and stay on Bun.
 - [ ] `startup/dailyJobs.ts` (daily checkpoint in settings)
 - [ ] `startup/warmup.ts` (startup price refresh, import batch pruning, …)
 - [ ] `startup/prepareViews.ts`
-- [ ] Rate fetcher (`services/currency/rateFetcher.ts`)
+- [x] Rate fetcher (`services/currency/rateFetcher.ts`; the parse half was the fourth
+      sub-phase, the fetch half — the memoised 90-day/full ECB feeds, the
+      `getRateToEurForDate` tier walk, the set-based resolver — the eleventh, recorded by the
+      `fx-backfill` corpus)
 - [x] Price cache refresh (`services/prices/priceCache.ts`; the pure core is
       `PriceHistory.swift`, the TTL cache `PriceMemoryCache` and the persistence
       `Areas/Prices.swift` — all already ported and wired. The sub-phase's change is the

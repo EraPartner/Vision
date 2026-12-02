@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod";
+import type { Kysely } from "kysely";
 import { sql } from "kysely";
 import { withTransaction } from "../../database/connection.ts";
 import { checkedRow, db } from "../../database/db.ts";
@@ -26,6 +27,8 @@ import type {
   RateTable,
 } from "../../types/rows.ts";
 import { policyFetch } from "../../lib/networkPolicy.ts";
+import type { DB } from "../../database/schema.generated.ts";
+import type { QueryRunner } from "../../types/rows.ts";
 
 /** A parsed ECB history feed: 'YYYY-MM-DD' → that day's rate table. */
 export type RatesByDate = Map<string, RateTable>;
@@ -432,8 +435,9 @@ export async function saveHistoricalRate(
   currencyCode: string,
   dateStr: string,
   rateToEur: number,
+  executor: Kysely<DB> = db,
 ): Promise<void> {
-  await db
+  await executor
     .insertInto("exchange_rates")
     .values({
       currency_code: currencyCode,
@@ -464,7 +468,11 @@ export async function getUnindexedRatesToEurForDates(
   datesByCurrency: Map<string, string[]>,
   {
     saveFetchedHistoricalRates = true,
-  }: { saveFetchedHistoricalRates?: boolean } = {},
+    executor,
+  }: {
+    saveFetchedHistoricalRates?: boolean;
+    executor?: Kysely<DB>;
+  } = {},
 ): Promise<Map<string, number>> {
   const pairs: Array<{ currency: string; date: string }> = [];
   for (const [rawCurrency, rawDates] of datesByCurrency) {
@@ -515,7 +523,7 @@ export async function getUnindexedRatesToEurForDates(
       ON CONFLICT (currency_code, rate_date)
       DO UPDATE SET
         rate_to_eur = excluded.rate_to_eur,
-        updated_at = now()`.execute(db);
+        updated_at = now()`.execute(executor ?? db);
   }
 
   return resolved;
@@ -538,6 +546,7 @@ function selectRateToEur(currencyCode: string) {
 async function getPriorRateFromDatabase(
   currencyCode: string,
   dateStr: string,
+  client?: QueryRunner,
 ): Promise<number | undefined> {
   const row = await checkedRow(
     rateToEurRowSchema,
@@ -545,6 +554,7 @@ async function getPriorRateFromDatabase(
       .where("rate_date", "<=", sql<Date>`ts_date(${dateStr})`)
       .orderBy("rate_date", "desc")
       .limit(1),
+    client,
   );
   if (!row) return undefined;
   return toNumber(toDecimal(row.rate_to_eur));
@@ -689,7 +699,13 @@ export async function getRateToEurForDate(
   dateValue: string | Date | null | undefined,
   {
     saveFetchedHistoricalRate = true,
-  }: { saveFetchedHistoricalRate?: boolean } = {},
+    executor,
+    client,
+  }: {
+    saveFetchedHistoricalRate?: boolean;
+    executor?: Kysely<DB>;
+    client?: QueryRunner;
+  } = {},
 ): Promise<number | undefined> {
   if (!currencyCode || currencyCode === "EUR") return 1.0;
   const dateStr = normalizeDateInput(dateValue);
@@ -700,6 +716,7 @@ export async function getRateToEurForDate(
     selectRateToEur(currencyCode)
       .where("rate_date", "=", sql<Date>`ts_date(${dateStr})`)
       .limit(1),
+    client,
   );
   if (exact) {
     return toNumber(toDecimal(exact.rate_to_eur));
@@ -710,7 +727,7 @@ export async function getRateToEurForDate(
   const recentRate = rateOnOrBeforeFromMap(ecbByDate, currencyCode, dateStr);
   if (recentRate !== undefined) {
     if (saveFetchedHistoricalRate) {
-      await saveHistoricalRate(currencyCode, dateStr, recentRate);
+      await saveHistoricalRate(currencyCode, dateStr, recentRate, executor);
     }
     return recentRate;
   }
@@ -725,13 +742,13 @@ export async function getRateToEurForDate(
   );
   if (historicalRate !== undefined) {
     if (saveFetchedHistoricalRate) {
-      await saveHistoricalRate(currencyCode, dateStr, historicalRate);
+      await saveHistoricalRate(currencyCode, dateStr, historicalRate, executor);
     }
     return historicalRate;
   }
 
   // Last resort (e.g. non-ECB currencies): last stored quote on or before the date.
-  return getPriorRateFromDatabase(currencyCode, dateStr);
+  return getPriorRateFromDatabase(currencyCode, dateStr, client);
 }
 
 export {

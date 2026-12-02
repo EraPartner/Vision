@@ -13,8 +13,9 @@
  */
 
 import { sql } from "kysely";
+import type { Kysely } from "kysely";
 import { checkedRows, db } from "../../database/db.ts";
-import { externalWriteVersion } from "../../database/connection.ts";
+import { externalWriteVersion, query } from "../../database/connection.ts";
 import { RowContractError } from "../../database/rowContracts.ts";
 import {
   currencyDatePairRowSchema,
@@ -47,7 +48,12 @@ import {
   clearHistoricalCache,
 } from "./rateFetcher.ts";
 import { settingsRepository } from "../../repositories/settingsRepository.ts";
-import type { HistoricalRateIndex, RateTable } from "../../types/rows.ts";
+import type {
+  HistoricalRateIndex,
+  QueryRunner,
+  RateTable,
+} from "../../types/rows.ts";
+import type { DB } from "../../database/schema.generated.ts";
 import { stringifyCell } from "../cellText.ts";
 
 /** Every stored rate of the given currencies, with calendar-day dates. */
@@ -632,6 +638,30 @@ export function convertWithRates(
 const FX_FULL_HISTORY_REPAIR_FLAG = "fx_full_history_repair_done";
 
 /**
+ * The collaborators the historical backfill runs over. The defaults are the
+ * production ones; the plan-parity recorder passes its own (a scratch executor
+ * and query runner, and a settings flag it can observe).
+ */
+export interface FxBackfillDeps {
+  /** Where the backfill writes its rows. */
+  executor: Kysely<DB>;
+  /** The runner the backfill's reads go through. */
+  client: QueryRunner;
+  /** `settingsRepository.get(FX_FULL_HISTORY_REPAIR_FLAG)`. */
+  getRepairFlag(): Promise<unknown>;
+  /** `settingsRepository.set(FX_FULL_HISTORY_REPAIR_FLAG, true)`. */
+  setRepairFlag(): Promise<unknown>;
+}
+
+const defaultFxBackfillDeps = (): FxBackfillDeps => ({
+  executor: db,
+  client: { query },
+  getRepairFlag: () => settingsRepository.get(FX_FULL_HISTORY_REPAIR_FLAG),
+  setRepairFlag: () =>
+    settingsRepository.set(FX_FULL_HISTORY_REPAIR_FLAG, true),
+});
+
+/**
  * Overwrite stored txn-date rates with true ECB full-history values (one-time).
  *
  * @param pairs distinct non-EUR (currency, date) pairs
@@ -639,9 +669,9 @@ const FX_FULL_HISTORY_REPAIR_FLAG = "fx_full_history_repair_done";
  */
 async function repairHistoricalRatesFromFullHistory(
   pairs: Array<{ currency_code: string; rate_date: string | Date }>,
+  deps: FxBackfillDeps,
 ): Promise<number | undefined> {
-  if ((await settingsRepository.get(FX_FULL_HISTORY_REPAIR_FLAG)) === true)
-    return 0;
+  if ((await deps.getRepairFlag()) === true) return 0;
 
   const fullByDate = await fetchHistoricalFromEcbFull();
   if (fullByDate.size === 0) return undefined;
@@ -658,6 +688,7 @@ async function repairHistoricalRatesFromFullHistory(
   const storedRows = await checkedRows(
     historicalRateRowSchema,
     selectHistoricalRates(currencies),
+    deps.client,
   );
   const storedByKey = new Map(
     storedRows.map((r) => [
@@ -684,11 +715,11 @@ async function repairHistoricalRatesFromFullHistory(
     )
       continue;
 
-    await saveHistoricalRate(code, dateStr, truth);
+    await saveHistoricalRate(code, dateStr, truth, deps.executor);
     repaired += 1;
   }
 
-  await settingsRepository.set(FX_FULL_HISTORY_REPAIR_FLAG, true);
+  await deps.setRepairFlag();
   return repaired;
 }
 
@@ -700,7 +731,7 @@ async function repairHistoricalRatesFromFullHistory(
  * Source-provenance rows keep their booked FX evidence and immutable receipts;
  * their missing historical rates are still backfilled in exchange_rates.
  */
-async function stampTransactionFxRates() {
+async function stampTransactionFxRates(deps: FxBackfillDeps) {
   // rate_date and pt2.date are both DATE_TEXT, so the on-or-before window is a
   // comparison of canonical calendar-day text; add_days() is `date - 7 days`.
   const result = await sql`UPDATE portfolio_transactions AS pt
@@ -726,11 +757,13 @@ async function stampTransactionFxRates() {
        AND pt.fx_rate_to_eur IS NULL
        AND pt.import_batch_id IS NULL
        AND pt.source_record_hash IS NULL
-       AND pt.dedup_fingerprint IS NULL`.execute(db);
+       AND pt.dedup_fingerprint IS NULL`.execute(deps.executor);
   return Number(result.numAffectedRows ?? 0n);
 }
 
-export async function backfillPortfolioHistoricalRates() {
+export async function backfillPortfolioHistoricalRates(
+  deps: FxBackfillDeps = defaultFxBackfillDeps(),
+) {
   const pairRows = await checkedRows(
     currencyDatePairRowSchema,
     sql`SELECT pt.currency AS currency_code, pt.date AS rate_date
@@ -739,13 +772,14 @@ export async function backfillPortfolioHistoricalRates() {
        AND UPPER(pt.currency) <> 'EUR'
      GROUP BY pt.currency, pt.date
      ORDER BY pt.date ASC`,
+    deps.client,
   );
   if (pairRows.length === 0)
     return { inserted: 0, missing: 0, repaired: 0, stamped: 0 };
 
   let repaired = 0;
   try {
-    repaired = (await repairHistoricalRatesFromFullHistory(pairRows)) ?? 0;
+    repaired = (await repairHistoricalRatesFromFullHistory(pairRows, deps)) ?? 0;
   } catch (err) {
     // A contract violation is a data fault, not a transient failure: surface it.
     if (err instanceof RowContractError) throw err;
@@ -766,6 +800,7 @@ export async function backfillPortfolioHistoricalRates() {
        AND er.id IS NULL
      GROUP BY pt.currency, pt.date
      ORDER BY pt.date ASC`,
+    deps.client,
   );
 
   let inserted = 0;
@@ -784,6 +819,8 @@ export async function backfillPortfolioHistoricalRates() {
     // appears — count those as unresolved rather than fabricating history.
     await getRateToEurForDate(currencyCode, rateDate, {
       saveFetchedHistoricalRate: true,
+      executor: deps.executor,
+      client: deps.client,
     });
     resolvedPairs.push({ currencyCode, rateDate });
   }
@@ -801,6 +838,7 @@ export async function backfillPortfolioHistoricalRates() {
                  FROM json_each(${JSON.stringify(wanted)}) AS w) AS want
            ON er.currency_code = want.currency_code
           AND er.rate_date = want.rate_date`,
+      deps.client,
     );
     const present = new Set(
       existsRows.map(
@@ -815,7 +853,7 @@ export async function backfillPortfolioHistoricalRates() {
 
   let stamped = 0;
   try {
-    stamped = await stampTransactionFxRates();
+    stamped = await stampTransactionFxRates(deps);
   } catch (err) {
     logger.warn("Stamping fx_rate_to_eur onto transactions failed", {
       error: errorMessage(err),

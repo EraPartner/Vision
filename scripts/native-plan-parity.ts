@@ -75,6 +75,16 @@
  * fallback with the provider-health events, the background refresh's single flight, and the
  * db-only/force-refresh mode splits.
  *
+ * fx-backfill.jsonl holds scripted scenarios of the portfolio FX backfill
+ * (`backfillPortfolioHistoricalRates` of `services/currency/currencyConversionService.ts`)
+ * and the rate fetcher's historical fetch half (`getRateToEurForDate` and
+ * `getUnindexedRatesToEurForDates` of `services/currency/rateFetcher.ts`) over scratch
+ * copies of the migrated schema with the ECB feeds scripted: the one-time repair against
+ * the full history with its flag and tolerance, the missing-pair tier walk (exact row,
+ * 90-day feed, full history, prior stored row) with its persistence and unresolved
+ * accounting, the transaction stamping with its provenance filters and on-or-before
+ * window, the feeds memoised within a run, and the blocked policy.
+ *
  * exchange-rates-history.jsonl holds calls of the rate fetcher's historical half
  * (`services/currency/rateFetcher.ts`): the ECB history-document splitter, the date-input
  * normalisation, the on-or-before map walk with its lookback, the stored-row index builder
@@ -258,20 +268,25 @@ import { prepareViewsAfterBackfill } from "../apps/node-backend/src/startup/prep
 import { __pruneOldImportBatches as pruneOldImportBatches } from "../apps/node-backend/src/startup/importBatchPruning.ts";
 import {
   buildHistoricalRateIndex,
+  clearHistoricalCache,
   findRateOnOrBeforeInIndex,
+  getUnindexedRatesToEurForDates,
   normalizeDateInput,
   parseEcbHistoricalXml,
   rateOnOrBeforeFromMap,
 } from "../apps/node-backend/src/services/currency/rateFetcher.ts";
+import { backfillPortfolioHistoricalRates } from "../apps/node-backend/src/services/currency/currencyConversionService.ts";
 import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
 import { VisionWritePlugin } from "../apps/node-backend/src/database/writePlugin.ts";
 import {
   planColumn,
   readsBigint,
+  toSqlParams,
   withBigIntInput,
 } from "../apps/node-backend/src/database/sqlite/values.ts";
 import { db } from "../apps/node-backend/src/database/db.ts";
 import type { SQLInputValue } from "node:sqlite";
+import type { QueryRunner } from "../apps/node-backend/src/types/rows.ts";
 // The backend's own kysely: this script's folder has no dependencies of its own. The
 // constructor is the `db` singleton's shape with the connection bound to a scratch file
 // instead of the global one, so `pruneOldImportBatches` can take it as its executor.
@@ -464,6 +479,11 @@ const INFLATION = repoPath("apps/native/parity/plans/inflation.jsonl");
 const INFLATION_RATES = repoPath(
   "apps/native/parity/plans/inflation-rates.jsonl",
 );
+/**
+ * `{ op, r }` lines of the portfolio FX backfill and the rate fetcher's
+ * historical fetch half: see `evaluateFxBackfill`.
+ */
+const FX_BACKFILL = repoPath("apps/native/parity/plans/fx-backfill.jsonl");
 /** `{ op, r }` lines of the import-batch retention sweep: see `evaluateImportPrune`. */
 const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
 /** `{ op, r }` lines of the rate fetcher's historical half: see `evaluateRateHistory`. */
@@ -2516,8 +2536,11 @@ function scratchExecutor(file: string): typeof db {
       query: { kind: string };
     }): Promise<{ rows: unknown[]; numAffectedRows?: bigint }> {
       const { stmt, plan } = prepareLike(compiled.sql);
+      // The connection layer's binding: booleans as 0/1, numbers as REAL, dates
+      // as canonical text. (The inflation upsert binds a boolean `is_latest`.)
+      const bound = toSqlParams([...compiled.parameters]);
       if (compiled.query.kind === "SelectQueryNode" && plan) {
-        const raw = stmt.all(...compiled.parameters) as unknown as unknown[][];
+        const raw = stmt.all(...bound) as unknown as unknown[][];
         const rows = raw.map((values) => {
           const row: Record<string, unknown> = {};
           for (let c = 0; c < plan.length; c += 1) {
@@ -2528,7 +2551,7 @@ function scratchExecutor(file: string): typeof db {
         });
         return Promise.resolve({ rows });
       }
-      const info = stmt.run(...compiled.parameters);
+      const info = stmt.run(...bound);
       return Promise.resolve({
         rows: [],
         numAffectedRows: BigInt(info.changes),
@@ -2862,6 +2885,209 @@ export async function evaluateInflationRates(op: unknown[]): Promise<unknown> {
 }
 
 /**
+ * One scripted scenario of the portfolio FX backfill (`backfillPortfolioHistoricalRates` of
+ * `services/currency/currencyConversionService.ts`) or of the rate fetcher's set-based
+ * resolver (`getUnindexedRatesToEurForDates`), over a scratch copy of the migrated schema.
+ * The fetch script maps the ECB feed URLs to status/body pairs or to a `"fail"` transport
+ * error; a missing entry fails the same way. A `backfill` call fixes the clock the fetch
+ * caches read (the `Date.now` the scenario patches) and may switch the network policy
+ * (`"off"` and `"offline"` install the real guard with that policy). The answer is each
+ * call's counts, the repair-flag events, the fetch log, the persisted `exchange_rates` rows
+ * and the stamped `portfolio_transactions` rows.
+ */
+export async function evaluateFxBackfill(op: unknown[]): Promise<unknown> {
+  const [name, seed, givenFetches, given] = op as [
+    string,
+    string[],
+    Record<string, unknown>,
+    unknown,
+  ];
+  if (name !== "backfill" && name !== "unindexed")
+    throw new Error(`unknown fx backfill operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const readConnection = openDatabase(file);
+    const executor = scratchExecutor(file);
+    // The runner the backfill's reads go through: the same statement decode the
+    // connection layer applies (planColumn, array mode, bigint readers).
+    const prepared = new Map<
+      string,
+      {
+        stmt: ReturnType<typeof readConnection.prepare>;
+        plan: ReturnType<typeof planColumn>[] | null;
+      }
+    >();
+    const prepareLike = (text: string) => {
+      let cached = prepared.get(text);
+      if (cached) return cached;
+      const stmt = readConnection.prepare(text);
+      const columns = stmt.columns();
+      stmt.setReturnArrays(true);
+      let plan = columns.length > 0 ? columns.map((column) => planColumn(column.name, column.type)) : null;
+      if (plan?.some((column) => readsBigint(column.read))) {
+        stmt.setReadBigInts(true);
+        plan = plan.map((column) => ({ ...column, read: withBigIntInput(column.read) }));
+      }
+      cached = { stmt, plan };
+      prepared.set(text, cached);
+      return cached;
+    };
+    const client: QueryRunner = {
+      query: (text, params) => {
+        const { stmt, plan } = prepareLike(text);
+        const bound = toSqlParams(params ?? []);
+        if (plan) {
+          const raw = stmt.all(...bound) as unknown as unknown[][];
+          const rows = raw.map((values) => {
+            const row: Record<string, unknown> = {};
+            for (let c = 0; c < plan.length; c += 1) {
+              const column = plan[c] as { key: string; read: (value: unknown) => unknown };
+              row[column.key] = column.read(values[c]);
+            }
+            return row;
+          });
+          return Promise.resolve({ rows, rowCount: rows.length });
+        }
+        const info = stmt.run(...bound);
+        return Promise.resolve({ rows: [], rowCount: Number(info.changes) });
+      },
+    };
+
+    const fetchLog: string[] = [];
+    const stubbed = (input: string | URL | Request): Promise<Response> => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      fetchLog.push(url);
+      const script = givenFetches[url];
+      if (script === undefined || script === "fail")
+        return Promise.reject(new TypeError(`fetch failed: ${url}`));
+      const typed = script as { status: number; body: string };
+      return Promise.resolve(new Response(typed.body, { status: typed.status }));
+    };
+    const originalFetch = globalThis.fetch;
+    const realDateNow = Date.now;
+    const clock = { now: 0 };
+    const flag = { value: null as unknown, events: [] as unknown[][] };
+    const deps = {
+      executor,
+      client,
+      getRepairFlag: () => {
+        flag.events.push(["get", flag.value]);
+        return Promise.resolve(flag.value);
+      },
+      setRepairFlag: () => {
+        flag.value = true;
+        flag.events.push(["set", true]);
+        return Promise.resolve(flag.value);
+      },
+    };
+    const policyOf = (policy: string | undefined) => {
+      if (policy === "off" || policy === "offline") {
+        installNetworkGuard(() =>
+          Promise.resolve(
+            policy === "offline"
+              ? { offlineMode: true }
+              : { networkExchangeRates: false },
+          ),
+        );
+      } else {
+        __resetNetworkGuardForTests(originalFetch);
+      }
+      globalThis.fetch = stubbed;
+    };
+    const readBack = () => {
+      const rates = readConnection
+        .prepare(
+          "SELECT currency_code, rate_date, rate_to_eur, is_latest FROM exchange_rates ORDER BY currency_code, rate_date",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as {
+            currency_code: string;
+            rate_date: string;
+            rate_to_eur: string | number;
+            is_latest: number;
+          };
+          return [
+            typed.currency_code,
+            typed.rate_date,
+            typed.rate_to_eur,
+            typed.is_latest,
+          ];
+        });
+      const stamps = readConnection
+        .prepare(
+          "SELECT id, fx_rate_to_eur FROM portfolio_transactions ORDER BY id",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as {
+            id: number;
+            fx_rate_to_eur: string | number | null;
+          };
+          return [typed.id, typed.fx_rate_to_eur];
+        });
+      return { rates, stamps };
+    };
+    try {
+      Date.now = () => clock.now;
+      clearHistoricalCache();
+      if (name === "unindexed") {
+        const givenUnindexed = given as {
+          datesByCurrency: [string, string[]][];
+          nowMs: number;
+          policy?: string;
+        };
+        clock.now = givenUnindexed.nowMs;
+        policyOf(givenUnindexed.policy);
+        const resolved = await getUnindexedRatesToEurForDates(
+          new Map(givenUnindexed.datesByCurrency),
+          { executor },
+        );
+        const { rates, stamps } = readBack();
+        return {
+          resolved: [...resolved.entries()],
+          fetchLog,
+          rates,
+          stamps,
+        };
+      }
+      const calls = given as { nowMs: number; policy?: string; flag?: boolean }[];
+      if (calls[0]?.flag === true) flag.value = true;
+      const answers: unknown[] = [];
+      for (const call of calls) {
+        clock.now = call.nowMs;
+        policyOf(call.policy);
+        answers.push(await backfillPortfolioHistoricalRates(deps));
+      }
+      const { rates, stamps } = readBack();
+      return { calls: answers, flag: flag.events, fetchLog, rates, stamps };
+    } finally {
+      Date.now = realDateNow;
+      __resetNetworkGuardForTests(originalFetch);
+      globalThis.fetch = originalFetch;
+      clearHistoricalCache();
+      readConnection.close();
+    }
+  });
+}
+
+/**
  * One scripted scenario of the background-startup helpers, answered by the real TypeScript
  * (`startup/dailyJobs.ts`, `startup/prepareViews.ts`) over the same fake settings store and
  * clock its unit tests use. A `daily` line drives the checkpoint through tick chains of clock
@@ -3169,6 +3395,14 @@ if (isEntrypoint(import.meta)) {
     async (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: await evaluateInflationRates(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    FX_BACKFILL,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateFxBackfill(op) };
     },
     check,
   );

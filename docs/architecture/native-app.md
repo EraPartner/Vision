@@ -1518,6 +1518,24 @@ error, the payloads that parse to nothing, the second candidate URL, the Eurosta
 the single flight over a held fetch, and the upsert of a fetched set over seeded rows) pins
 them, replayed by `InflationRatesParityTests`.
 
+The portfolio FX backfill runs in-process too (`Areas/FxBackfill.swift`, the eleventh P27
+sub-phase), with the rate fetcher's deferred fetch half: `backfillPortfolioHistoricalRates`
+(collecting the distinct non-EUR pairs, the one-time `repairHistoricalRatesFromFullHistory`
+against the full ECB history with its settings flag and `1e-9` tolerance, the missing-pair
+tier walk of `getRateToEurForDate` — exact stored row, 90-day feed, full history, prior stored
+row — with its persistence and unresolved accounting, the `stampTransactionFxRates` UPDATE
+with its provenance filters and on-or-before window), `getUnindexedRatesToEurForDates`'
+set-based resolver, and the memoised `fetchHistoricalFromEcb90d`/`FromEcbFull` feeds with the
+full history's idle eviction. Every outbound call is an injected collaborator (`Deps`), and the
+fetch caches live in one `FxHistoricalCache`, mirroring `FxBackfillDeps` and the rate
+fetcher's module globals; on the TypeScript side the reads take a `QueryRunner` client, the
+writes their Kysely executor, and `backfillPortfolioHistoricalRates` its deps — the defaults
+are the production collaborators, so Bun's boot behaviour is unchanged. The `fx-backfill`
+plan corpus (19 scenarios over scratch migrated schemas: the repair and its tolerance, the
+flag's single run, the 7-day lookback, the weekend on-or-before save, the provenance filters
+of the stamp, the unreachable feeds, the blocked and offline policy, and the set-based
+resolver's persistence) pins them, replayed by `FxBackfillParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
