@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import VisionNativeCore
 
 /// The research document persistence of `repositories/aiResearchDocumentRepository.ts`:
 /// the document rows, the duplicate and version rules of `createDocument`'s single

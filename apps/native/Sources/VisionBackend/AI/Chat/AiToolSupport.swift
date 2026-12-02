@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The money helpers of `lib/money.ts` and the transaction shapers of
 /// `services/aiChat/tools/expenses.ts`, shared by the tool domains.

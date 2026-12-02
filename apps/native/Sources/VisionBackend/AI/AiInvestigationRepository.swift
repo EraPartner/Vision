@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The AI investigation persistence of `repositories/aiInvestigationRepository.ts`: the job
 /// rows with their `scope_json` envelope, the plan, checkpoint and result jsonb columns,

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The chat orchestrator of `services/aiChatService.ts`: the conversation ensure/rename, the
 /// tool-call loop over the Ollama client, the streaming events the SSE route emits, and the

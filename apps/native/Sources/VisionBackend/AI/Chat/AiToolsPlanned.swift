@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The planned-transaction tools of `services/aiChat/tools/planned.ts` and the tax tools of
 /// `services/aiChat/tools/tax.ts`: the planned repository's reads with the recurrence

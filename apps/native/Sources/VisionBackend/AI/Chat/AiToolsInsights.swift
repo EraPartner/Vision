@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The cross-domain insight tools of `services/aiChat/tools/insights.ts`: bank balances,
 /// spending pace, recipient insights, the watchlist with live prices, categories, the

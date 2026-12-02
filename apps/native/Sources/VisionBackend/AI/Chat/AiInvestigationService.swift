@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The AI investigations of `services/aiInvestigationService.ts` and `@vision/types/aiResearch`:
 /// the strict request schema, the bounded plan the service builds, the step execution over

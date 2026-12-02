@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The portfolio-domain tools of `services/aiChat/tools/portfolio.ts`: the canonical
 /// portfolio-summary calculation adapted into read-only tool results, with the dated tools

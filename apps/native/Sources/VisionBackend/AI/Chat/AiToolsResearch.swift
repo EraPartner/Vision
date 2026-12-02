@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The research tools of `services/aiChat/tools/research.ts`: the bounded public market and
 /// macro services behind the external-research gate, the deterministic portfolio forecast,

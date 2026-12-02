@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The local research library of `services/aiResearchDocuments.ts` and
 /// `repositories/aiResearchDocumentRepository.ts`: the keyword and semantic passage search
