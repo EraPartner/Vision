@@ -25,7 +25,7 @@ enum AiResearchDocumentsArea {
                 let rows = try AiResearchDocumentRepository.listDocuments(session)
                 return HandlerResult(
                     data: .object([
-                        "items": .array(try rows.map { try AiResearchDocumentRepository.documentJSON($0).envelopeValue }),
+                        "items": .array(try rows.map { try AiResearchDocumentRepository.documentJSON($0) }),
                         "total": .int(rows.count),
                     ]))
             }

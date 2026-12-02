@@ -67,7 +67,7 @@ enum AiChatArea {
                 else {
                     throw BackendHTTPError.notFound("Conversation not found")
                 }
-                return HandlerResult(data: .object(try AiChatRepository.conversationJSON(row)))
+                return HandlerResult(data: try AiChatRepository.conversationJSON(row))
             }
         }
         backend.serve(OpenAPIOperations.DeleteAiConversation.self) { request in
