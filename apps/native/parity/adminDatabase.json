@@ -1,0 +1,3103 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO tags (id, slug, color, is_active, created_at, updated_at) VALUES\n        (1, 'editor-a', '#00aaff', 1, '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),\n        (2, 'editor-b', NULL, 0, '2026-06-11T08:00:00.000000Z', '2026-06-11T08:00:00.000000Z')",
+    "INSERT INTO watchlist (id, name, symbol, asset_class, target_price, currency, notes,\n         price_provider_id, added_price, created_at, updated_at) VALUES\n        (1, 'Editor pick', 'EDT', 'stock', vision_numeric('123.45', 18, 6), 'EUR', 'watch',\n         'yahoo', vision_numeric('100.00', 18, 6),\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')",
+    "INSERT INTO belgian_inflation_rates (id, month_date, monthly_rate, source, fetched_at) VALUES\n        (1, '2026-01-01', vision_numeric('0.01234567', 10, 8), 'statbel', '2026-06-10T08:00:00.000000Z'),\n        (2, '2026-02-01', vision_numeric('-0.00000001', 10, 8), 'statbel', '2026-06-10T08:00:00.000000Z')",
+    "INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES\n        ('11111111-0000-4000-8000-000000000001', 'Alpha chat', 'llama3.1:8b',\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),\n        ('22222222-0000-4000-8000-000000000002', 'Beta chat', 'mistral:7b',\n         '2026-06-11T08:00:00.000000Z', '2026-06-11T08:00:00.000000Z')",
+    "INSERT INTO user_settings (\"key\", value, updated_at, created_at) VALUES\n        ('ui.theme', vision_jsonb('{\"mode\":\"dark\",\"density\":2}'),\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),\n        ('includeTransfers', vision_jsonb('true'),\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')",
+    "INSERT INTO categories (id, general, detail, name, is_active, created_at, updated_at) VALUES\n        (10, 'expense', 'editor', 'Editor category', 1,\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')",
+    "INSERT INTO mv_monthly_summary (month_start, month, year, currency, transaction_count,\n         total_income, total_spending, net_amount, category_id, category_id_key, category_name) VALUES\n        ('2026-04-01', 4, 2026, 'EUR', 12, vision_numeric('1200.50'), vision_numeric('-300.25'),\n         vision_numeric('900.25'), 10, 10, 'Editor category'),\n        ('2026-05-01', 5, 2026, 'EUR', 8, vision_numeric('800.00'), vision_numeric('-100.00'),\n         vision_numeric('700.00'), 10, 10, 'Editor category')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "adminGetTableSchema",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/schema",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableSchema",
+      "method": "GET",
+      "path": "/api/admin/database/tables/mv_monthly_summary/schema",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "mv_monthly_summary",
+          "columns": [
+            {
+              "name": "month_start",
+              "dataType": "date",
+              "udtName": "date",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "month",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "year",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "currency",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "transaction_count",
+              "dataType": "bigint",
+              "udtName": "int8",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "total_income",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "total_spending",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "net_amount",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_id_key",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_name",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": []
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableSchema",
+      "method": "GET",
+      "path": "/api/admin/database/tables/nope/schema",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Unknown table: nope"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            },
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?limit=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            }
+          ],
+          "limit": 1,
+          "hasMore": true,
+          "nextCursor": "eyJ2IjoyLCJ0YWJsZSI6InRhZ3MiLCJvcmRlckNvbHVtbnMiOlsiaWQiXSwiZGlyIjoiQVNDIiwiZmlsdGVycyI6IjRmNTNjZGExOGMyYmFhMGMwMzU0YmI1ZjlhM2VjYmU1ZWQxMmFiNGQ4ZTExYmE4NzNjMmYxMTE2MTIwMmI5NDUiLCJ2YWx1ZXMiOlsiMSJdfQ"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?limit=1&cursor=eyJ2IjoyLCJ0YWJsZSI6InRhZ3MiLCJvcmRlckNvbHVtbnMiOlsiaWQiXSwiZGlyIjoiQVNDIiwiZmlsdGVycyI6IjRmNTNjZGExOGMyYmFhMGMwMzU0YmI1ZjlhM2VjYmU1ZWQxMmFiNGQ4ZTExYmE4NzNjMmYxMTE2MTIwMmI5NDUiLCJ2YWx1ZXMiOlsiMSJdfQ",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "limit": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?limit=0",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            }
+          ],
+          "limit": 1,
+          "hasMore": true,
+          "nextCursor": "eyJ2IjoyLCJ0YWJsZSI6InRhZ3MiLCJvcmRlckNvbHVtbnMiOlsiaWQiXSwiZGlyIjoiQVNDIiwiZmlsdGVycyI6IjRmNTNjZGExOGMyYmFhMGMwMzU0YmI1ZjlhM2VjYmU1ZWQxMmFiNGQ4ZTExYmE4NzNjMmYxMTE2MTIwMmI5NDUiLCJ2YWx1ZXMiOlsiMSJdfQ"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?limit=abc",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            },
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?orderBy=slug&dir=DESC",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            },
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?orderBy=color",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            },
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%5B%7B%22column%22%3A%22color%22%2C%22op%22%3A%22isnull%22%7D%5D",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "total": 1,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%5B%7B%22column%22%3A%22is_active%22%2C%22op%22%3A%22eq%22%2C%22value%22%3Atrue%7D%5D",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            }
+          ],
+          "total": 1,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%5B%7B%22column%22%3A%22slug%22%2C%22op%22%3A%22contains%22%2C%22value%22%3A%22itor-a%22%7D%5D",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            }
+          ],
+          "total": 1,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%5B%7B%22column%22%3A%22slug%22%2C%22op%22%3A%22startsWith%22%2C%22value%22%3A%22EDITOR%22%7D%5D",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            },
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/watchlist/rows?filters=%5B%7B%22column%22%3A%22target_price%22%2C%22op%22%3A%22gte%22%2C%22value%22%3A100%7D%5D",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "watchlist",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "name",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "symbol",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "asset_class",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "target_price",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "currency",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "notes",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "price_provider_id",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "added_price",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "name": "Editor pick",
+              "symbol": "EDT",
+              "asset_class": "stock",
+              "target_price": "123.450000",
+              "currency": "EUR",
+              "notes": "watch",
+              "price_provider_id": "yahoo",
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "added_price": "100.000000",
+              "__xmin": "1c0b5d658b87e168239f716d59663af5"
+            }
+          ],
+          "total": 1,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/belgian_inflation_rates/rows?orderBy=month_date&dir=desc",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "belgian_inflation_rates",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "month_date",
+              "dataType": "date",
+              "udtName": "date",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "monthly_rate",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "source",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "fetched_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 2,
+              "month_date": "2026-02-01",
+              "monthly_rate": "-0.00000001",
+              "source": "statbel",
+              "fetched_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z",
+              "__xmin": "33561e5ba431e350147355c2164b921b"
+            },
+            {
+              "id": 1,
+              "month_date": "2026-01-01",
+              "monthly_rate": "0.01234567",
+              "source": "statbel",
+              "fetched_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z",
+              "__xmin": "d8970d65ea15d06cc55e74e115396c4a"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/ai_conversations/rows?filters=%5B%7B%22column%22%3A%22id%22%2C%22op%22%3A%22eq%22%2C%22value%22%3A%22%7B11111111-0000-4000-8000-000000000001%7D%22%7D%5D",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "ai_conversations",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "uuid",
+              "udtName": "uuid",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "title",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "model",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": "11111111-0000-4000-8000-000000000001",
+              "title": "Alpha chat",
+              "model": "llama3.1:8b",
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "1c3489a823c08961a2bc33d704bf478f"
+            }
+          ],
+          "total": 1,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%5B%7B%22column%22%3A%22nope%22%7D%5D",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown filter column: nope"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%5B%7B%22column%22%3A%22slug%22%2C%22op%22%3A%22regex%22%7D%5D",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown filter operator: regex"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=%7Bbad",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid filters parameter: JSON Parse error: Expected '}'"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?filters=not-array",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid filters parameter: JSON Parse error: Unexpected identifier \"not\""
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?where=1",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "The raw WHERE parameter has been removed. Use the structured filters[] parameter instead."
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?cursor=%21%21",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid pagination cursor"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            },
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/user_settings/rows",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "user_settings",
+          "columns": [
+            {
+              "name": "key",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "value",
+              "dataType": "jsonb",
+              "udtName": "jsonb",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "key"
+          ],
+          "rows": [
+            {
+              "key": "includeTransfers",
+              "value": true,
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "96c87e002c1c415952062dc6aa8452de"
+            },
+            {
+              "key": "ui.theme",
+              "value": {
+                "mode": "dark",
+                "density": 2
+              },
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "ddfbc50c7c68df7087f5ab4ff6cc56ad"
+            }
+          ],
+          "total": 2,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/mv_monthly_summary/rows?limit=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "mv_monthly_summary",
+          "columns": [
+            {
+              "name": "month_start",
+              "dataType": "date",
+              "udtName": "date",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "month",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "year",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "currency",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "transaction_count",
+              "dataType": "bigint",
+              "udtName": "int8",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "total_income",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "total_spending",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "net_amount",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_id_key",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_name",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [],
+          "rows": [
+            {
+              "month_start": "2026-04-01",
+              "month": 4,
+              "year": 2026,
+              "currency": "EUR",
+              "transaction_count": "12",
+              "total_income": "1200.50",
+              "total_spending": "-300.25",
+              "net_amount": "900.25",
+              "category_id": 10,
+              "category_id_key": 10,
+              "category_name": "Editor category",
+              "__xmin": "cfdfda23fbe502b884fa3ae3b0e22bd5"
+            }
+          ],
+          "limit": 1,
+          "hasMore": true,
+          "nextCursor": "eyJ2IjoyLCJ0YWJsZSI6Im12X21vbnRobHlfc3VtbWFyeSIsIm9yZGVyQ29sdW1ucyI6WyJfX3N5c3RlbV9yb3dpZCJdLCJkaXIiOiJBU0MiLCJmaWx0ZXJzIjoiNGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsInZhbHVlcyI6WyIxIl19"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/mv_monthly_summary/rows?limit=1&cursor=eyJ2IjoyLCJ0YWJsZSI6Im12X21vbnRobHlfc3VtbWFyeSIsIm9yZGVyQ29sdW1ucyI6WyJfX3N5c3RlbV9yb3dpZCJdLCJkaXIiOiJBU0MiLCJmaWx0ZXJzIjoiNGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsInZhbHVlcyI6WyIxIl19",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "mv_monthly_summary",
+          "columns": [
+            {
+              "name": "month_start",
+              "dataType": "date",
+              "udtName": "date",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "month",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "year",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "currency",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "transaction_count",
+              "dataType": "bigint",
+              "udtName": "int8",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "total_income",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "total_spending",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "net_amount",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_id_key",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "category_name",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [],
+          "rows": [
+            {
+              "month_start": "2026-05-01",
+              "month": 5,
+              "year": 2026,
+              "currency": "EUR",
+              "transaction_count": "8",
+              "total_income": "800.00",
+              "total_spending": "-100.00",
+              "net_amount": "700.00",
+              "category_id": 10,
+              "category_id_key": 10,
+              "category_name": "Editor category",
+              "__xmin": "b9307ce6c08bf40e4b3443bf0a14b6a3"
+            }
+          ],
+          "limit": 1,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows?limit=1&cursor=eyJ2IjoyLCJ0YWJsZSI6Im12X21vbnRobHlfc3VtbWFyeSIsIm9yZGVyQ29sdW1ucyI6WyJfX3N5c3RlbV9yb3dpZCJdLCJkaXIiOiJBU0MiLCJmaWx0ZXJzIjoiNGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsInZhbHVlcyI6WyIxIl19",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Pagination cursor does not match the current table, sort, or filters"
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/nope/rows",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Unknown table: nope"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "dryRun": true,
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "slug": "dry-run",
+              "color": "#fff",
+              "is_active": false
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": true,
+          "count": 1,
+          "statements": [
+            {
+              "op": "insert",
+              "preview": "INSERT INTO \"tags\" (\"slug\", \"color\", \"is_active\") VALUES ('dry-run', '#fff', FALSE) RETURNING *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "dryRun": true,
+        "changes": [
+          {
+            "op": "update",
+            "pk": {
+              "id": 1
+            },
+            "set": {
+              "slug": "renamed",
+              "color": null
+            }
+          },
+          {
+            "op": "delete",
+            "pk": {
+              "id": 2
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": true,
+          "count": 2,
+          "statements": [
+            {
+              "op": "update",
+              "preview": "UPDATE \"tags\" SET \"slug\" = 'renamed', \"color\" = NULL WHERE \"id\" = 1 RETURNING *"
+            },
+            {
+              "op": "delete",
+              "preview": "DELETE FROM \"tags\" WHERE \"id\" = 2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "dryRun": true,
+        "changes": [
+          {
+            "op": "upsert",
+            "values": {
+              "slug": "x"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "changes.0.op: Invalid option: expected one of \"insert\"|\"update\"|\"delete\""
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "dryRun": true,
+        "changes": [
+          {
+            "op": "update",
+            "set": {
+              "slug": "renamed"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Change #0 is missing primary-key column \"id\""
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "dryRun": true,
+        "changes": [
+          {
+            "op": "update",
+            "pk": {
+              "id": 1
+            },
+            "set": {
+              "id": 9,
+              "slug": "renamed"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Primary-key column \"id\" cannot be edited"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "No changes provided"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "unknown_column": 1
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Insert #0 has no values"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "slug": "editor-c",
+              "color": "#fff",
+              "is_active": "yes"
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": false,
+          "applied": 1,
+          "results": [
+            {
+              "op": "insert",
+              "after": {
+                "id": 3,
+                "slug": "editor-c",
+                "color": "#fff",
+                "is_active": true,
+                "created_at": "2026-06-15T09:00:00.000Z",
+                "updated_at": "2026-06-15T09:00:00.000Z"
+              }
+            }
+          ],
+          "refreshScheduled": false
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/tags/rows",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "tags",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "slug",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "color",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": true,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "is_active",
+              "dataType": "boolean",
+              "udtName": "bool",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "created_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "slug": "editor-a",
+              "color": "#00aaff",
+              "is_active": true,
+              "created_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-10T08:00:00.000Z",
+              "__xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+            },
+            {
+              "id": 2,
+              "slug": "editor-b",
+              "color": null,
+              "is_active": false,
+              "created_at": "2026-06-11T08:00:00.000Z",
+              "updated_at": "2026-06-11T08:00:00.000Z",
+              "__xmin": "0329fe9f96b09bcf201cfc40b794b27a"
+            },
+            {
+              "id": 3,
+              "slug": "editor-c",
+              "color": "#fff",
+              "is_active": true,
+              "created_at": "2026-06-15T09:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z",
+              "__xmin": "29e684ee35e9afdb98c03ff7998af0de"
+            }
+          ],
+          "total": 3,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "update",
+            "pk": {
+              "id": 1
+            },
+            "set": {
+              "color": "#123456"
+            },
+            "xmin": "36d1701e8334204fb0a2f9db58d6fab7"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": false,
+          "applied": 1,
+          "results": [
+            {
+              "op": "update",
+              "after": {
+                "id": 1,
+                "slug": "editor-a",
+                "color": "#123456",
+                "is_active": true,
+                "created_at": "2026-06-10T08:00:00.000Z",
+                "updated_at": "2026-06-15T09:00:00.000Z"
+              }
+            }
+          ],
+          "refreshScheduled": false
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "update",
+            "pk": {
+              "id": 1
+            },
+            "set": {
+              "color": "#654321"
+            },
+            "xmin": "00000000000000000000000000000000"
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "CONFLICT",
+          "message": "Row changed since it was loaded — refresh and retry",
+          "details": {
+            "table": "tags",
+            "pk": {
+              "id": 1
+            },
+            "index": 0
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "delete",
+            "pk": {
+              "id": 3
+            },
+            "xmin": "29e684ee35e9afdb98c03ff7998af0de"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": false,
+          "applied": 1,
+          "results": [
+            {
+              "op": "delete"
+            }
+          ],
+          "refreshScheduled": false
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "delete",
+            "pk": {
+              "id": 999
+            }
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "CONFLICT",
+          "message": "Row no longer exists — it was deleted since you loaded it",
+          "details": {
+            "table": "tags",
+            "pk": {
+              "id": 999
+            },
+            "index": 0
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "slug": null
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Column \"slug\" cannot be empty"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/tags/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "slug": "editor-a"
+            }
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "CONFLICT",
+          "message": "Duplicate value violates a uniqueness constraint",
+          "details": {
+            "constraint": "uq_tags_slug",
+            "dbDetail": "Key (slug) already exists."
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/ai_conversations/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "id": "not-a-uuid",
+              "title": "Bad id",
+              "model": "llama3.1:8b"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid value for column type: invalid input syntax for type uuid: \"not-a-uuid\""
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/belgian_inflation_rates/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "id": 3,
+              "month_date": "2026-03-04T23:00:00Z",
+              "monthly_rate": "12.3.4",
+              "source": "statbel"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid value for column type: invalid input syntax for type numeric: \"12.3.4\""
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/belgian_inflation_rates/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "id": 4,
+              "month_date": "2026-03-05T10:00:00Z",
+              "monthly_rate": 0.5,
+              "source": "statbel-statbel-statbel-statbel-statbel-statbel-statbel-statbel-"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Value violates a check constraint",
+          "details": {
+            "constraint": "belgian_inflation_rates_source__vtype"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/belgian_inflation_rates/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "id": 5,
+              "month_date": "2026-03-06T23:00:00Z",
+              "monthly_rate": 0.5,
+              "source": "statbel"
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": false,
+          "applied": 1,
+          "results": [
+            {
+              "op": "insert",
+              "after": {
+                "id": 5,
+                "month_date": "2026-03-06",
+                "monthly_rate": "0.50000000",
+                "source": "statbel",
+                "fetched_at": "2026-06-15T09:00:00.000Z",
+                "updated_at": "2026-06-15T09:00:00.000Z"
+              }
+            }
+          ],
+          "refreshScheduled": false
+        }
+      }
+    },
+    {
+      "operationId": "adminGetTableRows",
+      "method": "GET",
+      "path": "/api/admin/database/tables/belgian_inflation_rates/rows?orderBy=id",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "table": "belgian_inflation_rates",
+          "columns": [
+            {
+              "name": "id",
+              "dataType": "integer",
+              "udtName": "int4",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "month_date",
+              "dataType": "date",
+              "udtName": "date",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "monthly_rate",
+              "dataType": "numeric",
+              "udtName": "numeric",
+              "nullable": false,
+              "hasDefault": false,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "source",
+              "dataType": "text",
+              "udtName": "text",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "fetched_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            },
+            {
+              "name": "updated_at",
+              "dataType": "timestamp with time zone",
+              "udtName": "timestamptz",
+              "nullable": false,
+              "hasDefault": true,
+              "generated": false,
+              "writable": true
+            }
+          ],
+          "primaryKey": [
+            "id"
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "month_date": "2026-01-01",
+              "monthly_rate": "0.01234567",
+              "source": "statbel",
+              "fetched_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z",
+              "__xmin": "d8970d65ea15d06cc55e74e115396c4a"
+            },
+            {
+              "id": 2,
+              "month_date": "2026-02-01",
+              "monthly_rate": "-0.00000001",
+              "source": "statbel",
+              "fetched_at": "2026-06-10T08:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z",
+              "__xmin": "33561e5ba431e350147355c2164b921b"
+            },
+            {
+              "id": 5,
+              "month_date": "2026-03-06",
+              "monthly_rate": "0.50000000",
+              "source": "statbel",
+              "fetched_at": "2026-06-15T09:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z",
+              "__xmin": "853a5fa0ab42e4eda7f9acce1b4f2489"
+            }
+          ],
+          "total": 3,
+          "limit": 100,
+          "hasMore": false,
+          "nextCursor": null
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/attachments/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "id": 1,
+              "transaction_id": 999999,
+              "filename": "proof.pdf",
+              "stored_path": "attachments/proof.pdf",
+              "mime_type": "application/pdf",
+              "size_bytes": 100
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "References a row that does not exist (foreign key)",
+          "details": {}
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/attachments/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "transaction_id": 1,
+              "filename": "proof.pdf",
+              "stored_path": "attachments/proof.pdf",
+              "mime_type": "application/pdf",
+              "size_bytes": 1e+30
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid value for column type: value \"1e+30\" is out of range for type bigint"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/user_settings/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "key": "includeTransfers",
+              "value": 1
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "user_settings.includeTransfers must be a JSON boolean"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/user_settings/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "key": "editor.json",
+              "value": {
+                "a": [
+                  1,
+                  2
+                ],
+                "b": "x"
+              }
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": false,
+          "applied": 1,
+          "results": [
+            {
+              "op": "insert",
+              "after": {
+                "key": "editor.json",
+                "value": {
+                  "a": [
+                    1,
+                    2
+                  ],
+                  "b": "x"
+                },
+                "updated_at": "2026-06-15T09:00:00.000Z",
+                "created_at": "2026-06-15T09:00:00.000Z"
+              }
+            }
+          ],
+          "refreshScheduled": false
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/mv_monthly_summary/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "month": 6
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Table \"mv_monthly_summary\" has no primary key and cannot be edited"
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/categories/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "update",
+            "pk": {
+              "id": 10
+            },
+            "set": {
+              "description": "refreshed by the editor"
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "dryRun": false,
+          "applied": 1,
+          "results": [
+            {
+              "op": "update",
+              "after": {
+                "id": 10,
+                "general": "expense",
+                "detail": "editor",
+                "description": "refreshed by the editor",
+                "is_active": true,
+                "created_at": "2026-06-10T08:00:00.000Z",
+                "updated_at": "2026-06-15T09:00:00.000Z",
+                "parent_id": 11,
+                "name": "editor",
+                "hierarchy_only": false,
+                "legacy_compatible": true,
+                "path_name": "expense:editor"
+              }
+            }
+          ],
+          "refreshScheduled": true
+        }
+      }
+    },
+    {
+      "operationId": "adminMutateTableRows",
+      "method": "POST",
+      "path": "/api/admin/database/tables/nope/mutate",
+      "body": {
+        "changes": [
+          {
+            "op": "insert",
+            "values": {
+              "a": 1
+            }
+          }
+        ]
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Unknown table: nope"
+        }
+      }
+    },
+    {
+      "operationId": "adminDatabaseVacuum",
+      "method": "POST",
+      "path": "/api/admin/database/vacuum",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "vacuumed": "all"
+        }
+      }
+    },
+    {
+      "operationId": "adminDatabaseVacuum",
+      "method": "POST",
+      "path": "/api/admin/database/vacuum",
+      "body": {
+        "table": "tags"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "vacuumed": "tags"
+        }
+      }
+    },
+    {
+      "operationId": "adminDatabaseVacuum",
+      "method": "POST",
+      "path": "/api/admin/database/vacuum",
+      "body": {
+        "table": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "vacuumed": "all"
+        }
+      }
+    },
+    {
+      "operationId": "adminDatabaseVacuum",
+      "method": "POST",
+      "path": "/api/admin/database/vacuum",
+      "body": {
+        "table": "nope"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown table: nope"
+        }
+      }
+    },
+    {
+      "operationId": "adminDatabaseVacuum",
+      "method": "POST",
+      "path": "/api/admin/database/vacuum",
+      "body": {
+        "table": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "table: Too small: expected string to have >=1 characters"
+        }
+      }
+    },
+    {
+      "operationId": "adminDatabaseVacuum",
+      "method": "POST",
+      "path": "/api/admin/database/vacuum",
+      "body": {
+        "table": 5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "table: Invalid input: expected string, received number"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1687 @@
+import CryptoKit
+import Foundation
+import Synchronization
+import VisionNativeCore
+
+/// `maintenanceRuns` of `routes/admin.ts`: when this backend process last ran VACUUM
+/// (the whole file) and ANALYZE (per table). SQLite records neither, so the stats route
+/// reports this process's own bookkeeping, null before the first run.
+public final class AdminMaintenanceRuns: Sendable {
+    /// The instant's `toISOString()` text, as the route stores `new Date().toISOString()`.
+    private let vacuumedAt: Mutex<String?> = Mutex(nil)
+    private let analyzedAt: Mutex<[String: String]> = Mutex([:])
+
+    /// The vacuum route's record of a finished run.
+    public func vacuumFinished(at instant: String, tables: [String]) {
+        vacuumedAt.withLock { $0 = instant }
+        analyzedAt.withLock { state in
+            for table in tables { state[table] = instant }
+        }
+    }
+
+    public func lastVacuum() -> String? { vacuumedAt.withLock { $0 } }
+    public func lastAnalyze(of table: String) -> String? {
+        analyzedAt.withLock { $0[table] }
+    }
+}
+
+/// A `ColumnMeta` of `services/dbEditor.ts`: one column of `pragma_table_xinfo`, as the
+/// editor's own bookkeeping keeps it (the UI's PostgreSQL type names included).
+struct AdminColumnMeta: Sendable, Equatable {
+    let name: String
+    let dataType: String
+    let udtName: String
+    let nullable: Bool
+    var hasDefault: Bool
+    let generated: Bool
+    let writable: Bool
+
+    /// The column as `getTableMeta`'s answer writes it.
+    var json: [String: JSONValue] {
+        [
+            "name": .string(name),
+            "dataType": .string(dataType),
+            "udtName": .string(udtName),
+            "nullable": .bool(nullable),
+            "hasDefault": .bool(hasDefault),
+            "generated": .bool(generated),
+            "writable": .bool(writable),
+        ]
+    }
+}
+
+/// How a column's values are stored, from its declared SQLite type (`storageOf`).
+struct AdminColumnStorage: Sendable, Equatable {
+    enum Kind: String, Sendable {
+        case integer, bigint, real, decimal, text, boolean, timestamptz, date
+        case jsonb, json, array, uuid, other
+    }
+
+    var kind: Kind
+    /// `DECIMAL_TEXT(p,s)`'s precision and scale; nil for an unconstrained DECIMAL_TEXT.
+    var precision: Int?
+    var scale: Int?
+    /// The declared type as the catalog spells it.
+    var declared: String
+}
+
+/// One table's introspected metadata (`TableInfo`): the editor's meta plus the storage
+/// kinds the coercion and SQL building read.
+struct AdminTableInfo: Sendable {
+    let table: String
+    let columns: [AdminColumnMeta]
+    let primaryKey: [String]
+    let storage: [String: AdminColumnStorage]
+
+    /// The meta as `getTableMeta`'s answer writes it.
+    var json: JSONValue {
+        .object([
+            "table": .string(table),
+            "columns": .array(columns.map { .object($0.json) }),
+            "primaryKey": .array(primaryKey.map(JSONValue.string)),
+        ])
+    }
+}
+
+/// A `Change` of `applyMutations`: one staged row edit with its optimistic-concurrency
+/// token. The maps stay in JavaScript order, so the built SQL's column order matches.
+struct AdminChange: Sendable {
+    enum Operation: String, Sendable {
+        case insert, update, delete
+    }
+
+    var op: JSValue
+    var values: JSObject?
+    var set: JSObject?
+    var pk: JSObject?
+    var xmin: JSValue?
+
+    var operation: Operation? { op.stringValue.flatMap(Operation.init(rawValue:)) }
+}
+
+/// `routes/admin.ts`'s database-maintenance routes and `services/dbEditor.ts`'s editor:
+/// the stats and VACUUM of the maintenance page, and the schema, browse and mutate of the
+/// JetBrains-style data editor (ADR-101). Identifiers resolve against SQLite's catalog
+/// before they reach SQL text, reads accept only the structured parameterized `filters[]`
+/// (the raw-WHERE escape hatch answers a 400), and writes run in one transaction with the
+/// row's `__xmin` version compared against the token the client loaded.
+///
+/// The TS caches `listUserTables`/`getTableInfo` for 60 s; they are not ported, because
+/// a schema migration restarts the process either way and every call here reads the live
+/// catalog, so the injection allowlist is only ever fresher.
+enum AdminDatabaseArea {
+    /// `INTERNAL_TABLES`: the bigint sequences' state stays out of the editor.
+    static let internalTables: Set<String> = ["vision_sequences"]
+
+    /// `DERIVED_TABLES`: the former materialized views, browsable and read-only.
+    static let derivedTables: Set<String> = ["mv_monthly_summary", "mv_category_totals"]
+
+    /// The TS editor's user_settings domain guard (its table and setting key).
+    static let settingsTables: Set<String> = ["user_settings"]
+    static let transferSettingKey = "includeTransfers"
+
+    /// The table `mapDbError`'s 55P03 wording names.
+    static let accountTables: Set<String> = ["accounts"]
+
+    /// `MATVIEW_BASE_TABLES`: an edit schedules the debounced refresh.
+    static let matviewBaseTables: Set<String> = ["transactions", "recipients", "categories"]
+
+    /// `FILTER_OPS`.
+    static let filterOps: Set<String> = [
+        "eq", "ne", "lt", "lte", "gt", "gte", "contains", "startsWith", "isnull", "notnull",
+    ]
+
+    /// `String(opts.dir).toLowerCase() === "desc"`.
+    static let descendingWords: Set<String> = ["desc"]
+
+    /// The null-presence and LIKE operators of `buildFilterFragment`'s branches.
+    static let nullFilterOps: Set<String> = ["isnull"]
+    static let notNullFilterOps: Set<String> = ["notnull"]
+    static let likeFilterOps: Set<String> = ["contains", "startsWith"]
+    static let containsFilterOps: Set<String> = ["contains"]
+
+    static let defaultPageSize = 100
+    static let maxPageSize = 500
+
+    /// The vacuum route's per-process bookkeeping and the dbstat probe's cached answer.
+    public final class State: Sendable {
+        let runs = AdminMaintenanceRuns()
+        /// Whether this SQLite build has the dbstat virtual table (nil: not probed yet).
+        let hasDbstat: Mutex<Bool?> = Mutex(nil)
+    }
+
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, state: State,
+        followUps: LedgerFollowUps
+    ) {
+        backend.serve(OpenAPIOperations.AdminDatabaseStats.self) { _ in
+            try await database.run { session in
+                try stats(session, database: database, state: state)
+            }
+        }
+        backend.serve(OpenAPIOperations.AdminDatabaseVacuum.self) { request in
+            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+            try AdminVacuumBody.validate(body)
+            let table = AdminVacuumBody.table(body)
+            return try await database.run { session in
+                try vacuum(session, table: table, state: state)
+            }
+        }
+        backend.serve(OpenAPIOperations.AdminGetTableSchema.self) { request in
+            let table = try requireTable(request)
+            return try await database.run { session in
+                HandlerResult(data: try tableInfo(session, table).json)
+            }
+        }
+        backend.serve(OpenAPIOperations.AdminGetTableRows.self) { request in
+            try await database.run { session in
+                try readRows(session, request: request)
+            }
+        }
+        backend.serve(OpenAPIOperations.AdminMutateTableRows.self) { request in
+            let table = try requireTable(request)
+            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+            let (changes, dryRun) = try AdminMutateBody.parse(body)
+            return try await database.run { session in
+                try applyMutations(
+                    session, table: table, changes: changes, dryRun: dryRun, followUps: followUps)
+            }
+        }
+    }
+
+    /// `tableParamsSchema`: a table path segment is always a non-empty string, so the
+    /// schema's own `min(1)` never fails; an empty segment does not match the route and
+    /// stays with the fallback, as Express answers its own 404.
+    static func requireTable(_ request: InProcessRequest) throws -> String {
+        guard let table = request.pathParameters["table"], !table.isEmpty else {
+            throw BackendHTTPError.validation(
+                "table: Too small: expected string to have >=1 characters")
+        }
+        return table
+    }
+
+    // MARK: - Identifier safety
+
+    /// `quoteIdent`.
+    static func quoteIdent(_ name: String) -> String {
+        "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\""
+    }
+
+    /// `resolveIdent`: the catalog's own copy of a caller-supplied name, or nil when the
+    /// catalog holds no exact case-sensitive match. Every identifier that reaches SQL text
+    /// goes through here first.
+    static func resolveIdent(_ name: String, allowed: some Sequence<String>) -> String? {
+        guard !name.isEmpty else { return nil }
+        for candidate in allowed where candidate == name { return candidate }
+        return nil
+    }
+
+    /// `clampInt`: `Number.parseInt` with NaN falling back, clamped to the bounds.
+    static func clampInt(_ value: String?, fallback: Int, min: Int, max: Int) -> Int {
+        guard let value else { return fallback }
+        guard let n = JavaScriptInteger.parse(value), n.isFinite, n.rounded(.towardZero) == n else {
+            return fallback
+        }
+        return Swift.min(Swift.max(Int(n), min), max)
+    }
+
+    /// `listUserTables`: the main schema's ordinary tables, without SQLite's own and the
+    /// sequence table.
+    static func listUserTables(_ session: BackendSession) throws -> [String] {
+        let rows = try session.rows(
+            """
+            SELECT name FROM pragma_table_list
+             WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'
+             ORDER BY name
+            """)
+        return try rows.compactMap { try $0.text("name") }.filter { !internalTables.contains($0) }
+    }
+
+    /// `resolveEditableTable`: the catalog's copy, or the route's 404.
+    static func resolveEditableTable(_ session: BackendSession, _ table: String) throws -> String {
+        guard let resolved = resolveIdent(table, try listUserTables(session)) else {
+            throw BackendHTTPError.notFound("Unknown table: \(table)")
+        }
+        return resolved
+    }
+
+    // MARK: - Introspection
+
+    /// `DECIMAL_TYPE`.
+    static func decimalTypeParts(_ declared: String) -> (precision: Int?, scale: Int?)? {
+        let trimmed = declared.trimmingCharacters(in: .whitespaces).uppercased()
+        guard trimmed.hasPrefix("DECIMAL_TEXT") else { return nil }
+        var rest = trimmed.dropFirst("DECIMAL_TEXT".count).trimmingCharacters(in: .whitespaces)
+        guard rest.hasPrefix("("), rest.hasSuffix(")") else { return (nil, nil) }
+        rest = String(rest.dropFirst().dropLast())
+        let parts = rest.split(separator: ",", maxSplits: 1).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard let precisionText = parts.first, let precision = Int(precisionText) else { return nil }
+        let scale = parts.count > 1 ? (Int(parts[1]) ?? 0) : 0
+        return (precision, scale)
+    }
+
+    /// The declared types whose single primary key aliases the rowid.
+    static let rowidAliasTypes: Set<String> = ["INTEGER"]
+
+    /// `storageOf`'s `simple` table: the declared types with a plain storage kind.
+    static let simpleKinds: [String: AdminColumnStorage.Kind] = [
+        "INTEGER": .integer, "INT": .integer, "SMALLINT": .integer,
+        "BIGINT": .bigint,
+        "REAL": .real, "DOUBLE PRECISION": .real,
+        "TEXT": .text, "": .text,
+        "BOOLEAN": .boolean,
+        "TIMESTAMPTZ_TEXT": .timestamptz,
+        "DATE_TEXT": .date,
+        "JSONB_TEXT": .jsonb,
+        "JSON_TEXT": .json,
+        "TEXT_ARRAY": .array,
+        "UUID_TEXT": .uuid,
+    ]
+
+    /// `storageOf`: the storage kind of a declared column type.
+    static func storageOf(_ declared: String) -> AdminColumnStorage {
+        if let decimal = decimalTypeParts(declared) {
+            return AdminColumnStorage(
+                kind: .decimal, precision: decimal.precision, scale: decimal.scale, declared: declared)
+        }
+        let t = declared.trimmingCharacters(in: .whitespaces).uppercased()
+        return AdminColumnStorage(
+            kind: Self.simpleKinds[t] ?? .other, precision: nil, scale: nil, declared: declared)
+    }
+
+    /// `PG_TYPE_NAMES`: PostgreSQL's information_schema pair for a storage kind.
+    static func pgTypeNames(_ kind: AdminColumnStorage.Kind) -> (String, String)? {
+        switch kind {
+        case .integer: return ("integer", "int4")
+        case .bigint: return ("bigint", "int8")
+        case .real: return ("double precision", "float8")
+        case .decimal: return ("numeric", "numeric")
+        case .text: return ("text", "text")
+        case .boolean: return ("boolean", "bool")
+        case .timestamptz: return ("timestamp with time zone", "timestamptz")
+        case .date: return ("date", "date")
+        case .jsonb: return ("jsonb", "jsonb")
+        case .json: return ("json", "json")
+        case .array: return ("ARRAY", "_text")
+        case .uuid: return ("uuid", "uuid")
+        case .other: return nil
+        }
+    }
+
+    /// `getTableInfo`: the table's columns from `pragma_table_xinfo`, without the hidden
+    /// virtual-table bookkeeping columns, with the primary key in the catalog's order.
+    static func tableInfo(_ session: BackendSession, _ table: String) throws -> AdminTableInfo {
+        let safeTable = try resolveEditableTable(session, table)
+        let rows = try session.rows(
+            """
+            SELECT cid, name, type, "notnull", dflt_value, pk, hidden
+              FROM pragma_table_xinfo(?)
+             WHERE hidden <> 1
+             ORDER BY cid
+            """,
+            [.text(safeTable)])
+        var pkRows: [(pk: Int64, name: String, type: String)] = []
+        var storage: [String: AdminColumnStorage] = [:]
+        var columns: [AdminColumnMeta] = []
+        var rowidAlias: String?
+        for row in rows {
+            let pk = try row.int64("pk")
+            let name = try row.text("name")
+            let type = try row.text("type")
+            if pk > 0 { pkRows.append((pk, name, type)) }
+            let store = storageOf(type)
+            storage[name] = store
+            let hidden = try row.int64("hidden")
+            let generated = hidden == 2 || hidden == 3
+            let names: (String, String)
+            if let pg = pgTypeNames(store.kind) {
+                names = pg
+            } else {
+                let lowered = type.trimmingCharacters(in: .whitespaces).lowercased()
+                names = (lowered.isEmpty ? "text" : lowered, lowered.isEmpty ? "text" : lowered)
+            }
+            columns.append(
+                AdminColumnMeta(
+                    name: name, dataType: names.0, udtName: names.1,
+                    nullable: (try row.int64("notnull")) == 0 && pk == 0,
+                    hasDefault: (try row.value("dflt_value")) != .null,
+                    generated: generated, writable: !generated))
+        }
+        pkRows.sort { $0.pk < $1.pk }
+        // An INTEGER PRIMARY KEY aliases the rowid: SQLite assigns it on insert, as a
+        // serial default did.
+        if pkRows.count == 1,
+            rowidAliasTypes.contains(pkRows[0].type.trimmingCharacters(in: .whitespaces).uppercased())
+        {
+            rowidAlias = pkRows[0].name
+        }
+        if let alias = rowidAlias {
+            for index in columns.indices where columns[index].name == alias {
+                columns[index].hasDefault = true
+            }
+        }
+        return AdminTableInfo(
+            table: safeTable, columns: columns, primaryKey: pkRows.map(\.name), storage: storage)
+    }
+
+    // MARK: - Value coercion
+
+    /// `PG_INPUT_TYPE`: PostgreSQL's name of a storage kind's type, for input errors.
+    static func pgInputType(_ kind: AdminColumnStorage.Kind) -> String {
+        switch kind {
+        case .integer: return "integer"
+        case .bigint: return "bigint"
+        case .real: return "double precision"
+        case .decimal: return "numeric"
+        case .text: return "text"
+        case .boolean: return "boolean"
+        case .timestamptz: return "timestamp with time zone"
+        case .date: return "date"
+        case .jsonb, .json: return "json"
+        case .array: return "text[]"
+        case .uuid: return "uuid"
+        case .other: return "text"
+        }
+    }
+
+    /// `inputText`: the text node-postgres sent to PostgreSQL's input functions.
+    static func inputText(_ value: JSValue) -> String {
+        switch value {
+        case .string(let text): return text
+        case .number, .bool: return value.javaScriptString
+        case .array, .object: return value.jsonText
+        case .null: return "null"
+        }
+    }
+
+    /// `invalidInput`: the 22P02 PostgreSQL raised for text its input function could not
+    /// read.
+    static func invalidInput(
+        _ kind: AdminColumnStorage.Kind, _ value: JSValue
+    ) -> BackendHTTPError {
+        let prefix = kind == .array
+            ? "malformed array literal" : "invalid input syntax for type \(pgInputType(kind))"
+        return BackendHTTPError.validation(
+            "Invalid value for column type: \(prefix): \"\(inputText(value))\"")
+    }
+
+    /// `outOfRange`.
+    static func outOfRange(
+        _ kind: AdminColumnStorage.Kind, _ value: JSValue
+    ) -> BackendHTTPError {
+        BackendHTTPError.validation(
+            "Invalid value for column type: value \"\(inputText(value))\" is out of range for type "
+                + pgInputType(kind))
+    }
+
+    /// `INTEGER_TEXT`.
+    static func isIntegerText(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return false }
+        let digits = signMarks.contains(first) ? trimmed.dropFirst() : trimmed[...]
+        return !digits.isEmpty && digits.allSatisfy(\.isNumber)
+    }
+
+    /// The signs `INTEGER_TEXT` accepts before the digits.
+    static let signMarks: Set<Character> = ["+", "-"]
+
+    /// `TRUE_WORDS` and `FALSE_WORDS`.
+    static let trueWords: Set<String> = ["t", "tr", "tru", "true", "y", "ye", "yes", "on", "1"]
+    static let falseWords: Set<String> = ["f", "fa", "fal", "fals", "false", "n", "no", "of", "off", "0"]
+
+    /// `DATE_PREFIX`: PostgreSQL's date input reads the calendar day and ignores a time.
+    static func datePrefix(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bytes = Array(trimmed.utf8)
+        func digit(_ index: Int) -> Bool {
+            index < bytes.count && bytes[index] >= 48 && bytes[index] <= 57
+        }
+        guard bytes.count >= 10,
+            digit(0), digit(1), digit(2), digit(3), bytes[4] == 45,
+            digit(5), digit(6), bytes[7] == 45, digit(8), digit(9),
+            bytes.count == 10 || bytes[10] == UInt8(ascii: "T") || bytes[10] == UInt8(ascii: " ")
+        else { return nil }
+        return String(trimmed.prefix(10))
+    }
+
+    /// `coerceInteger`: the kind's range check, then the driver's number form.
+    static func coerceInteger(_ value: JSValue, _ kind: AdminColumnStorage.Kind) throws -> JSValue {
+        var n = Int64(0)
+        switch value {
+        case .number(let number):
+            guard number.isFinite, number.rounded(.towardZero) == number else {
+                throw invalidInput(kind, value)
+            }
+            guard let exact = Int64(exactly: number) else { throw outOfRange(kind, value) }
+            n = exact
+        case .string(let text):
+            guard isIntegerText(text),
+                let parsed = Int64(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            else {
+                throw invalidInput(kind, value)
+            }
+            n = parsed
+        default:
+            throw invalidInput(kind, value)
+        }
+        let bounds: (Int64, Int64) =
+            kind == .integer
+            ? (Int64(Int32.min), Int64(Int32.max)) : (Int64.min, Int64.max)
+        if n < bounds.0 || n > bounds.1 { throw outOfRange(kind, value) }
+        return .number(Double(n))
+    }
+
+    /// `coerceBoolean`.
+    static func coerceBoolean(_ value: JSValue) throws -> JSValue {
+        switch value {
+        case .bool(let flag): return .number(flag ? 1 : 0)
+        case .number(let number):
+            if number == 1 || number == 0 { return .number(number) }
+            throw invalidInput(.boolean, value)
+        case .string(let text):
+            let word = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if trueWords.contains(word) { return .number(1) }
+            if falseWords.contains(word) { return .number(0) }
+            throw invalidInput(.boolean, value)
+        default:
+            throw invalidInput(.boolean, value)
+        }
+    }
+
+    /// `coerceUuid`.
+    static func coerceUuid(_ value: JSValue) throws -> JSValue {
+        let text: String
+        if case .string(let raw) = value {
+            text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            text = ""
+        }
+        var hex = text
+        if hex.hasPrefix("{"), hex.hasSuffix("}") { hex = String(hex.dropFirst().dropLast()) }
+        hex = hex.replacingOccurrences(of: "-", with: "")
+        let isHex = hex.count == 32 && hex.utf8.allSatisfy { byte in
+            (byte >= 48 && byte <= 57) || (byte >= 97 && byte <= 102) || (byte >= 65 && byte <= 70)
+        }
+        guard isHex else { throw invalidInput(.uuid, value) }
+        let lowered = hex.lowercased()
+        let formatted =
+            "\(lowered.prefix(8))-\(lowered.dropFirst(8).prefix(4))-\(lowered.dropFirst(12).prefix(4))"
+            + "-\(lowered.dropFirst(16).prefix(4))-\(lowered.dropFirst(20))"
+        return .string(formatted)
+    }
+
+    /// `coerceArray`.
+    static func coerceArray(_ value: JSValue) throws -> JSValue {
+        var parsed = value
+        if case .string(let text) = value {
+            guard let array = JSValue.parse(text) else { throw invalidInput(.array, value) }
+            parsed = array
+        }
+        guard case .array = parsed else { throw invalidInput(.array, value) }
+        return parsed
+    }
+
+    /// `coerceValue`: the value as the column's storage holds it, as PostgreSQL's input
+    /// function for the column type read node-postgres's text. Types written through a
+    /// SQL storage function only get their text here; the function validates and
+    /// canonicalizes.
+    static func coerceValue(_ value: JSValue, _ storage: AdminColumnStorage?) throws -> JSValue {
+        if value == .null { return .null }
+        let kind = storage?.kind ?? .other
+        switch kind {
+        case .integer, .bigint:
+            return try coerceInteger(value, kind)
+        case .real:
+            let n: Double
+            switch value {
+            case .number(let number): n = number
+            case .string(let text):
+                guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+                    throw invalidInput(kind, value)
+                }
+                n = JavaScriptNumber.fromString(text)
+            default:
+                throw invalidInput(kind, value)
+            }
+            guard n.isFinite else { throw invalidInput(kind, value) }
+            return .number(n)
+        case .boolean:
+            return try coerceBoolean(value)
+        case .uuid:
+            return try coerceUuid(value)
+        case .array:
+            return try coerceArray(value)
+        case .date:
+            return .string(datePrefix(inputText(value)) ?? inputText(value))
+        case .timestamptz:
+            return .string(inputText(value))
+        case .decimal, .jsonb, .json, .text, .other:
+            return .string(inputText(value))
+        }
+    }
+
+    /// `storagePlaceholder`: the storage function that validates and canonicalizes the
+    /// value, so the column's CHECK passes.
+    static func storagePlaceholder(
+        _ placeholder: String, _ storage: AdminColumnStorage?
+    ) -> String {
+        switch storage?.kind {
+        case .decimal:
+            if storage?.precision == nil { return "vision_numeric(\(placeholder))" }
+            return "vision_numeric(\(placeholder), \(storage?.precision ?? 0), \(storage?.scale ?? 0))"
+        case .jsonb:
+            return "vision_jsonb(\(placeholder))"
+        case .timestamptz:
+            return "vision_ts(\(placeholder))"
+        case .date:
+            return "ts_date(\(placeholder))"
+        default:
+            return placeholder
+        }
+    }
+
+    /// A coerced value bound as `toSqlParam` binds it.
+    static func bound(_ value: JSValue) throws -> SQLValue {
+        switch value {
+        case .null: return .null
+        case .bool(let flag): return .integer(flag ? 1 : 0)
+        case .number(let number): return PlannedArea.looseSQL(.number(number))
+        case .string(let text): return .text(text)
+        case .array, .object: return .text(value.jsonText)
+        }
+    }
+}
+
+// MARK: - Reads
+
+extension AdminDatabaseArea {
+    /// `rowVersionSql`: every stored value in its exact SQL literal form, so the text
+    /// changes whenever any value does.
+    static func rowVersionSql(_ columns: [AdminColumnMeta]) -> String {
+        columns.map { "quote(\(quoteIdent($0.name)))" }.joined(separator: " || ',' || ")
+    }
+
+    /// `rowVersionToken`: a sha256 digest of the row-version text, as `__xmin` goes out.
+    static func rowVersionToken(_ text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.utf8))
+        return String(digest.map { String(format: "%02x", $0) }.joined().prefix(32))
+    }
+
+    /// `filterText`: a filter value for LIKE patterns.
+    static func filterText(_ value: JSValue) -> String {
+        switch value {
+        case .string(let text): return text
+        case .array, .object: return value.jsonText
+        default: return value.javaScriptString
+        }
+    }
+
+    /// `columnText`: the column as text, the way PostgreSQL's `col::text` matched it.
+    static func columnText(_ col: String, _ storage: AdminColumnStorage?) -> String {
+        if storage?.kind == .boolean {
+            return "(CASE \(col) WHEN 1 THEN 'true' WHEN 0 THEN 'false' END)"
+        }
+        return "CAST(\(col) AS TEXT)"
+    }
+
+    /// One decoded filter clause of the browse UI.
+    struct AdminFilter: Sendable {
+        var column: String
+        var op: String?
+        var value: JSValue?
+    }
+
+    /// `dbFiltersSchema` through `parseInput(…, { prefix: "Invalid filters parameter" })`:
+    /// the JSON array of structured clauses, or the route's 400 with the JavaScriptCore
+    /// parse error's message (`JSON.parse` of the raw parameter).
+    static func parseFilters(_ raw: String) throws -> [AdminFilter] {
+        switch JavaScriptJSON.shared.parse(raw) {
+        case .failure(let message):
+            throw BackendHTTPError.validation("Invalid filters parameter: \(message)")
+        case .success(let parsed):
+            guard case .array(let items)? = parsed else {
+                throw BackendHTTPError.validation(
+                    "Invalid filters parameter: filters must be an array")
+            }
+            var filters: [AdminFilter] = []
+            for (index, item) in items.enumerated() {
+                guard case .object(let object)? = item else {
+                    throw BackendHTTPError.validation(
+                        "Invalid filters parameter: filters must be an array")
+                }
+                guard let column = object["column"]?.stringValue else {
+                    throw BackendHTTPError.validation(
+                        "Invalid filters parameter: \(index).column: Invalid input: expected string, received "
+                            + (object["column"]?.zodTypeName ?? "undefined"))
+                }
+                filters.append(
+                    AdminFilter(
+                        column: column, op: object["op"]?.stringValue,
+                        value: object.has("value") ? object["value"] : nil))
+            }
+            return filters
+        }
+    }
+
+    /// `buildFilterFragment`.
+    static func buildFilterFragment(
+        _ filter: AdminFilter, into arguments: inout [SQLValue], columnNames: Set<String>,
+        storage: [String: AdminColumnStorage]
+    ) throws -> String {
+        guard let column = resolveIdent(filter.column, columnNames) else {
+            throw BackendHTTPError.validation("Unknown filter column: \(filter.column)")
+        }
+        let op = filter.op ?? "eq"
+        guard filterOps.contains(op) else {
+            throw BackendHTTPError.validation("Unknown filter operator: \(op)")
+        }
+        let col = quoteIdent(column)
+        let store = storage[column]
+        if nullFilterOps.contains(op) { return "\(col) IS NULL" }
+        if notNullFilterOps.contains(op) { return "\(col) IS NOT NULL" }
+        if likeFilterOps.contains(op) {
+            let text = filterText(filter.value ?? .null)
+            arguments.append(.text(containsFilterOps.contains(op) ? "%\(text)%" : "\(text)%"))
+            return "ilike(\(columnText(col, store)), ?)"
+        }
+        let coerced = try coerceValue(filter.value ?? .null, store)
+        arguments.append(try bound(coerced))
+        let decimalComparisons: [String: String] = [
+            "eq": "dec_eq", "ne": "dec_ne", "lt": "dec_lt", "lte": "dec_le", "gt": "dec_gt",
+            "gte": "dec_ge",
+        ]
+        let sqlComparisons: [String: String] = [
+            "eq": "=", "ne": "<>", "lt": "<", "lte": "<=", "gt": ">", "gte": ">=",
+        ]
+        if store?.kind == .decimal {
+            return "\(decimalComparisons[op] ?? "dec_eq")(\(col), ?)"
+        }
+        return "\(col) \(sqlComparisons[op] ?? "=") \(storagePlaceholder("?", store))"
+    }
+
+    /// One column the rows are ordered and the cursor advances on (`CursorColumn`).
+    struct CursorColumn: Sendable {
+        /// The SQL the rows are ordered by.
+        var expression: String
+        /// The SQL the cursor's value is projected from.
+        var value: String
+        /// Wraps a bound cursor value so it compares like `expression` (`dec_key`).
+        var decimal: Bool
+        var contextKey: String
+        var rowid: Bool
+        var valueKey: String
+    }
+
+    static func cursorColumnFor(_ column: String, _ storage: AdminColumnStorage?) -> CursorColumn {
+        let col = quoteIdent(column)
+        let decimal = storage?.kind == .decimal
+        return CursorColumn(
+            expression: decimal ? "dec_key(\(col))" : col, value: col, decimal: decimal,
+            contextKey: column, rowid: false, valueKey: "")
+    }
+
+    /// The `filters` digest of the cursor context: sha256 of `JSON.stringify(filters)`.
+    static func filtersDigest(_ filters: [AdminFilter]) -> String {
+        let items: [JSValue] = filters.map { filter in
+            var object = JSObject()
+            object["column"] = .string(filter.column)
+            if let op = filter.op { object["op"] = .string(op) }
+            if let value = filter.value { object["value"] = value }
+            return .object(object)
+        }
+        let digest = SHA256.hash(data: Data(JSValue.array(items).jsonText.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The cursor's JSON text, in the object literal's key order (`{...cursorContext,
+    /// values}` of the route's `Buffer.from(JSON.stringify(…))`).
+    static func cursorText(
+        table: String, orderColumns: [String], dir: String, filtersDigest: String,
+        values: [String?]
+    ) -> String {
+        let order = orderColumns.map { JSValue.string($0).jsonText }.joined(separator: ",")
+        let valueTexts = values.map { value in
+            value.map { JSValue.string($0).jsonText } ?? "null"
+        }
+        return
+            "{\"v\":2,\"table\":\(JSValue.string(table).jsonText),\"orderColumns\":[\(order)],\"dir\":\(JSValue.string(dir).jsonText),"
+            + "\"filters\":\"\(filtersDigest)\",\"values\":[\(valueTexts.joined(separator: ","))]}"
+    }
+
+    /// `Buffer.toString("base64url")` and back.
+    static func base64URLEncode(_ text: String) -> String {
+        Data(text.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func base64URLDecode(_ text: String) -> Data? {
+        var base64 =
+            text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64 += "=" }
+        return Data(base64Encoded: base64)
+    }
+
+    /// `readRows`: one page of rows on the session's serialized connection, with the
+    /// structured filters, the sort, and the opaque cursor the page before produced. Only
+    /// the `filters[]` path exists: the raw `where` parameter answers the 400 that closed
+    /// the ADR-101 escape hatch. TS reads on a `PRAGMA query_only` snapshot connection;
+    /// the actor's serialized session is that snapshot — no other statement interleaves.
+    static func readRows(
+        _ session: BackendSession, request: InProcessRequest
+    ) throws -> HandlerResult {
+        let table = try requireTable(request)
+        let info = try tableInfo(session, table)
+        let safeTable = info.table
+        let columns = info.columns
+        let primaryKey = info.primaryKey
+        let columnNames = Set(columns.map(\.name))
+
+        let limit = clampInt(
+            request.query("limit"), fallback: defaultPageSize, min: 1, max: maxPageSize)
+        var arguments: [SQLValue] = []
+        var whereParts: [String] = []
+
+        let filters = request.query("filters").map { try parseFilters($0) } ?? []
+        for filter in filters {
+            whereParts.append(
+                try buildFilterFragment(
+                    filter, into: &arguments, columnNames: columnNames, storage: info.storage))
+        }
+
+        if let where = request.query("where"),
+            !where.trimmingCharacters(in: .whitespaces).isEmpty
+        {
+            throw BackendHTTPError.validation(
+                "The raw WHERE parameter has been removed. Use the structured filters[] parameter instead.")
+        }
+
+        let dir = descendingWords.contains((request.query("dir") ?? "").lowercased()) ? "DESC" : "ASC"
+        var orderColumns: [String] = []
+        if let orderBy = request.query("orderBy"), !orderBy.isEmpty {
+            guard let orderCol = resolveIdent(orderBy, columnNames) else {
+                throw BackendHTTPError.validation("Unknown sort column: \(orderBy)")
+            }
+            orderColumns.append(orderCol)
+        }
+        for pk in primaryKey where !orderColumns.contains(pk) { orderColumns.append(pk) }
+        var cursorColumns = orderColumns.map { cursorColumnFor($0, info.storage[$0]) }
+        if primaryKey.isEmpty {
+            // A table without a primary key still has its rowid, a unique tiebreak.
+            cursorColumns.append(
+                CursorColumn(
+                    expression: "rowid", value: "rowid", decimal: false,
+                    contextKey: "__system_rowid", rowid: true, valueKey: ""))
+        }
+        var reservedAliases = columnNames
+        for index in cursorColumns.indices {
+            let base = "__vision_cursor_value_\(index + 1)"
+            var alias = base
+            var suffix = 2
+            while reservedAliases.contains(alias) {
+                alias = "\(base)_\(suffix)"
+                suffix += 1
+            }
+            cursorColumns[index].valueKey = alias
+            reservedAliases.insert(alias)
+        }
+        let orderSql =
+            "ORDER BY "
+            + cursorColumns.map { "\($0.expression) \(dir) NULLS LAST" }.joined(separator: ", ")
+
+        let digest = filtersDigest(filters)
+        if let cursor = request.query("cursor") {
+            let decoded: JSValue
+            guard let data = base64URLDecode(cursor), let parsed = JSValue.parse(data) else {
+                throw BackendHTTPError.validation("Invalid pagination cursor")
+            }
+            decoded = parsed
+            // A non-object payload (e.g. `null`) is mismatched like any other bad cursor.
+            guard case .object(let payload) = decoded else {
+                throw BackendHTTPError.validation(
+                    "Pagination cursor does not match the current table, sort, or filters")
+            }
+            let cursorContextOrder = cursorColumns.map(\.contextKey)
+            var rawValues: [JSValue] = []
+            if case .array(let values)? = payload["values"] { rawValues = values }
+            guard (payload["v"]?.numberValue) == 2,
+                payload["table"]?.stringValue == safeTable,
+                payload["dir"]?.stringValue == dir,
+                payload["filters"]?.stringValue == digest,
+                payload["orderColumns"]?.arrayValue.map(\.stringValue) == cursorContextOrder,
+                rawValues.count == cursorColumns.count,
+                rawValues.allSatisfy({ $0 == .null || $0.stringValue != nil })
+            else {
+                throw BackendHTTPError.validation(
+                    "Pagination cursor does not match the current table, sort, or filters")
+            }
+            let ascending = dir != "DESC"
+            var branches: [String] = []
+            for (index, column) in cursorColumns.enumerated() {
+                var prefix: [String] = []
+                for (prior, priorColumn) in cursorColumns[0..<index].enumerated() {
+                    arguments.append(.text(rawValues[prior].stringValue ?? ""))
+                    let boundSql = priorColumn.decimal ? "dec_key(?)" : "?"
+                    prefix.append(
+                        priorColumn.rowid
+                            ? "\(priorColumn.expression) = \(boundSql)"
+                            : "\(priorColumn.expression) IS NOT DISTINCT FROM \(boundSql)")
+                }
+                guard let text = rawValues[index].stringValue else { continue }
+                arguments.append(.text(text))
+                let boundSql = column.decimal ? "dec_key(?)" : "?"
+                let comparison = column.rowid
+                    ? "\(column.expression) \(ascending ? ">" : "<") \(boundSql)"
+                    : "(\(column.expression) \(dir == "ASC" ? ">" : "<") \(boundSql) OR \(column.value) IS NULL)"
+                branches.append("(\((prefix + [comparison]).joined(separator: " AND ")))")
+            }
+            if branches.isEmpty { whereParts.append("FALSE") } else {
+                whereParts.append("(\(branches.joined(separator: " OR ")))")
+            }
+        }
+
+        let cursorWhereSql =
+            whereParts.isEmpty ? "" : "WHERE \(whereParts.joined(separator: " AND "))"
+        let tbl = quoteIdent(safeTable)
+        // The row version rides along as the hidden optimistic-concurrency token. Cursor
+        // boundaries are the stored text, not the decoded values, which keeps timestamp
+        // microseconds and exact decimals and bigints.
+        let cursorSelect = cursorColumns
+            .map { ", \($0.value) AS \(quoteIdent("\($0.valueKey)::text"))" }.joined()
+        let dataSql =
+            "SELECT *, \(rowVersionSql(columns)) AS __xmin\(cursorSelect) FROM \(tbl) \(cursorWhereSql) \(orderSql) LIMIT \(limit + 1)"
+
+        let rows: [SQLRow]
+        do {
+            rows = try session.rows(dataSql, arguments)
+        } catch {
+            throw mapDbError(error)
+        }
+        let hasMore = rows.count > limit
+        let page = rows.prefix(limit)
+        let last = page.last
+        let nextCursor: JSONValue =
+            hasMore && last != nil
+            ? .string(
+                base64URLEncode(
+                    cursorText(
+                        table: safeTable, orderColumns: cursorColumns.map(\.contextKey),
+                        dir: dir, filtersDigest: digest,
+                        values: cursorColumns.map { column in
+                            last.flatMap { row in
+                                (try? row.value(column.valueKey)).flatMap { value in
+                                    value == .null ? nil : storedText(value)
+                                }
+                            }
+                        })))
+            : .null
+        let items: [JSONValue] = try page.map { row in
+            var object: [String: JSONValue] = [:]
+            for column in columns {
+                object[column.name] = try wireValue(row, column.name, info.storage)
+            }
+            for column in cursorColumns { object[column.valueKey] = nil }
+            let version = try row.text("__xmin")
+            object["__xmin"] = .string(rowVersionToken(version))
+            return .object(object)
+        }
+        // `total` is undefined (the key absent) once a cursor page or a `hasMore` page
+        // answers, exactly as the route's `undefined` drops out of the envelope.
+        var answer: [String: JSONValue] = [
+            "table": .string(safeTable),
+            "columns": .array(columns.map { .object($0.json) }),
+            "primaryKey": .array(primaryKey.map(JSONValue.string)),
+            "rows": .array(items),
+            "limit": .int(limit),
+            "hasMore": .bool(hasMore),
+            "nextCursor": nextCursor,
+        ]
+        if request.query("cursor") == nil, !hasMore { answer["total"] = .int(items.count) }
+        return HandlerResult(data: .object(answer))
+    }
+
+    /// The stored text of a raw value, as the `::text` cursor alias reads it
+    /// (`sqlText` of `values.ts`).
+    static func storedText(_ value: SQLValue) -> String? {
+        switch value {
+        case .null: return nil
+        case .integer(let number): return String(number)
+        case .real(let number): return SQLArguments.javaScriptText(number)
+        case .text(let text): return text
+        case .blob(let bytes): return bytes.map(String.init).joined(separator: ",")
+        }
+    }
+
+    /// One stored value as the admin rows answers hold it: the sqlite driver's read
+    /// (`values.ts`) — the column's declared storage decides what the raw value means —
+    /// with `withWireDates` returning a DATE column to its calendar-day text.
+    static func wireValue(
+        _ row: SQLRow, _ column: String, _ storage: [String: AdminColumnStorage]
+    ) throws -> JSONValue {
+        let value = try row.value(column)
+        if value == .null { return .null }
+        switch storage[column]?.kind ?? .other {
+        case .boolean:
+            return .bool(try row.bool(column))
+        case .timestamptz:
+            return .string(try row.instant(column).text)
+        case .jsonb, .json, .array:
+            let text = try row.text(column)
+            guard let parsed = JSValue.parse(text) else {
+                throw SQLRowDecodingError(column: column, problem: "unreadable JSON: \(text)")
+            }
+            return parsed.envelopeValue
+        case .bigint:
+            return .string(String(try row.int64(column)))
+        case .date:
+            return .string(try row.text(column))
+        default:
+            switch value {
+            case .integer(let number): return .int(Int(number))
+            case .real(let number): return .double(number)
+            case .text(let text): return .string(text)
+            case .blob(let bytes):
+                // `JSON.stringify` of the driver's Uint8Array: an object of index keys.
+                return .object(
+                    Dictionary(uniqueKeysWithValues: bytes.enumerated().map {
+                        (String($0.offset), .int(Int($0.element)))
+                    }))
+            case .null: return .null
+            }
+        }
+    }
+}
+
+// MARK: - Mutation building
+
+extension AdminDatabaseArea {
+    /// `literalForDisplay`: a parameter as the preview shows it.
+    static func literalForDisplay(_ value: JSValue) -> String {
+        if value == .null { return "NULL" }
+        switch value {
+        case .number(let number): return SQLArguments.javaScriptText(number)
+        case .bool(let flag): return flag ? "TRUE" : "FALSE"
+        case .object, .array:
+            return "'\(value.jsonText.replacingOccurrences(of: "'", with: "''"))'"
+        case .string(let text):
+            return "'\(text.replacingOccurrences(of: "'", with: "''"))'"
+        }
+    }
+
+    /// `normalizeWrite`.
+    static func normalizeWrite(_ value: JSValue?) -> JSValue { value ?? .null }
+
+    /// `requireColumn`.
+    static func requireColumn(_ info: AdminTableInfo, _ name: String) throws -> AdminColumnMeta {
+        guard let meta = info.columns.first(where: { $0.name == name }) else {
+            throw BackendHTTPError.validation("Unknown column \"\(name)\"")
+        }
+        return meta
+    }
+
+    /// A built statement: its SQL, the coerced bound arguments, and each argument's
+    /// display form for the preview (`MutationSql`).
+    struct BoundStatement: Sendable {
+        var sql: String
+        var arguments: [SQLValue]
+        var literals: [String]
+    }
+
+    /// `primaryKeyWhere`'s `out`: the bound values in the order the placeholders number
+    /// them.
+    static func primaryKeyWhere(
+        _ pk: JSObject, _ info: AdminTableInfo, into statement: inout BoundStatement
+    ) throws -> String {
+        var parts: [String] = []
+        for key in info.primaryKey {
+            let value = normalizeWrite(pk[key])
+            statement.arguments.append(try bound(try coerceValue(value, info.storage[key])))
+            statement.literals.append(literalForDisplay(value))
+            parts.append("\(quoteIdent(key)) = \(storagePlaceholder("?", info.storage[key]))")
+        }
+        return parts.joined(separator: " AND ")
+    }
+
+    /// `buildMutationSql`: the primary statement (INSERT/UPDATE/DELETE) for a change,
+    /// used both for dry-run previews and for execution, so the SQL shown to the user is
+    /// exactly what runs.
+    static func buildMutationSql(
+        _ table: String, _ change: AdminChange, _ info: AdminTableInfo, index: Int
+    ) throws -> BoundStatement {
+        let tbl = quoteIdent(table)
+
+        // Domain guard: `getIncludeTransfers` reads user_settings with a strict `=== true`,
+        // so a jsonb number 1/0 (or any non-boolean) written for the includeTransfers key
+        // would silently be interpreted as false. The API PUT layer already rejects this;
+        // close the same gap on the admin editor path.
+        if settingsTables.contains(table) {  // lint:allow string-literal-compare the TS guard's own table name
+            let key = change.operation == .insert ? change.values?["key"] : change.pk?["key"]
+            let value = change.operation == .insert ? change.values?["value"] : change.set?["value"]
+            if key?.stringValue == transferSettingKey, value != nil {  // lint:allow string-literal-compare the TS guard's own setting key
+                guard case .bool? = value else {
+                    throw BackendHTTPError.validation(
+                        "user_settings.includeTransfers must be a JSON boolean")
+                }
+            }
+        }
+
+        let pk = change.pk ?? JSObject()
+        var statement = BoundStatement(sql: "", arguments: [], literals: [])
+
+        switch change.operation {
+        case .insert:
+            let values = change.values ?? JSObject()
+            // Only columns present in the catalog survive this filter, so every column
+            // lookup below hits.
+            let names = values.keys.filter { info.storage[$0] != nil }
+            if names.isEmpty {
+                throw BackendHTTPError.validation("Insert #\(index) has no values")
+            }
+            for name in names {
+                guard try requireColumn(info, name).writable else {
+                    throw BackendHTTPError.validation(
+                        "Column \"\(name)\" is generated and cannot be written")
+                }
+            }
+            let columnList = names.map { quoteIdent(try requireColumn(info, $0).name) }
+                .joined(separator: ", ")
+            let placeholders = names.map { name -> String in
+                let value = normalizeWrite(values[name])
+                statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
+                statement.literals.append(literalForDisplay(value))
+                return storagePlaceholder("?", info.storage[name])
+            }.joined(separator: ", ")
+            statement.sql = "INSERT INTO \(tbl) (\(columnList)) VALUES (\(placeholders)) RETURNING *"
+            return statement
+        case .update:
+            let set = change.set ?? JSObject()
+            let names = set.keys.filter { info.storage[$0] != nil }
+            if names.isEmpty {
+                throw BackendHTTPError.validation("Update #\(index) has no changed columns")
+            }
+            for name in names {
+                if info.primaryKey.contains(name) {
+                    throw BackendHTTPError.validation(
+                        "Primary-key column \"\(name)\" cannot be edited")
+                }
+                guard try requireColumn(info, name).writable else {
+                    throw BackendHTTPError.validation(
+                        "Column \"\(name)\" is generated and cannot be written")
+                }
+            }
+            let assignments = names.map { name -> String in
+                let value = normalizeWrite(set[name])
+                statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
+                statement.literals.append(literalForDisplay(value))
+                return "\(quoteIdent(name)) = \(storagePlaceholder("?", info.storage[name]))"
+            }.joined(separator: ", ")
+            let where = try primaryKeyWhere(pk, info, into: &statement)
+            statement.sql = "UPDATE \(tbl) SET \(assignments) WHERE \(where) RETURNING *"
+            return statement
+        case .delete:
+            let where = try primaryKeyWhere(pk, info, into: &statement)
+            statement.sql = "DELETE FROM \(tbl) WHERE \(where)"
+            return statement
+        case nil:
+            throw BackendHTTPError.validation("Unknown op: \(change.op.javaScriptString)")
+        }
+    }
+
+    /// The statement placeholder `renderPreview` walks over.
+    static let placeholderMark: Character = "?"
+
+    /// `renderPreview`: the statement with each placeholder replaced by its literal.
+    static func renderPreview(_ statement: BoundStatement) -> String {
+        var out: [String] = []
+        var argumentIndex = 0
+        for character in statement.sql {
+            if character == placeholderMark, argumentIndex < statement.literals.count {
+                out.append(statement.literals[argumentIndex])
+                argumentIndex += 1
+            } else {
+                out.append(String(character))
+            }
+        }
+        return out.joined()
+    }
+
+    /// `validateChange`: the route schema has already checked `op`; the primary-key
+    /// columns must be in `pk` for update and delete.
+    static func validateChange(_ change: AdminChange, _ info: AdminTableInfo, index: Int) throws {
+        if change.operation == .update || change.operation == .delete {
+            let pk = change.pk ?? JSObject()
+            for key in info.primaryKey where !pk.has(key) {
+                throw BackendHTTPError.validation(
+                    "Change #\(index) is missing primary-key column \"\(key)\"")
+            }
+        }
+    }
+}
+
+// MARK: - Mutation execution
+
+extension AdminDatabaseArea {
+    /// `xminText`: the token arrives as the text the rows read returned; anything else
+    /// is stringified defensively.
+    static func xminText(_ value: JSValue?) -> String {
+        switch value {
+        case .string(let text)?: return text
+        case .number(let number)?: return SQLArguments.javaScriptText(number)
+        default: return value?.jsonText ?? "undefined"
+        }
+    }
+
+    /// `readBack`'s WHERE: the primary-key values of a stored row, bound as the
+    /// statement's own placeholders.
+    static func rowKeyWhere(
+        _ row: SQLRow, _ info: AdminTableInfo, into statement: inout BoundStatement
+    ) throws -> String {
+        var parts: [String] = []
+        for key in info.primaryKey {
+            let value = try row.value(key)
+            switch value {
+            case .null: statement.arguments.append(.null)
+            case .integer(let number): statement.arguments.append(.integer(number))
+            case .real(let number): statement.arguments.append(.real(number))
+            case .text(let text): statement.arguments.append(.text(text))
+            case .blob(let bytes): statement.arguments.append(.blob(bytes))
+            }
+            parts.append("\(quoteIdent(key)) = \(storagePlaceholder("?", info.storage[key]))")
+        }
+        return parts.joined(separator: " AND ")
+    }
+
+    /// `readBack`: the row as stored after the statement — AFTER triggers (`updated_at`,
+    /// synced columns) change it after RETURNING has already been produced.
+    static func readBack(
+        _ session: BackendSession, _ table: String, _ row: SQLRow?, _ info: AdminTableInfo
+    ) throws -> JSONValue? {
+        guard let row else { return nil }
+        var statement = BoundStatement(sql: "", arguments: [], literals: [])
+        let where = try rowKeyWhere(row, info, into: &statement)
+        return try session.row(
+            "SELECT * FROM \(quoteIdent(table)) WHERE \(where)", statement.arguments
+        ).map { try rowJSON($0, info) }
+    }
+
+    /// A stored row as the mutate answers hold it (`readBack` + `withWireDates`).
+    static func rowJSON(_ row: SQLRow, _ info: AdminTableInfo) throws -> JSONValue {
+        var object: [String: JSONValue] = [:]
+        for column in row.columns.names {
+            object[column] = try wireValue(row, column, info.storage)
+        }
+        return .object(object)
+    }
+
+    /// The `ConflictError` of a failed version check, with the route's details.
+    static func conflict(
+        _ message: String, _ table: String, _ change: AdminChange, _ index: Int
+    ) -> BackendHTTPError {
+        BackendHTTPError(
+            status: 409, code: "CONFLICT", message: message,
+            details: .object([
+                "table": .string(table),
+                "pk": (change.pk ?? JSObject()).envelopeValue,
+                "index": .int(index),
+            ]))
+    }
+
+    /// `applyOne`: one change inside the batch's transaction. UPDATE and DELETE verify the
+    /// row's version first: the transaction holds the write lock, so nothing changes the
+    /// row in between.
+    static func applyOne(
+        _ session: BackendSession, _ table: String, _ change: AdminChange,
+        _ info: AdminTableInfo, index: Int
+    ) throws -> JSONValue {
+        if change.operation == .insert {
+            let statement = try buildMutationSql(table, change, info, index: index)
+            let row = try session.row(statement.sql, statement.arguments)
+            // The committed log carries the pk; the answer carries only op and after.
+            let answer: [String: JSONValue] = ["op": .string("insert")]
+            if let after = try readBack(session, table, row, info) { answer["after"] = after }
+            return .object(answer)
+        }
+
+        let tbl = quoteIdent(table)
+        var lock = BoundStatement(sql: "", arguments: [], literals: [])
+        let pkWhere = try primaryKeyWhere(change.pk ?? JSObject(), info, into: &lock)
+        guard
+            let current = try session.row(
+                "SELECT \(rowVersionSql(info.columns)) AS __xmin FROM \(tbl) WHERE \(pkWhere)",
+                lock.arguments)
+        else {
+            throw conflict(
+                "Row no longer exists — it was deleted since you loaded it", table, change, index)
+        }
+        if let xmin = change.xmin, xminText(xmin) != rowVersionToken(try current.text("__xmin")) {
+            throw conflict(
+                "Row changed since it was loaded — refresh and retry", table, change, index)
+        }
+
+        let statement = try buildMutationSql(table, change, info, index: index)
+        let row = try session.row(statement.sql, statement.arguments)
+        if change.operation == .delete {
+            let answer: [String: JSONValue] = [
+                "op": .string("delete"),
+                "pk": (change.pk ?? JSObject()).envelopeValue,
+            ]
+            return .object(answer)
+        }
+        let after = try readBack(session, table, row, info)
+        var answer: [String: JSONValue] = [
+            "op": .string("update"),
+            "pk": (change.pk ?? JSObject()).envelopeValue,
+            "after": after ?? .null,
+        ]
+        return .object(answer)
+    }
+
+    /// `applyMutations`: the whole batch. With `dryRun`, the statements that would run
+    /// without touching the DB; otherwise one all-or-nothing transaction, with a
+    /// committed edit of a materialized-view base table scheduling the debounced
+    /// refresh.
+    static func applyMutations(
+        _ session: BackendSession, table: String, changes: [AdminChange], dryRun: Bool,
+        followUps: LedgerFollowUps
+    ) throws -> HandlerResult {
+        let info = try tableInfo(session, table)
+        let safeTable = info.table
+        if info.primaryKey.isEmpty {
+            throw BackendHTTPError.validation(
+                "Table \"\(table)\" has no primary key and cannot be edited")
+        }
+        if changes.isEmpty {
+            throw BackendHTTPError.validation("No changes provided")
+        }
+
+        var previews: [(op: String, preview: String)] = []
+        for (index, change) in changes.enumerated() {
+            try validateChange(change, info, index: index)
+            let statement = try buildMutationSql(safeTable, change, info, index: index)
+            previews.append(
+                (change.operation?.rawValue ?? change.op.javaScriptString, renderPreview(statement)))
+        }
+
+        if dryRun {
+            return HandlerResult(
+                data: .object([
+                    "dryRun": .bool(true),
+                    "count": .int(previews.count),
+                    "statements": .array(
+                        previews.map {
+                            .object(["op": .string($0.op), "preview": .string($0.preview)])
+                        }),
+                ]))
+        }
+
+        // PostgreSQL refused writes to a materialized view; their tables are refilled
+        // from the ledger and stay read-only here. Both derived tables carry no primary
+        // key today, so the check above is what a caller sees first; the branch stays for
+        // the TS parity.
+        if derivedTables.contains(safeTable) {
+            throw BackendHTTPError.validation(
+                "Table \"\(safeTable)\" is derived from the ledger and cannot be edited")
+        }
+
+        let results: [JSONValue]
+        do {
+            results = try session.transaction {
+                var applied: [JSONValue] = []
+                for (index, change) in changes.enumerated() {
+                    applied.append(try applyOne(session, safeTable, change, info, index: index))
+                }
+                return applied
+            }
+        } catch {
+            throw mapDbError(error, table: safeTable)
+        }
+        let refreshed = matviewBaseTables.contains(safeTable)
+        if refreshed { followUps.scheduleAggregationRefresh() }
+        return HandlerResult(
+            data: .object([
+                "dryRun": .bool(false),
+                "applied": .int(results.count),
+                "results": .array(results),
+                "refreshScheduled": .bool(refreshed),
+            ]))
+    }
+}
+
+// MARK: - Maintenance
+
+extension AdminDatabaseArea {
+    /// `prettySize`: PostgreSQL's pg_size_pretty(), bytes below 10 kB, then kB, MB, GB,
+    /// TB and PB, each unit rounded half up once the value reaches 20 * 1024 - 1 of the
+    /// smaller one. The same text the page showed before ADR-263.
+    static func prettySize(_ bytes: Int64) -> String {
+        struct Unit {
+            let name: String
+            let limit: Int64
+            let round: Bool
+            let bits: Int
+        }
+        let units: [Unit] = [
+            Unit(name: "bytes", limit: 10 * 1024, round: false, bits: 0),
+            Unit(name: "kB", limit: 20 * 1024 - 1, round: true, bits: 10),
+            Unit(name: "MB", limit: 20 * 1024 - 1, round: true, bits: 20),
+            Unit(name: "GB", limit: 20 * 1024 - 1, round: true, bits: 30),
+            Unit(name: "TB", limit: 20 * 1024 - 1, round: true, bits: 40),
+            Unit(name: "PB", limit: 20 * 1024 - 1, round: true, bits: 50),
+        ]
+        var size = bytes
+        for (index, unit) in units.enumerated() {
+            guard index + 1 < units.count, magnitude(size) >= unit.limit else {
+                if unit.round { size = truncatingHalfUp(size) }
+                return "\(SQLArguments.javaScriptText(Double(size))) \(unit.name)"
+            }
+            let next = units[index + 1]
+            let shift = (next.bits - unit.bits) - (next.round ? 1 : 0) + (unit.round ? 1 : 0)
+            // `Math.trunc(size / 2 ** shift)`: truncating division, as JavaScript's.
+            size = size / (Int64(1) << Int64(shift))
+        }
+        return "\(size) bytes"
+    }
+
+    /// `Math.trunc((size + (size < 0 ? -1 : 1)) / 2)`, as the units' single half-up round.
+    static func truncatingHalfUp(_ size: Int64) -> Int64 {
+        (size + (size < 0 ? -1 : 1)) / 2
+    }
+
+    /// `Math.abs` for the size comparisons.
+    static func magnitude(_ size: Int64) -> Int64 {
+        size < 0 ? -size : size
+    }
+
+    /// `readTableSizes`: bytes of each table's b-tree plus its indexes' b-trees, from
+    /// dbstat; nil when this SQLite build lacks the virtual table.
+    static func readTableSizes(
+        _ session: BackendSession, state: State
+    ) throws -> [String: Int64]? {
+        if state.hasDbstat.withLock({ $0 == false }) { return nil }
+        do {
+            let rows = try session.rows(
+                """
+                SELECT s.tbl_name AS table_name, sum(d.pgsize) AS "size_bytes::bigint"
+                  FROM dbstat AS d
+                  JOIN sqlite_schema AS s ON s.name = d.name
+                 WHERE d.aggregate = 1 AND s.type IN ('table', 'index')
+                 GROUP BY s.tbl_name
+                """)
+            state.hasDbstat.withLock { $0 = true }
+            var sizes: [String: Int64] = [:]
+            for row in rows { sizes[try row.text("table_name")] = try row.int64("size_bytes") }
+            return sizes
+        } catch let error as DatabaseError
+        where error.message.contains("no such table: dbstat") {
+            // Builds without SQLITE_ENABLE_DBSTAT_VTAB have no per-table page accounting;
+            // the page then shows sizes as unknown.
+            state.hasDbstat.withLock { $0 = false }
+            return nil
+        }
+    }
+
+    /// `readDatabaseBytes`: the on-disk size of the database, its file and write-ahead
+    /// log, with the page counters as the fallback.
+    static func readDatabaseBytes(_ session: BackendSession, path: String?) throws -> Int64 {
+        if let path, path != ":memory:" {
+            let main = (try? FileManager.default.attributesForItem(atPath: path)[.size] as? Int64)
+            let wal = (try? FileManager.default.attributesForItem(atPath: path + "-wal")[.size] as? Int64)
+            if let main { return main + (wal ?? 0) }
+        }
+        let row = try session.row(
+            """
+            SELECT c.page_count * s.page_size AS "size_bytes::bigint"
+              FROM pragma_page_count AS c, pragma_page_size AS s
+            """)
+        return (try? row?.int64("size_bytes")) ?? 0
+    }
+
+    /// `GET /database/stats`: the table stats and the database's size. `last_vacuum` and
+    /// `last_analyze` are this process's own bookkeeping, null before the first run. The
+    /// table sizes come from dbstat, or read as unknown when the SQLite build lacks it.
+    static func stats(
+        _ session: BackendSession, database: BackendDatabase, state: State
+    ) throws -> HandlerResult {
+        let names = try listUserTables(session).sorted()
+        var liveRows: [String: Int64] = [:]
+        if !names.isEmpty {
+            let counts = try session.rows(
+                names.map {
+                    "SELECT \(quoteIdent($0)) AS table_name, count(*) AS \"live_rows::bigint\" FROM \(quoteIdent($0))"
+                }
+                    .joined(separator: " UNION ALL "))
+            for row in counts { liveRows[try row.text("table_name")] = try row.int64("live_rows") }
+        }
+        let sizes = try readTableSizes(session, state: state)
+        var tables: [[String: JSONValue]] = []
+        for name in names {
+            let sizeBytes = sizes?[name]
+            tables.append([
+                "table_name": .string(name),
+                "live_rows": .string(String(liveRows[name] ?? 0)),
+                "last_vacuum": state.runs.lastVacuum().map(JSONValue.string) ?? .null,
+                "last_analyze": state.runs.lastAnalyze(of: name).map(JSONValue.string) ?? .null,
+                "size": sizeBytes == nil ? .string("—") : .string(prettySize(sizeBytes ?? 0)),
+                "size_bytes": .string(String(sizeBytes ?? 0)),
+            ])
+        }
+        // Largest first, as `ORDER BY size_bytes DESC`; without dbstat, by rows.
+        func count(_ table: [String: JSONValue], _ key: String) -> Int {
+            Int(table[key]?.stringValue ?? "0") ?? 0
+        }
+        tables.sort { a, b in
+            let bySize = count(b, "size_bytes") - count(a, "size_bytes")
+            if bySize != 0 { return bySize > 0 }
+            let byRows = count(b, "live_rows") - count(a, "live_rows")
+            if byRows != 0 { return byRows > 0 }
+            return (a["table_name"]?.stringValue ?? "") < (b["table_name"]?.stringValue ?? "")
+        }
+        let bytes = try readDatabaseBytes(session, path: database.filePath)
+        return HandlerResult(
+            data: .object([
+                "tables": .array(tables.map(JSONValue.object)),
+                "db_size": .string(prettySize(bytes)),
+            ]))
+    }
+
+    /// `POST /database/vacuum`: SQLite's VACUUM rebuilds the whole file; it must run
+    /// outside any transaction, and the actor's serialized session is exactly that — no
+    /// other statement runs until it ends (`withExclusiveWriter`). ANALYZE then refreshes
+    /// the planner statistics of the requested table (or of every table), and PRAGMA
+    /// optimize lets SQLite finish whatever else its planner asks for.
+    static func vacuum(
+        _ session: BackendSession, table: String?, state: State
+    ) throws -> HandlerResult {
+        // The request value is only a lookup key; the catalog's copy is what gets quoted.
+        let tables = try listUserTables(session)
+        let target = table.flatMap { name in tables.first { $0 == name } }
+        if table != nil, target == nil {
+            throw BackendHTTPError.validation("Unknown table: \(table ?? "")")
+        }
+        try session.connection.execute("VACUUM")
+        let analyzed = target ?? ""
+        try session.connection.execute(
+            target == nil ? "ANALYZE" : "ANALYZE \(quoteIdent(analyzed))")
+        try session.connection.execute("PRAGMA optimize")
+        // `new Date().toISOString()`: the wire's millisecond instant text.
+        let finishedAt = Instant(
+            date: Date(timeIntervalSince1970: Double(session.currentInstant().ms) / 1000)
+        ).text
+        state.runs.vacuumFinished(
+            at: finishedAt, tables: target == nil ? tables : [analyzed])
+        return HandlerResult(data: .object(["vacuumed": .string(table ?? "all")]))
+    }
+
+    /// `mapDbError`: the SQLSTATEs the driver reports, as the friendly typed API errors
+    /// the UI shows. Raw driver text is never echoed back: with identifiers allowlisted
+    /// the unreachable branches answer a plain "Invalid query".
+    static func mapDbError(_ error: any Error, table: String? = nil) -> any Error {
+        if let error = error as? BackendHTTPError { return error }
+        guard let error = error as? DatabaseError else { return error }
+        let detail = error.detail
+        switch error.code {
+        case "23502":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 400, code: "VALIDATION_ERROR",
+                message: "Column \"\(error.column ?? "")\" cannot be empty",
+                details: detail.map { .object(["dbDetail": .string($0)]) })
+        case "23001", "23503":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 400, code: "VALIDATION_ERROR",
+                message: "References a row that does not exist (foreign key)",
+                details: merged(constraint: error.constraint, detail: detail))
+        case "23505":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 409, code: "CONFLICT",
+                message: "Duplicate value violates a uniqueness constraint",
+                details: merged(constraint: error.constraint, detail: detail))
+        case "23514":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 400, code: "VALIDATION_ERROR",
+                message: "Value violates a check constraint",
+                details: merged(constraint: error.constraint, detail: detail))
+        case "22P02", "22003", "22007", "22008":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 400, code: "VALIDATION_ERROR",
+                message: "Invalid value for column type: \(error.message)")
+        case "42601", "42703", "42883", "42P01":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(status: 400, code: "VALIDATION_ERROR", message: "Invalid query")
+        case "42501":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 403, code: "FORBIDDEN",
+                message: "Insufficient database privileges for this operation")
+        case "25006":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(
+                status: 403, code: "FORBIDDEN", message: "Write attempted inside a read-only query")
+        case "55P03":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            // BEGIN IMMEDIATE is where every writer queues; a wait that times out answers
+            // the retryable 503 a cancelled funding-graph lock wait answered.
+            return BackendHTTPError(
+                status: 503, code: "SERVICE_UNAVAILABLE",
+                message: table.map(accountTables.contains) == true
+                    ? "Account funding graph is busy; retry the request"
+                    : "Database is busy; retry the request")
+        case "57014":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            return BackendHTTPError(status: 504, code: "QUERY_TIMEOUT", message: "Query timed out")
+        default:
+            return error
+        }
+    }
+
+    /// The `{ constraint, dbDetail }` details of the constraint errors, absent when both
+    /// are nil, as the route's `details` object.
+    static func merged(constraint: String?, detail: String?) -> JSONValue? {
+        var object: [String: JSONValue] = [:]
+        if let constraint { object["constraint"] = .string(constraint) }
+        if let detail { object["dbDetail"] = .string(detail) }
+        return object.isEmpty ? nil : .object(object)
+    }
+}
+
+/// `vacuumBodySchema` through `parseInput`: `z.object({ table: z.string().min(1).nullish() })`.
+enum AdminVacuumBody {
+    /// The schema's own issues, joined with `"; "`: a non-string `table`, and a length
+    /// check that runs whenever the value has one.
+    static func validate(_ body: JSValue) throws {
+        guard case .object(let object)? = body else { return }
+        guard let table = object["table"] else { return }
+        switch table {
+        case .null, .string:
+            if case .string(let name) = table, name.isEmpty {
+                throw BackendHTTPError.validation(
+                    "table: Too small: expected string to have >=1 characters")
+            }
+        case .array(let items):
+            // zod's length check runs whenever the value has a length, even after the
+            // type issue: `min(1)` counts the array's items.
+            var issues = ["table: Invalid input: expected string, received array"]
+            if items.isEmpty {
+                issues.append("table: Too small: expected array to have >=1 items")
+            }
+            throw BackendHTTPError.validation(issues.joined(separator: "; "))
+        default:
+            throw BackendHTTPError.validation(
+                "table: Invalid input: expected string, received \(table.zodTypeName)")
+        }
+    }
+
+    /// The body's `table`, null and absent both reading as "the whole file".
+    static func table(_ body: JSValue) -> String? {
+        guard case .object(let object)? = body, case .string(let name)? = object["table"] else {
+            return nil
+        }
+        return name
+    }
+}
+
+/// `mutateBodySchema` through `parseInput`: the change list and the strict `dryRun` flag —
+/// anything but a real boolean is rejected, so a truthy string never commits a batch the
+/// caller meant to preview.
+enum AdminMutateBody {
+    static let schema: Zod = Zod.looseObject([
+        (
+            "changes",
+            Zod.arrayOf(
+                Zod.looseObject([
+                    ("op", Zod.enumeration(["insert", "update", "delete"])),
+                    ("values", Zod.record(key: .string, value: .unknown, partial: false).optional),
+                    ("set", Zod.record(key: .string, value: .unknown, partial: false).optional),
+                    ("pk", Zod.record(key: .string, value: .unknown, partial: false).optional),
+                    ("xmin", xminSchema.optional),
+                ]))
+        ),
+        ("dryRun", Zod.boolean.optional),
+    ])
+
+    /// `z.union([z.string(), z.number()])`: the token the rows read returned, as text or
+    /// as a number. zod's own union message is not corpus-pinned (no mutation ever sent
+    /// another type); the union's shape keeps the route's acceptance.
+    static let xminSchema = Zod.checked(.unknown, [
+        ZodCheck(when: nil) { value in
+            switch value {
+            case nil, .string?, .number?: return []
+            default:
+                return [
+                    ZodIssue(
+                        message: "Invalid input: expected string, received "
+                            + (value?.zodTypeName ?? "undefined"),
+                        continues: true)
+                ]
+            }
+        }
+    ])
+
+    /// The parsed body: the changes with their raw maps, and `dryRun === true`.
+    static func parse(_ body: JSValue) throws -> ([AdminChange], Bool) {
+        switch schema.parse(body) {
+        case .failure(let failure):
+            throw BackendHTTPError.validation(failure.message)
+        case .success(let parsed):
+            guard case .object(let object)? = parsed else { return ([], false) }
+            var changes: [AdminChange] = []
+            if case .array(let items)? = object["changes"] {
+                for item in items {
+                    guard case .object(let change)? = item else { continue }
+                    changes.append(
+                        AdminChange(
+                            op: change["op"] ?? .null,
+                            values: change["values"].flatMap(Self.objectValue),
+                            set: change["set"].flatMap(Self.objectValue),
+                            pk: change["pk"].flatMap(Self.objectValue),
+                            xmin: change.has("xmin") ? change["xmin"] : nil))
+                }
+            }
+            let dryRun: Bool
+            if case .bool(let flag)? = object["dryRun"] { dryRun = flag } else { dryRun = false }
+            return (changes, dryRun)
+        }
+    }
+
+    private static func objectValue(_ value: JSValue) -> JSObject? {
+        if case .object(let map) = value { return map }
+        return nil
+    }
+}

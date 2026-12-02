@@ -76,6 +76,8 @@ public enum PortedOperations {
         "listAiResearchDocuments", "createAiResearchDocument", "deleteAiResearchDocument",
         "createAiInvestigation", "getAiInvestigation", "deleteAiInvestigation",
         "resumeAiInvestigation", "cancelAiInvestigation",
+        "adminDatabaseStats", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows",
+        "adminMutateTableRows",
     ]
 }
 
@@ -251,6 +253,8 @@ public struct InProcessBackend: Sendable {
         AiInvestigationsArea.register(
             &backend,
             service: AiInvestigationService(database: database, stack: aiStack, research: researchStack))
+        AdminDatabaseArea.register(
+            &backend, database: database, state: AdminDatabaseArea.State(), followUps: followUps)
         return backend
     }
 

@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-01
+date: 2026-12-02
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -618,8 +618,16 @@ Swift (ADR-246).
 
 ### P26 Admin
 
-- [ ] `adminDatabaseStats`, `adminDatabaseVacuum`, `adminGetTableSchema`, `adminGetTableRows`,
-      `adminMutateTableRows` (`dbEditor.ts`)
+- [ ] `adminDatabaseVacuum`, `adminGetTableSchema`, `adminGetTableRows`,
+      `adminMutateTableRows` landed (`Areas/AdminDatabase.swift`, the dbEditor port; the
+      `adminDatabase` corpus, 62 steps, and its mutations corpus, 523 steps).
+      `adminDatabaseStats` is ported in the same file but corpus-exempt, like
+      `getAiModelFit`: it reports the host's own file and dbstat bytes, so
+      `AdminDatabaseTests` pins it instead (prettySize, the counts, the bookkeeping, the
+      sort). The dbEditor's 60 s table-meta memo is not ported (no DDL at runtime; every
+      call reads the live catalog, so the allowlist is only fresher); `withReadSnapshot`'s
+      query_only connection is the actor's serialized session; `lockAccountFundingGraph`
+      is the batch's own `BEGIN IMMEDIATE`, as in TypeScript.
 - [ ] `adminListEndpoints`, `adminMetricsRequests`, `adminProvidersHealth`, `adminProviderProbe`
 
 ### P27 Background work owned by Bun today
