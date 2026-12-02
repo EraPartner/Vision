@@ -332,7 +332,7 @@ enum AiResearchIngest {
     /// `ingestResearchDocument`: the buffer and field guards, the extraction, the embeddings
     /// of a ready document, and the row `createDocument` returns.
     static func ingest(
-        _ session: BackendSession, stack: AiChatStack,
+        _ database: BackendDatabase, stack: AiChatStack,
         title: String?, sourceName: String?, mediaType: String, buffer: Data
     ) async throws -> SQLRow {
         guard !buffer.isEmpty else { throw IngestError("A non-empty document is required") }
@@ -348,15 +348,17 @@ enum AiResearchIngest {
             extracted.status == "ready"  // lint:allow string-literal-compare the extraction statuses, compared as recorded
             ? await addEmbeddings(extracted.passages, stack: stack)
             : []
-        let digest = SHA256.hash(data: buffer)
-        return try AiResearchDocumentRepository.createDocument(
-            session,
-            title: JavaScriptWhitespace.trim(title),
-            sourceName: JavaScriptWhitespace.trim(sourceName),
-            mediaType: mediaType,
-            contentSha256: digest.map { String(format: "%02x", $0) }.joined(),
-            extractionStatus: extracted.status,
-            extractionError: extracted.error,
-            passages: passages)
+        let digest = SHA256.hash(data: buffer).map { String(format: "%02x", $0) }.joined()
+        return try database.run { session in
+            try AiResearchDocumentRepository.createDocument(
+                session,
+                title: JavaScriptWhitespace.trim(title),
+                sourceName: JavaScriptWhitespace.trim(sourceName),
+                mediaType: mediaType,
+                contentSha256: digest,
+                extractionStatus: extracted.status,
+                extractionError: extracted.error,
+                passages: passages)
+        }
     }
 }

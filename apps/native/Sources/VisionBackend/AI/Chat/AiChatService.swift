@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// The chat orchestrator of `services/aiChatService.ts`: the conversation ensure/rename, the
@@ -49,7 +50,7 @@ struct AiChatService {
 
         /// The row as the SSE frames write it: the repository's column order.
         var wire: JSObject {
-            let object = JSObject()
+            var object = JSObject()
             object["id"] = .string(id)
             object["title"] = .string(title)
             object["model"] = .string(model)
@@ -89,22 +90,21 @@ struct AiChatService {
     /// The conversation turn tails of `conversationTurnTails`: a retry that arrives while
     /// the original request is still completing re-reads history after the original append.
     /// The in-process backend has no request aborts, so the queue only orders the bodies.
-    final class TurnQueue: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded tail map, every entry behind the lock
-        // lint:allow unchecked-sendable a mutex-guarded tail map, every entry behind the lock
-        private var mutex = NSLock()
-        private var tails: [String: Task<Void, Error>] = [:]
+    final class TurnQueue: Sendable {
+        private let tails = Mutex<[String: Task<Void, Error>]>([:])
 
         func run<T: Sendable>(
             _ conversationId: String, _ body: @escaping @Sendable () async throws -> T  // lint:allow raw-id a conversation UUID, not an entity identifier
         ) async throws -> T {
-            mutex.lock()
-            let previous = tails[conversationId]
-            let task = Task<T, Error> { [previous] in
-                _ = try? await previous?.value
-                return try await body()
+            let task: Task<T, Error> = tails.withLock { tails in
+                let previous = tails[conversationId]
+                let task = Task<T, Error> {
+                    _ = try? await previous?.value
+                    return try await body()
+                }
+                tails[conversationId] = Task { _ = try await task.value }
+                return task
             }
-            tails[conversationId] = Task { _ = try await task.value }
-            mutex.unlock()
             return try await task.value
         }
     }
@@ -131,12 +131,12 @@ struct AiChatService {
 
     /// `getConversationWithMessages`.
     func conversationWithMessages(id: String) async throws -> (conversation: SQLRow, messages: [JSONValue])? {
-        try await database.run { session in
+        try await database.run { session -> (conversation: SQLRow, messages: [JSONValue])? in
             guard let conversation = try AiChatRepository.getConversation(session, id: id) else {
                 return nil
             }
             let messages = try AiChatRepository.getMessages(session, conversationId: id)
-                .map { try $0.json() }
+                .map { $0.json() }
             return (conversation, messages)
         }
     }
@@ -290,7 +290,7 @@ struct AiChatService {
             effectiveMessage = userMessage.content ?? ""
             historyBeforeTurn = Array(history[..<lastUserIndex])
         } else {
-            userMessage = try appendMessage(
+            userMessage = try await appendMessage(
                 conversationId: conversation.id, role: "user", content: message)
             await onEvent?(
                 Event(
@@ -377,7 +377,7 @@ struct AiChatService {
             lastUsage = usage
 
             if response.toolCalls.isEmpty {
-                let assistant = try appendMessage(
+                let assistant = try await appendMessage(
                     conversationId: conversation.id, role: "assistant",
                     content: response.content.isEmpty ? "" : response.content)
                 return Turn(
@@ -419,7 +419,7 @@ struct AiChatService {
                     AiChatTools.Context(
                         database: database, maxRows: AiSettings.maxToolRows, cache: toolCache,
                         stack: stack, research: research))
-                let toolRow = try appendMessage(
+                let toolRow = try await appendMessage(
                     conversationId: conversation.id, role: "tool", toolName: name,
                     toolArgs: dispatched.args, toolResult: dispatched.result)
                 toolMessages.append(toolRow)
@@ -437,7 +437,7 @@ struct AiChatService {
             }
         }
 
-        let fallback = try appendMessage(
+        let fallback = try await appendMessage(
             conversationId: conversation.id, role: "assistant", content: Self.iterationCapMessage,
             status: "error")
         return Turn(
@@ -464,7 +464,7 @@ struct AiChatService {
                 AiChatTools.Context(
                     database: database, maxRows: AiSettings.maxToolRows, cache: cache,
                     stack: stack, research: research))
-            let toolRow = try appendMessage(
+            let toolRow = try await appendMessage(
                 conversationId: conversation.id, role: "tool", toolName: tool,
                 toolArgs: dispatched.args, toolResult: dispatched.result)
             await onEvent?(

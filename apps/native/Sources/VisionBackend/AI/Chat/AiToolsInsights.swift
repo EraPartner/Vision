@@ -42,8 +42,8 @@ enum AiToolsInsights {
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
             let currency = context.scope?.currency ?? "EUR"
-            let answer = try Aggregations.bankBalances(
-                session, request([URLQueryItem(name: "currency", value: currency)]))
+            let answer = try AggregationsArea.bankBalances(
+                session, request: request([URLQueryItem(name: "currency", value: currency)]))
             let payload = data(answer) ?? JSObject()
             let loose = payload["accounts"]?.arrayValue ?? []
             let allowed = Set(context.scope?.accountIds ?? [])
@@ -86,7 +86,7 @@ enum AiToolsInsights {
                     ("totalNetPosition", .number(AiToolSupport.cents(total))),
                     ("accountCount", .int(accounts.count)),
                     ("currency", .string(currency)),
-                    ("scopedAccountIds", .array((context.scope?.accountIds ?? []).map { .int($0) })),
+                    ("scopedAccountIds", .array((context.scope?.accountIds ?? []).map { JSValue.int($0) })),
                     ("renderAs", .string("table")),
                 ]))),
             ]))
@@ -94,7 +94,7 @@ enum AiToolsInsights {
     }
 
     /// `ymdOrNull`.
-    private static func ymdOrNull(_ value: JSONValue?) -> JSONValue {
+    private static func ymdOrNull(_ value: JSValue?) -> JSValue {
         switch value {
         case .string(let text)?: return .string(String(text.prefix(10)))
         default: return .null
@@ -123,8 +123,8 @@ enum AiToolsInsights {
         let mult: Double = period == "yearly" ? 12 : 1  // lint:allow string-literal-compare the tool period literal
 
         return try await AiToolSupport.withSession(context) { session in
-            let answer = try AggregationMonthly.averageVsCurrent(
-                session, request([URLQueryItem(name: "currency", value: "EUR")]))
+            let answer = try AggregationsArea.averageVsCurrent(
+                session, request: request([URLQueryItem(name: "currency", value: "EUR")]))
             let payload = data(answer) ?? JSObject()
             let p6 = payload["past_6_months"]?.objectValue ?? JSObject()
             let cm = payload["current_month"]?.objectValue ?? JSObject()
@@ -220,7 +220,7 @@ enum AiToolsInsights {
                 entry.count += 1
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.lt(.zero) {
-                    entry.totalSpend = entry.totalSpend.plus(amount.abs())
+                    entry.totalSpend = entry.totalSpend.plus(amount.abs)
                 } else {
                     entry.totalIncome = entry.totalIncome.plus(amount)
                 }
@@ -239,7 +239,8 @@ enum AiToolsInsights {
                         ("totalIncome", .number(AiToolSupport.cents(entry.totalIncome))),
                         ("avgSpend", .number(
                             entry.count > 0
-                                ? AiToolSupport.cents(entry.totalSpend.dividedBy(DecimalJS(entry.count)))
+                                ? AiToolSupport.cents(
+                                    (try? entry.totalSpend.dividedBy(DecimalJS(entry.count))) ?? .zero)
                                 : 0)),
                         ("lastDate", entry.lastDate.map(JSValue.string) ?? .null),
                     ]))
@@ -299,7 +300,7 @@ enum AiToolsInsights {
                     limit: JavaScriptInteger(value: 500), offset: JavaScriptInteger(value: 0)))
             let payload = data(answer) ?? JSObject()
             let count = payload["total"]?.javaScriptNumber ?? 0
-            let items = (payload["items"]?.arrayValue ?? []).compactMap { item -> Item in
+            let items = (payload["items"]?.arrayValue ?? []).compactMap { item -> Item? in
                 guard let object = item.objectValue else { return nil }
                 return Item(
                     id: Int(object["id"]?.javaScriptNumber ?? 0),
@@ -318,7 +319,7 @@ enum AiToolsInsights {
         let symbols = Array(Set(rows.compactMap(\.symbol)))
         if !symbols.isEmpty, let market = context.market {
             let quotes = await market.getQuotes(symbols, basic: true)
-            for quote in quotes {
+            for quote in (quotes["items"].map { AiToolSupport.js($0) }?.arrayValue ?? []) {
                 if let object = quote.objectValue,
                     let symbol = object["symbol"]?.stringValue,
                     let price = object["price"]?.javaScriptNumber
@@ -378,15 +379,11 @@ enum AiToolsInsights {
         let search = JavaScriptWhitespace.trim(AiChatTools.argText(args["search"]))
 
         return try await AiToolSupport.withSession(context) { session in
-            var filters = CategoriesArea.ListFilters()
-            filters.general = nil
-            filters.detail = nil
-            filters.search = search.isEmpty ? nil : search
-            filters.active = true
-            filters.page = PageParams(
-                limit: JavaScriptInteger(value: 500), offset: JavaScriptInteger(value: 0))
+            let filters = CategoriesArea.ListFilters(
+                general: nil, detail: nil, search: search.isEmpty ? nil : search, active: true,
+                page: PageParams(limit: JavaScriptInteger(value: 500), offset: JavaScriptInteger(value: 0)))
             let answer = try CategoriesArea.list(session, filters)
-            let items = (data(answer)?["items"]?.arrayValue ?? []).compactMap { item -> JSValue in
+            let items = (data(answer)?["items"]?.arrayValue ?? []).compactMap { item -> JSValue? in
                 guard let object = item.objectValue else { return nil }
                 let id = Int(object["id"]?.javaScriptNumber ?? 0)
                 let general = object["general"]?.stringValue
@@ -434,7 +431,7 @@ enum AiToolsInsights {
 
         return try await AiToolSupport.withSession(context) { session in
             let answer = try InfoArea.detectRecurringPatterns(session, request: request())
-            let patterns = (data(answer)?["patterns"]?.arrayValue ?? []).compactMap { pattern -> JSValue in
+            let patterns = (data(answer)?["patterns"]?.arrayValue ?? []).compactMap { pattern -> JSValue? in
                 guard let object = pattern.objectValue else { return nil }
                 guard (object["occurrences"]?.javaScriptNumber ?? 0) >= Double(minOccurrences) else { return nil }
                 return .object(JSObject([

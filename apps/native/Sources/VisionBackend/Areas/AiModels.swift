@@ -79,7 +79,7 @@ enum AiModelsArea {
 
     /// `modelBodySchema` (`omitPaths`): an optional non-blank `model` body field.
     static func modelBody(_ request: InProcessRequest) throws -> String? {
-        guard let body = RequestBody.parse(request.body) else { return nil }
+        guard let body = try RequestBody.parse(request.body) else { return nil }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(InputIssues.expected("object", received: body))
         }

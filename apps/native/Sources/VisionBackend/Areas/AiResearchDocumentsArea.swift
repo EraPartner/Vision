@@ -47,16 +47,14 @@ enum AiResearchDocumentsArea {
                 ? "application/octet-stream"  // the busboy default the route falls back to
                 : file.contentType
             do {
-                let row = try await database.run { session in
-                    try await AiResearchIngest.ingest(
-                        session, stack: stack,
-                        title: title ?? originalname,
-                        sourceName: sourceName ?? originalname,
-                        mediaType: mediaType,
-                        buffer: file.data)
-                }
+                let row = try await AiResearchIngest.ingest(
+                    database, stack: stack,
+                    title: title ?? originalname,
+                    sourceName: sourceName ?? originalname,
+                    mediaType: mediaType,
+                    buffer: file.data)
                 return HandlerResult(
-                    status: 201, data: try AiResearchDocumentRepository.documentJSON(row).envelopeValue)
+                    status: 201, data: try AiResearchDocumentRepository.documentJSON(row))
             } catch let error as BackendHTTPError {
                 throw error
             } catch {

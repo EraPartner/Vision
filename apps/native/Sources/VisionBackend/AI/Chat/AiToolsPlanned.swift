@@ -124,7 +124,7 @@ enum AiToolsPlanned {
                 let amount = AiToolSupport.dec(row.amount)
                 guard amount.lt(.zero) else { continue }
                 guard let multiplier = recurrenceToMonthly[row.recurrencePattern ?? ""] else { continue }
-                var normalized = amount.abs().times(DecimalJS(multiplier))
+                var normalized = amount.abs.times(DecimalJS(multiplier))
                 if period == "yearly" { normalized = normalized.times(DecimalJS(12)) }  // lint:allow string-literal-compare the tool period literal
                 let normalizedNumber = AiToolSupport.cents(normalized)
                 total = total.plus(normalized)
@@ -133,7 +133,7 @@ enum AiToolsPlanned {
                     ("recipient", row.recipientName.map(JSValue.string) ?? .null),
                     ("category", row.categoryName.map(JSValue.string) ?? .null),
                     ("memo", .string(row.memo ?? "")),
-                    ("rawAmount", .number(AiToolSupport.cents(amount.abs()))),
+                    ("rawAmount", .number(AiToolSupport.cents(amount.abs))),
                     ("recurrencePattern", row.recurrencePattern.map(JSValue.string) ?? .null),
                     ("normalizedAmount", .number(normalizedNumber)),
                 ])))
@@ -253,8 +253,8 @@ enum AiToolsPlanned {
             let fromDate = session.today()
             let endString = (try? CalendarDays.adding(horizonDays, to: fromDate)) ?? fromDate
 
-            let bank = try Aggregations.bankBalances(
-                session, AiToolsInsights.request([URLQueryItem(name: "currency", value: "EUR")]))
+            let bank = try AggregationsArea.bankBalances(
+                session, request: AiToolsInsights.request([URLQueryItem(name: "currency", value: "EUR")]))
             let payload = AiToolsInsights.data(bank) ?? JSObject()
             let currentBalance: Double
             switch payload["total_net_position"] {

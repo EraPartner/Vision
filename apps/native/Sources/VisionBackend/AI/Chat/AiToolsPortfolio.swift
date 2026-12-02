@@ -81,22 +81,24 @@ enum AiToolsPortfolio {
         let currency = try AiToolSupport.displayCurrency(cache, session)
         let key =
             "portfolio-summary:\(currency):\(throughDate ?? "current"):\(activeInvestmentsOnly ? "active" : "all")"
-        func build() throws -> PortfolioSummaryResponse.Result {
+        let build: @Sendable (BackendSession) throws -> PortfolioSummaryResponse.Result = { session in
             try PortfolioSummaryResponse.build(
                 session, target: currency, activeInvestmentsOnly: activeInvestmentsOnly,
                 throughDate: throughDate)
         }
-        let result = cache.map { try $0.memoize(key, build, session) } ?? (try build())
+        let result: PortfolioSummaryResponse.Result
+        if let cache {
+            result = try cache.memoize(key, build, session)
+        } else {
+            result = try build(session)
+        }
         let investments = result.summaries.map { Investment($0.json) }
         return (result.currency, investments, result.totalPortfolioValue, result.totals)
     }
 
     /// `previousDay`: the day before an inclusive range's start.
     static func previousDay(_ ymd: String) -> String {
-        guard let day = try? CalendarDays.epochDay(ymd), let before = try? CalendarDays.adding(-1, to: day),
-            let text = try? CalendarDays.isoPrefix(before)
-        else { return ymd }
-        return text
+        (try? CalendarDays.adding(-1, to: ymd)) ?? ymd
     }
 
     /// `loadRangeDeltas`: the per-investment metric deltas for an inclusive range, with the
@@ -108,11 +110,12 @@ enum AiToolsPortfolio {
             cache, session, throughDate: to, activeInvestmentsOnly: false)
         let before = try canonicalSummary(
             cache, session, throughDate: previousDay(from), activeInvestmentsOnly: false)
-        let beforeById = Dictionary(uniqueKeysWithValues: before.summaries.map { ($0.id, $0) })
-        return (
-            through.currency,
-            through.summaries.map { ($0, beforeById[$0.id]) }
-        )
+        var beforeById: [Int: Investment] = [:]
+        for investment in before.summaries { beforeById[investment.id] = investment }
+        let rows: [(current: Investment, previous: Investment?)] = through.summaries.map {
+            (current: $0, previous: beforeById[$0.id])
+        }
+        return (through.currency, rows)
     }
 
     /// `metricDelta`.
