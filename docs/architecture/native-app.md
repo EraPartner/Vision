@@ -1382,6 +1382,21 @@ objects, null, negative, future), failed reads and runs, the overlap guard betwe
 startup tick and a timer tick, and all six prepare/backfill outcome combinations,
 replayed by `StartupPlanParityTests`.
 
+The Belgian inflation parsing rules run in-process too (`Tax/BelgianInflation.swift`,
+the second P27 sub-phase): the month-input normalisation, the month-name table, the numeric
+leaf parser, the generic provider-row flattening (EN/NL/FR key sets with the percentage
+and decimal rate scales), the Statbel facts payload with its global-row CPI chain, the
+Eurostat JSON-stat index payload, the database month key of `month_date` and the range
+filter of `getInflationRates`. The fetch retries, the network-policy gate, the
+provider-health writes and the `belgian_inflation_rates` read/save stay with the warmup
+port; the inflation routes are not in the generated client and stay on Bun. A string the
+TypeScript would hand to `new Date` after the month forms fail is host-timezone-dependent
+there and reads as no month here; the SQLite `month_date` text never takes that path. The
+`inflation` plan corpus (284 scenarios: every month form and the falsy gate, the
+1900–2100 year range, the percentage boundary at 0.05, both rate scales, duplicate months,
+skipped CPI and index pairs, sparse and dense Eurostat series, and seeded mutations over
+shuffled provider keys) pins them, replayed by `InflationPlanParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

@@ -81,7 +81,7 @@ let memoryCache: { rates: BelgianInflationRate[]; timestamp: number } | null =
 let statbelFailureLogState = { lastWarnAt: 0, suppressed: 0 };
 let backgroundRefreshPromise: Promise<void> | null = null;
 
-function isTruthy(value: unknown): boolean {
+export function isTruthy(value: unknown): boolean {
   if (value === true || value === 1) return true;
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
@@ -130,7 +130,7 @@ function logStatbelFallbackWarning(error: unknown) {
 }
 
 /** @returns 'YYYY-MM' */
-function normalizeMonthInput(value: unknown): string | undefined {
+export function normalizeMonthInput(value: unknown): string | undefined {
   if (!value) return undefined;
   const text = looseString(value).trim();
   const direct = text.match(/^(\d{4})-(\d{2})$/);
@@ -146,7 +146,7 @@ function normalizeMonthInput(value: unknown): string | undefined {
 }
 
 /** @returns 'YYYY-MM' */
-function monthKeyFromDatabaseValue(
+export function monthKeyFromDatabaseValue(
   value: Date | string | null | undefined,
 ): string | undefined {
   if (value === null || value === undefined) return undefined;
@@ -363,7 +363,7 @@ function extractObjectRows(payload: unknown): JsonObject[] {
   return looksLikeRow ? [payload, ...nestedRows] : nestedRows;
 }
 
-function normalizeRatesFromPayload(payload: unknown): BelgianInflationRate[] {
+export function normalizeRatesFromPayload(payload: unknown): BelgianInflationRate[] {
   const rows = extractObjectRows(payload);
   const byMonth = new Map<string, BelgianInflationRate>();
 
@@ -385,7 +385,7 @@ function normalizeRatesFromPayload(payload: unknown): BelgianInflationRate[] {
  * @param value e.g. 'January 2024'.
  * @returns 'YYYY-MM'
  */
-function parseStatbelMonthString(value: unknown): string | undefined {
+export function parseStatbelMonthString(value: unknown): string | undefined {
   if (!value) return undefined;
   const parts = looseString(value).trim().split(/\s+/);
   const [monthName] = parts;
@@ -405,7 +405,7 @@ function parseStatbelMonthString(value: unknown): string | undefined {
   return `${Math.trunc(year)}-${String(monthNum).padStart(2, "0")}`;
 }
 
-function normalizeRatesFromStatbelPayload(
+export function normalizeRatesFromStatbelPayload(
   payload: unknown,
 ): BelgianInflationRate[] {
   const facts = parseOr(statbelPayloadSchema, payload, null)?.facts;
@@ -443,7 +443,7 @@ function normalizeRatesFromStatbelPayload(
   return rates;
 }
 
-function normalizeRatesFromEurostatIndexPayload(
+export function normalizeRatesFromEurostatIndexPayload(
   payload: unknown,
 ): BelgianInflationRate[] {
   const eurostat = parseOr(eurostatIndexPayloadSchema, payload, null);
@@ -723,7 +723,7 @@ async function saveToDatabase(
  * @param startMonth 'YYYY-MM'
  * @param endMonth 'YYYY-MM'
  */
-function filterRates(
+export function filterRates(
   rates: BelgianInflationRate[],
   startMonth: string | undefined,
   endMonth: string | undefined,

@@ -1,0 +1,284 @@
+{"op":["month","2024-01"],"r":"2024-01"}
+{"op":["month","2024-1"],"r":null}
+{"op":["month","2024-01-15"],"r":"2024-01"}
+{"op":["month","2024/03"],"r":"2024-03"}
+{"op":["month","2024/3"],"r":null}
+{"op":["month","202401"],"r":null}
+{"op":["month"," 2024-02 "],"r":"2024-02"}
+{"op":["month","2024-13"],"r":"2024-13"}
+{"op":["month","2024-00"],"r":"2024-00"}
+{"op":["month","2024-01x"],"r":null}
+{"op":["month","2024-011"],"r":null}
+{"op":["month","abc"],"r":null}
+{"op":["month",""],"r":null}
+{"op":["month","2024-01-15T14:00:00Z"],"r":"2024-01"}
+{"op":["month","2024/03/01"],"r":"2024-03"}
+{"op":["month","24-01"],"r":null}
+{"op":["month",202401],"r":null}
+{"op":["month",0],"r":null}
+{"op":["month",2024.01],"r":null}
+{"op":["month",null],"r":null}
+{"op":["month",true],"r":null}
+{"op":["month",false],"r":null}
+{"op":["dbMonth","2024-03-01"],"r":"2024-03"}
+{"op":["dbMonth","2024-03"],"r":"2024-03"}
+{"op":["dbMonth","2024-03-01T14:00:00.000Z"],"r":"2024-03"}
+{"op":["dbMonth","2024-03-01T23:30:00Z"],"r":"2024-03"}
+{"op":["dbMonth","1970-01-01"],"r":"1970-01"}
+{"op":["dbMonth","not a date"],"r":null}
+{"op":["dbMonth","1710000000000"],"r":null}
+{"op":["dbMonth",null],"r":null}
+{"op":["dbMonth",0],"r":"1970-01"}
+{"op":["dbMonth",1709251200000],"r":"2024-03"}
+{"op":["dbMonth",-86400001],"r":"1969-12"}
+{"op":["dbMonth","2024-12-31T00:30:00Z"],"r":"2024-12"}
+{"op":["statbelMonth","January 2024"],"r":"2024-01"}
+{"op":["statbelMonth","jan 2024"],"r":"2024-01"}
+{"op":["statbelMonth","Januari 2024"],"r":"2024-01"}
+{"op":["statbelMonth","février 2023"],"r":"2023-02"}
+{"op":["statbelMonth","aout 2024"],"r":"2024-08"}
+{"op":["statbelMonth","août 2024"],"r":"2024-08"}
+{"op":["statbelMonth","March 2024 extra"],"r":null}
+{"op":["statbelMonth","2024"],"r":null}
+{"op":["statbelMonth","December 1899"],"r":null}
+{"op":["statbelMonth","December 2101"],"r":null}
+{"op":["statbelMonth","Decembre 2022"],"r":"2022-12"}
+{"op":["statbelMonth","nope 2024"],"r":null}
+{"op":["statbelMonth","Sept 2024"],"r":"2024-09"}
+{"op":["statbelMonth","sept 2023"],"r":"2023-09"}
+{"op":["statbelMonth",""],"r":null}
+{"op":["statbelMonth","  May   2021  "],"r":"2021-05"}
+{"op":["statbelMonth","MAI 2020"],"r":"2020-05"}
+{"op":["truthy",true],"r":true}
+{"op":["truthy",1],"r":true}
+{"op":["truthy","true"],"r":true}
+{"op":["truthy"," 1 "],"r":true}
+{"op":["truthy","TRUE"],"r":true}
+{"op":["truthy","yes"],"r":false}
+{"op":["truthy","0"],"r":false}
+{"op":["truthy",0],"r":false}
+{"op":["truthy",false],"r":false}
+{"op":["truthy",null],"r":false}
+{"op":["truthy","false"],"r":false}
+{"op":["truthy",2],"r":false}
+{"op":["truthy","01"],"r":false}
+{"op":["truthy","true "],"r":true}
+{"op":["normalize",[{"year":2024,"month_number":1,"monthly_rate":0.0025},{"year":2024,"month_number":2,"monthly_rate":"0,5"}]],"r":[{"month":"2024-01","monthly_rate":0.0025},{"month":"2024-02","monthly_rate":0.005}]}
+{"op":["normalize",[{"jaar":2024,"maand_nr":3,"inflatie_maandelijks":"0,4"}]],"r":[{"month":"2024-03","monthly_rate":0.004}]}
+{"op":["normalize",[{"annee":2024,"mois":"mars","taux_inflation_mensuel":2.5}]],"r":[{"month":"2024-03","monthly_rate":0.025}]}
+{"op":["normalize",[{"year":2024,"month":"february","inflation":1.2}]],"r":[{"month":"2024-02","monthly_rate":0.012}]}
+{"op":["normalize",[{"year":2024,"month_number":4,"price_index":110.3}]],"r":[{"month":"2024-04","monthly_rate":0.04}]}
+{"op":["normalize",{"data":{"rows":[{"period":"2024-05","inflation":0.3},{"periode":"2024-06","inflatie":-1}]}}],"r":[{"month":"2024-05","monthly_rate":0.003},{"month":"2024-06","monthly_rate":-0.01}]}
+{"op":["normalize",[{"time":"2024-07-01","value":0.05},{"time":"2024-08-01","value":0.0500001},{"time":"2024-09-01","value":-2.5}]],"r":[{"month":"2024-07","monthly_rate":0.05},{"month":"2024-08","monthly_rate":0.0005},{"month":"2024-09","monthly_rate":-0.025}]}
+{"op":["normalize",[{"month":"2024-10","monthly_rate":0.002},{"month":"2024-10","monthly_rate":0.006}]],"r":[{"month":"2024-10","monthly_rate":0.006}]}
+{"op":["normalize",[{"year":2024,"month_number":0,"inflation":0.2},{"year":2024,"month_number":13,"inflation":0.2},{"year":2024,"month_number":6,"inflation":0.2}]],"r":[{"month":"2024-06","monthly_rate":0.002}]}
+{"op":["normalize",[{"year":2024,"month":"nope","inflation":0.2}]],"r":[]}
+{"op":["normalize",[{"year":"2024","month_number":"6","inflation":"1,2%"}]],"r":[{"month":"2024-06","monthly_rate":0.012}]}
+{"op":["normalize",[{"year":2024.7,"month_number":6.9,"inflation":0.2}]],"r":[{"month":"2024-06","monthly_rate":0.002}]}
+{"op":["normalize",["not","rows"]],"r":[]}
+{"op":["normalize",{"nothing":{"nested":{"deeper":{}}}}],"r":[]}
+{"op":["normalize",[{"date":"2024/11","valeur":0.1}]],"r":[{"month":"2024-11","monthly_rate":0.001}]}
+{"op":["normalize",[{"year":2024,"month_number":6}]],"r":[{"month":"2024-06","monthly_rate":0.06}]}
+{"op":["normalize",[{"month_number":6,"inflation":0.2}]],"r":[]}
+{"op":["normalize",[{"year":2024,"time":"junk","inflation":0.2}]],"r":[]}
+{"op":["normalize",[{"year":2024,"month_number":6,"inflation":"abc"},{"year":2024,"month_number":7,"monthly_inflation_rate":null}]],"r":[]}
+{"op":["normalize",[{"year":2024,"month_number":6,"monthly_rate":{}},{"year":2024,"month_number":7,"monthly_rate":[]}]],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"January 2024","Consumer price index":125.5,"Level 1":null},{"Month":"February 2024","Consumer price index":"126,2","Level 1":null},{"Month":"March 2024","Consumer price index":127.9,"Level 1":null}]}],"r":[{"month":"2024-02","monthly_rate":0.00557769},{"month":"2024-03","monthly_rate":0.01347068}]}
+{"op":["statbel",{"facts":[{"Month":"January 2024","Consumer price index":125.5,"Level 1":"Alcohol"},{"Month":"February 2024","Consumer price index":126.2}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"January 2024","Consumer price index":125.5}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"January 2024","Consumer price index":0},{"Month":"February 2024","Consumer price index":-3}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"nope 2024","Consumer price index":125},{"Month":"Feb 2024","Consumer price index":126}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"January 1899","Consumer price index":125},{"Month":"February 1900","Consumer price index":126}]}],"r":[]}
+{"op":["statbel",{"facts":"not an array"}],"r":[]}
+{"op":["statbel",{"facts":null}],"r":[]}
+{"op":["statbel",{}],"r":[]}
+{"op":["statbel",{"facts":["a row",null,{"Month":"March 2024","Consumer price index":128}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"January 2024","Consumer price index":100},{"Month":"February 2024","Consumer price index":250},{"Month":"March 2024","Consumer price index":251}]}],"r":[{"month":"2024-03","monthly_rate":0.004}]}
+{"op":["statbel",{"facts":[{"Month":"April 2024","Consumer price index":128},{"Month":"March 2024","Consumer price index":127}]}],"r":[{"month":"2024-04","monthly_rate":0.00787402}]}
+{"op":["statbel",{"facts":[{"month":"2024-03","monthly_rate":0.3},{"month":"2024-04","monthly_rate":0.4}]}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}},"value":{"0":109.7,"1":110.2}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}},"value":[109.7,110.2]}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":5}}}},"value":{"0":109.7,"5":110.2}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-02":1,"2024-01":0}}}},"value":{"0":109.7,"1":110.2}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01-01":0,"2024-02-01":1}}}},"value":{"0":109.7,"1":110.2}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"junk":1,"2024/02":2,"2024-03":3}}}},"value":{"0":109.7,"1":111,"2":112,"3":113}}],"r":[{"month":"2024-02","monthly_rate":0.02096627},{"month":"2024-03","monthly_rate":0.00892857}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}},"value":{"0":"109,7","1":110.2}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1,"2024-03":2}}}},"value":{"0":109.7,"1":110.2}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}},"value":{"0":100,"1":250}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}},"value":{"0":0,"1":-110.2}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0}}}},"value":{"0":109.7}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}}}],"r":[]}
+{"op":["eurostat",{"value":{"0":109.7,"1":110.2}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":"x","2024-02":1}}}},"value":{"0":109.7,"1":110.2}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":"not an object"}}},"value":{"0":1,"1":2}}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":0,"2024-02":1}}}},"value":"not an object"}],"r":[]}
+{"op":["eurostat",{"dimension":{"time":{"category":{"index":{"2024-01":-1,"2024-02":0}}}},"value":{"0":110.2,"-1":109.7}}],"r":[{"month":"2024-02","monthly_rate":0.00455789}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],"2024-02","2024-03"],"r":[{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],"2024-02",null],"r":[{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],null,"2024-03"],"r":[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],null,null],"r":[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],"2024-01","2024-04"],"r":[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],"2025-01",null],"r":[]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],"2024-02","2024-02"],"r":[{"month":"2024-02","monthly_rate":0.003}]}
+{"op":["filter",[{"month":"2024-01","monthly_rate":0.002},{"month":"2024-02","monthly_rate":0.003},{"month":"2024-03","monthly_rate":0.004},{"month":"2024-04","monthly_rate":0.005}],"2024-04","2024-01"],"r":[]}
+{"op":["normalize",[{"jaar":2026,"month":11,"monthly_rate":3.33918698085472,"Level 1":null}]],"r":[{"month":"2026-11","monthly_rate":0.03339187}]}
+{"op":["normalize",[{"jaar":2006,"monthnr":12,"monthly_rate":"0,576","Level 1":null}]],"r":[{"month":"2006-12","monthly_rate":0.00576}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2019,"time":"2024/12","monthly_rate":0.16170759918168187}]}}],"r":[{"month":"2024-12","monthly_rate":0.00161708}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2016,"maand_nr":"2024/02","inflatie":1.6500215525738895}]}}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2010,"period":7,"taux_inflation_mensuel":3.009956779424101,"Level 1":null}]}}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"annee":2019,"date":"2024-07","monthly_rate":"2,463","Level 1":"Extra"}]}}],"r":[{"month":"2024-07","monthly_rate":0.02463}]}
+{"op":["normalize",[{"annee":2013,"month":12,"inflation":2.282868071924895,"Level 1":"Extra"}]],"r":[{"month":"2013-12","monthly_rate":0.02282868}]}
+{"op":["normalize",{"data":[{"year":2028,"date":11,"taux_inflation_mensuel":"2,026"}]}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"annee":2011,"maand_nr":"juin","inflatie":"1,916"}]}}],"r":[{"month":"2011-06","monthly_rate":0.01916}]}
+{"op":["normalize",[{"annee":2001,"period":"2024/06","taux_inflation_mensuel":2.603973944671452}]],"r":[{"month":"2024-06","monthly_rate":0.02603974}]}
+{"op":["normalize",{"facts":[{"year":2021,"monthnr":11,"taux_inflation_mensuel":2.818626496940851}]}],"r":[{"month":"2021-11","monthly_rate":0.02818626}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2004,"mois":"2024-06","value":2.9886992378160357}]}}],"r":[{"month":"2024-06","monthly_rate":0.02988699}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2005,"period":"april","valeur":3.1986704859882593}]}}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"year":2014,"date":5,"inflatie":1.1999072739854455}]}}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2020,"monthnr":"2024/02","taux_inflation_mensuel":-0.4705030173063278}]}}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"year":2016,"month":"maart","inflation":2.831929317675531}]}}],"r":[{"month":"2016-03","monthly_rate":0.02831929}]}
+{"op":["normalize",[{"jaar":2009,"mois":"2024-08","value":"3,008","Level 1":"Extra"}]],"r":[{"month":"2024-08","monthly_rate":0.03008}]}
+{"op":["normalize",{"facts":[{"annee":2010,"month":"nov","inflation":1.660582325886935}]}],"r":[{"month":"2010-11","monthly_rate":0.01660582}]}
+{"op":["normalize",[{"annee":2006,"maand_nr":4,"taux_inflation_mensuel":3.8913144120015204,"Level 1":null}]],"r":[{"month":"2006-04","monthly_rate":0.03891314}]}
+{"op":["normalize",[{"annee":2027,"maand_nr":"2024-04","monthly_rate":-0.4643199387937784}]],"r":[]}
+{"op":["normalize",{"data":[{"year":2023,"maand_nr":"2024-08","monthly_rate":"3,920"}]}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"annee":2002,"date":"april","inflatie":4.431852977722883}]}}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"annee":2018,"maand_nr":2,"inflatie":4.534195828251541}]}}],"r":[{"month":"2018-02","monthly_rate":0.04534196}]}
+{"op":["normalize",{"facts":[{"jaar":2016,"time":"sept","value":4.17026929743588,"Level 1":null}]}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"year":2026,"month":2,"value":"2,179"}]}}],"r":[{"month":"2026-02","monthly_rate":0.02179}]}
+{"op":["normalize",[{"year":2008,"time":"2024-02","inflation":"2,210"}]],"r":[{"month":"2024-02","monthly_rate":0.0221}]}
+{"op":["normalize",{"facts":[{"annee":2001,"month":12,"valeur":3.816378356423229}]}],"r":[{"month":"2001-12","monthly_rate":0.03816378}]}
+{"op":["normalize",{"data":[{"annee":2017,"month_number":"mei","inflation":1.1440172982402146}]}],"r":[{"month":"2017-05","monthly_rate":0.01144017}]}
+{"op":["normalize",[{"year":2005,"date":"2024/01","monthly_rate":2.39221417857334}]],"r":[{"month":"2024-01","monthly_rate":0.02392214}]}
+{"op":["normalize",{"nested":{"list":[{"year":2025,"maand":"sept","value":"0,976","Level 1":"Extra"}]}}],"r":[{"month":"2025-09","monthly_rate":0.00976}]}
+{"op":["normalize",{"facts":[{"annee":2024,"monthnr":4,"inflatie":"1,957","Level 1":"Extra"}]}],"r":[{"month":"2024-04","monthly_rate":0.01957}]}
+{"op":["normalize",{"nested":{"list":[{"year":2027,"time":4,"monthly_rate":"-0,802"}]}}],"r":[]}
+{"op":["normalize",{"facts":[{"annee":2011,"maand_nr":"october","value":"0,356","Level 1":null}]}],"r":[{"month":"2011-10","monthly_rate":0.00356}]}
+{"op":["normalize",{"data":[{"year":2010,"mois":"2024/06","monthly_rate":"-0,085"}]}],"r":[{"month":"2024-06","monthly_rate":-0.00085}]}
+{"op":["normalize",{"data":[{"jaar":2000,"mois":9,"taux_inflation_mensuel":1.1747774677351117}]}],"r":[{"month":"2000-09","monthly_rate":0.01174777}]}
+{"op":["normalize",[{"annee":2000,"time":"2024/12","inflation":0.18804356828331947}]],"r":[{"month":"2024-12","monthly_rate":0.00188044}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2015,"period":"2024/06","valeur":"2,891","Level 1":"Extra"}]}}],"r":[{"month":"2024-06","monthly_rate":0.02891}]}
+{"op":["normalize",[{"year":2003,"time":"aug","value":-0.2107248450629413}]],"r":[]}
+{"op":["normalize",{"data":[{"jaar":2022,"mois":1,"inflation":"-0,556"}]}],"r":[{"month":"2022-01","monthly_rate":-0.00556}]}
+{"op":["normalize",{"data":[{"year":2022,"mois":"2024/07","monthly_rate":3.4128259704448283,"Level 1":"Extra"}]}],"r":[{"month":"2024-07","monthly_rate":0.03412826}]}
+{"op":["normalize",[{"year":2005,"time":"mei","taux_inflation_mensuel":"3,051","Level 1":null}]],"r":[]}
+{"op":["normalize",{"data":[{"jaar":2008,"mois":1,"monthly_rate":3.5704602408222854,"Level 1":"Extra"}]}],"r":[{"month":"2008-01","monthly_rate":0.0357046}]}
+{"op":["normalize",{"nested":{"list":[{"year":2013,"month_number":"april","inflation":"3,987"}]}}],"r":[{"month":"2013-04","monthly_rate":0.03987}]}
+{"op":["normalize",[{"annee":2014,"mois":2,"inflation":1.4054936859756708}]],"r":[{"month":"2014-02","monthly_rate":0.01405494}]}
+{"op":["normalize",[{"annee":2003,"period":"april","value":-0.32229560520499945}]],"r":[]}
+{"op":["normalize",{"data":[{"annee":2019,"date":"juin","monthly_rate":2.9175712317228317,"Level 1":null}]}],"r":[]}
+{"op":["normalize",{"data":[{"annee":2015,"date":"2024-02","inflation":"1,929"}]}],"r":[{"month":"2024-02","monthly_rate":0.01929}]}
+{"op":["normalize",{"facts":[{"year":2012,"maand":"2024-01","valeur":0.11119867535308003}]}],"r":[{"month":"2024-01","monthly_rate":0.00111199}]}
+{"op":["normalize",[{"year":2022,"maand_nr":"2024/05","taux_inflation_mensuel":"0,039"}]],"r":[]}
+{"op":["normalize",{"facts":[{"jaar":2003,"maand_nr":"aug","valeur":"0,513"}]}],"r":[{"month":"2003-08","monthly_rate":0.00513}]}
+{"op":["normalize",[{"jaar":2012,"date":9,"value":"1,114","Level 1":"Extra"}]],"r":[]}
+{"op":["normalize",{"data":[{"annee":2002,"mois":"2024/07","valeur":-0.23116570990532637}]}],"r":[{"month":"2024-07","monthly_rate":-0.00231166}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2027,"maand_nr":"2024-07","value":2.697005283087492}]}}],"r":[]}
+{"op":["normalize",{"data":[{"year":2021,"mois":"2024-03","valeur":-0.4663715185597539}]}],"r":[{"month":"2024-03","monthly_rate":-0.00466372}]}
+{"op":["normalize",{"facts":[{"jaar":2001,"month":"2024-09","value":"0,358","Level 1":null}]}],"r":[{"month":"2024-09","monthly_rate":0.00358}]}
+{"op":["normalize",{"data":[{"annee":2000,"period":3,"valeur":0.6452574166469276,"Level 1":null}]}],"r":[]}
+{"op":["normalize",{"data":[{"year":2010,"time":"2024/06","inflation":1.6235591201111674}]}],"r":[{"month":"2024-06","monthly_rate":0.01623559}]}
+{"op":["normalize",[{"year":2003,"monthnr":"2024-03","inflatie":4.275101782754064,"Level 1":null}]],"r":[]}
+{"op":["normalize",{"data":[{"year":2023,"mois":12,"inflatie":4.355939495842904,"Level 1":null}]}],"r":[{"month":"2023-12","monthly_rate":0.04355939}]}
+{"op":["normalize",{"facts":[{"year":2025,"date":"2024-01","inflatie":4.377596127800643}]}],"r":[{"month":"2024-01","monthly_rate":0.04377596}]}
+{"op":["normalize",{"facts":[{"year":2023,"month_number":"2024/11","valeur":3.8842354882508516}]}],"r":[]}
+{"op":["normalize",{"data":[{"annee":2012,"time":12,"inflation":-0.7952570533379912}]}],"r":[]}
+{"op":["normalize",[{"year":2005,"time":8,"valeur":2.5091442689299583,"Level 1":null}]],"r":[]}
+{"op":["normalize",{"facts":[{"jaar":2023,"period":"2024-09","value":2.8452890529297292}]}],"r":[{"month":"2024-09","monthly_rate":0.02845289}]}
+{"op":["normalize",{"data":[{"annee":2028,"mois":"2024-04","valeur":0.08252396108582616}]}],"r":[{"month":"2024-04","monthly_rate":0.00082524}]}
+{"op":["normalize",{"facts":[{"year":2025,"maand_nr":"2024-03","value":0.2172493333928287}]}],"r":[]}
+{"op":["normalize",[{"jaar":2029,"period":"maart","valeur":-0.12021887069568038,"Level 1":null}]],"r":[]}
+{"op":["normalize",[{"jaar":2005,"maand":"2024/05","taux_inflation_mensuel":"2,877"}]],"r":[{"month":"2024-05","monthly_rate":0.02877}]}
+{"op":["normalize",{"data":[{"year":2009,"time":"october","valeur":0.3863510238006711}]}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2013,"maand":"2024/08","inflation":1.6790996082127094,"Level 1":null}]}}],"r":[{"month":"2024-08","monthly_rate":0.016791}]}
+{"op":["normalize",[{"jaar":2002,"month":"mei","taux_inflation_mensuel":-0.5688661807216704}]],"r":[{"month":"2002-05","monthly_rate":-0.00568866}]}
+{"op":["normalize",{"nested":{"list":[{"jaar":2019,"maand_nr":8,"value":"0,810","Level 1":"Extra"}]}}],"r":[{"month":"2019-08","monthly_rate":0.0081}]}
+{"op":["normalize",{"data":[{"year":2015,"maand":8,"value":"0,702","Level 1":null}]}],"r":[{"month":"2015-08","monthly_rate":0.00702}]}
+{"op":["normalize",[{"year":2024,"period":"2024/01","inflation":"1,910"}]],"r":[{"month":"2024-01","monthly_rate":0.0191}]}
+{"op":["normalize",[{"jaar":2005,"period":"2024-04","valeur":1.6288533662445843,"Level 1":null}]],"r":[{"month":"2024-04","monthly_rate":0.01628853}]}
+{"op":["normalize",{"facts":[{"jaar":2007,"time":5,"taux_inflation_mensuel":3.5909729190170765,"Level 1":null}]}],"r":[]}
+{"op":["normalize",{"facts":[{"annee":2029,"month_number":12,"valeur":"3,283"}]}],"r":[{"month":"2029-12","monthly_rate":0.03283}]}
+{"op":["normalize",[{"annee":2016,"time":"sept","valeur":"2,711"}]],"r":[]}
+{"op":["normalize",{"data":[{"jaar":2007,"maand":"mars","inflation":"2,586"}]}],"r":[{"month":"2007-03","monthly_rate":0.02586}]}
+{"op":["normalize",[{"annee":2002,"month_number":4,"inflation":"1,155"}]],"r":[{"month":"2002-04","monthly_rate":0.01155}]}
+{"op":["normalize",{"facts":[{"year":2029,"date":"2024-06","value":1.9326034872792661}]}],"r":[{"month":"2024-06","monthly_rate":0.01932603}]}
+{"op":["normalize",{"data":[{"annee":2014,"maand_nr":12,"value":2.3125825193710625}]}],"r":[{"month":"2014-12","monthly_rate":0.02312583}]}
+{"op":["normalize",{"nested":{"list":[{"year":2023,"date":"sept","monthly_rate":"-0,917"}]}}],"r":[]}
+{"op":["normalize",{"data":[{"year":2024,"mois":"2024/11","taux_inflation_mensuel":4.232586751226336}]}],"r":[{"month":"2024-11","monthly_rate":0.04232587}]}
+{"op":["normalize",{"data":[{"annee":2016,"date":"maart","inflation":1.1689073792658746,"Level 1":"Extra"}]}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"year":2024,"date":"2024-03","inflatie":1.0943747879937291,"Level 1":"Extra"}]}}],"r":[{"month":"2024-03","monthly_rate":0.01094375}]}
+{"op":["normalize",[{"annee":2016,"period":"2024/01","inflatie":2.1178016015328467}]],"r":[{"month":"2024-01","monthly_rate":0.02117802}]}
+{"op":["normalize",[{"year":2021,"time":"mars","monthly_rate":4.0898405513726175}]],"r":[]}
+{"op":["normalize",{"facts":[{"annee":2016,"date":12,"taux_inflation_mensuel":-0.6780253569595516}]}],"r":[]}
+{"op":["normalize",{"nested":{"list":[{"year":2003,"monthnr":3,"value":-0.948225658852607,"Level 1":null}]}}],"r":[{"month":"2003-03","monthly_rate":-0.00948226}]}
+{"op":["statbel",{"facts":[{"Month":"sept 2019","Consumer price index":623.5},{"Month":"jan 2027","Consumer price index":1878.6}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"sept 2029","Consumer price index":2662.6},{"Month":"feb 2017","Consumer price index":449.6}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"decembre 2007","Consumer price index":1999.7},{"Month":"aug 2001","Consumer price index":2130.4}]}],"r":[{"month":"2007-12","monthly_rate":-0.06134998}]}
+{"op":["statbel",{"facts":[{"Month":"jan 2019","Consumer price index":1113.7},{"Month":"sept 2010","Consumer price index":1046.3}]}],"r":[{"month":"2019-01","monthly_rate":0.06441747}]}
+{"op":["statbel",{"facts":[{"Month":"october 2006","Consumer price index":471.2},{"Month":"jan 2017","Consumer price index":1431.5}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"feb 2003","Consumer price index":1307.2},{"Month":"jan 2014","Consumer price index":727.4}]}],"r":[{"month":"2014-01","monthly_rate":-0.44354345}]}
+{"op":["statbel",{"facts":[{"Month":"nov 2023","Consumer price index":373.1},{"Month":"feb 2029","Consumer price index":1865.4}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"jan 2008","Consumer price index":1974.9},{"Month":"april 2001","Consumer price index":2051.8}]}],"r":[{"month":"2008-01","monthly_rate":-0.03747929}]}
+{"op":["statbel",{"facts":[{"Month":"nov 2000","Consumer price index":1776.6},{"Month":"sept 2006","Consumer price index":422.9}]}],"r":[{"month":"2006-09","monthly_rate":-0.76196105}]}
+{"op":["statbel",{"facts":[{"Month":"feb 2018","Consumer price index":347.8},{"Month":"jan 2008","Consumer price index":1379.4}]}],"r":[{"month":"2018-02","monthly_rate":-0.74786139}]}
+{"op":["statbel",{"facts":[{"Month":"april 2011","Consumer price index":2974.5},{"Month":"april 2001","Consumer price index":661.9}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"feb 2020","Consumer price index":1023.3},{"Month":"mars 2008","Consumer price index":1246.9}]}],"r":[{"month":"2020-02","monthly_rate":-0.17932473}]}
+{"op":["statbel",{"facts":[{"Month":"juin 2022","Consumer price index":2828.3},{"Month":"october 2013","Consumer price index":2350.8}]}],"r":[{"month":"2022-06","monthly_rate":0.20312234}]}
+{"op":["statbel",{"facts":[{"Month":"maart 2007","Consumer price index":858.7},{"Month":"jan 2015","Consumer price index":1173.2}]}],"r":[{"month":"2015-01","monthly_rate":0.36625131}]}
+{"op":["statbel",{"facts":[{"Month":"jan 2015","Consumer price index":493.3},{"Month":"sept 2015","Consumer price index":923.7}]}],"r":[{"month":"2015-09","monthly_rate":0.87249138}]}
+{"op":["statbel",{"facts":[{"Month":"decembre 2004","Consumer price index":282},{"Month":"maart 2000","Consumer price index":2096.4}]}],"r":[{"month":"2004-12","monthly_rate":-0.86548369}]}
+{"op":["statbel",{"facts":[{"Month":"aug 2020","Consumer price index":2787.1},{"Month":"aug 2025","Consumer price index":2324.6}]}],"r":[{"month":"2025-08","monthly_rate":-0.16594309}]}
+{"op":["statbel",{"facts":[{"Month":"april 2001","Consumer price index":2159.8},{"Month":"juin 2008","Consumer price index":394.8}]}],"r":[{"month":"2008-06","monthly_rate":-0.8172053}]}
+{"op":["statbel",{"facts":[{"Month":"maart 2005","Consumer price index":2217.9},{"Month":"sept 2006","Consumer price index":2569.9}]}],"r":[{"month":"2006-09","monthly_rate":0.15870869}]}
+{"op":["statbel",{"facts":[{"Month":"april 2021","Consumer price index":2114.1},{"Month":"juin 2023","Consumer price index":2197.9}]}],"r":[{"month":"2023-06","monthly_rate":0.03963862}]}
+{"op":["statbel",{"facts":[{"Month":"decembre 2025","Consumer price index":437.1},{"Month":"sept 2024","Consumer price index":2106.6}]}],"r":[{"month":"2025-12","monthly_rate":-0.79250926}]}
+{"op":["statbel",{"facts":[{"Month":"mars 2013","Consumer price index":1927.5},{"Month":"sept 2020","Consumer price index":2436.5}]}],"r":[{"month":"2020-09","monthly_rate":0.26407263}]}
+{"op":["statbel",{"facts":[{"Month":"maart 2019","Consumer price index":2632},{"Month":"feb 2029","Consumer price index":2794.4}]}],"r":[{"month":"2029-02","monthly_rate":0.06170213}]}
+{"op":["statbel",{"facts":[{"Month":"decembre 2017","Consumer price index":427.8},{"Month":"maart 2009","Consumer price index":2838.7}]}],"r":[{"month":"2017-12","monthly_rate":-0.84929721}]}
+{"op":["statbel",{"facts":[{"Month":"sept 2007","Consumer price index":2125.8},{"Month":"april 2021","Consumer price index":2090.3}]}],"r":[{"month":"2021-04","monthly_rate":-0.0166996}]}
+{"op":["statbel",{"facts":[{"Month":"aug 2014","Consumer price index":993.4},{"Month":"october 2024","Consumer price index":2822.4}]}],"r":[]}
+{"op":["statbel",{"facts":[{"Month":"aug 2004","Consumer price index":2197.5},{"Month":"jan 2010","Consumer price index":2763.2}]}],"r":[{"month":"2010-01","monthly_rate":0.2574289}]}
+{"op":["statbel",{"facts":[{"Month":"mei 2010","Consumer price index":568.7},{"Month":"jan 2001","Consumer price index":2989.2}]}],"r":[{"month":"2010-05","monthly_rate":-0.80974843}]}
+{"op":["statbel",{"facts":[{"Month":"sept 2016","Consumer price index":2890.8},{"Month":"mei 2021","Consumer price index":216.8}]}],"r":[{"month":"2021-05","monthly_rate":-0.92500346}]}
+{"op":["statbel",{"facts":[{"Month":"mei 2020","Consumer price index":831.2},{"Month":"october 2015","Consumer price index":1671.3}]}],"r":[{"month":"2020-05","monthly_rate":-0.5026626}]}
+{"op":["truthy","false"],"r":false}
+{"op":["truthy",""],"r":false}
+{"op":["truthy","false"],"r":false}
+{"op":["truthy","true"],"r":true}
+{"op":["truthy",""],"r":false}
+{"op":["truthy",false],"r":false}
+{"op":["truthy","true"],"r":true}
+{"op":["truthy",0],"r":false}
+{"op":["truthy"," yes "],"r":false}
+{"op":["truthy",0],"r":false}
+{"op":["truthy",""],"r":false}
+{"op":["truthy","0"],"r":false}
+{"op":["truthy","false"],"r":false}
+{"op":["truthy",1],"r":true}
+{"op":["truthy",0],"r":false}
+{"op":["truthy","TRUE"],"r":true}
+{"op":["truthy",1],"r":true}
+{"op":["truthy",0],"r":false}
+{"op":["truthy",1],"r":true}
+{"op":["truthy",2],"r":false}
+{"op":["month",202403],"r":null}
+{"op":["month","2024-03x"],"r":null}
+{"op":["month","2024-13"],"r":"2024-13"}
+{"op":["month","2024-3"],"r":null}
+{"op":["month","2024-13"],"r":"2024-13"}
+{"op":["month",""],"r":null}
+{"op":["month","2024-3"],"r":null}
+{"op":["month","2024-03"],"r":"2024-03"}
+{"op":["month","2024-03-01"],"r":"2024-03"}
+{"op":["month","junk"],"r":null}
+{"op":["month","2024/3"],"r":null}
+{"op":["month",202403],"r":null}
+{"op":["month","2024-03"],"r":"2024-03"}
+{"op":["month","2024-13"],"r":"2024-13"}
+{"op":["month","2024-03x"],"r":null}
+{"op":["month","2024-03"],"r":"2024-03"}
+{"op":["month","2024/3"],"r":null}
+{"op":["month","junk"],"r":null}
+{"op":["month","2024/3"],"r":null}
+{"op":["month","2024-03-01"],"r":"2024-03"}

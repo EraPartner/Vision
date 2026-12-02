@@ -653,6 +653,13 @@ up. Note: `bun run native:parity-plans -- --check` reports five older corpora as
 (analysis-formulas, bank-import, belgian-tax, forecast, prices); that staleness already
 exists at the P26 branch head without any P27 change.
 
+Second sub-phase done: the inflation parsing rules are in Swift with recorded vectors
+(`Tax/BelgianInflation.swift` + `parity/plans/inflation.jsonl`, 284 scenarios,
+`InflationPlanParityTests`; the service's parsing helpers are exported to the recorder).
+The fetch retries, the network-policy gate, the provider-health writes and the
+`belgian_inflation_rates` read/save of `belgianInflationService.ts` stay with the warmup
+port; the inflation routes are not in the generated client and stay on Bun.
+
 - [ ] `startup/dailyJobs.ts` (daily checkpoint in settings)
 - [ ] `startup/warmup.ts` (startup price refresh, import batch pruning, …)
 - [ ] `startup/prepareViews.ts`

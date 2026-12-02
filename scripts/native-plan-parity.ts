@@ -61,6 +61,12 @@
  * guard), the six prepare/backfill outcome combinations, and seeded mutations of both, with
  * the event trace each produced.
  *
+ * inflation.jsonl holds calls of the Belgian inflation service's parsing rules
+ * (`services/belgianInflationService.ts`): month-input normalisation, the Statbel and
+ * Eurostat index payloads, the generic provider-row flattening (EN/NL/FR key sets), the
+ * month-name table, the database month key, the truthiness rule and the range filter, over
+ * hand-written provider shapes and generated mutations of them.
+ *
  * The Swift test (VisionBackendTests/PortfolioImportPlanParityTests.swift) builds the same
  * inputs and compares the same projection, ignoring key order. Sets are recorded as arrays
  * and `historySourceIds` as its entries.
@@ -207,6 +213,16 @@ import {
   type DailyJobStore,
 } from "../apps/node-backend/src/startup/dailyJobs.ts";
 import { prepareViewsAfterBackfill } from "../apps/node-backend/src/startup/prepareViews.ts";
+import {
+  filterRates,
+  isTruthy,
+  monthKeyFromDatabaseValue,
+  normalizeMonthInput,
+  normalizeRatesFromEurostatIndexPayload,
+  normalizeRatesFromPayload,
+  normalizeRatesFromStatbelPayload,
+  parseStatbelMonthString,
+} from "../apps/node-backend/src/services/belgianInflationService.ts";
 import { parseWithConfig as parsePortfolioStatement } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import type { PortfolioParserConfig } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import { normalizeType } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioTypeNormalizer.ts";
@@ -339,6 +355,8 @@ const PRICES = repoPath("apps/native/parity/plans/prices.jsonl");
 const MIGRATIONS = repoPath("apps/native/parity/plans/migrations.jsonl");
 /** `{ op, r }` lines of the background-startup helpers: see `evaluateStartup`. */
 const STARTUP = repoPath("apps/native/parity/plans/startup.jsonl");
+/** `{ op, r }` lines of the inflation parsing rules: see `evaluateInflation`. */
+const INFLATION = repoPath("apps/native/parity/plans/inflation.jsonl");
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -2006,6 +2024,44 @@ function evaluateLoan(op: readonly unknown[]): unknown {
  * `["classify", general, detail]` answers the deduction type or null.
  */
 /**
+ * One recorded call of the inflation parsing rules, answered by the real TypeScript of
+ * `services/belgianInflationService.ts`. A `month` line normalises any month-like input, a
+ * `dbMonth` line renders the database month key of a stored value, a `statbelMonth` line
+ * parses Statbel's "January 2024" strings, a `truthy` line answers the loose flag rule, a
+ * `normalize`/`statbel`/`eurostat` line normalises one provider payload, and a `filter` line
+ * applies the start/end month range.
+ */
+export function evaluateInflation(op: unknown[]): unknown {
+  const [name, ...args] = op;
+  switch (name) {
+    case "month":
+      return normalizeMonthInput(args[0]) ?? null;
+    case "dbMonth":
+      // A JSON corpus cannot hold the pg driver's Date, only text and epoch numbers.
+      return monthKeyFromDatabaseValue(args[0] as Date | string | null) ?? null;
+    case "statbelMonth":
+      return parseStatbelMonthString(args[0]) ?? null;
+    case "truthy":
+      return isTruthy(args[0]);
+    case "normalize":
+      return normalizeRatesFromPayload(args[0]);
+    case "statbel":
+      return normalizeRatesFromStatbelPayload(args[0]);
+    case "eurostat":
+      return normalizeRatesFromEurostatIndexPayload(args[0]);
+    case "filter": {
+      const [rates, start, end] = args as [
+        { month: string; monthly_rate: number }[],
+        string | null,
+        string | null,
+      ];
+      return filterRates(rates, start ?? undefined, end ?? undefined);
+    }
+  }
+  throw new Error(`unknown inflation operation: ${String(name)}`);
+}
+
+/**
  * One scripted scenario of the background-startup helpers, answered by the real TypeScript
  * (`startup/dailyJobs.ts`, `startup/prepareViews.ts`) over the same fake settings store and
  * clock its unit tests use. A `daily` line drives the checkpoint through tick chains of clock
@@ -2257,6 +2313,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluate(op) };
+    },
+    check,
+  );
+  rerecord(
+    INFLATION,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateInflation(op) };
     },
     check,
   );
