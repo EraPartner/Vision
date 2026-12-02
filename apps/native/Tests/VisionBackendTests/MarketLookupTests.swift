@@ -88,7 +88,8 @@ import VisionNativeCore
 
     /// `buildQuote`'s summary merge: each field through the service's precedence order,
     /// the trend's `0m` bucket with its `?? 0` defaults, and the first ten actions with the
-    /// coerced grade dates (a number's seconds, a date-shaped string, a kept null).
+    /// grade dates as the reply serializes the coerced Dates (the client's milliseconds and
+    /// a date-shaped string as ISO text, a kept null).
     @Test func fullQuoteMerge() throws {
         let quote = try #require(Self.object(
             #"""
@@ -107,7 +108,7 @@ import VisionNativeCore
                {"period": "-2m", "sell": 4}
              ]},
              "upgradeDowngradeHistory": {"history": [
-               {"epochGradeDate": 1767225600, "firm": "Morgan Stanley", "toGrade": "Overweight",
+               {"epochGradeDate": 1767225600000, "firm": "Morgan Stanley", "toGrade": "Overweight",
                 "fromGrade": "Equal-weight", "action": "up", "currentPriceTarget": 220.5},
                {"epochGradeDate": "2025-11-01", "firm": "JP", "toGrade": "Neutral", "action": "down"},
                {"epochGradeDate": null, "firm": "UBS", "toGrade": "Buy", "fromGrade": "",
@@ -122,9 +123,9 @@ import VisionNativeCore
              "eps":6.04,"beta":1.2,"priceToBook":44.5,
              "analystConsensus":{"strongBuy":3,"buy":12,"hold":0,"sell":0,"strongSell":0},
              "recentAnalystActions":[
-               {"date":1767225600000,"firm":"Morgan Stanley","toGrade":"Overweight",
+               {"date":"2026-01-01T00:00:00.000Z","firm":"Morgan Stanley","toGrade":"Overweight",
                 "fromGrade":"Equal-weight","action":"up","priceTarget":220.5},
-               {"date":1767225600000,"firm":"JP","toGrade":"Neutral","fromGrade":null,
+               {"date":"2025-11-01T00:00:00.000Z","firm":"JP","toGrade":"Neutral","fromGrade":null,
                 "action":"down","priceTarget":null},
                {"date":null,"firm":"UBS","toGrade":"Buy","fromGrade":null,"action":"init",
                 "priceTarget":0}]}

@@ -375,11 +375,11 @@ final class MarketLookupService: Sendable {
             // an undefined firm, grade or action is left out, as `JSON.stringify` drops it.
             let fromGrade = Self.looseString(item["fromGrade"]).flatMap { $0.isEmpty ? nil : $0 }
             var action: [String: JSONValue] = [
-                "date": yahooDate(item["epochGradeDate"]),
                 "fromGrade": fromGrade.map(JSONValue.string) ?? .null,
                 "priceTarget": Self.number(item["currentPriceTarget"]) ?? .null,
             ]
             let optional: [(String, JSONValue?)] = [
+                ("date", Self.analystDate(item["epochGradeDate"])),
                 ("firm", Self.text(Self.looseString(item["firm"]))),
                 ("toGrade", Self.text(Self.looseString(item["toGrade"]))),
                 ("action", Self.text(Self.looseString(item["action"]))),
@@ -389,6 +389,29 @@ final class MarketLookupService: Sendable {
         }
         out["recentAnalystActions"] = .array(actions)
         return out
+    }
+
+    /// An analyst action's `date: h.epochGradeDate` as the reply's `JSON.stringify` writes
+    /// it: the Date yahoo-finance2's coercion made (the client's milliseconds, or a
+    /// date-shaped string) as its `toISOString()` text, null for a null or Invalid Date,
+    /// a string the coercion could not read kept as it is, and an absent one dropped.
+    static func analystDate(_ value: JSValue?) -> JSONValue? {
+        func iso(_ milliseconds: Double) -> JSONValue {
+            guard milliseconds.isFinite, abs(milliseconds) <= 8.64e15 else { return .null }
+            let instant = SQLTimestamps.Instant(ms: Int64(milliseconds))
+            guard let canonical = try? SQLTimestamps.formatInstant(instant),
+                let text = SQLRow.isoMilliseconds(fromCanonical: canonical)
+            else { return .null }
+            return .string(text)
+        }
+        switch value {
+        case nil: return nil
+        case .number(let milliseconds)?: return iso(milliseconds)
+        case .string(let text)?:
+            if let milliseconds = Self.parsedDate(text) { return iso(milliseconds) }
+            return .string(text)
+        default: return .null
+        }
     }
 
     /// `yahooDateMs` then `JSON.stringify` of the Date it read: the epoch milliseconds, or
