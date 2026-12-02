@@ -70,16 +70,26 @@ enum DefinitionContract {
             let compiled = try VisualCompiler.compile(plan)
             datasetIds = compiled.datasetIds
             let measures = Set(compiled.measures)
+            // `definitionColumns`: the id, label, type and nullability, a unit only on a decimal
+            // column, and the calculation reference of a measure.
             columns = compiled.columns.map { column in
-                guard case .object(var keys) = column, let id = keys["id"], measures.contains(id) else { return column }
-                keys["calculationId"] = id
-                keys["calculationVersion"] = .string("analysis-catalog-v1")
-                return .object(keys)
+                guard case .object(let keys) = column else { return column }
+                var definition: [String: JSONValue] = [:]
+                for key in ["id", "label", "type", "nullable"] { definition[key] = keys[key] }
+                if keys["type"] == .string("decimal"), let unit = keys["unit"], unit != .null {
+                    definition["unit"] = unit
+                }
+                if let id = keys["id"]?.stringValue, measures.contains(id) {
+                    definition["calculationId"] = .string(id)
+                    definition["calculationVersion"] = .string("analysis-catalog-v1")
+                }
+                return .object(definition)
             }
             calculations = compiled.columns.compactMap { column in
                 guard case .object(let keys) = column,
-                    let id = keys["id"], measures.contains(id)
+                    let idText = keys["id"]?.stringValue, measures.contains(idText)
                 else { return nil }
+                let id = JSONValue.string(idText)
                 var calculation: [String: JSONValue] = [
                     "id": id, "label": keys["label"] ?? id, "kind": .string("metric"),
                     "expression": id, "resultType": keys["type"] ?? .string("string"),
@@ -98,7 +108,7 @@ enum DefinitionContract {
                     "id": .string(id), "source": .object(["kind": .string("metric"), "calculationId": .string(id)]),
                 ])
             }
-            let filters = compiled.filters.map { filter in
+            let filters = compiled.filters.map { filter -> JSONValue in
                 var json: [String: JSONValue] = [
                     "left": fieldReference(compiled.datasetId, filter.field),
                     "operator": .string(filter.name),
@@ -130,10 +140,11 @@ enum DefinitionContract {
             datasetIds = declared.compactMap { $0.stringValue }
             let declaredColumns = input.querySpec.objectValue?["columns"]?.arrayValue ?? []
             columns = declaredColumns.map { column in
-                guard case .object(let keys) = column, let id = keys["id"]?.stringValue else { return column }
-                return .object([
+                guard case .object(let keys) = column, let id = keys["id"]?.stringValue else { return column.envelopeValue }
+                return JSONValue.object([
                     "id": .string(id),
-                    "label": .string(keys["label"]?.stringValue ?? id),
+                    // `column.label || column.id`.
+                    "label": .string(keys["label"].isTruthy ? (keys["label"] ?? .null).javaScriptString : id),
                     "type": .string(keys["type"]?.stringValue ?? "string"),
                     "nullable": .bool(keys["nullable"] != .bool(false)),
                 ])
@@ -143,7 +154,7 @@ enum DefinitionContract {
             }
             var sqlSource: [String: JSONValue] = [
                 "kind": .string("custom-sql"),
-                "text": input.querySpec.objectValue?["sql"] ?? .string(""),
+                "text": (input.querySpec.objectValue?["sql"] ?? .string("")).envelopeValue,
                 "datasetIds": .array(datasetIds.map(JSONValue.string)),
                 "parameterBindings": .array([]),
                 "visualConversion": .object([
@@ -155,7 +166,7 @@ enum DefinitionContract {
                     Input(
                         definitionId: "\(input.definitionId):visual-origin", version: input.version,
                         name: "\(input.name) visual origin", workspace: input.workspace,
-                        querySpec: .object(["mode": .string("visual"), "plan": visualOrigin]),
+                        querySpec: .object(JSObject([("mode", .string("visual")), ("plan", visualOrigin)])),
                         parameters: input.parameters, formulas: nil, assumptions: nil),
                     timezone: timezone, today: today)
                 sqlSource["visualOrigin"] = origin["source"] ?? .null
@@ -166,16 +177,17 @@ enum DefinitionContract {
         // The formulas become calculations; the row-scope ones also result columns.
         for formula in input.formulas?.arrayValue ?? [] {
             guard case .object(let keys) = formula, let id = keys["id"]?.stringValue else { continue }
-            let label = keys["label"]?.stringValue ?? id
+            // `formula.label || formula.id`.
+            let label = keys["label"].isTruthy ? (keys["label"] ?? .null).javaScriptString : id
             let resultType = keys["resultType"]?.stringValue ?? "decimal"
             var calculation: [String: JSONValue] = [
                 "id": .string(id), "label": .string(label), "kind": .string("formula"),
-                "expression": keys["expression"] ?? .string(""),
+                "expression": (keys["expression"] ?? .string("")).envelopeValue,
                 "resultType": .string(resultType), "languageVersion": .string("vision-formula-v1"),
-                "dependencies": keys["dependencies"] ?? .array([]),
+                "dependencies": (keys["dependencies"] ?? .array([])).envelopeValue,
             ]
-            if let unit = keys["unit"] { calculation["unit"] = unit }
-            if let rounding = keys["rounding"] { calculation["rounding"] = rounding }
+            if let unit = keys["unit"] { calculation["unit"] = unit.envelopeValue }
+            if let rounding = keys["rounding"] { calculation["rounding"] = rounding.envelopeValue }
             calculations.append(.object(calculation))
             if keys["scope"]?.stringValue == "row" {  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
                 var column: [String: JSONValue] = [
@@ -183,7 +195,7 @@ enum DefinitionContract {
                     "nullable": .bool(true), "calculationId": .string(id),
                     "calculationVersion": .string("vision-formula-v1"),
                 ]
-                if let unit = keys["unit"] { column["unit"] = unit }
+                if let unit = keys["unit"] { column["unit"] = unit.envelopeValue }
                 columns.append(.object(column))
             }
         }
@@ -198,7 +210,7 @@ enum DefinitionContract {
             "source": source,
             "parameters": .array(standardParameters(input.parameters, timezone: timezone, today: today)),
             "calculations": .array(calculations),
-            "assumptions": input.assumptions ?? .array([]),
+            "assumptions": input.assumptions?.envelopeValue ?? .array([]),
             "presentations": .array([]),
             "expectedResult": .object(["columns": .array(columns)]),
             "reporting": .object([
@@ -266,13 +278,14 @@ enum DefinitionContract {
 
         /// The issue as `JSON.stringify(issues, null, 2)` renders it inside the array.
         var body: String {
+            func quoted(_ text: String) -> String { JSValue.string(text).jsonText }
             var entries: [(key: String, value: String)] = []
-            if let origin { entries.append(("origin", "\"\(origin)\"")) }
-            entries.append(("code", "\"\(code)\""))
-            if let format { entries.append(("format", "\"\(format)\"")) }
-            if let pattern { entries.append(("pattern", "\"\(pattern)\"")) }
+            if let origin { entries.append(("origin", quoted(origin))) }
+            entries.append(("code", quoted(code)))
+            if let format { entries.append(("format", quoted(format))) }
+            if let pattern { entries.append(("pattern", quoted(pattern))) }
             if let values {
-                let items = values.map { "      \"\($0)\"" }.joined(separator: ",\n")
+                let items = values.map { "      \(quoted($0))" }.joined(separator: ",\n")
                 entries.append(("values", "[\n\(items)\n    ]"))
             }
             if let maximum { entries.append(("maximum", String(maximum))) }
@@ -280,13 +293,14 @@ enum DefinitionContract {
             if let inclusive { entries.append(("inclusive", inclusive ? "true" : "false")) }
             let pathItems = path.map { segment -> String in
                 switch segment {
-                case .key(let key): return "      \"\(key)\""
+                case .key(let key): return "      \(quoted(key))"
                 case .index(let position): return "      \(position)"
                 }
             }.joined(separator: ",\n")
             entries.append(("path", "[\n\(pathItems)\n    ]"))
-            entries.append(("message", "\"\(message)\""))
-            return entries.map { "    \"\($0.key)\": \($0.value)" }.joined(separator: ",\n")
+            entries.append(("message", quoted(message)))
+            let fields = entries.map { "    \"\($0.key)\": \($0.value)" }.joined(separator: ",\n")
+            return "  {\n\(fields)\n  }"
         }
     }
 
@@ -463,7 +477,8 @@ enum DefinitionContract {
         if value == .null { return true }
         switch type {
         case "integer":  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
-            if case .number(let number) = value { return number == number.rounded() }
+            if case .int = value { return true }
+            if case .double(let number) = value { return number == number.rounded() }
             return false
         case "decimal":  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
             guard case .string(let text) = value, isDecimalText(text), text != "-0" else { return false }

@@ -20,15 +20,19 @@ enum InsightsArea {
                 // The route's intentional graceful degradation: any failure answers the
                 // empty digest, so the Statistics page stays usable.
                 do { return try InsightsArea.digest(session) }
-                catch { return InsightsArea.emptyDigest() }
+                catch {
+                    // The route's `logger.error("Error building insights digest; ...")`.
+                    print("\u{2718} insights digest degraded: \(String(describing: error))")
+                    return InsightsArea.emptyDigest()
+                }
             }
         }
         backend.serve(OpenAPIOperations.GetInsightsCount.self) { request in
             try await database.run { session in try InsightsArea.count(session) }
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
-            let body = RequestBody.parseJavaScript(request.body)
-            try await database.run { session in try InsightsArea.dismiss(session, body: body) }
+            let body = try RequestBody.parseJavaScript(request.body)
+            return try await database.run { session in try InsightsArea.dismiss(session, body: body) }
         }
     }
 
@@ -70,7 +74,7 @@ enum InsightsArea {
         let isAlert = cashForecast?["prominence"]?.stringValue.map { AlertProminence.contains($0) } ?? false
         let digestCount = creep.new.count + creep.priceChanges.count + outliers.count + (isAlert ? 1 : 0)
         try saveCountIfVersion(session, count: digestCount, version: version)
-        return HandlerResult(data: .object(digest).envelopeValue)
+        return HandlerResult(data: JSValue.object(digest).envelopeValue)
     }
 
     /// `getInsightsCount`'s status values for `prominence: "alert"`.
@@ -504,7 +508,8 @@ enum InsightsArea {
             """,
             [.text("\(month)-01"), .text(currency), .text(methodId)])
         else { return nil }
-        return try row.optionalDouble("month_end_net_cashflow")
+        // The column is canonical decimal text; `Number(value)`.
+        return try row.optionalText("month_end_net_cashflow").map(JavaScriptNumber.fromString)
     }
 
     /// `saveProjection`: the upsert plus the two-month retention prune in one transaction.
@@ -515,7 +520,7 @@ enum InsightsArea {
             _ = try session.write(
                 """
                 INSERT INTO insight_cash_projections (month_start, currency, method_id, month_end_net_cashflow, observed_at)
-                VALUES (ts_date(?), ?, ?, ?, now())
+                VALUES (ts_date(?), ?, ?, vision_numeric(?, 20, 4), now())
                 ON CONFLICT (month_start, currency, method_id) DO UPDATE SET
                   month_end_net_cashflow = excluded.month_end_net_cashflow, observed_at = now()
                 """,
@@ -548,7 +553,8 @@ enum InsightsArea {
         let row = try session.row(
             "SELECT EXISTS (SELECT 1 FROM recipients WHERE id = ?) AS \"exists::bool\"",
             [.integer(Int64(recipient))])
-        return (try? row?.bool("exists")) ?? false
+        guard let row else { return false }
+        return try row.bool("exists::bool")
     }
 
     /// `dismissInsight`: the route (`PUT /insight-dismissals`).
@@ -654,7 +660,7 @@ enum InsightsArea {
             """
             INSERT INTO insight_dismissals (kind, category_id, month_start, deviation_at_dismiss)
             VALUES ('category_outlier', ?, ts_date(?), ?)
-            ON CONFLICT (kind, category_id, month_start) WHERE kind = 'category_outlier'
+            ON CONFLICT (category_id, month_start) WHERE kind = 'category_outlier'
             DO UPDATE SET dismissed_at = now(), deviation_at_dismiss = excluded.deviation_at_dismiss
             RETURNING id, kind, category_id, to_char(month_start, 'YYYY-MM') AS month_key, dismissed_at, deviation_at_dismiss
             """,
@@ -665,7 +671,10 @@ enum InsightsArea {
     /// The repository's returning rows as `res.json` writes them.
     static func dismissalJson(_ row: SQLRow?, recipient: Bool) throws -> JSONValue {
         guard let row else { return .null }
-        var out: [(String, JSONValue)] = [("id", .int(try row.integerId("id"))), ("kind", .string(try row.text("kind")))]
+        // `id` is a BIGINT, which the driver answers as decimal text ("1").
+        var out: [(String, JSONValue)] = [
+            ("id", .string(String(try row.integerId("id")))), ("kind", .string(try row.text("kind"))),
+        ]
         if recipient {
             out.append(("recipient_id", .int(try row.integerId("recipient_id"))))
         } else {
@@ -689,7 +698,9 @@ enum InsightsArea {
             let undismissed = try state.optionalInt64("undismissed_count"),
             (try state.int64("dirty_version")) == (try state.int64("computed_version")),
             let expiresAt = try state.optionalText("expires_at"),
-            let instant = Instant(expiresAt), Double(epochMilliseconds(instant.date)) > now
+            // The stored text is the canonical microsecond form; Instant reads ISO milliseconds.
+            let iso = SQLRow.isoMilliseconds(fromCanonical: expiresAt),
+            let instant = Instant(iso), Double(epochMilliseconds(instant.date)) > now
         {
             let canonical = try state.text("computed_at")
             let computedAt = SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical

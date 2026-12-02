@@ -13,8 +13,27 @@ import VisionNativeCore
 /// (own keys only), the forbidden prototype properties are refused, an array index must
 /// be in range, `-` appends, and `replace` needs the key to exist.
 enum AnalysisProposals {
+    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+        backend.serve(OpenAPIOperations.PreviewAnalysisProposal.self) { request in
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                do { return try preview(session, body: body) } catch {
+                    throw AnalysisExecutionArea.inputError(error)
+                }
+            }
+        }
+        backend.serve(OpenAPIOperations.ApplyAnalysisProposal.self) { request in
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                do { return try applyProposal(session, body: body) } catch {
+                    throw AnalysisExecutionArea.inputError(error)
+                }
+            }
+        }
+    }
+
     /// A proposal's own operation.
-    private struct Operation {
+    struct Operation {
         let name: String
         let path: String
         let value: JSValue?
@@ -22,7 +41,7 @@ enum AnalysisProposals {
 
     /// The parsed proposal: the echoed body (the schema is strict, so the echo is the
     /// parse) with its own fields read out.
-    private struct Proposal {
+    struct Proposal {
         let savedAnalysisId: String  // lint:allow raw-id the TypeScript contract's own saved-analysis, source and pointer spellings
         let baseVersion: Int
         let operations: [Operation]
@@ -145,7 +164,7 @@ enum AnalysisProposals {
 
     /// `querySpecFromDefinition`: the source back as the update's querySpec.
     private static func querySpec(from definition: JSValue) -> JSValue {
-        guard case .object(let keys)? = definition, let source = keys["source"]?.objectValue else {
+        guard case .object(let keys) = definition, let source = keys["source"]?.objectValue else {
             return .null
         }
         if source["kind"]?.stringValue == "custom-sql" {  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
@@ -248,11 +267,26 @@ enum AnalysisProposals {
             }
             return .object(object)
         }
-        guard case .object(var object) = container, object.has(key) else {
+        // A hop before the last: `isRecord(target) && Object.hasOwn(target, part)`, which an
+        // array's in-range index also passes.
+        let head = parts[0]
+        let rest = Array(parts.dropFirst())
+        switch container {
+        case .object(var object) where object.has(head):
+            object[head] = try step(object[head] ?? .null, rest, operation)
+            return .object(object)
+        case .array(var items):
+            guard head.utf8.allSatisfy({ (48...57).contains($0) }), !head.isEmpty,
+                head.utf8.count == 1 || head.utf8.first != UInt8(ascii: "0"),
+                let index = Int(head), index < items.count
+            else {
+                throw VisualCompiler.Failure(message: "Proposal path does not exist: \(path)")
+            }
+            items[index] = try step(items[index], rest, operation)
+            return .array(items)
+        default:
             throw VisualCompiler.Failure(message: "Proposal path does not exist: \(path)")
         }
-        object[key] = try step(object[key] ?? .null, Array(parts.dropFirst()), operation)
-        return .object(object)
     }
 
     /// An array index must be decimal text inside the array.

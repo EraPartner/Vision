@@ -56,7 +56,7 @@ extension AggregationsArea {
 
     /// `booleanQuery` (`parseBooleanQueryParam`): absent, empty or unrecognised uses the default.
     static func boolean(_ request: InProcessRequest, _ name: String, default defaultValue: Bool) -> Bool {
-        QueryParams.boolean(request.query(name), default: defaultValue)
+        QueryInput.boolean(request.query(name), default: defaultValue)
     }
 
     /// `clampedIntQuery` (`parseIntClamped`): a missing or unparseable value falls back, a
@@ -212,6 +212,6 @@ extension AggregationsArea {
 
     /// `roundMoney(value)`: the cents rounding of `lib/money.ts`, from a double.
     static func roundMoney(_ value: Double) throws -> Double {
-        try Money.roundMoney(DecimalJS(value))
+        DecimalMoney.roundMoney(try DecimalJS(value))
     }
 }

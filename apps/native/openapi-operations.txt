@@ -225,6 +225,7 @@ drillAnalysis
 executeAnalysisPivot
 evaluateAnalysisExtension
 listSavedAnalyses
+getSavedAnalysis
 createSavedAnalysis
 updateSavedAnalysis
 deleteSavedAnalysis

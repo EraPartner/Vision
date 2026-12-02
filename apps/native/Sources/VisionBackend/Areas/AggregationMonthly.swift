@@ -35,7 +35,7 @@ extension AggregationsArea {
         let income = try roundMoney(month.totalIncome)
         rounded.totalSpending = spending
         rounded.totalIncome = income
-        rounded.netAmount = try Money.roundMoney(DecimalJS(income).plus(DecimalJS(spending)))
+        rounded.netAmount = try DecimalMoney.roundMoney(DecimalJS(income).plus(DecimalJS(spending)))
         return rounded
     }
 
@@ -102,7 +102,9 @@ extension AggregationsArea {
         let hasExplicitRange = startDate != nil || endDate != nil
 
         var tally = UnconvertedTally()
-        var source = hasExplicitRange || allTime || !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
+        // `computeMonthlySummary` labels by the request alone: no filters is "mv" even when the
+        // repository fell back to the live query (transfers included, a mixed-currency view).
+        let source = hasExplicitRange || allTime || !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
             ? "live" : "mv"
 
         // ── The MV fast path ────────────────────────────────────────────────────────
@@ -124,26 +126,31 @@ extension AggregationsArea {
                 return (data, "mv")
             }
         }
-        source = "live"
 
         // ── The live path ────────────────────────────────────────────────────────────
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
 
+        // Placeholders bind in SQL order: the range start, the range end, then the filters.
         var rangeStartSql = "add_months(date_trunc('month', ?), -5)"
         var rangeEndSql = "date_trunc('month', ?)"
-        var args: [SQLValue] = [.text(todayYmd), .text(todayYmd)]
+        var rangeStartArg: SQLValue = .text(todayYmd)
+        var rangeEndArg: SQLValue = .text(todayYmd)
+        var filterArgs: [SQLValue] = []
         var transactionFilters = ""
         if !allTime, let startDate {
             rangeStartSql = "date_trunc('month', ts_date(?))"
+            rangeStartArg = .text(startDate)
             transactionFilters += " AND t.date >= ts_date(?)"
-            args.append(.text(startDate))
+            filterArgs.append(.text(startDate))
         }
         if !allTime, let endDate {
             rangeEndSql = "date_trunc('month', ts_date(?))"
+            rangeEndArg = .text(endDate)
             transactionFilters += " AND t.date <= ts_date(?)"
-            args.append(.text(endDate))
+            filterArgs.append(.text(endDate))
         }
+        let args: [SQLValue] = [rangeStartArg, rangeEndArg] + filterArgs
         if allTime {
             rangeStartSql = """
             COALESCE((SELECT date_trunc('month', min(date)) FROM transactions WHERE is_active = 1), date_trunc('month', ?))
@@ -168,7 +175,8 @@ extension AggregationsArea {
             t.date,
             COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS effective_category_id
           FROM transactions t
-          \(excl.joins)
+          LEFT JOIN recipients r ON t.recipient_id = r.id
+          LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
           WHERE t.is_active = 1
           \(includeTransfers ? "" : "AND t.is_transfer = 0")
           \(excl.whereClause)
@@ -232,15 +240,14 @@ extension AggregationsArea {
             let month = Int((try row.optionalDouble("month")) ?? 0)
             let year = Int((try row.optionalDouble("year")) ?? 0)
             let key = yearMonthKey(year, month)
-            guard let totals = monthMap[key],
+            guard let existing = monthMap[key],
                 let income = incomeConverted[index].amountEur,
                 let spending = spendingConverted[index].amountEur
             else {
                 tally.note(try row.text("currency"), Int(Double((try? row.int64("cnt")) ?? 0)))
                 continue
             }
-            _ = totals
-            var totals = totals
+            var totals = existing
             totals.totalIncome = try DecimalJS(totals.totalIncome).plus(DecimalJS(income)).toNumber
             totals.totalSpending = try DecimalJS(totals.totalSpending).plus(DecimalJS(spending)).toNumber
             totals.netAmount = try DecimalJS(totals.totalIncome).plus(DecimalJS(totals.totalSpending)).toNumber
@@ -248,7 +255,7 @@ extension AggregationsArea {
             monthMap[key] = totals
         }
 
-        let sorted = monthOrder
+        let sorted = try monthOrder
             .compactMap { monthMap[$0] }
             .sorted { $0.year != $1.year ? $0.year < $1.year : $0.month < $1.month }
             .map { try roundMonthTotals($0) }
@@ -462,7 +469,7 @@ extension AggregationsArea {
         let currentMonthStart = try CalendarDays.firstOfMonth(todayYmd, monthOffset: 0)
         let calendarDaysObserved = Swift.max(
             1, try CalendarDays.difference(from: observedStartDay, to: currentMonthStart))
-        let avgDailySpending = totalMonthlySpending.toNumber / calendarDaysObserved
+        let avgDailySpending = totalMonthlySpending.toNumber / Double(calendarDaysObserved)
 
         var dailyMap: [String: (spending: Double, income: Double)] = [:]
         var dayOrder: [String] = []
@@ -479,7 +486,7 @@ extension AggregationsArea {
         }
         var dailyData: [JSValue] = []
         var totalCurrentSpending = DecimalJS.zero
-        for date in dayOrder.sorted({ Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
+        for date in dayOrder.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)
@@ -504,7 +511,7 @@ extension AggregationsArea {
         ]))
         data["current_month"] = .object(JSObject([
             ("daily_data", .array(dailyData)),
-            ("total_spending", ForecastJSON.number(Money.roundMoney(totalCurrentSpending))),
+            ("total_spending", ForecastJSON.number(DecimalMoney.roundMoney(totalCurrentSpending))),
             ("days_elapsed", .number(daysElapsed)),
             ("days_in_month", .number(Double(daysInMonth))),
         ]))

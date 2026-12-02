@@ -71,7 +71,7 @@ enum AnalysisFinancialDatasets {
                 else { return nil }
                 return (id: id, direction: direction)
             }
-            limit = planNumber(object["limit"])
+            limit = Self.planNumber(object["limit"])
             func text(_ key: String) -> String? {
                 guard let value = object[key], value != .null else { return nil }
                 return value.stringValue
@@ -216,7 +216,7 @@ enum AnalysisFinancialDatasets {
     // MARK: - strictDatedConversion
 
     /// A stored rate: decimal text that keeps the stored precision.
-    private struct StoredRate {
+    struct StoredRate {
         let date: String
         let rate: String
     }
@@ -502,7 +502,7 @@ enum AnalysisFinancialDatasets {
         var measures: [String] = []
         for measure in plan.measures where !measures.contains(measure) { measures.append(measure) }
         let fieldMap = [String: Field](definition.fields.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let measureMap = [String: Field](definition.measures.map { ($0.id, $0) }, uniquingKeys: { first, _ in first })
+        let measureMap = [String: Field](definition.measures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if fields.isEmpty && measures.isEmpty {
             throw Failure(message: "Select a financial field or measure")
         }
@@ -715,7 +715,7 @@ enum AnalysisFinancialDatasets {
                     cmp = y == .null ? 0 : 1
                 } else if y == .null {
                     cmp = -1
-                } else if type == "decimal" || type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                } else if sort.type == "decimal" || sort.type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                     cmp = (try? toDecimal(x).compared(to: toDecimal(y))) ?? 0
                 } else {
                     let leftText = AnalysisExtensions.valueText(x)
@@ -730,7 +730,7 @@ enum AnalysisFinancialDatasets {
         let limitValue = min(max(nonZeroOr(limit ?? plan.limit, 500), 1), 1000)
         let offsetValue = max(offset ?? 0, 0)
         let totalRows = rows.count
-        rows = Array(rows.dropFirst(offsetValue).prefix(limitValue))
+        rows = Array(rows.dropFirst(Int(offsetValue)).prefix(Int(limitValue)))
         let rowsJSON = JSValue.array(rows.map(JSValue.object))
         if rowsJSON.jsonText.utf8.count > 2 * 1024 * 1024 {
             throw Failure(message: "Financial output exceeds 2 MiB; narrow the query")
@@ -813,7 +813,7 @@ enum AnalysisFinancialDatasets {
                 ("kind", .string("page")),
                 ("offset", .int(Int(offsetValue))),
                 ("limit", .int(Int(limitValue))),
-                ("hasMore", .bool(offsetValue + rows.count < totalRows)),
+                ("hasMore", .bool(Int(offsetValue) + rows.count < totalRows)),
                 ("returnedRows", .int(rows.count)),
                 ("totalRows", .int(totalRows)),
             ]))
