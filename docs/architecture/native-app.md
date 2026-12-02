@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-01
-updated: 2026-12-01
+date: 2026-12-02
+updated: 2026-12-02
 tags:
   [
     architecture,
@@ -1266,6 +1266,30 @@ the `aiModels` corpus (10 steps: the unreachable, the lists, the upstream 502 wi
 production message and `ollamaCode` detail, and the residency hints) pins the rest. The
 corpus stubs the loopback Ollama URL the way a deployment points `OLLAMA_URL` at the real one
 (the recorder grew a per-area `env` for it).
+
+The chat turn runs in-process (`Areas/AiChat.swift` over `AI/Chat/`, the third P25 sub-phase):
+`POST /api/ai/chat/stream` — the hand-written `AIChatStreamRequest`, an operation the generator
+has no route for and the client calls by path — answers the whole SSE text of one turn in one
+chunk, which `RoutingAPITransport.stream` feeds to the client reader. The area is
+`routes/ai.ts` phase by phase: the chat body schema with its joined 400s before the headers, the
+`createSseWriter` frames after them (`user_message`, `token`, `tool_call`, `tool_result`,
+`complete`, `error`, with the flush padding first and the service failures riding the `error`
+frame). `AI/Chat/AiChatService.swift` is `runChatTurn`: the conversation ensure with its
+default-title rename and model override, the per-conversation turn queue that keeps a retry
+behind the original append, the retry replay from the history before the interrupted turn, the
+ADR-110 \u00a74 server-side pre-call, the tool-call loop with its six-iteration cap and `error`
+fallback row, and the NDJSON deltas of `chatStream` as `token` frames. The prompt shaping
+(`AI/Chat/AiChatPrompts.swift`), the tuned request plan (`AI/Chat/AiChatPlan.swift` over the
+context tuner) and the tool dispatcher (`AI/Chat/AiChatTools.swift` with the expense, planned,
+portfolio, research and tax domains of `AI/Chat/AiTools*.swift`) mirror their TypeScript modules
+over the same repository. The SSE answer is compared byte-for-byte, so the wire rows
+(`AiChatRepository.Message.wire`, the presentation of `AiToolPresentation.js`) keep the
+TypeScript objects' own key order, and the recorder masks the server-generated UUIDs of an
+event-stream answer exactly like a JSON answer's. The `aiChat` corpus (16 steps: the body
+schema's 400s, the unknown-conversation and retry error frames, the retry replay with its
+persisted row read back, the plain streamed turn, the default-title rename with the model
+override, the pre-call digest, the unreachable Ollama and the iteration-cap tool loop) records
+the raw SSE text under the area's fixed clock.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

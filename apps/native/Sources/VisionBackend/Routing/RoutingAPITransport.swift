@@ -67,6 +67,8 @@ public enum PortedOperations {
         "researchDeleteMapping", "researchAuditMappings",
         "getAiConversations", "createAiConversation", "getAiConversation",
         "updateAiConversation", "deleteAiConversation",
+        "getAiStatus", "getAiModels", "getAiModelFit", "warmAiModel", "releaseAiModel",
+        "aiChatStream",
     ]
 }
 
@@ -231,7 +233,11 @@ public struct InProcessBackend: Sendable {
         ResearchMacroArea.register(&backend, stack: researchStack)
         ResearchForecastArea.register(&backend, stack: researchStack)
         ResearchMappingsArea.register(&backend, stack: researchStack)
-        AiChatArea.register(&backend, database: database)
+        let aiStack = AiChatStack(fetcher: fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher())
+        AiModelsArea.register(&backend, stack: aiStack)
+        AiChatArea.register(
+            &backend, database: database,
+            service: AiChatService(database: database, stack: aiStack, research: researchStack))
         return backend
     }
 

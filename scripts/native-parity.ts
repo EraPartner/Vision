@@ -9059,6 +9059,215 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+
+  // POST /api/ai/chat/stream: one streamed turn as the raw SSE text the route writes, with
+  // the Ollama /api/chat answer stubbed by URL exactly like the model corpus stubs it. A
+  // stub serves every iteration of the tool loop the same body, so a stubbed tool call
+  // repeats until the iteration cap: the corpus pins the frames of the cap fallback too.
+  // The whole area records under a fixed clock: the ids and timestamps the turn writes are
+  // masked or fixed, so the SSE text replays byte-for-byte on any day.
+  "aiChat": {
+    router: { module: "ai.ts", mountPath: "/api/ai" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES
+        ('11111111-1111-4111-8111-111111111111', 'Groceries month', 'llama3.1:8b', '2025-03-01T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z'),
+        ('22222222-2222-4222-8222-222222222222', 'Portfolio review', 'llama3.1:8b', '2025-03-03T09:00:00.000000Z', '2025-03-03T10:00:00.000000Z'),
+        ('33333333-3333-4333-8333-333333333333', 'New conversation', 'llama3.1:8b', '2025-03-05T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', 'user', 'What did I spend on groceries?', 'complete', '2025-03-01T09:01:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', 'assistant', 'You spent 42.50 EUR.', 'complete', '2025-03-01T09:01:05.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES
+        ('66666666-6666-4666-8666-666666666666', '22222222-2222-4222-8222-222222222222', 'user', 'Summarize my portfolio.', 'complete', '2025-03-03T09:01:00.000000Z')`,
+    ],
+    steps: [
+      // The chat body schema's own 400s travel the envelope: they fire before the writer.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "" },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "   " },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "x".repeat(4001) },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { conversationId: "not-a-uuid", message: "hi" },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "hi", useTools: "yes" },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "hi", model: " " },
+      },
+      // An unknown conversation fails inside the turn, after the headers: the error rides
+      // the SSE `error` frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { conversationId: "99999999-9999-4999-8999-999999999999", message: "hi" },
+      },
+      // A retry of a turn that already completed is the service's own 409 error frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          conversationId: "11111111-1111-4111-8111-111111111111",
+          message: "ignored",
+          retryLastTurn: true,
+        },
+      },
+      // A retry without a conversation cannot replay any turn.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "ignored", retryLastTurn: true },
+      },
+      // A retry replays the seeded trailing user row: no new user_message frame, and the
+      // complete turn lands after the assistant answer.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          conversationId: "22222222-2222-4222-8222-222222222222",
+          message: "ignored",
+          useTools: false,
+          retryLastTurn: true,
+        },
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: [
+              JSON.stringify({
+                message: { role: "assistant", content: "Your portfolio is small." },
+                done: false,
+              }),
+              JSON.stringify({ done: true, eval_count: 12, prompt_eval_count: 40 }),
+            ].join("\n"),
+          },
+        },
+      },
+      // The read shows the row the retry persisted (the seeded user row keeps its place:
+      // the two rows' timestamps differ, so the corpus's order is the query's own).
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      },
+      // A plain streamed turn on a fresh conversation: the persisted user row, the content
+      // deltas and the terminal `complete` frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "How much did I spend on groceries?", useTools: false },
+      },
+      // A turn on the untitled conversation: the model override sticks and the default
+      // title is replaced by the truncated message.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          conversationId: "33333333-3333-4333-8333-333333333333",
+          message: "What stands out in my finances?",
+          model: "mistral:7b",
+          useTools: false,
+        },
+      },
+      // The model pre-call of ADR-110 §4: the digest tool runs before the model turn and
+      // its row streams as a tool_call/tool_result pair.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          message: "What stands out in my finances?",
+          useTools: false,
+          insightsPreCall: true,
+        },
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: [
+              JSON.stringify({
+                message: { role: "assistant", content: "Nothing stands out yet." },
+                done: false,
+              }),
+              JSON.stringify({ done: true, eval_count: 18, prompt_eval_count: 90 }),
+            ].join("\n"),
+          },
+        },
+      },
+      // An unreachable Ollama is the provider failure the stream reports as an error frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "Try again", useTools: false },
+        fetch: {},
+      },
+      // A stubbed tool call repeats for every iteration of the loop, so the turn falls
+      // through to the iteration-cap assistant message with its `error` status.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "Break down my spending by category.", useTools: true },
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: [
+              JSON.stringify({
+                message: {
+                  role: "assistant",
+                  content: "",
+                  tool_calls: [
+                    {
+                      function: {
+                        name: "getSpendByCategory",
+                        arguments: { from: "2025-01-01", to: "2025-01-31" },
+                      },
+                    },
+                  ],
+                },
+                done: false,
+              }),
+              JSON.stringify({
+                done: true,
+                eval_count: 30,
+                prompt_eval_count: 210,
+                total_duration: 2_000_000_000,
+              }),
+            ].join("\n"),
+          },
+        },
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
@@ -13154,17 +13363,24 @@ async function recordArea(
     const contentType = Array.isArray(rawContentType)
       ? (rawContentType[0] ?? "")
       : (rawContentType ?? "");
+    const text = res.text ?? "";
     const isTextAnswer =
       (contentType.startsWith("text/") || contentType.includes("ndjson")) &&
-      res.text !== undefined &&
-      res.text.length > 0;
+      text.length > 0;
     // A streamed file answer (the exports' text/csv and x-ndjson, and an attachment
     // download's raw bytes) never parses into `res.body` — its raw bytes (base64, for a
     // binary download) are the answer the corpus must hold.
     const response = Buffer.isBuffer(res.body)
       ? { buffer: res.body.toString("base64") }
       : isTextAnswer
-        ? res.text
+        ? // An SSE answer holds the server-generated ids of the rows the turn
+          // persisted; they are masked exactly like a JSON answer's, while the
+          // exports' plain text keeps recording verbatim.
+          contentType.startsWith("text/event-stream")
+          ? text.replace(UUID_RE, (uuid) =>
+              callerUuids.has(uuid.toLowerCase()) ? uuid : UUID_TOKEN,
+            )
+          : text
         : (JSON.parse(
             JSON.stringify(
               withoutRequestId(res.body),

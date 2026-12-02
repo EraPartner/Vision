@@ -94,6 +94,17 @@ extension APIClient: AIChatService {
     }
 }
 
+/// `POST /api/ai/chat/stream` (operationId `aiChatStream`): the SSE route the client calls
+/// by path, not through a generated operation; the Swift backend serves the whole event text
+/// in one answer, which `streamJSONEvents` feeds to the reader as a single chunk.
+public struct AIChatStreamRequest: APIOperation {
+    public typealias Response = APIEmpty
+    public static let operationId = "aiChatStream"
+    public static let method = HTTPMethod.post
+    public static let pathTemplate = "/api/ai/chat/stream"
+    public var path: String { Self.pathTemplate }
+}
+
 /// Chat-specific terminal and stall semantics over the common production SSE transport.
 public actor AIChatStreamReader {
     private let stallNanoseconds: UInt64

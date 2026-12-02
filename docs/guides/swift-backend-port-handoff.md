@@ -591,11 +591,13 @@ Swift (ADR-246).
       `AI/AppleFoundation.swift`; `getAiModelFit`'s machine-dependent answer is pinned by
       `AiModelTests`, the `aiModels` corpus pins the rest. JSON `POST /api/ai/chat` is not in
       the native client's allow-list and stays on Bun, like `getWatchlistItem`.)
-- [ ] Conversations: `getAiConversations`, `createAiConversation`, `getAiConversation`,
+- [x] Conversations: `getAiConversations`, `createAiConversation`, `getAiConversation`,
       `updateAiConversation`, `deleteAiConversation`, and the SSE `aiChatStream`
-      (P25: the conversation CRUD is ported — `Areas/AiChat.swift` + `AI/AiChatRepository.swift`,
-      the `aiConversations` corpus; the chat routes arrive with the chat sub-phase, which needs
-      the tool dispatcher over the already-ported area engines)
+      (P25: the conversation CRUD — `Areas/AiChat.swift` + `AI/AiChatRepository.swift`, the
+      `aiConversations` corpus; the chat sub-phase adds `AI/Chat/` — the turn orchestrator, the
+      prompt shaping, the tuned request plan and the tool dispatcher over the already-ported
+      area engines — with the `aiChat` corpus recording the raw SSE text under a fixed clock.
+      No P25 sub-phase has a `*-mutations` corpus; the dedicated P25 fuzzing task remains.)
 - [ ] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
       `deleteAiResearchDocument`, `createAiInvestigation`, `getAiInvestigation`,
       `deleteAiInvestigation`, `resumeAiInvestigation`, `cancelAiInvestigation`

@@ -1,0 +1,513 @@
+import Foundation
+
+/// The chat orchestrator of `services/aiChatService.ts`: the conversation ensure/rename, the
+/// tool-call loop over the Ollama client, the streaming events the SSE route emits, and the
+/// retry of an interrupted turn.
+struct AiChatService {
+    /// `MAX_TOOL_ITERATIONS`.
+    static let maxToolIterations = 6
+
+    /// `DEFAULT_CONVERSATION_TITLE`.
+    static let defaultConversationTitle = "New conversation"
+
+    /// The iteration-cap fallback message.
+    static let iterationCapMessage =
+        "I wasn't able to finish answering — I hit the tool-call iteration limit. Try rephrasing your question."
+
+    /// `AiChatServiceError` of the TypeScript service, as the routes' `BackendHTTPError`.
+    struct Failure: Error, Sendable {
+        let status: Int
+        let code: String
+        let message: String
+
+        init(
+            _ message: String, code: String = "AI_CHAT_ERROR", status: Int = 500
+        ) {
+            self.message = message
+            self.code = code
+            self.status = status == 0 ? 500 : status
+        }
+    }
+
+    /// One persisted conversation row, with the in-flight title/model updates the turn
+    /// applies (`ensureConversation` mutates the row it validated).
+    struct Conversation: Sendable {
+        var id: String
+        var title: String
+        var model: String
+        var createdAt: String
+        var updatedAt: String
+
+        init(_ row: SQLRow) throws {
+            id = try row.text("id")
+            title = try row.text("title")
+            model = try row.text("model")
+            createdAt = try row.instant("created_at").text
+            updatedAt = try row.instant("updated_at").text
+        }
+
+        /// The row as the SSE frames write it: the repository's column order.
+        var wire: JSObject {
+            let object = JSObject()
+            object["id"] = .string(id)
+            object["title"] = .string(title)
+            object["model"] = .string(model)
+            object["createdAt"] = .string(createdAt)
+            object["updatedAt"] = .string(updatedAt)
+            return object
+        }
+
+        /// The row as the route's envelope carries it.
+        var json: JSONValue {
+            .object([
+                "id": .string(id),
+                "title": .string(title),
+                "model": .string(model),
+                "createdAt": .string(createdAt),
+                "updatedAt": .string(updatedAt),
+            ])
+        }
+    }
+
+    /// `ChatTurnResult`.
+    struct Turn: Sendable {
+        var conversation: Conversation
+        var userMessage: AiChatRepository.Message
+        var toolMessages: [AiChatRepository.Message]
+        var assistantMessage: AiChatRepository.Message
+        var usage: JSObject
+        var iterations: Int
+    }
+
+    /// One service event, already in the public SSE name and payload.
+    struct Event: Sendable {
+        var type: String
+        var data: JSValue
+    }
+
+    /// The conversation turn tails of `conversationTurnTails`: a retry that arrives while
+    /// the original request is still completing re-reads history after the original append.
+    /// The in-process backend has no request aborts, so the queue only orders the bodies.
+    final class TurnQueue: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded tail map, every entry behind the lock
+        // lint:allow unchecked-sendable a mutex-guarded tail map, every entry behind the lock
+        private var mutex = NSLock()
+        private var tails: [String: Task<Void, Error>] = [:]
+
+        func run<T: Sendable>(
+            _ conversationId: String, _ body: @escaping @Sendable () async throws -> T  // lint:allow raw-id a conversation UUID, not an entity identifier
+        ) async throws -> T {
+            mutex.lock()
+            let previous = tails[conversationId]
+            let task = Task<T, Error> { [previous] in
+                _ = try? await previous?.value
+                return try await body()
+            }
+            tails[conversationId] = Task { _ = try await task.value }
+            mutex.unlock()
+            return try await task.value
+        }
+    }
+
+    let database: BackendDatabase
+    let stack: AiChatStack
+    let research: ResearchStack?
+    let queue = TurnQueue()
+
+    init(database: BackendDatabase, stack: AiChatStack, research: ResearchStack? = nil) {
+        self.database = database
+        self.stack = stack
+        self.research = research
+    }
+
+    // MARK: - The thin wrappers of the route
+
+    /// `listConversations`.
+    func listConversations(_ page: PageParams) async throws -> (items: [SQLRow], total: Int) {
+        try await database.run { session in
+            try AiChatRepository.listConversations(session, page: page)
+        }
+    }
+
+    /// `getConversationWithMessages`.
+    func conversationWithMessages(id: String) async throws -> (conversation: SQLRow, messages: [JSONValue])? {
+        try await database.run { session in
+            guard let conversation = try AiChatRepository.getConversation(session, id: id) else {
+                return nil
+            }
+            let messages = try AiChatRepository.getMessages(session, conversationId: id)
+                .map { try $0.json() }
+            return (conversation, messages)
+        }
+    }
+
+    /// `createEmptyConversation`.
+    func createEmptyConversation(title: String?, model: String?) async throws -> (
+        conversation: SQLRow, messages: [JSONValue]
+    ) {
+        try await database.run { session in
+            let conversation = try AiChatRepository.createConversation(
+                session,
+                title: AiChatArea.titleOrFallback(AiChatArea.truncateTitle(title)),
+                model: model ?? AiSettings.defaultModel)
+            return (conversation, [])
+        }
+    }
+
+    /// `renameConversation`.
+    func renameConversation(id: String, title: String) async throws -> SQLRow? {
+        try await database.run { session in
+            try AiChatRepository.renameConversation(
+                session, id: id, title: AiChatArea.truncateTitle(title))
+        }
+    }
+
+    /// `deleteConversation`.
+    func deleteConversation(id: String) async throws -> Bool {
+        try await database.run { session in
+            try AiChatRepository.deleteConversation(session, id: id)
+        }
+    }
+
+    // MARK: - runChatTurn
+
+    /// `runChatTurn`: one chat turn — the conversation, the persisted user row, the tool
+    /// loop, and the final assistant row.
+    func runTurn(
+        conversationId: String?, message: String, model: String?, useTools: Bool,  // lint:allow raw-id a conversation UUID, not an entity identifier
+        preCallTool: String?, retryLastTurn: Bool, streaming: Bool,
+        onEvent: (@Sendable (Event) async -> Void)?
+    ) async throws -> Turn {
+        guard AiSettings.aiChatEnabled else {
+            throw Failure("AI chat is disabled", code: "AI_CHAT_DISABLED", status: 503)
+        }
+        guard !JavaScriptWhitespace.trim(message).isEmpty else {
+            throw Failure("message is required", code: "INVALID_INPUT", status: 400)
+        }
+        do {
+            return try await runTurnInner(
+                conversationId: conversationId, message: message, model: model, useTools: useTools,
+                preCallTool: preCallTool, retryLastTurn: retryLastTurn, streaming: streaming,
+                onEvent: onEvent)
+        } catch let error as DatabaseError where error.code == "23503" {  // lint:allow string-literal-compare SQLSTATE, the TS repository own literal
+            throw Failure(
+                "Conversation \(conversationId ?? "") was deleted while a message was being appended",
+                code: "CONVERSATION_DELETED", status: 410)
+        }
+    }
+
+    private func runTurnInner(
+        conversationId: String?, message: String, model: String?, useTools: Bool,  // lint:allow raw-id a conversation UUID, not an entity identifier
+        preCallTool: String?, retryLastTurn: Bool, streaming: Bool,
+        onEvent: (@Sendable (Event) async -> Void)?
+    ) async throws -> Turn {
+        if retryLastTurn && conversationId == nil {
+            throw Failure(
+                "conversationId is required to retry a turn", code: "INVALID_INPUT", status: 400)
+        }
+        let conversation = try await ensureConversation(
+            conversationId, model: model, firstUserMessage: message)
+        return try await queue.run(conversation.id) {
+            try await self.runTurnLocked(
+                conversation: conversation, message: message, model: model, useTools: useTools,
+                preCallTool: preCallTool, retryLastTurn: retryLastTurn, streaming: streaming,
+                onEvent: onEvent)
+        }
+    }
+
+    /// `ensureConversation`.
+    private func ensureConversation(
+        _ conversationId: String?, model: String?, firstUserMessage: String  // lint:allow raw-id a conversation UUID, not an entity identifier
+    ) async throws -> Conversation {
+        if let conversationId {
+            let existing = try await database.run { session -> Conversation? in
+                guard let row = try AiChatRepository.getConversation(session, id: conversationId) else {
+                    return nil
+                }
+                return try Conversation(row)
+            }
+            guard var conversation = existing else {
+                throw Failure(
+                    "Conversation \(conversationId) not found", code: "CONVERSATION_NOT_FOUND",
+                    status: 404)
+            }
+            if let model, conversation.model != model {
+                _ = try await database.run { session in
+                    try AiChatRepository.updateConversationModel(session, id: conversationId, model: model)
+                }
+                conversation.model = model
+            }
+            if conversation.title == Self.defaultConversationTitle, !firstUserMessage.isEmpty {
+                let newTitle = AiChatArea.truncateTitle(firstUserMessage)
+                if newTitle != Self.defaultConversationTitle {
+                    if let renamed = try await database.run({ session in
+                        try AiChatRepository.renameConversation(session, id: conversationId, title: newTitle)
+                    }) {
+                        conversation.title = try renamed.text("title")
+                    }
+                }
+            }
+            return conversation
+        }
+
+        return try await database.run { session in
+            try Conversation(
+                AiChatRepository.createConversation(
+                    session,
+                    title: AiChatArea.truncateTitle(firstUserMessage),
+                    model: model ?? AiSettings.defaultModel))
+        }
+    }
+
+    /// `runChatTurnLocked`.
+    private func runTurnLocked(
+        conversation: Conversation, message: String, model: String?, useTools: Bool,
+        preCallTool: String?, retryLastTurn: Bool, streaming: Bool,
+        onEvent: (@Sendable (Event) async -> Void)?
+    ) async throws -> Turn {
+        let activeModel = model ?? (conversation.model.isEmpty ? AiSettings.defaultModel : conversation.model)
+
+        let history = try await database.run { session in
+            try AiChatRepository.getMessages(session, conversationId: conversation.id)
+        }
+        var historyBeforeTurn = history
+        var effectiveMessage = message
+        let userMessage: AiChatRepository.Message
+
+        if retryLastTurn {
+            guard
+                let lastUserIndex = history.lastIndex(where: { $0.role == "user" })  // lint:allow string-literal-compare the repository role literal
+            else {
+                throw Failure(
+                    "No user turn is available to retry", code: "TURN_NOT_RETRYABLE", status: 409)
+            }
+            let lastUser = history[lastUserIndex]
+            if history[(lastUserIndex + 1)...].contains(where: { $0.role == "assistant" }) {  // lint:allow string-literal-compare the repository role literal
+                throw Failure(
+                    "The latest turn is already complete", code: "TURN_ALREADY_COMPLETE", status: 409)
+            }
+            userMessage = lastUser
+            effectiveMessage = userMessage.content ?? ""
+            historyBeforeTurn = Array(history[..<lastUserIndex])
+        } else {
+            userMessage = try appendMessage(
+                conversationId: conversation.id, role: "user", content: message)
+            await onEvent?(
+                Event(
+                    type: "user_message",
+                    data: .object(JSObject([("message", .object(userMessage.wire()))]))))
+        }
+
+        let allToolSchemas = useTools ? AiChatTools.schemas : []
+        var toolSchemas = AiChatPlan.toolsForTurn(
+            activeModel,
+            schemas: allToolSchemas,
+            question: effectiveMessage,
+            previousQuestion: historyBeforeTurn.last(where: { $0.role == "user" })?.content,  // lint:allow string-literal-compare the repository role literal
+            usedTools: historyBeforeTurn.compactMap { row in
+                row.role == "tool" && row.toolName != nil ? row.toolName : nil  // lint:allow string-literal-compare the repository role literal
+            },
+            required: preCallTool.map { [$0] } ?? [])
+        let toolNames = useTools ? AiChatTools.names : []
+        let budget = await AiChatPlan.historyBudgetChars(activeModel, tools: toolSchemas, tuner: stack.tuner)
+        var baseMessages = AiChatPrompts.buildChatMessages(
+            toolNames: toolNames,
+            history: historyBeforeTurn,
+            userInput: effectiveMessage,
+            maxHistoryMessages: AiSettings.maxHistoryMessages,
+            contextBudgetChars: budget,
+            maxToolResultChars: AiSettings.maxToolResultChars,
+            historyStep: AiChatPlan.historyStepFor(activeModel))
+
+        var toolMessages: [AiChatRepository.Message] = []
+        var iterations = 0
+        var lastUsage = JSObject()
+        lastUsage["evalCount"] = .null
+        lastUsage["promptEvalCount"] = .null
+        lastUsage["totalDurationMs"] = .null
+
+        let toolCache = AiChatTools.ToolCache()
+
+        // ADR-110 §4: the server-side pre-call, its result injected before the model turn.
+        if let preCallTool {
+            if let event = await preCall(
+                preCallTool, conversation: conversation, cache: toolCache, onEvent: onEvent) {
+                toolMessages.append(event.message)
+                baseMessages.append(contentsOf: event.messages)
+            }
+        }
+
+        while iterations < Self.maxToolIterations {
+            iterations += 1
+            let plan = try await AiChatPlan.planModelCall(
+                activeModel, messages: baseMessages.map(\.json), tools: toolSchemas,
+                tuner: stack.tuner)
+            let response: OllamaClient.ChatResult
+            do {
+                if streaming {
+                    response = try await stack.client.chatStream(
+                        model: activeModel,
+                        messages: baseMessages.map(\.json),
+                        tools: toolSchemas.isEmpty ? nil : toolSchemas,
+                        options: plan.options,
+                        keepAlive: plan.keepAlive
+                    ) { delta in
+                        guard !delta.isEmpty else { return }
+                        await onEvent?(Event(type: "token", data: .string(delta)))
+                    }
+                } else {
+                    response = try await stack.client.chat(
+                        model: activeModel,
+                        messages: baseMessages.map(\.json),
+                        tools: toolSchemas.isEmpty ? nil : toolSchemas,
+                        options: plan.options,
+                        keepAlive: plan.keepAlive)
+                }
+            } catch let error as OllamaError {
+                throw Failure(
+                    "AI provider call failed: \(error.message)",
+                    code: error.code ?? "OLLAMA_ERROR",
+                    status: error.code == "ABORTED" ? 499 : 502)  // lint:allow string-literal-compare the Ollama client error code literal
+            }
+
+            var usage = JSObject()
+            usage["evalCount"] = response.evalCount.map { JSValue.number($0) } ?? .null
+            usage["promptEvalCount"] = response.promptEvalCount.map { JSValue.number($0) } ?? .null
+            usage["totalDurationMs"] = response.totalDurationMs.map { JSValue.number($0) } ?? .null
+            lastUsage = usage
+
+            if response.toolCalls.isEmpty {
+                let assistant = try appendMessage(
+                    conversationId: conversation.id, role: "assistant",
+                    content: response.content.isEmpty ? "" : response.content)
+                return Turn(
+                    conversation: conversation,
+                    userMessage: userMessage,
+                    toolMessages: toolMessages,
+                    assistantMessage: assistant,
+                    usage: lastUsage,
+                    iterations: iterations)
+            }
+
+            baseMessages.append(
+                AiChatPrompts.Message(
+                    role: "assistant",
+                    content: response.content,
+                    toolCalls: response.toolCalls.map(Self.promptToolCall),
+                    name: nil))
+
+            toolSchemas = AiChatPlan.withCalledTools(
+                toolSchemas, all: allToolSchemas,
+                calledNames: response.toolCalls.compactMap { call in
+                    Self.normalizeToolCall(call).name
+                })
+
+            for rawCall in response.toolCalls {
+                let (name, rawArgs) = Self.normalizeToolCall(rawCall)
+                guard let name else { continue }
+                let argsRecord: JSValue
+                if case .object = rawArgs ?? .null {
+                    argsRecord = rawArgs ?? .object(JSObject())
+                } else {
+                    argsRecord = .object(JSObject())
+                }
+                await onEvent?(Event(
+                    type: "tool_call",
+                    data: .object(JSObject([("name", .string(name)), ("args", argsRecord)]))))
+                let dispatched = await AiChatTools.dispatch(
+                    name, rawArgs,
+                    AiChatTools.Context(
+                        database: database, maxRows: AiSettings.maxToolRows, cache: toolCache,
+                        stack: stack, research: research))
+                let toolRow = try appendMessage(
+                    conversationId: conversation.id, role: "tool", toolName: name,
+                    toolArgs: dispatched.args, toolResult: dispatched.result)
+                toolMessages.append(toolRow)
+                await onEvent?(
+                    Event(
+                        type: "tool_result",
+                        data: .object(JSObject([("message", .object(toolRow.wire()))]))))
+                baseMessages.append(
+                    AiChatPrompts.Message(
+                        role: "tool",
+                        content: AiChatPrompts.serializeToolResultForPrompt(
+                            dispatched.result, maxChars: AiSettings.maxToolResultChars),
+                        toolCalls: nil,
+                        name: name))
+            }
+        }
+
+        let fallback = try appendMessage(
+            conversationId: conversation.id, role: "assistant", content: Self.iterationCapMessage,
+            status: "error")
+        return Turn(
+            conversation: conversation,
+            userMessage: userMessage,
+            toolMessages: toolMessages,
+            assistantMessage: fallback,
+            usage: lastUsage,
+            iterations: iterations)
+    }
+
+    /// The pre-call of ADR-110 §4: dispatch, persist, emit, inject; a failure falls through
+    /// to the normal loop.
+    private func preCall(
+        _ tool: String, conversation: Conversation, cache: AiChatTools.ToolCache,
+        onEvent: (@Sendable (Event) async -> Void)?
+    ) async -> (message: AiChatRepository.Message, messages: [AiChatPrompts.Message])? {
+        do {
+            await onEvent?(Event(
+                type: "tool_call",
+                data: .object(JSObject([("name", .string(tool)), ("args", .object(JSObject()))]))))
+            let dispatched = await AiChatTools.dispatch(
+                tool, .object(JSObject()),
+                AiChatTools.Context(
+                    database: database, maxRows: AiSettings.maxToolRows, cache: cache,
+                    stack: stack, research: research))
+            let toolRow = try appendMessage(
+                conversationId: conversation.id, role: "tool", toolName: tool,
+                toolArgs: dispatched.args, toolResult: dispatched.result)
+            await onEvent?(
+                Event(
+                    type: "tool_result",
+                    data: .object(JSObject([("message", .object(toolRow.wire()))]))))
+            return (
+                toolRow,
+                [
+                    AiChatPrompts.Message(
+                        role: "assistant", content: "", toolCalls: [
+                            AiChatPrompts.ToolCall(id: nil, name: tool, arguments: .string("{}"))
+                        ], name: nil),
+                    AiChatPrompts.Message(
+                        role: "tool",
+                        content: AiChatPrompts.serializeToolResultForPrompt(
+                            dispatched.result, maxChars: AiSettings.maxToolResultChars),
+                        toolCalls: nil, name: tool),
+                ]
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    /// `normalizeToolCall`: the tool name and the raw, uncoerced arguments.
+    static func normalizeToolCall(_ call: OllamaClient.ToolCall) -> (name: String?, rawArgs: JSValue?) {
+        (call.name, call.arguments)
+    }
+
+    /// The prompt `tool_calls[]` entry of an assistant message.
+    static func promptToolCall(_ call: OllamaClient.ToolCall) -> AiChatPrompts.ToolCall {
+        AiChatPrompts.ToolCall(id: call.id, name: call.name, arguments: call.arguments)
+    }
+
+    /// `aiChatRepository.appendMessage`.
+    private func appendMessage(
+        conversationId: String, role: String, content: String? = nil, toolName: String? = nil,  // lint:allow raw-id a conversation UUID, not an entity identifier
+        toolArgs: JSValue? = nil, toolResult: JSValue? = nil, status: String = "complete"
+    ) async throws -> AiChatRepository.Message {
+        try await database.run { session in
+            try AiChatRepository.appendMessage(
+                session, conversationId: conversationId, role: role, content: content,
+                toolName: toolName, toolArgs: toolArgs, toolResult: toolResult, status: status)
+        }
+    }
+}

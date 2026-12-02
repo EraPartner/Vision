@@ -15,7 +15,9 @@ enum AiChatArea {
     /// `DEFAULT_CONVERSATION_TITLE`.
     static let defaultTitle = "New conversation"
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, service: AiChatService
+    ) {
         backend.serve(OpenAPIOperations.GetAiConversations.self) { request in
             let page = PageParams(
                 limit: .clamped(request.query("limit"), min: 1, max: 200, fallback: 50),
@@ -77,6 +79,179 @@ enum AiChatArea {
                 return HandlerResult(status: 204, data: .null)
             }
         }
+        backend.serve(AIChatStreamRequest.self) { request in
+            try await chatStream(service, request)
+        }
+    }
+
+    // MARK: - POST /api/ai/chat/stream
+
+    /// `MAX_MESSAGE_LENGTH`.
+    static let maxMessageLength = 4000
+
+    /// The parsed `chatBodySchema` transform.
+    struct ChatBody: Sendable {
+        var conversationId: String?  // lint:allow raw-id a conversation UUID, not an entity identifier
+        var message: String
+        var model: String?
+        var useTools: Bool
+        var insightsPreCall: Bool
+        var retryLastTurn: Bool
+    }
+
+    /// The chat body of `chatBodySchema` (`omitPaths`): the UUID field, the bounded message,
+    /// the optional model, and the three booleans, joined as `parseInput` joins them.
+    static func parseChatBody(_ body: JSONValue?) throws -> ChatBody {
+        guard let body, body != .null else {
+            throw BackendHTTPError.validation("\"message\" is required")
+        }
+        guard case .object(let object) = body else {
+            throw BackendHTTPError.validation(InputIssues.expected("object", received: body))
+        }
+        var issues: [String] = []
+
+        var conversationId: String? = nil  // lint:allow raw-id a conversation UUID, not an entity identifier
+        if let value = object["conversationId"], value != .null {
+            if case .string(let id) = value, id.range(of: uuidPattern, options: .regularExpression) != nil {
+                conversationId = id
+            } else {
+                issues.append("\"conversationId\" must be a UUID")
+            }
+        }
+
+        var message: String?
+        switch object["message"] {
+        case nil, .null:
+            issues.append("\"message\" is required")
+        case .string(let text):
+            if JavaScriptWhitespace.trim(text).isEmpty {
+                issues.append("\"message\" is required")
+            } else if text.count > maxMessageLength {
+                issues.append("\"message\" must be <= \(maxMessageLength) chars")
+            } else {
+                message = text
+            }
+        default:
+            issues.append("\"message\" is required")
+        }
+
+        var model: String? = nil
+        if let value = object["model"], value != .null {
+            if case .string(let text) = value, !JavaScriptWhitespace.trim(text).isEmpty {
+                model = text
+            } else {
+                issues.append("\"model\" must be a non-empty string")
+            }
+        }
+
+        func boolean(_ key: String, _ field: String) -> Bool? {
+            guard let value = object[key], value != .null else { return nil }
+            if case .bool(let flag) = value { return flag }
+            issues.append("\"\(field)\" must be a boolean")
+            return nil
+        }
+
+        let useTools = boolean("useTools", "useTools")
+        let insightsPreCall = boolean("insightsPreCall", "insightsPreCall")
+        let retryLastTurn = boolean("retryLastTurn", "retryLastTurn")
+
+        guard issues.isEmpty else { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
+        return ChatBody(
+            conversationId: conversationId,
+            message: message ?? "",
+            model: model,
+            useTools: useTools ?? true,
+            insightsPreCall: insightsPreCall ?? false,
+            retryLastTurn: retryLastTurn ?? false)
+    }
+
+    /// One SSE frame: `event: <name>\ndata: <json>\n\n`, the writer's own bytes.
+    static func sseFrame(_ event: String, _ data: JSValue) -> String {
+        let safeEvent = event.replacingOccurrences(of: "\r", with: "_")
+            .replacingOccurrences(of: "\n", with: "_")
+        return "event: \(safeEvent)\ndata: \(data.jsonText)\n\n"
+    }
+
+    /// `SSE_FLUSH_PADDING`: the comment line that pushes the response past the clients'
+    /// internal 1–2 KB buffering threshold.
+    static let ssePadding = ":" + String(repeating: " ", count: 2048) + "\n\n"
+
+    /// The frames of one streamed turn, guarded for the service's `@Sendable` event callback.
+    final class SseFrameBuffer: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded text, every append behind the lock
+        // lint:allow unchecked-sendable a mutex-guarded text, every append behind the lock
+        private let mutex = NSLock()
+        private var accumulated: String
+
+        init(prefix: String) {
+            accumulated = prefix
+        }
+
+        func append(_ frame: String) {
+            mutex.lock()
+            accumulated += frame
+            mutex.unlock()
+        }
+
+        var text: String {
+            mutex.lock()
+            defer { mutex.unlock() }
+            return accumulated
+        }
+    }
+
+    /// `POST /api/ai/chat/stream`: the validation through the envelope, then the SSE frames
+    /// of one streamed turn, terminated by `complete` or an `error` frame.
+    static func chatStream(_ service: AiChatService, _ request: InProcessRequest) async throws -> HandlerResult {
+        let parsed = try parseChatBody(RequestBody.parse(request.body))
+
+        let frames = SseFrameBuffer(prefix: ssePadding)
+        do {
+            let turn = try await service.runTurn(
+                conversationId: parsed.conversationId,
+                message: parsed.message,
+                model: parsed.model,
+                useTools: parsed.useTools,
+                preCallTool: parsed.insightsPreCall ? "insightsDigest" : nil,
+                retryLastTurn: parsed.retryLastTurn,
+                streaming: true
+            ) { event in
+                frames.append(sseFrame(event.type, event.data))
+            }
+            let complete = JSValue.object(JSObject([
+                ("conversation", .object(turn.conversation.wire)),
+                ("assistantMessage", .object(turn.assistantMessage.wire())),
+                ("usage", .object(turn.usage)),
+                ("iterations", .int(turn.iterations)),
+            ]))
+            frames.append(sseFrame("complete", complete))
+        } catch let failure as AiChatService.Failure {
+            frames.append(
+                sseFrame(
+                    "error",
+                    .object(JSObject([
+                        ("detail", .string(failure.message)),
+                        ("code", .string(failure.code)),
+                    ]))))
+        } catch {
+            frames.append(
+                sseFrame(
+                    "error",
+                    .object(JSObject([
+                        ("detail", .string("Failed to stream AI chat message")),
+                        ("code", .string("INTERNAL_SERVER_ERROR")),
+                    ]))))
+        }
+        let text = frames.text
+        return HandlerResult(
+            status: 200,
+            data: .null,
+            headers: [
+                "content-type": "text/event-stream",
+                "cache-control": "no-cache",
+                "connection": "keep-alive",
+                "x-accel-buffering": "no",
+            ],
+            file: Data(text.utf8))
     }
 
     // MARK: - The inputs

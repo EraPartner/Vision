@@ -90,6 +90,26 @@ enum AiChatRepository {
             }
             return .object(fields)
         }
+
+        /// The row as the SSE frames write it (`JSON.stringify` of the row object): the
+        /// columns in the repository's order, the stored jsonb values in the text's own
+        /// key order, with the presentation appended when there is one.
+        func wire(present: Bool = true) -> JSObject {
+            let object = JSObject()
+            object["id"] = .string(id)
+            object["conversationId"] = .string(conversationId)
+            object["role"] = .string(role)
+            object["content"] = content.map(JSValue.string) ?? .null
+            object["toolName"] = toolName.map(JSValue.string) ?? .null
+            object["toolArgs"] = toolArgs ?? .null
+            object["toolResult"] = toolResult ?? .null
+            object["status"] = .string(status)
+            object["createdAt"] = .string(createdAt)
+            if present, let result = toolResult, let presentation = AiToolPresentation.js(of: result) {
+                object["toolPresentation"] = presentation
+            }
+            return object
+        }
     }
 
     /// `__presentAiToolMessage`: the presentation of a stored tool result, or nil when the
@@ -228,6 +248,11 @@ enum AiToolPresentation {
 
     /// The presentation value, or nil when the result carries none.
     static func of(_ result: JSValue) -> JSONValue? {
+        js(of: result)?.envelopeValue
+    }
+
+    /// The presentation as the SSE frames write it: the TypeScript object's own key order.
+    static func js(of result: JSValue) -> JSValue? {
         guard let envelope = result.objectValue else { return nil }
         let rows = rowValues(envelope["ok"] == .bool(true) ? envelope["data"] : .null)
         let meta = envelope["meta"]?.objectValue ?? JSObject()
@@ -261,33 +286,33 @@ enum AiToolPresentation {
         } ?? []
         let sum = pieData.reduce(0) { $0 + $1.value }
         var previousEnd = 0.0
-        var pieRows: [JSONValue] = []
+        var pieRows: [JSValue] = []
         if sum > 0 {
             for row in pieData {
                 let percent = row.value / sum
                 let startAngle = previousEnd
                 let endAngle = startAngle + percent * 360
                 previousEnd = endAngle
-                pieRows.append(.object([
-                    "name": .string(row.name),
-                    "value": JSValue.number(row.value).envelopeValue,
-                    "percent": JSValue.number(percent).envelopeValue,
-                    "labelPercent": JSValue.number(percent * 100).envelopeValue,
-                    "startAngle": JSValue.number(startAngle).envelopeValue,
-                    "endAngle": JSValue.number(endAngle).envelopeValue,
-                ]))
+                let pieRow = JSObject()
+                pieRow["name"] = .string(row.name)
+                pieRow["value"] = .number(row.value)
+                pieRow["percent"] = .number(percent)
+                pieRow["labelPercent"] = .number(percent * 100)
+                pieRow["startAngle"] = .number(startAngle)
+                pieRow["endAngle"] = .number(endAngle)
+                pieRows.append(.object(pieRow))
             }
         }
-        return .object([
-            "renderAs": .string(renderAs),
-            "rows": .array(rows.map { .object($0.entries.map { ($0.0, $0.1.envelopeValue) }) }),
-            "columns": .array(columnNames.map(JSONValue.string)),
-            "xKey": .string(xKey),
-            "yKeys": .array(yKeys.map(JSONValue.string)),
-            "rowCount": .int(rows.count),
-            "pieRenderable": .bool(!pieRows.isEmpty),
-            "pieRows": .array(pieRows),
-        ])
+        let object = JSObject()
+        object["renderAs"] = .string(renderAs)
+        object["rows"] = .array(rows.map { .object($0) })
+        object["columns"] = .array(columnNames.map(JSValue.string))
+        object["xKey"] = .string(xKey)
+        object["yKeys"] = .array(yKeys.map(JSValue.string))
+        object["rowCount"] = .int(rows.count)
+        object["pieRenderable"] = .bool(!pieRows.isEmpty)
+        object["pieRows"] = .array(pieRows)
+        return .object(object)
     }
 
     /// `toolResultRows`: arrays keep their object rows; an object is one row.

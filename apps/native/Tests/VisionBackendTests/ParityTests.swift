@@ -554,6 +554,14 @@ import VisionNativeCore
         try await Self.replay("aiConversations")
     }
 
+    @Test func aiModels() async throws {
+        try await Self.replay("aiModels")
+    }
+
+    @Test func aiChat() async throws {
+        try await Self.replay("aiChat")
+    }
+
     /// Every recorded corpus in `parity/` is replayed by a test above, so a recording added
     /// without its replay (as `importBatches-mutations` once was) fails here.
     @Test func everyCorpusIsReplayed() throws {
@@ -576,7 +584,7 @@ import VisionNativeCore
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
             "analysisExecution", "watchlist", "market", "providerKeys", "researchDossiers",
             "research", "researchMacro", "researchForecast", "researchMappings",
-            "aiConversations",
+            "aiConversations", "aiModels", "aiChat",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)
@@ -617,7 +625,10 @@ import VisionNativeCore
             let data = try Data(contentsOf: Self.corpusDirectory.appendingPathComponent(file))
             covered.formUnion(try JSONDecoder().decode(Corpus.self, from: data).steps.map(\.operationId))
         }
-        #expect(PortedOperations.ids.isSubset(of: covered))
+        // GET /api/ai/model/fit reports the machine's total memory, which no corpus can pin
+        // across hosts; its Swift port is covered by AiModelTests instead.
+        let corpusExemptIds: Set<String> = ["getAiModelFit"]
+        #expect(PortedOperations.ids.subtracting(corpusExemptIds).isSubset(of: covered))
     }
 }
 
