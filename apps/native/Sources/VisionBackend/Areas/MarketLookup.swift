@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// `routes/marketLookup.ts` and `services/marketLookupService.ts` (ADR-067): the market
@@ -121,6 +122,12 @@ enum MarketLookupArea {
     /// The `0m` bucket of the recommendation trend.
     static let currentPeriod = "0m"
 
+    /// `getQuote`'s `quoteSummary` modules.
+    static let summaryModules = [
+        "summaryDetail", "defaultKeyStatistics", "price", "financialData", "recommendationTrend",
+        "upgradeDowngradeHistory",
+    ]
+
     /// The chart ranges `rangeToDate` reads: the calendar offsets from today's
     /// year/month/day (`1mo` the default the unknown ranges fall back to).
     static let dayRanges: [String: Int] = ["1d": 1, "5d": 5]
@@ -159,7 +166,8 @@ struct MarketLookupService {
     init(fetcher: any ProviderFetching, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
         self.instant = { @Sendable in
-            await database.run { session in session.currentInstant() }
+            (try? database.run { session in session.currentInstant() })
+                ?? SQLTimestamps.Instant(ms: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)))
         }
     }
 
@@ -341,12 +349,12 @@ struct MarketLookupService {
         var consensus = JSONValue.null
         if let trend = summary["recommendationTrend"]?.objectValue?["trend"]?.arrayValue {
             let current = trend.first {
-                $0.objectValue?["period"]?.stringValue == Self.currentPeriod
+                $0.objectValue?["period"]?.stringValue == MarketLookupArea.currentPeriod
             } ?? trend.first
             if let bucket = current?.objectValue {
                 func bucketNumber(_ value: JSValue?) -> JSONValue {
-                    if case .number(let number)? = value { return .double(number) }
-                    return .number(0)
+                    if case .number(let number)? = value { return JSValue.number(number).envelopeValue }
+                    return .int(0)
                 }
                 consensus = .object([
                     "strongBuy": bucketNumber(bucket["strongBuy"]),
@@ -362,15 +370,21 @@ struct MarketLookupService {
         var actions: [JSONValue] = []
         for entry in summary["upgradeDowngradeHistory"]?.objectValue?["history"]?.arrayValue ?? [] {
             guard actions.count < 10, let item = entry.objectValue else { continue }
-            actions.append(
-                .object([
-                    "date": yahooDate(item["epochGradeDate"]),
-                    "firm": Self.text(Self.looseString(item["firm"])),
-                    "toGrade": Self.text(Self.looseString(item["toGrade"])),
-                    "fromGrade": Self.text(Self.looseString(item["fromGrade"])),
-                    "action": Self.text(Self.looseString(item["action"])),
-                    "priceTarget": Self.number(item["currentPriceTarget"]),
-                ]))
+            // `fromGrade: h.fromGrade || null` and `priceTarget: ... ?? null` are always there;
+            // an undefined firm, grade or action is left out, as `JSON.stringify` drops it.
+            let fromGrade = Self.looseString(item["fromGrade"]).flatMap { $0.isEmpty ? nil : $0 }
+            var action: [String: JSONValue] = [
+                "date": yahooDate(item["epochGradeDate"]),
+                "fromGrade": fromGrade.map(JSONValue.string) ?? .null,
+                "priceTarget": Self.number(item["currentPriceTarget"]) ?? .null,
+            ]
+            let optional: [(String, JSONValue?)] = [
+                ("firm", Self.text(Self.looseString(item["firm"]))),
+                ("toGrade", Self.text(Self.looseString(item["toGrade"]))),
+                ("action", Self.text(Self.looseString(item["action"]))),
+            ]
+            for (key, value) in optional { if let value { action[key] = value } }
+            actions.append(.object(action))
         }
         out["recentAnalystActions"] = .array(actions)
         return out
@@ -403,7 +417,7 @@ struct MarketLookupService {
         else { return nil }
         if bytes.count == 10 {
             return Double(
-                AppTimeZone.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
+                CalendarDays.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
         }
         guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
             bytes[16] == 58, digits(17), digits(18)
@@ -416,7 +430,7 @@ struct MarketLookupService {
             return nil
         }
         return Double(
-            AppTimeZone.utc(
+            CalendarDays.utc(
                 year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
                 hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
         ) + Double(millisecond)
@@ -509,13 +523,13 @@ struct MarketLookupService {
         -> Double
     {
         let (year, month, day) = parts
-        if let days = Self.dayRanges[range ?? ""] {
+        if let days = MarketLookupArea.dayRanges[range ?? ""] {
             return nowMs - Double(days) * 86_400_000
         }
-        if range == Self.maxRange { return 0 }
-        let calendar = Self.calendarRanges[range ?? ""] ?? (0, 1)
+        if range == MarketLookupArea.maxRange { return 0 }
+        let calendar = MarketLookupArea.calendarRanges[range ?? ""] ?? (0, 1)
         return Double(
-            AppTimeZone.utc(
+            CalendarDays.utc(
                 year: year - calendar.years, monthIndex: month - 1 - calendar.months, day: day))
     }
 

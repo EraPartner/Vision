@@ -491,6 +491,17 @@ extension JSObject {
     var envelopeValue: JSONValue { JSValue.object(self).envelopeValue }
 }
 
+extension JSONValue {
+    /// A number of either envelope form, nil for anything else.
+    var doubleValue: Double? {
+        switch self {
+        case .int(let number): return Double(number)
+        case .double(let number): return number
+        default: return nil
+        }
+    }
+}
+
 extension RequestBody {
     /// `req.body` as JavaScript holds it, for routes whose values are stored or compared as
     /// JSON text: nil without a body, else body-parser's strict `JSON.parse`.

@@ -91,7 +91,7 @@ enum WatchlistArea {
             }
         }
         backend.serve(OpenAPIOperations.AddToWatchlist.self) { request in
-            let body = RequestBody.parseJavaScript(request.body) ?? .object([:])
+            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
             let input = try parseCreate(body)
             return try await database.run { session in
                 try create(session, input)
@@ -99,7 +99,7 @@ enum WatchlistArea {
         }
         backend.serve(OpenAPIOperations.UpdateWatchlistItem.self) { request in
             let id = try pathId(request)
-            let body = RequestBody.parseJavaScript(request.body) ?? .object([:])
+            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
             let input = try parseUpdate(body)
             return try await database.run { session in
                 try update(session, id: id, input: input)
@@ -157,7 +157,7 @@ enum WatchlistArea {
         if value == .null { return (nil, "currency must be a 3-letter ISO code") }
         if case .string("") = value { return (nil, "currency must be a 3-letter ISO code") }
         let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
-        guard isCurrencyCode(code) else { return (nil, "currency must be a 3-letter ISO code") }
+        guard AccountsArea.isCurrencyCode(code) else { return (nil, "currency must be a 3-letter ISO code") }
         return (code, nil)
     }
 
@@ -193,7 +193,7 @@ enum WatchlistArea {
             if let issue { issues.append("added_price: \(issue)") } else { input.addedPrice = price }
         }
         if let value = present("asset_class") {
-            if case .string(let text)? = value, assetClasses.contains(text) {
+            if case .string(let text) = value, assetClasses.contains(text) {
                 input.assetClass = text
             } else {
                 issues.append("asset_class: asset_class must be one of: \(assetClasses.joined(separator: ", "))")
@@ -210,7 +210,7 @@ enum WatchlistArea {
     /// `watchlistCreateBodySchema`: the presence rule on the raw body first, then the field
     /// rules; `parseInput` joins the issues with `"; "`.
     static func parseCreate(_ body: JSValue?) throws -> Input {
-        guard case .object(let object)? = body ?? .object([:]) else {
+        guard case .object(let object)? = body ?? .object(JSObject()) else {
             throw BackendHTTPError.validation("name, asset_class, and target_price are required")
         }
         let present =
@@ -230,7 +230,7 @@ enum WatchlistArea {
     /// `watchlistUpdateSchema`: the field rules plus the `added_price` rejection, without a
     /// presence rule (PATCH allows partials).
     static func parseUpdate(_ body: JSValue?) throws -> Input {
-        guard case .object(let object)? = body ?? .object([:]) else { return Input() }
+        guard case .object(let object)? = body ?? .object(JSObject()) else { return Input() }
         var (input, issues) = fieldIssues(object, rejectZero: true)
         if let value = object["added_price"], value != .null {
             issues.append("added_price: added_price cannot be updated after creation")
@@ -305,10 +305,12 @@ enum WatchlistArea {
         else {
             throw BackendHTTPError.validation("name, asset_class, and target_price are required")
         }
-        let symbol = input.symbol?.isTruthy == true ? input.symbol : .null
-        let notes = input.notes?.isTruthy == true ? input.notes : .null
-        let provider = input.priceProviderId?.isTruthy == true ? input.priceProviderId : .null
-        let addedPrice = input.addedPrice == nil || input.addedPrice == .null ? .null : input.addedPrice
+        // `value || null`.
+        func orNull(_ value: JSValue?) -> JSValue { value?.isTruthy == true ? (value ?? .null) : .null }
+        let symbol = orNull(input.symbol)
+        let notes = orNull(input.notes)
+        let provider = orNull(input.priceProviderId)
+        let addedPrice = input.addedPrice ?? .null
         let currency = input.currency ?? "EUR"
         let row = try session.row(
             """
@@ -319,8 +321,8 @@ enum WatchlistArea {
               price_provider_id, added_price, created_at, updated_at
             """,
             [
-                try sqlValue(name), symbol, .text(assetClass),
-                try decimalParam(targetPrice), .text(currency), notes, provider,
+                try sqlValue(name), try sqlValue(symbol), .text(assetClass),
+                try decimalParam(targetPrice), .text(currency), try sqlValue(notes), try sqlValue(provider),
                 try decimalParam(addedPrice),
             ]).map(WatchlistRow.init)
         guard let item = row else {

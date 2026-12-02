@@ -189,7 +189,7 @@ enum ResearchDossiersArea {
 
     static func isOffsetDatetime(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
-        func digits(_ range: Range<Int>) -> Bool {
+        func digits(_ range: ClosedRange<Int>) -> Bool {
             range.allSatisfy { (48...57).contains(bytes[$0]) }
         }
         guard bytes.count >= 17, dayPattern(String(decoding: bytes[0...9], as: UTF8.self)),
@@ -500,11 +500,11 @@ enum ResearchDossiersArea {
             [.text(id)])
         for link in rows {
             let kind = try link.text("link_type")
-            let liveNumber: Int? = kind == Self.categoryLink
+            let liveNumber: Int? = try kind == Self.categoryLink
                 ? link.optionalInt64(Self.categoryColumn).map(Int.init)
                 : kind == Self.investmentLink
                     ? link.optionalInt64(Self.investmentColumn).map(Int.init) : nil
-            let liveText = kind == Self.analysisLink
+            let liveText = try kind == Self.analysisLink
                 ? link.optionalText(Self.analysisColumn) : nil
             if let liveText {
                 let key = "\(kind):\(liveText)"
@@ -719,9 +719,10 @@ extension ResearchDossiersArea {
             }
         }
         backend.serve(OpenAPIOperations.CreateResearchDossier.self) { request in
-            var content = try Self.normalizeContent(
+            let normalized = try Self.normalizeContent(
                 RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
             return try await database.run { session in
+                var content = normalized
                 let id = Self.randomUUID()
                 let created = try session.transaction { () throws -> SQLRow in
                     try Self.validateDocuments(&content, previous: nil, session)
@@ -765,7 +766,7 @@ extension ResearchDossiersArea {
                     FROM research_dossiers ORDER BY created_at, id
                     """)
                 let dossiers = try rows.map { row in
-                    JSONValue.object(try Self.exportItem(session, row))
+                    JSONValue.object(try Self.exportItem(session, row: row))
                 }
                 return HandlerResult(
                     data: .object([
@@ -794,9 +795,10 @@ extension ResearchDossiersArea {
             }
             content["expectedVersion"] = nil
             // `writeVersion(id, expectedVersion, normalizeContent(content))`.
-            content = try Self.normalizeContent(.object(content))
+            let normalized = try Self.normalizeContent(.object(content))
             return try await database.run { session in
-                HandlerResult(
+                var content = normalized
+                return HandlerResult(
                     data: .object(
                         try Self.writeVersion(
                             session, id: id, expectedVersion: Int(expectedVersion), content: &content)))
@@ -851,7 +853,7 @@ extension ResearchDossiersArea {
         backend.serve(OpenAPIOperations.ExportResearchDossier.self) { request in
             let id = try Self.dossierId(request)
             return try await database.run { session in
-                let item = try Self.exportItem(session, try Self.getRow(session, id: id))
+                let item = try Self.exportItem(session, row: try Self.getRow(session, id: id))
                 return HandlerResult(
                     data: .object([
                         "schemaVersion": .int(1),

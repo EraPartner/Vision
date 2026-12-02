@@ -20,7 +20,7 @@ enum ResearchMappingsArea {
             ]))
         }
         backend.serve(OpenAPIOperations.ResearchResolveMappings.self) { request in
-            let fields = Self.bodyFields(RequestBody.parseJavaScript(request.body))
+            let fields = Self.bodyFields(try RequestBody.parseJavaScript(request.body))
             let instrumentKey = try Self.requiredInstrumentKey(fields?["instrument_key"])
             let keyType = try Self.keyType(try Self.single(fields?["key_type"]))
             let query = try Self.requiredQuery(fields?["query"])
@@ -37,10 +37,10 @@ enum ResearchMappingsArea {
             ]))
         }
         backend.serve(OpenAPIOperations.ResearchSaveMappings.self) { request in
-            let fields = Self.bodyFields(RequestBody.parseJavaScript(request.body))
+            let fields = Self.bodyFields(try RequestBody.parseJavaScript(request.body))
             let instrumentKey = try Self.requiredInstrumentKey(fields?["instrument_key"])
-            let keyType = try Self.keyType(try Self.single(fields["key_type"]))
-            let mappings = try Self.mappings(fields["mappings"])
+            let keyType = try Self.keyType(try Self.single(fields?["key_type"]))
+            let mappings = try Self.mappings(fields?["mappings"])
             let rows = try await service.save(
                 instrumentKey: instrumentKey, keyType: keyType, mappings: mappings)
             return HandlerResult(data: .object([
@@ -54,9 +54,9 @@ enum ResearchMappingsArea {
             return HandlerResult.noContent
         }
         backend.serve(OpenAPIOperations.ResearchAuditMappings.self) { request in
-            let fields = Self.bodyFields(RequestBody.parseJavaScript(request.body))
+            let fields = Self.bodyFields(try RequestBody.parseJavaScript(request.body))
             let instrumentKey = try Self.requiredInstrumentKey(fields?["instrument_key"])
-            let keyType = try Self.keyType(try Self.single(fields["key_type"]))
+            let keyType = try Self.keyType(try Self.single(fields?["key_type"]))
             let result = try await service.audit(instrumentKey: instrumentKey, keyType: keyType)
             return HandlerResult(data: .object([
                 "ok": .bool(result.ok),
@@ -132,9 +132,9 @@ enum ResearchMappingsArea {
     /// else must be a positive integer (the exact id, never parseInt's leading digits).
     static func optionalInvestmentId(_ value: JSValue?) throws -> Int? {
         switch value {
-        case nil, .null:
+        case nil, .null?:
             return nil
-        case .string(let text):
+        case .string(let text)?:
             if text.isEmpty { return nil }
             guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }) else {
                 throw BackendHTTPError.validation("investment_id must be a positive integer")
@@ -144,12 +144,7 @@ enum ResearchMappingsArea {
                 throw BackendHTTPError.validation("investment_id must be a positive integer")
             }
             return Int(parsed)
-        case .int(let value):
-            guard value >= 1, value <= 2_147_483_647 else {
-                throw BackendHTTPError.validation("investment_id must be a positive integer")
-            }
-            return value
-        case .double(let value):
+        case .number(let value)?:
             guard value >= 1, value <= 2_147_483_647, value == value.rounded(.down) else {
                 throw BackendHTTPError.validation("investment_id must be a positive integer")
             }
@@ -196,7 +191,7 @@ enum ResearchMappingsArea {
         var issues = InputIssues()
         var out: [MappingInput] = []
         for (index, item) in items.enumerated() {
-            guard case .object(let fields)? = item else {
+            guard case .object(let fields) = item else {
                 issues.add(
                     "\(index)", InputIssues.expected("object", received: Self.jsonValue(item)))
                 continue
@@ -243,7 +238,9 @@ enum ResearchMappingsArea {
             case .array(let items): return .array(items.map { Self.jsonValue($0) ?? .null })
             case .object(let object):
                 return .object(
-                    JSObject(object.entries.map { ($0.0, Self.jsonValue($0.1) ?? .null) }))
+                    Dictionary(
+                        object.entries.map { ($0.0, Self.jsonValue($0.1) ?? .null) },
+                        uniquingKeysWith: { _, last in last }))
             }
         }
     }
@@ -289,7 +286,7 @@ struct InstrumentProviderMapRow: Sendable {
         exchange = try? row.optionalText("exchange")
         currency = try? row.optionalText("currency")
         status = (try? row.text("status")) ?? ""
-        verifiedAt = try? row.instant("verified_at")?.text
+        verifiedAt = (try? row.optionalText("verified_at")) == nil ? nil : (try? row.instant("verified_at"))?.text
         createdAt = (try? row.instant("created_at"))?.text ?? ""
         updatedAt = (try? row.instant("updated_at"))?.text ?? ""
     }
@@ -594,7 +591,7 @@ struct ResearchMappingService: Sendable {
         var discrepancies: [[String: JSONValue]] = []
         var priced: [(provider: String, currency: String?, price: Double)] = []
         for quote in quotes {
-            guard case .number(let price)? = quote["price"], price.isFinite else { continue }
+            guard let price = quote["price"]?.doubleValue, price.isFinite else { continue }
             priced.append((quote["provider"]?.stringValue ?? "", quote["currency"]?.stringValue, price))
         }
         var currencies: [String] = []

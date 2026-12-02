@@ -165,7 +165,7 @@ enum MacroCatalog {
         else { return points }
         let parts = AppTimeZone.app.parts(atEpochMilliseconds: Int(last.time))
         let start = Double(
-            AppTimeZone.utc(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
+            CalendarDays.utc(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
         return points.filter { $0.time >= start }
     }
 
@@ -181,7 +181,7 @@ enum MacroCatalog {
             range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) }
         }
         func at(_ year: Int, _ monthIndex: Int, _ day: Int) -> Double {
-            Double(AppTimeZone.utc(year: year, monthIndex: monthIndex, day: day))
+            Double(CalendarDays.utc(year: year, monthIndex: monthIndex, day: day))
         }
         guard bytes.count >= 4, digits(0..<4) else { return Self.parsed(s) }
         let year = number(0..<4)
@@ -219,13 +219,13 @@ enum MacroCatalog {
         let month = Int(String(decoding: bytes[5..<7], as: UTF8.self)) ?? 0
         guard (1...12).contains(month) else { return MarketLookupService.parsedDate(text) }
         if bytes.count == 7 {
-            return Double(AppTimeZone.utc(year: year, monthIndex: month - 1, day: 1))
+            return Double(CalendarDays.utc(year: year, monthIndex: month - 1, day: 1))
         }
         guard bytes[7] == UInt8(ascii: "-"), digits(8..<10) else {
             return MarketLookupService.parsedDate(text)
         }
         let day = Int(String(decoding: bytes[8..<10], as: UTF8.self)) ?? 0
-        return Double(AppTimeZone.utc(year: year, monthIndex: month - 1, day: day))
+        return Double(CalendarDays.utc(year: year, monthIndex: month - 1, day: day))
     }
 
     /// `num` of `httpClient.ts`: null and the empty string answer undefined, anything else
@@ -350,7 +350,7 @@ enum MacroAdapters {
             let time: Double?
             if truthy {
                 let parsed = MarketLookupService.parsedDate(MacroCatalog.valueText(day))
-                time = parsed.isFinite ? parsed : nil
+                time = parsed.flatMap { $0.isFinite ? $0 : nil }
             } else {
                 time = MacroCatalog.periodToMs(
                     index < periods.count ? MacroCatalog.valueText(periods[index]) : nil)

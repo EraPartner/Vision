@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// `services/research/{researchCache,quotaGovernor,capabilityMap,providerRegistry,researchAggregator}.ts`
@@ -103,7 +104,7 @@ struct ResearchStack: Sendable {
         }
 
         private func dayKey(_ instant: Double) -> String {
-            (try? AppTimeZone.utcDay(epochMilliseconds: Int(instant))) ?? ""
+            (try? CalendarDays.utcDay(epochMilliseconds: Int(instant))) ?? ""
         }
 
         private func dayCount(_ provider: String, _ key: String) async throws -> Double {
@@ -218,7 +219,7 @@ struct ResearchStack: Sendable {
         var chart: (@Sendable (String, String?) async throws -> JSObject)? = nil
         var fundamentals: (@Sendable (String) async throws -> JSObject)? = nil
         var analyst: (@Sendable (String) async throws -> JSObject)? = nil
-        var news: (@Sendable (String) async throws -> JSObject)? = nil
+        var news: (@Sendable (String, Int?) async throws -> JSObject)? = nil
         var macroSearch: (@Sendable (String) async -> [JSValue])? = nil
         var macroSeries: (@Sendable (String, String?) async throws -> JSObject)? = nil
 
@@ -279,16 +280,15 @@ struct ResearchStack: Sendable {
     ) {
         self.database = database
         self.keys = keys
+        // `Date.now()` through the session clock (the replay's wall); the session only fails
+        // to open when the database is gone, where the system clock stands in.
         let clock: @Sendable () async -> Double = { @Sendable in
-            await database.run { session in Double(session.currentInstant().ms) }
+            (try? database.run { session in Double(session.currentInstant().ms) })
+                ?? (Date().timeIntervalSince1970 * 1000).rounded(.down)
         }
         self.cache = Cache(now: clock)
         self.governor = Governor(store: ResearchStack.quotaStore(database), now: clock)
-        self.adapters = ResearchStack.adapters(
-            fetcher: fetcher, keys: keys,
-            clock: { @Sendable in
-                await database.run { session in Double(session.currentInstant().ms) }
-            })
+        self.adapters = ResearchStack.adapters(fetcher: fetcher, keys: keys, clock: clock)
     }
 
     /// `createDbQuotaStore`: the three `provider_quota` statements.
@@ -304,7 +304,7 @@ struct ResearchStack: Sendable {
             },
             addDayCount: { provider, day, delta in
                 try await database.run { session in
-                    try session.write(
+                    _ = try session.write(
                         """
                         INSERT INTO provider_quota (provider, window_date, count, updated_at)
                         VALUES (?, ?, ?, now())
@@ -656,7 +656,7 @@ enum YahooResearchAdapter {
     }
 
     /// `optNumber` as a reply field: a number stays, null stays, anything else degrades.
-    static func number(_ value: JSValue?) -> JSONValue? {
+    static func number(_ value: JSValue?) -> JSValue? {
         switch value {
         case .number(let number)?: return .number(number)
         case .null?: return .null
@@ -677,7 +677,7 @@ enum YahooResearchAdapter {
         guard let body = payload.objectValue else {
             throw YahooError("Yahoo search returned no result")
         }
-        var items: [JSONValue] = []
+        var items: [JSValue] = []
         for entry in body["quotes"]?.arrayValue ?? [] {
             guard let quote = entry.objectValue else { continue }
             guard let symbol = text(quote["symbol"]), !symbol.isEmpty else { continue }
@@ -729,13 +729,11 @@ enum YahooResearchAdapter {
     static func chart(
         _ yahoo: YahooClient, _ symbol: String, range: String?, now: Double
     ) async throws -> JSObject {
-        let parts = AppTimeZone.app.parts(atEpochMilliseconds: Int(now))
-        let period1 = MarketLookupArea.rangeToDate(
-            range ?? "1mo", nowMs: now, parts: (parts.year, parts.month, parts.day))
+        let period1 = Self.rangeToDate(range, nowMs: now)
         let payload = try await yahoo.chart(
             symbol: symbol, period1Ms: period1, period2Ms: nil, nowMs: now, interval: "1d")
         let result = payload.objectValue
-        var points: [JSONValue] = []
+        var points: [JSValue] = []
         for entry in result?["quotes"]?.arrayValue ?? [] {
             guard let bar = entry.objectValue else { continue }
             guard case .number(let close)? = bar["close"] else { continue }
@@ -769,9 +767,7 @@ enum YahooResearchAdapter {
         let ap = summary?["assetProfile"]?.objectValue
         var out = JSObject()
         out["symbol"] = .string(symbol)
-        if let value = first([text(pr?["longName"]), text(pr?["shortName"])]) ?? symbol {
-            out["name"] = .string(value)
-        }
+        out["name"] = .string(first([text(pr?["longName"]), text(pr?["shortName"])]) ?? symbol)
         if let value = text(pr?["currency"]) { out["currency"] = .string(value) }
         if let value = text(ap?["sector"]) { out["sector"] = .string(value) }
         let marketCap = firstNumber([sd?["marketCap"], pr?["marketCap"]])
@@ -811,8 +807,38 @@ enum YahooResearchAdapter {
         return out
     }
 
+    /// The adapter's own `rangeToDate` (`RANGE_TO_PERIOD1`, 1mo for an unknown range): the
+    /// day ranges count back from now, the month and year ranges are `new Date(y, m - n, d)`
+    /// at local midnight in the process's zone (the field overflow normalizes, as `Date`
+    /// does), and `max` is the epoch.
+    static func rangeToDate(_ range: String?, nowMs: Double) -> Double {
+        func local(monthsBack: Int, yearsBack: Int) -> Double {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .current
+            let today = calendar.dateComponents(
+                [.year, .month, .day], from: Date(timeIntervalSince1970: nowMs / 1000))
+            var components = DateComponents()
+            components.year = (today.year ?? 1970) - yearsBack
+            components.month = (today.month ?? 1) - monthsBack
+            components.day = today.day
+            guard let date = calendar.date(from: components) else { return 0 }
+            return (date.timeIntervalSince1970 * 1000).rounded()
+        }
+        switch range ?? "" {
+        case "1d": return nowMs - 1 * 86_400_000  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "5d": return nowMs - 5 * 86_400_000  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "3mo": return local(monthsBack: 3, yearsBack: 0)  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "6mo": return local(monthsBack: 6, yearsBack: 0)  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "1y": return local(monthsBack: 0, yearsBack: 1)  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "2y": return local(monthsBack: 0, yearsBack: 2)  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "5y": return local(monthsBack: 0, yearsBack: 5)  // lint:allow string-literal-compare the TypeScript chart range keys
+        case "max": return 0  // lint:allow string-literal-compare the TypeScript chart range keys
+        default: return local(monthsBack: 1, yearsBack: 0)
+        }
+    }
+
     /// `firstNumber`: the first present finite number of a `??` chain.
-    static func firstNumber(_ values: [JSValue?]) -> JSONValue? {
+    static func firstNumber(_ values: [JSValue?]) -> JSValue? {
         for value in values {
             if case .number(let number)? = value, number.isFinite { return .number(number) }
         }
@@ -829,7 +855,7 @@ enum YahooResearchAdapter {
         var out = JSObject()
         out["symbol"] = .string(symbol)
         if let bucket = current?.objectValue {
-            func bucketNumber(_ value: JSValue?) -> JSONValue {
+            func bucketNumber(_ value: JSValue?) -> JSValue {
                 if case .number(let number)? = value { return .number(number) }
                 return .number(0)
             }
@@ -849,7 +875,7 @@ enum YahooResearchAdapter {
         ] {
             if let value = number(fd?[key]) { out[field] = value }
         }
-        var actions: [JSONValue] = []
+        var actions: [JSValue] = []
         for entry in summary?["upgradeDowngradeHistory"]?.objectValue?["history"]?.arrayValue ?? []
         where actions.count < 10 {
             guard let item = entry.objectValue else { continue }
@@ -885,7 +911,7 @@ enum YahooResearchAdapter {
         guard let body = payload.objectValue else {
             throw YahooError("Yahoo search returned no result")
         }
-        var articles: [JSONValue] = []
+        var articles: [JSValue] = []
         for entry in body["news"]?.arrayValue ?? [] {
             guard let item = entry.objectValue else { continue }
             var article = JSObject()
@@ -906,7 +932,7 @@ enum YahooResearchAdapter {
     /// `undefined` (the dropped key), every other value is the Date it built, whose
     /// `getTime()` is the milliseconds (NaN, which `JSON.stringify` writes as null, for an
     /// unparseable text the coercion passed through).
-    static func publishedAt(_ value: JSValue?) -> JSONValue? {
+    static func publishedAt(_ value: JSValue?) -> JSValue? {
         switch value {
         case nil, .null?, .string("")?:
             return nil

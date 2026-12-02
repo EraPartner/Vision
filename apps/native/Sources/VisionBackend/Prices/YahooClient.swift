@@ -282,7 +282,7 @@ struct YahooClient: Sendable {
                 item["epochGradeDate"] = Self.coercedDateTime(item["epochGradeDate"])
                 history[index] = .object(item)
             }
-            first["upgradeDowngradeHistory"] = .object([("history", .array(history))])
+            first["upgradeDowngradeHistory"] = .object(JSObject([("history", .array(history))]))
         }
         return .object(first)
     }
