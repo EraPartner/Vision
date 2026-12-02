@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-03
-updated: 2026-12-02
+updated: 2026-12-03
 tags:
   [
     architecture,
@@ -1312,7 +1312,13 @@ middleware's forwarded-4xx shape (400 "Bad Request" with `VALIDATION_ERROR`, 409
 detail the corpus pins. The `aiResearchDocuments` corpus (18 steps) and the `aiResearch` corpus
 (34 steps) both record under the fixed clock against the stubbed loopback Ollama; a created job's
 random id never reaches a later step's path, so the corpus seeds the jobs it resumes with fixed
-ids instead. GET `/:id` of the documents and `GET /investigations` are not in the native client's
+ids instead. The fuzzing twins cover what the hand-written steps did not choose: the
+`aiResearchDocuments-mutations` corpus (380 steps) mutates the multipart fields, the file
+names, the content types and the uploaded bytes, and the `aiResearch-mutations` corpus
+(380 steps) mutates the strict request, resume and scope bodies over the seeded jobs — the
+public research modes stay on their validation errors there, so every job the corpus runs
+stays local-only against the stubbed Ollama. GET `/:id` of the documents and
+`GET /investigations` are not in the native client's
 allow-list and stay on Bun, like JSON `POST /api/ai/chat`.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement

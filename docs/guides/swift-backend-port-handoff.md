@@ -599,7 +599,12 @@ Swift (ADR-246).
       area engines — with the `aiChat` corpus recording the raw SSE text under a fixed clock.
       The P25 fuzzing task added the `aiConversations-mutations` (466 steps), the
       `aiModels-mutations` (230 steps) and the `aiChat-mutations` (465 steps) corpora over
-      these three areas; the research sub-phase's two corpora still have no mutations twin.)
+      these three areas; the research sub-phase's fuzzing pass added the
+      `aiResearchDocuments-mutations` (380 steps, mutated multipart fields, file names,
+      content types and bytes) and the `aiResearch-mutations` (380 steps, mutated request,
+      resume and scope bodies over the seeded jobs) corpora — the public research modes
+      stay on their validation errors there, so no job the corpus runs calls an unstubbed
+      provider.)
 - [x] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
       `deleteAiResearchDocument`, `createAiInvestigation`, `getAiInvestigation`,
       `deleteAiInvestigation`, `resumeAiInvestigation`, `cancelAiInvestigation`

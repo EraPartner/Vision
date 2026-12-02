@@ -9935,6 +9935,8 @@ function mutationAreas(): Record<string, ParityArea> {
   const aiConversationsArea = AREAS.aiConversations;
   const aiModelsArea = AREAS.aiModels;
   const aiChatArea = AREAS.aiChat;
+  const aiResearchDocumentsArea = AREAS.aiResearchDocuments;
+  const aiResearchArea = AREAS.aiResearch;
   if (
     tags === undefined ||
     settings === undefined ||
@@ -9951,7 +9953,9 @@ function mutationAreas(): Record<string, ParityArea> {
     investmentsArea === undefined ||
     aiConversationsArea === undefined ||
     aiModelsArea === undefined ||
-    aiChatArea === undefined
+    aiChatArea === undefined ||
+    aiResearchDocumentsArea === undefined ||
+    aiResearchArea === undefined
   )
     throw new Error("missing base area");
 
@@ -11242,6 +11246,336 @@ function mutationAreas(): Record<string, ParityArea> {
       path: "/api/ai/chat/stream",
       body,
     });
+  }
+
+  // ── The P25 research AI areas' mutations ──────────────────────────────
+  //
+  // The two corpora the research sub-phase landed without (section 6b): the
+  // research document ingests and the investigations. The document one mutates the
+  // multipart fields, the file names, the content types and the uploaded bytes, with
+  // list reads between; every ingest lands under the fixed clock, so the list's
+  // `updated_at desc` tie is the same tie the hand-written corpus already replays
+  // (the rows insert in the same order on both sides). The investigation one mutates
+  // the strict request, resume and scope bodies over the seeded jobs: a created job's
+  // masked id never reaches a later step's path, the steps a resume writes order by
+  // `step_id`, and the public research modes stay on their validation errors, so no
+  // job the corpus runs ever calls an unstubbed provider.
+  const researchDocumentsRandom = new Random(0x7264);
+  const researchDocumentIds = [
+    "aaaaaaaa-0000-4000-8000-000000000001",
+    "99999999-9999-4999-8999-999999999999",
+    "AAAAAAAA-0000-4000-8000-000000000001",
+    "not-a-uuid",
+    "0",
+    "abc",
+    "1e3",
+    "",
+  ];
+  const researchDocumentFields = [
+    "Q1 notes",
+    "  Padded  ",
+    "",
+    "é中文 rocket 🚀",
+    "x".repeat(300),
+    "a\tb\nc",
+  ];
+  const researchDocumentNames = [
+    "notes.txt",
+    "report.pdf",
+    "page.html",
+    "README.md",
+    "data.bin",
+    "no-extension",
+    "UPPER.TXT",
+    "x.csv",
+  ];
+  const researchDocumentTypes = [
+    "text/plain",
+    "text/html",
+    "text/markdown",
+    "application/pdf",
+    "application/octet-stream",
+    "",
+    "text/csv",
+    "application/json",
+  ];
+  const researchDocumentContents = [
+    "What were ACME margins in 2024? The gross margin was 42 percent.",
+    "# Heading\n\nBody under the heading.",
+    "<html><body><p>Gross margin &amp;lt; was 42%.</p><script>evil()</script></body></html>",
+    "Multi\n\nparagraph\n\ntext with\n\nmore than\n\nnine\n\nlines\n\nfor the\n\nsplit.",
+    "%PDF-1.4 fake pdf bytes",
+    "",
+    "x".repeat(120),
+  ];
+  const researchDocumentBytes = (): number[] =>
+    researchDocumentsRandom.chance(0.08)
+      ? [65, 0, 66]
+      : textBytes(
+          researchDocumentsRandom.chance(0.85)
+            ? researchDocumentsRandom.pick(researchDocumentContents)
+            : randomText(researchDocumentsRandom, 40),
+        );
+  const researchDocumentSteps: ParityStep[] = [];
+  for (let i = 0; i < 380; i++) {
+    const roll = researchDocumentsRandom.next();
+    if (roll < 0.6) {
+      const fields: Record<string, string> = {};
+      if (researchDocumentsRandom.chance(0.8)) {
+        fields.title = researchDocumentsRandom.pick(researchDocumentFields);
+      }
+      if (researchDocumentsRandom.chance(0.8)) {
+        fields.source_name = researchDocumentsRandom.pick(
+          researchDocumentFields,
+        );
+      }
+      const files = researchDocumentsRandom.chance(0.06)
+        ? []
+        : [
+            filePart(
+              researchDocumentBytes(),
+              researchDocumentsRandom.pick(researchDocumentNames),
+              researchDocumentsRandom.pick(researchDocumentTypes),
+            ),
+          ];
+      researchDocumentSteps.push({
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: { fields, files },
+      });
+    } else if (roll < 0.8) {
+      researchDocumentSteps.push({
+        operationId: "listAiResearchDocuments",
+        method: "GET",
+        path: "/api/ai-research/documents",
+      });
+    } else {
+      researchDocumentSteps.push({
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: `/api/ai-research/documents/${encodeURIComponent(
+          researchDocumentsRandom.pick(researchDocumentIds),
+        )}`,
+      });
+    }
+  }
+
+  const investigationRandom = new Random(0x7261);
+  const investigationIds = [
+    "11111111-0000-4000-8000-000000000001",
+    "22222222-0000-4000-8000-000000000002",
+    "33333333-0000-4000-8000-000000000003",
+    "44444444-0000-4000-8000-000000000004",
+    "55555555-0000-4000-8000-000000000005",
+    "66666666-0000-4000-8000-000000000006",
+    "99999999-9999-4999-8999-999999999999",
+    "not-a-uuid",
+    "0",
+    "abc",
+    "",
+  ];
+  const investigationQuestions: unknown[] = [
+    "Summarize my balances",
+    "Compare my spending this month",
+    "What were ACME margins?",
+    "",
+    "   ",
+    "x".repeat(8001),
+    5,
+    null,
+    [],
+    {},
+  ];
+  const investigationWorkspaces: unknown[] = [
+    ["budgeting"],
+    ["research"],
+    ["portfolio"],
+    [],
+    ["nope"],
+    ["budgeting", "research"],
+    "budgeting",
+    5,
+  ];
+  const investigationModes: unknown[] = [
+    "local-only",
+    "public-providers",
+    "public-web",
+    "cloud",
+    5,
+    null,
+  ];
+  const investigationRoutes: unknown[] = ["local", "cloud", 5, null];
+  const investigationSymbols: unknown[] = [
+    [],
+    ["ACME"],
+    ["!!!"],
+    ["a"],
+    ["x".repeat(21)],
+    5,
+  ];
+  const investigationMacroQueries: unknown[] = [
+    [],
+    ["inflation"],
+    [""],
+    [5],
+    5,
+  ];
+  const investigationDepths: unknown[] = ["quick", "detailed", "deep", 5, null];
+  const investigationLanguages: unknown[] = ["en", "nl", "fr", 5, null];
+  const investigationDates: unknown[] = [
+    "2026-06-01",
+    "2026-06-15",
+    "2026-13-01",
+    "2026-06-31",
+    "01-06-2026",
+    "",
+    5,
+    null,
+  ];
+  const investigationCurrencies: unknown[] = [
+    "EUR",
+    "USD",
+    "usd",
+    "",
+    "EU",
+    5,
+    null,
+  ];
+  const investigationConstraints: unknown[] = [
+    [],
+    ["Focus on food"],
+    [""],
+    5,
+    "x",
+  ];
+  const investigationAccountIds: unknown[] = [
+    [],
+    [1],
+    [0],
+    [-1],
+    [1.5],
+    [9999999999],
+    5,
+  ];
+  const investigationClarifications: unknown[] = [
+    "This month",
+    "",
+    "  ",
+    5,
+    null,
+    [],
+    {},
+    "x".repeat(1001),
+  ];
+  const investigationScopes = (): Record<string, unknown> => {
+    const scope: Record<string, unknown> = {
+      workspaces: investigationRandom.pick(investigationWorkspaces),
+    };
+    if (investigationRandom.chance(0.6))
+      scope.accountIds = investigationRandom.pick(investigationAccountIds);
+    if (investigationRandom.chance(0.6))
+      scope.dateFrom = investigationRandom.pick(investigationDates);
+    if (investigationRandom.chance(0.6))
+      scope.dateTo = investigationRandom.pick(investigationDates);
+    if (investigationRandom.chance(0.5))
+      scope.currency = investigationRandom.pick(investigationCurrencies);
+    if (investigationRandom.chance(0.3))
+      scope.constraints = investigationRandom.pick(investigationConstraints);
+    if (investigationRandom.chance(0.2))
+      scope.extra = randomValue(investigationRandom, 1);
+    return scope;
+  };
+  const investigationBodies = (): Record<string, unknown> => {
+    const body: Record<string, unknown> = {};
+    if (investigationRandom.chance(0.95))
+      body.question = investigationRandom.pick(investigationQuestions);
+    const mode = investigationRandom.pick(investigationModes);
+    if (investigationRandom.chance(0.6)) body.researchMode = mode;
+    // The public modes stay on their validation errors: a public-web body never
+    // carries a publicWebQuery and a public-providers body never carries symbols or
+    // macro queries, so every job the corpus runs stays local-only.
+    if (mode !== "public-providers" && investigationRandom.chance(0.4))
+      body.publicSymbols = investigationRandom.pick(investigationSymbols);
+    if (mode !== "public-providers" && investigationRandom.chance(0.4))
+      body.publicMacroQueries = investigationRandom.pick(
+        investigationMacroQueries,
+      );
+    if (investigationRandom.chance(0.2))
+      body.clarification = investigationRandom.pick(
+        investigationClarifications,
+      );
+    if (investigationRandom.chance(0.2))
+      body.depth = investigationRandom.pick(investigationDepths);
+    if (investigationRandom.chance(0.2))
+      body.language = investigationRandom.pick(investigationLanguages);
+    if (investigationRandom.chance(0.2))
+      body.route = investigationRandom.pick(investigationRoutes);
+    if (investigationRandom.chance(0.9)) body.scope = investigationScopes();
+    if (investigationRandom.chance(0.1))
+      body[investigationRandom.pick(["extra", "savedAnalysisId", "model"])] =
+        randomValue(investigationRandom, 1);
+    return body;
+  };
+  const resumeBodies = (): Record<string, unknown> => {
+    const body: Record<string, unknown> = {};
+    if (investigationRandom.chance(0.7))
+      body.clarification = investigationRandom.pick(
+        investigationClarifications,
+      );
+    if (investigationRandom.chance(0.7)) body.scope = investigationScopes();
+    if (investigationRandom.chance(0.1))
+      body[investigationRandom.pick(["extra", "clarification"])] = randomValue(
+        investigationRandom,
+        1,
+      );
+    return body;
+  };
+  const investigationSteps: ParityStep[] = [];
+  for (let i = 0; i < 380; i++) {
+    const roll = investigationRandom.next();
+    if (roll < 0.5) {
+      investigationSteps.push({
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: investigationBodies(),
+      });
+    } else if (roll < 0.65) {
+      investigationSteps.push({
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: `/api/ai-research/investigations/${encodeURIComponent(
+          investigationRandom.pick(investigationIds),
+        )}`,
+      });
+    } else if (roll < 0.85) {
+      investigationSteps.push({
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: `/api/ai-research/investigations/${investigationRandom.pick([
+          "11111111-0000-4000-8000-000000000001",
+          "44444444-0000-4000-8000-000000000004",
+        ])}/resume`,
+        body: resumeBodies(),
+      });
+    } else if (roll < 0.95) {
+      investigationSteps.push({
+        operationId: "cancelAiInvestigation",
+        method: "POST",
+        path: `/api/ai-research/investigations/${encodeURIComponent(
+          investigationRandom.pick(investigationIds),
+        )}/cancel`,
+      });
+    } else {
+      investigationSteps.push({
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: `/api/ai-research/investigations/${encodeURIComponent(
+          investigationRandom.pick(investigationIds),
+        )}`,
+      });
+    }
   }
 
   return {
@@ -14157,6 +14491,14 @@ function mutationAreas(): Record<string, ParityArea> {
         },
       },
       steps: asRecorded(aiChatSteps),
+    },
+    "aiResearchDocuments-mutations": {
+      ...aiResearchDocumentsArea,
+      steps: asRecorded(researchDocumentSteps),
+    },
+    "aiResearch-mutations": {
+      ...aiResearchArea,
+      steps: asRecorded(investigationSteps),
     },
   };
 }
