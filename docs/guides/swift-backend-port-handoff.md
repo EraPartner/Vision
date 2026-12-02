@@ -618,7 +618,7 @@ Swift (ADR-246).
 
 ### P26 Admin
 
-- [ ] `adminDatabaseVacuum`, `adminGetTableSchema`, `adminGetTableRows`,
+- [x] `adminDatabaseVacuum`, `adminGetTableSchema`, `adminGetTableRows`,
       `adminMutateTableRows` landed (`Areas/AdminDatabase.swift`, the dbEditor port; the
       `adminDatabase` corpus, 62 steps, and its mutations corpus, 523 steps).
       `adminDatabaseStats` is ported in the same file but corpus-exempt, like
