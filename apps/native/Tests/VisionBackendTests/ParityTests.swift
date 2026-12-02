@@ -98,9 +98,10 @@ import VisionNativeCore
         let body: String
     }
 
-    /// The replay's wall clock: the corpus instant plus one millisecond per step, so every
-    /// write of one request shares a time and a later step writes a later one, as the
-    /// recorder's real clock did (lists ordered by `updated_at` keep their recorded order).
+    /// The replay's wall clock. For a corpus recorded on the real clock it advances one
+    /// millisecond per step, so every write of one request shares a time and a later step
+    /// writes a later one, as the recorder's clock did (lists ordered by `updated_at` keep
+    /// their recorded order); a corpus with its own `now` keeps that instant.
     final class StepClock: Sendable {
         private let ms: Mutex<Int64>
         init(_ start: Int64) { ms = Mutex(start) }
@@ -187,9 +188,13 @@ import VisionNativeCore
         return found
     }
 
+    /// `toISOString()` text, or the stored microsecond text a `json_object` embeds.
     static func isTimestampForm(_ text: String) -> Bool {
-        text.count == 24 && text.hasSuffix("Z") && Instant(text) != nil
-            && SQLRow.isoMilliseconds(fromCanonical: String(text.dropLast()) + "000Z") != nil
+        guard text.hasSuffix("Z"), Instant(text) != nil else { return false }
+        if text.count == 24 {
+            return SQLRow.isoMilliseconds(fromCanonical: String(text.dropLast()) + "000Z") != nil
+        }
+        return text.count == 27 && SQLRow.isoMilliseconds(fromCanonical: text) != nil
     }
 
     static let uuidToken = "{{uuid}}"
@@ -289,6 +294,9 @@ import VisionNativeCore
             now = Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))
         }
         let clock = StepClock(now)
+        // A corpus with its own `now` recorded on that frozen clock; one recorded on the real
+        // clock wrote a later time at every step.
+        let advancesPerStep = corpus.now == nil
         let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
@@ -304,7 +312,7 @@ import VisionNativeCore
         }
         for (index, step) in corpus.steps.enumerated() {
             let label = "\(area) step \(index): \(step.method) \(step.path)"
-            clock.set(now + Int64(index))
+            if advancesPerStep { clock.set(now + Int64(index)) }
             if let next = step.fetch { fetcher.replace(next) }
             let url = try #require(URL(string: "http://127.0.0.1:3001" + Self.fetchEncoded(step.path)))
             let method = try #require(HTTPMethod(rawValue: step.method), "\(label)")

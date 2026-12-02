@@ -258,7 +258,9 @@ enum AnalysisMonitorChecks {
         ) else {
             return finding("failed", "dossier-unavailable", "The research dossier is unavailable.")
         }
-        let evidence = (try? dossier.optionalText("content_json")).flatMap(JSValue.parse)?.arrayValue
+        // `dossier.content_json.evidence`.
+        let content = (try? dossier.optionalText("content_json")).flatMap { text in JSValue.parse(text) }
+        let evidence = content?.objectValue?["evidence"]?.arrayValue
         guard let evidence else {
             return finding("partial", "dossier-evidence-invalid", "Dossier evidence is not a valid list.")
         }
