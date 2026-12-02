@@ -213,7 +213,7 @@ enum SavedAnalysisRuns {
             sql: compiled.sql,
             values: compiled.values,
             datasetIds: compiled.datasetIds,
-            limit: planNumber(compiled.visualPlan))
+            limit: planNumber(compiled.visualPlan["limit"] ?? .null))
     }
 
     /// The compiled spec's `visualPlan.limit`, a positive integer or nil.

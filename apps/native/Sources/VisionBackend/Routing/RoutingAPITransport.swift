@@ -54,7 +54,11 @@ public enum PortedOperations {
         "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog",
         "listSavedAnalyses", "getSavedAnalysis", "deleteSavedAnalysis", "listSavedAnalysisVersions",
         "createSavedAnalysis", "updateSavedAnalysis", "restoreSavedAnalysisVersion",
-        "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "runSavedAnalysis", "checkAnalysisMonitor",
+        "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "runSavedAnalysis",
+        "evaluateAnalysisExtension", "previewAnalysisProposal", "applyAnalysisProposal",
+        "listAnalysisMonitors", "createAnalysisMonitor", "patchAnalysisMonitor", "deleteAnalysisMonitor",
+        "checkAnalysisMonitor", "listAnalysisMonitorObservations", "listAnalysisMonitorNotifications",
+        "readAnalysisMonitorNotification",
     ]
 }
 
@@ -209,6 +213,8 @@ public struct InProcessBackend: Sendable {
         AnalysisExtensionsArea.register(&backend)
         SavedAnalysesArea.register(&backend, database: database)
         AnalysisExecutionArea.register(&backend, database: database)
+        AnalysisProposals.register(&backend, database: database)
+        AnalysisMonitors.register(&backend, database: database)
         return backend
     }
 

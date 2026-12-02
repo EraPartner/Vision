@@ -319,6 +319,8 @@ import VisionNativeCore
             let response = try await transport.send(request)
             if response.status >= 500, step.status < 500 {
                 print("parity server-error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
+            } else if response.status != step.status, response.status >= 400 {
+                print("parity unexpected error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
             }
             #expect(response.status == step.status, "\(label)")
             // Headers the route set itself, such as execute's `Idempotent-Replay`.

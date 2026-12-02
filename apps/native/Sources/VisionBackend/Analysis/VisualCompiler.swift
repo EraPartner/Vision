@@ -326,7 +326,13 @@ enum VisualCompiler {
         }
         if !joined { return expression }
         if isPlainIdentifier(expression) { return "analysis_base.\(expression)" }
-        return expression
+        // `expression.replace(/date_trunc\('(day|...|year)',\s*([a-z_][a-z0-9_]*)\)/i, ...)`:
+        // the first bucket call's column gains the base alias.
+        let bucketCall = /date_trunc\('(day|week|month|quarter|year)',\s*([a-z_][a-z0-9_]*)\)/.ignoresCase()
+        guard let match = expression.firstMatch(of: bucketCall) else { return expression }
+        var rewritten = expression
+        rewritten.replaceSubrange(match.range, with: "date_trunc('\(match.1)', analysis_base.\(match.2))")
+        return rewritten
     }
 
     /// `/^[a-z_][a-z0-9_]*$/i`.

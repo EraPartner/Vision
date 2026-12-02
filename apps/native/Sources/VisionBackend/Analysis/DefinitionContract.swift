@@ -136,7 +136,8 @@ enum DefinitionContract {
                 guard case .object(let keys) = column, let id = keys["id"]?.stringValue else { return column.envelopeValue }
                 return JSONValue.object([
                     "id": .string(id),
-                    "label": .string(keys["label"]?.stringValue ?? id),
+                    // `column.label || column.id`.
+                    "label": .string(keys["label"].isTruthy ? (keys["label"] ?? .null).javaScriptString : id),
                     "type": .string(keys["type"]?.stringValue ?? "string"),
                     "nullable": .bool(keys["nullable"] != .bool(false)),
                 ])
@@ -169,7 +170,8 @@ enum DefinitionContract {
         // The formulas become calculations; the row-scope ones also result columns.
         for formula in input.formulas?.arrayValue ?? [] {
             guard case .object(let keys) = formula, let id = keys["id"]?.stringValue else { continue }
-            let label = keys["label"]?.stringValue ?? id
+            // `formula.label || formula.id`.
+            let label = keys["label"].isTruthy ? (keys["label"] ?? .null).javaScriptString : id
             let resultType = keys["resultType"]?.stringValue ?? "decimal"
             var calculation: [String: JSONValue] = [
                 "id": .string(id), "label": .string(label), "kind": .string("formula"),
@@ -269,13 +271,14 @@ enum DefinitionContract {
 
         /// The issue as `JSON.stringify(issues, null, 2)` renders it inside the array.
         var body: String {
+            func quoted(_ text: String) -> String { JSValue.string(text).jsonText }
             var entries: [(key: String, value: String)] = []
-            if let origin { entries.append(("origin", "\"\(origin)\"")) }
-            entries.append(("code", "\"\(code)\""))
-            if let format { entries.append(("format", "\"\(format)\"")) }
-            if let pattern { entries.append(("pattern", "\"\(pattern)\"")) }
+            if let origin { entries.append(("origin", quoted(origin))) }
+            entries.append(("code", quoted(code)))
+            if let format { entries.append(("format", quoted(format))) }
+            if let pattern { entries.append(("pattern", quoted(pattern))) }
             if let values {
-                let items = values.map { "      \"\($0)\"" }.joined(separator: ",\n")
+                let items = values.map { "      \(quoted($0))" }.joined(separator: ",\n")
                 entries.append(("values", "[\n\(items)\n    ]"))
             }
             if let maximum { entries.append(("maximum", String(maximum))) }
@@ -283,13 +286,14 @@ enum DefinitionContract {
             if let inclusive { entries.append(("inclusive", inclusive ? "true" : "false")) }
             let pathItems = path.map { segment -> String in
                 switch segment {
-                case .key(let key): return "      \"\(key)\""
+                case .key(let key): return "      \(quoted(key))"
                 case .index(let position): return "      \(position)"
                 }
             }.joined(separator: ",\n")
             entries.append(("path", "[\n\(pathItems)\n    ]"))
-            entries.append(("message", "\"\(message)\""))
-            return entries.map { "    \"\($0.key)\": \($0.value)" }.joined(separator: ",\n")
+            entries.append(("message", quoted(message)))
+            let fields = entries.map { "    \"\($0.key)\": \($0.value)" }.joined(separator: ",\n")
+            return "  {\n\(fields)\n  }"
         }
     }
 

@@ -13,6 +13,25 @@ import VisionNativeCore
 /// (own keys only), the forbidden prototype properties are refused, an array index must
 /// be in range, `-` appends, and `replace` needs the key to exist.
 enum AnalysisProposals {
+    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+        backend.serve(OpenAPIOperations.PreviewAnalysisProposal.self) { request in
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                do { return try preview(session, body: body) } catch {
+                    throw AnalysisExecutionArea.inputError(error)
+                }
+            }
+        }
+        backend.serve(OpenAPIOperations.ApplyAnalysisProposal.self) { request in
+            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            return try await database.run { session in
+                do { return try applyProposal(session, body: body) } catch {
+                    throw AnalysisExecutionArea.inputError(error)
+                }
+            }
+        }
+    }
+
     /// A proposal's own operation.
     struct Operation {
         let name: String

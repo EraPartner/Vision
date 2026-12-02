@@ -105,7 +105,9 @@ enum AnalysisExecutionArea {
     }
 
     /// `inputError`: a service error the route answers as an invalid analysis request.
-    private static func inputError(_ error: Error) -> Error {
+    /// An error that already carries its HTTP status and code (an `AppError`) keeps them.
+    static func inputError(_ error: Error) -> Error {
+        if error is BackendHTTPError { return error }
         let failure = failure(error)
         if isServerFault(failure) { return error }
         if let status = failure.status, status != 0, status != 400 {
@@ -198,6 +200,9 @@ enum AnalysisExecutionArea {
                 result = try formulaModelApplied(result, formulaModel)
             }
             return result
+        } catch let invalid as BackendHTTPError where invalid.code == "VALIDATION_ERROR" {  // lint:allow string-literal-compare the envelope's validation code
+            // The body's zod issues (`parseInput` runs before the route's try).
+            throw invalid
         } catch {
             throw executionRejected(error)
         }
@@ -496,7 +501,8 @@ enum AnalysisExecutionArea {
         guard AnalysisCatalogArea.datasets.contains(where: { $0.id == datasetId })
             || AnalysisCatalogArea.financialDatasetIds.contains(datasetId)
         else {
-            throw BackendHTTPError.validation("Unsupported pivot dataset")
+            // A plain `Error` inside the route's try: `inputError` answers it.
+            throw SavedAnalysesArea.analysisError(400, "Unsupported pivot dataset")
         }
         let config = optionalLooseObject(object, "config")
         let requestId = optionalString(object, "requestId")

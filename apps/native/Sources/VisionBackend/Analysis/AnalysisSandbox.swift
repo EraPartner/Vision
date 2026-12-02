@@ -426,6 +426,9 @@ enum AnalysisSandbox {
                 if let parsed = Instant(text) {
                     return Output(value: .string(Instant(date: parsed.date).text), special: nil)
                 }
+                if let local = localDateTime(text) {
+                    return Output(value: .string(Instant(date: local).text), special: nil)
+                }
             }
         case "json", "string[]", "integer[]":  // lint:allow string-literal-compare the TypeScript sandbox's own column-kind spellings
             if let text = value.textValue {
@@ -457,6 +460,32 @@ enum AnalysisSandbox {
         case .real(let number): return SQLArguments.javaScriptText(number)
         default: return nil
         }
+    }
+
+    /// `Date.parse` of a date-time without a zone (`YYYY-MM-DD HH:mm[:ss[.fff]]`, or with
+    /// `T`): the process's local time, as the sandbox child (spawned with the parent's
+    /// `TZ`) reads it.
+    private static func localDateTime(_ text: String) -> Date? {
+        let pattern = /(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?/
+        guard let match = text.wholeMatch(of: pattern) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        var components = DateComponents()
+        components.year = Int(match.1)
+        components.month = Int(match.2)
+        components.day = Int(match.3)
+        components.hour = Int(match.4)
+        components.minute = Int(match.5)
+        components.second = match.6.flatMap { Int($0) } ?? 0
+        guard let month = components.month, (1...12).contains(month),
+            let day = components.day, (1...31).contains(day),
+            let hour = components.hour, hour <= 24, let minute = components.minute, minute <= 59,
+            let second = components.second, second <= 59,
+            let date = calendar.date(from: components)
+        else { return nil }
+        let fraction = match.7.map { String($0).padding(toLength: 3, withPad: "0", startingAt: 0) }
+        let milliseconds = fraction.flatMap { Double($0) } ?? 0
+        return date.addingTimeInterval(milliseconds / 1000)
     }
 
     /// The request's `startedAt`, as `now()` reads it.
