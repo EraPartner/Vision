@@ -15,6 +15,11 @@ import VisionNativeCore
         JSValue.parse(Data(text.utf8))?.objectValue
     }
 
+    /// The expected reply as a `JSONValue`.
+    static func expected(_ text: String) throws -> JSONValue {
+        try JSONValue.parse(Data(text.utf8))
+    }
+
     /// The reply object without the `undefined` keys `JSON.stringify` drops, compared as
     /// JSON values.
     static func json(_ fields: [String: JSONValue]?) throws -> JSONValue? {
@@ -23,7 +28,7 @@ import VisionNativeCore
 
     /// `mapQuoteCore`: every price field of a full quote answer, with the dropped keys.
     @Test func quoteCore() throws {
-        let quote = try #unwrap(Self.object(
+        let quote = try #require(Self.object(
             #"""
             {
               "symbol": "AAPL",
@@ -45,7 +50,7 @@ import VisionNativeCore
             }
             """#))
         let core = MarketLookupService.quoteCore(quote)
-        #expect(try Self.json(core) == JSONValue.parse(
+        #expect(try Self.json(core) == Self.expected(
             #"""
             {"symbol":"AAPL","name":"Apple Inc.","price":189.5,"change":1.25,
              "changePercent":0.66,"currency":"USD","exchange":"NasdaqGS","type":"EQUITY",
@@ -57,12 +62,12 @@ import VisionNativeCore
     /// `mapQuoteCore`'s fallbacks: the long name, the default currency and exchange, the
     /// dropped absent fields.
     @Test func quoteCoreFallbacks() throws {
-        let quote = try #unwrap(Self.object(
+        let quote = try #require(Self.object(
             #"""
             {"symbol": "BRK.B", "longName": "Berkshire Hathaway", "exchange": "NYQ"}
             """#))
         let core = MarketLookupService.quoteCore(quote)
-        #expect(try Self.json(core) == JSONValue.parse(
+        #expect(try Self.json(core) == Self.expected(
             #"""
             {"symbol":"BRK.B","name":"Berkshire Hathaway","currency":"USD","exchange":"NYQ"}
             """#))
@@ -72,12 +77,12 @@ import VisionNativeCore
     /// the trend's `0m` bucket with its `?? 0` defaults, and the first ten actions with the
     /// coerced grade dates (a number's seconds, a date-shaped string, a kept null).
     @Test func fullQuoteMerge() throws {
-        let quote = try #unwrap(Self.object(
+        let quote = try #require(Self.object(
             #"""
             {"symbol": "AAPL", "shortName": "Apple Inc.", "regularMarketPrice": 189.5,
              "currency": "USD", "marketCap": 2_900_000_000_000, "beta": 1.21}
             """#))
-        let summary = try #unwrap(Self.object(
+        let summary = try #require(Self.object(
             #"""
             {"summaryDetail": {"marketCap": 3_000_000_000_000, "trailingPE": 30.1, "beta": 1.2,
                                "dividendYield": 0.44},
@@ -96,8 +101,8 @@ import VisionNativeCore
                 "action": "init", "currentPriceTarget": 0}
              ]}}
             """#))
-        let full = try #unwrap(MarketLookupService.buildQuote(quote, summary: summary))
-        #expect(try Self.json(full) == JSONValue.parse(
+        let full = try #require(MarketLookupService.buildQuote(quote, summary: summary))
+        #expect(try Self.json(full) == Self.expected(
             #"""
             {"symbol":"AAPL","name":"Apple Inc.","price":189.5,"currency":"USD",
              "marketCap":3000000000000,"pe":30.1,"dividendYield":0.44,
@@ -116,9 +121,9 @@ import VisionNativeCore
     /// A missing quote answer is the unavailable quote; a missing summary keeps the core.
     @Test func quoteAvailability() throws {
         #expect(MarketLookupService.buildQuote(nil, summary: nil) == nil)
-        let quote = try #unwrap(Self.object(#"{"symbol": "AAPL"}"#))
-        let bare = try #unwrap(MarketLookupService.buildQuote(quote, summary: nil))
-        #expect(try Self.json(bare) == JSONValue.parse(
+        let quote = try #require(Self.object(#"{"symbol": "AAPL"}"#))
+        let bare = try #require(MarketLookupService.buildQuote(quote, summary: nil))
+        #expect(try Self.json(bare) == Self.expected(
             #"{"symbol":"AAPL","currency":"USD"}"#))
     }
 
@@ -155,7 +160,7 @@ import VisionNativeCore
     /// `pickBestThumbnail`: the last resolution that normalizes, with the `//` and
     /// `http://` upgrades and the refused schemes.
     @Test func thumbnails() throws {
-        let thumbnail = try #unwrap(Self.object(
+        let thumbnail = try #require(Self.object(
             #"""
             {"resolutions": [{"url": "https://img.yahoo.com/small.png"},
                              {"url": "http://img.yahoo.com/insecure.jpg"},
@@ -167,7 +172,7 @@ import VisionNativeCore
                 == "https://cdn.yahoo.com/two-slash.png")
         #expect(MarketLookupService.pickBestThumbnail(.null) == nil)
         #expect(
-            MarketLookupService.pickBestThumbnail(.object(try Self.object(#"{"resolutions": []}"#)))
+            MarketLookupService.pickBestThumbnail(.object(try #require(Self.object(#"{"resolutions": []}"#))))
                 == nil)
     }
 }
