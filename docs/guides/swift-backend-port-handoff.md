@@ -586,9 +586,16 @@ Notes for that stack, from the P24 branch's pass over it:
 The backend is Ollama (ADR-229). The Apple Foundation Models helper `vision-apple-ai` is already
 Swift (ADR-246).
 
-- [ ] Model: `getAiStatus`, `getAiModels`, `getAiModelFit`, `warmAiModel`, `releaseAiModel`
+- [x] Model: `getAiStatus`, `getAiModels`, `getAiModelFit`, `warmAiModel`, `releaseAiModel`
+      (P25, `Areas/AiModels.swift` over `AI/OllamaClient.swift` + `AI/ContextTuner.swift` +
+      `AI/AppleFoundation.swift`; `getAiModelFit`'s machine-dependent answer is pinned by
+      `AiModelTests`, the `aiModels` corpus pins the rest. JSON `POST /api/ai/chat` is not in
+      the native client's allow-list and stays on Bun, like `getWatchlistItem`.)
 - [ ] Conversations: `getAiConversations`, `createAiConversation`, `getAiConversation`,
       `updateAiConversation`, `deleteAiConversation`, and the SSE `aiChatStream`
+      (P25: the conversation CRUD is ported — `Areas/AiChat.swift` + `AI/AiChatRepository.swift`,
+      the `aiConversations` corpus; the chat routes arrive with the chat sub-phase, which needs
+      the tool dispatcher over the already-ported area engines)
 - [ ] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
       `deleteAiResearchDocument`, `createAiInvestigation`, `getAiInvestigation`,
       `deleteAiInvestigation`, `resumeAiInvestigation`, `cancelAiInvestigation`
