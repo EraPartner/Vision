@@ -1497,6 +1497,27 @@ response caches in front of the Express routes, and the in-process backend has n
 to cache — the same ADR-270 decision as the forecast payload memo; the figures themselves
 (`Areas/InfoFigures.swift`, `Areas/NetWorthSeries.swift`) are computed on demand.
 
+The Belgian inflation orchestration runs in-process too (`Tax/BelgianInflationService.swift`,
+the tenth P27 sub-phase): `getInflationRates`' decision layers — the memory-cache freshness
+rule with its full-set caching, the `belgian_inflation_rates` read (the compiled Kysely
+statement with its `ts_date` bounds) and its chunked upsert in one transaction
+(`vision_numeric` doing the write plugin's decimal canonicalisation), the Statbel and
+Eurostat fetches with the per-URL retries and the candidate-URL order, the provider-health
+writes (`recordProviderHealth`, the repository's upsert with its kind `inflation`), the
+db-only/force-refresh mode splits and the background refresh's single flight — plus
+`warmCache`, the warmup chain's `warmInflationCache`. Every outbound call is an injected
+collaborator (`Deps`), and the cache and refresh handle live in one `BelgianInflationState`,
+mirroring `InflationRunDeps` and the module globals of `belgianInflationService.ts`; on the
+TypeScript side the load takes its Kysely executor and validates with `checkRows` itself,
+the save takes its executor, and `getInflationRates`/`warmInflationCache` take the injected
+deps — the defaults are the production collaborators, so Bun's boot behaviour is unchanged.
+The warn throttle only shapes log output and does not port. The `inflation-rates` plan
+corpus (23 scenarios over scratch migrated schemas: the fresh and stale cache, the range
+bounds, every mode split, the blocked and offline policy, the transport failures, the HTTP
+error, the payloads that parse to nothing, the second candidate URL, the Eurostat fallback,
+the single flight over a held fetch, and the upsert of a fetched set over seeded rows) pins
+them, replayed by `InflationRatesParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

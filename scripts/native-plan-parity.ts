@@ -67,6 +67,14 @@
  * month-name table, the database month key, the truthiness rule and the range filter, over
  * hand-written provider shapes and generated mutations of them.
  *
+ * inflation-rates.jsonl holds scripted scenarios of the Belgian inflation orchestration
+ * (`getInflationRates` and `warmInflationCache` of `services/belgianInflationService.ts`)
+ * over scratch copies of the migrated schema with scripted fetches, a scripted clock and
+ * the real network-policy gate: the memory-cache freshness rule, the `belgian_inflation_rates`
+ * read/save with its range bounds and canonical text, the Statbel/Eurostat retries and
+ * fallback with the provider-health events, the background refresh's single flight, and the
+ * db-only/force-refresh mode splits.
+ *
  * exchange-rates-history.jsonl holds calls of the rate fetcher's historical half
  * (`services/currency/rateFetcher.ts`): the ECB history-document splitter, the date-input
  * normalisation, the on-or-before map walk with its lookback, the stored-row index builder
@@ -256,6 +264,7 @@ import {
   rateOnOrBeforeFromMap,
 } from "../apps/node-backend/src/services/currency/rateFetcher.ts";
 import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
+import { VisionWritePlugin } from "../apps/node-backend/src/database/writePlugin.ts";
 import {
   planColumn,
   readsBigint,
@@ -275,13 +284,16 @@ const {
   SqliteIntrospector,
   SqliteQueryCompiler,
 } = requireFromBackend("kysely") as {
-  Kysely: new (options: { dialect: unknown }) => unknown;
+  Kysely: new (options: { dialect: unknown; plugins?: unknown[] }) => unknown;
   SqliteAdapter: new () => unknown;
   SqliteIntrospector: new (kysely: unknown) => unknown;
   SqliteQueryCompiler: new () => unknown;
 };
 import {
+  clearInflationMemoryCache,
   filterRates,
+  getInflationRates,
+  inflationBackgroundRefresh,
   isTruthy,
   monthKeyFromDatabaseValue,
   normalizeMonthInput,
@@ -289,7 +301,12 @@ import {
   normalizeRatesFromPayload,
   normalizeRatesFromStatbelPayload,
   parseStatbelMonthString,
+  warmInflationCache,
 } from "../apps/node-backend/src/services/belgianInflationService.ts";
+import {
+  __resetNetworkGuardForTests,
+  installNetworkGuard,
+} from "../apps/node-backend/src/lib/networkPolicy.ts";
 import { parseWithConfig as parsePortfolioStatement } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import type { PortfolioParserConfig } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import { normalizeType } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioTypeNormalizer.ts";
@@ -439,6 +456,14 @@ const MIGRATIONS = repoPath("apps/native/parity/plans/migrations.jsonl");
 const STARTUP = repoPath("apps/native/parity/plans/startup.jsonl");
 /** `{ op, r }` lines of the inflation parsing rules: see `evaluateInflation`. */
 const INFLATION = repoPath("apps/native/parity/plans/inflation.jsonl");
+/**
+ * `{ op, r }` lines of the Belgian inflation orchestration
+ * (`getInflationRates` and `warmInflationCache` of
+ * `services/belgianInflationService.ts`): see `evaluateInflationRates`.
+ */
+const INFLATION_RATES = repoPath(
+  "apps/native/parity/plans/inflation-rates.jsonl",
+);
 /** `{ op, r }` lines of the import-batch retention sweep: see `evaluateImportPrune`. */
 const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
 /** `{ op, r }` lines of the rate fetcher's historical half: see `evaluateRateHistory`. */
@@ -2538,6 +2563,10 @@ function scratchExecutor(file: string): typeof db {
       createIntrospector: (kysely: unknown) => new SqliteIntrospector(kysely),
       createQueryCompiler: () => new SqliteQueryCompiler(),
     },
+    // The same write plugin the `db` singleton runs: a value bound to a
+    // DECIMAL_TEXT column arrives as canonical text (the inflation upsert
+    // binds plain numbers, which the CHECK constraints refuse as they are).
+    plugins: [new VisionWritePlugin()],
   }) as typeof db;
 }
 
@@ -2670,6 +2699,166 @@ export function evaluateInflation(op: unknown[]): unknown {
     }
   }
   throw new Error(`unknown inflation operation: ${String(name)}`);
+}
+
+/**
+ * One scripted scenario of the Belgian inflation orchestration (`getInflationRates` and
+ * `warmInflationCache` of `services/belgianInflationService.ts`) over a scratch copy of the
+ * migrated schema. The fetch script maps each provider URL to a status/body pair, to a
+ * `"fail"` transport error, or to a one-shot `{ hold }` whose answer releases after every
+ * call ran (pinning the background refresh's single flight). Each call fixes the clock the
+ * memory-cache freshness rule reads and may switch the network policy (`"off"` and
+ * `"offline"` install the real guard with that policy). The answer is each call's
+ * `{ source, rates }`, the provider-health events in order, the fetch log (one entry per
+ * attempt, so the retries and the candidate-URL order read off it), and the persisted
+ * `belgian_inflation_rates` rows after the background refresh settled.
+ */
+export async function evaluateInflationRates(op: unknown[]): Promise<unknown> {
+  const [name, seed, givenFetches, givenCalls] = op as [
+    string,
+    string[],
+    Record<string, unknown>,
+    unknown[],
+  ];
+  if (name !== "rates")
+    throw new Error(`unknown inflation rates operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const executor = scratchExecutor(file);
+
+    const fetchLog: string[] = [];
+    const held: (() => void)[] = [];
+    const responses = new Map(
+      Object.entries(givenFetches).map(([url, script]) => [url, script]),
+    );
+    const originalFetch = globalThis.fetch;
+    const stubbed = (input: string | URL | Request): Promise<Response> => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      fetchLog.push(url);
+      const script = responses.get(url);
+      if (script === undefined)
+        return Promise.reject(new TypeError(`fetch failed: ${url}`));
+      if (script === "fail")
+        return Promise.reject(new TypeError(`fetch failed: ${url}`));
+      const typed = script as {
+        status?: number;
+        body?: string;
+        hold?: { status: number; body: string };
+      };
+      if (typed.hold) {
+        responses.delete(url);
+        const answer = typed.hold;
+        return new Promise((resolve) => {
+          held.push(() =>
+            resolve(new Response(answer.body, { status: answer.status })),
+          );
+        });
+      }
+      return Promise.resolve(
+        new Response(typed.body ?? "", { status: typed.status ?? 200 }),
+      );
+    };
+    globalThis.fetch = stubbed;
+    const health: unknown[][] = [];
+    const clock = { now: 0 };
+    const deps = {
+      executor,
+      now: () => clock.now,
+      recordProviderSuccess: (provider: string) => {
+        health.push([provider, "success", null]);
+      },
+      recordProviderError: (provider: string, error: unknown) => {
+        health.push([
+          provider,
+          "error",
+          error instanceof Error ? error.message : String(error),
+        ]);
+      },
+    };
+    try {
+      clearInflationMemoryCache();
+      const answers: unknown[] = [];
+      for (const given of givenCalls) {
+        const call = given as {
+          kind?: string;
+          options?: Record<string, unknown>;
+          allowExternal?: boolean;
+          nowMs: number;
+          policy?: string;
+        };
+        clock.now = call.nowMs;
+        const policy = call.policy;
+        if (policy === "off" || policy === "offline") {
+          installNetworkGuard(() =>
+            Promise.resolve(
+              policy === "offline"
+                ? { offlineMode: true }
+                : { networkInflation: false },
+            ),
+          );
+        } else {
+          __resetNetworkGuardForTests(originalFetch);
+        }
+        globalThis.fetch = stubbed;
+        if (call.kind === "warm") {
+          answers.push(
+            await warmInflationCache(
+              { allowExternal: call.allowExternal !== false },
+              deps,
+            ),
+          );
+        } else {
+          answers.push(await getInflationRates(call.options ?? {}, deps));
+        }
+      }
+      __resetNetworkGuardForTests(originalFetch);
+      globalThis.fetch = stubbed;
+      for (const release of held) release();
+      const background = inflationBackgroundRefresh();
+      if (background) await background;
+      for (let i = 0; i < 16; i += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      const connection = openDatabase(file);
+      try {
+        const rates = connection
+          .prepare(
+            "SELECT month_date, monthly_rate, source FROM belgian_inflation_rates ORDER BY month_date",
+          )
+          .all()
+          .map((row) => {
+            const typed = row as {
+              month_date: string;
+              monthly_rate: string | number;
+              source: string;
+            };
+            return [typed.month_date, typed.monthly_rate, typed.source];
+          });
+        return { calls: answers, health, fetchLog, rates };
+      } finally {
+        connection.close();
+      }
+    } finally {
+      __resetNetworkGuardForTests(originalFetch);
+      globalThis.fetch = originalFetch;
+      clearInflationMemoryCache();
+    }
+  });
 }
 
 /**
@@ -2972,6 +3161,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateInflation(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    INFLATION_RATES,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateInflationRates(op) };
     },
     check,
   );

@@ -676,14 +676,28 @@ the forecast payload memo; the `WarmupEffects.warmInfoCaches` adapter will be a 
 The research-key hydrate was already done (the Swift `Areas/ResearchProviderKeys.swift`
 hydrates from the table when the backend is built).
 
+Tenth sub-phase done: the Belgian inflation orchestration is in Swift with recorded runs
+(`Tax/BelgianInflationService.swift` + `parity/plans/inflation-rates.jsonl`, 23 scratch-database
+scenarios, `InflationRatesParityTests`): `getInflationRates`' decision layers (the memory-cache
+freshness rule, the `belgian_inflation_rates` load/save, the mode splits, the single-flight
+background refresh), the Statbel/Eurostat fetch with its retries and the provider-health
+events, and `warmInflationCache` (`warmCache`), all over injected collaborators and the
+`BelgianInflationState` cache. The TypeScript side takes them as `InflationRunDeps` (an
+optional defaulted second parameter of `getInflationRates`/`warmInflationCache` with the
+production collaborators as defaults, `loadFromDatabase`/`saveToDatabase` taking the executor,
+the load validating with `checkRows` itself), and the recorder's scratch executor now runs the
+`VisionWritePlugin`, so a bound number reaches a DECIMAL_TEXT column as canonical text exactly
+as in production. The warn throttle only shapes log output and does not port. The real
+`WarmupEffects.warmInflationCache` adapter and the boot hookup land with the warmup wiring
+sub-phase at the end of the stack.
+
 The remaining warmup effects are each their own future sub-phase, because their fetch and
-persistence halves are still unported: the Belgian inflation orchestration
-(`getInflationRates`' memory/DB/fetch layers and the `belgian_inflation_rates` read/save), the
-portfolio FX backfill (`backfillPortfolioHistoricalRates` with the full-history fetch and
-repair), the portfolio performance snapshots (`snapshotBuilder.ts`'s daily aggregation), and
-the quote backfill entry points (`fetchHistoricalPrices`' provider fetches behind
-`backfillHistoricalAssetQuotes`, `refreshActiveHoldingQuotes` and `backfillHoldingGaps`). The
-app-side `WarmupEffects` adapters and the runtime-supervisor boot hookup land with them.
+persistence halves are still unported: the portfolio FX backfill
+(`backfillPortfolioHistoricalRates` with the full-history fetch and repair), the portfolio
+performance snapshots (`snapshotBuilder.ts`'s daily aggregation), and the quote backfill entry
+points (`fetchHistoricalPrices`' provider fetches behind `backfillHistoricalAssetQuotes`,
+`refreshActiveHoldingQuotes` and `backfillHoldingGaps`). The app-side `WarmupEffects` adapters
+and the runtime-supervisor boot hookup land with them.
 
 Eighth sub-phase done: the first still-missing warmup effect is in Swift with recorded runs —
 the Kinesis history sanitize sweep (`PriceProviders.sanitizePersistedKinesisHistory`, an
@@ -752,7 +766,10 @@ port; the inflation routes are not in the generated client and stay on Bun.
       `PriceHistory.swift`, the TTL cache `PriceMemoryCache` and the persistence
       `Areas/Prices.swift` — all already ported and wired. The sub-phase's change is the
       TypeScript registry fix above, which makes the `prices` corpus truthful again)
-- [ ] Inflation (`services/belgianInflationService.ts`)
+- [x] Inflation (`services/belgianInflationService.ts`; the parsing rules were the second
+      sub-phase, the orchestration — the cache rule, the DB read/save, the fetch retries,
+      the provider-health writes and the background refresh — the tenth, recorded by the
+      `inflation-rates` corpus)
 - [x] Aggregation and MV refresh (`aggregationRefresh.ts`; the debounce, the MV refill and
       the forecast MC cache clears are `LedgerFollowUps` + `MaterializedViewRefresher`, wired
       where the ported writes land — Accounts, AdminDatabase, the import commits and the
