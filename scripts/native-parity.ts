@@ -9932,6 +9932,9 @@ function mutationAreas(): Record<string, ParityArea> {
   const importReviewArea = AREAS.importReview;
   const importUploadsArea = AREAS.importUploads;
   const investmentsArea = AREAS.investments;
+  const aiConversationsArea = AREAS.aiConversations;
+  const aiModelsArea = AREAS.aiModels;
+  const aiChatArea = AREAS.aiChat;
   if (
     tags === undefined ||
     settings === undefined ||
@@ -9945,7 +9948,10 @@ function mutationAreas(): Record<string, ParityArea> {
     importBatchesArea === undefined ||
     importReviewArea === undefined ||
     importUploadsArea === undefined ||
-    investmentsArea === undefined
+    investmentsArea === undefined ||
+    aiConversationsArea === undefined ||
+    aiModelsArea === undefined ||
+    aiChatArea === undefined
   )
     throw new Error("missing base area");
 
@@ -10997,6 +11003,245 @@ function mutationAreas(): Record<string, ParityArea> {
         ),
       );
     }
+  }
+
+  // ── The P25 AI areas' mutations ──────────────────────────────────────────────
+  //
+  // The three corpora the AI sub-phases landed without (section 6b): the conversation
+  // CRUD, the model residency hints against the stubbed loopback Ollama, and the chat
+  // stream. The chat one keeps the corpus's determinism rules: the clock stays fixed and
+  // no step ever reads or retries a conversation after a fresh turn in the same run, so
+  // the rows a turn appends (one shared timestamp) are never ordered against each other.
+  const conversationRandom = new Random(0x5a17);
+  const conversationIds = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333",
+    "99999999-9999-4999-8999-999999999999",
+    "AAAAAAAA-1111-4111-8111-111111111111",
+    "not-a-uuid",
+    "0",
+    "-1",
+    "abc",
+    "1e3",
+    "2147483648",
+    "",
+  ];
+  const conversationTitles: unknown[] = [
+    "Tax questions",
+    "  Padded  ",
+    "",
+    "x".repeat(200),
+    "x".repeat(201),
+    "Groceries éü month",
+    5,
+    null,
+    [],
+    {},
+    true,
+  ];
+  const conversationModels: unknown[] = [
+    "llama3.1:8b",
+    "mistral:7b",
+    "",
+    " ",
+    null,
+    5,
+    [],
+    "x".repeat(201),
+    "llama3.1:8b",
+  ];
+  const conversationSteps: ParityStep[] = [
+    ...mutatedSteps(conversationRandom, aiConversationsArea.steps, 3),
+  ];
+  for (let i = 0; i < 430; i++) {
+    const roll = conversationRandom.next();
+    if (roll < 0.3) {
+      const body: Record<string, unknown> = {};
+      if (conversationRandom.chance(0.9)) {
+        body.title = conversationRandom.pick(conversationTitles);
+      }
+      if (conversationRandom.chance(0.5)) {
+        body.model = conversationRandom.pick(conversationModels);
+      }
+      if (conversationRandom.chance(0.06)) {
+        body[conversationRandom.pick(["extra", "title"])] = randomValue(
+          conversationRandom,
+          1,
+        );
+      }
+      conversationSteps.push({
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body,
+      });
+    } else if (roll < 0.45) {
+      const id = conversationRandom.pick(conversationIds);
+      const body: Record<string, unknown> = {};
+      if (conversationRandom.chance(0.9)) {
+        body.title = conversationRandom.pick(conversationTitles);
+      }
+      if (conversationRandom.chance(0.2)) {
+        body.model = conversationRandom.pick(conversationModels);
+      }
+      conversationSteps.push({
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: `/api/ai/conversations/${id}`,
+        body,
+      });
+    } else if (roll < 0.52) {
+      conversationSteps.push({
+        operationId: "deleteAiConversation",
+        method: "DELETE",
+        path: `/api/ai/conversations/${conversationRandom.pick(conversationIds)}`,
+      });
+    } else if (roll < 0.8) {
+      const query = randomQuery(conversationRandom, ["limit", "offset"]);
+      conversationSteps.push({
+        operationId: "getAiConversations",
+        method: "GET",
+        path: `/api/ai/conversations${query}`,
+      });
+    } else {
+      conversationSteps.push({
+        operationId: "getAiConversation",
+        method: "GET",
+        path: `/api/ai/conversations/${conversationRandom.pick(conversationIds)}`,
+      });
+    }
+  }
+
+  const aiModelsRandom = new Random(0x6b2d);
+  const modelBodies: Record<string, unknown>[] = [
+    {},
+    { model: "llama3.1:8b" },
+    { model: "" },
+    { model: " " },
+    { model: 5 },
+    { model: null },
+    { model: [] },
+    { model: {} },
+    { model: "x".repeat(201) },
+    { model: "nomic-embed-text" },
+    { model: "Mistral:7b" },
+    { model: "1e3" },
+    { model: "0" },
+  ];
+  const aiModelsSteps: ParityStep[] = [];
+  for (let i = 0; i < 230; i++) {
+    const roll = aiModelsRandom.next();
+    if (roll < 0.3) {
+      aiModelsSteps.push({
+        operationId: "getAiStatus",
+        method: "GET",
+        path: "/api/ai/status",
+      });
+    } else if (roll < 0.6) {
+      aiModelsSteps.push({
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+      });
+    } else if (roll < 0.85) {
+      let body: Record<string, unknown> = aiModelsRandom.pick(modelBodies);
+      if (aiModelsRandom.chance(0.3)) {
+        const mutated = mutate(aiModelsRandom, body);
+        if (
+          typeof mutated === "object" &&
+          mutated !== null &&
+          !Array.isArray(mutated)
+        ) {
+          body = mutated as Record<string, unknown>;
+        }
+      }
+      aiModelsSteps.push({
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body,
+      });
+    } else {
+      let body: Record<string, unknown> = aiModelsRandom.pick(modelBodies);
+      if (aiModelsRandom.chance(0.3)) {
+        const mutated = mutate(aiModelsRandom, body);
+        if (
+          typeof mutated === "object" &&
+          mutated !== null &&
+          !Array.isArray(mutated)
+        ) {
+          body = mutated as Record<string, unknown>;
+        }
+      }
+      aiModelsSteps.push({
+        operationId: "releaseAiModel",
+        method: "POST",
+        path: "/api/ai/model/release",
+        body,
+      });
+    }
+  }
+
+  const chatRandom = new Random(0x7e40);
+  const chatConversationIds = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333",
+    "99999999-9999-4999-8999-999999999999",
+    "not-a-uuid",
+    "",
+  ];
+  const chatMessages: unknown[] = [
+    "What did I spend on groceries?",
+    "Summarize my portfolio.",
+    "How much did I save this year?",
+    "x".repeat(4000),
+    "x".repeat(4001),
+    "",
+    "   ",
+    5,
+    null,
+    [],
+    {},
+  ];
+  const chatModels: unknown[] = [
+    "llama3.1:8b",
+    " ",
+    5,
+    null,
+    "x".repeat(201),
+    "mistral:7b",
+  ];
+  const chatFlags: unknown[] = [true, false, "yes", 1, null, [], {}];
+  const aiChatSteps: ParityStep[] = [
+    // The hand-written corpus's per-step stubs are dropped: the area-level stub below
+    // serves every step, so no step replaces the recorder's map.
+    ...mutatedSteps(chatRandom, aiChatArea.steps, 3).map(
+      ({ fetch: _fetch, ...rest }) => rest,
+    ),
+  ];
+  for (let i = 0; i < 420; i++) {
+    const body: Record<string, unknown> = {};
+    if (chatRandom.chance(0.95)) {
+      body.message = chatRandom.pick(chatMessages);
+    }
+    if (chatRandom.chance(0.9)) {
+      body.conversationId = chatRandom.pick(chatConversationIds);
+    }
+    if (chatRandom.chance(0.3)) {
+      body.model = chatRandom.pick(chatModels);
+    }
+    if (chatRandom.chance(0.2)) {
+      body[chatRandom.pick(["useTools", "insightsPreCall", "retryLastTurn"])] =
+        chatRandom.pick(chatFlags);
+    }
+    aiChatSteps.push({
+      operationId: "aiChatStream",
+      method: "POST",
+      path: "/api/ai/chat/stream",
+      body,
+    });
   }
 
   return {
@@ -13835,6 +14080,83 @@ function mutationAreas(): Record<string, ParityArea> {
       // area records on the fixed clock the replay runs on.
       now: "2026-11-20T12:00:00.000Z",
       steps: asRecorded(uploadSteps),
+    },
+    "aiConversations-mutations": {
+      ...aiConversationsArea,
+      // The create and rename answers carry `now()` timestamps, so the area records on
+      // the fixed clock the replay runs on, byte-identical on every re-record.
+      now: "2026-06-15T09:00:00.000Z",
+      steps: asRecorded(conversationSteps),
+    },
+    "aiModels-mutations": {
+      ...aiModelsArea,
+      // The residency hints and the reads run against the same stubbed loopback Ollama
+      // for every step, unlike the hand-written corpus's per-step stubs.
+      fetch: {
+        "http://127.0.0.1:11434/api/tags": {
+          status: 200,
+          body: JSON.stringify({
+            models: [
+              {
+                name: "llama3.1:8b",
+                size: 1024,
+                modified_at: "2025-02-01T10:00:00.000Z",
+                details: {
+                  family: "llama",
+                  parameter_size: "8.0B",
+                  quantization_level: "Q4_K_M",
+                },
+              },
+              { name: "nomic-embed-text" },
+            ],
+          }),
+        },
+        "http://127.0.0.1:11434/api/ps": {
+          status: 200,
+          body: JSON.stringify({
+            models: [{ name: "llama3.1:8b", model: "llama3.1:8b" }],
+          }),
+        },
+        "http://127.0.0.1:11434/api/show": {
+          status: 200,
+          body: JSON.stringify({
+            model_info: {
+              "general.architecture": "llama",
+              "llama.block_count": 32,
+              "llama.context_length": 131072,
+              "llama.embedding_length": 4096,
+              "llama.attention.head_count": 32,
+              "llama.attention.head_count_kv": 8,
+              "llama.attention.key_length": 128,
+              "llama.attention.value_length": 128,
+            },
+          }),
+        },
+        "http://127.0.0.1:11434/api/chat": {
+          status: 200,
+          body: JSON.stringify({ done: true }),
+        },
+      },
+      steps: asRecorded(aiModelsSteps),
+    },
+    "aiChat-mutations": {
+      ...aiChatArea,
+      // One plain completion stub serves every valid turn of the run: no step replaces
+      // the map, so no step runs the tool loop. The corpus never reads or retries a
+      // conversation after a fresh turn, so the rows a turn appends under the fixed
+      // clock are never ordered against each other.
+      fetch: {
+        "http://127.0.0.1:11434/api/chat": {
+          status: 200,
+          body: JSON.stringify({
+            message: { role: "assistant", content: "Here is the summary." },
+            done: true,
+            eval_count: 12,
+            prompt_eval_count: 34,
+          }),
+        },
+      },
+      steps: asRecorded(aiChatSteps),
     },
   };
 }

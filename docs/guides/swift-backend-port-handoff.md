@@ -597,7 +597,9 @@ Swift (ADR-246).
       `aiConversations` corpus; the chat sub-phase adds `AI/Chat/` — the turn orchestrator, the
       prompt shaping, the tuned request plan and the tool dispatcher over the already-ported
       area engines — with the `aiChat` corpus recording the raw SSE text under a fixed clock.
-      No P25 sub-phase has a `*-mutations` corpus; the dedicated P25 fuzzing task remains.)
+      The P25 fuzzing task added the `aiConversations-mutations` (466 steps), the
+      `aiModels-mutations` (230 steps) and the `aiChat-mutations` (465 steps) corpora over
+      these three areas; the research sub-phase's two corpora still have no mutations twin.)
 - [x] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
       `deleteAiResearchDocument`, `createAiInvestigation`, `getAiInvestigation`,
       `deleteAiInvestigation`, `resumeAiInvestigation`, `cancelAiInvestigation`

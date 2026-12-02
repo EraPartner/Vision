@@ -579,6 +579,7 @@ import VisionNativeCore
         "portfolio-commit-mutations", "portfolio-uploads-mutations",
         "portfolio-rollback-mutations", "portfolio-repairs-mutations", "portfolio-figures-mutations",
         "account-totals-mutations", "bank-balances-mutations", "savedCharts-mutations",
+        "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
     ])
     func mutations(_ area: String) async throws {
         try await Self.replay(area)
@@ -627,6 +628,7 @@ import VisionNativeCore
             "analysisExecution", "watchlist", "market", "providerKeys", "researchDossiers",
             "research", "researchMacro", "researchForecast", "researchMappings",
             "aiConversations", "aiModels", "aiChat", "aiResearchDocuments", "aiResearch",
+            "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)
