@@ -133,7 +133,7 @@ enum AnalysisCatalogArea {
             ],
             joins: ["cash-flows.account"]
         )
-        var byId: [(String, CatalogDataset)] = [
+        var byId: [(id: String, dataset: CatalogDataset)] = [
             ("transactions", transactions), ("accounts", accounts),
             ("holdings", holdings), ("cash-flows", cashFlows),
         ]

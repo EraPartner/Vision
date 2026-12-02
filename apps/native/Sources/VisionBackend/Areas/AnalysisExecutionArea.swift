@@ -105,7 +105,9 @@ enum AnalysisExecutionArea {
     }
 
     /// `inputError`: a service error the route answers as an invalid analysis request.
-    private static func inputError(_ error: Error) -> Error {
+    /// An error that already carries its HTTP status and code (an `AppError`) keeps them.
+    static func inputError(_ error: Error) -> Error {
+        if error is BackendHTTPError { return error }
         let failure = failure(error)
         if isServerFault(failure) { return error }
         if let status = failure.status, status != 0, status != 400 {
@@ -147,7 +149,7 @@ enum AnalysisExecutionArea {
             if mode == "visual" {  // lint:allow string-literal-compare the TypeScript analysis routes' own mode, status and scope spellings
                 guard let plan = optionalPlan(object["plan"]) else {
                     throw BackendHTTPError.validation(
-                        "plan: Invalid input: expected object, received \((object["plan"] ?? .null).zodTypeName)")
+                        "plan: Invalid input: expected object, received \(object["plan"]?.zodTypeName ?? "undefined")")
                 }
                 compiled = try VisualCompiler.compile(.object(plan))
                 financialPlan = AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue)
@@ -159,14 +161,14 @@ enum AnalysisExecutionArea {
             } else {
                 guard let text = object["sql"]?.stringValue else {
                     throw BackendHTTPError.validation(
-                        "sql: Invalid input: expected string, received \((object["sql"] ?? .null).zodTypeName)")
+                        "sql: Invalid input: expected string, received \(object["sql"]?.zodTypeName ?? "undefined")")
                 }
                 compiled = nil
                 financialPlan = nil
                 sql = text
                 values = try scalarList(object["values"], "values")
                 datasetIds = try stringList(object["datasetIds"], "datasetIds") ?? []
-                fallbackColumns = .array(sqlColumns.map(JSValue.object))
+                fallbackColumns = sqlColumns.map(JSValue.object)
             }
             let raw: JSObject
             if let plan = financialPlan {
@@ -187,7 +189,7 @@ enum AnalysisExecutionArea {
             if let declared = raw["declaredColumns"] {
                 result["declaredColumns"] = declared
             } else {
-                result["declaredColumns"] = fallbackColumns
+                result["declaredColumns"] = .array(fallbackColumns)
             }
             result["generatedSql"] = .string(sql)
             if let scenarioModel, (scenarioModel["joins"]?.arrayValue ?? []).isEmpty == false {
@@ -198,6 +200,9 @@ enum AnalysisExecutionArea {
                 result = try formulaModelApplied(result, formulaModel)
             }
             return result
+        } catch let invalid as BackendHTTPError where invalid.code == "VALIDATION_ERROR" {  // lint:allow string-literal-compare the envelope's validation code
+            // The body's zod issues (`parseInput` runs before the route's try).
+            throw invalid
         } catch {
             throw executionRejected(error)
         }
@@ -300,7 +305,7 @@ enum AnalysisExecutionArea {
         out["declaredColumns"] = .array(appended(working).map(JSValue.object))
         out["formulaSummaries"] = .object(evaluated.summaries)
         out["formulaErrors"] = .array(evaluated.errors.map(\.jsonValue))
-        out["formulaLanguageVersion"] = .string(AnalysisFormulaEngine.languageVersion)
+        out["formulaLanguageVersion"] = .string(AnalysisFormulaEvaluation.languageVersion)
         return out
     }
 
@@ -325,7 +330,7 @@ enum AnalysisExecutionArea {
             declaredColumns: result["declaredColumns"]?.arrayValue?.compactMap(\.objectValue),
             window: result["window"]?.objectValue ?? JSObject(),
             coverage: result["coverage"]?.objectValue,
-            complete: result["complete"]?.bool).isComplete
+            complete: result["complete"]?.boolValue).isComplete
     }
 
     // MARK: - /cancel/:requestId
@@ -415,7 +420,7 @@ enum AnalysisExecutionArea {
         var out = result
         out["generatedSql"] = .string(compiled.sql)
         if result["declaredColumns"] == nil {
-            out["declaredColumns"] = jsColumns(compiled.columns)
+            out["declaredColumns"] = .array(jsColumns(compiled.columns))
         }
         return out
     }
@@ -424,7 +429,7 @@ enum AnalysisExecutionArea {
     private static func drillPlan(_ object: JSObject) throws -> JSObject {
         guard let plan = optionalPlan(object["plan"]) else {
             throw BackendHTTPError.validation(
-                "plan: Invalid input: expected object, received \((object["plan"] ?? .null).zodTypeName)")
+                "plan: Invalid input: expected object, received \(object["plan"]?.zodTypeName ?? "undefined")")
         }
         return plan
     }
@@ -490,13 +495,14 @@ enum AnalysisExecutionArea {
         }
         guard let plan = optionalPlan(object["plan"]) else {
             throw BackendHTTPError.validation(
-                "plan: Invalid input: expected object, received \((object["plan"] ?? .null).zodTypeName)")
+                "plan: Invalid input: expected object, received \(object["plan"]?.zodTypeName ?? "undefined")")
         }
         let datasetId = plan["datasetId"]?.stringValue ?? ""
         guard AnalysisCatalogArea.datasets.contains(where: { $0.id == datasetId })
             || AnalysisCatalogArea.financialDatasetIds.contains(datasetId)
         else {
-            throw BackendHTTPError.validation("Unsupported pivot dataset")
+            // A plain `Error` inside the route's try: `inputError` answers it.
+            throw SavedAnalysesArea.analysisError(400, "Unsupported pivot dataset")
         }
         let config = optionalLooseObject(object, "config")
         let requestId = optionalString(object, "requestId")
@@ -577,7 +583,7 @@ enum AnalysisExecutionArea {
             }
             guard let id = entry["id"]?.stringValue else {
                 throw BackendHTTPError.validation(
-                    "\(field).\(index).id: Invalid input: expected string, received \((entry["id"] ?? .null).zodTypeName)")
+                    "\(field).\(index).id: Invalid input: expected string, received \(entry["id"]?.zodTypeName ?? "undefined")")
             }
             out.append(entry)
         }

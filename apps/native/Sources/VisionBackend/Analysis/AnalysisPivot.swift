@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `services/analysisPivotService.ts`: `executeAnalysisPivot` — every subtotal level
 /// re-aggregates the complete filtered source, in SQL for the sandbox datasets and in

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `runSavedAnalysis` of `services/savedAnalysisService.ts`: the run row the execution
 /// bookkeeps, `runtimeRequest` (the saved definition as the request the executor or the
@@ -212,7 +213,7 @@ enum SavedAnalysisRuns {
             sql: compiled.sql,
             values: compiled.values,
             datasetIds: compiled.datasetIds,
-            limit: planNumber(compiled.visualPlan))
+            limit: planNumber(compiled.visualPlan["limit"] ?? .null))
     }
 
     /// The compiled spec's `visualPlan.limit`, a positive integer or nil.
@@ -302,7 +303,7 @@ enum SavedAnalysisRuns {
             column["type"] = formula["resultType"].flatMap { $0 == .null ? nil : $0 } ?? .string("decimal")
             column["nullable"] = .bool(true)
             column["calculationId"] = formula["id"] ?? .null
-            column["calculationVersion"] = .string(AnalysisFormulaEngine.languageVersion)
+            column["calculationVersion"] = .string(AnalysisFormulaEvaluation.languageVersion)
             let unit = formulaResult.formulaUnits.first { $0.name == id && !$0.unit.isFunction }?.unit
             if unit != nil || formula["unit"] != nil {
                 if let fields = unit?.fields {
@@ -334,7 +335,7 @@ enum SavedAnalysisRuns {
         }
         final["formulaSummaries"] = .object(formulaResult.summaries)
         final["formulaErrors"] = .array(formulaResult.errors.map(\.jsonValue))
-        final["formulaLanguageVersion"] = .string(AnalysisFormulaEngine.languageVersion)
+        final["formulaLanguageVersion"] = .string(AnalysisFormulaEvaluation.languageVersion)
         return (final, complete)
     }
 }

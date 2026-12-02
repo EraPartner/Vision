@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import VisionNativeCore
 
 /// `checkAnalysisMonitor` and `checkDueAnalysisMonitors` of
 /// `services/analysisMonitorService.ts`: the lease claim of a check, the two
@@ -257,7 +258,9 @@ enum AnalysisMonitorChecks {
         ) else {
             return finding("failed", "dossier-unavailable", "The research dossier is unavailable.")
         }
-        let evidence = (try? dossier.optionalText("content_json")).flatMap(JSValue.parse)?.arrayValue
+        // `dossier.content_json.evidence`.
+        let content = (try? dossier.optionalText("content_json")).flatMap { text in JSValue.parse(text) }
+        let evidence = content?.objectValue?["evidence"]?.arrayValue
         guard let evidence else {
             return finding("partial", "dossier-evidence-invalid", "Dossier evidence is not a valid list.")
         }
@@ -328,7 +331,7 @@ enum AnalysisMonitorChecks {
             else { return nil }
             if try locked.optionalText("lease_token") != claim.token { return nil }
             let conditionRevision = try locked.int64("condition_revision")
-            if conditionRevision != try row.int64("condition_revision") {
+            if try conditionRevision != row.int64("condition_revision") {
                 try session.write(
                     """
                     UPDATE analysis_monitors SET lease_token = NULL, lease_expires_at = NULL, next_due_at = now()
@@ -441,7 +444,7 @@ enum AnalysisMonitorChecks {
                   condition_revision, analysis_definition_version, analysis_run_id,
                   historical_analysis_run_id, analysis_run_status, analysis_window_json, coverage_json,
                   reason_code, reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, vision_jsonb(?), vision_jsonb(?), ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, vision_jsonb(?), vision_jsonb(?), ?, ?)
                 RETURNING *
                 """,
                 [
@@ -495,8 +498,10 @@ enum AnalysisMonitorChecks {
                     .text("\(String(try row.int64("interval_minutes"))) minutes"),
                     episodeKey.map(SQLValue.text) ?? .null,
                     pendingSignature.map(SQLValue.text) ?? .null,
-                    pendingSince.map { SQLValue.text(SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) } ?? .null,
-                    lastNotifiedAt.map { SQLValue.text(SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) } ?? .null,
+                    try pendingSince.map { SQLValue.text(try SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) }
+                        ?? .null,
+                    try lastNotifiedAt.map { SQLValue.text(try SQLTimestamps.formatInstant(SQLTimestamps.Instant(ms: $0))) }
+                        ?? .null,
                     .text(monitorId),
                 ])
             return try AnalysisMonitors.observation(observation)

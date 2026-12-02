@@ -11,7 +11,7 @@ enum AnalysisExtensionsArea {
     static func register(_ backend: inout InProcessBackend) {
         backend.serve(OpenAPIOperations.EvaluateAnalysisExtension.self) { request in
             let body = try RequestBody.parseJavaScript(request.body) ?? .null
-            return HandlerResult(data: .object(try evaluate(body)))
+            return HandlerResult(data: try evaluate(body).envelopeValue)
         }
     }
 
@@ -26,11 +26,11 @@ enum AnalysisExtensionsArea {
         }
         var issues: [String] = []
         func received(_ value: JSValue?) -> String {
-            value.zodTypeName ?? "undefined"
+            value?.zodTypeName ?? "undefined"
         }
         func requireObject(_ key: String, _ value: JSValue?, _ kind: String) {
             guard let value, value.objectValue == nil else { return }
-            issues.append("\(key): Invalid input: expected \(kind), received \(value.zodTypeName ?? "")")
+            issues.append("\(key): Invalid input: expected \(kind), received \(value.zodTypeName)")
         }
         func requireArray(_ key: String, _ value: JSValue?) {
             guard let value, value.arrayValue == nil else { return }
@@ -41,7 +41,7 @@ enum AnalysisExtensionsArea {
             issues.append("\(key): Invalid input: expected string, received \(received(value))")
         }
         func requireBoolean(_ key: String, _ value: JSValue?) {
-            guard let value, value.bool == nil else { return }
+            guard let value, value.boolValue == nil else { return }
             issues.append("\(key): Invalid input: expected boolean, received \(received(value))")
         }
         func requireRecords(_ key: String, _ value: JSValue?, _ kind: String) {
@@ -142,7 +142,7 @@ enum AnalysisExtensionsArea {
                 request["columns"] = .array(prepared.columns.map(JSValue.object))
                 request["complete"] = .bool(prepared.isComplete && object["inputComplete"] != .bool(false))
             }
-            let complete = request["complete"]?.bool ?? true
+            let complete = request["complete"]?.boolValue ?? true
             let rows = request["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
             let columns = request["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
             switch operation {
@@ -166,7 +166,7 @@ enum AnalysisExtensionsArea {
                 engineRequest.assumptionUnits = request["assumptionUnits"]?.objectValue ?? JSObject()
                 engineRequest.inputComplete = complete
                 let evaluated = try AnalysisFormulaEngine.evaluate(engineRequest)
-                let output = evaluated.jsonValue.objectValue!  // lint:allow force-unwrap the engine's jsonValue builds an object
+                var output = evaluated.jsonValue.objectValue!  // lint:allow force-unwrap the engine's jsonValue builds an object
                 let columns = formulaOutputColumns(
                     request["columns"]?.arrayValue?.compactMap(\.objectValue) ?? prepared.columns,
                     request["formulas"]?.arrayValue?.compactMap(\.objectValue) ?? [],
@@ -206,7 +206,7 @@ enum AnalysisExtensionsArea {
         }
         return AnalysisWorkbenchResult(
             rows: rows, columns: columns, window: window,
-            coverage: object["coverage"]?.objectValue, complete: object["complete"]?.bool)
+            coverage: object["coverage"]?.objectValue, complete: object["complete"]?.boolValue)
     }
 
     /// `formulaOutputColumns`: the base columns with the row formulas appended.

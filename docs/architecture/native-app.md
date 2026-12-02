@@ -777,7 +777,7 @@ alias-resolved inclusion narrowing, `tag-pivot`) and the Sankey graph, reconcile
 cents. The canonical exclusion clauses (`lib/filterBuilder.ts`) port as `ExclusionClauses`: a
 category excludes its subtree through `category_ancestors`, a recipient its whole primary group,
 and the query schemas answer the routes' pinned zod messages. The three forecast routes run
-in-process (`Areas/CashflowForecastRoutes.swift` over `Forecast/CashflowForecastRoutes.swift`):
+in-process (`Areas/ForecastRoutes.swift` over `Forecast/CashflowForecastRoutes.swift`):
 the full `computeCashflowForecast` parametrized past the digest's defaults (currency,
 exclusions, planned overlay, `history_months`, the MC knobs, `include_backtest`,
 `include_breakdown` with the reconciled category breakdown), the rolling window with its
@@ -926,10 +926,14 @@ over the stored adjustments and classifications with their setting records). The
 zod shapes — the four-digit year (the plain pattern of the overview, the 1900..2200 bounds
 of the dashboards), the three-letter upper-cased currency, the excluded id lists, the
 Bun-date then calendar date bounds, the retired `start`/`end` aliases — and the stateless
-compute's issues are pinned by the `belgianTax` corpus (34 steps, its own seed: a household
+compute's issues are pinned by the `belgianTax` corpus (33 steps, its own seed: a household
 v2 with partner B and an income-source category, a 2024 snapshot with a frozen filing,
 USD portfolio rows with a stamped and a dated rate, transactions across the owner accounts
-and both tax years).
+and both tax years). The area records with provider fetches blocked, so the dated rate comes
+from the seed rather than a live ECB history. The portfolio dashboard deliberately converts the
+euro thresholds, the dividend exemption and the manual taxes and fees into the display currency
+(Astra report 1, findings 5 and 34) where the TypeScript route leaves them in euros, so the
+corpus has no non-EUR portfolio dashboard case; `AstraReportBackendTests` covers the conversion.
 
 The analysis catalog runs in-process (`Areas/AnalysisCatalog.swift`, the first P23
 sub-phase): the approved datasets, their fields, measures and joins, plus the six
@@ -1790,12 +1794,17 @@ runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs
 
 The job prints `xcodebuild -version`, installs XcodeGen 2.46.0 from its release zip after checking a
 pinned SHA-256, generates the project and builds the Debug app with `CODE_SIGNING_ALLOWED=NO`
-(without a runtime payload). A failed build prints only the unique compiler errors. It then runs
+(without a runtime payload). A failed build prints the unique compiler errors, then target-level
+errors that carry no file prefix (a basename used twice in one target, a compiler crash, a link
+error), and, when the only prefixed errors are module-resolution errors, the last 80 lines of the
+log. It then runs
 separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, it runs the generator tests (`bun test scripts/native-tests`).
+only errors and failed tests. Last, it runs the generator tests (`bun test scripts/native-tests`),
+which include `native-lint`; it also fails when two `.swift` files in one Sources or Tests target
+share a basename.
 
 A change to `openapi.yaml`, the design tokens, `i18n/source` or `navigation.ts` does not run the
 job by itself. Run `bun run native:generate` and commit the outputs; `bun run native:test-generators`

@@ -162,7 +162,7 @@ enum AnalysisMonitors {
             "createdAt": .string(try row.instant("created_at").text),
             "updatedAt": .string(try row.instant("updated_at").text),
         ]
-        if let embedded = try row.optionalText("last_observation") {
+        if let embedded = try row.optionalText("last_observation::json") {
             json["lastObservation"] = observationObject(JSValue.parse(embedded))
         } else {
             json["lastObservation"] = .null
@@ -533,19 +533,19 @@ enum AnalysisMonitors {
         "title", "enabled", "fieldId", "operator", "threshold", "intervalMinutes", "cooldownMinutes",
     ]
 
-    private static func textOrNull(_ value: JSONValue?) -> SQLValue {
+    private static func textOrNull(_ value: JSValue?) -> SQLValue {
         guard case .string(let text)? = value else { return .null }
         return .text(text)
     }
 
-    private static func boolOrNull(_ value: JSONValue?) -> SQLValue {
+    private static func boolOrNull(_ value: JSValue?) -> SQLValue {
         guard case .bool(let flag)? = value else { return .null }
         return .integer(flag ? 1 : 0)
     }
 
-    private static func intOrNull(_ value: JSONValue?) -> SQLValue {
-        guard case .int(let number)? = value else { return .null }
-        return .integer(Int64(number))
+    private static func intOrNull(_ value: JSValue?) -> SQLValue {
+        guard case .number(let number)? = value, let whole = Int64(exactly: number) else { return .null }
+        return .integer(whole)
     }
 
     /// `DELETE /monitors/:id`: 204, or the 404 without a row.

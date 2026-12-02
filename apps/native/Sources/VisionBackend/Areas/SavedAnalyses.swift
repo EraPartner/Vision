@@ -22,7 +22,7 @@ enum SavedAnalysesArea {
         backend.serve(OpenAPIOperations.ListSavedAnalyses.self) { request in
             let workspace = try SavedAnalysesArea.listQuery(request)
             return try await database.run { session in
-                try SavedAnalysesArea.list(session, workspace: workspace)
+                try inputErrors { try SavedAnalysesArea.list(session, workspace: workspace) }
             }
         }
         backend.serve(OpenAPIOperations.GetSavedAnalysis.self) { request in
@@ -46,23 +46,28 @@ enum SavedAnalysesArea {
         backend.serve(OpenAPIOperations.CreateSavedAnalysis.self) { request in
             let body = try RequestBody.parseJavaScript(request.body) ?? .null
             return try await database.run { session in
-                try SavedAnalysesArea.create(session, body: body)
+                try inputErrors { try SavedAnalysesArea.create(session, body: body) }
             }
         }
         backend.serve(OpenAPIOperations.UpdateSavedAnalysis.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
             let body = try RequestBody.parseJavaScript(request.body) ?? .null
             return try await database.run { session in
-                try SavedAnalysesArea.update(session, id: id, body: body)
+                try inputErrors { try SavedAnalysesArea.update(session, id: id, body: body) }
             }
         }
         backend.serve(OpenAPIOperations.RestoreSavedAnalysisVersion.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
             let body = try RequestBody.parseJavaScript(request.body) ?? .null
             return try await database.run { session in
-                try SavedAnalysesArea.restore(session, id: id, body: body)
+                try inputErrors { try SavedAnalysesArea.restore(session, id: id, body: body) }
             }
         }
+    }
+
+    /// The routes' `catch (error) { inputError(res, error) }` around the service call.
+    private static func inputErrors<Result>(_ body: () throws -> Result) throws -> Result {
+        do { return try body() } catch { throw AnalysisExecutionArea.inputError(error) }
     }
 
     // MARK: - The request inputs
@@ -202,8 +207,7 @@ enum SavedAnalysesArea {
     static func versions(_ session: BackendSession, id: String) throws -> HandlerResult {
         let items = try session.rows(
             """
-            SELECT version, definition_json AS definition, state_json AS state,
-              created_at AS "createdAt"
+            SELECT version, definition_json AS definition, state_json AS state, created_at
             FROM saved_analysis_definition_versions
             WHERE saved_analysis_id = ? ORDER BY version DESC
             """,
@@ -412,12 +416,12 @@ extension SavedAnalysesArea {
         parameters: JSValue?, formulaModel: JSValue, charts: JSValue?, sourceReferences: JSValue?,
         refreshMode: String?
     ) -> JSValue {
-        .object([
-            "parameters": merging(parameters, with: [("formulaModel", formulaModel)]),
-            "charts": charts ?? .array([]),
-            "sourceReferences": sourceReferences ?? .array([]),
-            "refreshMode": .string(refreshMode ?? "live"),
-        ])
+        .object(JSObject([
+            ("parameters", merging(parameters, with: [("formulaModel", formulaModel)])),
+            ("charts", charts ?? .array([])),
+            ("sourceReferences", sourceReferences ?? .array([])),
+            ("refreshMode", .string(refreshMode ?? "live")),
+        ]))
     }
 
     /// `resolveFormulaModel`: the body's formulas, the nested model, then the current.

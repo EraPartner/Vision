@@ -95,6 +95,11 @@ extension JSValue {
         return nil
     }
 
+    var boolValue: Bool? {
+        if case .bool(let flag) = self { return flag }
+        return nil
+    }
+
     var stringValue: String? {
         if case .string(let text) = self { return text }
         return nil
@@ -475,6 +480,24 @@ extension JSValue {
         case .array(let items): return .array(items.map(\.envelopeValue))
         case .object(let object):
             return .object(Dictionary(uniqueKeysWithValues: object.entries.map { ($0.0, $0.1.envelopeValue) }))
+        }
+    }
+}
+
+extension JSObject {
+    /// `JSON.stringify` of the object.
+    var jsonText: String { JSValue.object(self).jsonText }
+    /// The object for the envelope's writer.
+    var envelopeValue: JSONValue { JSValue.object(self).envelopeValue }
+}
+
+extension JSONValue {
+    /// A number of either envelope form, nil for anything else.
+    var doubleValue: Double? {
+        switch self {
+        case .int(let number): return Double(number)
+        case .double(let number): return number
+        default: return nil
         }
     }
 }

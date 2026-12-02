@@ -189,7 +189,7 @@ enum ResearchDossiersArea {
 
     static func isOffsetDatetime(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
-        func digits(_ range: Range<Int>) -> Bool {
+        func digits(_ range: ClosedRange<Int>) -> Bool {
             range.allSatisfy { (48...57).contains(bytes[$0]) }
         }
         guard bytes.count >= 17, dayPattern(String(decoding: bytes[0...9], as: UTF8.self)),
@@ -200,12 +200,13 @@ enum ResearchDossiersArea {
             guard index + 2 < bytes.count, digits(index + 1...index + 2) else { return false }
             index += 3
             if index < bytes.count, bytes[index] == 46 {
+                // The fraction after the dot: one digit or more.
+                index += 1
                 var fraction = 0
-                repeat {
-                    guard (48...57).contains(bytes[index]) else { return false }
+                while index < bytes.count, (48...57).contains(bytes[index]) {
                     fraction += 1
                     index += 1
-                } while index < bytes.count, (48...57).contains(bytes[index])
+                }
                 guard fraction >= 1 else { return false }
             }
         }
@@ -499,11 +500,11 @@ enum ResearchDossiersArea {
             [.text(id)])
         for link in rows {
             let kind = try link.text("link_type")
-            let liveNumber: Int? = kind == Self.categoryLink
+            let liveNumber: Int? = try kind == Self.categoryLink
                 ? link.optionalInt64(Self.categoryColumn).map(Int.init)
                 : kind == Self.investmentLink
                     ? link.optionalInt64(Self.investmentColumn).map(Int.init) : nil
-            let liveText = kind == Self.analysisLink
+            let liveText = try kind == Self.analysisLink
                 ? link.optionalText(Self.analysisColumn) : nil
             if let liveText {
                 let key = "\(kind):\(liveText)"
@@ -578,6 +579,15 @@ enum ResearchDossiersArea {
     static func writeVersion(
         _ session: BackendSession, id: String, expectedVersion: Int, content: inout JSObject
     ) throws -> [String: JSONValue] {
+        // `withTransaction`: a failed version insert or link rewrite rolls the update back.
+        try session.transaction { () throws -> [String: JSONValue] in
+            try writeVersionInTransaction(session, id: id, expectedVersion: expectedVersion, content: &content)
+        }
+    }
+
+    private static func writeVersionInTransaction(
+        _ session: BackendSession, id: String, expectedVersion: Int, content: inout JSObject
+    ) throws -> [String: JSONValue] {
         let current = try getRow(session, id: id)
         if try current.integerId("version") != expectedVersion { throw versionConflict }
         try validateDocuments(
@@ -620,34 +630,32 @@ extension ResearchDossiersArea {
     /// The list query's coerced numbers: `z.coerce.number()` over the query value, with
     /// the int check and bounds behind it. An absent key reads its default.
     static func listPage(_ request: InProcessRequest) throws -> (limit: Int, offset: Int) {
-        func bounded(_ name: String, _ min: Double, _ max: Double, fallback: Double) throws -> Int {
-            let number: Double
-            if let raw = MarketLookupArea.raw(request, name) {
-                let coerced = raw.javaScriptNumber
-                guard coerced.isFinite else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Invalid input: expected number, received NaN")
-                }
-                guard coerced.rounded(.towardZero) == coerced else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Invalid input: expected int, received number")
-                }
-                guard coerced >= min else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Too small: expected number to be >=\(SQLArguments.javaScriptText(min))")
-                }
-                guard coerced <= max else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Too big: expected number to be <=\(SQLArguments.javaScriptText(max))")
-                }
-                number = coerced
+        // Every field's first issue, joined with `"; "` as `parseInput` reports the object.
+        var issues: [String] = []
+        func bounded(_ name: String, _ min: Double, _ max: Double, fallback: Double) -> Int {
+            guard let raw = MarketLookupArea.raw(request, name) else { return Int(fallback) }
+            let coerced = raw.javaScriptNumber
+            let issue: String?
+            if !coerced.isFinite {
+                issue = "Invalid input: expected number, received NaN"
+            } else if coerced.rounded(.towardZero) != coerced {
+                issue = "Invalid input: expected int, received number"
+            } else if coerced < min {
+                issue = "Too small: expected number to be >=\(SQLArguments.javaScriptText(min))"
+            } else if coerced > max {
+                issue = "Too big: expected number to be <=\(SQLArguments.javaScriptText(max))"
             } else {
-                number = fallback
+                issue = nil
             }
-            return Int(number)
+            if let issue {
+                issues.append("\(name): \(issue)")
+                return 0
+            }
+            return Int(coerced)
         }
-        let limit = try bounded("limit", 1, 500, fallback: 100)
-        let offset = try bounded("offset", 0, .infinity, fallback: 0)
+        let limit = bounded("limit", 1, 500, fallback: 100)
+        let offset = bounded("offset", 0, .infinity, fallback: 0)
+        if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         return (limit, offset)
     }
 
@@ -709,9 +717,10 @@ extension ResearchDossiersArea {
             }
         }
         backend.serve(OpenAPIOperations.CreateResearchDossier.self) { request in
-            var content = try Self.normalizeContent(
+            let normalized = try Self.normalizeContent(
                 RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
             return try await database.run { session in
+                var content = normalized
                 let id = Self.randomUUID()
                 let created = try session.transaction { () throws -> SQLRow in
                     try Self.validateDocuments(&content, previous: nil, session)
@@ -755,12 +764,12 @@ extension ResearchDossiersArea {
                     FROM research_dossiers ORDER BY created_at, id
                     """)
                 let dossiers = try rows.map { row in
-                    JSONValue.object(try Self.exportItem(session, row))
+                    JSONValue.object(try Self.exportItem(session, row: row))
                 }
                 return HandlerResult(
                     data: .object([
                         "schemaVersion": .int(1),
-                        "exportedAt": .string(session.currentInstant().text),
+                        "exportedAt": .string(AnalysisFinancialDatasets.nowISO(session)),
                         "dossiers": .array(dossiers),
                     ]))
             }
@@ -783,8 +792,11 @@ extension ResearchDossiersArea {
                     "expectedVersion: Invalid input: expected number, received undefined")
             }
             content["expectedVersion"] = nil
+            // `writeVersion(id, expectedVersion, normalizeContent(content))`.
+            let normalized = try Self.normalizeContent(.object(content))
             return try await database.run { session in
-                HandlerResult(
+                var content = normalized
+                return HandlerResult(
                     data: .object(
                         try Self.writeVersion(
                             session, id: id, expectedVersion: Int(expectedVersion), content: &content)))
@@ -839,11 +851,11 @@ extension ResearchDossiersArea {
         backend.serve(OpenAPIOperations.ExportResearchDossier.self) { request in
             let id = try Self.dossierId(request)
             return try await database.run { session in
-                let item = try Self.exportItem(session, try Self.getRow(session, id: id))
+                let item = try Self.exportItem(session, row: try Self.getRow(session, id: id))
                 return HandlerResult(
                     data: .object([
                         "schemaVersion": .int(1),
-                        "exportedAt": .string(session.currentInstant().text),
+                        "exportedAt": .string(AnalysisFinancialDatasets.nowISO(session)),
                         "dossiers": .array([.object(item)]),
                     ]))
             }
