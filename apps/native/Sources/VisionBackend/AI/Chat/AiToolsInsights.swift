@@ -37,7 +37,7 @@ enum AiToolsInsights {
         parameters: .object(JSObject([
             ("type", .string("object")),
             ("properties", .object(JSObject())),
-        ])))
+        ]))
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
             let currency = context.scope?.currency ?? "EUR"
@@ -115,7 +115,7 @@ enum AiToolsInsights {
                     ("description", .string("Normalize averages to monthly (default) or yearly.")),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let period = try AiChatTools.parseEnum(
             args["period"], "period", ["monthly", "yearly"], defaultValue: "monthly") ?? "monthly"
@@ -187,7 +187,7 @@ enum AiToolsInsights {
                     ("maximum", .int(100)),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 100, defaultValue: 20) ?? 20
         let recipientId = try AiChatTools.parsePositiveInt(
@@ -277,7 +277,7 @@ enum AiToolsInsights {
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let assetClass = try AiChatTools.parseEnum(args["assetClass"], "assetClass", assetClasses)
 
@@ -372,7 +372,7 @@ enum AiToolsInsights {
                     ("description", .string("Optional text filter on category name.")),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let search = JavaScriptWhitespace.trim(AiChatTools.argText(args["search"]))
 
@@ -426,7 +426,7 @@ enum AiToolsInsights {
                     ("maximum", .int(20)),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let minOccurrences = try AiChatTools.parsePositiveInt(
             args["minOccurrences"], "minOccurrences", min: 2, max: 20, defaultValue: 3) ?? 3
@@ -475,7 +475,7 @@ enum AiToolsInsights {
         parameters: .object(JSObject([
             ("type", .string("object")),
             ("properties", .object(JSObject())),
-        ])))
+        ]))
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
             let answer = try InsightsArea.digest(session)

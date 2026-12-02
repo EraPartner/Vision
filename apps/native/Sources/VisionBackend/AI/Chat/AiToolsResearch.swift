@@ -70,7 +70,7 @@ enum AiToolsResearch {
             parameters: .object(JSObject([
                 ("type", .string("object")),
                 ("properties", .object(JSObject([
-                    ("symbol", .object(JSObject([("type", .string("string")), ("maxLength", .int(20))])),
+                    ("symbol", .object(JSObject([("type", .string("string")), ("maxLength", .int(20))]))),
                     ("assetClass", .object(JSObject([
                         ("type", .string("string")),
                         ("enum", .array([
@@ -142,7 +142,7 @@ enum AiToolsResearch {
             ("properties", .object(JSObject([
                 ("query", .object(JSObject([
                     ("type", .string("string")), ("minLength", .int(1)), ("maxLength", .int(120)),
-                ])),
+                ]))),
             ]))),
             ("required", .array([.string("query")])),
             ("additionalProperties", .bool(false)),
@@ -246,7 +246,7 @@ enum AiToolsResearch {
             args["horizonMonths"], "horizonMonths", min: 1, max: 600, defaultValue: 120) ?? 120
         let paths = try AiChatTools.parsePositiveInt(
             args["paths"], "paths", min: 100, max: 2000, defaultValue: 1000) ?? 1000
-        var currency = (AiChatTools.argText(args["currency").isEmpty ? "EUR" : AiChatTools.argText(args["currency"]))
+        var currency = (AiChatTools.argText(args["currency"]).isEmpty ? "EUR" : AiChatTools.argText(args["currency"]))
             .uppercased()
         if currency.isEmpty { currency = "EUR" }
         guard currency.count == 3, currency.allSatisfy({ $0.isUppercase && $0.isLetter }) else {

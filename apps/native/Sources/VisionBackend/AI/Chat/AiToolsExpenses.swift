@@ -32,7 +32,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -103,7 +103,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -150,7 +150,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -224,7 +224,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -276,7 +276,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -362,7 +362,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("query")])),
-        ])))
+        ]))
     ) { args, context in
         let rawQuery = AiChatTools.argText(args["query"])
         guard !JavaScriptWhitespace.trim(rawQuery).isEmpty else {
@@ -418,7 +418,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -477,7 +477,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("categoryId")])),
-        ])))
+        ]))
     ) { args, context in
         let categoryId = try AiChatTools.requirePositiveInt(
             args["categoryId"], "categoryId", min: 1, max: 9_007_199_254_740_991)
@@ -551,7 +551,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("year")])),
-        ])))
+        ]))
     ) { args, context in
         let year = try AiChatTools.requirePositiveInt(args["year"], "year", min: 2000, max: 2100)
         let prevYear =
@@ -630,7 +630,7 @@ enum AiToolsExpenses {
                     ("maximum", .int(200)),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 200, defaultValue: 50) ?? 50
 
@@ -683,7 +683,7 @@ enum AiToolsExpenses {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")

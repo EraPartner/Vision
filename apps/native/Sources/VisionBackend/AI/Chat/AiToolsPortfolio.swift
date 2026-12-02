@@ -136,7 +136,7 @@ enum AiToolsPortfolio {
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let assetClass = try AiChatTools.parseEnum(args["assetClass"], "assetClass", assetClasses)
 
@@ -199,7 +199,7 @@ enum AiToolsPortfolio {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -268,7 +268,7 @@ enum AiToolsPortfolio {
                 ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")
@@ -322,7 +322,7 @@ enum AiToolsPortfolio {
         parameters: .object(JSObject([
             ("type", .string("object")),
             ("properties", .object(JSObject())),
-        ])))
+        ]))
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
             let summary = try canonicalSummary(context.cache, session)
@@ -383,7 +383,7 @@ enum AiToolsPortfolio {
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let assetClass = try AiChatTools.parseEnum(args["assetClass"], "assetClass", assetClasses)
 
@@ -461,7 +461,7 @@ enum AiToolsPortfolio {
                 ]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
-        ])))
+        ]))
     ) { args, context in
         let from = try AiChatTools.requireDate(args["from"], "from")
         let to = try AiChatTools.requireDate(args["to"], "to")

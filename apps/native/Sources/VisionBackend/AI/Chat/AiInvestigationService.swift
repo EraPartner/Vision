@@ -820,7 +820,7 @@ struct AiInvestigationService {
                 !text.isEmpty, text.utf16.count <= 2000,
                 case .array(let ids)? = fields["evidenceIds"],
                 ids.count >= minimum, ids.count <= 20,
-                ids.allSatisfy { $0.stringValue != nil }
+                ids.allSatisfy({ $0.stringValue != nil })
             else { return nil }
             return ids.compactMap(\.stringValue)
         }
@@ -837,16 +837,16 @@ struct AiInvestigationService {
             let interpretations = sections("interpretations")
         else { return nil }
         guard case .array(let assumptions)? = object["assumptions"], assumptions.count <= 50,
-            assumptions.allSatisfy { value in
+            assumptions.allSatisfy({ value in
                 guard let text = value.stringValue, !text.isEmpty, text.utf16.count <= 1000 else { return false }
                 return true
-            }
+            })
         else { return nil }
         guard case .array(let missing)? = object["missingInformation"], missing.count <= 50,
-            missing.allSatisfy { value in
+            missing.allSatisfy({ value in
                 guard let text = value.stringValue, !text.isEmpty, text.utf16.count <= 1000 else { return false }
                 return true
-            }
+            })
         else { return nil }
         guard case .array(let conflicts)? = object["conflicts"], conflicts.count <= 50 else { return nil }
         var conflictIds: [String] = []
@@ -1048,7 +1048,7 @@ struct AiInvestigationService {
         let hasRetrySteps = planSteps.contains {
             $0.objectValue?["id"]?.stringValue?.hasPrefix("retry-") == true
         }
-        if request.depth == "detailed", stepRows.contains { $0.state == "failed" }, !hasRetrySteps {  // lint:allow string-literal-compare the TS literals, compared as recorded
+        if request.depth == "detailed", stepRows.contains({ $0.state == "failed" }), !hasRetrySteps {  // lint:allow string-literal-compare the TS literals, compared as recorded
             do {
                 let candidates = stepRows.filter { $0.state == "failed" }.map { step in  // lint:allow string-literal-compare the TS literals, compared as recorded
                     JSValue.object(JSObject([
@@ -1122,7 +1122,7 @@ struct AiInvestigationService {
                 messages: Self.messages(
                     "Return only JSON matching Vision AI answer schema v1. Separate facts, calculations, interpretations, assumptions, missingInformation, conflicts, and evidenceIds. Cite only the supplied evidence ids. Use status complete, qualified, abstained, or partial.",
                     synthesis))
-            let state = stepRows.contains { $0.state == "failed" }  // lint:allow string-literal-compare the TS literals, compared as recorded
+            let state = stepRows.contains({ $0.state == "failed" })  // lint:allow string-literal-compare the TS literals, compared as recorded
                 || answer.objectValue?["status"]?.stringValue == "partial"  // lint:allow string-literal-compare the TS literals, compared as recorded
                 ? "partial" : "completed"
             return try await database.run { session in
@@ -1141,7 +1141,7 @@ struct AiInvestigationService {
                 ("code", Self.errorProperty(error, "code") ?? .string("SYNTHESIS_FAILED")),
                 ("message", Self.errorProperty(error, "message") ?? .null),
             ]))
-            let state = stepRows.contains { $0.state == "completed" } ? "partial" : "failed"  // lint:allow string-literal-compare the TS literals, compared as recorded
+            let state = stepRows.contains({ $0.state == "completed" }) ? "partial" : "failed"  // lint:allow string-literal-compare the TS literals, compared as recorded
             return try await database.run { session in
                 try AiInvestigationRepository.finishJob(
                     session, id: id, state: state,

@@ -38,7 +38,7 @@ enum AiToolsPlanned {
                     ("maximum", .int(365)),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let horizonDays = try AiChatTools.parsePositiveInt(
             args["horizonDays"], "horizonDays", min: 1, max: 365, defaultValue: 30) ?? 30
@@ -106,7 +106,7 @@ enum AiToolsPlanned {
                     ("description", .string("Period to normalize to. Default monthly.")),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let period = try AiChatTools.parseEnum(
             args["period"], "period", ["monthly", "yearly"], defaultValue: "monthly") ?? "monthly"
@@ -174,7 +174,7 @@ enum AiToolsPlanned {
                 ]))),
             ]))),
             ("required", .array([.string("plannedId")])),
-        ])))
+        ]))
     ) { args, context in
         let plannedId = try AiChatTools.requirePositiveInt(
             args["plannedId"], "plannedId", min: 1, max: 9_007_199_254_740_991)
@@ -243,7 +243,7 @@ enum AiToolsPlanned {
                     ("maximum", .int(365)),
                 ]))),
             ]))),
-        ])))
+        ]))
     ) { args, context in
         let horizonDays = try AiChatTools.parsePositiveInt(
             args["horizonDays"], "horizonDays", min: 1, max: 365, defaultValue: 30) ?? 30
@@ -368,7 +368,7 @@ enum AiToolsTax {
                 ]))),
             ]))),
             ("required", .array([.string("year")])),
-        ])))
+        ]))
     ) { args, context in
         let year = try AiChatTools.requirePositiveInt(args["year"], "year", min: 1970, max: 3000)
         let from = "\(year)-01-01"
@@ -456,7 +456,7 @@ enum AiToolsTax {
                 ]))),
             ]))),
             ("required", .array([.string("year")])),
-        ])))
+        ]))
     ) { args, context in
         let year = try AiChatTools.requirePositiveInt(args["year"], "year", min: 1970, max: 3000)
         let from = "\(year)-01-01"
@@ -542,7 +542,7 @@ enum AiToolsTax {
                 ]))),
             ]))),
             ("required", .array([.string("year")])),
-        ])))
+        ]))
     ) { args, context in
         let year = try AiChatTools.requirePositiveInt(args["year"], "year", min: 1970, max: 3000)
 
