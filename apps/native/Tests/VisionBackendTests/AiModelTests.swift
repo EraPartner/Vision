@@ -58,7 +58,7 @@ import Testing
 
     /// `profileFromModelInfo`: the KV cache bytes per token from the architecture fields.
     @Test func profileArithmetic() {
-        let profile = ContextTuner.profileFromModelInfo(llamaInfo, weightBytes: 4_000_000_000)
+        let profile = ContextTuner.profileFromModelInfo(Self.llamaInfo, weightBytes: 4_000_000_000)
         #expect(profile.contextLength == 131_072)
         #expect(profile.weightBytes == 4_000_000_000)
         // 32 layers * 8 KV heads * (128 + 128) * 2 bytes.
@@ -71,7 +71,7 @@ import Testing
     /// buckets, never below 8k.
     @Test func ceilingArithmetic() {
         // 12e9 * 0.75 - 4 GiB - 4e9 = ~3.705e9 spare bytes; / 131072 = ~28257 tokens.
-        let profile = ContextTuner.profileFromModelInfo(llamaInfo, weightBytes: 4_000_000_000)
+        let profile = ContextTuner.profileFromModelInfo(Self.llamaInfo, weightBytes: 4_000_000_000)
         #expect(ContextTuner.contextCeiling(profile, totalMemoryBytes: 16_000_000_000) == 16_384)
         // A huge memory still caps at the largest bucket.
         #expect(ContextTuner.contextCeiling(profile, totalMemoryBytes: 1e12) == 32_768)
@@ -84,8 +84,8 @@ import Testing
     /// total memory injected the way a corpus cannot.
     @Test func modelFitSummary() async throws {
         let stub = Stubbed(answers: [
-            "/api/tags": tags(4_000_000_000),
-            "/api/show": "{\"model_info\":\(JSValue.object(llamaInfo).jsonText)}",
+            "/api/tags": Self.tags(4_000_000_000),
+            "/api/show": "{\"model_info\":\(JSValue.object(Self.llamaInfo).jsonText)}",
         ])
         let stack = AiChatStack(fetcher: stub, totalMemoryBytes: 16_000_000_000)
         let summary = await stack.tuner.profileSummary("llama3.1:8b")
@@ -106,14 +106,14 @@ import Testing
             loadProfile: { _ in ContextTuner.profileFromModelInfo(Self.llamaInfo, weightBytes: 4_000_000_000) },
             totalMemoryBytes: 16_000_000_000, fixedNumCtx: nil)
         let messages: JSValue = .array([
-            .object(["role": .string("user"), "content": .string(String(repeating: "x", count: 5_000))]),
+            .object(JSObject([("role", .string("user")), ("content", .string(String(repeating: "x", count: 5_000)))])),
         ])
         let first = await tuner.choose("llama3.1:8b", messages, nil)
         // 5000 chars / 3.5 = ~1429 tokens, * 1.15 + 1024 ≈ 2667 → the 4k bucket.
         #expect(first.numCtx == 4_096)
         #expect(first.overflow == false)
         let bigger: JSValue = .array([
-            .object(["role": .string("user"), "content": .string(String(repeating: "x", count: 20_000))]),
+            .object(JSObject([("role", .string("user")), ("content", .string(String(repeating: "x", count: 20_000)))])),
         ])
         let second = await tuner.choose("llama3.1:8b", bigger, nil)
         // ~5700 + 1024 ≈ 6727 → the 8k bucket, and the loaded window never steps down.
