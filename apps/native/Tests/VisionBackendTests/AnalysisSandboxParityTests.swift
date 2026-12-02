@@ -68,6 +68,8 @@ import Testing
                     + "\n  expected \(expected)\n  actual   \(actual)")
             }
         }
-        if !failures.isEmpty { Issue.record("\(failures.count) cases differ:\n" + failures.joined(separator: "\n")) }
+        if !failures.isEmpty {
+            Issue.record("\(failures.count) cases differ:\n\(failures.joined(separator: "\n"))")
+        }
     }
 }
