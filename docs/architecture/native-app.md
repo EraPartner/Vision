@@ -1347,6 +1347,24 @@ across hosts, so it is exempt from the corpora (like `getAiModelFit`) and pinned
 the maintenance bookkeeping and the sort order. The `adminDatabase` corpus (62 steps) and
 its mutations corpus (523 steps) cover the rest, replayed by `ParityTests`.
 
+The admin provider and observability routes run in-process
+(`Areas/AdminMonitoring.swift`, the second P26 sub-phase): the provider health list and
+the probe over `providerHealthService.ts`, the request metrics over
+`middleware/requestMetrics.ts`, and the endpoint manifest over `routeManifest.ts`. The
+probe looks the provider up in its own table, so an unknown name answers the forwarded
+404 the error handler writes, and a known one runs the same probe the TypeScript does:
+binance through the stubbed fetch, yahoo through the ported `YahooClient` quote URL,
+kinesis through `KINESIS_BASE_URL` (defaulting to the recorded api.kinesis.money URL), and
+a keyed provider without its key answers the keyed-adapter message; the answer and the
+`provider_health` upserts (the failure counter, the reset, the timestamp) are the TS ones.
+The `adminProviders` corpus (15 steps) and its mutations corpus (210 steps) pin the list
+and the probe, again with the recorder's fetch stubs. `adminMetricsRequests` and
+`adminListEndpoints` are corpus-exempt like the stats: the metrics carry the host's own
+wall-clock latencies and the manifest reports the routes the running app actually mounted,
+so `AdminMonitoringTests` pins their math and shape instead — the 15-minute window, the
+percentile `ceil(p/100*n)-1`, the `error_rate` rounding, the stable count-descending sort,
+and the manifest's `:param` paths in registration order.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

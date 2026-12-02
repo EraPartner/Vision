@@ -11098,6 +11098,128 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+
+  // The provider-health half of the admin routes (P26 sub-phase 26b, the
+  // `adminProvidersHealth`/`adminProviderProbe` routes over
+  // `services/providerHealthService.ts`). The probes run against the recorder's stubbed
+  // `fetch` map, so a success and every failure shape (an HTTP error status, an
+  // unreachable host, a missing key, the unset Kinesis base URL, the Yahoo crumb page's
+  // unreachable first fetch) is deterministic, and the fixed clock pins the NOW() stamps
+  // the upserts write.
+  adminProviders: {
+    router: { module: "admin.ts", mountPath: "/api/admin" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO provider_health (provider, kind, last_success_at, last_error_at, last_error,
+         consecutive_failures, updated_at) VALUES
+        ('binance', 'price', '2026-06-10T08:00:00.000000Z', NULL, NULL, 0,
+         '2026-06-10T08:00:00.000000Z'),
+        ('yahoo', 'price', NULL, '2026-06-11T08:00:00.000000Z', 'HTTP 429', 2,
+         '2026-06-11T08:00:00.000000Z'),
+        ('fmp', 'research', NULL, '2026-06-12T08:00:00.000000Z',
+         'FMP_API_KEY not configured', 1, '2026-06-12T08:00:00.000000Z')`,
+    ],
+    fetch: {
+      "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+        status: 200,
+        body: JSON.stringify({ symbol: "BTCUSDT", price: "123.45" }),
+      },
+      "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml": {
+        status: 500,
+        body: "<Error/>",
+      },
+      "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=BE&coicop=CP00&unit=I15":
+        {
+          status: 200,
+          body: JSON.stringify({ value: {} }),
+        },
+    },
+    steps: [
+      {
+        operationId: "adminProvidersHealth",
+        method: "GET",
+        path: "/api/admin/providers/health",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/nope/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/binance/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/ecb/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/statbel/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/eurostat/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/open.er-api/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/kinesis/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/twelve_data/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/finnhub/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/fmp/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/alpha_vantage/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/yahoo/probe",
+      },
+      {
+        // A second binance probe whose answer fails: the step's own fetch map replaces
+        // the area's, so the upsert's conflict branch increments the failure count.
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/binance/probe",
+        fetch: {
+          "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+            status: 404,
+            body: "{}",
+          },
+        },
+      },
+      {
+        operationId: "adminProvidersHealth",
+        method: "GET",
+        path: "/api/admin/providers/health",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
@@ -11126,6 +11248,7 @@ function mutationAreas(): Record<string, ParityArea> {
   const aiResearchDocumentsArea = AREAS.aiResearchDocuments;
   const aiResearchArea = AREAS.aiResearch;
   const adminDatabaseArea = AREAS.adminDatabase;
+  const adminProvidersArea = AREAS.adminProviders;
   if (
     tags === undefined ||
     settings === undefined ||
@@ -11145,7 +11268,8 @@ function mutationAreas(): Record<string, ParityArea> {
     aiChatArea === undefined ||
     aiResearchDocumentsArea === undefined ||
     aiResearchArea === undefined ||
-    adminDatabaseArea === undefined
+    adminDatabaseArea === undefined ||
+    adminProvidersArea === undefined
   )
     throw new Error("missing base area");
 
@@ -12991,6 +13115,79 @@ function mutationAreas(): Record<string, ParityArea> {
         method: "POST",
         path: "/api/admin/database/vacuum",
         body,
+      });
+    }
+  }
+
+  // ── The P26 provider-health area's mutations ─────────────────────────────────
+  //
+  // Random provider names against the probe (the known list, hostile text and
+  // path-breaking shapes), probes with step-local answer maps, and health reads
+  // between the writes so the upserts' NOW() stamps and failure counters are
+  // pinned in order on the fixed clock.
+  const adminProbeRandom = new Random(0x7c31);
+  const adminProbeNames = [
+    "binance",
+    "yahoo",
+    "kinesis",
+    "ecb",
+    "open.er-api",
+    "statbel",
+    "eurostat",
+    "twelve_data",
+    "finnhub",
+    "fmp",
+    "alpha_vantage",
+    "constructor",
+    "toString",
+    "nope",
+    "",
+    "  spaced  ",
+    "biNance",
+    "BINANCE",
+    "a/b",
+    "../binance",
+    "binance%20",
+  ];
+  const adminProbeFailures: Record<string, { status: number; body: string }>[] =
+    [
+      {
+        "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+          status: 500,
+          body: "{}",
+        },
+      },
+      {
+        "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+          status: 200,
+          body: "{}",
+        },
+        "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml": {
+          status: 503,
+          body: "",
+        },
+      },
+    ];
+  const adminProbeSteps: ParityStep[] = [];
+  for (let i = 0; i < 210; i++) {
+    const roll = adminProbeRandom.next();
+    if (roll < 0.75) {
+      const step: ParityStep = {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: `/api/admin/providers/${encodeURIComponent(
+          adminProbeRandom.pick(adminProbeNames),
+        )}/probe`,
+      };
+      if (adminProbeRandom.chance(0.12)) {
+        step.fetch = adminProbeRandom.pick(adminProbeFailures);
+      }
+      adminProbeSteps.push(step);
+    } else {
+      adminProbeSteps.push({
+        operationId: "adminProvidersHealth",
+        method: "GET",
+        path: "/api/admin/providers/health",
       });
     }
   }
@@ -16128,6 +16325,10 @@ function mutationAreas(): Record<string, ParityArea> {
     "adminDatabase-mutations": {
       ...adminDatabaseArea,
       steps: asRecorded(adminDbSteps),
+    },
+    "adminProviders-mutations": {
+      ...adminProvidersArea,
+      steps: asRecorded(adminProbeSteps),
     },
   };
 }

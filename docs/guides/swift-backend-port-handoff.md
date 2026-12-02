@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-02
+date: 2026-12-03
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -628,7 +628,16 @@ Swift (ADR-246).
       call reads the live catalog, so the allowlist is only fresher); `withReadSnapshot`'s
       query_only connection is the actor's serialized session; `lockAccountFundingGraph`
       is the batch's own `BEGIN IMMEDIATE`, as in TypeScript.
-- [ ] `adminListEndpoints`, `adminMetricsRequests`, `adminProvidersHealth`, `adminProviderProbe`
+- [x] `adminListEndpoints`, `adminMetricsRequests`, `adminProvidersHealth`,
+      `adminProviderProbe` (`Areas/AdminMonitoring.swift`, the provider list and probe over
+      `providerHealthService.ts`, the request metrics, the manifest). The `adminProviders`
+      corpus (15 steps) and its mutations corpus (210 steps) pin the health list and the
+      probe; `adminMetricsRequests` and `adminListEndpoints` are corpus-exempt, like
+      `adminDatabaseStats`: the metrics carry wall-clock latencies and the manifest reports
+      the mounted app, so `AdminMonitoringTests` pins their math and shape instead. The
+      probe of a keyed provider with its key configured still answers the P24 keyed-adapter
+      residual; the metrics and manifest report the in-process backend's own plane, not
+      Bun's.
 
 ### P27 Background work owned by Bun today
 

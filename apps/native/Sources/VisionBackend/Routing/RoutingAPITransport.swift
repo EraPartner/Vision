@@ -77,7 +77,8 @@ public enum PortedOperations {
         "createAiInvestigation", "getAiInvestigation", "deleteAiInvestigation",
         "resumeAiInvestigation", "cancelAiInvestigation",
         "adminDatabaseStats", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows",
-        "adminMutateTableRows",
+        "adminMutateTableRows", "adminProvidersHealth", "adminProviderProbe",
+        "adminMetricsRequests", "adminListEndpoints",
     ]
 }
 
@@ -255,6 +256,12 @@ public struct InProcessBackend: Sendable {
             service: AiInvestigationService(database: database, stack: aiStack, research: researchStack))
         AdminDatabaseArea.register(
             &backend, database: database, state: AdminDatabaseArea.State(), followUps: followUps)
+        let manifest = AdminRouteManifest()
+        AdminMonitoringArea.register(
+            &backend, database: database, fetcher: fetcher, keys: providerKeyService,
+            manifest: manifest)
+        // `buildRouteManifest`: scanned once, after every route is registered.
+        manifest.set(backend.routes.map { ($0.method.rawValue, Self.expressPath($0.segments)) })
         return backend
     }
 
@@ -272,6 +279,15 @@ public struct InProcessBackend: Sendable {
 
     static func segments(_ path: String) -> [String] {
         path.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)
+    }
+
+    /// The Express spelling of a route template (`:param`), the way the TypeScript route
+    /// manifest and the request metrics' route keys write their paths.
+    static func expressPath(_ segments: [String]) -> String {
+        "/" + segments.map { segment in
+            segment.hasPrefix("{"), segment.hasSuffix("}")
+                ? ":" + segment.dropFirst().dropLast() : segment
+        }.joined(separator: "/")
     }
 
     /// Literal paths the Bun backend serves beside a ported `{id}` route of the same method
@@ -341,15 +357,22 @@ public struct RoutingAPITransport: APITransport, APIStreamTransport {
     }
 
     public func send(_ request: APIRequest) async throws -> APIResponse {
+        let startedMs = AdminRequestMetrics.nowMs()
         guard let (route, parameters) = backend.match(request), await backend.isActive() else {
             return try await fallback.send(request)
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
         let items = NodeQueryString.parse(query)
-        return try await route.handler(
+        let response = try await route.handler(
             InProcessRequest(
                 operationId: route.operationId, method: request.method, pathParameters: parameters,
                 queryItems: items, headers: request.headers, body: request.body))
+        // The request metrics middleware records what the HTTP plane served itself.
+        AdminRequestMetrics.shared.record(
+            routeKey: "\(route.method.rawValue) \(Self.expressPath(route.segments))",
+            status: response.status, startedMs: startedMs,
+            finishedMs: AdminRequestMetrics.nowMs())
+        return response
     }
 
     /// A ported event-stream operation answers its whole event text at once; the client's
