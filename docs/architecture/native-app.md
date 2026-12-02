@@ -1397,6 +1397,20 @@ there and reads as no month here; the SQLite `month_date` text never takes that 
 skipped CPI and index pairs, sparse and dense Eurostat series, and seeded mutations over
 shuffled provider keys) pins them, replayed by `InflationPlanParityTests`.
 
+The startup import-batch retention sweep runs in-process too
+(`Startup/ImportBatchPruning.swift`, the third P27 sub-phase): `pruneOldImportBatches` of
+`startup/warmup.ts` over both batch tables, the SQL compiled by its Kysely template
+verbatim — the thirty-day cutoff through `sub_interval(now(), '30 days')`, the terminal
+statuses, and the portfolio sweep's preserve predicates (the reconciliation journal's own
+link and its `sourceBindings` containment, the income and repair journals, transfers,
+adjustments, adjustment sources, Kinesis cash receipts, the native detail keys and the
+account-internal annotation route). A table's failed sweep is swallowed, as the TypeScript
+logs it and keeps warming; the warmup port owns when it ticks. The `import-prune` plan
+corpus (49 scenarios over scratch copies of the migrated schema: the cutoff boundary at the
+millisecond, every terminal and non-terminal status, each preservation link alone and in
+combination, plus seeded mutations) pins it, replayed by `ImportPruneParityTests` through
+the same migrations, seeds and fixed clock.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

@@ -67,6 +67,15 @@
  * month-name table, the database month key, the truthiness rule and the range filter, over
  * hand-written provider shapes and generated mutations of them.
  *
+ * import-prune.jsonl holds runs of the startup import-batch retention sweep
+ * (`pruneOldImportBatches` of `startup/warmup.ts`) over scratch copies of the migrated
+ * schema: the 30-day cutoff boundary, every terminal and non-terminal status, each
+ * preservation link of the portfolio sweep (journal, source bindings, income and repair
+ * journals, transfers, adjustments, adjustment sources, cash receipts, native detail keys,
+ * the annotation route), the swallowed foreign-key rejection of a doubly linked batch, and
+ * seeded mutations, with the surviving batch rows of both tables. Each line runs at the
+ * epoch-ms instant its op names.
+ *
  * The Swift test (VisionBackendTests/PortfolioImportPlanParityTests.swift) builds the same
  * inputs and compares the same projection, ignoring key order. Sets are recorded as arrays
  * and `historySourceIds` as its entries.
@@ -213,6 +222,27 @@ import {
   type DailyJobStore,
 } from "../apps/node-backend/src/startup/dailyJobs.ts";
 import { prepareViewsAfterBackfill } from "../apps/node-backend/src/startup/prepareViews.ts";
+import { __pruneOldImportBatches as pruneOldImportBatches } from "../apps/node-backend/src/startup/importBatchPruning.ts";
+import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
+import { db } from "../apps/node-backend/src/database/db.ts";
+import type { SQLInputValue } from "node:sqlite";
+// The backend's own kysely: this script's folder has no dependencies of its own. The
+// constructor is the `db` singleton's shape with the connection bound to a scratch file
+// instead of the global one, so `pruneOldImportBatches` can take it as its executor.
+const requireFromBackend = createRequire(
+  repoPath("apps/node-backend/package.json"),
+);
+const {
+  Kysely: KyselyConstructor,
+  SqliteAdapter,
+  SqliteIntrospector,
+  SqliteQueryCompiler,
+} = requireFromBackend("kysely") as {
+  Kysely: new (options: { dialect: unknown }) => unknown;
+  SqliteAdapter: new () => unknown;
+  SqliteIntrospector: new (kysely: unknown) => unknown;
+  SqliteQueryCompiler: new () => unknown;
+};
 import {
   filterRates,
   isTruthy,
@@ -357,6 +387,8 @@ const MIGRATIONS = repoPath("apps/native/parity/plans/migrations.jsonl");
 const STARTUP = repoPath("apps/native/parity/plans/startup.jsonl");
 /** `{ op, r }` lines of the inflation parsing rules: see `evaluateInflation`. */
 const INFLATION = repoPath("apps/native/parity/plans/inflation.jsonl");
+/** `{ op, r }` lines of the import-batch retention sweep: see `evaluateImportPrune`. */
+const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -1372,6 +1404,23 @@ function ledgerDatabase(
   return db;
 }
 
+/** Like `atInstant`, holding the pinned clock until an async `run` settles. */
+async function atInstantAsync<T>(
+  epochMs: number,
+  run: () => Promise<T>,
+): Promise<T> {
+  const RealDate = Date;
+  globalThis.Date = new Proxy(RealDate, {
+    construct: (target, args: unknown[]) =>
+      Reflect.construct(target, args.length === 0 ? [epochMs] : args) as Date,
+  });
+  try {
+    return await run();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
+
 /** Runs `run` with `new Date()` answering one instant. */
 function atInstant<T>(epochMs: number, run: () => T): T {
   const RealDate = Date;
@@ -2024,6 +2073,110 @@ function evaluateLoan(op: readonly unknown[]): unknown {
  * `["classify", general, detail]` answers the deduction type or null.
  */
 /**
+ * One recorded run of the startup import-batch retention sweep, answered by the real
+ * `pruneOldImportBatches` over a scratch copy of the migrated schema. The op names the
+ * epoch-ms instant the sweep runs at; the seed statements are executed with the foreign
+ * keys off (as the Swift test's harness seeds), the sweep runs through the backend's own
+ * connection pointed at the scratch file, and the answer is the surviving batch rows of
+ * both tables, by id.
+ */
+/**
+ * A Kysely executor over a scratch SQLite file, the `db` singleton's shape with the
+ * connection bound to the file instead of the global one (the sweep's only dependency
+ * on the singleton; `pruneOldImportBatches` takes it as its executor).
+ */
+function scratchExecutor(file: string): typeof db {
+  const sqlite = openDatabase(file);
+  const connection = {
+    executeQuery(compiled: {
+      sql: string;
+      parameters: readonly SQLInputValue[];
+      query: { kind: string };
+    }): Promise<{ rows: unknown[]; numAffectedRows?: bigint }> {
+      const statement = sqlite.prepare(compiled.sql);
+      if (compiled.query.kind === "SelectQueryNode") {
+        return Promise.resolve({ rows: statement.all(...compiled.parameters) });
+      }
+      const info = statement.run(...compiled.parameters);
+      return Promise.resolve({
+        rows: [],
+        numAffectedRows: BigInt(info.changes),
+      });
+    },
+    streamQuery(): AsyncIterableIterator<{ rows: unknown[] }> {
+      throw new Error("Streaming is not supported; use a paged query");
+    },
+  };
+  const driver = {
+    init: () => Promise.resolve(),
+    acquireConnection: () => Promise.resolve(connection),
+    beginTransaction: () => {
+      sqlite.exec("BEGIN");
+      return Promise.resolve();
+    },
+    commitTransaction: () => {
+      sqlite.exec("COMMIT");
+      return Promise.resolve();
+    },
+    rollbackTransaction: () => {
+      sqlite.exec("ROLLBACK");
+      return Promise.resolve();
+    },
+    releaseConnection: () => Promise.resolve(),
+    destroy: () => Promise.resolve(),
+  };
+  return new KyselyConstructor({
+    dialect: {
+      createAdapter: () => new SqliteAdapter(),
+      createDriver: () => driver,
+      createIntrospector: (kysely: unknown) => new SqliteIntrospector(kysely),
+      createQueryCompiler: () => new SqliteQueryCompiler(),
+    },
+  }) as typeof db;
+}
+
+export async function evaluateImportPrune(op: unknown[]): Promise<unknown> {
+  const [name, baseMs, seed] = op as [string, number, string[]];
+  if (name !== "prune")
+    throw new Error(`unknown import prune operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    await atInstantAsync(baseMs, () =>
+      pruneOldImportBatches(scratchExecutor(file)),
+    );
+    const read = (table: string) => {
+      const connection = openDatabase(file);
+      try {
+        return connection
+          .prepare(`SELECT id, status FROM ${table} ORDER BY id`)
+          .all()
+          .map((row) => [
+            (row as { id: number }).id,
+            (row as { status: string }).status,
+          ]);
+      } finally {
+        connection.close();
+      }
+    };
+    return {
+      import_batches: read("import_batches"),
+      portfolio_import_batches: read("portfolio_import_batches"),
+    };
+  });
+}
+
+/**
  * One recorded call of the inflation parsing rules, answered by the real TypeScript of
  * `services/belgianInflationService.ts`. A `month` line normalises any month-like input, a
  * `dbMonth` line renders the database month key of a stored value, a `statbelMonth` line
@@ -2313,6 +2466,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluate(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    IMPORT_PRUNE,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateImportPrune(op) };
     },
     check,
   );

@@ -653,6 +653,12 @@ up. Note: `bun run native:parity-plans -- --check` reports five older corpora as
 (analysis-formulas, bank-import, belgian-tax, forecast, prices); that staleness already
 exists at the P26 branch head without any P27 change.
 
+Third sub-phase done: the startup import-batch retention sweep is in Swift with recorded
+vectors (`Startup/ImportBatchPruning.swift` + `parity/plans/import-prune.jsonl`, 49
+scenarios over scratch migrated schemas, `ImportPruneParityTests`; `pruneOldImportBatches`
+takes its Kysely executor as a parameter now, defaulting to `db`, so the recorder can run it
+against a scratch database). The warmup scheduler that ticks it lands with the warmup port.
+
 Second sub-phase done: the inflation parsing rules are in Swift with recorded vectors
 (`Tax/BelgianInflation.swift` + `parity/plans/inflation.jsonl`, 284 scenarios,
 `InflationPlanParityTests`; the service's parsing helpers are exported to the recorder).
@@ -666,7 +672,10 @@ port; the inflation routes are not in the generated client and stay on Bun.
 - [ ] Rate fetcher (`services/currency/rateFetcher.ts`)
 - [ ] Price cache refresh (`services/prices/priceCache.ts`)
 - [ ] Inflation (`services/belgianInflationService.ts`)
-- [ ] Aggregation and MV refresh (`aggregationRefresh.ts`; MV refresh already in Swift)
+- [x] Aggregation and MV refresh (`aggregationRefresh.ts`; the debounce, the MV refill and
+      the forecast MC cache clears are `LedgerFollowUps` + `MaterializedViewRefresher`, wired
+      where the ported writes land — Accounts, AdminDatabase, the import commits and the
+      transfer reconcile — and `refreshAggregations`' callers are all covered)
 
 ### P28 Optimisations and type strength (ADR-270 phase 6e)
 
