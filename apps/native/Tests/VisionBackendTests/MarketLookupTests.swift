@@ -17,13 +17,26 @@ import VisionNativeCore
 
     /// The expected reply as a `JSONValue`.
     static func expected(_ text: String) throws -> JSONValue {
-        try JSONValue.parse(Data(text.utf8))
+        normalized(try JSONValue.parse(Data(text.utf8)))
     }
 
     /// The reply object without the `undefined` keys `JSON.stringify` drops, compared as
     /// JSON values.
     static func json(_ fields: [String: JSONValue]?) throws -> JSONValue? {
-        fields.map { JSONValue.object($0) }
+        fields.map { normalized(JSONValue.object($0)) }
+    }
+
+    /// One number form for both sides: a whole double compares as the integer the
+    /// envelope writes, so `52300000` equals `52300000.0`.
+    static func normalized(_ value: JSONValue) -> JSONValue {
+        switch value {
+        case .double(let number):
+            if number.rounded(.towardZero) == number, abs(number) < 9.0e15 { return .int(Int(number)) }
+            return value
+        case .array(let items): return .array(items.map(normalized))
+        case .object(let fields): return .object(fields.mapValues(normalized))
+        default: return value
+        }
     }
 
     /// `mapQuoteCore`: every price field of a full quote answer, with the dropped keys.

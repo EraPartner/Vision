@@ -281,27 +281,29 @@ enum MacroAdapters {
     ) async throws -> JSObject {
         let data = try await getJson(fetcher, "\(eurostatBase)/\(seriesId)")
         var points: [(time: Double, close: Double)] = []
-        if let body = data.objectValue,
-            let index = body["dimension"]?.objectValue?["time"]?.objectValue?["category"]?
-                .objectValue?["index"]?.objectValue,
-            let values = body["value"]?.objectValue
-        {
-            // The id → position map form; the dense array form carries positions as its keys.
-            for (period, position) in index.entries {
-                guard let time = MacroCatalog.periodToMs(period) else { continue }
-                guard let close = MacroCatalog.num(values[position.javaScriptString]) else { continue }
-                points.append((time, close))
+        // `parseJsonStat`: the time index and the observations each come as a map or as a
+        // dense array (JSON-stat allows either, independently). The index becomes
+        // `[String(id), position]` pairs; an observation is `values[String(position)]`.
+        let body = data.objectValue
+        let index = body?["dimension"]?.objectValue?["time"]?.objectValue?["category"]?
+            .objectValue?["index"]
+        let values = body?["value"]
+        let indexIsContainer = index?.objectValue != nil || index?.arrayValue != nil
+        let valuesAreContainer = values?.objectValue != nil || values?.arrayValue != nil
+        if let index, let values, indexIsContainer, valuesAreContainer {
+            let entries: [(String, JSValue)] =
+                index.arrayValue?.enumerated().map { ($1.javaScriptString, .number(Double($0))) }
+                ?? index.objectValue?.entries ?? []
+            func observation(_ key: String) -> JSValue? {
+                if let object = values.objectValue { return object[key] }
+                guard let items = values.arrayValue, let position = Int(key), String(position) == key,
+                    position >= 0, position < items.count
+                else { return nil }
+                return items[position]
             }
-        } else if let body = data.objectValue,
-            let index = body["dimension"]?.objectValue?["time"]?.objectValue?["category"]?
-                .objectValue?["index"]?.arrayValue,
-            let values = body["value"]?.arrayValue
-        {
-            for (position, period) in index.enumerated() {
-                guard let period = period.stringValue else { continue }
+            for (period, position) in entries {
+                guard let close = MacroCatalog.num(observation(position.javaScriptString)) else { continue }
                 guard let time = MacroCatalog.periodToMs(period) else { continue }
-                guard position < values.count, let close = MacroCatalog.num(values[position])
-                else { continue }
                 points.append((time, close))
             }
         }
