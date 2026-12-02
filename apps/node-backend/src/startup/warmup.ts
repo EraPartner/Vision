@@ -32,7 +32,6 @@ import {
   fetchLivePricesDetailed,
   sanitizePersistedKinesisHistory,
 } from "../services/priceProviderService.ts";
-import { getKinesisAssetConfig } from "../config/kinesisConfig.ts";
 import { computeAndStoreSnapshots } from "../services/portfolioPerformanceSnapshotService.ts";
 import {
   backfillHistoricalAssetQuotes,
@@ -47,8 +46,18 @@ import { isInternetReachable } from "../lib/network.ts";
 import { getNetworkPolicy } from "../lib/networkPolicy.ts";
 import { createDailyJob } from "./dailyJobs.ts";
 import { pruneOldImportBatches } from "./importBatchPruning.ts";
+import {
+  hasLivePriceRefreshConfig,
+  selectPersistedPrices,
+  splitStartupPriceRefresh,
+  startupDataGates,
+  startupPriceDispatch,
+  exchangeRateTickActions,
+  quotesTickAction,
+  dailyPriceRefreshDue,
+  holdingGapBackfillDue,
+} from "./warmupGates.ts";
 import investmentRepository from "../repositories/investmentRepository.ts";
-import type { InvestmentRow } from "../types/rows.ts";
 import type { ResolvedPrice } from "../services/priceProviderService.ts";
 import { asInvestmentId } from "@vision/types/brands";
 
@@ -122,62 +131,23 @@ function withInFlightGuard(
   };
 }
 
-function hasLivePriceRefreshConfig(investment: InvestmentRow): boolean {
-  const provider = investment.price_provider;
-  if (!provider || provider === "manual") return false;
-
-  if (provider === "custom") {
-    return Boolean(
-      investment.price_provider_latest_url ||
-      investment.price_provider_url ||
-      investment.price_provider_history_url,
-    );
-  }
-
-  if (provider === "yahoo") {
-    return Boolean(investment.price_provider_id || investment.symbol);
-  }
-
-  if (provider === "kinesis") {
-    if (investment.price_provider_id) return true;
-    const assetName = (investment.name || investment.symbol || "")
-      .toLowerCase()
-      .trim();
-    return Boolean(assetName && getKinesisAssetConfig(assetName));
-  }
-
-  return Boolean(investment.price_provider_id);
-}
-
-function isValidStoredPrice(value: unknown): boolean {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0;
-}
-
 async function persistRefreshedPrices(
   prices: Record<number, ResolvedPrice | undefined>,
 ): Promise<number> {
-  const updateResults = await Promise.all(
-    Object.entries(prices).map(
-      async ([investmentId, priceData]): Promise<number> => {
-        const { price, source } = priceData ?? {};
-        if (price == null || Number.isNaN(price) || source === "cached")
-          return 0;
-
-        await investmentRepository.updatePrice(
-          asInvestmentId(parseInt(investmentId, 10)),
-          {
-            current_price: price,
-            price_updated_at: new Date().toISOString(),
-          },
-        );
-        return 1;
-      },
-    ),
+  const updates = selectPersistedPrices(prices);
+  await Promise.all(
+    updates.map(async (update): Promise<void> => {
+      await investmentRepository.updatePrice(
+        asInvestmentId(update.investmentId),
+        {
+          current_price: update.price,
+          price_updated_at: new Date().toISOString(),
+        },
+      );
+    }),
   );
 
-  // eslint-disable-next-line vision-local-money/no-raw-money-arithmetic
-  return updateResults.reduce((sum, count) => sum + count, 0);
+  return updates.length;
 }
 
 async function refreshInvestmentPricesOnStartup() {
@@ -196,19 +166,10 @@ async function refreshInvestmentPricesOnStartup() {
     toRefresh.map((i) => [i.id, Number(i.current_price)]),
   );
 
-  const deferredKinesisRefresh: InvestmentRow[] = [];
-  const immediateRefresh: InvestmentRow[] = [];
-
-  for (const investment of toRefresh) {
-    if (
-      investment.price_provider === "kinesis" &&
-      isValidStoredPrice(cachedPricesByInvestmentId[investment.id])
-    ) {
-      deferredKinesisRefresh.push(investment);
-      continue;
-    }
-    immediateRefresh.push(investment);
-  }
+  const {
+    immediate: immediateRefresh,
+    deferredKinesis: deferredKinesisRefresh,
+  } = splitStartupPriceRefresh(toRefresh);
 
   if (immediateRefresh.length > 0) {
     const prices = await fetchLivePricesDetailed(immediateRefresh, {
@@ -341,9 +302,7 @@ export async function runWarmupTasks({
 
   const online = await isInternetReachable();
   const policy = await getNetworkPolicy();
-  const fxOnline = online && policy.sources.exchangeRates;
-  const pricesOnline =
-    online && policy.sources.marketData && policy.priceRefresh !== "manual";
+  const { fxOnline, skipReason } = startupDataGates(online, policy);
   if (!online) {
     logger.warn(
       "No internet connectivity detected — skipping external data refresh on startup; using cached/DB data only",
@@ -439,8 +398,7 @@ export async function runWarmupTasks({
   // most once a day across restarts; the hourly tick only checks it is due.
   const refreshDailyPrices = createDailyJob("price_refresh", async () => {
     const current = await getNetworkPolicy();
-    if (current.priceRefresh !== "daily" || !current.sources.marketData)
-      return false;
+    if (!dailyPriceRefreshDue(current)) return false;
     if (!(await isInternetReachable())) return false;
     const launchOk = await runStartupPriceWork();
     let quotesOk = true;
@@ -451,22 +409,19 @@ export async function runWarmupTasks({
     return launchOk && quotesOk;
   });
 
+  const launchPriceDispatch = startupPriceDispatch(online, policy);
   let startupPriceRefreshTimer: NodeJS.Timeout | null = null;
-  if (pricesOnline) {
+  if (launchPriceDispatch) {
     startupPriceRefreshTimer = setTimeout(() => {
       startupPriceRefreshTimer = null;
-      if (policy.priceRefresh === "daily") void refreshDailyPrices();
+      if (launchPriceDispatch === "daily") void refreshDailyPrices();
       else void runStartupPriceWork();
     }, STARTUP_PRICE_REFRESH_DELAY_MS);
   } else {
     logger.info(
       "Skipping startup quote backfill and investment price refresh",
       {
-        reason: !online
-          ? "offline"
-          : !policy.sources.marketData
-            ? "market data switched off"
-            : "automatic price refresh off",
+        reason: skipReason,
       },
     );
   }
@@ -478,23 +433,23 @@ export async function runWarmupTasks({
         return;
       }
       const current = await getNetworkPolicy();
-      if (current.sources.exchangeRates) {
-        logger.info("Running scheduled exchange rate refresh...");
-        clearExchangeRateCache();
-        await warmExchangeRateCache().catch((err: unknown) => {
-          logger.error("Scheduled exchange rate refresh failed", {
-            error: errorMessage(err),
+      for (const action of exchangeRateTickActions(true, current)) {
+        if (action === "exchange-rates") {
+          logger.info("Running scheduled exchange rate refresh...");
+          clearExchangeRateCache();
+          await warmExchangeRateCache().catch((err: unknown) => {
+            logger.error("Scheduled exchange rate refresh failed", {
+              error: errorMessage(err),
+            });
           });
-        });
-      }
-
-      if (current.sources.inflation) {
-        clearInflationMemoryCache();
-        await warmInflationCache().catch((err: unknown) => {
-          logger.error("Scheduled Belgian inflation refresh failed", {
-            error: errorMessage(err),
+        } else {
+          clearInflationMemoryCache();
+          await warmInflationCache().catch((err: unknown) => {
+            logger.error("Scheduled Belgian inflation refresh failed", {
+              error: errorMessage(err),
+            });
           });
-        });
+        }
       }
     }),
     TWELVE_HOURS_MS,
@@ -503,13 +458,14 @@ export async function runWarmupTasks({
   const quotesRefreshInterval = setInterval(
     withInFlightGuard("quote refresh", async () => {
       const current = await getNetworkPolicy();
-      if (!current.sources.marketData || current.priceRefresh === "manual")
-        return;
-      if (!(await isInternetReachable())) {
+      // The probe only runs once the policy allows a fetch, as before.
+      if (quotesTickAction(true, current) === "skip-policy") return;
+      const action = quotesTickAction(await isInternetReachable(), current);
+      if (action === "skip-offline") {
         logger.debug("Skipping periodic quote refresh — offline");
         return;
       }
-      if (current.priceRefresh === "daily") {
+      if (action === "daily") {
         await refreshDailyPrices();
         return;
       }
@@ -535,8 +491,7 @@ export async function runWarmupTasks({
     await materializedViewsReady;
     const current = await getNetworkPolicy();
     // Not done (retried hourly) while automatic price fetching is off.
-    if (!current.sources.marketData || current.priceRefresh === "manual")
-      return false;
+    if (!holdingGapBackfillDue(current)) return false;
     if (!(await isInternetReachable())) return false;
     const result = await backfillHoldingGaps();
     // Always recompute: an earlier attempt may have persisted quotes before

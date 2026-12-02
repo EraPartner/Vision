@@ -1441,6 +1441,23 @@ committed answers (one Binance scenario had been hand-set to the fixed answer at
 time of that fix while the TypeScript still answered the old way, which is what made the
 corpus read as stale).
 
+The warmup scheduler's decision core runs in-process too (`Startup/WarmupScheduler.swift`,
+the sixth P27 sub-phase): the pure rules of `startup/warmup.ts` were extracted into
+`startup/warmupGates.ts` (its Express-bound imports keep the plan-parity recorder out of the
+warmup module, the same split the import-batch sweep took) and answer, per investment,
+whether a live-price provider is configured at all (manual never, custom with a URL, Yahoo
+with a symbol or id, Kinesis with an id or a configured asset name), whether a stored price is
+usable, which configured holdings the launch work refreshes immediately and which Kinesis
+holdings defer behind a usable stored price, and which resolved prices rewrite the
+investment (a missing, NaN or cached one does not); and, per scheduled tick, what the
+Settings network policy allows — the startup outbound gates with their logged skip reason,
+the twelve-hour exchange-rate/inflation tick's actions, the hourly quote tick's dispatch, the
+launch price dispatch, and the two daily jobs' due checks. The `warmup` plan corpus (331
+scenarios: every provider and policy shape, offline variants, duplicate-id and non-boolean
+switch edges, plus generated mutations) pins them, replayed by `WarmupPlanParityTests`. The
+warmup effects behind the gates — the fetches, cache clears and writes — and the boot
+wiring that schedules the intervals and the daily jobs are the app-side work that follows.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

@@ -89,7 +89,7 @@ enum PriceProviders {
         "XPD_EUR": "XPD_USD",
     ]
     /// `KINESIS_ASSETS` of `config/kinesisConfig.ts`, by asset name.
-    private static let kinesisAssets = [
+    static let kinesisAssets = [
         "kaufen_gold": "KAU_USD", "xau_usd": "XAU_USD", "kaufen_silver": "KAG_USD", "xag_usd": "XAG_USD",
         "xpt_usd": "XPT_USD", "xpd_usd": "XPD_USD",
     ]

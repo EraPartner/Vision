@@ -654,6 +654,18 @@ up. Note: `bun run native:parity-plans -- --check` reports four older corpora as
 the P26 branch head without any P27 change. (The `prices` corpus was stale the same way;
 its fix is the fifth sub-phase below, not a re-record.)
 
+Sixth sub-phase done: the warmup scheduler's decision core is in Swift with recorded
+vectors (`Startup/WarmupScheduler.swift` + `parity/plans/warmup.jsonl`, 331 scenarios,
+`WarmupPlanParityTests`). The pure rules were extracted from `startup/warmup.ts` into
+`startup/warmupGates.ts` (the warmup module's Express-bound imports keep the recorder
+out of it, the same split the import-prune sweep took): the per-investment live-config rule,
+the stored-price gate, the launch immediate/deferred-Kinesis split, the persist filter, and
+every scheduled tick's policy gate — the startup outbound gates with their skip reason, the
+twelve-hour FX/inflation tick, the hourly quote tick, the launch price dispatch, and the two
+daily jobs' due checks. The warmup effects (the fetches, cache clears and writes behind the
+on-duty gates) and the boot wiring that schedules the intervals and the `DailyJob`s are the
+app-side work that follows; nothing that ran a fetch changed behaviour on the Bun side.
+
 Fifth sub-phase done: the price cache item needs no new Swift — its pure core
 (`PriceHistory.swift`), the TTL cache (`PriceMemoryCache`) and the `asset_price_history`
 persistence (`Areas/Prices.swift`) were already ported and wired. What it needed was the

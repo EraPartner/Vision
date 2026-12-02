@@ -72,6 +72,13 @@
  * normalisation, the on-or-before map walk with its lookback, the stored-row index builder
  * and its binary-search lookup, over hand-written ECB shapes and generated mutations.
  *
+ * warmup.jsonl holds calls of the warmup scheduler's decision core
+ * (`startup/warmupGates.ts`, extracted from `startup/warmup.ts`): the per-investment live-config
+ * rule, the stored-price gate, the launch split and the persist filter, and every policy
+ * gate (startup outbound gates and their skip reason, the twelve-hour FX/inflation tick, the
+ * hourly quote tick, the launch price dispatch, the two daily jobs' due checks), over each
+ * provider and policy shape, offline variants, and generated mutations.
+ *
  * import-prune.jsonl holds runs of the startup import-batch retention sweep
  * (`pruneOldImportBatches` of `startup/warmup.ts`) over scratch copies of the migrated
  * schema: the 30-day cutoff boundary, every terminal and non-terminal status, each
@@ -314,6 +321,18 @@ import type {
   InvestmentRow,
 } from "../apps/node-backend/src/services/prices/priceProviderRegistry.ts";
 import { getYahooClient } from "../apps/node-backend/src/services/prices/yahooClient.ts";
+import {
+  dailyPriceRefreshDue,
+  exchangeRateTickActions,
+  hasLivePriceRefreshConfig,
+  holdingGapBackfillDue,
+  isValidStoredPrice,
+  quotesTickAction,
+  selectPersistedPrices,
+  splitStartupPriceRefresh,
+  startupDataGates,
+  startupPriceDispatch,
+} from "../apps/node-backend/src/startup/warmupGates.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
   LEDGER_TABLE,
@@ -405,6 +424,8 @@ const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
 const RATE_HISTORY = repoPath(
   "apps/native/parity/plans/exchange-rates-history.jsonl",
 );
+/** `{ op, r }` lines of the warmup scheduler's decision core: see `evaluateWarmup`. */
+const WARMUP = repoPath("apps/native/parity/plans/warmup.jsonl");
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -2139,7 +2160,7 @@ export function evaluateRateHistory(op: unknown[]): unknown {
       const index = buildHistoricalRateIndex(
         (args[0] as Array<Record<string, unknown>>).map((row) => ({
           currency_code: row.currency_code as string,
-          rate_date: row.rate_date as string,
+          rate_date: row.rate_date,
           rate_to_eur: row.rate_to_eur as string,
         })) as Parameters<typeof buildHistoricalRateIndex>[0],
       );
@@ -2166,6 +2187,55 @@ export function evaluateRateHistory(op: unknown[]): unknown {
     return findRateOnOrBeforeInIndex(index, currency, date) ?? null;
   }
   throw new Error(`unknown rate history operation: ${String(name)}`);
+}
+
+/**
+ * One call of the warmup scheduler's decision core (`startup/warmupGates.ts`, extracted
+ * from `startup/warmup.ts`): the per-investment live-config rule, the stored-price gate, the
+ * launch split and the persist filter, and the policy gates of every scheduled tick.
+ */
+export function evaluateWarmup(op: unknown[]): unknown {
+  const [name, ...args] = op;
+  const row = (value: unknown): InvestmentRow =>
+    value as Parameters<typeof hasLivePriceRefreshConfig>[0];
+  const policy = (value: unknown): Parameters<typeof startupDataGates>[1] =>
+    value as Parameters<typeof startupDataGates>[1];
+  switch (name) {
+    case "liveConfig":
+      return hasLivePriceRefreshConfig(row(args[0]));
+    case "storedPrice":
+      return isValidStoredPrice(args[0]);
+    case "split": {
+      const split = splitStartupPriceRefresh((args[0] as unknown[]).map(row));
+      return {
+        immediate: split.immediate.map((investment) => investment.id),
+        deferredKinesis: split.deferredKinesis.map(
+          (investment) => investment.id,
+        ),
+      };
+    }
+    case "persist":
+      return selectPersistedPrices(
+        Object.fromEntries(
+          (args[0] as [number, Record<string, unknown> | null][]).map(
+            ([id, price]) => [id, price ?? undefined],
+          ),
+        ) as Parameters<typeof selectPersistedPrices>[0],
+      );
+    case "gates":
+      return startupDataGates(args[0] === true, policy(args[1]));
+    case "fxTick":
+      return exchangeRateTickActions(args[0] === true, policy(args[1]));
+    case "quoteTick":
+      return quotesTickAction(args[0] === true, policy(args[1]));
+    case "dispatch":
+      return startupPriceDispatch(args[0] === true, policy(args[1]));
+    case "dailyDue":
+      return dailyPriceRefreshDue(policy(args[0]));
+    case "gapsDue":
+      return holdingGapBackfillDue(policy(args[0]));
+  }
+  throw new Error(`unknown warmup operation: ${String(name)}`);
 }
 
 /**
@@ -2570,6 +2640,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateRateHistory(op) };
+    },
+    check,
+  );
+  rerecord(
+    WARMUP,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateWarmup(op) };
     },
     check,
   );
