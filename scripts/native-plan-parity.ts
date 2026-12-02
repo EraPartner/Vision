@@ -55,6 +55,12 @@
  * foundations.jsonl samples the shared helpers (money, number rendering, `lib/math.ts`,
  * `lib/timezone.ts`).
  *
+ * startup.jsonl holds calls of the background-startup helpers (`startup/dailyJobs.ts`,
+ * `startup/prepareViews.ts`): scripted ticks of the daily-job checkpoint over a fake settings
+ * store and clock (missed periods, invalid checkpoints, failed reads and runs, the overlap
+ * guard), the six prepare/backfill outcome combinations, and seeded mutations of both, with
+ * the event trace each produced.
+ *
  * The Swift test (VisionBackendTests/PortfolioImportPlanParityTests.swift) builds the same
  * inputs and compares the same projection, ignoring key order. Sets are recorded as arrays
  * and `historySourceIds` as its entries.
@@ -196,6 +202,11 @@ import {
   normalizeToUppercase,
 } from "../apps/node-backend/src/lib/textNormalization.ts";
 import { ValidationError } from "../apps/node-backend/src/middleware/errorHandler.ts";
+import {
+  createDailyJob,
+  type DailyJobStore,
+} from "../apps/node-backend/src/startup/dailyJobs.ts";
+import { prepareViewsAfterBackfill } from "../apps/node-backend/src/startup/prepareViews.ts";
 import { parseWithConfig as parsePortfolioStatement } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import type { PortfolioParserConfig } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import { normalizeType } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioTypeNormalizer.ts";
@@ -326,6 +337,8 @@ const INTEROP = repoPath("apps/native/parity/plans/import-interop.jsonl");
 const BANK_IMPORT = repoPath("apps/native/parity/plans/bank-import.jsonl");
 const PRICES = repoPath("apps/native/parity/plans/prices.jsonl");
 const MIGRATIONS = repoPath("apps/native/parity/plans/migrations.jsonl");
+/** `{ op, r }` lines of the background-startup helpers: see `evaluateStartup`. */
+const STARTUP = repoPath("apps/native/parity/plans/startup.jsonl");
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -1992,6 +2005,111 @@ function evaluateLoan(op: readonly unknown[]): unknown {
  * One operation of the deduction classifier (`services/tax/deductionClassifier.ts`):
  * `["classify", general, detail]` answers the deduction type or null.
  */
+/**
+ * One scripted scenario of the background-startup helpers, answered by the real TypeScript
+ * (`startup/dailyJobs.ts`, `startup/prepareViews.ts`) over the same fake settings store and
+ * clock its unit tests use. A `daily` line drives the checkpoint through tick chains of clock
+ * advances and run outcomes (the fourth cell makes the checkpoint read fail), a
+ * `daily-overlap` line calls a second tick while the first run is still in flight, and a
+ * `prepare` line runs the given prepare/backfill outcome combination. The answer is the event
+ * trace (`get`, `get:reject`, `run`, `set:<epoch ms>`, `backfillFailed`, `readable`, `refresh`).
+ */
+export async function evaluateStartup(op: unknown[]): Promise<unknown> {
+  const [name, ...args] = op;
+  if (name === "daily" || name === "daily-overlap") {
+    const [completedAt, ticks, getFails] =
+      name === "daily"
+        ? (args as [unknown, [number, boolean | string][], boolean])
+        : [args[0], [] as [number, boolean | string][], false];
+    let clock = 86_400_000 * 10;
+    let stored: unknown = completedAt;
+    const events: string[] = [];
+    const results = ticks.map(([, result]) => result);
+    let runIndex = 0;
+    const store: DailyJobStore = {
+      get: () => {
+        if (getFails) {
+          events.push("get:reject");
+          return Promise.reject(new Error("database unavailable"));
+        }
+        events.push("get");
+        return Promise.resolve(stored);
+      },
+      set: (_key, value) => {
+        stored = value;
+        events.push(`set:${value}`);
+        return Promise.resolve();
+      },
+    };
+    if (name === "daily-overlap") {
+      let release: ((value: boolean) => void) | undefined;
+      const tick = createDailyJob(
+        "example",
+        () => {
+          events.push("run");
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        },
+        { store, now: () => clock },
+      );
+      const first = tick();
+      await tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      release?.(true);
+      await first;
+    } else {
+      const tick = createDailyJob(
+        "example",
+        () => {
+          events.push("run");
+          const result = results[runIndex] ?? true;
+          runIndex += 1;
+          return result === "error"
+            ? Promise.reject(new Error("failed"))
+            : Promise.resolve(result !== false);
+        },
+        { store, now: () => clock },
+      );
+      for (const [advance] of ticks) {
+        clock += advance;
+        await tick();
+      }
+    }
+    return { events };
+  }
+  if (name === "prepare") {
+    const [prepare, backfill] = args as [string, string];
+    const events: string[] = [];
+    try {
+      await prepareViewsAfterBackfill({
+        prepare: () =>
+          prepare === "reject"
+            ? Promise.reject(new Error("prepare failed"))
+            : Promise.resolve({}),
+        backfill: () => {
+          if (backfill === "reject")
+            return Promise.reject(new Error("backfill failed"));
+          return Promise.resolve({ skipped: backfill === "skipped" });
+        },
+        refresh: () => {
+          events.push("refresh");
+          return Promise.resolve();
+        },
+        backfillFailed: () => events.push("backfillFailed"),
+        readable: () => events.push("readable"),
+      });
+      return { events };
+    } catch (error) {
+      return {
+        events,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+  throw new Error(`unknown startup operation: ${String(name)}`);
+}
+
 function evaluateDeductions(op: readonly unknown[]): unknown {
   const [name, ...args] = op;
   if (name !== "classify")
@@ -2171,6 +2289,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateCrossWorkspace(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    STARTUP,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateStartup(op) };
     },
     check,
   );

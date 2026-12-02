@@ -644,6 +644,15 @@ Swift (ADR-246).
 Port each item with the area that owns its tables, and tick it here. Each one must run exactly once
 when both runtimes are alive.
 
+First sub-phase done: the two shared helpers are in Swift with recorded vectors
+(`Startup/StartupJobs.swift` + `parity/plans/startup.jsonl`, 110 scenarios,
+`StartupPlanParityTests`). `createDailyJob` keeps the settings-store checkpoint
+(`daily_job_<name>`) and injects the store and clock; `prepareViewsAfterBackfill` keeps
+the prepare/backfill/refresh ordering. The warmup wiring and the items below pick them
+up. Note: `bun run native:parity-plans -- --check` reports five older corpora as stale
+(analysis-formulas, bank-import, belgian-tax, forecast, prices); that staleness already
+exists at the P26 branch head without any P27 change.
+
 - [ ] `startup/dailyJobs.ts` (daily checkpoint in settings)
 - [ ] `startup/warmup.ts` (startup price refresh, import batch pruning, …)
 - [ ] `startup/prepareViews.ts`

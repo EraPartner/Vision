@@ -1365,6 +1365,23 @@ so `AdminMonitoringTests` pins their math and shape instead — the 15-minute wi
 percentile `ceil(p/100*n)-1`, the `error_rate` rounding, the stable count-descending sort,
 and the manifest's `:param` paths in registration order.
 
+The background-startup helpers run in-process (`Startup/StartupJobs.swift`, opening P27):
+`createDailyJob` over `startup/dailyJobs.ts` and `prepareViewsAfterBackfill` over
+`startup/prepareViews.ts`, the two shared rules behind the warmup stack. The daily job
+persists its checkpoint in the settings store (an epoch-ms number under
+`daily_job_<name>`, the same key the TypeScript writes), coalesces missed periods into
+one run, and retries failed or incomplete work after an hour without advancing the
+checkpoint; the settings store and clock are injected, so the wiring follows with the
+warmup port. The preparation runs one refresh after both the view preparation and the
+first-launch backfill settle, where a rejected backfill still reports through
+`backfillFailed` and a backfill that rewrote the views' inputs forces the refresh even
+when the preparation failed, `readable` fires before it otherwise, and the preparation's
+error is rethrown last. The `startup` plan corpus (110 scenarios) pins every branch: the
+freshness-window and retry-gate boundaries, invalid checkpoints (strings, booleans,
+objects, null, negative, future), failed reads and runs, the overlap guard between a
+startup tick and a timer tick, and all six prepare/backfill outcome combinations,
+replayed by `StartupPlanParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
