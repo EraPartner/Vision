@@ -469,17 +469,57 @@ The pure `Tax` core is on main.
 
 The pure `Analysis` core (formulas, SQL rules) is on main.
 
-- [ ] Run: `getAnalysisCatalog`, `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
-      `executeAnalysisPivot`, `evaluateAnalysisExtension`. The SQL sandbox must stay synchronized with
-      `tools/analysis-sandbox.js` (packaging/AGENTS.md).
-- [ ] Saved: `listSavedAnalyses`, `createSavedAnalysis`, `updateSavedAnalysis`,
-      `deleteSavedAnalysis`, `runSavedAnalysis`, `listSavedAnalysisVersions`,
-      `restoreSavedAnalysisVersion`
-- [ ] AI proposals: `generateAnalysisProposal`, `previewAnalysisProposal`, `applyAnalysisProposal`
-- [ ] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
-      `deleteAnalysisMonitor`, `checkAnalysisMonitor`, `listAnalysisMonitorObservations`,
-      `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification`, plus
-      `startup/analysisMonitorScheduler.ts`
+- [x] Run: `executeAnalysis`, `cancelAnalysis`, `drillAnalysis`,
+      `executeAnalysisPivot` (P23, `Areas/AnalysisExecutionArea.swift` +
+      `Analysis/AnalysisExecutor.swift`, `Analysis/AnalysisFinancialDatasets.swift`,
+      `Analysis/AnalysisPivot.swift`, `Analysis/SavedAnalysisRuns.swift`; the
+      `analysisExecution` corpus. The SQL sandbox stays synchronized with
+      `tools/analysis-sandbox.js` (packaging/AGENTS.md); its execution core is ported
+      (`Analysis/AnalysisSandbox.swift`, pinned by the `analysis-sandbox.jsonl` plan
+      corpus), and the executor now copies the named views in-process — the
+      child-process slot and its queue do not arise. `benchmark-history` waits for the
+      P24 chart fetch and a scenario model with joined inputs for the P26 attachment
+      pipeline; both are refused where the TypeScript would execute them.
+- [x] Extensions: `evaluateAnalysisExtension` (P23, `Areas/AnalysisExtensionsArea.swift` +
+      `Analysis/AnalysisExtensions.swift`, `Analysis/AnalysisWorkbench.swift`; the
+      `analysisExtensions` corpus: the six operations — the preparation steps, the calendar
+      comparison, scenarios, sensitivity, goal seek and the formula model — each through the
+      route's own schema and error surface. The formula engine itself was already ported with
+      the pure cores; the workbench pipeline applies for the formula-model operations, and the
+      dispatcher shapes the `formulas` answer's columns, window and coverage)
+- [x] `getAnalysisCatalog` (P23, `Areas/AnalysisCatalog.swift`; the static catalog answer,
+      recorded as the `analysisCatalog` corpus).
+- [x] Saved: `runSavedAnalysis` (P23, `Analysis/SavedAnalysisRuns.swift`: the run
+      bookkeeping, `runtimeRequest` over the stored definition, the workbench and
+      formula-model finalization of the stored result; the `analysisExecution` corpus's
+      saved-run steps)
+- [x] Saved reads: `listSavedAnalyses`, `getSavedAnalysis`, `deleteSavedAnalysis`,
+      `listSavedAnalysisVersions` (P23, `Areas/SavedAnalyses.swift`; the `analysisSaved`
+      corpus)
+- [x] Saved writes: `createSavedAnalysis`, `updateSavedAnalysis`, `restoreSavedAnalysisVersion`
+      (P23, `Areas/SavedAnalyses.swift` + `Analysis/VisualCompiler.swift`,
+      `Analysis/DefinitionContract.swift`, `Analysis/ScenarioModel.swift`; the
+      `analysisSavedWrites` corpus. The definition contract validation covers the corpus's
+      issue classes; the definition-level superRefines (duplicates/references) and the
+      scenario schema's structural issues stay with the full contract port)
+- [ ] AI proposals: `generateAnalysisProposal` (needs the P25 Ollama upstream)
+- [x] AI proposals: `previewAnalysisProposal`, `applyAnalysisProposal` (P23,
+      `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
+      real create service seeded: the pointer walk, the version checks and the schema rejections)
+- [x] Monitors: `checkAnalysisMonitor` (P23, `Analysis/AnalysisMonitorChecks.swift`:
+      the lease claim, the saved-analysis inspection through the ported run, the
+      threshold classification and the dossier evidence hash, the observation state
+      machine with its notification; the `analysisMonitors` corpus's check steps).
+      The scheduler's 60-second tick of `startup/analysisMonitorScheduler.ts` is
+      app-level startup wiring that starts one catch-up then bounded local checks
+      (`checkDueAnalysisMonitors` is ported for it); the interval attaches with the
+      native startup loop sub-phase.
+- [x] Monitors: `listAnalysisMonitors`, `createAnalysisMonitor`, `patchAnalysisMonitor`,
+      `deleteAnalysisMonitor`, `listAnalysisMonitorObservations`,
+      `listAnalysisMonitorNotifications`, `readAnalysisMonitorNotification` (P23,
+      `Areas/AnalysisMonitors.swift`; the `analysisMonitors` corpus. The production error
+      handler answers the service's decorated plain errors generically — Bad Request /
+      Not Found / the threshold pattern's 500 — which the corpus pins)
 
 ### P24 Research and markets
 

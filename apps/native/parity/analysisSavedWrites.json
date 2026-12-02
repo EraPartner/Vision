@@ -1,0 +1,4396 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,\n         parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id,\n         last_error_json, created_at, updated_at) VALUES\n      ('legacy-one', 'analysis:legacy', 'Legacy scan', 'research', 2, 'live',\n         vision_jsonb('{\"currency\": \"EUR\"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run', NULL,\n         NULL, '2025-03-01T09:00:00.000000Z', '2026-04-02T08:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n      ('legacy-one', 1, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:legacy\", \"definitionVersion\": 1, \"name\": \"Legacy scan\", \"workspace\": \"research\"}'),\n         '2025-03-01T09:00:00.000000Z', NULL),\n      ('legacy-one', 2, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:legacy\", \"definitionVersion\": 2, \"name\": \"Legacy scan\", \"workspace\": \"research\"}'),\n         '2026-04-02T08:00:00.000000Z',\n         vision_jsonb('{\"parameters\": {\"currency\": \"EUR\"}, \"charts\": [], \"sourceReferences\": [], \"refreshMode\": \"live\"}'))"
+  ],
+  "steps": [
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Monthly spending",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "month",
+              "currency"
+            ],
+            "groups": [
+              "month",
+              "currency"
+            ],
+            "measures": [
+              "sum_amount"
+            ],
+            "joins": [
+              "transactions.account"
+            ],
+            "filters": [
+              {
+                "fieldId": "transaction_date",
+                "operator": "gte",
+                "value": "2026-01-01"
+              },
+              {
+                "fieldId": "memo",
+                "operator": "contains",
+                "value": "shop"
+              },
+              {
+                "fieldId": "comment",
+                "operator": "is-null"
+              }
+            ],
+            "orderBy": [
+              {
+                "id": "sum_amount",
+                "direction": "desc"
+              }
+            ],
+            "limit": 50,
+            "reportingCurrency": "EUR"
+          }
+        },
+        "parameters": {
+          "currency": "USD"
+        },
+        "charts": [
+          {
+            "kind": "line"
+          }
+        ],
+        "sourceReferences": [],
+        "refreshMode": "live"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Monthly spending",
+          "workspace": "budgeting",
+          "version": 1,
+          "refreshMode": "live",
+          "parameters": {
+            "currency": "USD",
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [
+            {
+              "kind": "line"
+            }
+          ],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2026-12-01T17:40:35.961Z",
+          "updatedAt": "2026-12-01T17:40:35.961Z",
+          "definition": {
+            "name": "Monthly spending",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [
+                {
+                  "type": "left",
+                  "pathId": "transactions.account",
+                  "datasetId": "accounts"
+                }
+              ],
+              "limit": 50,
+              "select": [
+                {
+                  "id": "month",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "month",
+                    "datasetId": "transactions"
+                  }
+                },
+                {
+                  "id": "currency",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "transactions"
+                  }
+                },
+                {
+                  "id": "sum_amount",
+                  "source": {
+                    "kind": "metric",
+                    "calculationId": "sum_amount"
+                  }
+                }
+              ],
+              "filters": [
+                {
+                  "left": {
+                    "kind": "field",
+                    "columnId": "transaction_date",
+                    "datasetId": "transactions"
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": "2026-01-01"
+                  },
+                  "operator": "gte"
+                },
+                {
+                  "left": {
+                    "kind": "field",
+                    "columnId": "memo",
+                    "datasetId": "transactions"
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": "shop"
+                  },
+                  "operator": "contains"
+                },
+                {
+                  "left": {
+                    "kind": "field",
+                    "columnId": "comment",
+                    "datasetId": "transactions"
+                  },
+                  "operator": "is-null"
+                }
+              ],
+              "groupBy": [
+                "month",
+                "currency"
+              ],
+              "orderBy": [
+                {
+                  "outputId": "sum_amount",
+                  "direction": "desc"
+                }
+              ],
+              "datasetId": "transactions",
+              "planVersion": 1,
+              "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.transaction_date >= $1 AND ilike(analysis_base.memo, $2) AND analysis_base.comment IS NULL\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+            },
+            "datasets": [
+              {
+                "id": "transactions",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              },
+              {
+                "id": "accounts",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "budgeting",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "USD"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [
+              {
+                "id": "sum_amount",
+                "kind": "metric",
+                "unit": {
+                  "kind": "money",
+                  "currencyColumn": "currency"
+                },
+                "label": "Net amount",
+                "expression": "sum_amount",
+                "resultType": "decimal",
+                "dependencies": [],
+                "metricVersion": "analysis-catalog-v1",
+                "languageVersion": "analysis-sql-v1"
+              }
+            ],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "month",
+                  "type": "date",
+                  "label": "Month",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "type": "currency",
+                  "label": "Currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  },
+                  "label": "Net amount",
+                  "nullable": false,
+                  "calculationId": "sum_amount",
+                  "calculationVersion": "analysis-catalog-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Positions by currency",
+        "workspace": "portfolio",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "positions",
+            "fields": [
+              "investment_name",
+              "currency"
+            ],
+            "measures": [
+              "current_value"
+            ]
+          }
+        },
+        "refreshMode": "frozen"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Positions by currency",
+          "workspace": "portfolio",
+          "version": 1,
+          "refreshMode": "frozen",
+          "parameters": {
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2026-12-01T17:40:35.995Z",
+          "updatedAt": "2026-12-01T17:40:35.995Z",
+          "definition": {
+            "name": "Positions by currency",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [],
+              "limit": 500,
+              "select": [
+                {
+                  "id": "investment_name",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "investment_name",
+                    "datasetId": "positions"
+                  }
+                },
+                {
+                  "id": "currency",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "positions"
+                  }
+                },
+                {
+                  "id": "current_value",
+                  "source": {
+                    "kind": "metric",
+                    "calculationId": "current_value"
+                  }
+                }
+              ],
+              "filters": [],
+              "groupBy": [],
+              "orderBy": [],
+              "datasetId": "positions",
+              "planVersion": 1,
+              "generatedSql": "/* Canonical financial service; SQL execution is unavailable */"
+            },
+            "datasets": [
+              {
+                "id": "positions",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "portfolio",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "EUR"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [
+              {
+                "id": "current_value",
+                "kind": "metric",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "current value",
+                "expression": "current_value",
+                "resultType": "decimal",
+                "dependencies": [],
+                "metricVersion": "analysis-catalog-v1",
+                "languageVersion": "analysis-sql-v1"
+              }
+            ],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "investment_name",
+                  "type": "string",
+                  "label": "investment name",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "type": "currency",
+                  "label": "currency",
+                  "nullable": true
+                },
+                {
+                  "id": "current_value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  },
+                  "label": "current value",
+                  "nullable": true,
+                  "calculationId": "current_value",
+                  "calculationVersion": "analysis-catalog-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Custom ledger scan",
+        "workspace": "research",
+        "querySpec": {
+          "mode": "sql",
+          "sql": "SELECT transaction_id AS id, amount AS amount FROM vision_analysis.transactions_v2",
+          "datasetIds": [
+            "transactions"
+          ],
+          "columns": [
+            {
+              "id": "id",
+              "label": "Transaction",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "nullable": true
+            }
+          ]
+        }
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Custom ledger scan",
+          "workspace": "research",
+          "version": 1,
+          "refreshMode": "live",
+          "parameters": {
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2026-12-01T17:40:36.007Z",
+          "updatedAt": "2026-12-01T17:40:36.007Z",
+          "definition": {
+            "name": "Custom ledger scan",
+            "source": {
+              "kind": "custom-sql",
+              "text": "SELECT transaction_id AS id, amount AS amount FROM vision_analysis.transactions_v2",
+              "datasetIds": [
+                "transactions"
+              ],
+              "visualConversion": {
+                "status": "unsupported",
+                "reasonCode": "manual-sql-edit"
+              },
+              "parameterBindings": []
+            },
+            "datasets": [
+              {
+                "id": "transactions",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "research",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "EUR"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "id",
+                  "type": "integer",
+                  "label": "Transaction",
+                  "nullable": true
+                },
+                {
+                  "id": "amount",
+                  "type": "decimal",
+                  "label": "Amount",
+                  "nullable": true
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "With formula",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "cash-flows",
+            "fields": [
+              "month",
+              "currency"
+            ],
+            "groups": [
+              "month",
+              "currency"
+            ],
+            "measures": [
+              "sum_spending"
+            ],
+            "filters": [
+              {
+                "fieldId": "currency",
+                "operator": "eq",
+                "value": "EUR"
+              }
+            ]
+          }
+        },
+        "formulas": [
+          {
+            "id": "net_after_tax",
+            "label": "Net after tax",
+            "scope": "row",
+            "expression": "sum_spending * 0.79",
+            "resultType": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "assumptions": [
+          {
+            "id": "tax_rate",
+            "label": "Tax rate",
+            "type": "decimal",
+            "defaultValue": "0.21",
+            "editable": true,
+            "source": "user",
+            "unit": {
+              "kind": "percentage",
+              "percentageBasis": "ratio"
+            }
+          }
+        ],
+        "assumptionValues": {
+          "tax_rate": "0.21"
+        }
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "With formula",
+          "workspace": "budgeting",
+          "version": 1,
+          "refreshMode": "live",
+          "parameters": {
+            "formulaModel": {
+              "formulas": [
+                {
+                  "id": "net_after_tax",
+                  "unit": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  },
+                  "label": "Net after tax",
+                  "scope": "row",
+                  "expression": "sum_spending * 0.79",
+                  "resultType": "decimal"
+                }
+              ],
+              "assumptions": [
+                {
+                  "id": "tax_rate",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "ratio"
+                  },
+                  "label": "Tax rate",
+                  "source": "user",
+                  "editable": true,
+                  "defaultValue": "0.21"
+                }
+              ],
+              "assumptionValues": {
+                "tax_rate": "0.21"
+              }
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2026-12-01T17:40:36.019Z",
+          "updatedAt": "2026-12-01T17:40:36.019Z",
+          "definition": {
+            "name": "With formula",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [],
+              "limit": 500,
+              "select": [
+                {
+                  "id": "month",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "month",
+                    "datasetId": "cash-flows"
+                  }
+                },
+                {
+                  "id": "currency",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "cash-flows"
+                  }
+                },
+                {
+                  "id": "sum_spending",
+                  "source": {
+                    "kind": "metric",
+                    "calculationId": "sum_spending"
+                  }
+                }
+              ],
+              "filters": [
+                {
+                  "left": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "cash-flows"
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": "EUR"
+                  },
+                  "operator": "eq"
+                }
+              ],
+              "groupBy": [
+                "month",
+                "currency"
+              ],
+              "orderBy": [],
+              "datasetId": "cash-flows",
+              "planVersion": 1,
+              "generatedSql": "SELECT date_trunc('month', cash_flow_date) AS \"month\", currency AS \"currency\", dec_sum(spending_amount) AS \"sum_spending\"\nFROM vision_analysis.cash_flows_v2\nWHERE currency = $1\nGROUP BY date_trunc('month', cash_flow_date), currency"
+            },
+            "datasets": [
+              {
+                "id": "cash-flows",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "budgeting",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "EUR"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [
+              {
+                "id": "tax_rate",
+                "type": "decimal",
+                "unit": {
+                  "kind": "percentage",
+                  "percentageBasis": "ratio"
+                },
+                "label": "Tax rate",
+                "source": "user",
+                "editable": true,
+                "defaultValue": "0.21"
+              }
+            ],
+            "calculations": [
+              {
+                "id": "sum_spending",
+                "kind": "metric",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "Spending",
+                "expression": "sum_spending",
+                "resultType": "decimal",
+                "dependencies": [],
+                "metricVersion": "analysis-catalog-v1",
+                "languageVersion": "analysis-sql-v1"
+              },
+              {
+                "id": "net_after_tax",
+                "kind": "formula",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "Net after tax",
+                "expression": "sum_spending * 0.79",
+                "resultType": "decimal",
+                "dependencies": [],
+                "languageVersion": "vision-formula-v1"
+              }
+            ],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "month",
+                  "type": "date",
+                  "label": "Month",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "type": "currency",
+                  "label": "Currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_spending",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  },
+                  "label": "Spending",
+                  "nullable": false,
+                  "calculationId": "sum_spending",
+                  "calculationVersion": "analysis-catalog-v1"
+                },
+                {
+                  "id": "net_after_tax",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  },
+                  "label": "Net after tax",
+                  "nullable": true,
+                  "calculationId": "net_after_tax",
+                  "calculationVersion": "vision-formula-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Scenario attached",
+        "workspace": "cross-workspace",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "accounts",
+            "fields": [
+              "account_name",
+              "currency"
+            ]
+          }
+        },
+        "parameters": {
+          "scenarioModel": {
+            "attachments": [
+              {
+                "id": "budget",
+                "fileName": "budget.csv",
+                "importedAt": "2026-05-01T10:00:00.000Z",
+                "sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                "columns": [
+                  {
+                    "id": "account",
+                    "label": "Account",
+                    "type": "string"
+                  },
+                  {
+                    "id": "budget",
+                    "label": "Budget",
+                    "type": "decimal"
+                  }
+                ],
+                "rows": [
+                  {
+                    "account": "Alpha Checking",
+                    "budget": "100.5"
+                  },
+                  {
+                    "account": "Beta Savings",
+                    "budget": 200
+                  }
+                ]
+              }
+            ],
+            "joins": [
+              {
+                "inputId": "budget",
+                "resultColumn": "account_name",
+                "inputColumn": "account"
+              }
+            ]
+          }
+        }
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Scenario attached",
+          "workspace": "cross-workspace",
+          "version": 1,
+          "refreshMode": "live",
+          "parameters": {
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [
+                {
+                  "inputId": "budget",
+                  "inputColumn": "account",
+                  "resultColumn": "account_name"
+                }
+              ],
+              "attachments": [
+                {
+                  "id": "budget",
+                  "rows": [
+                    {
+                      "budget": "100.5",
+                      "account": "Alpha Checking"
+                    },
+                    {
+                      "budget": 200,
+                      "account": "Beta Savings"
+                    }
+                  ],
+                  "sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  "columns": [
+                    {
+                      "id": "account",
+                      "type": "string",
+                      "label": "Account"
+                    },
+                    {
+                      "id": "budget",
+                      "type": "decimal",
+                      "label": "Budget"
+                    }
+                  ],
+                  "fileName": "budget.csv",
+                  "importedAt": "2026-05-01T10:00:00.000Z"
+                }
+              ]
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2026-12-01T17:40:36.031Z",
+          "updatedAt": "2026-12-01T17:40:36.031Z",
+          "definition": {
+            "name": "Scenario attached",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [],
+              "limit": 500,
+              "select": [
+                {
+                  "id": "account_name",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "account_name",
+                    "datasetId": "accounts"
+                  }
+                },
+                {
+                  "id": "currency",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "accounts"
+                  }
+                }
+              ],
+              "filters": [],
+              "groupBy": [],
+              "orderBy": [],
+              "datasetId": "accounts",
+              "planVersion": 1,
+              "generatedSql": "SELECT account_name AS \"account_name\", currency AS \"currency\"\nFROM vision_analysis.accounts_v1"
+            },
+            "datasets": [
+              {
+                "id": "accounts",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "cross-workspace",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "EUR"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "account_name",
+                  "type": "string",
+                  "label": "Account",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "type": "currency",
+                  "label": "Currency",
+                  "nullable": true
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad field",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "nope"
+            ]
+          }
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Unsupported analysis field: nope"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad workspace",
+        "workspace": "personal",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "workspace: Invalid option: expected one of \"budgeting\"|\"portfolio\"|\"research\"|\"cross-workspace\""
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad formula id",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        },
+        "formulas": [
+          {
+            "id": "1bad",
+            "scope": "row",
+            "expression": "1",
+            "resultType": "decimal"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[A-Za-z][A-Za-z0-9._:-]*$/\",\n    \"path\": [\n      \"calculations\",\n      0,\n      \"id\"\n    ],\n    \"message\": \"Invalid string: must match pattern /^[A-Za-z][A-Za-z0-9._:-]*$/\"\n  },\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[A-Za-z][A-Za-z0-9._:-]*$/\",\n    \"path\": [\n      \"expectedResult\",\n      \"columns\",\n      1,\n      \"id\"\n    ],\n    \"message\": \"Invalid string: must match pattern /^[A-Za-z][A-Za-z0-9._:-]*$/\"\n  },\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[A-Za-z][A-Za-z0-9._:-]*$/\",\n    \"path\": [\n      \"expectedResult\",\n      \"columns\",\n      1,\n      \"calculationId\"\n    ],\n    \"message\": \"Invalid string: must match pattern /^[A-Za-z][A-Za-z0-9._:-]*$/\"\n  }\n]"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad scenario join",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "accounts",
+            "fields": [
+              "account_name"
+            ]
+          }
+        },
+        "parameters": {
+          "scenarioModel": {
+            "attachments": [
+              {
+                "id": "budget",
+                "fileName": "budget.csv",
+                "importedAt": "2026-05-01T10:00:00.000Z",
+                "sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                "columns": [
+                  {
+                    "id": "account",
+                    "label": "Account",
+                    "type": "string"
+                  }
+                ],
+                "rows": [
+                  {
+                    "account": "Alpha"
+                  }
+                ]
+              }
+            ],
+            "joins": [
+              {
+                "inputId": "budget",
+                "resultColumn": "missing_column",
+                "inputColumn": "account"
+              }
+            ]
+          }
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Scenario join result column does not exist: missing_column"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_big\",\n    \"maximum\": 200,\n    \"inclusive\": true,\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Too big: expected string to have <=200 characters\"\n  }\n]"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad formula result type",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        },
+        "formulas": [
+          {
+            "id": "pct",
+            "scope": "row",
+            "expression": "1",
+            "resultType": "percentage"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"string\",\n      \"integer\",\n      \"decimal\",\n      \"boolean\",\n      \"date\",\n      \"datetime\",\n      \"currency\"\n    ],\n    \"path\": [\n      \"calculations\",\n      0,\n      \"resultType\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"string\\\"|\\\"integer\\\"|\\\"decimal\\\"|\\\"boolean\\\"|\\\"date\\\"|\\\"datetime\\\"|\\\"currency\\\"\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"string\",\n      \"integer\",\n      \"decimal\",\n      \"boolean\",\n      \"date\",\n      \"datetime\",\n      \"currency\"\n    ],\n    \"path\": [\n      \"expectedResult\",\n      \"columns\",\n      1,\n      \"type\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"string\\\"|\\\"integer\\\"|\\\"decimal\\\"|\\\"boolean\\\"|\\\"date\\\"|\\\"datetime\\\"|\\\"currency\\\"\"\n  }\n]"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad formula unit",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        },
+        "formulas": [
+          {
+            "id": "pct",
+            "scope": "row",
+            "expression": "1",
+            "resultType": "integer",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR",
+              "currencyColumn": "currency"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"calculations\",\n      0,\n      \"unit\",\n      \"currency\"\n    ],\n    \"message\": \"Money units require exactly one literal, parameter or result-column currency\"\n  },\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"calculations\",\n      0,\n      \"unit\"\n    ],\n    \"message\": \"Only decimal calculations may declare a unit\"\n  },\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"expectedResult\",\n      \"columns\",\n      1,\n      \"unit\",\n      \"currency\"\n    ],\n    \"message\": \"Money units require exactly one literal, parameter or result-column currency\"\n  },\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"expectedResult\",\n      \"columns\",\n      1,\n      \"unit\"\n    ],\n    \"message\": \"Only decimal columns may declare a unit\"\n  }\n]"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad assumption default",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        },
+        "assumptions": [
+          {
+            "id": "rate",
+            "label": "Rate",
+            "type": "date",
+            "defaultValue": "not-a-date",
+            "editable": true,
+            "source": "user"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"assumptions\",\n      0,\n      \"defaultValue\"\n    ],\n    \"message\": \"Default value does not match date\"\n  }\n]"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Empty formula label",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        },
+        "formulas": [
+          {
+            "id": "pct",
+            "scope": "row",
+            "expression": "1",
+            "resultType": "decimal",
+            "label": ""
+          }
+        ]
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Empty formula label",
+          "workspace": "budgeting",
+          "version": 1,
+          "refreshMode": "live",
+          "parameters": {
+            "formulaModel": {
+              "formulas": [
+                {
+                  "id": "pct",
+                  "label": "",
+                  "scope": "row",
+                  "expression": "1",
+                  "resultType": "decimal"
+                }
+              ],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2026-12-01T17:40:36.083Z",
+          "updatedAt": "2026-12-01T17:40:36.083Z",
+          "definition": {
+            "name": "Empty formula label",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [],
+              "limit": 500,
+              "select": [
+                {
+                  "id": "transaction_id",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "transaction_id",
+                    "datasetId": "transactions"
+                  }
+                }
+              ],
+              "filters": [],
+              "groupBy": [],
+              "orderBy": [],
+              "datasetId": "transactions",
+              "planVersion": 1,
+              "generatedSql": "SELECT transaction_id AS \"transaction_id\"\nFROM vision_analysis.transactions_v2"
+            },
+            "datasets": [
+              {
+                "id": "transactions",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "budgeting",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "EUR"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [
+              {
+                "id": "pct",
+                "kind": "formula",
+                "label": "pct",
+                "expression": "1",
+                "resultType": "decimal",
+                "dependencies": [],
+                "languageVersion": "vision-formula-v1"
+              }
+            ],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "transaction_id",
+                  "type": "integer",
+                  "label": "Transaction ID",
+                  "nullable": true
+                },
+                {
+                  "id": "pct",
+                  "type": "decimal",
+                  "label": "pct",
+                  "nullable": true,
+                  "calculationId": "pct",
+                  "calculationVersion": "vision-formula-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad query mode",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "mdx",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "querySpec.mode: Invalid discriminator value. Expected 'visual' | 'sql'"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Bad formula rounding",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        },
+        "formulas": [
+          {
+            "id": "pct",
+            "scope": "row",
+            "expression": "1",
+            "resultType": "decimal",
+            "rounding": {
+              "mode": "half-even",
+              "scale": 13
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[\n  {\n    \"origin\": \"number\",\n    \"code\": \"too_big\",\n    \"maximum\": 12,\n    \"inclusive\": true,\n    \"path\": [\n      \"calculations\",\n      0,\n      \"rounding\",\n      \"scale\"\n    ],\n    \"message\": \"Too big: expected number to be <=12\"\n  }\n]"
+        }
+      }
+    },
+    {
+      "operationId": "createSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved",
+      "body": {
+        "name": "Custom SQL without datasets",
+        "workspace": "budgeting",
+        "querySpec": {
+          "mode": "sql",
+          "sql": "SELECT 1 AS one",
+          "datasetIds": [],
+          "columns": [
+            {
+              "id": "one",
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Custom SQL must declare datasets"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Empty formula label",
+              "workspace": "budgeting",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [
+                    {
+                      "id": "pct",
+                      "label": "",
+                      "scope": "row",
+                      "expression": "1",
+                      "resultType": "decimal"
+                    }
+                  ],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.083Z",
+              "updatedAt": "2026-12-01T17:40:36.083Z",
+              "definition": {
+                "name": "Empty formula label",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "transaction_id",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "transaction_id",
+                        "datasetId": "transactions"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [],
+                  "orderBy": [],
+                  "datasetId": "transactions",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT transaction_id AS \"transaction_id\"\nFROM vision_analysis.transactions_v2"
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "pct",
+                    "kind": "formula",
+                    "label": "pct",
+                    "expression": "1",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "languageVersion": "vision-formula-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "transaction_id",
+                      "type": "integer",
+                      "label": "Transaction ID",
+                      "nullable": true
+                    },
+                    {
+                      "id": "pct",
+                      "type": "decimal",
+                      "label": "pct",
+                      "nullable": true,
+                      "calculationId": "pct",
+                      "calculationVersion": "vision-formula-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Scenario attached",
+              "workspace": "cross-workspace",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [
+                    {
+                      "inputId": "budget",
+                      "inputColumn": "account",
+                      "resultColumn": "account_name"
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "id": "budget",
+                      "rows": [
+                        {
+                          "budget": "100.5",
+                          "account": "Alpha Checking"
+                        },
+                        {
+                          "budget": 200,
+                          "account": "Beta Savings"
+                        }
+                      ],
+                      "sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                      "columns": [
+                        {
+                          "id": "account",
+                          "type": "string",
+                          "label": "Account"
+                        },
+                        {
+                          "id": "budget",
+                          "type": "decimal",
+                          "label": "Budget"
+                        }
+                      ],
+                      "fileName": "budget.csv",
+                      "importedAt": "2026-05-01T10:00:00.000Z"
+                    }
+                  ]
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.031Z",
+              "updatedAt": "2026-12-01T17:40:36.031Z",
+              "definition": {
+                "name": "Scenario attached",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "account_name",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "account_name",
+                        "datasetId": "accounts"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "accounts"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [],
+                  "orderBy": [],
+                  "datasetId": "accounts",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT account_name AS \"account_name\", currency AS \"currency\"\nFROM vision_analysis.accounts_v1"
+                },
+                "datasets": [
+                  {
+                    "id": "accounts",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "cross-workspace",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "account_name",
+                      "type": "string",
+                      "label": "Account",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "With formula",
+              "workspace": "budgeting",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [
+                    {
+                      "id": "net_after_tax",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Net after tax",
+                      "scope": "row",
+                      "expression": "sum_spending * 0.79",
+                      "resultType": "decimal"
+                    }
+                  ],
+                  "assumptions": [
+                    {
+                      "id": "tax_rate",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "percentage",
+                        "percentageBasis": "ratio"
+                      },
+                      "label": "Tax rate",
+                      "source": "user",
+                      "editable": true,
+                      "defaultValue": "0.21"
+                    }
+                  ],
+                  "assumptionValues": {
+                    "tax_rate": "0.21"
+                  }
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.019Z",
+              "updatedAt": "2026-12-01T17:40:36.019Z",
+              "definition": {
+                "name": "With formula",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "month",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "month",
+                        "datasetId": "cash-flows"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "cash-flows"
+                      }
+                    },
+                    {
+                      "id": "sum_spending",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "sum_spending"
+                      }
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "cash-flows"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "EUR"
+                      },
+                      "operator": "eq"
+                    }
+                  ],
+                  "groupBy": [
+                    "month",
+                    "currency"
+                  ],
+                  "orderBy": [],
+                  "datasetId": "cash-flows",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT date_trunc('month', cash_flow_date) AS \"month\", currency AS \"currency\", dec_sum(spending_amount) AS \"sum_spending\"\nFROM vision_analysis.cash_flows_v2\nWHERE currency = $1\nGROUP BY date_trunc('month', cash_flow_date), currency"
+                },
+                "datasets": [
+                  {
+                    "id": "cash-flows",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [
+                  {
+                    "id": "tax_rate",
+                    "type": "decimal",
+                    "unit": {
+                      "kind": "percentage",
+                      "percentageBasis": "ratio"
+                    },
+                    "label": "Tax rate",
+                    "source": "user",
+                    "editable": true,
+                    "defaultValue": "0.21"
+                  }
+                ],
+                "calculations": [
+                  {
+                    "id": "sum_spending",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "Spending",
+                    "expression": "sum_spending",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  },
+                  {
+                    "id": "net_after_tax",
+                    "kind": "formula",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "Net after tax",
+                    "expression": "sum_spending * 0.79",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "languageVersion": "vision-formula-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "month",
+                      "type": "date",
+                      "label": "Month",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "sum_spending",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Spending",
+                      "nullable": false,
+                      "calculationId": "sum_spending",
+                      "calculationVersion": "analysis-catalog-v1"
+                    },
+                    {
+                      "id": "net_after_tax",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Net after tax",
+                      "nullable": true,
+                      "calculationId": "net_after_tax",
+                      "calculationVersion": "vision-formula-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Custom ledger scan",
+              "workspace": "research",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.007Z",
+              "updatedAt": "2026-12-01T17:40:36.007Z",
+              "definition": {
+                "name": "Custom ledger scan",
+                "source": {
+                  "kind": "custom-sql",
+                  "text": "SELECT transaction_id AS id, amount AS amount FROM vision_analysis.transactions_v2",
+                  "datasetIds": [
+                    "transactions"
+                  ],
+                  "visualConversion": {
+                    "status": "unsupported",
+                    "reasonCode": "manual-sql-edit"
+                  },
+                  "parameterBindings": []
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "research",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "id",
+                      "type": "integer",
+                      "label": "Transaction",
+                      "nullable": true
+                    },
+                    {
+                      "id": "amount",
+                      "type": "decimal",
+                      "label": "Amount",
+                      "nullable": true
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Positions by currency",
+              "workspace": "portfolio",
+              "version": 1,
+              "refreshMode": "frozen",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:35.995Z",
+              "updatedAt": "2026-12-01T17:40:35.995Z",
+              "definition": {
+                "name": "Positions by currency",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "investment_name",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "investment_name",
+                        "datasetId": "positions"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "positions"
+                      }
+                    },
+                    {
+                      "id": "current_value",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "current_value"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [],
+                  "orderBy": [],
+                  "datasetId": "positions",
+                  "planVersion": 1,
+                  "generatedSql": "/* Canonical financial service; SQL execution is unavailable */"
+                },
+                "datasets": [
+                  {
+                    "id": "positions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "portfolio",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "current_value",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "current value",
+                    "expression": "current_value",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "investment_name",
+                      "type": "string",
+                      "label": "investment name",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "current_value",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "current value",
+                      "nullable": true,
+                      "calculationId": "current_value",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Monthly spending",
+              "workspace": "budgeting",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "USD",
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [
+                {
+                  "kind": "line"
+                }
+              ],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:35.961Z",
+              "updatedAt": "2026-12-01T17:40:35.961Z",
+              "definition": {
+                "name": "Monthly spending",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [
+                    {
+                      "type": "left",
+                      "pathId": "transactions.account",
+                      "datasetId": "accounts"
+                    }
+                  ],
+                  "limit": 50,
+                  "select": [
+                    {
+                      "id": "month",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "month",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "sum_amount",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "sum_amount"
+                      }
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "transaction_date",
+                        "datasetId": "transactions"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "2026-01-01"
+                      },
+                      "operator": "gte"
+                    },
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "memo",
+                        "datasetId": "transactions"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "shop"
+                      },
+                      "operator": "contains"
+                    },
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "comment",
+                        "datasetId": "transactions"
+                      },
+                      "operator": "is-null"
+                    }
+                  ],
+                  "groupBy": [
+                    "month",
+                    "currency"
+                  ],
+                  "orderBy": [
+                    {
+                      "outputId": "sum_amount",
+                      "direction": "desc"
+                    }
+                  ],
+                  "datasetId": "transactions",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.transaction_date >= $1 AND ilike(analysis_base.memo, $2) AND analysis_base.comment IS NULL\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  },
+                  {
+                    "id": "accounts",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "USD"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "sum_amount",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currencyColumn": "currency"
+                    },
+                    "label": "Net amount",
+                    "expression": "sum_amount",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "month",
+                      "type": "date",
+                      "label": "Month",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "sum_amount",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currencyColumn": "currency"
+                      },
+                      "label": "Net amount",
+                      "nullable": false,
+                      "calculationId": "sum_amount",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "legacy-one",
+              "definitionId": "analysis:legacy",
+              "name": "Legacy scan",
+              "workspace": "research",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR"
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-04-02T08:00:00.000Z",
+              "definition": {
+                "name": "Legacy scan",
+                "workspace": "research",
+                "definitionId": "analysis:legacy",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": null
+            }
+          ],
+          "total": 7
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedAnalysis",
+      "method": "PUT",
+      "path": "/api/analysis/saved/legacy-one",
+      "body": {
+        "name": "Legacy scan renamed",
+        "expectedVersion": 2,
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "holdings",
+            "fields": [
+              "event_date"
+            ],
+            "groups": [
+              "event_date"
+            ],
+            "measures": [
+              "count"
+            ]
+          }
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "legacy-one",
+          "definitionId": "analysis:legacy",
+          "name": "Legacy scan renamed",
+          "workspace": "research",
+          "version": 3,
+          "refreshMode": "live",
+          "parameters": {
+            "currency": "EUR",
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2026-12-01T17:40:36.116Z",
+          "definition": {
+            "name": "Legacy scan renamed",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [],
+              "limit": 500,
+              "select": [
+                {
+                  "id": "event_date",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "event_date",
+                    "datasetId": "holdings"
+                  }
+                },
+                {
+                  "id": "count",
+                  "source": {
+                    "kind": "metric",
+                    "calculationId": "count"
+                  }
+                }
+              ],
+              "filters": [],
+              "groupBy": [
+                "event_date"
+              ],
+              "orderBy": [],
+              "datasetId": "holdings",
+              "planVersion": 1,
+              "generatedSql": "SELECT event_date AS \"event_date\", CAST(count(*) AS TEXT) AS \"count\"\nFROM vision_analysis.holding_events_v1\nGROUP BY event_date"
+            },
+            "datasets": [
+              {
+                "id": "holdings",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "research",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "EUR"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "{{today}}"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [
+              {
+                "id": "count",
+                "kind": "metric",
+                "label": "Event count",
+                "expression": "count",
+                "resultType": "integer",
+                "dependencies": [],
+                "metricVersion": "analysis-catalog-v1",
+                "languageVersion": "analysis-sql-v1"
+              }
+            ],
+            "definitionId": "analysis:legacy",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "event_date",
+                  "type": "date",
+                  "label": "Date",
+                  "nullable": true
+                },
+                {
+                  "id": "count",
+                  "type": "integer",
+                  "label": "Event count",
+                  "nullable": false,
+                  "calculationId": "count",
+                  "calculationVersion": "analysis-catalog-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 3
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedAnalysis",
+      "method": "PUT",
+      "path": "/api/analysis/saved/legacy-one",
+      "body": {
+        "expectedVersion": 2,
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        }
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_VERSION_CONFLICT",
+          "message": "Saved analysis changed since this edit was prepared"
+        }
+      }
+    },
+    {
+      "operationId": "updateSavedAnalysis",
+      "method": "PUT",
+      "path": "/api/analysis/saved/missing-one",
+      "body": {
+        "querySpec": {
+          "mode": "visual",
+          "plan": {
+            "datasetId": "transactions",
+            "fields": [
+              "transaction_id"
+            ]
+          }
+        }
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalysisVersions",
+      "method": "GET",
+      "path": "/api/analysis/saved/legacy-one/versions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "version": 3,
+              "definition": {
+                "name": "Legacy scan renamed",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "event_date",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "event_date",
+                        "datasetId": "holdings"
+                      }
+                    },
+                    {
+                      "id": "count",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "count"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [
+                    "event_date"
+                  ],
+                  "orderBy": [],
+                  "datasetId": "holdings",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT event_date AS \"event_date\", CAST(count(*) AS TEXT) AS \"count\"\nFROM vision_analysis.holding_events_v1\nGROUP BY event_date"
+                },
+                "datasets": [
+                  {
+                    "id": "holdings",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "research",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "count",
+                    "kind": "metric",
+                    "label": "Event count",
+                    "expression": "count",
+                    "resultType": "integer",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:legacy",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "event_date",
+                      "type": "date",
+                      "label": "Date",
+                      "nullable": true
+                    },
+                    {
+                      "id": "count",
+                      "type": "integer",
+                      "label": "Event count",
+                      "nullable": false,
+                      "calculationId": "count",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 3
+              },
+              "state": {
+                "charts": [],
+                "parameters": {
+                  "currency": "EUR",
+                  "formulaModel": {
+                    "formulas": [],
+                    "assumptions": [],
+                    "assumptionValues": {}
+                  },
+                  "scenarioModel": {
+                    "joins": [],
+                    "attachments": []
+                  }
+                },
+                "refreshMode": "live",
+                "sourceReferences": []
+              },
+              "createdAt": "2026-12-01T17:40:36.116Z"
+            },
+            {
+              "version": 2,
+              "definition": {
+                "name": "Legacy scan",
+                "workspace": "research",
+                "definitionId": "analysis:legacy",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "state": {
+                "charts": [],
+                "parameters": {
+                  "currency": "EUR"
+                },
+                "refreshMode": "live",
+                "sourceReferences": []
+              },
+              "createdAt": "2026-04-02T08:00:00.000Z"
+            },
+            {
+              "version": 1,
+              "definition": {
+                "name": "Legacy scan",
+                "workspace": "research",
+                "definitionId": "analysis:legacy",
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "state": null,
+              "createdAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "restoreSavedAnalysisVersion",
+      "method": "POST",
+      "path": "/api/analysis/saved/legacy-one/restore",
+      "body": {
+        "version": 2,
+        "expectedVersion": 3
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "legacy-one",
+          "definitionId": "analysis:legacy",
+          "name": "Legacy scan",
+          "workspace": "research",
+          "version": 4,
+          "refreshMode": "live",
+          "parameters": {
+            "currency": "EUR"
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "never-run",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2026-12-01T17:40:36.143Z",
+          "definition": {
+            "name": "Legacy scan",
+            "workspace": "research",
+            "definitionId": "analysis:legacy",
+            "contractVersion": 1,
+            "definitionVersion": 4
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "restoreSavedAnalysisVersion",
+      "method": "POST",
+      "path": "/api/analysis/saved/legacy-one/restore",
+      "body": {
+        "version": 1,
+        "expectedVersion": 4
+      },
+      "status": 409,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_LEGACY_VERSION_STATE_UNAVAILABLE",
+          "message": "This legacy version does not contain enough state for a safe restore"
+        }
+      }
+    },
+    {
+      "operationId": "restoreSavedAnalysisVersion",
+      "method": "POST",
+      "path": "/api/analysis/saved/legacy-one/restore",
+      "body": {
+        "version": 99,
+        "expectedVersion": 4
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Saved analysis version not found"
+        }
+      }
+    },
+    {
+      "operationId": "restoreSavedAnalysisVersion",
+      "method": "POST",
+      "path": "/api/analysis/saved/missing-one/restore",
+      "body": {
+        "version": 1,
+        "expectedVersion": 1
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "legacy-one",
+              "definitionId": "analysis:legacy",
+              "name": "Legacy scan",
+              "workspace": "research",
+              "version": 4,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR"
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-12-01T17:40:36.143Z",
+              "definition": {
+                "name": "Legacy scan",
+                "workspace": "research",
+                "definitionId": "analysis:legacy",
+                "contractVersion": 1,
+                "definitionVersion": 4
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Empty formula label",
+              "workspace": "budgeting",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [
+                    {
+                      "id": "pct",
+                      "label": "",
+                      "scope": "row",
+                      "expression": "1",
+                      "resultType": "decimal"
+                    }
+                  ],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.083Z",
+              "updatedAt": "2026-12-01T17:40:36.083Z",
+              "definition": {
+                "name": "Empty formula label",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "transaction_id",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "transaction_id",
+                        "datasetId": "transactions"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [],
+                  "orderBy": [],
+                  "datasetId": "transactions",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT transaction_id AS \"transaction_id\"\nFROM vision_analysis.transactions_v2"
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "pct",
+                    "kind": "formula",
+                    "label": "pct",
+                    "expression": "1",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "languageVersion": "vision-formula-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "transaction_id",
+                      "type": "integer",
+                      "label": "Transaction ID",
+                      "nullable": true
+                    },
+                    {
+                      "id": "pct",
+                      "type": "decimal",
+                      "label": "pct",
+                      "nullable": true,
+                      "calculationId": "pct",
+                      "calculationVersion": "vision-formula-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Scenario attached",
+              "workspace": "cross-workspace",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [
+                    {
+                      "inputId": "budget",
+                      "inputColumn": "account",
+                      "resultColumn": "account_name"
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "id": "budget",
+                      "rows": [
+                        {
+                          "budget": "100.5",
+                          "account": "Alpha Checking"
+                        },
+                        {
+                          "budget": 200,
+                          "account": "Beta Savings"
+                        }
+                      ],
+                      "sha256": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                      "columns": [
+                        {
+                          "id": "account",
+                          "type": "string",
+                          "label": "Account"
+                        },
+                        {
+                          "id": "budget",
+                          "type": "decimal",
+                          "label": "Budget"
+                        }
+                      ],
+                      "fileName": "budget.csv",
+                      "importedAt": "2026-05-01T10:00:00.000Z"
+                    }
+                  ]
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.031Z",
+              "updatedAt": "2026-12-01T17:40:36.031Z",
+              "definition": {
+                "name": "Scenario attached",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "account_name",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "account_name",
+                        "datasetId": "accounts"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "accounts"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [],
+                  "orderBy": [],
+                  "datasetId": "accounts",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT account_name AS \"account_name\", currency AS \"currency\"\nFROM vision_analysis.accounts_v1"
+                },
+                "datasets": [
+                  {
+                    "id": "accounts",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "cross-workspace",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "account_name",
+                      "type": "string",
+                      "label": "Account",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "With formula",
+              "workspace": "budgeting",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [
+                    {
+                      "id": "net_after_tax",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Net after tax",
+                      "scope": "row",
+                      "expression": "sum_spending * 0.79",
+                      "resultType": "decimal"
+                    }
+                  ],
+                  "assumptions": [
+                    {
+                      "id": "tax_rate",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "percentage",
+                        "percentageBasis": "ratio"
+                      },
+                      "label": "Tax rate",
+                      "source": "user",
+                      "editable": true,
+                      "defaultValue": "0.21"
+                    }
+                  ],
+                  "assumptionValues": {
+                    "tax_rate": "0.21"
+                  }
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.019Z",
+              "updatedAt": "2026-12-01T17:40:36.019Z",
+              "definition": {
+                "name": "With formula",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "month",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "month",
+                        "datasetId": "cash-flows"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "cash-flows"
+                      }
+                    },
+                    {
+                      "id": "sum_spending",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "sum_spending"
+                      }
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "cash-flows"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "EUR"
+                      },
+                      "operator": "eq"
+                    }
+                  ],
+                  "groupBy": [
+                    "month",
+                    "currency"
+                  ],
+                  "orderBy": [],
+                  "datasetId": "cash-flows",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT date_trunc('month', cash_flow_date) AS \"month\", currency AS \"currency\", dec_sum(spending_amount) AS \"sum_spending\"\nFROM vision_analysis.cash_flows_v2\nWHERE currency = $1\nGROUP BY date_trunc('month', cash_flow_date), currency"
+                },
+                "datasets": [
+                  {
+                    "id": "cash-flows",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [
+                  {
+                    "id": "tax_rate",
+                    "type": "decimal",
+                    "unit": {
+                      "kind": "percentage",
+                      "percentageBasis": "ratio"
+                    },
+                    "label": "Tax rate",
+                    "source": "user",
+                    "editable": true,
+                    "defaultValue": "0.21"
+                  }
+                ],
+                "calculations": [
+                  {
+                    "id": "sum_spending",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "Spending",
+                    "expression": "sum_spending",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  },
+                  {
+                    "id": "net_after_tax",
+                    "kind": "formula",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "Net after tax",
+                    "expression": "sum_spending * 0.79",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "languageVersion": "vision-formula-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "month",
+                      "type": "date",
+                      "label": "Month",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "sum_spending",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Spending",
+                      "nullable": false,
+                      "calculationId": "sum_spending",
+                      "calculationVersion": "analysis-catalog-v1"
+                    },
+                    {
+                      "id": "net_after_tax",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "Net after tax",
+                      "nullable": true,
+                      "calculationId": "net_after_tax",
+                      "calculationVersion": "vision-formula-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Custom ledger scan",
+              "workspace": "research",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:36.007Z",
+              "updatedAt": "2026-12-01T17:40:36.007Z",
+              "definition": {
+                "name": "Custom ledger scan",
+                "source": {
+                  "kind": "custom-sql",
+                  "text": "SELECT transaction_id AS id, amount AS amount FROM vision_analysis.transactions_v2",
+                  "datasetIds": [
+                    "transactions"
+                  ],
+                  "visualConversion": {
+                    "status": "unsupported",
+                    "reasonCode": "manual-sql-edit"
+                  },
+                  "parameterBindings": []
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "research",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "id",
+                      "type": "integer",
+                      "label": "Transaction",
+                      "nullable": true
+                    },
+                    {
+                      "id": "amount",
+                      "type": "decimal",
+                      "label": "Amount",
+                      "nullable": true
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Positions by currency",
+              "workspace": "portfolio",
+              "version": 1,
+              "refreshMode": "frozen",
+              "parameters": {
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:35.995Z",
+              "updatedAt": "2026-12-01T17:40:35.995Z",
+              "definition": {
+                "name": "Positions by currency",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [],
+                  "limit": 500,
+                  "select": [
+                    {
+                      "id": "investment_name",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "investment_name",
+                        "datasetId": "positions"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "positions"
+                      }
+                    },
+                    {
+                      "id": "current_value",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "current_value"
+                      }
+                    }
+                  ],
+                  "filters": [],
+                  "groupBy": [],
+                  "orderBy": [],
+                  "datasetId": "positions",
+                  "planVersion": 1,
+                  "generatedSql": "/* Canonical financial service; SQL execution is unavailable */"
+                },
+                "datasets": [
+                  {
+                    "id": "positions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "portfolio",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "EUR"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "current_value",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currency": "EUR"
+                    },
+                    "label": "current value",
+                    "expression": "current_value",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "investment_name",
+                      "type": "string",
+                      "label": "investment name",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "current_value",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currency": "EUR"
+                      },
+                      "label": "current value",
+                      "nullable": true,
+                      "calculationId": "current_value",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "{{uuid}}",
+              "definitionId": "analysis:{{uuid}}",
+              "name": "Monthly spending",
+              "workspace": "budgeting",
+              "version": 1,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "USD",
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                },
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [
+                {
+                  "kind": "line"
+                }
+              ],
+              "sourceReferences": [],
+              "refreshStatus": "never-run",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2026-12-01T17:40:35.961Z",
+              "updatedAt": "2026-12-01T17:40:35.961Z",
+              "definition": {
+                "name": "Monthly spending",
+                "source": {
+                  "kind": "visual-plan",
+                  "joins": [
+                    {
+                      "type": "left",
+                      "pathId": "transactions.account",
+                      "datasetId": "accounts"
+                    }
+                  ],
+                  "limit": 50,
+                  "select": [
+                    {
+                      "id": "month",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "month",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "currency",
+                      "source": {
+                        "kind": "field",
+                        "columnId": "currency",
+                        "datasetId": "transactions"
+                      }
+                    },
+                    {
+                      "id": "sum_amount",
+                      "source": {
+                        "kind": "metric",
+                        "calculationId": "sum_amount"
+                      }
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "transaction_date",
+                        "datasetId": "transactions"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "2026-01-01"
+                      },
+                      "operator": "gte"
+                    },
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "memo",
+                        "datasetId": "transactions"
+                      },
+                      "right": {
+                        "kind": "literal",
+                        "value": "shop"
+                      },
+                      "operator": "contains"
+                    },
+                    {
+                      "left": {
+                        "kind": "field",
+                        "columnId": "comment",
+                        "datasetId": "transactions"
+                      },
+                      "operator": "is-null"
+                    }
+                  ],
+                  "groupBy": [
+                    "month",
+                    "currency"
+                  ],
+                  "orderBy": [
+                    {
+                      "outputId": "sum_amount",
+                      "direction": "desc"
+                    }
+                  ],
+                  "datasetId": "transactions",
+                  "planVersion": 1,
+                  "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.transaction_date >= $1 AND ilike(analysis_base.memo, $2) AND analysis_base.comment IS NULL\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+                },
+                "datasets": [
+                  {
+                    "id": "transactions",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  },
+                  {
+                    "id": "accounts",
+                    "schemaVersion": 1,
+                    "requiredColumns": [],
+                    "authorizationScope": "local-user-database"
+                  }
+                ],
+                "reporting": {
+                  "dateToParameterId": "date_to",
+                  "currencyParameterId": "currency",
+                  "dateFromParameterId": "date_from",
+                  "timezoneParameterId": "timezone"
+                },
+                "workspace": "budgeting",
+                "parameters": [
+                  {
+                    "id": "currency",
+                    "type": "currency",
+                    "label": "Reporting currency",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "USD"
+                  },
+                  {
+                    "id": "timezone",
+                    "type": "string",
+                    "label": "Reporting timezone",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "Europe/Brussels"
+                  },
+                  {
+                    "id": "date_from",
+                    "type": "date",
+                    "label": "From",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "2000-01-01"
+                  },
+                  {
+                    "id": "date_to",
+                    "type": "date",
+                    "label": "To",
+                    "required": true,
+                    "sensitive": false,
+                    "defaultValue": "{{today}}"
+                  }
+                ],
+                "assumptions": [],
+                "calculations": [
+                  {
+                    "id": "sum_amount",
+                    "kind": "metric",
+                    "unit": {
+                      "kind": "money",
+                      "currencyColumn": "currency"
+                    },
+                    "label": "Net amount",
+                    "expression": "sum_amount",
+                    "resultType": "decimal",
+                    "dependencies": [],
+                    "metricVersion": "analysis-catalog-v1",
+                    "languageVersion": "analysis-sql-v1"
+                  }
+                ],
+                "definitionId": "analysis:{{uuid}}",
+                "presentations": [],
+                "expectedResult": {
+                  "columns": [
+                    {
+                      "id": "month",
+                      "type": "date",
+                      "label": "Month",
+                      "nullable": true
+                    },
+                    {
+                      "id": "currency",
+                      "type": "currency",
+                      "label": "Currency",
+                      "nullable": true
+                    },
+                    {
+                      "id": "sum_amount",
+                      "type": "decimal",
+                      "unit": {
+                        "kind": "money",
+                        "currencyColumn": "currency"
+                      },
+                      "label": "Net amount",
+                      "nullable": false,
+                      "calculationId": "sum_amount",
+                      "calculationVersion": "analysis-catalog-v1"
+                    }
+                  ]
+                },
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            }
+          ],
+          "total": 7
+        }
+      }
+    }
+  ]
+}

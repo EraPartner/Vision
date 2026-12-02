@@ -1,0 +1,4995 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "steps": [
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "a",
+            "amount": "abc"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "convert",
+            "columnId": "amount",
+            "targetType": "decimal",
+            "onError": "null"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "account": "a",
+              "amount": null
+            }
+          ],
+          "columns": [
+            {
+              "id": "account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "stepIndex": 0,
+              "type": "convert",
+              "inputRows": 1,
+              "outputRows": 1,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": false,
+            "returnedRows": 1
+          },
+          "errors": [
+            {
+              "stepIndex": 0,
+              "rowIndex": 0,
+              "columnId": "amount",
+              "message": "[DecimalError] Invalid argument: abc"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "kind": "food",
+            "amount": "abc"
+          },
+          {
+            "kind": "rent",
+            "amount": "10"
+          }
+        ],
+        "columns": [
+          {
+            "id": "kind",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "pivot",
+            "nameColumn": "kind",
+            "valueColumn": "amount"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "[DecimalError] Invalid argument: abc"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "account": "checking",
+            "amount": "100.5",
+            "active": "yes"
+          },
+          {
+            "month": "bad-date",
+            "account": "savings",
+            "amount": "50",
+            "active": "true"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "type": "date"
+          },
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          },
+          {
+            "id": "active",
+            "type": "boolean"
+          }
+        ],
+        "steps": [
+          {
+            "type": "convert",
+            "columnId": "month",
+            "targetType": "date",
+            "onError": "null"
+          },
+          {
+            "type": "convert",
+            "columnId": "active",
+            "targetType": "boolean",
+            "onError": "null"
+          },
+          {
+            "type": "convert",
+            "columnId": "amount",
+            "targetType": "integer",
+            "onError": "null"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "account": "checking",
+              "amount": null,
+              "active": null
+            },
+            {
+              "month": null,
+              "account": "savings",
+              "amount": 50,
+              "active": true
+            }
+          ],
+          "columns": [
+            {
+              "id": "month",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "type": "integer",
+              "nullable": true
+            },
+            {
+              "id": "active",
+              "type": "boolean",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "stepIndex": 0,
+              "type": "convert",
+              "inputRows": 2,
+              "outputRows": 2,
+              "unmatchedRows": 0
+            },
+            {
+              "stepIndex": 1,
+              "type": "convert",
+              "inputRows": 2,
+              "outputRows": 2,
+              "unmatchedRows": 0
+            },
+            {
+              "stepIndex": 2,
+              "type": "convert",
+              "inputRows": 2,
+              "outputRows": 2,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": false,
+            "returnedRows": 2
+          },
+          "errors": [
+            {
+              "stepIndex": 0,
+              "rowIndex": 1,
+              "columnId": "month",
+              "message": "Cannot convert bad-date to date"
+            },
+            {
+              "stepIndex": 1,
+              "rowIndex": 0,
+              "columnId": "active",
+              "message": "Cannot convert yes to boolean"
+            },
+            {
+              "stepIndex": 2,
+              "rowIndex": 0,
+              "columnId": "amount",
+              "message": "Cannot convert 100.5 to integer"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "checking",
+            "amount": "100"
+          },
+          {
+            "account": "savings",
+            "amount": "200"
+          },
+          {
+            "account": "unknown",
+            "amount": "1"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "lookup",
+            "keys": [
+              "account"
+            ],
+            "inputKeys": [
+              "account_id"
+            ],
+            "input": {
+              "rows": [
+                {
+                  "account_id": "checking",
+                  "rate": "0.5"
+                },
+                {
+                  "account_id": "savings",
+                  "rate": "0.25"
+                }
+              ],
+              "columns": [
+                {
+                  "id": "account_id",
+                  "type": "string"
+                },
+                {
+                  "id": "rate",
+                  "type": "decimal"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "account": "checking",
+              "amount": "100",
+              "input.rate": "0.5"
+            },
+            {
+              "account": "savings",
+              "amount": "200",
+              "input.rate": "0.25"
+            },
+            {
+              "account": "unknown",
+              "amount": "1",
+              "input.rate": null
+            }
+          ],
+          "columns": [
+            {
+              "id": "account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            },
+            {
+              "id": "input.rate",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "sourceHash": "4859c8557364ff36e253c746a111038a3997c3f677cba1f729ea1c9f89b445a4",
+              "stepIndex": 0,
+              "type": "lookup",
+              "inputRows": 3,
+              "outputRows": 3,
+              "unmatchedRows": 1,
+              "cardinality": "many-to-one"
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 3
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "checking"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          }
+        ],
+        "steps": [
+          {
+            "type": "lookup",
+            "keys": [
+              "account"
+            ],
+            "inputKeys": [
+              "account_id"
+            ],
+            "input": {
+              "rows": [
+                {
+                  "account_id": "checking",
+                  "rate": "0.5"
+                },
+                {
+                  "account_id": "checking",
+                  "rate": "0.25"
+                }
+              ],
+              "columns": [
+                {
+                  "id": "account_id",
+                  "type": "string"
+                },
+                {
+                  "id": "rate",
+                  "type": "decimal"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Lookup would multiply rows: duplicate input key"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "checking"
+          },
+          {
+            "account": "other"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          }
+        ],
+        "steps": [
+          {
+            "type": "lookup",
+            "keys": [
+              "account"
+            ],
+            "inputKeys": [
+              "account_id"
+            ],
+            "requireMatch": true,
+            "input": {
+              "rows": [
+                {
+                  "account_id": "checking",
+                  "rate": "0.5"
+                }
+              ],
+              "columns": [
+                {
+                  "id": "account_id",
+                  "type": "string"
+                },
+                {
+                  "id": "rate",
+                  "type": "decimal"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Lookup has 1 unmatched rows"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "a",
+            "amount": "10"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "append",
+            "input": {
+              "rows": [
+                {
+                  "account": "b",
+                  "amount": "20"
+                },
+                {
+                  "account": "c",
+                  "amount": null
+                }
+              ],
+              "columns": [
+                {
+                  "id": "account",
+                  "type": "string"
+                },
+                {
+                  "id": "amount",
+                  "type": "decimal"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "account": "a",
+              "amount": "10"
+            },
+            {
+              "account": "b",
+              "amount": "20"
+            },
+            {
+              "account": "c",
+              "amount": null
+            }
+          ],
+          "columns": [
+            {
+              "id": "account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            }
+          ],
+          "lineage": [
+            {
+              "sourceHash": "8c356837d0d849e5efdc187da48c8f007dc64fee738f9bd6887e123e293514a1",
+              "stepIndex": 0,
+              "type": "append",
+              "inputRows": 1,
+              "outputRows": 3,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 3
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "a",
+            "amount": "10"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "append",
+            "input": {
+              "rows": [
+                {
+                  "account": "b",
+                  "amount": 20
+                }
+              ],
+              "columns": [
+                {
+                  "id": "account",
+                  "type": "string"
+                },
+                {
+                  "id": "amount",
+                  "type": "integer"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Append requires matching column identifiers and types"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "type": "calculate",
+            "formula": {
+              "id": "double",
+              "scope": "row",
+              "expression": "row.amount * 2"
+            },
+            "assumptions": {}
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2",
+              "double": "201"
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1",
+              "double": "100.5"
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4",
+              "double": "400"
+            }
+          ],
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "double",
+              "label": "double",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "lineage": [
+            {
+              "stepIndex": 0,
+              "type": "calculate",
+              "inputRows": 3,
+              "outputRows": 3,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 3
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "type": "calculate",
+            "formula": {
+              "id": "total",
+              "scope": "summary",
+              "expression": "SUM(row.amount)"
+            }
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Preparation calculations must have row scope"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "checking",
+            "amount": "100",
+            "fee": "10"
+          },
+          {
+            "account": "savings",
+            "amount": "200",
+            "fee": "5"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          },
+          {
+            "id": "fee",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "unpivot",
+            "columnIds": [
+              "amount",
+              "fee"
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "account": "checking",
+              "variable": "amount",
+              "value": "100"
+            },
+            {
+              "account": "checking",
+              "variable": "fee",
+              "value": "10"
+            },
+            {
+              "account": "savings",
+              "variable": "amount",
+              "value": "200"
+            },
+            {
+              "account": "savings",
+              "variable": "fee",
+              "value": "5"
+            }
+          ],
+          "columns": [
+            {
+              "id": "account",
+              "type": "string"
+            },
+            {
+              "id": "variable",
+              "label": "Variable",
+              "type": "string"
+            },
+            {
+              "id": "value",
+              "type": "decimal",
+              "label": "Value"
+            }
+          ],
+          "lineage": [
+            {
+              "stepIndex": 0,
+              "type": "unpivot",
+              "inputRows": 2,
+              "outputRows": 4,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 4
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "account": "checking",
+            "kind": "food",
+            "amount": "100"
+          },
+          {
+            "account": "checking",
+            "kind": "rent",
+            "amount": "50"
+          },
+          {
+            "account": "savings",
+            "kind": "food",
+            "amount": "200"
+          }
+        ],
+        "columns": [
+          {
+            "id": "account",
+            "type": "string"
+          },
+          {
+            "id": "kind",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "type": "pivot",
+            "groupColumns": [
+              "account"
+            ],
+            "nameColumn": "kind",
+            "valueColumn": "amount"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "account": "checking",
+              "pivot_0": "100",
+              "pivot_1": "50"
+            },
+            {
+              "account": "savings",
+              "pivot_0": "200",
+              "pivot_1": null
+            }
+          ],
+          "columns": [
+            {
+              "id": "account",
+              "type": "string"
+            },
+            {
+              "id": "pivot_0",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "label": "food",
+              "nullable": true
+            },
+            {
+              "id": "pivot_1",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "label": "rent",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "stepIndex": 0,
+              "type": "pivot",
+              "inputRows": 3,
+              "outputRows": 2,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 2
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "kind": "food",
+            "account": "checking"
+          },
+          {
+            "kind": "food",
+            "account": "savings"
+          },
+          {
+            "kind": "rent",
+            "account": "checking"
+          }
+        ],
+        "columns": [
+          {
+            "id": "kind",
+            "type": "string"
+          },
+          {
+            "id": "account",
+            "type": "string"
+          }
+        ],
+        "steps": [
+          {
+            "type": "pivot",
+            "nameColumn": "kind",
+            "valueColumn": "account",
+            "aggregate": "count"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Pivot requires a numeric value and supported aggregation"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "kind": "food",
+            "amount": "100"
+          },
+          {
+            "kind": "rent",
+            "amount": null
+          }
+        ],
+        "columns": [
+          {
+            "id": "kind",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "steps": [
+          {
+            "type": "pivot",
+            "nameColumn": "kind",
+            "valueColumn": "amount"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "pivot_0": "100",
+              "pivot_1": null
+            }
+          ],
+          "columns": [
+            {
+              "id": "pivot_0",
+              "type": "decimal",
+              "label": "food",
+              "nullable": true
+            },
+            {
+              "id": "pivot_1",
+              "type": "decimal",
+              "label": "rent",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "stepIndex": 0,
+              "type": "pivot",
+              "inputRows": 2,
+              "outputRows": 1,
+              "unmatchedRows": 0
+            }
+          ],
+          "coverage": {
+            "complete": false,
+            "returnedRows": 1
+          },
+          "errors": [
+            {
+              "stepIndex": 0,
+              "columnId": "amount",
+              "code": "MISSING_CONTRIBUTOR",
+              "message": "Pivot total withheld because a contributing value is missing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "type": "explode"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Unsupported preparation step: explode"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "type": "convert",
+            "columnId": "nope",
+            "targetType": "string"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Unknown analysis column: nope"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          },
+          {
+            "month": "2024-04-30",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": null,
+            "units": null
+          },
+          {
+            "month": "2024-05-31",
+            "currency": "USD",
+            "account": "checking",
+            "amount": "75",
+            "units": "3"
+          },
+          {
+            "month": "2024-06-30",
+            "currency": "USD",
+            "account": "checking",
+            "amount": "25",
+            "units": "5"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          {
+            "id": "units",
+            "label": "Units",
+            "type": "decimal",
+            "unit": {
+              "kind": "quantity",
+              "instrumentId": "inv-1"
+            }
+          }
+        ],
+        "dateColumn": "month",
+        "valueColumns": [
+          "amount"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Aggregation requires currency separation"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "dateColumn": "month",
+        "valueColumns": [
+          "amount"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-01",
+              "period_missing": false,
+              "amount": "100.5",
+              "amount_previous": null,
+              "amount_yoy": null,
+              "amount_change": null,
+              "amount_change_percent": null,
+              "amount_yoy_change": null,
+              "amount_yoy_percent": null,
+              "amount_rolling_average": "100.5",
+              "amount_cumulative": "100.5"
+            },
+            {
+              "month": "2024-02-01",
+              "period_missing": false,
+              "amount": "50.25",
+              "amount_previous": "100.5",
+              "amount_yoy": null,
+              "amount_change": "-50.25",
+              "amount_change_percent": "-50",
+              "amount_yoy_change": null,
+              "amount_yoy_percent": null,
+              "amount_rolling_average": "75.375",
+              "amount_cumulative": "150.75"
+            },
+            {
+              "month": "2024-03-01",
+              "period_missing": false,
+              "amount": "200",
+              "amount_previous": "50.25",
+              "amount_yoy": null,
+              "amount_change": "149.75",
+              "amount_change_percent": "298.009950248756218905472636816",
+              "amount_yoy_change": null,
+              "amount_yoy_percent": null,
+              "amount_rolling_average": "116.916666666666666666666666667",
+              "amount_cumulative": "350.75"
+            }
+          ],
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "period_missing",
+              "label": "Missing period",
+              "type": "boolean"
+            },
+            {
+              "id": "amount_previous",
+              "label": "Amount previous",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_yoy",
+              "label": "Amount yoy",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_change",
+              "label": "Amount change",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_change_percent",
+              "label": "Amount change percent",
+              "type": "decimal",
+              "unit": {
+                "kind": "percentage",
+                "percentageBasis": "percent"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_yoy_change",
+              "label": "Amount yoy change",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_yoy_percent",
+              "label": "Amount yoy percent",
+              "type": "decimal",
+              "unit": {
+                "kind": "percentage",
+                "percentageBasis": "percent"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_rolling_average",
+              "label": "Amount rolling average",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "amount_cumulative",
+              "label": "Amount cumulative",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "type": "calendar-comparison",
+              "bucket": "month",
+              "missing": "null",
+              "rollingWindow": 3,
+              "aggregation": "sum"
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 3,
+            "missingPeriods": 0
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [
+          {
+            "month": "2024-01-01",
+            "amount": "10"
+          },
+          {
+            "month": "2024-01-15",
+            "amount": "30"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "type": "date"
+          },
+          {
+            "id": "amount",
+            "type": "decimal"
+          }
+        ],
+        "dateColumn": "month",
+        "valueColumns": [
+          "amount"
+        ],
+        "bucket": "week",
+        "missing": "zero",
+        "from": "2024-01-01",
+        "to": "2024-01-15"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-01",
+              "period_missing": false,
+              "amount": "10",
+              "amount_previous": null,
+              "amount_yoy": null,
+              "amount_change": null,
+              "amount_change_percent": null,
+              "amount_yoy_change": null,
+              "amount_yoy_percent": null,
+              "amount_rolling_average": "10",
+              "amount_cumulative": "10"
+            },
+            {
+              "month": "2024-01-08",
+              "period_missing": true,
+              "amount": "0",
+              "amount_previous": "10",
+              "amount_yoy": null,
+              "amount_change": "-10",
+              "amount_change_percent": "-100",
+              "amount_yoy_change": null,
+              "amount_yoy_percent": null,
+              "amount_rolling_average": "5",
+              "amount_cumulative": "10"
+            },
+            {
+              "month": "2024-01-15",
+              "period_missing": false,
+              "amount": "30",
+              "amount_previous": "0",
+              "amount_yoy": null,
+              "amount_change": "30",
+              "amount_change_percent": null,
+              "amount_yoy_change": null,
+              "amount_yoy_percent": null,
+              "amount_rolling_average": "13.3333333333333333333333333333",
+              "amount_cumulative": "40"
+            }
+          ],
+          "columns": [
+            {
+              "id": "month",
+              "type": "date"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            },
+            {
+              "id": "period_missing",
+              "label": "Missing period",
+              "type": "boolean"
+            },
+            {
+              "id": "amount_previous",
+              "type": "decimal",
+              "label": "amount previous",
+              "nullable": true
+            },
+            {
+              "id": "amount_yoy",
+              "type": "decimal",
+              "label": "amount yoy",
+              "nullable": true
+            },
+            {
+              "id": "amount_change",
+              "type": "decimal",
+              "label": "amount change",
+              "nullable": true
+            },
+            {
+              "id": "amount_change_percent",
+              "type": "decimal",
+              "label": "amount change percent",
+              "nullable": true,
+              "unit": {
+                "kind": "percentage",
+                "percentageBasis": "percent"
+              }
+            },
+            {
+              "id": "amount_yoy_change",
+              "type": "decimal",
+              "label": "amount yoy change",
+              "nullable": true
+            },
+            {
+              "id": "amount_yoy_percent",
+              "type": "decimal",
+              "label": "amount yoy percent",
+              "nullable": true,
+              "unit": {
+                "kind": "percentage",
+                "percentageBasis": "percent"
+              }
+            },
+            {
+              "id": "amount_rolling_average",
+              "type": "decimal",
+              "label": "amount rolling average",
+              "nullable": true
+            },
+            {
+              "id": "amount_cumulative",
+              "type": "decimal",
+              "label": "amount cumulative",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "type": "calendar-comparison",
+              "bucket": "week",
+              "missing": "zero",
+              "rollingWindow": 3,
+              "aggregation": "sum"
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 3,
+            "missingPeriods": 1
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          },
+          {
+            "month": "2024-04-30",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": null,
+            "units": null
+          },
+          {
+            "month": "2024-05-31",
+            "currency": "USD",
+            "account": "checking",
+            "amount": "75",
+            "units": "3"
+          },
+          {
+            "month": "2024-06-30",
+            "currency": "USD",
+            "account": "checking",
+            "amount": "25",
+            "units": "5"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          {
+            "id": "units",
+            "label": "Units",
+            "type": "decimal",
+            "unit": {
+              "kind": "quantity",
+              "instrumentId": "inv-1"
+            }
+          }
+        ],
+        "dateColumn": "month",
+        "valueColumns": [
+          "amount"
+        ],
+        "bucket": "decade"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Invalid calendar comparison configuration"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          },
+          {
+            "month": "2024-04-30",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": null,
+            "units": null
+          },
+          {
+            "month": "2024-05-31",
+            "currency": "USD",
+            "account": "checking",
+            "amount": "75",
+            "units": "3"
+          },
+          {
+            "month": "2024-06-30",
+            "currency": "USD",
+            "account": "checking",
+            "amount": "25",
+            "units": "5"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          {
+            "id": "units",
+            "label": "Units",
+            "type": "decimal",
+            "unit": {
+              "kind": "quantity",
+              "instrumentId": "inv-1"
+            }
+          }
+        ],
+        "dateColumn": "month",
+        "valueColumns": [
+          "account"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Time comparisons require numeric measures"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "balance": "100"
+          },
+          {
+            "month": "2024-02-29",
+            "balance": "90"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "type": "date"
+          },
+          {
+            "id": "balance",
+            "type": "decimal",
+            "temporalKind": "stock"
+          }
+        ],
+        "dateColumn": "month",
+        "valueColumns": [
+          "balance"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Stock/balance measures require last aggregation"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "scenarios",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "total",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + assumption.growth"
+          }
+        ],
+        "assumptions": {
+          "growth": "10"
+        },
+        "assumptionUnits": {
+          "growth": "EUR"
+        },
+        "scenarios": [
+          {
+            "id": "base",
+            "name": "Base case"
+          },
+          {
+            "id": "high",
+            "assumptions": {
+              "growth": "20"
+            }
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "scenarios": [
+            {
+              "id": "base",
+              "name": "Base case",
+              "assumptions": {
+                "growth": "10"
+              },
+              "assumptionUnits": {
+                "growth": "EUR"
+              },
+              "rows": [
+                {
+                  "month": "2024-01-31",
+                  "currency": "EUR",
+                  "account": "checking",
+                  "amount": "100.5",
+                  "units": "2"
+                },
+                {
+                  "month": "2024-02-29",
+                  "currency": "EUR",
+                  "account": "checking",
+                  "amount": "50.25",
+                  "units": "1"
+                },
+                {
+                  "month": "2024-03-31",
+                  "currency": "EUR",
+                  "account": "savings",
+                  "amount": "200",
+                  "units": "4"
+                }
+              ],
+              "summaries": {
+                "total": "360.75"
+              },
+              "errors": [],
+              "complete": true,
+              "formulaUnits": {
+                "total": {
+                  "kind": "money",
+                  "currency": "EUR"
+                }
+              },
+              "languageVersion": "vision-formula-v1"
+            },
+            {
+              "id": "high",
+              "name": "high",
+              "assumptions": {
+                "growth": "20"
+              },
+              "assumptionUnits": {
+                "growth": "EUR"
+              },
+              "rows": [
+                {
+                  "month": "2024-01-31",
+                  "currency": "EUR",
+                  "account": "checking",
+                  "amount": "100.5",
+                  "units": "2"
+                },
+                {
+                  "month": "2024-02-29",
+                  "currency": "EUR",
+                  "account": "checking",
+                  "amount": "50.25",
+                  "units": "1"
+                },
+                {
+                  "month": "2024-03-31",
+                  "currency": "EUR",
+                  "account": "savings",
+                  "amount": "200",
+                  "units": "4"
+                }
+              ],
+              "summaries": {
+                "total": "370.75"
+              },
+              "errors": [],
+              "complete": true,
+              "formulaUnits": {
+                "total": {
+                  "kind": "money",
+                  "currency": "EUR"
+                }
+              },
+              "languageVersion": "vision-formula-v1"
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "scenarios": 2
+          }
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "scenarios",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "scenarios": [
+          {
+            "id": "bad id"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Scenario identifiers must be valid and unique"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "sensitivity",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "total",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + assumption.growth"
+          }
+        ],
+        "assumptions": {},
+        "assumptionUnits": {
+          "growth": "EUR"
+        },
+        "outcomeId": "total",
+        "variables": [
+          {
+            "id": "growth",
+            "values": [
+              "5",
+              "10",
+              "15"
+            ]
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "growth": "5",
+              "outcome": "355.75"
+            },
+            {
+              "growth": "10",
+              "outcome": "360.75"
+            },
+            {
+              "growth": "15",
+              "outcome": "365.75"
+            }
+          ],
+          "columns": [
+            {
+              "id": "growth",
+              "label": "growth",
+              "type": "decimal"
+            },
+            {
+              "id": "outcome",
+              "label": "total",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "lineage": [
+            {
+              "type": "sensitivity",
+              "outcomeId": "total"
+            }
+          ],
+          "coverage": {
+            "complete": true,
+            "returnedRows": 3,
+            "combinations": 3
+          },
+          "errors": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "sensitivity",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "total",
+            "scope": "row",
+            "expression": "row.amount"
+          }
+        ],
+        "outcomeId": "total",
+        "variables": [
+          {
+            "id": "growth",
+            "values": [
+              "1"
+            ]
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Sensitivity outcome must be a summary formula"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "sensitivity",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "total",
+            "scope": "summary",
+            "expression": "SUM(row.amount)"
+          }
+        ],
+        "outcomeId": "total",
+        "variables": [
+          {
+            "id": "growth",
+            "values": []
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Sensitivity requires one or two unique variables with one to 100 values"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "goal",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "outcome",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + assumption.growth"
+          }
+        ],
+        "assumptionUnits": {
+          "growth": "EUR"
+        },
+        "outcomeId": "outcome",
+        "variableId": "growth",
+        "target": "360.75",
+        "lower": "0",
+        "upper": "100"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "converged": true,
+          "reason": "converged",
+          "iterations": 25,
+          "value": "9.99999940395355224609375",
+          "outcome": "360.749999403954"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "goal",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "outcome",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + assumption.growth"
+          }
+        ],
+        "outcomeId": "outcome",
+        "variableId": "growth",
+        "target": "1",
+        "lower": "0",
+        "upper": "100"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "converged": false,
+          "reason": "target-not-bracketed",
+          "iterations": 0,
+          "value": null,
+          "outcome": null
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "goal",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "outcome",
+            "scope": "summary",
+            "expression": "(SUM(row.amount) + assumption.growth) * assumption.growth"
+          }
+        ],
+        "outcomeId": "outcome",
+        "variableId": "growth",
+        "target": "4000",
+        "lower": "0",
+        "upper": "100",
+        "maxIterations": 2
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "converged": false,
+          "reason": "iteration-limit",
+          "iterations": 2,
+          "value": "25",
+          "outcome": "9393.75"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "goal",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "outcome",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + assumption.growth"
+          }
+        ],
+        "outcomeId": "outcome",
+        "variableId": "growth",
+        "target": "360.75",
+        "lower": "0",
+        "upper": "100",
+        "maxIterations": 0
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_EXTENSION",
+          "message": "Invalid Goal Seek configuration"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "goal",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "outcome",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + 1/0"
+          }
+        ],
+        "outcomeId": "outcome",
+        "variableId": "growth",
+        "target": "360.75",
+        "lower": "0",
+        "upper": "100"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "converged": false,
+          "reason": "evaluation-error",
+          "iterations": 0,
+          "value": null,
+          "outcome": null,
+          "error": "Division by zero"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "net",
+            "scope": "row",
+            "expression": "ROUND(row.amount / 2, 0)"
+          },
+          {
+            "id": "flag",
+            "scope": "row",
+            "expression": "IF(row.amount > 100, \"high\", \"low\")"
+          },
+          {
+            "id": "total",
+            "scope": "summary",
+            "expression": "SUM(row.amount)"
+          },
+          {
+            "id": "avg",
+            "scope": "summary",
+            "expression": "AVERAGE(row.amount)"
+          },
+          {
+            "id": "mn",
+            "scope": "summary",
+            "expression": "MIN(row.amount)"
+          },
+          {
+            "id": "mx",
+            "scope": "summary",
+            "expression": "MAX(row.amount)"
+          },
+          {
+            "id": "cnt",
+            "scope": "summary",
+            "expression": "COUNT(row.account)"
+          },
+          {
+            "id": "cf",
+            "scope": "summary",
+            "expression": "COUNTIF(row.currency, \"==\", \"EUR\")"
+          },
+          {
+            "id": "sf",
+            "scope": "summary",
+            "expression": "SUMIF(row.account, \"!=\", \"savings\", row.amount)"
+          },
+          {
+            "id": "med",
+            "scope": "summary",
+            "expression": "MEDIAN(row.amount)"
+          },
+          {
+            "id": "sd",
+            "scope": "summary",
+            "expression": "STDEV(row.amount)"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2",
+              "net": "50",
+              "flag": "high"
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1",
+              "net": "25",
+              "flag": "low"
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4",
+              "net": "100",
+              "flag": "high"
+            }
+          ],
+          "summaries": {
+            "total": "350.75",
+            "avg": "116.916666666667",
+            "mn": "50.25",
+            "mx": "200",
+            "cnt": 3,
+            "cf": 3,
+            "sf": "150.75",
+            "med": "100.5",
+            "sd": "76.212832471529"
+          },
+          "errors": [],
+          "complete": true,
+          "formulaUnits": {
+            "net": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "total": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "avg": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "mn": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "mx": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "cnt": {
+              "kind": "count"
+            },
+            "cf": {
+              "kind": "count"
+            },
+            "sf": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "med": {
+              "kind": "money",
+              "currency": "EUR"
+            },
+            "sd": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "net",
+              "label": "net",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "flag",
+              "label": "flag",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "net",
+              "label": "net",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "flag",
+              "label": "flag",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "currency": "EUR",
+            "open": "10"
+          },
+          {
+            "currency": "EUR",
+            "open": "20"
+          }
+        ],
+        "columns": [
+          {
+            "id": "currency",
+            "type": "currency"
+          },
+          {
+            "id": "open",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currencyColumn": "currency"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "m1",
+            "scope": "summary",
+            "expression": "SUM(row.open)"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "currency": "EUR",
+              "open": "10"
+            },
+            {
+              "currency": "EUR",
+              "open": "20"
+            }
+          ],
+          "summaries": {
+            "m1": "30"
+          },
+          "errors": [],
+          "complete": true,
+          "formulaUnits": {
+            "m1": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "currency",
+              "type": "currency"
+            },
+            {
+              "id": "open",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currencyColumn": "currency"
+              }
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "currency",
+              "type": "currency"
+            },
+            {
+              "id": "open",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currencyColumn": "currency"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 2
+          },
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "currency": "EUR",
+            "open": "10"
+          },
+          {
+            "currency": "USD",
+            "open": "20"
+          }
+        ],
+        "columns": [
+          {
+            "id": "currency",
+            "type": "currency"
+          },
+          {
+            "id": "open",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currencyColumn": "currency"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "m1",
+            "scope": "summary",
+            "expression": "SUM(row.open)"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "currency": "EUR",
+              "open": "10"
+            },
+            {
+              "currency": "USD",
+              "open": "20"
+            }
+          ],
+          "summaries": {
+            "m1": null
+          },
+          "errors": [
+            {
+              "formulaId": "m1",
+              "code": "MIXED_CURRENCIES",
+              "message": "Money aggregates cannot combine different currencies"
+            }
+          ],
+          "complete": false,
+          "formulaUnits": {
+            "m1": {
+              "kind": "money",
+              "currencyColumn": "currency"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "currency",
+              "type": "currency"
+            },
+            {
+              "id": "open",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currencyColumn": "currency"
+              }
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "currency",
+              "type": "currency"
+            },
+            {
+              "id": "open",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currencyColumn": "currency"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 2
+          },
+          "coverage": {
+            "complete": false,
+            "status": "partial"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "dz",
+            "scope": "row",
+            "expression": "row.amount / 0"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2",
+              "dz": null
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1",
+              "dz": null
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4",
+              "dz": null
+            }
+          ],
+          "summaries": {},
+          "errors": [
+            {
+              "formulaId": "dz",
+              "rowIndex": 0,
+              "code": "DIVIDE_BY_ZERO",
+              "message": "Division by zero"
+            },
+            {
+              "formulaId": "dz",
+              "rowIndex": 1,
+              "code": "DIVIDE_BY_ZERO",
+              "message": "Division by zero"
+            },
+            {
+              "formulaId": "dz",
+              "rowIndex": 2,
+              "code": "DIVIDE_BY_ZERO",
+              "message": "Division by zero"
+            }
+          ],
+          "complete": false,
+          "formulaUnits": {
+            "dz": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "dz",
+              "label": "dz",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "dz",
+              "label": "dz",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "coverage": {
+            "complete": false,
+            "status": "partial"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "u",
+            "scope": "row",
+            "expression": "row.missing + 1"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2",
+              "u": null
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1",
+              "u": null
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4",
+              "u": null
+            }
+          ],
+          "summaries": {},
+          "errors": [
+            {
+              "formulaId": "u",
+              "rowIndex": 0,
+              "code": "BROKEN_REFERENCE",
+              "message": "Unknown column: missing"
+            },
+            {
+              "formulaId": "u",
+              "rowIndex": 1,
+              "code": "BROKEN_REFERENCE",
+              "message": "Unknown column: missing"
+            },
+            {
+              "formulaId": "u",
+              "rowIndex": 2,
+              "code": "BROKEN_REFERENCE",
+              "message": "Unknown column: missing"
+            }
+          ],
+          "complete": false,
+          "formulaUnits": {},
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "u",
+              "label": "u",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "u",
+              "label": "u",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "coverage": {
+            "complete": false,
+            "status": "partial"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "u",
+            "scope": "row",
+            "expression": "row.amount % 2"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_TOKEN",
+          "message": "Unsupported formula syntax at character 11"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "dup",
+            "scope": "row",
+            "expression": "row.amount"
+          },
+          {
+            "id": "dup",
+            "scope": "summary",
+            "expression": "SUM(row.amount)"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "DUPLICATE_FORMULA",
+          "message": "Duplicate formula: dup"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "a",
+            "scope": "summary",
+            "expression": "formula.b + 1"
+          },
+          {
+            "id": "b",
+            "scope": "summary",
+            "expression": "formula.a + 1"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "CYCLE",
+          "message": "Formula dependency cycle includes a"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "formulas": [
+          {
+            "id": "n",
+            "scope": "summary",
+            "expression": "SUM(row.amount) + MAX(row.amount)"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2"
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1"
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4"
+            }
+          ],
+          "summaries": {
+            "n": "550.75"
+          },
+          "errors": [],
+          "complete": true,
+          "formulaUnits": {
+            "n": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "inputComplete": false,
+        "formulas": [
+          {
+            "id": "s",
+            "scope": "summary",
+            "expression": "SUM(row.amount)"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2"
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1"
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4"
+            }
+          ],
+          "summaries": {
+            "s": null
+          },
+          "errors": [
+            {
+              "formulaId": "s",
+              "code": "INCOMPLETE_INPUT",
+              "message": "Aggregate formulas require the complete analysis result"
+            }
+          ],
+          "complete": false,
+          "formulaUnits": {
+            "s": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "coverage": {
+            "complete": false,
+            "status": "partial"
+          },
+          "transformationCoverage": [],
+          "transformationErrors": [],
+          "preparationLineage": []
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "formulas",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          {
+            "id": "month",
+            "label": "Month",
+            "type": "date"
+          },
+          {
+            "id": "currency",
+            "label": "Currency",
+            "type": "currency"
+          },
+          {
+            "id": "account",
+            "label": "Account",
+            "type": "string"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "unit": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          }
+        ],
+        "workbench": {
+          "steps": [
+            {
+              "type": "calculate",
+              "formula": {
+                "id": "double",
+                "scope": "row",
+                "expression": "row.amount * 2"
+              },
+              "assumptions": {}
+            }
+          ]
+        },
+        "formulas": [
+          {
+            "id": "half",
+            "scope": "row",
+            "expression": "row.double / 4"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "rows": [
+            {
+              "month": "2024-01-31",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "100.5",
+              "units": "2",
+              "double": "201",
+              "half": "50.25"
+            },
+            {
+              "month": "2024-02-29",
+              "currency": "EUR",
+              "account": "checking",
+              "amount": "50.25",
+              "units": "1",
+              "double": "100.5",
+              "half": "25.125"
+            },
+            {
+              "month": "2024-03-31",
+              "currency": "EUR",
+              "account": "savings",
+              "amount": "200",
+              "units": "4",
+              "double": "400",
+              "half": "100"
+            }
+          ],
+          "summaries": {},
+          "errors": [],
+          "complete": true,
+          "formulaUnits": {
+            "half": {
+              "kind": "money",
+              "currency": "EUR"
+            }
+          },
+          "languageVersion": "vision-formula-v1",
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "double",
+              "label": "double",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "half",
+              "label": "half",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date"
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency"
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "type": "string"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "double",
+              "label": "double",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "half",
+              "label": "half",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationCoverage": [
+            {
+              "complete": true,
+              "returnedRows": 3
+            }
+          ],
+          "transformationErrors": [],
+          "preparationLineage": [
+            {
+              "stepIndex": 0,
+              "type": "calculate",
+              "inputRows": 3,
+              "outputRows": 3,
+              "unmatchedRows": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [],
+        "complete": "yes"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "complete: Invalid input: expected boolean, received string"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "goal",
+        "rows": [],
+        "outcomeId": "o",
+        "variableId": "v",
+        "target": {},
+        "lower": "0",
+        "upper": "1"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "target: Invalid input"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [],
+        "formulas": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "formulas: Invalid input: expected array, received string"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [],
+        "dateColumn": 5,
+        "valueColumns": "amount"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "dateColumn: Invalid input: expected string, received number; valueColumns: Invalid input: expected array, received string"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "time",
+        "rows": [],
+        "dateColumn": "month",
+        "valueColumns": [
+          1
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "valueColumns.0: Invalid input: expected string, received number"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "nope",
+        "rows": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "operation: Invalid option: expected one of \"prepare\"|\"time\"|\"scenarios\"|\"sensitivity\"|\"goal\"|\"formulas\""
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "operation: Invalid option: expected one of \"prepare\"|\"time\"|\"scenarios\"|\"sensitivity\"|\"goal\"|\"formulas\"; rows: Invalid input: expected array, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "rows: Invalid input: expected array, received string"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          "x"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "rows.0: Invalid input: expected record, received string"
+        }
+      }
+    },
+    {
+      "operationId": "evaluateAnalysisExtension",
+      "method": "POST",
+      "path": "/api/analysis/extensions/evaluate",
+      "body": {
+        "operation": "prepare",
+        "rows": [
+          {
+            "month": "2024-01-31",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "100.5",
+            "units": "2"
+          },
+          {
+            "month": "2024-02-29",
+            "currency": "EUR",
+            "account": "checking",
+            "amount": "50.25",
+            "units": "1"
+          },
+          {
+            "month": "2024-03-31",
+            "currency": "EUR",
+            "account": "savings",
+            "amount": "200",
+            "units": "4"
+          }
+        ],
+        "columns": [
+          "x"
+        ],
+        "steps": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "columns.0: Invalid input: expected object, received string"
+        }
+      }
+    }
+  ]
+}

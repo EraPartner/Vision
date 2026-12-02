@@ -1,0 +1,1974 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "steps": [
+    {
+      "operationId": "getAnalysisCatalog",
+      "method": "GET",
+      "path": "/api/analysis/catalog",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "version": 1,
+          "datasets": [
+            {
+              "id": "transactions",
+              "label": "Transactions",
+              "relation": "vision_analysis.transactions_v2",
+              "fields": [
+                {
+                  "id": "transaction_id",
+                  "label": "Transaction ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "transaction_date",
+                  "label": "Date",
+                  "type": "date"
+                },
+                {
+                  "id": "month",
+                  "label": "Month",
+                  "type": "date"
+                },
+                {
+                  "id": "amount",
+                  "label": "Amount",
+                  "type": "decimal"
+                },
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "account_id",
+                  "label": "Account ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "account_name",
+                  "label": "Account",
+                  "type": "string"
+                },
+                {
+                  "id": "recipient_name",
+                  "label": "Recipient",
+                  "type": "string"
+                },
+                {
+                  "id": "category_general",
+                  "label": "Category",
+                  "type": "string"
+                },
+                {
+                  "id": "category_detail",
+                  "label": "Category detail",
+                  "type": "string"
+                },
+                {
+                  "id": "category_path",
+                  "label": "Category path",
+                  "type": "string"
+                },
+                {
+                  "id": "category_path_segments",
+                  "label": "Category path segments",
+                  "type": "string[]"
+                },
+                {
+                  "id": "category_path_ids",
+                  "label": "Category path IDs",
+                  "type": "integer[]"
+                },
+                {
+                  "id": "memo",
+                  "label": "Memo",
+                  "type": "string"
+                },
+                {
+                  "id": "comment",
+                  "label": "Comment",
+                  "type": "string"
+                },
+                {
+                  "id": "is_transfer",
+                  "label": "Transfer",
+                  "type": "boolean"
+                },
+                {
+                  "id": "is_active",
+                  "label": "Active",
+                  "type": "boolean"
+                },
+                {
+                  "id": "account.display_name",
+                  "label": "Account display name",
+                  "type": "string"
+                },
+                {
+                  "id": "account.institution",
+                  "label": "Account institution",
+                  "type": "string"
+                },
+                {
+                  "id": "day",
+                  "label": "Day",
+                  "type": "date"
+                },
+                {
+                  "id": "week",
+                  "label": "Week",
+                  "type": "date"
+                },
+                {
+                  "id": "quarter",
+                  "label": "Quarter",
+                  "type": "date"
+                },
+                {
+                  "id": "year",
+                  "label": "Year",
+                  "type": "date"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Transaction count",
+                  "type": "integer"
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Net amount",
+                  "type": "decimal"
+                }
+              ],
+              "joins": [
+                {
+                  "id": "transactions.account",
+                  "datasetId": "accounts",
+                  "cardinality": "many-to-one",
+                  "duplicationSafe": true
+                }
+              ]
+            },
+            {
+              "id": "accounts",
+              "label": "Accounts",
+              "relation": "vision_analysis.accounts_v1",
+              "fields": [
+                {
+                  "id": "account_id",
+                  "label": "Account ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "account_name",
+                  "label": "Account",
+                  "type": "string"
+                },
+                {
+                  "id": "display_name",
+                  "label": "Display name",
+                  "type": "string"
+                },
+                {
+                  "id": "institution",
+                  "label": "Institution",
+                  "type": "string"
+                },
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "account_type",
+                  "label": "Account type",
+                  "type": "string"
+                },
+                {
+                  "id": "owner",
+                  "label": "Owner",
+                  "type": "string"
+                },
+                {
+                  "id": "is_active",
+                  "label": "Active",
+                  "type": "boolean"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Account count",
+                  "type": "integer"
+                }
+              ],
+              "joins": []
+            },
+            {
+              "id": "holdings",
+              "label": "Holding events",
+              "relation": "vision_analysis.holding_events_v1",
+              "fields": [
+                {
+                  "id": "event_id",
+                  "label": "Event ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "event_date",
+                  "label": "Date",
+                  "type": "date"
+                },
+                {
+                  "id": "month",
+                  "label": "Month",
+                  "type": "date"
+                },
+                {
+                  "id": "investment_id",
+                  "label": "Investment ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "investment_name",
+                  "label": "Investment",
+                  "type": "string"
+                },
+                {
+                  "id": "symbol",
+                  "label": "Symbol",
+                  "type": "string"
+                },
+                {
+                  "id": "asset_class",
+                  "label": "Asset class",
+                  "type": "string"
+                },
+                {
+                  "id": "account_id",
+                  "label": "Account ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "account_name",
+                  "label": "Account",
+                  "type": "string"
+                },
+                {
+                  "id": "event_type",
+                  "label": "Event type",
+                  "type": "string"
+                },
+                {
+                  "id": "amount",
+                  "label": "Amount",
+                  "type": "decimal"
+                },
+                {
+                  "id": "units",
+                  "label": "Units",
+                  "type": "decimal"
+                },
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "account.display_name",
+                  "label": "Account display name",
+                  "type": "string"
+                },
+                {
+                  "id": "account.institution",
+                  "label": "Account institution",
+                  "type": "string"
+                },
+                {
+                  "id": "day",
+                  "label": "Day",
+                  "type": "date"
+                },
+                {
+                  "id": "week",
+                  "label": "Week",
+                  "type": "date"
+                },
+                {
+                  "id": "quarter",
+                  "label": "Quarter",
+                  "type": "date"
+                },
+                {
+                  "id": "year",
+                  "label": "Year",
+                  "type": "date"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Event count",
+                  "type": "integer"
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Raw event amount total",
+                  "type": "decimal"
+                },
+                {
+                  "id": "sum_units",
+                  "label": "Raw event units total",
+                  "type": "decimal"
+                }
+              ],
+              "joins": [
+                {
+                  "id": "holdings.account",
+                  "datasetId": "accounts",
+                  "cardinality": "many-to-one",
+                  "duplicationSafe": true
+                }
+              ]
+            },
+            {
+              "id": "cash-flows",
+              "label": "Cash flows",
+              "relation": "vision_analysis.cash_flows_v2",
+              "fields": [
+                {
+                  "id": "cash_flow_id",
+                  "label": "Cash-flow ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "cash_flow_date",
+                  "label": "Date",
+                  "type": "date"
+                },
+                {
+                  "id": "month",
+                  "label": "Month",
+                  "type": "date"
+                },
+                {
+                  "id": "account_id",
+                  "label": "Account ID",
+                  "type": "integer"
+                },
+                {
+                  "id": "account_name",
+                  "label": "Account",
+                  "type": "string"
+                },
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "signed_amount",
+                  "label": "Signed amount",
+                  "type": "decimal"
+                },
+                {
+                  "id": "spending_amount",
+                  "label": "Spending",
+                  "type": "decimal"
+                },
+                {
+                  "id": "positive_flow_amount",
+                  "label": "Income and refunds",
+                  "type": "decimal"
+                },
+                {
+                  "id": "flow_type",
+                  "label": "Flow type",
+                  "type": "string"
+                },
+                {
+                  "id": "is_transfer",
+                  "label": "Transfer",
+                  "type": "boolean"
+                },
+                {
+                  "id": "recipient_name",
+                  "label": "Recipient",
+                  "type": "string"
+                },
+                {
+                  "id": "category_general",
+                  "label": "Category",
+                  "type": "string"
+                },
+                {
+                  "id": "category_detail",
+                  "label": "Category detail",
+                  "type": "string"
+                },
+                {
+                  "id": "category_path",
+                  "label": "Category path",
+                  "type": "string"
+                },
+                {
+                  "id": "category_path_segments",
+                  "label": "Category path segments",
+                  "type": "string[]"
+                },
+                {
+                  "id": "category_path_ids",
+                  "label": "Category path IDs",
+                  "type": "integer[]"
+                },
+                {
+                  "id": "is_active",
+                  "label": "Active",
+                  "type": "boolean"
+                },
+                {
+                  "id": "account.display_name",
+                  "label": "Account display name",
+                  "type": "string"
+                },
+                {
+                  "id": "account.institution",
+                  "label": "Account institution",
+                  "type": "string"
+                },
+                {
+                  "id": "day",
+                  "label": "Day",
+                  "type": "date"
+                },
+                {
+                  "id": "week",
+                  "label": "Week",
+                  "type": "date"
+                },
+                {
+                  "id": "quarter",
+                  "label": "Quarter",
+                  "type": "date"
+                },
+                {
+                  "id": "year",
+                  "label": "Year",
+                  "type": "date"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Cash-flow count",
+                  "type": "integer"
+                },
+                {
+                  "id": "sum_spending",
+                  "label": "Spending",
+                  "type": "decimal"
+                },
+                {
+                  "id": "sum_positive_flow",
+                  "label": "Income and refunds",
+                  "type": "decimal"
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Net cash flow",
+                  "type": "decimal"
+                }
+              ],
+              "joins": [
+                {
+                  "id": "cash-flows.account",
+                  "datasetId": "accounts",
+                  "cardinality": "many-to-one",
+                  "duplicationSafe": true
+                }
+              ]
+            },
+            {
+              "id": "positions",
+              "label": "Current positions",
+              "relation": "service:positions@1",
+              "fields": [
+                {
+                  "id": "investment_id",
+                  "label": "investment id",
+                  "type": "integer"
+                },
+                {
+                  "id": "investment_name",
+                  "label": "investment name",
+                  "type": "string"
+                },
+                {
+                  "id": "symbol",
+                  "label": "symbol",
+                  "type": "string"
+                },
+                {
+                  "id": "asset_class",
+                  "label": "asset class",
+                  "type": "string"
+                },
+                {
+                  "id": "currency",
+                  "label": "currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "original_currency",
+                  "label": "original currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "total_units",
+                  "label": "total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "current_value",
+                  "label": "current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "total_invested",
+                  "label": "total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_cost_basis",
+                  "label": "avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "realized_gain",
+                  "label": "realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "unrealized_gain",
+                  "label": "unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "gain_loss",
+                  "label": "gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "return_pct",
+                  "label": "return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                },
+                {
+                  "id": "coverage",
+                  "label": "coverage",
+                  "type": "string"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Row count",
+                  "type": "integer"
+                },
+                {
+                  "id": "avg_total_units",
+                  "label": "avg total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "min_total_units",
+                  "label": "min total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "max_total_units",
+                  "label": "max total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "sum_total_units",
+                  "label": "sum total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "avg_current_value",
+                  "label": "avg current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_current_value",
+                  "label": "min current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_current_value",
+                  "label": "max current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_current_value",
+                  "label": "sum current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_total_invested",
+                  "label": "avg total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_total_invested",
+                  "label": "min total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_total_invested",
+                  "label": "max total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_total_invested",
+                  "label": "sum total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_avg_cost_basis",
+                  "label": "avg avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_avg_cost_basis",
+                  "label": "min avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_avg_cost_basis",
+                  "label": "max avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_realized_gain",
+                  "label": "avg realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_realized_gain",
+                  "label": "min realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_realized_gain",
+                  "label": "max realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_realized_gain",
+                  "label": "sum realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_unrealized_gain",
+                  "label": "avg unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_unrealized_gain",
+                  "label": "min unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_unrealized_gain",
+                  "label": "max unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_unrealized_gain",
+                  "label": "sum unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_gain_loss",
+                  "label": "avg gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_gain_loss",
+                  "label": "min gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_gain_loss",
+                  "label": "max gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_gain_loss",
+                  "label": "sum gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_return_pct",
+                  "label": "avg return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                },
+                {
+                  "id": "min_return_pct",
+                  "label": "min return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                },
+                {
+                  "id": "max_return_pct",
+                  "label": "max return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                }
+              ],
+              "joins": []
+            },
+            {
+              "id": "cost-basis",
+              "label": "Current cost basis",
+              "relation": "service:cost-basis@1",
+              "fields": [
+                {
+                  "id": "investment_id",
+                  "label": "investment id",
+                  "type": "integer"
+                },
+                {
+                  "id": "investment_name",
+                  "label": "investment name",
+                  "type": "string"
+                },
+                {
+                  "id": "symbol",
+                  "label": "symbol",
+                  "type": "string"
+                },
+                {
+                  "id": "asset_class",
+                  "label": "asset class",
+                  "type": "string"
+                },
+                {
+                  "id": "currency",
+                  "label": "currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "original_currency",
+                  "label": "original currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "total_units",
+                  "label": "total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "current_value",
+                  "label": "current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "total_invested",
+                  "label": "total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_cost_basis",
+                  "label": "avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "realized_gain",
+                  "label": "realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "unrealized_gain",
+                  "label": "unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "gain_loss",
+                  "label": "gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "return_pct",
+                  "label": "return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                },
+                {
+                  "id": "coverage",
+                  "label": "coverage",
+                  "type": "string"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Row count",
+                  "type": "integer"
+                },
+                {
+                  "id": "avg_total_units",
+                  "label": "avg total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "min_total_units",
+                  "label": "min total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "max_total_units",
+                  "label": "max total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "sum_total_units",
+                  "label": "sum total units",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "quantity",
+                    "instrumentColumn": "investment_id"
+                  }
+                },
+                {
+                  "id": "avg_current_value",
+                  "label": "avg current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_current_value",
+                  "label": "min current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_current_value",
+                  "label": "max current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_current_value",
+                  "label": "sum current value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_total_invested",
+                  "label": "avg total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_total_invested",
+                  "label": "min total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_total_invested",
+                  "label": "max total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_total_invested",
+                  "label": "sum total invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_avg_cost_basis",
+                  "label": "avg avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_avg_cost_basis",
+                  "label": "min avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_avg_cost_basis",
+                  "label": "max avg cost basis",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_realized_gain",
+                  "label": "avg realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_realized_gain",
+                  "label": "min realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_realized_gain",
+                  "label": "max realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_realized_gain",
+                  "label": "sum realized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_unrealized_gain",
+                  "label": "avg unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_unrealized_gain",
+                  "label": "min unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_unrealized_gain",
+                  "label": "max unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_unrealized_gain",
+                  "label": "sum unrealized gain",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_gain_loss",
+                  "label": "avg gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "min_gain_loss",
+                  "label": "min gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "max_gain_loss",
+                  "label": "max gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "sum_gain_loss",
+                  "label": "sum gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  }
+                },
+                {
+                  "id": "avg_return_pct",
+                  "label": "avg return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                },
+                {
+                  "id": "min_return_pct",
+                  "label": "min return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                },
+                {
+                  "id": "max_return_pct",
+                  "label": "max return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  }
+                }
+              ],
+              "joins": []
+            },
+            {
+              "id": "portfolio-history",
+              "label": "Portfolio valuation history",
+              "relation": "service:portfolio-history@1",
+              "fields": [
+                {
+                  "id": "date",
+                  "label": "date",
+                  "type": "date"
+                },
+                {
+                  "id": "currency",
+                  "label": "currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "value",
+                  "label": "value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "invested",
+                  "label": "invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "gain_loss",
+                  "label": "gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "return_pct",
+                  "label": "return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Row count",
+                  "type": "integer"
+                },
+                {
+                  "id": "avg_value",
+                  "label": "avg value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_value",
+                  "label": "min value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_value",
+                  "label": "max value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "sum_value",
+                  "label": "sum value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "avg_invested",
+                  "label": "avg invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_invested",
+                  "label": "min invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_invested",
+                  "label": "max invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "sum_invested",
+                  "label": "sum invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "avg_gain_loss",
+                  "label": "avg gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_gain_loss",
+                  "label": "min gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_gain_loss",
+                  "label": "max gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "sum_gain_loss",
+                  "label": "sum gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "avg_return_pct",
+                  "label": "avg return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_return_pct",
+                  "label": "min return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_return_pct",
+                  "label": "max return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                }
+              ],
+              "joins": []
+            },
+            {
+              "id": "broker-history",
+              "label": "Broker valuation history",
+              "relation": "service:broker-history@1",
+              "fields": [
+                {
+                  "id": "date",
+                  "label": "date",
+                  "type": "date"
+                },
+                {
+                  "id": "currency",
+                  "label": "currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "value",
+                  "label": "value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "invested",
+                  "label": "invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "gain_loss",
+                  "label": "gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "return_pct",
+                  "label": "return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "account_key",
+                  "label": "account key",
+                  "type": "string"
+                },
+                {
+                  "id": "account_id",
+                  "label": "account id",
+                  "type": "integer"
+                },
+                {
+                  "id": "account_name",
+                  "label": "account name",
+                  "type": "string"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Row count",
+                  "type": "integer"
+                },
+                {
+                  "id": "avg_value",
+                  "label": "avg value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "min_value",
+                  "label": "min value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "max_value",
+                  "label": "max value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "sum_value",
+                  "label": "sum value",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "avg_invested",
+                  "label": "avg invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "min_invested",
+                  "label": "min invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "max_invested",
+                  "label": "max invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "sum_invested",
+                  "label": "sum invested",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "avg_gain_loss",
+                  "label": "avg gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "min_gain_loss",
+                  "label": "min gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "max_gain_loss",
+                  "label": "max gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "sum_gain_loss",
+                  "label": "sum gain loss",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyParameterId": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "avg_return_pct",
+                  "label": "avg return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "min_return_pct",
+                  "label": "min return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                },
+                {
+                  "id": "max_return_pct",
+                  "label": "max return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last",
+                  "requiredTimeGroups": ["account_key"]
+                }
+              ],
+              "joins": []
+            },
+            {
+              "id": "fx-history",
+              "label": "Stored dated exchange rates",
+              "relation": "service:fx-history@1",
+              "fields": [
+                {
+                  "id": "date",
+                  "label": "date",
+                  "type": "date"
+                },
+                {
+                  "id": "currency",
+                  "label": "currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "rate_to_eur",
+                  "label": "rate to eur",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "ratio"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Row count",
+                  "type": "integer"
+                },
+                {
+                  "id": "avg_rate_to_eur",
+                  "label": "avg rate to eur",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "ratio"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_rate_to_eur",
+                  "label": "min rate to eur",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "ratio"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_rate_to_eur",
+                  "label": "max rate to eur",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "ratio"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                }
+              ],
+              "joins": []
+            },
+            {
+              "id": "benchmark-history",
+              "label": "Benchmark price history",
+              "relation": "service:benchmark-history@1",
+              "fields": [
+                {
+                  "id": "date",
+                  "label": "date",
+                  "type": "date"
+                },
+                {
+                  "id": "symbol",
+                  "label": "symbol",
+                  "type": "string"
+                },
+                {
+                  "id": "currency",
+                  "label": "currency",
+                  "type": "currency"
+                },
+                {
+                  "id": "close",
+                  "label": "close",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "return_pct",
+                  "label": "return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                }
+              ],
+              "measures": [
+                {
+                  "id": "count",
+                  "label": "Row count",
+                  "type": "integer"
+                },
+                {
+                  "id": "avg_close",
+                  "label": "avg close",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_close",
+                  "label": "min close",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_close",
+                  "label": "max close",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "avg_return_pct",
+                  "label": "avg return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "min_return_pct",
+                  "label": "min return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                },
+                {
+                  "id": "max_return_pct",
+                  "label": "max return pct",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "percentage",
+                    "percentageBasis": "percent"
+                  },
+                  "temporalKind": "stock",
+                  "aggregation": "last"
+                }
+              ],
+              "joins": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

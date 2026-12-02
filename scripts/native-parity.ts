@@ -1419,6 +1419,73 @@ while (crossWorkspaceSteps.length < 240) {
   }
 }
 
+/** Columns and rows shared by the `analysisExtensions` parity area: money and quantity
+ * units, and a month series whose April row carries missing cells. */
+const analysisExtensionColumns = [
+  { id: "month", label: "Month", type: "date" },
+  { id: "currency", label: "Currency", type: "currency" },
+  { id: "account", label: "Account", type: "string" },
+  {
+    id: "amount",
+    label: "Amount",
+    type: "decimal",
+    unit: { kind: "money", currency: "EUR" },
+  },
+  {
+    id: "units",
+    label: "Units",
+    type: "decimal",
+    unit: { kind: "quantity", instrumentId: "inv-1" },
+  },
+];
+const analysisExtensionRows = [
+  {
+    month: "2024-01-31",
+    currency: "EUR",
+    account: "checking",
+    amount: "100.5",
+    units: "2",
+  },
+  {
+    month: "2024-02-29",
+    currency: "EUR",
+    account: "checking",
+    amount: "50.25",
+    units: "1",
+  },
+  {
+    month: "2024-03-31",
+    currency: "EUR",
+    account: "savings",
+    amount: "200",
+    units: "4",
+  },
+  {
+    month: "2024-04-30",
+    currency: "EUR",
+    account: "savings",
+    amount: null,
+    units: null,
+  },
+  {
+    month: "2024-05-31",
+    currency: "USD",
+    account: "checking",
+    amount: "75",
+    units: "3",
+  },
+  {
+    month: "2024-06-30",
+    currency: "USD",
+    account: "checking",
+    amount: "25",
+    units: "5",
+  },
+];
+/** The same shape without missing cells, for the formula-model operations. */
+const analysisExtensionCleanRows = analysisExtensionRows.slice(0, 3);
+const analysisExtensionCleanColumns = analysisExtensionColumns.slice(0, 4);
+
 export const AREAS: Record<string, ParityArea> = {
   tags: {
     router: { module: "tags.ts", mountPath: "/api/tags" },
@@ -5992,6 +6059,1271 @@ export const AREAS: Record<string, ParityArea> = {
         (9, 3, '2026-06-10', '${SEED_TIME}')`,
     ],
     steps: crossWorkspaceSteps,
+  },
+  analysisProposals: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 AI edit proposals: preview and apply over a saved analysis built by the
+    // real create service (the seed is the row and version it wrote, with fixed ids and
+    // stamps). The pointer walk, the version checks and the schema rejections are the
+    // corpus's ground truth; generateAnalysisProposal needs the P25 Ollama upstream and
+    // stays on Bun.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}}'), vision_jsonb('[{"kind":"line"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{"name":"Monthly spending","source":{"kind":"visual-plan","joins":[{"type":"left","pathId":"transactions.account","datasetId":"accounts"}],"limit":50,"select":[{"id":"month","source":{"kind":"field","columnId":"month","datasetId":"transactions"}},{"id":"currency","source":{"kind":"field","columnId":"currency","datasetId":"transactions"}},{"id":"sum_amount","source":{"kind":"metric","calculationId":"sum_amount"}}],"filters":[{"left":{"kind":"field","columnId":"currency","datasetId":"transactions"},"right":{"kind":"literal","value":"EUR"},"operator":"eq"}],"groupBy":["month","currency"],"orderBy":[{"outputId":"sum_amount","direction":"desc"}],"datasetId":"transactions","planVersion":1,"generatedSql":"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\"month\\", analysis_base.currency AS \\"currency\\", dec_sum(amount) AS \\"sum_amount\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"},{"id":"accounts","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[{"id":"currency","type":"currency","label":"Reporting currency","required":true,"sensitive":false,"defaultValue":"USD"},{"id":"timezone","type":"string","label":"Reporting timezone","required":true,"sensitive":false,"defaultValue":"Europe/Brussels"},{"id":"date_from","type":"date","label":"From","required":true,"sensitive":false,"defaultValue":"2000-01-01"},{"id":"date_to","type":"date","label":"To","required":true,"sensitive":false,"defaultValue":"2026-05-31"}],"assumptions":[],"calculations":[{"id":"sum_amount","kind":"metric","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","expression":"sum_amount","resultType":"decimal","dependencies":[],"metricVersion":"analysis-catalog-v1","languageVersion":"analysis-sql-v1"}],"definitionId":"analysis:72e220cd-b323-4143-8287-c4e1238b7174","presentations":[],"expectedResult":{"columns":[{"id":"month","type":"date","label":"Month","nullable":true},{"id":"currency","type":"currency","label":"Currency","nullable":true},{"id":"sum_amount","type":"decimal","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","nullable":false,"calculationId":"sum_amount","calculationVersion":"analysis-catalog-v1"}]},"contractVersion":1,"definitionVersion":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{"charts":[{"kind":"line"}],"parameters":{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}},"refreshMode":"live","sourceReferences":[]}'))`,
+    ],
+    steps: [
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Rename and widen the plan",
+          operations: [
+            { op: "replace", path: "/name", value: "Monthly spending edited" },
+            { op: "add", path: "/charts/-", value: { kind: "bar" } },
+            { op: "remove", path: "/parameters/currency" },
+          ],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 2,
+          rationale: "Bad base",
+          operations: [{ op: "replace", path: "/name", value: "Nope" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "missing-analysis",
+          baseVersion: 1,
+          rationale: "Missing",
+          operations: [{ op: "replace", path: "/name", value: "Nope" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Bad path",
+          operations: [{ op: "replace", path: "/nope", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Bad array index",
+          operations: [{ op: "replace", path: "/charts/5", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Forbidden property",
+          operations: [{ op: "replace", path: "/parameters/__proto__", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "No operations",
+          operations: [],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 2,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Wrong schema",
+          operations: [{ op: "replace", path: "/name", value: "x" }],
+        },
+      },
+      {
+        operationId: "previewAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/preview",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Invalid plan edit",
+          operations: [{ op: "replace", path: "/querySpec/plan/fields", value: ["nope"] }],
+        },
+      },
+      {
+        operationId: "applyAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/apply",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Apply the rename",
+          operations: [{ op: "replace", path: "/name", value: "Monthly spending applied" }],
+        },
+      },
+      {
+        operationId: "applyAnalysisProposal",
+        method: "POST",
+        path: "/api/analysis/ai-proposals/apply",
+        body: {
+          schemaVersion: 1,
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          baseVersion: 1,
+          rationale: "Stale base",
+          operations: [{ op: "replace", path: "/name", value: "Again" }],
+        },
+      },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/versions" },
+    ],
+  },
+  analysisMonitors: {
+    router: { module: "analysisMonitors.ts", mountPath: "/api/analysis/monitors" },
+    // The P23 monitor CRUD and check: the list with the latest observation embedded,
+    // the threshold and dossier creates (the target, frozen and field checks), the patch
+    // with its condition-change resets, the observations, the notification inbox with
+    // its idempotent read, and the check itself — the multi-row analysis that cannot
+    // prove its condition, the single-row one whose seeded prior observation sits on the
+    // far side of its boundary (the crossing trigger writes its notification, then the
+    // next check reports the episode already handled), a first check's baseline, the
+    // dossier evidence hash, and the disabled and missing ids.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}}'), vision_jsonb('[{"kind":"line"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{"name":"Monthly spending","source":{"kind":"visual-plan","joins":[{"type":"left","pathId":"transactions.account","datasetId":"accounts"}],"limit":50,"select":[{"id":"month","source":{"kind":"field","columnId":"month","datasetId":"transactions"}},{"id":"currency","source":{"kind":"field","columnId":"currency","datasetId":"transactions"}},{"id":"sum_amount","source":{"kind":"metric","calculationId":"sum_amount"}}],"filters":[{"left":{"kind":"field","columnId":"currency","datasetId":"transactions"},"right":{"kind":"literal","value":"EUR"},"operator":"eq"}],"groupBy":["month","currency"],"orderBy":[{"outputId":"sum_amount","direction":"desc"}],"datasetId":"transactions","planVersion":1,"generatedSql":"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\"month\\", analysis_base.currency AS \\"currency\\", dec_sum(amount) AS \\"sum_amount\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"},{"id":"accounts","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[{"id":"currency","type":"currency","label":"Reporting currency","required":true,"sensitive":false,"defaultValue":"USD"},{"id":"timezone","type":"string","label":"Reporting timezone","required":true,"sensitive":false,"defaultValue":"Europe/Brussels"},{"id":"date_from","type":"date","label":"From","required":true,"sensitive":false,"defaultValue":"2000-01-01"},{"id":"date_to","type":"date","label":"To","required":true,"sensitive":false,"defaultValue":"2026-05-31"}],"assumptions":[],"calculations":[{"id":"sum_amount","kind":"metric","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","expression":"sum_amount","resultType":"decimal","dependencies":[],"metricVersion":"analysis-catalog-v1","languageVersion":"analysis-sql-v1"}],"definitionId":"analysis:72e220cd-b323-4143-8287-c4e1238b7174","presentations":[],"expectedResult":{"columns":[{"id":"month","type":"date","label":"Month","nullable":true},{"id":"currency","type":"currency","label":"Currency","nullable":true},{"id":"sum_amount","type":"decimal","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","nullable":false,"calculationId":"sum_amount","calculationVersion":"analysis-catalog-v1"}]},"contractVersion":1,"definitionVersion":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{"charts":[{"kind":"line"}],"parameters":{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}},"refreshMode":"live","sourceReferences":[]}'))`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, created_at, updated_at) VALUES
+      ('frozen-one', 'analysis:frozen', 'Frozen drift', 'portfolio', 1, 'frozen',
+         vision_jsonb('{"currency": "USD"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run',
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at) VALUES
+      ('frozen-one', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:frozen", "definitionVersion": 1,
+         "name": "Frozen drift", "workspace": "portfolio", "expectedResult": {"columns": [{"id": "sum_amount", "label": "Net", "type": "decimal", "nullable": true}]}}'),
+         '${SEED_TIME}')`,
+      `INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES
+      ('11111111-1111-4111-8111-111111111111', 2, 'research', 'Growth dossier', vision_jsonb('{"evidence":[{"id":"e-2","note":"first"},{"id":"e-1","note":"second"}]}'),
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('22222222-2222-4222-8222-222222222222', 'analysis-threshold', 'Watch spending', 1,
+         'afb08242-255a-420f-a383-b69d512d48cd', NULL, 'afb08242-255a-420f-a383-b69d512d48cd',
+         'Monthly spending', 'sum_amount', 'above', '100', 60, 30, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('33333333-3333-4333-8333-333333333333', 'dossier-evidence', 'Watch the dossier', 1, NULL,
+         '11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111',
+         'Growth dossier', NULL, NULL, NULL, 1440, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitor_observations (id, monitor_id, status, previous_value, current_value,
+         analysis_definition_version, analysis_run_status, coverage_json, reason_code, reason, checked_at,
+         condition_revision) VALUES
+      ('44444444-4444-4444-8444-444444444444', '22222222-2222-4222-8222-222222222222', 'baseline', NULL, '123.5',
+         1, 'completed', vision_jsonb('{"status": "unknown"}'), 'baseline', 'First check', '${SEED_TIME}', 1)`,
+      `INSERT INTO analysis_monitor_notifications (id, monitor_id, observation_id, kind, title, reason_code,
+         reason, previous_value, current_value, episode_key, created_at) VALUES
+      ('55555555-5555-4555-8555-555555555555', '22222222-2222-4222-8222-222222222222',
+         '44444444-4444-4444-8444-444444444444', 'analysis-threshold', 'Spending above threshold',
+         'threshold-triggered', 'Spending crossed the threshold', '100', '123.5',
+         '66666666-6666-4666-8666-666666666666', '${SEED_TIME}')`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, created_at, updated_at) VALUES
+      ('77777777-7777-4777-8777-77777777777a', 'analysis:custom-one', 'Total spending', 'budgeting', 1, 'live',
+         vision_jsonb('{}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at) VALUES
+      ('77777777-7777-4777-8777-77777777777a', 1, vision_jsonb('{"name":"Total spending","source":{"kind":"custom-sql","text":"SELECT 97.25 AS \\"sum_amount\\"","datasetIds":["transactions"]},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[],"assumptions":[],"calculations":[],"definitionId":"analysis:custom-one","presentations":[],"expectedResult":{"columns":[{"id":"sum_amount","type":"decimal","label":"Net","nullable":true}]},"contractVersion":1,"definitionVersion":1}'), '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('77777777-7777-4777-8777-77777777777b', 'analysis-threshold', 'Watch the total', 1,
+         '77777777-7777-4777-8777-77777777777a', NULL, '77777777-7777-4777-8777-77777777777a',
+         'Total spending', 'sum_amount', 'below', '100', 60, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'analysis-threshold', 'First watch', 1,
+         '77777777-7777-4777-8777-77777777777a', NULL, '77777777-7777-4777-8777-77777777777a',
+         'Total spending', 'sum_amount', 'above', '90', 60, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO analysis_monitor_observations (id, monitor_id, status, previous_value, current_value,
+         analysis_definition_version, analysis_run_status, coverage_json, reason_code, reason, checked_at,
+         condition_revision) VALUES
+      ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '77777777-7777-4777-8777-77777777777b', 'unchanged', '100',
+         '150', 1, 'completed', vision_jsonb('{"status": "unknown"}'), 'threshold-not-met',
+         'The threshold condition is not met.', '${SEED_TIME}', 1)`,
+      `INSERT INTO analysis_monitors (id, kind, title, enabled, saved_analysis_id, dossier_id,
+         historical_target_id, target_label, field_id, operator, threshold, interval_minutes, cooldown_minutes,
+         next_due_at, condition_revision, created_at, updated_at) VALUES
+      ('88888888-8888-4888-8888-888888888888', 'analysis-threshold', 'Paused watch', 0,
+         '77777777-7777-4777-8777-77777777777a', NULL, '77777777-7777-4777-8777-77777777777a',
+         'Total spending', 'sum_amount', 'below', '90', 60, 1440, '${SEED_TIME}', 1,
+         '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    steps: [{ operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=1&offset=1" },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=0" },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=abc" },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "100",
+          title: "Watch net cash flow",
+          intervalMinutes: 60,
+          cooldownMinutes: 30,
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "99999999-9999-4999-8999-999999999999",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "100",
+          title: "Missing target",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "frozen-one",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "100",
+          title: "Frozen target",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          fieldId: "nope",
+          operator: "above",
+          threshold: "100",
+          title: "Bad field",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "analysis-threshold",
+          savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
+          fieldId: "sum_amount",
+          operator: "above",
+          threshold: "12.5.7",
+          title: "Bad threshold",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "dossier-evidence",
+          dossierId: "11111111-1111-4111-8111-111111111111",
+          title: "Watch the dossier",
+        },
+      },
+      {
+        operationId: "createAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors",
+        body: {
+          kind: "dossier-evidence",
+          dossierId: "99999999-9999-4999-8999-999999999999",
+          title: "Missing dossier",
+        },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+        body: { title: "Watch net cash flow renamed" },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+        body: { threshold: "250", operator: "below" },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222",
+        body: {},
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+        body: { threshold: "10" },
+      },
+      {
+        operationId: "patchAnalysisMonitor",
+        method: "PATCH",
+        path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999",
+        body: { title: "Missing" },
+      },
+      {
+        operationId: "listAnalysisMonitorObservations",
+        method: "GET",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/observations",
+      },
+      {
+        operationId: "listAnalysisMonitorObservations",
+        method: "GET",
+        path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999/observations",
+      },
+      { operationId: "listAnalysisMonitorNotifications", method: "GET", path: "/api/analysis/monitors/notifications" },
+      {
+        operationId: "readAnalysisMonitorNotification",
+        method: "POST",
+        path: "/api/analysis/monitors/notifications/55555555-5555-4555-8555-555555555555/read",
+      },
+      {
+        operationId: "readAnalysisMonitorNotification",
+        method: "POST",
+        path: "/api/analysis/monitors/notifications/55555555-5555-4555-8555-555555555555/read",
+      },
+      {
+        operationId: "readAnalysisMonitorNotification",
+        method: "POST",
+        path: "/api/analysis/monitors/notifications/99999999-9999-4999-8999-999999999999/read",
+      },
+      // The check: the multi-row analysis cannot prove its condition, the single-row
+      // one baselines then crosses below its boundary, the dossier's evidence hashes
+      // to a baseline, and the disabled and missing ids answer 409/404.
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/22222222-2222-4222-8222-222222222222/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/77777777-7777-4777-8777-77777777777b/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/77777777-7777-4777-8777-77777777777b/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/88888888-8888-4888-8888-888888888888/check",
+      },
+      {
+        operationId: "checkAnalysisMonitor",
+        method: "POST",
+        path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999/check",
+      },
+      {
+        operationId: "listAnalysisMonitorNotifications",
+        method: "GET",
+        path: "/api/analysis/monitors/notifications",
+      },
+      {
+        operationId: "deleteAnalysisMonitor",
+        method: "DELETE",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      },
+      {
+        operationId: "deleteAnalysisMonitor",
+        method: "DELETE",
+        path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
+      },
+      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
+    ],
+  },
+  analysisSavedWrites: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 saved-analysis writes: create (a visual plan, a financial service plan,
+    // a custom SQL spec, a row formula, a scenario model), update (rename, querySpec
+    // change, expectedVersion conflicts), the version history and restore (including
+    // the legacy version without state). The create writes now() stamps, so the
+    // answer's timestamps compare by form only.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id,
+         last_error_json, created_at, updated_at) VALUES
+      ('legacy-one', 'analysis:legacy', 'Legacy scan', 'research', 2, 'live',
+         vision_jsonb('{"currency": "EUR"}'), vision_jsonb('[]'), vision_jsonb('[]'), 'never-run', NULL,
+         NULL, '${SEED_TIME}', '2026-04-02T08:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+      ('legacy-one', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:legacy", "definitionVersion": 1, "name": "Legacy scan", "workspace": "research"}'),
+         '${SEED_TIME}', NULL),
+      ('legacy-one', 2, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:legacy", "definitionVersion": 2, "name": "Legacy scan", "workspace": "research"}'),
+         '2026-04-02T08:00:00.000000Z',
+         vision_jsonb('{"parameters": {"currency": "EUR"}, "charts": [], "sourceReferences": [], "refreshMode": "live"}'))`,
+    ],
+    steps: [
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Monthly spending",
+          workspace: "budgeting",
+          querySpec: {
+            mode: "visual",
+            plan: {
+              datasetId: "transactions",
+              fields: ["month", "currency"],
+              groups: ["month", "currency"],
+              measures: ["sum_amount"],
+              joins: ["transactions.account"],
+              filters: [
+                { fieldId: "transaction_date", operator: "gte", value: "2026-01-01" },
+                { fieldId: "memo", operator: "contains", value: "shop" },
+                { fieldId: "comment", operator: "is-null" },
+              ],
+              orderBy: [{ id: "sum_amount", direction: "desc" }],
+              limit: 50,
+              reportingCurrency: "EUR",
+            },
+          },
+          parameters: { currency: "USD" },
+          charts: [{ kind: "line" }],
+          sourceReferences: [],
+          refreshMode: "live",
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Positions by currency",
+          workspace: "portfolio",
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "positions", fields: ["investment_name", "currency"], measures: ["current_value"] },
+          },
+          refreshMode: "frozen",
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Custom ledger scan",
+          workspace: "research",
+          querySpec: {
+            mode: "sql",
+            sql: "SELECT transaction_id AS id, amount AS amount FROM vision_analysis.transactions_v2",
+            datasetIds: ["transactions"],
+            columns: [
+              { id: "id", label: "Transaction", type: "integer" },
+              { id: "amount", label: "Amount", type: "decimal", nullable: true },
+            ],
+          },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "With formula",
+          workspace: "budgeting",
+          querySpec: {
+            mode: "visual",
+            plan: {
+              datasetId: "cash-flows",
+              fields: ["month", "currency"],
+              groups: ["month", "currency"],
+              measures: ["sum_spending"],
+              filters: [{ fieldId: "currency", operator: "eq", value: "EUR" }],
+            },
+          },
+          formulas: [
+            { id: "net_after_tax", label: "Net after tax", scope: "row", expression: "sum_spending * 0.79", resultType: "decimal", unit: { kind: "money", currency: "EUR" } },
+          ],
+          assumptions: [
+            { id: "tax_rate", label: "Tax rate", type: "decimal", defaultValue: "0.21", editable: true, source: "user", unit: { kind: "percentage", percentageBasis: "ratio" } },
+          ],
+          assumptionValues: { tax_rate: "0.21" },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Scenario attached",
+          workspace: "cross-workspace",
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "accounts", fields: ["account_name", "currency"] },
+          },
+          parameters: {
+            scenarioModel: {
+              attachments: [
+                {
+                  id: "budget",
+                  fileName: "budget.csv",
+                  importedAt: "2026-05-01T10:00:00.000Z",
+                  sha256: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  columns: [
+                    { id: "account", label: "Account", type: "string" },
+                    { id: "budget", label: "Budget", type: "decimal" },
+                  ],
+                  rows: [
+                    { account: "Alpha Checking", budget: "100.5" },
+                    { account: "Beta Savings", budget: 200 },
+                  ],
+                },
+              ],
+              joins: [{ inputId: "budget", resultColumn: "account_name", inputColumn: "account" }],
+            },
+          },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad field",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["nope"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad workspace",
+          workspace: "personal",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula id",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "1bad", scope: "row", expression: "1", resultType: "decimal" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad scenario join",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "accounts", fields: ["account_name"] } },
+          parameters: {
+            scenarioModel: {
+              attachments: [
+                {
+                  id: "budget",
+                  fileName: "budget.csv",
+                  importedAt: "2026-05-01T10:00:00.000Z",
+                  sha256: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  columns: [{ id: "account", label: "Account", type: "string" }],
+                  rows: [{ account: "Alpha" }],
+                },
+              ],
+              joins: [{ inputId: "budget", resultColumn: "missing_column", inputColumn: "account" }],
+            },
+          },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "x".repeat(201),
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula result type",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "percentage" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula unit",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [
+            { id: "pct", scope: "row", expression: "1", resultType: "integer", unit: { kind: "money", currency: "EUR", currencyColumn: "currency" } },
+          ],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad assumption default",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          assumptions: [{ id: "rate", label: "Rate", type: "date", defaultValue: "not-a-date", editable: true, source: "user" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Empty formula label",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "decimal", label: "" }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad query mode",
+          workspace: "budgeting",
+          querySpec: { mode: "mdx", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Bad formula rounding",
+          workspace: "budgeting",
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "decimal", rounding: { mode: "half-even", scale: 13 } }],
+        },
+      },
+      {
+        operationId: "createSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved",
+        body: {
+          name: "Custom SQL without datasets",
+          workspace: "budgeting",
+          querySpec: { mode: "sql", sql: "SELECT 1 AS one", datasetIds: [], columns: [{ id: "one", type: "integer" }] },
+        },
+      },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      {
+        operationId: "updateSavedAnalysis",
+        method: "PUT",
+        path: "/api/analysis/saved/legacy-one",
+        body: {
+          name: "Legacy scan renamed",
+          expectedVersion: 2,
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "holdings", fields: ["event_date"], groups: ["event_date"], measures: ["count"] },
+          },
+        },
+      },
+      {
+        operationId: "updateSavedAnalysis",
+        method: "PUT",
+        path: "/api/analysis/saved/legacy-one",
+        body: {
+          expectedVersion: 2,
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+        },
+      },
+      {
+        operationId: "updateSavedAnalysis",
+        method: "PUT",
+        path: "/api/analysis/saved/missing-one",
+        body: {
+          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+        },
+      },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/legacy-one/versions" },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/legacy-one/restore",
+        body: { version: 2, expectedVersion: 3 },
+      },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/legacy-one/restore",
+        body: { version: 1, expectedVersion: 4 },
+      },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/legacy-one/restore",
+        body: { version: 99, expectedVersion: 4 },
+      },
+      {
+        operationId: "restoreSavedAnalysisVersion",
+        method: "POST",
+        path: "/api/analysis/saved/missing-one/restore",
+        body: { version: 1, expectedVersion: 1 },
+      },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+    ],
+  },
+  analysisSaved: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 saved-analysis reads and the delete: the list over the current-version
+    // join with its last successful run, the 404s, the version history (with a legacy
+    // version whose state is NULL) and the idempotent delete. The create, update,
+    // restore and run routes stay on Bun until the definition contract sub-phase.
+    seed: [
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,
+         parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id,
+         last_error_json, created_at, updated_at) VALUES
+      ('sa-one', 'analysis:one', 'Monthly spending', 'budgeting', 2, 'live',
+         vision_jsonb('{"currency": "EUR", "formulaModel": {"formulas": [], "assumptions": [], "assumptionValues": {}}}'),
+         vision_jsonb('[]'), vision_jsonb('[]'), 'succeeded', NULL, NULL, '${SEED_TIME}', '2026-05-02T08:00:00.000000Z'),
+      ('sa-two', 'analysis:two', 'Broker drift', 'portfolio', 1, 'frozen',
+         vision_jsonb('{"currency": "USD"}'), vision_jsonb('[{"kind": "line"}]'), vision_jsonb('[]'),
+         'failed', NULL, vision_jsonb('{"code": "execution-failed", "message": "sandbox timeout"}'),
+         '${SEED_TIME}', '2026-06-03T08:00:00.000000Z'),
+      ('sa-three', 'analysis:three', 'FX scan', 'cross-workspace', 2, 'live',
+         vision_jsonb('{"currency": "EUR", "scenarioModel": {"attachments": [], "joins": []}}'),
+         vision_jsonb('[]'), vision_jsonb('[{"kind": "dossier", "id": "d1"}]'),
+         'succeeded', NULL, NULL, '${SEED_TIME}', '2026-07-04T08:00:00.000000Z')`,
+
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+      ('sa-one', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:one", "definitionVersion": 1, "name": "Monthly spending", "workspace": "budgeting"}'),
+         '${SEED_TIME}', NULL),
+      ('sa-one', 2, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:one", "definitionVersion": 2, "name": "Monthly spending", "workspace": "budgeting"}'),
+         '2026-05-02T08:00:00.000000Z',
+         vision_jsonb('{"parameters": {"currency": "EUR"}, "charts": [], "sourceReferences": [], "refreshMode": "live"}')),
+      ('sa-two', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:two", "definitionVersion": 1, "name": "Broker drift", "workspace": "portfolio"}'),
+         '${SEED_TIME}',
+         vision_jsonb('{"parameters": {"currency": "USD"}, "charts": [{"kind": "line"}], "sourceReferences": [], "refreshMode": "frozen"}')),
+      ('sa-three', 1, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:three", "definitionVersion": 1, "name": "FX scan", "workspace": "cross-workspace"}'),
+         '${SEED_TIME}', NULL),
+      ('sa-three', 2, vision_jsonb('{"contractVersion": 1, "definitionId": "analysis:three", "definitionVersion": 2, "name": "FX scan", "workspace": "cross-workspace"}'),
+         '2026-07-04T08:00:00.000000Z',
+         vision_jsonb('{"parameters": {"currency": "EUR"}, "charts": [], "sourceReferences": [{"kind": "dossier", "id": "d1"}], "refreshMode": "live"}'))`,
+
+      `INSERT INTO saved_analysis_runs (id, saved_analysis_id, definition_version, status, parameters_json,
+         result_json, error_json, started_at, completed_at, created_at) VALUES
+      ('run-one', 'sa-three', 2, 'completed', vision_jsonb('{"currency": "EUR"}'),
+         vision_jsonb('{"rows": [], "columns": [], "complete": true}'), NULL, '${SEED_TIME}', '${SEED_TIME}', '${SEED_TIME}')`,
+
+      `UPDATE saved_analyses SET last_successful_run_id = 'run-one' WHERE id = 'sa-three'`,
+    ],
+    steps: [
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=budgeting" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=research" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=bogus" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=budgeting&workspace=portfolio" },
+      { operationId: "getSavedAnalysis", method: "GET", path: "/api/analysis/saved/sa-one" },
+      { operationId: "getSavedAnalysis", method: "GET", path: "/api/analysis/saved/missing" },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/sa-three/versions" },
+      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/missing/versions" },
+      { operationId: "deleteSavedAnalysis", method: "DELETE", path: "/api/analysis/saved/sa-two" },
+      { operationId: "deleteSavedAnalysis", method: "DELETE", path: "/api/analysis/saved/sa-two" },
+      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+    ],
+  },
+  analysisExecution: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 execution routes over the base datasets: the SQL and visual
+    // modes of `/execute` (the executor's checks, the sandbox run, the page
+    // window and the workbench/formula pipeline over its result), the
+    // read-only rejections, `/drill` with its rebuilt plan, `/pivot` with its
+    // subtotal levels, `/saved/:id/run` (the seeded definition executed, its
+    // run row and stored result echoed back) and `/cancel` of a request that
+    // is not running. Records for the executor port: the corpus is committed
+    // once its replay exists, as `everyCorpusIsReplayed` requires.
+    now: SEED_TIME,
+    seed: [
+      `INSERT INTO accounts (id, name, currency, type) VALUES (1, 'Checking', 'EUR', 'checking')`,
+      `INSERT INTO recipients (id, name, normalized_name) VALUES (1, 'Grocer', 'grocer')`,
+      `INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, memo) VALUES
+(1, '2024-01-15', vision_numeric('100.5', 18, 4), 'EUR', 1, 1, 'groceries'),
+(2, '2024-02-20', vision_numeric('-3.25', 18, 4), 'EUR', 1, 1, 'refund'),
+(3, '2024-03-10', vision_numeric('7', 18, 4), 'USD', 1, 1, NULL)`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}}'), vision_jsonb('[{"kind":"line"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES
+('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{"name":"Monthly spending","source":{"kind":"visual-plan","joins":[{"type":"left","pathId":"transactions.account","datasetId":"accounts"}],"limit":50,"select":[{"id":"month","source":{"kind":"field","columnId":"month","datasetId":"transactions"}},{"id":"currency","source":{"kind":"field","columnId":"currency","datasetId":"transactions"}},{"id":"sum_amount","source":{"kind":"metric","calculationId":"sum_amount"}}],"filters":[{"left":{"kind":"field","columnId":"currency","datasetId":"transactions"},"right":{"kind":"literal","value":"EUR"},"operator":"eq"}],"groupBy":["month","currency"],"orderBy":[{"outputId":"sum_amount","direction":"desc"}],"datasetId":"transactions","planVersion":1,"generatedSql":"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\"month\\", analysis_base.currency AS \\"currency\\", dec_sum(amount) AS \\"sum_amount\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"},"datasets":[{"id":"transactions","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"},{"id":"accounts","schemaVersion":1,"requiredColumns":[],"authorizationScope":"local-user-database"}],"reporting":{"dateToParameterId":"date_to","currencyParameterId":"currency","dateFromParameterId":"date_from","timezoneParameterId":"timezone"},"workspace":"budgeting","parameters":[{"id":"currency","type":"currency","label":"Reporting currency","required":true,"sensitive":false,"defaultValue":"USD"},{"id":"timezone","type":"string","label":"Reporting timezone","required":true,"sensitive":false,"defaultValue":"Europe/Brussels"},{"id":"date_from","type":"date","label":"From","required":true,"sensitive":false,"defaultValue":"2000-01-01"},{"id":"date_to","type":"date","label":"To","required":true,"sensitive":false,"defaultValue":"2026-05-31"}],"assumptions":[],"calculations":[{"id":"sum_amount","kind":"metric","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","expression":"sum_amount","resultType":"decimal","dependencies":[],"metricVersion":"analysis-catalog-v1","languageVersion":"analysis-sql-v1"}],"definitionId":"analysis:72e220cd-b323-4143-8287-c4e1238b7174","presentations":[],"expectedResult":{"columns":[{"id":"month","type":"date","label":"Month","nullable":true},{"id":"currency","type":"currency","label":"Currency","nullable":true},{"id":"sum_amount","type":"decimal","unit":{"kind":"money","currency":"EUR"},"label":"Net amount","nullable":false,"calculationId":"sum_amount","calculationVersion":"analysis-catalog-v1"}]},"contractVersion":1,"definitionVersion":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{"charts":[{"kind":"line"}],"parameters":{"currency":"USD","formulaModel":{"formulas":[],"assumptions":[],"assumptionValues":{}},"scenarioModel":{"joins":[],"attachments":[]}},"refreshMode":"live","sourceReferences":[]}'))`,
+      `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+('USD', vision_numeric('0.92', 20, 10), '2024-06-01', 0, '${SEED_TIME}', '${SEED_TIME}'),
+('USD', vision_numeric('0.9123456789', 20, 10), '2099-01-02', 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,
+         created_at, updated_at) VALUES
+(1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), 1, '${SEED_TIME}', '${SEED_TIME}'),
+(2, 'USD Tech', 'USDT', 'stock', 'USD', vision_numeric('90', 18, 6), 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, created_at, updated_at) VALUES
+(1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),
+ vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+ '${SEED_TIME}', '${SEED_TIME}'),
+(2, 2, 'buy', '2024-02-01', vision_numeric('920', 18, 4), vision_numeric('10', 18, 8),
+ vision_numeric('92', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'USD',
+ '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_performance_snapshots (snapshot_date, currency, value, invested, gain_loss,
+         return_pct, computed_at) VALUES
+('2024-01-31', 'EUR', vision_numeric('1100', 18, 6), vision_numeric('1001.5', 18, 6),
+ vision_numeric('98.5', 18, 6), vision_numeric('9.83', 10, 4), '${SEED_TIME}'),
+('2024-02-29', 'EUR', vision_numeric('2100', 18, 6), vision_numeric('1921.5', 18, 6),
+ vision_numeric('178.5', 18, 6), vision_numeric('9.29', 10, 4), '${SEED_TIME}')`,
+    ],
+    steps: [
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0001",
+          sql: "SELECT transaction_id, amount, currency FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0002",
+          sql: "SELECT transaction_id, amount FROM vision_analysis.transactions_v2 WHERE currency = $1 ORDER BY transaction_id",
+          values: ["EUR"],
+          datasetIds: ["transactions"],
+          limit: 1,
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0003",
+          sql: "SELECT transaction_id, amount FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
+          columns: [
+            { id: "transaction_id", label: "Transaction", type: "integer" },
+            { id: "amount", label: "Amount", type: "decimal", nullable: true },
+          ],
+          workbench: {
+            steps: [
+              {
+                type: "calculate",
+                formula: {
+                  id: "doubled",
+                  scope: "row",
+                  expression: "row.amount * 2",
+                },
+                assumptions: {},
+              },
+            ],
+          },
+          formulaModel: {
+            formulas: [
+              { id: "total", scope: "summary", expression: "SUM(row.doubled)" },
+            ],
+            assumptions: [],
+            assumptionValues: {},
+          },
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          sql: "SELECT transaction_id FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0004",
+          sql: "SELECT transaction_id FROM vision_analysis.transactions_v2",
+          datasetIds: ["transactions"],
+          values: [["nested"]],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0005",
+          sql: "UPDATE vision_analysis.transactions_v2 SET amount = '1'",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0006",
+          sql: "SELECT transaction_id, account_name FROM vision_analysis.transactions_v2 t JOIN vision_analysis.accounts_v1 a ON a.account_id = t.account_id",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0007",
+          sql: "SELECT transaction_id FROM sqlite_master",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0008",
+          sql: "SELECT transaction_id FROM vision_analysis.transactions_v2",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "sql",
+          requestId: "exec-0009",
+          sql: "SELECT transaction_id FROM vision_analysis.holding_events_v1",
+          datasetIds: ["transactions"],
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: { mode: "sql" },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: { datasetId: "transactions" },
+          requestId: "exec-0010",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "transactions",
+            fields: ["month", "currency"],
+            groups: ["month", "currency"],
+            measures: ["sum_amount"],
+          },
+          requestId: "exec-0011",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "transactions",
+            fields: ["transaction_id", "amount"],
+            filters: [{ fieldId: "currency", operator: "eq", value: "EUR" }],
+            orderBy: [{ id: "amount", direction: "desc" }],
+            limit: 2,
+          },
+          requestId: "exec-0012",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "positions",
+            fields: [
+              "investment_name",
+              "original_currency",
+              "total_units",
+              "current_value",
+              "coverage",
+            ],
+          },
+          requestId: "fin-00001",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "positions",
+            fields: ["investment_name"],
+            groups: ["investment_name"],
+            measures: ["sum_current_value", "count"],
+          },
+          requestId: "fin-00002",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "fx-history",
+            fields: ["date", "currency", "rate_to_eur"],
+          },
+          requestId: "fin-00003",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "portfolio-history",
+            fields: ["date", "value"],
+          },
+          requestId: "fin-00004",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "positions",
+            fields: ["investment_name"],
+            from: "2024-01-01",
+            to: "2024-12-31",
+          },
+          requestId: "fin-00005",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "positions",
+            fields: ["no_such_field"],
+          },
+          requestId: "fin-00006",
+        },
+      },
+      {
+        operationId: "executeAnalysis",
+        method: "POST",
+        path: "/api/analysis/execute",
+        body: {
+          mode: "visual",
+          plan: {
+            datasetId: "positions",
+            fields: ["investment_name", "current_value"],
+            measures: ["sum_current_value"],
+          },
+          requestId: "fin-00007",
+        },
+      },
+      {
+        operationId: "drillAnalysis",
+        method: "POST",
+        path: "/api/analysis/drill",
+        body: {
+          plan: {
+            datasetId: "transactions",
+            fields: ["month", "currency"],
+            groups: ["month", "currency"],
+            measures: ["sum_amount"],
+          },
+          row: { month: "2024-01-01", currency: "EUR" },
+          requestId: "drill-0001",
+        },
+      },
+      {
+        operationId: "executeAnalysisPivot",
+        method: "POST",
+        path: "/api/analysis/pivot",
+        body: {
+          plan: {
+            datasetId: "transactions",
+            fields: ["month", "currency"],
+            groups: ["month", "currency"],
+            measures: ["sum_amount"],
+          },
+          config: {
+            rows: ["month"],
+            columns: ["currency"],
+            values: ["sum_amount"],
+          },
+          requestId: "pivot-0001",
+        },
+      },
+      {
+        operationId: "executeAnalysisPivot",
+        method: "POST",
+        path: "/api/analysis/pivot",
+        body: {
+          plan: { datasetId: "no-such-dataset", fields: ["x"] },
+          config: { rows: ["x"] },
+        },
+      },
+      {
+        operationId: "runSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/run",
+      },
+      {
+        operationId: "runSavedAnalysis",
+        method: "POST",
+        path: "/api/analysis/saved/missing-analysis/run",
+      },
+      {
+        operationId: "cancelAnalysis",
+        method: "POST",
+        path: "/api/analysis/cancel/not-running-id",
+      },
+      {
+        operationId: "cancelAnalysis",
+        method: "POST",
+        path: "/api/analysis/cancel/short",
+      },
+    ],
+  },
+  analysisCatalog: {
+    router: { module: "analysis.ts", mountPath: "/api/analysis" },
+    // The P23 catalog read: the approved datasets, their fields, measures and
+    // joins, plus the financial service datasets. The answer is static, so the
+    // seed stays empty and the area needs no mutations corpus.
+    seed: [],
+    steps: [
+      {
+        operationId: "getAnalysisCatalog",
+        method: "GET",
+        path: "/api/analysis/catalog",
+      },
+    ],
   },
 };
 

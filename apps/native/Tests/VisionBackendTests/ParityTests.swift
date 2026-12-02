@@ -98,6 +98,17 @@ import VisionNativeCore
         let body: String
     }
 
+    /// The replay's wall clock. For a corpus recorded on the real clock it advances one
+    /// millisecond per step, so every write of one request shares a time and a later step
+    /// writes a later one, as the recorder's clock did (lists ordered by `updated_at` keep
+    /// their recorded order); a corpus with its own `now` keeps that instant.
+    final class StepClock: Sendable {
+        private let ms: Mutex<Int64>
+        init(_ start: Int64) { ms = Mutex(start) }
+        func set(_ value: Int64) { ms.withLock { $0 = value } }
+        func instant() -> SQLTimestamps.Instant { SQLTimestamps.Instant(ms: ms.withLock { $0 }) }
+    }
+
     /// The recorder's `fetch`: a recorded answer by URL, anything else unreachable. A step can
     /// replace the answers for the steps from it on.
     final class StubFetcher: ProviderFetching {
@@ -177,9 +188,13 @@ import VisionNativeCore
         return found
     }
 
+    /// `toISOString()` text, or the stored microsecond text a `json_object` embeds.
     static func isTimestampForm(_ text: String) -> Bool {
-        text.count == 24 && text.hasSuffix("Z") && Instant(text) != nil
-            && SQLRow.isoMilliseconds(fromCanonical: String(text.dropLast()) + "000Z") != nil
+        guard text.hasSuffix("Z"), Instant(text) != nil else { return false }
+        if text.count == 24 {
+            return SQLRow.isoMilliseconds(fromCanonical: String(text.dropLast()) + "000Z") != nil
+        }
+        return text.count == 27 && SQLRow.isoMilliseconds(fromCanonical: text) != nil
     }
 
     static let uuidToken = "{{uuid}}"
@@ -278,7 +293,11 @@ import VisionNativeCore
         } else {
             now = Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))
         }
-        let wall: @Sendable () -> SQLTimestamps.Instant = { SQLTimestamps.Instant(ms: now) }
+        let clock = StepClock(now)
+        // A corpus with its own `now` recorded on that frozen clock; one recorded on the real
+        // clock wrote a later time at every step.
+        let advancesPerStep = corpus.now == nil
+        let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
@@ -293,6 +312,7 @@ import VisionNativeCore
         }
         for (index, step) in corpus.steps.enumerated() {
             let label = "\(area) step \(index): \(step.method) \(step.path)"
+            if advancesPerStep { clock.set(now + Int64(index)) }
             if let next = step.fetch { fetcher.replace(next) }
             let url = try #require(URL(string: "http://127.0.0.1:3001" + Self.fetchEncoded(step.path)))
             let method = try #require(HTTPMethod(rawValue: step.method), "\(label)")
@@ -319,6 +339,8 @@ import VisionNativeCore
             let response = try await transport.send(request)
             if response.status >= 500, step.status < 500 {
                 print("parity server-error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
+            } else if response.status != step.status, response.status >= 400 {
+                print("parity unexpected error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
             }
             #expect(response.status == step.status, "\(label)")
             // Headers the route set itself, such as execute's `Idempotent-Replay`.
@@ -473,6 +495,34 @@ import VisionNativeCore
         try await Self.replay("forecast", relativeTolerance: 1e-9)
     }
 
+    @Test func analysisCatalog() async throws {
+        try await Self.replay("analysisCatalog")
+    }
+
+    @Test func analysisSaved() async throws {
+        try await Self.replay("analysisSaved")
+    }
+
+    @Test func analysisSavedWrites() async throws {
+        try await Self.replay("analysisSavedWrites")
+    }
+
+    @Test func analysisProposals() async throws {
+        try await Self.replay("analysisProposals")
+    }
+
+    @Test func analysisMonitors() async throws {
+        try await Self.replay("analysisMonitors")
+    }
+
+    @Test func analysisExtensions() async throws {
+        try await Self.replay("analysisExtensions")
+    }
+
+    @Test func analysisExecution() async throws {
+        try await Self.replay("analysisExecution")
+    }
+
     /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
@@ -508,7 +558,9 @@ import VisionNativeCore
             "portfolio-uploads-mutations", "portfolio-rollback-mutations",
             "portfolio-repairs-mutations", "portfolio-figures-mutations", "account-totals-mutations",
             "bank-balances-mutations", "savedCharts", "savedCharts-mutations", "crossWorkspace",
-            "deductions", "insights", "belgianTax",
+            "deductions", "insights", "belgianTax", "analysisCatalog", "analysisSaved",
+            "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
+            "analysisExecution",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

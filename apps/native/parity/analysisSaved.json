@@ -1,0 +1,549 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode,\n         parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id,\n         last_error_json, created_at, updated_at) VALUES\n      ('sa-one', 'analysis:one', 'Monthly spending', 'budgeting', 2, 'live',\n         vision_jsonb('{\"currency\": \"EUR\", \"formulaModel\": {\"formulas\": [], \"assumptions\": [], \"assumptionValues\": {}}}'),\n         vision_jsonb('[]'), vision_jsonb('[]'), 'succeeded', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2026-05-02T08:00:00.000000Z'),\n      ('sa-two', 'analysis:two', 'Broker drift', 'portfolio', 1, 'frozen',\n         vision_jsonb('{\"currency\": \"USD\"}'), vision_jsonb('[{\"kind\": \"line\"}]'), vision_jsonb('[]'),\n         'failed', NULL, vision_jsonb('{\"code\": \"execution-failed\", \"message\": \"sandbox timeout\"}'),\n         '2025-03-01T09:00:00.000000Z', '2026-06-03T08:00:00.000000Z'),\n      ('sa-three', 'analysis:three', 'FX scan', 'cross-workspace', 2, 'live',\n         vision_jsonb('{\"currency\": \"EUR\", \"scenarioModel\": {\"attachments\": [], \"joins\": []}}'),\n         vision_jsonb('[]'), vision_jsonb('[{\"kind\": \"dossier\", \"id\": \"d1\"}]'),\n         'succeeded', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2026-07-04T08:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n      ('sa-one', 1, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:one\", \"definitionVersion\": 1, \"name\": \"Monthly spending\", \"workspace\": \"budgeting\"}'),\n         '2025-03-01T09:00:00.000000Z', NULL),\n      ('sa-one', 2, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:one\", \"definitionVersion\": 2, \"name\": \"Monthly spending\", \"workspace\": \"budgeting\"}'),\n         '2026-05-02T08:00:00.000000Z',\n         vision_jsonb('{\"parameters\": {\"currency\": \"EUR\"}, \"charts\": [], \"sourceReferences\": [], \"refreshMode\": \"live\"}')),\n      ('sa-two', 1, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:two\", \"definitionVersion\": 1, \"name\": \"Broker drift\", \"workspace\": \"portfolio\"}'),\n         '2025-03-01T09:00:00.000000Z',\n         vision_jsonb('{\"parameters\": {\"currency\": \"USD\"}, \"charts\": [{\"kind\": \"line\"}], \"sourceReferences\": [], \"refreshMode\": \"frozen\"}')),\n      ('sa-three', 1, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:three\", \"definitionVersion\": 1, \"name\": \"FX scan\", \"workspace\": \"cross-workspace\"}'),\n         '2025-03-01T09:00:00.000000Z', NULL),\n      ('sa-three', 2, vision_jsonb('{\"contractVersion\": 1, \"definitionId\": \"analysis:three\", \"definitionVersion\": 2, \"name\": \"FX scan\", \"workspace\": \"cross-workspace\"}'),\n         '2026-07-04T08:00:00.000000Z',\n         vision_jsonb('{\"parameters\": {\"currency\": \"EUR\"}, \"charts\": [], \"sourceReferences\": [{\"kind\": \"dossier\", \"id\": \"d1\"}], \"refreshMode\": \"live\"}'))",
+    "INSERT INTO saved_analysis_runs (id, saved_analysis_id, definition_version, status, parameters_json,\n         result_json, error_json, started_at, completed_at, created_at) VALUES\n      ('run-one', 'sa-three', 2, 'completed', vision_jsonb('{\"currency\": \"EUR\"}'),\n         vision_jsonb('{\"rows\": [], \"columns\": [], \"complete\": true}'), NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "UPDATE saved_analyses SET last_successful_run_id = 'run-one' WHERE id = 'sa-three'"
+  ],
+  "steps": [
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "sa-three",
+              "definitionId": "analysis:three",
+              "name": "FX scan",
+              "workspace": "cross-workspace",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [
+                {
+                  "id": "d1",
+                  "kind": "dossier"
+                }
+              ],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": "run-one",
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-07-04T08:00:00.000Z",
+              "definition": {
+                "name": "FX scan",
+                "workspace": "cross-workspace",
+                "definitionId": "analysis:three",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": {
+                "rows": [],
+                "columns": [],
+                "complete": true
+              }
+            },
+            {
+              "id": "sa-two",
+              "definitionId": "analysis:two",
+              "name": "Broker drift",
+              "workspace": "portfolio",
+              "version": 1,
+              "refreshMode": "frozen",
+              "parameters": {
+                "currency": "USD"
+              },
+              "charts": [
+                {
+                  "kind": "line"
+                }
+              ],
+              "sourceReferences": [],
+              "refreshStatus": "failed",
+              "lastSuccessfulRunId": null,
+              "lastError": {
+                "code": "execution-failed",
+                "message": "sandbox timeout"
+              },
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-06-03T08:00:00.000Z",
+              "definition": {
+                "name": "Broker drift",
+                "workspace": "portfolio",
+                "definitionId": "analysis:two",
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "sa-one",
+              "definitionId": "analysis:one",
+              "name": "Monthly spending",
+              "workspace": "budgeting",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-05-02T08:00:00.000Z",
+              "definition": {
+                "name": "Monthly spending",
+                "workspace": "budgeting",
+                "definitionId": "analysis:one",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": null
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved?workspace=budgeting",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "sa-one",
+              "definitionId": "analysis:one",
+              "name": "Monthly spending",
+              "workspace": "budgeting",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-05-02T08:00:00.000Z",
+              "definition": {
+                "name": "Monthly spending",
+                "workspace": "budgeting",
+                "definitionId": "analysis:one",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": null
+            }
+          ],
+          "total": 1
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved?workspace=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "sa-three",
+              "definitionId": "analysis:three",
+              "name": "FX scan",
+              "workspace": "cross-workspace",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [
+                {
+                  "id": "d1",
+                  "kind": "dossier"
+                }
+              ],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": "run-one",
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-07-04T08:00:00.000Z",
+              "definition": {
+                "name": "FX scan",
+                "workspace": "cross-workspace",
+                "definitionId": "analysis:three",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": {
+                "rows": [],
+                "columns": [],
+                "complete": true
+              }
+            },
+            {
+              "id": "sa-two",
+              "definitionId": "analysis:two",
+              "name": "Broker drift",
+              "workspace": "portfolio",
+              "version": 1,
+              "refreshMode": "frozen",
+              "parameters": {
+                "currency": "USD"
+              },
+              "charts": [
+                {
+                  "kind": "line"
+                }
+              ],
+              "sourceReferences": [],
+              "refreshStatus": "failed",
+              "lastSuccessfulRunId": null,
+              "lastError": {
+                "code": "execution-failed",
+                "message": "sandbox timeout"
+              },
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-06-03T08:00:00.000Z",
+              "definition": {
+                "name": "Broker drift",
+                "workspace": "portfolio",
+                "definitionId": "analysis:two",
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "lastResult": null
+            },
+            {
+              "id": "sa-one",
+              "definitionId": "analysis:one",
+              "name": "Monthly spending",
+              "workspace": "budgeting",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-05-02T08:00:00.000Z",
+              "definition": {
+                "name": "Monthly spending",
+                "workspace": "budgeting",
+                "definitionId": "analysis:one",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": null
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved?workspace=research",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [],
+          "total": 0
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved?workspace=bogus",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "workspace: Invalid input"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved?workspace=budgeting&workspace=portfolio",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "workspace: Invalid input"
+        }
+      }
+    },
+    {
+      "operationId": "getSavedAnalysis",
+      "method": "GET",
+      "path": "/api/analysis/saved/sa-one",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "sa-one",
+          "definitionId": "analysis:one",
+          "name": "Monthly spending",
+          "workspace": "budgeting",
+          "version": 2,
+          "refreshMode": "live",
+          "parameters": {
+            "currency": "EUR",
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            }
+          },
+          "charts": [],
+          "sourceReferences": [],
+          "refreshStatus": "succeeded",
+          "lastSuccessfulRunId": null,
+          "lastError": null,
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2026-05-02T08:00:00.000Z",
+          "definition": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "definitionId": "analysis:one",
+            "contractVersion": 1,
+            "definitionVersion": 2
+          },
+          "lastResult": null
+        }
+      }
+    },
+    {
+      "operationId": "getSavedAnalysis",
+      "method": "GET",
+      "path": "/api/analysis/saved/missing",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalysisVersions",
+      "method": "GET",
+      "path": "/api/analysis/saved/sa-three/versions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "version": 2,
+              "definition": {
+                "name": "FX scan",
+                "workspace": "cross-workspace",
+                "definitionId": "analysis:three",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "state": {
+                "charts": [],
+                "parameters": {
+                  "currency": "EUR"
+                },
+                "refreshMode": "live",
+                "sourceReferences": [
+                  {
+                    "id": "d1",
+                    "kind": "dossier"
+                  }
+                ]
+              },
+              "createdAt": "2026-07-04T08:00:00.000Z"
+            },
+            {
+              "version": 1,
+              "definition": {
+                "name": "FX scan",
+                "workspace": "cross-workspace",
+                "definitionId": "analysis:three",
+                "contractVersion": 1,
+                "definitionVersion": 1
+              },
+              "state": null,
+              "createdAt": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 2
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalysisVersions",
+      "method": "GET",
+      "path": "/api/analysis/saved/missing/versions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [],
+          "total": 0
+        }
+      }
+    },
+    {
+      "operationId": "deleteSavedAnalysis",
+      "method": "DELETE",
+      "path": "/api/analysis/saved/sa-two",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "deleteSavedAnalysis",
+      "method": "DELETE",
+      "path": "/api/analysis/saved/sa-two",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "listSavedAnalyses",
+      "method": "GET",
+      "path": "/api/analysis/saved",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "sa-three",
+              "definitionId": "analysis:three",
+              "name": "FX scan",
+              "workspace": "cross-workspace",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "scenarioModel": {
+                  "joins": [],
+                  "attachments": []
+                }
+              },
+              "charts": [],
+              "sourceReferences": [
+                {
+                  "id": "d1",
+                  "kind": "dossier"
+                }
+              ],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": "run-one",
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-07-04T08:00:00.000Z",
+              "definition": {
+                "name": "FX scan",
+                "workspace": "cross-workspace",
+                "definitionId": "analysis:three",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": {
+                "rows": [],
+                "columns": [],
+                "complete": true
+              }
+            },
+            {
+              "id": "sa-one",
+              "definitionId": "analysis:one",
+              "name": "Monthly spending",
+              "workspace": "budgeting",
+              "version": 2,
+              "refreshMode": "live",
+              "parameters": {
+                "currency": "EUR",
+                "formulaModel": {
+                  "formulas": [],
+                  "assumptions": [],
+                  "assumptionValues": {}
+                }
+              },
+              "charts": [],
+              "sourceReferences": [],
+              "refreshStatus": "succeeded",
+              "lastSuccessfulRunId": null,
+              "lastError": null,
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-05-02T08:00:00.000Z",
+              "definition": {
+                "name": "Monthly spending",
+                "workspace": "budgeting",
+                "definitionId": "analysis:one",
+                "contractVersion": 1,
+                "definitionVersion": 2
+              },
+              "lastResult": null
+            }
+          ],
+          "total": 2
+        }
+      }
+    }
+  ]
+}

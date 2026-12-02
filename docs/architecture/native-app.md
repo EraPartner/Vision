@@ -69,7 +69,7 @@ aliases: [vision native, native app, swift app]
 | `apps/native/Sources/VisionNativeCore/Design/`     | Generated design tokens, `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
 | `apps/native/Sources/VisionNativeCore/Navigation/` | Generated sidebar registry, routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
 | `apps/native/Sources/VisionNativeCore/Screens/`    | View models of native screens (Exchange rates, Admin, Planned, Imports, Transactions, Owes, Accounts, Categories, Recipients, Home/Insights, Tax, Portfolio/wealth tools, Analysis/Monitors, Research) |
-| `apps/native/Sources/VisionNativeUI/`              | SwiftUI shell, native screens and the generated `Resources/Strings/<language>.json` (phase 2)                                                                                                              |
+| `apps/native/Sources/VisionNativeUI/`              | SwiftUI shell, native screens and the generated `Resources/Strings/<language>.json` (phase 2)                                                                                                          |
 | `apps/native/Sources/VisionBackend/`               | In-process Swift backend (ADR-270): SQLite connection, SQL functions, ledger check, routing, envelope, ported areas                                                                                    |
 | `apps/native/openapi-operations.txt`               | The operationIds the Swift client is generated for                                                                                                                                                     |
 | `apps/native/i18n-keys.txt`                        | The `i18n/source` keys copied into the String Catalog                                                                                                                                                  |
@@ -934,6 +934,156 @@ from the seed rather than a live ECB history. The portfolio dashboard deliberate
 euro thresholds, the dividend exemption and the manual taxes and fees into the display currency
 (Astra report 1, findings 5 and 34) where the TypeScript route leaves them in euros, so the
 corpus has no non-EUR portfolio dashboard case; `AstraReportBackendTests` covers the conversion.
+
+The analysis catalog runs in-process (`Areas/AnalysisCatalog.swift`, the first P23
+sub-phase): the approved datasets, their fields, measures and joins, plus the six
+financial service datasets of `FINANCIAL_ANALYSIS_DATASETS`. The answer is static —
+no request input and no database read — so the empty-seed `analysisCatalog` corpus
+(one catalog read) pins the whole shape: the four base datasets with the date buckets
+the catalog constructor appends (`day`, `week`, `quarter`, `year` after a dataset's own
+fields), the measures' currency markers, the many-to-one account joins, and the
+financial fields' column metadata (`unit`, the stock columns' `temporalKind: stock` and
+`aggregation: last`, `broker-history`'s `requiredTimeGroups: [account_key]`) with a
+`count` measure and the avg/min/max(/sum) measures the `nonAdditive` set shortens. The
+execution, drill, pivot and extension routes stay on Bun until the sandbox executor
+lands.
+
+The saved-analysis reads and the delete run in-process too
+(`Areas/SavedAnalyses.swift`, the second P23 sub-phase): the list
+(`updated_at` descending, the optional `workspace` enum query whose zod issue answers
+`workspace: Invalid input`, including the array a repeated key builds), the joined read
+of one analysis (the current definition version inner-joined, the last successful run's
+result left-joined, the stored jsonb documents echoed as `JSON.parse` reads them), the
+version history (`version` descending, a legacy version's state null, a missing
+analysis answering the empty list) and the delete (204, the 404 without a row, the
+version and run rows cascading). The create, update, restore and run routes stay on Bun
+until the definition contract sub-phase: they write what these reads echo. The
+`analysisSaved` corpus (13 steps, its own seed: three analyses across the workspaces,
+one with a failed refresh and a recorded error, one with a successful run's result, two
+versions per analysis including a legacy one without state) pins them.
+
+The saved-analysis writes run in-process too (`Areas/SavedAnalyses.swift` with
+`Analysis/VisualCompiler.swift`, `Analysis/DefinitionContract.swift` and
+`Analysis/ScenarioModel.swift`, the third P23 sub-phase): the create builds the
+definition contract document through the compiled plan (`buildDefinition`: the metric
+calculations and visual-plan source, the custom SQL source with its visual origin, the
+formula calculations and their row-scope result columns, the reporting parameters with
+the app-zone today), validates it against the contract (the zod issue array of the
+corpus's classes, byte for byte: the identifier pattern, the string size, the value-type
+enums, the unit rules, the typed-value defaults and the rounding bound) and writes the
+row with its first version and state; the update adds the next version behind the
+`expectedVersion` check (the 409 conflict and the 404 of a missing analysis carrying
+`INVALID_ANALYSIS_REQUEST`, as `inputError` maps them), and the restore replays a
+recorded version's definition and state, refusing the legacy version without state. The
+scenario model's join bindings run in full; the schema's own structural issues and the
+definition-level superRefines stay with the full contract port, and `runSavedAnalysis`
+waits for the executor. The `analysisSavedWrites` corpus (27 steps: five creates across
+the query modes, the zod and contract rejections, the update conflicts and the restore
+paths) pins them.
+
+The AI edit proposals run in-process too (`Areas/AnalysisProposals.swift`, the fourth P23
+sub-phase): `previewAnalysisProposal` and `applyAnalysisProposal` parse the strict
+proposal schema (`aiAnalysisEditProposalSchema`), rebuild the saved analysis's editable
+shape from its stored definition (`visualPlanFromSource`, `querySpecFromDefinition`), run
+the RFC 6902-like pointer walk over a JSON clone of it (own keys only, the forbidden
+prototype properties refused, in-range array indices, `-` appending, `replace` needing
+the key, `remove` on `-` taking the first element as `splice(NaN)` does), and build the
+definition the result would write — validated, with the version checks answering the
+409 `ANALYSIS_VERSION_CONFLICT` and a missing analysis the 404. The apply writes through
+the update route the saved writes port serves. `generateAnalysisProposal` calls the
+P25 Ollama upstream and stays on Bun. The `analysisProposals` corpus (12 steps over a
+saved analysis the real create service seeded: the pointer errors, the schema
+rejections, the version conflicts and the applied version history) pins them.
+
+The monitor CRUD runs in-process too (`Areas/AnalysisMonitors.swift`, the fifth P23
+sub-phase): the list with the latest observation embedded as the LATERAL join's
+`json_object` built it (the jsonb columns as JSON, `checked_at` as the stored text, the
+table rows' as the reader's date), the threshold and dossier creates with their target,
+frozen and declared-numeric-column checks, the patch with its condition-change resets
+(`next_due_at`, the pending episode fields, `condition_revision`), the observation
+history and the notification inbox with its idempotent read and unread count. The
+production error handler answers the service's decorated plain errors generically, and
+the threshold schema's decimal refine crashes past its failed regex — the 500 the corpus
+pins — so the port answers the status's generic message for every service failure.
+The check runs in-process too (`Analysis/AnalysisMonitorChecks.swift`): the lease claim
+(`add_interval`-bound expiry, the disabled/missing distinction of a failed one), the two
+inspections — the saved-analysis run through the ported `runSavedAnalysis` (the run id it
+tags a re-thrown failure with, the definition-version and declared-column staleness, the
+one-row numeric classification with its `partial` reason codes) and the research dossier's
+canonically-keyed, id-sorted sha256 evidence hash — and the observation state machine:
+the baseline a first complete observation writes, the threshold crossing with its
+episode key and notification (the cooldown that follows, the episode already handled),
+the pending signature, and the run row the check leaves behind with its
+`next_due_at`/lease bookkeeping. `checkDueAnalysisMonitors` claims at most four overdue
+rules per tick; the 60-second interval itself is app-level startup wiring the native app
+attaches. The `analysisMonitors` corpus (34 steps: the pagination issues, seven creates,
+the patch paths, the history, the inbox, the deletes, and the check — the multi-row
+analysis that cannot prove its condition, the crossing trigger with its notification,
+the baseline, the dossier evidence hash, and the disabled and missing ids) pins them.
+
+The bounded extension operations run in-process too (`Areas/AnalysisExtensionsArea.swift`
+with `Analysis/AnalysisExtensions.swift` and `Analysis/AnalysisWorkbench.swift`, the sixth
+P23 sub-phase): the `/extensions/evaluate` route validates its loose schema (the operation
+enum, the rows as records, the columns, the unions) and dispatches to the six operations —
+`prepare` with its convert (the per-row `scalar`, `onError: "null"` recording the failed cell
+as an error), lookup/merge (the key type checks, the duplicate input key, the default
+prefixed bindings, the unit scope imports, `requireMatch`), append (the column identity and
+unit JSON equality), calculate (one row-scope formula through the ported engine, its unit
+column appended), unpivot and pivot (the first-seen categories, the group slots, the missing
+contributor errors, the aggregate spellings); `time` with the calendar buckets and JavaScript
+`Date` component rollover (`CalendarDate`), the filled periods, previous/yoy/change/
+rolling/cumulative series and the stock-measure aggregation checks; `scenarios`, `sensitivity`
+and `goal` over the formula model (the identifier and combination limits, the summary-outcome
+requirement, the bracketed bisection with its converged, not-bracketed, iteration-limit and
+evaluation-error answers); and `formulas`, where the workbench pipeline runs first
+(`AnalysisWorkbench.apply`) and the dispatcher shapes the answer's columns, window, coverage
+and transformation fields. The engine's own rejections answer as `INVALID_ANALYSIS_EXTENSION`
+and its invariant breaks as plain `INVALID_ANALYSIS_REQUEST`; the engine's schema errors
+(duplicate formulas, cycles, bad tokens) keep their own codes. The `analysisExtensions`
+corpus (53 steps: every step type, the six operations, the workbench path and the route
+schema's issue messages) pins them.
+
+The analysis SQL sandbox is ported too (`Analysis/AnalysisSandbox.swift`): a fresh
+in-memory SQLite connection with every Vision SQL function registered (the clock seeded
+from the request's start), the approved views copied as `vision_analysis.<view>` over
+per-row `vision_sandbox_tick` deadline checks, `query_only` on, and exactly one read
+statement run through `SQLStatementScan`'s rewrite with the prepare tail refused. The
+result columns' kinds come from the hint a name carries, else the declared type SQLite
+reports through the view (the copied column's own kind; a `TEXT_ARRAY` copy of
+PostgreSQL `integer[]` is told apart by its name — Apple's SQLite library does not
+export the column-origin metadata node:sqlite reads, and the declared type identifies
+the same column), else from the page's values. The `analysis-sandbox.jsonl` plan corpus
+(32 requests: every column kind, the hint aliases, parameters, paging, the
+`Infinity` specials and the read-only rejections with their SQLSTATEs) pins it,
+replayed by `AnalysisSandboxParityTests`.
+
+The execution routes run in-process too (`Areas/AnalysisExecutionArea.swift` with
+`Analysis/AnalysisExecutor.swift`, `Analysis/AnalysisFinancialDatasets.swift`,
+`Analysis/AnalysisPivot.swift` and `Analysis/SavedAnalysisRuns.swift`, the seventh P23
+sub-phase): `/execute` compiles the visual plan (`Analysis/VisualCompiler.swift`) or takes
+the SQL, runs it through the executor's view copies (`referencedViews` of the declared
+datasets, `copyView` with the `::bigint`/`::text` stored-value hints, the in-process
+sandbox instead of the child-process slot and its queue) or the canonical financial
+service (`strictDatedConversion` over the stored decimal rates, the partitioned
+portfolio core behind positions with their FX and quote coverage), applies the
+scenario-model and workbench pipeline over the result, and the formula model last;
+`/cancel/:requestId` refuses a job the registry does not hold (`not-running`) or marks
+one cancelled before its sandbox starts; `/drill` rebuilds the plan of a result row
+(the fixed primary keys, at most eight of the dataset's fields, the `is-null` filters of
+absent group slots); `/pivot` re-aggregates the complete filtered source per level, in
+SQL (`UNION ALL` over the compiled levels) for the sandbox datasets and in the canonical
+service for the financial ones, with the `currency`/`investment_id` partitions the
+percentages need; and `/saved/:id/run` bookkeeps the run row, executes the definition
+(`runtimeRequest` over the stored definition and parameters), finalizes the stored
+result (the workbench and formula model, `sourceResult` when a transformation ran) and
+answers the updated analysis. Two deliberate gaps stay: `benchmark-history` needs the
+P24 chart fetch of `researchAggregator`, and a scenario model with joined inputs needs
+the P26 attachment pipeline; the Swift run refuses both where the TypeScript would
+execute them. The `analysisExecution` corpus (28 steps: the SQL and visual modes with
+the workbench keys over the result, the read-only rejections, the financial datasets
+with FX conversion and coverage, the drill, both pivots, the saved run with its stored
+result, and the cancel rejections) pins them, replayed by `ParityTests`'s
+`analysisExecution`.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

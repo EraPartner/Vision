@@ -1,0 +1,2122 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO accounts (id, name, currency, type) VALUES (1, 'Checking', 'EUR', 'checking')",
+    "INSERT INTO recipients (id, name, normalized_name) VALUES (1, 'Grocer', 'grocer')",
+    "INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, memo) VALUES\n(1, '2024-01-15', vision_numeric('100.5', 18, 4), 'EUR', 1, 1, 'groceries'),\n(2, '2024-02-20', vision_numeric('-3.25', 18, 4), 'EUR', 1, 1, 'refund'),\n(3, '2024-03-10', vision_numeric('7', 18, 4), 'USD', 1, 1, NULL)",
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}}'), vision_jsonb('[{\"kind\":\"line\"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{\"name\":\"Monthly spending\",\"source\":{\"kind\":\"visual-plan\",\"joins\":[{\"type\":\"left\",\"pathId\":\"transactions.account\",\"datasetId\":\"accounts\"}],\"limit\":50,\"select\":[{\"id\":\"month\",\"source\":{\"kind\":\"field\",\"columnId\":\"month\",\"datasetId\":\"transactions\"}},{\"id\":\"currency\",\"source\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"}},{\"id\":\"sum_amount\",\"source\":{\"kind\":\"metric\",\"calculationId\":\"sum_amount\"}}],\"filters\":[{\"left\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"},\"right\":{\"kind\":\"literal\",\"value\":\"EUR\"},\"operator\":\"eq\"}],\"groupBy\":[\"month\",\"currency\"],\"orderBy\":[{\"outputId\":\"sum_amount\",\"direction\":\"desc\"}],\"datasetId\":\"transactions\",\"planVersion\":1,\"generatedSql\":\"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\\"month\\\", analysis_base.currency AS \\\"currency\\\", dec_sum(amount) AS \\\"sum_amount\\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST\"},\"datasets\":[{\"id\":\"transactions\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"},{\"id\":\"accounts\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"}],\"reporting\":{\"dateToParameterId\":\"date_to\",\"currencyParameterId\":\"currency\",\"dateFromParameterId\":\"date_from\",\"timezoneParameterId\":\"timezone\"},\"workspace\":\"budgeting\",\"parameters\":[{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Reporting currency\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"USD\"},{\"id\":\"timezone\",\"type\":\"string\",\"label\":\"Reporting timezone\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"Europe/Brussels\"},{\"id\":\"date_from\",\"type\":\"date\",\"label\":\"From\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2000-01-01\"},{\"id\":\"date_to\",\"type\":\"date\",\"label\":\"To\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2026-05-31\"}],\"assumptions\":[],\"calculations\":[{\"id\":\"sum_amount\",\"kind\":\"metric\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"expression\":\"sum_amount\",\"resultType\":\"decimal\",\"dependencies\":[],\"metricVersion\":\"analysis-catalog-v1\",\"languageVersion\":\"analysis-sql-v1\"}],\"definitionId\":\"analysis:72e220cd-b323-4143-8287-c4e1238b7174\",\"presentations\":[],\"expectedResult\":{\"columns\":[{\"id\":\"month\",\"type\":\"date\",\"label\":\"Month\",\"nullable\":true},{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Currency\",\"nullable\":true},{\"id\":\"sum_amount\",\"type\":\"decimal\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"nullable\":false,\"calculationId\":\"sum_amount\",\"calculationVersion\":\"analysis-catalog-v1\"}]},\"contractVersion\":1,\"definitionVersion\":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{\"charts\":[{\"kind\":\"line\"}],\"parameters\":{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}},\"refreshMode\":\"live\",\"sourceReferences\":[]}'))",
+    "INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES\n('USD', vision_numeric('0.92', 20, 10), '2024-06-01', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n('USD', vision_numeric('0.9123456789', 20, 10), '2099-01-02', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,\n         created_at, updated_at) VALUES\n(1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n(2, 'USD Tech', 'USDT', 'stock', 'USD', vision_numeric('90', 18, 6), 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,\n         fees, taxes, currency, created_at, updated_at) VALUES\n(1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),\n vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',\n '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n(2, 2, 'buy', '2024-02-01', vision_numeric('920', 18, 4), vision_numeric('10', 18, 8),\n vision_numeric('92', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'USD',\n '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO portfolio_performance_snapshots (snapshot_date, currency, value, invested, gain_loss,\n         return_pct, computed_at) VALUES\n('2024-01-31', 'EUR', vision_numeric('1100', 18, 6), vision_numeric('1001.5', 18, 6),\n vision_numeric('98.5', 18, 6), vision_numeric('9.83', 10, 4), '2025-03-01T09:00:00.000000Z'),\n('2024-02-29', 'EUR', vision_numeric('2100', 18, 6), vision_numeric('1921.5', 18, 6),\n vision_numeric('178.5', 18, 6), vision_numeric('9.29', 10, 4), '2025-03-01T09:00:00.000000Z')"
+  ],
+  "now": "2025-03-01T09:00:00.000000Z",
+  "steps": [
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0001",
+        "sql": "SELECT transaction_id, amount, currency FROM vision_analysis.transactions_v2",
+        "datasetIds": [
+          "transactions"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "exec-0001",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "executor": "sqlite-sandbox-v1",
+          "rows": [
+            {
+              "transaction_id": 1,
+              "amount": "100.5000",
+              "currency": "EUR"
+            },
+            {
+              "transaction_id": 2,
+              "amount": "-3.2500",
+              "currency": "EUR"
+            },
+            {
+              "transaction_id": 3,
+              "amount": "7.0000",
+              "currency": "USD"
+            }
+          ],
+          "columns": [
+            {
+              "id": "transaction_id",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            },
+            {
+              "id": "currency",
+              "type": "string"
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "byteLength": 172,
+          "generatedSql": "SELECT transaction_id, amount, currency FROM vision_analysis.transactions_v2",
+          "declaredColumns": [
+            {
+              "id": "transaction_id",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            },
+            {
+              "id": "currency",
+              "type": "string"
+            }
+          ],
+          "complete": true,
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0002",
+        "sql": "SELECT transaction_id, amount FROM vision_analysis.transactions_v2 WHERE currency = $1 ORDER BY transaction_id",
+        "values": [
+          "EUR"
+        ],
+        "datasetIds": [
+          "transactions"
+        ],
+        "limit": 1
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "exec-0002",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "executor": "sqlite-sandbox-v1",
+          "rows": [
+            {
+              "transaction_id": 1,
+              "amount": "100.5000"
+            }
+          ],
+          "columns": [
+            {
+              "id": "transaction_id",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 1,
+            "hasMore": true,
+            "returnedRows": 1
+          },
+          "byteLength": 42,
+          "generatedSql": "SELECT transaction_id, amount FROM vision_analysis.transactions_v2 WHERE currency = $1 ORDER BY transaction_id",
+          "declaredColumns": [
+            {
+              "id": "transaction_id",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            }
+          ],
+          "complete": false,
+          "coverage": {
+            "complete": false,
+            "status": "partial"
+          },
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0003",
+        "sql": "SELECT transaction_id, amount FROM vision_analysis.transactions_v2",
+        "datasetIds": [
+          "transactions"
+        ],
+        "columns": [
+          {
+            "id": "transaction_id",
+            "label": "Transaction",
+            "type": "integer"
+          },
+          {
+            "id": "amount",
+            "label": "Amount",
+            "type": "decimal",
+            "nullable": true
+          }
+        ],
+        "workbench": {
+          "steps": [
+            {
+              "type": "calculate",
+              "formula": {
+                "id": "doubled",
+                "scope": "row",
+                "expression": "row.amount * 2"
+              },
+              "assumptions": {}
+            }
+          ]
+        },
+        "formulaModel": {
+          "formulas": [
+            {
+              "id": "total",
+              "scope": "summary",
+              "expression": "SUM(row.doubled)"
+            }
+          ],
+          "assumptions": [],
+          "assumptionValues": {}
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "exec-0003",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "executor": "sqlite-sandbox-v1",
+          "rows": [
+            {
+              "transaction_id": 1,
+              "amount": "100.5000",
+              "doubled": "201"
+            },
+            {
+              "transaction_id": 2,
+              "amount": "-3.2500",
+              "doubled": "-6.5"
+            },
+            {
+              "transaction_id": 3,
+              "amount": "7.0000",
+              "doubled": "14"
+            }
+          ],
+          "columns": [
+            {
+              "id": "transaction_id",
+              "label": "Transaction",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "nullable": true
+            },
+            {
+              "id": "doubled",
+              "label": "doubled",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "byteLength": 169,
+          "generatedSql": "SELECT transaction_id, amount FROM vision_analysis.transactions_v2",
+          "declaredColumns": [
+            {
+              "id": "transaction_id",
+              "label": "Transaction",
+              "type": "integer"
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "nullable": true
+            },
+            {
+              "id": "doubled",
+              "label": "doubled",
+              "type": "decimal",
+              "nullable": true
+            }
+          ],
+          "sourceResult": {
+            "requestId": "exec-0003",
+            "startedAt": "2025-03-01T09:00:00.000Z",
+            "completedAt": "2025-03-01T09:00:00.000Z",
+            "executor": "sqlite-sandbox-v1",
+            "rows": [
+              {
+                "transaction_id": 1,
+                "amount": "100.5000"
+              },
+              {
+                "transaction_id": 2,
+                "amount": "-3.2500"
+              },
+              {
+                "transaction_id": 3,
+                "amount": "7.0000"
+              }
+            ],
+            "columns": [
+              {
+                "id": "transaction_id",
+                "type": "integer"
+              },
+              {
+                "id": "amount",
+                "type": "decimal"
+              }
+            ],
+            "window": {
+              "kind": "page",
+              "offset": 0,
+              "limit": 500,
+              "hasMore": false,
+              "returnedRows": 3
+            },
+            "byteLength": 121,
+            "generatedSql": "SELECT transaction_id, amount FROM vision_analysis.transactions_v2",
+            "declaredColumns": [
+              {
+                "id": "transaction_id",
+                "label": "Transaction",
+                "type": "integer"
+              },
+              {
+                "id": "amount",
+                "label": "Amount",
+                "type": "decimal",
+                "nullable": true
+              }
+            ]
+          },
+          "complete": true,
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationErrors": [],
+          "preparationLineage": [
+            {
+              "stepIndex": 0,
+              "type": "calculate",
+              "inputRows": 3,
+              "outputRows": 3,
+              "unmatchedRows": 0
+            }
+          ],
+          "transformationCoverage": [
+            {
+              "complete": true,
+              "returnedRows": 3
+            }
+          ],
+          "formulaSummaries": {
+            "total": "208.5"
+          },
+          "formulaErrors": [],
+          "formulaLanguageVersion": "vision-formula-v1"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "sql": "SELECT transaction_id FROM vision_analysis.transactions_v2",
+        "datasetIds": [
+          "transactions"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "A valid request ID is required"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0004",
+        "sql": "SELECT transaction_id FROM vision_analysis.transactions_v2",
+        "datasetIds": [
+          "transactions"
+        ],
+        "values": [
+          [
+            "nested"
+          ]
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "values.0: Invalid input"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0005",
+        "sql": "UPDATE vision_analysis.transactions_v2 SET amount = '1'",
+        "datasetIds": [
+          "transactions"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "Only SELECT queries are allowed"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0006",
+        "sql": "SELECT transaction_id, account_name FROM vision_analysis.transactions_v2 t JOIN vision_analysis.accounts_v1 a ON a.account_id = t.account_id",
+        "datasetIds": [
+          "transactions"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "SQL references a dataset not declared by the analysis"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0007",
+        "sql": "SELECT transaction_id FROM sqlite_master",
+        "datasetIds": [
+          "transactions"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "Relation is not an approved analysis dataset: sqlite_master"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0008",
+        "sql": "SELECT transaction_id FROM vision_analysis.transactions_v2"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "At least one approved dataset must be declared"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql",
+        "requestId": "exec-0009",
+        "sql": "SELECT transaction_id FROM vision_analysis.holding_events_v1",
+        "datasetIds": [
+          "transactions"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "SQL references a dataset not declared by the analysis"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "sql"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "sql: Invalid input: expected string, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "transactions"
+        },
+        "requestId": "exec-0010"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "Select at least one field or measure"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "transactions",
+          "fields": [
+            "month",
+            "currency"
+          ],
+          "groups": [
+            "month",
+            "currency"
+          ],
+          "measures": [
+            "sum_amount"
+          ]
+        },
+        "requestId": "exec-0011"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "exec-0011",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "executor": "sqlite-sandbox-v1",
+          "rows": [
+            {
+              "month": "2024-01-01",
+              "currency": "EUR",
+              "sum_amount": "100.5000"
+            },
+            {
+              "month": "2024-02-01",
+              "currency": "EUR",
+              "sum_amount": "-3.2500"
+            },
+            {
+              "month": "2024-03-01",
+              "currency": "USD",
+              "sum_amount": "7.0000"
+            }
+          ],
+          "columns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "sum_amount",
+              "label": "Net amount",
+              "type": "decimal",
+              "nullable": false,
+              "unit": {
+                "kind": "money",
+                "currencyColumn": "currency"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 3
+          },
+          "byteLength": 190,
+          "generatedSql": "SELECT date_trunc('month', transaction_date) AS \"month\", currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2\nGROUP BY date_trunc('month', transaction_date), currency",
+          "declaredColumns": [
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "sum_amount",
+              "label": "Net amount",
+              "type": "decimal",
+              "nullable": false,
+              "unit": {
+                "kind": "money",
+                "currencyColumn": "currency"
+              }
+            }
+          ],
+          "complete": true,
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "transactions",
+          "fields": [
+            "transaction_id",
+            "amount"
+          ],
+          "filters": [
+            {
+              "fieldId": "currency",
+              "operator": "eq",
+              "value": "EUR"
+            }
+          ],
+          "orderBy": [
+            {
+              "id": "amount",
+              "direction": "desc"
+            }
+          ],
+          "limit": 2
+        },
+        "requestId": "exec-0012"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "exec-0012",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "executor": "sqlite-sandbox-v1",
+          "rows": [
+            {
+              "transaction_id": 1,
+              "amount": "100.5000"
+            },
+            {
+              "transaction_id": 2,
+              "amount": "-3.2500"
+            }
+          ],
+          "columns": [
+            {
+              "id": "transaction_id",
+              "label": "Transaction ID",
+              "type": "integer",
+              "nullable": true
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 2,
+            "hasMore": false,
+            "returnedRows": 2
+          },
+          "byteLength": 82,
+          "generatedSql": "SELECT transaction_id AS \"transaction_id\", amount AS \"amount\"\nFROM vision_analysis.transactions_v2\nWHERE currency = $1\nORDER BY dec_key(amount) DESC NULLS FIRST",
+          "declaredColumns": [
+            {
+              "id": "transaction_id",
+              "label": "Transaction ID",
+              "type": "integer",
+              "nullable": true
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "complete": true,
+          "coverage": {
+            "complete": true,
+            "status": "complete"
+          },
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "positions",
+          "fields": [
+            "investment_name",
+            "original_currency",
+            "total_units",
+            "current_value",
+            "coverage"
+          ]
+        },
+        "requestId": "fin-00001"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "fin-00001",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "byteLength": 242,
+          "executor": "canonical-financial-v1",
+          "columns": [
+            {
+              "id": "investment_name",
+              "label": "investment name",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "id": "original_currency",
+              "label": "original currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "total_units",
+              "label": "total units",
+              "type": "decimal",
+              "unit": {
+                "kind": "quantity",
+                "instrumentColumn": "investment_id"
+              },
+              "nullable": true
+            },
+            {
+              "id": "current_value",
+              "label": "current value",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "coverage",
+              "label": "coverage",
+              "type": "string",
+              "nullable": true
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "investment_name",
+              "label": "investment name",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "id": "original_currency",
+              "label": "original currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "total_units",
+              "label": "total units",
+              "type": "decimal",
+              "unit": {
+                "kind": "quantity",
+                "instrumentColumn": "investment_id"
+              },
+              "nullable": true
+            },
+            {
+              "id": "current_value",
+              "label": "current value",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "coverage",
+              "label": "coverage",
+              "type": "string",
+              "nullable": true
+            }
+          ],
+          "rows": [
+            {
+              "investment_name": "ACME Corp",
+              "original_currency": "EUR",
+              "total_units": "10",
+              "current_value": "1505",
+              "coverage": "complete"
+            },
+            {
+              "investment_name": "USD Tech",
+              "original_currency": "USD",
+              "total_units": "10",
+              "current_value": "828",
+              "coverage": "partial"
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 2,
+            "totalRows": 2
+          },
+          "coverage": {
+            "status": "partial",
+            "sourceRows": 2,
+            "unavailableRows": 1,
+            "missingQuoteRows": 0,
+            "missingRateRows": 1,
+            "complete": false
+          },
+          "provenance": {
+            "datasetId": "positions",
+            "schemaVersion": 1,
+            "engine": "canonical-portfolio-v1",
+            "reportingCurrency": "EUR",
+            "methodology": "gain divided by invested capital; not time-weighted return",
+            "coverageReasons": [
+              "dated-exchange-rate-missing"
+            ]
+          },
+          "generatedSql": "/* Canonical financial service; SQL execution is unavailable */",
+          "complete": false,
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "positions",
+          "fields": [
+            "investment_name"
+          ],
+          "groups": [
+            "investment_name"
+          ],
+          "measures": [
+            "sum_current_value",
+            "count"
+          ]
+        },
+        "requestId": "fin-00002"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "fin-00002",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "byteLength": 137,
+          "executor": "canonical-financial-v1",
+          "columns": [
+            {
+              "id": "investment_name",
+              "label": "investment name",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "id": "sum_current_value",
+              "label": "sum current value",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "count",
+              "label": "Row count",
+              "type": "integer",
+              "nullable": true
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "investment_name",
+              "label": "investment name",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "id": "sum_current_value",
+              "label": "sum current value",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "nullable": true
+            },
+            {
+              "id": "count",
+              "label": "Row count",
+              "type": "integer",
+              "nullable": true
+            }
+          ],
+          "rows": [
+            {
+              "investment_name": "ACME Corp",
+              "sum_current_value": "1505",
+              "count": 1
+            },
+            {
+              "investment_name": "USD Tech",
+              "sum_current_value": "828",
+              "count": 1
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 2,
+            "totalRows": 2
+          },
+          "coverage": {
+            "status": "partial",
+            "sourceRows": 2,
+            "unavailableRows": 1,
+            "missingQuoteRows": 0,
+            "missingRateRows": 1,
+            "complete": false
+          },
+          "provenance": {
+            "datasetId": "positions",
+            "schemaVersion": 1,
+            "engine": "canonical-portfolio-v1",
+            "reportingCurrency": "EUR",
+            "methodology": "gain divided by invested capital; not time-weighted return",
+            "coverageReasons": [
+              "dated-exchange-rate-missing"
+            ]
+          },
+          "generatedSql": "/* Canonical financial service; SQL execution is unavailable */",
+          "complete": false,
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "fx-history",
+          "fields": [
+            "date",
+            "currency",
+            "rate_to_eur"
+          ]
+        },
+        "requestId": "fin-00003"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "fin-00003",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "byteLength": 69,
+          "executor": "canonical-financial-v1",
+          "columns": [
+            {
+              "id": "date",
+              "label": "date",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "currency",
+              "label": "currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "rate_to_eur",
+              "label": "rate to eur",
+              "type": "decimal",
+              "unit": {
+                "kind": "percentage",
+                "percentageBasis": "ratio"
+              },
+              "temporalKind": "stock",
+              "aggregation": "last",
+              "nullable": true
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "date",
+              "label": "date",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "currency",
+              "label": "currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "rate_to_eur",
+              "label": "rate to eur",
+              "type": "decimal",
+              "unit": {
+                "kind": "percentage",
+                "percentageBasis": "ratio"
+              },
+              "temporalKind": "stock",
+              "aggregation": "last",
+              "nullable": true
+            }
+          ],
+          "rows": [
+            {
+              "date": "2024-06-01",
+              "currency": "USD",
+              "rate_to_eur": "0.9200000000"
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 1,
+            "totalRows": 1
+          },
+          "coverage": {
+            "status": "complete",
+            "sourceRows": 1,
+            "unavailableRows": 0,
+            "missingQuoteRows": 0,
+            "missingRateRows": 0,
+            "complete": true
+          },
+          "provenance": {
+            "datasetId": "fx-history",
+            "schemaVersion": 1,
+            "engine": "canonical-portfolio-v1",
+            "reportingCurrency": "EUR",
+            "methodology": "gain divided by invested capital; not time-weighted return",
+            "coverageReasons": []
+          },
+          "generatedSql": "/* Canonical financial service; SQL execution is unavailable */",
+          "complete": true,
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "portfolio-history",
+          "fields": [
+            "date",
+            "value"
+          ]
+        },
+        "requestId": "fin-00004"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "fin-00004",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "byteLength": 89,
+          "executor": "canonical-financial-v1",
+          "columns": [
+            {
+              "id": "date",
+              "label": "date",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "value",
+              "label": "value",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "temporalKind": "stock",
+              "aggregation": "last",
+              "nullable": true
+            }
+          ],
+          "declaredColumns": [
+            {
+              "id": "date",
+              "label": "date",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "value",
+              "label": "value",
+              "type": "decimal",
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              },
+              "temporalKind": "stock",
+              "aggregation": "last",
+              "nullable": true
+            }
+          ],
+          "rows": [
+            {
+              "date": "2024-01-31",
+              "value": "1100.000000"
+            },
+            {
+              "date": "2024-02-29",
+              "value": "2100.000000"
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 500,
+            "hasMore": false,
+            "returnedRows": 2,
+            "totalRows": 2
+          },
+          "coverage": {
+            "status": "complete",
+            "sourceRows": 2,
+            "unavailableRows": 0,
+            "missingQuoteRows": 0,
+            "missingRateRows": 0,
+            "complete": true
+          },
+          "provenance": {
+            "datasetId": "portfolio-history",
+            "schemaVersion": 1,
+            "engine": "canonical-portfolio-v1",
+            "reportingCurrency": "EUR",
+            "methodology": "gain divided by invested capital; not time-weighted return",
+            "coverageReasons": []
+          },
+          "generatedSql": "/* Canonical financial service; SQL execution is unavailable */",
+          "complete": true,
+          "transformationErrors": [],
+          "preparationLineage": [],
+          "transformationCoverage": []
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "positions",
+          "fields": [
+            "investment_name"
+          ],
+          "from": "2024-01-01",
+          "to": "2024-12-31"
+        },
+        "requestId": "fin-00005"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "Current positions cannot be valued at a historical date"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "positions",
+          "fields": [
+            "no_such_field"
+          ]
+        },
+        "requestId": "fin-00006"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "Unsupported analysis output: no_such_field"
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/execute",
+      "body": {
+        "mode": "visual",
+        "plan": {
+          "datasetId": "positions",
+          "fields": [
+            "investment_name",
+            "current_value"
+          ],
+          "measures": [
+            "sum_current_value"
+          ]
+        },
+        "requestId": "fin-00007"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "ANALYSIS_EXECUTION_REJECTED",
+          "message": "Financial measure fields must be grouped"
+        }
+      }
+    },
+    {
+      "operationId": "drillAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/drill",
+      "body": {
+        "plan": {
+          "datasetId": "transactions",
+          "fields": [
+            "month",
+            "currency"
+          ],
+          "groups": [
+            "month",
+            "currency"
+          ],
+          "measures": [
+            "sum_amount"
+          ]
+        },
+        "row": {
+          "month": "2024-01-01",
+          "currency": "EUR"
+        },
+        "requestId": "drill-0001"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "requestId": "drill-0001",
+          "startedAt": "2025-03-01T09:00:00.000Z",
+          "completedAt": "2025-03-01T09:00:00.000Z",
+          "executor": "sqlite-sandbox-v1",
+          "rows": [
+            {
+              "transaction_id": 1,
+              "transaction_date": "2024-01-15",
+              "month": "2024-01-01",
+              "amount": "100.5000",
+              "currency": "EUR",
+              "account_id": 1,
+              "account_name": "Checking",
+              "recipient_name": "Grocer"
+            }
+          ],
+          "columns": [
+            {
+              "id": "transaction_id",
+              "type": "integer"
+            },
+            {
+              "id": "transaction_date",
+              "type": "date"
+            },
+            {
+              "id": "month",
+              "type": "date"
+            },
+            {
+              "id": "amount",
+              "type": "decimal"
+            },
+            {
+              "id": "currency",
+              "type": "string"
+            },
+            {
+              "id": "account_id",
+              "type": "integer"
+            },
+            {
+              "id": "account_name",
+              "type": "string"
+            },
+            {
+              "id": "recipient_name",
+              "type": "string"
+            }
+          ],
+          "window": {
+            "kind": "page",
+            "offset": 0,
+            "limit": 100,
+            "hasMore": false,
+            "returnedRows": 1
+          },
+          "byteLength": 179,
+          "generatedSql": "SELECT transaction_id AS \"transaction_id\", transaction_date AS \"transaction_date\", date_trunc('month', transaction_date) AS \"month\", amount AS \"amount\", currency AS \"currency\", account_id AS \"account_id\", account_name AS \"account_name\", recipient_name AS \"recipient_name\"\nFROM vision_analysis.transactions_v2\nWHERE date_trunc('month', transaction_date) = $1 AND currency = $2\nORDER BY \"transaction_id\" ASC NULLS LAST",
+          "declaredColumns": [
+            {
+              "id": "transaction_id",
+              "label": "Transaction ID",
+              "type": "integer",
+              "nullable": true
+            },
+            {
+              "id": "transaction_date",
+              "label": "Date",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "month",
+              "label": "Month",
+              "type": "date",
+              "nullable": true
+            },
+            {
+              "id": "amount",
+              "label": "Amount",
+              "type": "decimal",
+              "nullable": true,
+              "unit": {
+                "kind": "money",
+                "currency": "EUR"
+              }
+            },
+            {
+              "id": "currency",
+              "label": "Currency",
+              "type": "currency",
+              "nullable": true
+            },
+            {
+              "id": "account_id",
+              "label": "Account ID",
+              "type": "integer",
+              "nullable": true
+            },
+            {
+              "id": "account_name",
+              "label": "Account",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "id": "recipient_name",
+              "label": "Recipient",
+              "type": "string",
+              "nullable": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysisPivot",
+      "method": "POST",
+      "path": "/api/analysis/pivot",
+      "body": {
+        "plan": {
+          "datasetId": "transactions",
+          "fields": [
+            "month",
+            "currency"
+          ],
+          "groups": [
+            "month",
+            "currency"
+          ],
+          "measures": [
+            "sum_amount"
+          ]
+        },
+        "config": {
+          "rows": [
+            "month"
+          ],
+          "columns": [
+            "currency"
+          ],
+          "values": [
+            "sum_amount"
+          ]
+        },
+        "requestId": "pivot-0001"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "levels": [
+            {
+              "rowDepth": 0,
+              "columnDepth": 0,
+              "groups": [
+                "currency"
+              ],
+              "columns": [
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Net amount",
+                  "type": "decimal",
+                  "nullable": false,
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  }
+                }
+              ],
+              "rows": [
+                {
+                  "currency": "EUR",
+                  "sum_amount": "97.2500",
+                  "__percentages": {
+                    "sum_amount": "1"
+                  }
+                },
+                {
+                  "currency": "USD",
+                  "sum_amount": "7.0000",
+                  "__percentages": {
+                    "sum_amount": "1"
+                  }
+                }
+              ]
+            },
+            {
+              "rowDepth": 0,
+              "columnDepth": 1,
+              "groups": [
+                "currency"
+              ],
+              "columns": [
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Net amount",
+                  "type": "decimal",
+                  "nullable": false,
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  }
+                }
+              ],
+              "rows": [
+                {
+                  "currency": "EUR",
+                  "sum_amount": "97.2500",
+                  "__percentages": {
+                    "sum_amount": "1"
+                  }
+                },
+                {
+                  "currency": "USD",
+                  "sum_amount": "7.0000",
+                  "__percentages": {
+                    "sum_amount": "1"
+                  }
+                }
+              ]
+            },
+            {
+              "rowDepth": 1,
+              "columnDepth": 0,
+              "groups": [
+                "month",
+                "currency"
+              ],
+              "columns": [
+                {
+                  "id": "month",
+                  "label": "Month",
+                  "type": "date",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Net amount",
+                  "type": "decimal",
+                  "nullable": false,
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  }
+                }
+              ],
+              "rows": [
+                {
+                  "month": "2024-01-01",
+                  "currency": "EUR",
+                  "sum_amount": "100.5000",
+                  "__percentages": {
+                    "sum_amount": "1.0334190231362467866323907455"
+                  }
+                },
+                {
+                  "month": "2024-02-01",
+                  "currency": "EUR",
+                  "sum_amount": "-3.2500",
+                  "__percentages": {
+                    "sum_amount": "-0.0334190231362467866323907455013"
+                  }
+                },
+                {
+                  "month": "2024-03-01",
+                  "currency": "USD",
+                  "sum_amount": "7.0000",
+                  "__percentages": {
+                    "sum_amount": "1"
+                  }
+                }
+              ]
+            },
+            {
+              "rowDepth": 1,
+              "columnDepth": 1,
+              "groups": [
+                "month",
+                "currency"
+              ],
+              "columns": [
+                {
+                  "id": "month",
+                  "label": "Month",
+                  "type": "date",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "label": "Currency",
+                  "type": "currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "label": "Net amount",
+                  "type": "decimal",
+                  "nullable": false,
+                  "unit": {
+                    "kind": "money",
+                    "currencyColumn": "currency"
+                  }
+                }
+              ],
+              "rows": [
+                {
+                  "month": "2024-01-01",
+                  "currency": "EUR",
+                  "sum_amount": "100.5000",
+                  "__percentages": {
+                    "sum_amount": "1.0334190231362467866323907455"
+                  }
+                },
+                {
+                  "month": "2024-02-01",
+                  "currency": "EUR",
+                  "sum_amount": "-3.2500",
+                  "__percentages": {
+                    "sum_amount": "-0.0334190231362467866323907455013"
+                  }
+                },
+                {
+                  "month": "2024-03-01",
+                  "currency": "USD",
+                  "sum_amount": "7.0000",
+                  "__percentages": {
+                    "sum_amount": "1"
+                  }
+                }
+              ]
+            }
+          ],
+          "partitions": [
+            "currency"
+          ],
+          "config": {
+            "rows": [
+              "month"
+            ],
+            "columns": [
+              "currency"
+            ],
+            "values": [
+              "sum_amount"
+            ],
+            "filters": []
+          },
+          "coverage": {
+            "complete": true,
+            "financialComplete": true,
+            "unavailableRows": 0,
+            "rows": 10,
+            "population": "complete filtered source",
+            "maxRows": 1000,
+            "snapshot": "one SQLite statement"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "executeAnalysisPivot",
+      "method": "POST",
+      "path": "/api/analysis/pivot",
+      "body": {
+        "plan": {
+          "datasetId": "no-such-dataset",
+          "fields": [
+            "x"
+          ]
+        },
+        "config": {
+          "rows": [
+            "x"
+          ]
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Unsupported pivot dataset"
+        }
+      }
+    },
+    {
+      "operationId": "runSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/run",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "afb08242-255a-420f-a383-b69d512d48cd",
+          "definitionId": "analysis:{{uuid}}",
+          "name": "Monthly spending",
+          "workspace": "budgeting",
+          "version": 1,
+          "refreshMode": "live",
+          "parameters": {
+            "currency": "USD",
+            "formulaModel": {
+              "formulas": [],
+              "assumptions": [],
+              "assumptionValues": {}
+            },
+            "scenarioModel": {
+              "joins": [],
+              "attachments": []
+            }
+          },
+          "charts": [
+            {
+              "kind": "line"
+            }
+          ],
+          "sourceReferences": [],
+          "refreshStatus": "succeeded",
+          "lastSuccessfulRunId": "{{uuid}}",
+          "lastError": null,
+          "createdAt": "2025-03-01T09:00:00.000Z",
+          "updatedAt": "2025-03-01T09:00:00.000Z",
+          "definition": {
+            "name": "Monthly spending",
+            "source": {
+              "kind": "visual-plan",
+              "joins": [
+                {
+                  "type": "left",
+                  "pathId": "transactions.account",
+                  "datasetId": "accounts"
+                }
+              ],
+              "limit": 50,
+              "select": [
+                {
+                  "id": "month",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "month",
+                    "datasetId": "transactions"
+                  }
+                },
+                {
+                  "id": "currency",
+                  "source": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "transactions"
+                  }
+                },
+                {
+                  "id": "sum_amount",
+                  "source": {
+                    "kind": "metric",
+                    "calculationId": "sum_amount"
+                  }
+                }
+              ],
+              "filters": [
+                {
+                  "left": {
+                    "kind": "field",
+                    "columnId": "currency",
+                    "datasetId": "transactions"
+                  },
+                  "right": {
+                    "kind": "literal",
+                    "value": "EUR"
+                  },
+                  "operator": "eq"
+                }
+              ],
+              "groupBy": [
+                "month",
+                "currency"
+              ],
+              "orderBy": [
+                {
+                  "outputId": "sum_amount",
+                  "direction": "desc"
+                }
+              ],
+              "datasetId": "transactions",
+              "planVersion": 1,
+              "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.currency = $1\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST"
+            },
+            "datasets": [
+              {
+                "id": "transactions",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              },
+              {
+                "id": "accounts",
+                "schemaVersion": 1,
+                "requiredColumns": [],
+                "authorizationScope": "local-user-database"
+              }
+            ],
+            "reporting": {
+              "dateToParameterId": "date_to",
+              "currencyParameterId": "currency",
+              "dateFromParameterId": "date_from",
+              "timezoneParameterId": "timezone"
+            },
+            "workspace": "budgeting",
+            "parameters": [
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Reporting currency",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "USD"
+              },
+              {
+                "id": "timezone",
+                "type": "string",
+                "label": "Reporting timezone",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "Europe/Brussels"
+              },
+              {
+                "id": "date_from",
+                "type": "date",
+                "label": "From",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2000-01-01"
+              },
+              {
+                "id": "date_to",
+                "type": "date",
+                "label": "To",
+                "required": true,
+                "sensitive": false,
+                "defaultValue": "2026-05-31"
+              }
+            ],
+            "assumptions": [],
+            "calculations": [
+              {
+                "id": "sum_amount",
+                "kind": "metric",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "Net amount",
+                "expression": "sum_amount",
+                "resultType": "decimal",
+                "dependencies": [],
+                "metricVersion": "analysis-catalog-v1",
+                "languageVersion": "analysis-sql-v1"
+              }
+            ],
+            "definitionId": "analysis:{{uuid}}",
+            "presentations": [],
+            "expectedResult": {
+              "columns": [
+                {
+                  "id": "month",
+                  "type": "date",
+                  "label": "Month",
+                  "nullable": true
+                },
+                {
+                  "id": "currency",
+                  "type": "currency",
+                  "label": "Currency",
+                  "nullable": true
+                },
+                {
+                  "id": "sum_amount",
+                  "type": "decimal",
+                  "unit": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  },
+                  "label": "Net amount",
+                  "nullable": false,
+                  "calculationId": "sum_amount",
+                  "calculationVersion": "analysis-catalog-v1"
+                }
+              ]
+            },
+            "contractVersion": 1,
+            "definitionVersion": 1
+          },
+          "lastResult": {
+            "rows": [
+              {
+                "month": "2024-01-01",
+                "currency": "EUR",
+                "sum_amount": "100.5000"
+              },
+              {
+                "month": "2024-02-01",
+                "currency": "EUR",
+                "sum_amount": "-3.2500"
+              }
+            ],
+            "window": {
+              "kind": "page",
+              "limit": 50,
+              "offset": 0,
+              "hasMore": false,
+              "returnedRows": 2
+            },
+            "columns": [
+              {
+                "id": "month",
+                "type": "date",
+                "label": "Month",
+                "nullable": true
+              },
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Currency",
+                "nullable": true
+              },
+              {
+                "id": "sum_amount",
+                "type": "decimal",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "Net amount",
+                "nullable": false
+              }
+            ],
+            "complete": true,
+            "coverage": {
+              "status": "complete",
+              "complete": true
+            },
+            "executor": "sqlite-sandbox-v1",
+            "requestId": "{{uuid}}",
+            "startedAt": "2025-03-01T09:00:00.000Z",
+            "byteLength": 128,
+            "completedAt": "2025-03-01T09:00:00.000Z",
+            "formulaErrors": [],
+            "declaredColumns": [
+              {
+                "id": "month",
+                "type": "date",
+                "label": "Month",
+                "nullable": true
+              },
+              {
+                "id": "currency",
+                "type": "currency",
+                "label": "Currency",
+                "nullable": true
+              },
+              {
+                "id": "sum_amount",
+                "type": "decimal",
+                "unit": {
+                  "kind": "money",
+                  "currency": "EUR"
+                },
+                "label": "Net amount",
+                "nullable": false
+              }
+            ],
+            "formulaSummaries": {},
+            "preparationLineage": [],
+            "transformationErrors": [],
+            "formulaLanguageVersion": "vision-formula-v1",
+            "transformationCoverage": []
+          }
+        }
+      }
+    },
+    {
+      "operationId": "runSavedAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/saved/missing-analysis/run",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "cancelAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/cancel/not-running-id",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "cancelled": false,
+          "reason": "not-running"
+        }
+      }
+    },
+    {
+      "operationId": "cancelAnalysis",
+      "method": "POST",
+      "path": "/api/analysis/cancel/short",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "requestId: Invalid string: must match pattern /^[A-Za-z0-9_-]{8,128}$/"
+        }
+      }
+    }
+  ]
+}

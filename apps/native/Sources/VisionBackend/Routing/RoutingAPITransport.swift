@@ -51,7 +51,14 @@ public enum PortedOperations {
         "getRecipientByYear", "getRecipientPivot", "getTagPivot", "getSankey",
         "getCashflowForecastMethods", "getCashflowForecastRolling", "getCashflowForecastAccuracy",
         "computeBelgianTax", "getBelgianTaxOverview", "getBelgianTaxDashboard",
-        "getBelgianPortfolioTaxDashboard",
+        "getBelgianPortfolioTaxDashboard", "getAnalysisCatalog",
+        "listSavedAnalyses", "getSavedAnalysis", "deleteSavedAnalysis", "listSavedAnalysisVersions",
+        "createSavedAnalysis", "updateSavedAnalysis", "restoreSavedAnalysisVersion",
+        "executeAnalysis", "cancelAnalysis", "drillAnalysis", "executeAnalysisPivot", "runSavedAnalysis",
+        "evaluateAnalysisExtension", "previewAnalysisProposal", "applyAnalysisProposal",
+        "listAnalysisMonitors", "createAnalysisMonitor", "patchAnalysisMonitor", "deleteAnalysisMonitor",
+        "checkAnalysisMonitor", "listAnalysisMonitorObservations", "listAnalysisMonitorNotifications",
+        "readAnalysisMonitorNotification",
     ]
 }
 
@@ -202,6 +209,12 @@ public struct InProcessBackend: Sendable {
         SankeyArea.register(&backend, database: database)
         BelgianTaxArea.register(&backend, database: database)
         ForecastRoutesArea.register(&backend, database: database)
+        AnalysisCatalogArea.register(&backend, database: database)
+        AnalysisExtensionsArea.register(&backend)
+        SavedAnalysesArea.register(&backend, database: database)
+        AnalysisExecutionArea.register(&backend, database: database)
+        AnalysisProposals.register(&backend, database: database)
+        AnalysisMonitors.register(&backend, database: database)
         return backend
     }
 
