@@ -143,7 +143,8 @@ enum MacroCatalog {
             let dataset = seriesId[seriesId.startIndex..<query]
             let dimensions = seriesId[seriesId.index(after: query)...]
             guard !dataset.isEmpty, !dimensions.isEmpty else { return false }
-            return dataset.allSatisfy { plain($0) && $0.isLowercase }
+            // `[a-z0-9_]+`: no capitals in the dataset code, digits and underscores allowed.
+            return dataset.allSatisfy { plain($0) && !$0.isUppercase }
                 && dimensions.allSatisfy { plain($0) || "=&%.,:+-".contains($0) }
         default:
             return false

@@ -272,17 +272,18 @@ final class MarketLookupService: Sendable {
         var out: [String: JSONValue] = [:]
         let symbol = Self.looseString(quote["symbol"])
         if let symbol { out["symbol"] = .string(symbol) }
-        let name = Self.looseString(quote["shortName"]) ?? Self.looseString(quote["longName"]) ?? symbol
+        // `||`: an empty string falls through like an absent one.
+        func filled(_ key: String) -> String? { Self.looseString(quote[key]).flatMap { $0.isEmpty ? nil : $0 } }
+        // `q.shortName || q.longName || q.symbol`: the last operand is kept as it is.
+        let name = filled("shortName") ?? filled("longName") ?? symbol
         if let name { out["name"] = .string(name) }
         if let price = Self.number(quote["regularMarketPrice"]) { out["price"] = price }
         if let change = Self.number(quote["regularMarketChange"]) { out["change"] = change }
         if let changePercent = Self.number(quote["regularMarketChangePercent"]) {
             out["changePercent"] = changePercent
         }
-        out["currency"] = .string(Self.looseString(quote["currency"]) ?? "USD")
-        if let exchange = Self.looseString(quote["fullExchangeName"])
-            ?? Self.looseString(quote["exchange"])
-        {
+        out["currency"] = .string(filled("currency") ?? "USD")
+        if let exchange = filled("fullExchangeName") ?? Self.looseString(quote["exchange"]) {
             out["exchange"] = .string(exchange)
         }
         if let type = Self.looseString(quote["quoteType"]) { out["type"] = .string(type) }
@@ -475,7 +476,9 @@ final class MarketLookupService: Sendable {
             async let quoteTask = yahoo.quote(symbols: [symbol], nowMs: now)
             let summary = try? await yahoo.quoteSummary(symbol: symbol, modules: MarketLookupArea.summaryModules)
             guard let quote = try await quoteTask.arrayValue?.first?.objectValue else { return nil }
-            return Self.buildQuote(quote, summary: summary?.objectValue)
+            // A rejected or unparsable summary is `s = undefined` in the full path: the
+            // fallbacks still run, with a null consensus and no analyst actions.
+            return Self.buildQuote(quote, summary: summary?.objectValue ?? JSObject())
         } catch {
             return nil
         }

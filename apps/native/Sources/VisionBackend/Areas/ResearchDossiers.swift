@@ -630,34 +630,32 @@ extension ResearchDossiersArea {
     /// The list query's coerced numbers: `z.coerce.number()` over the query value, with
     /// the int check and bounds behind it. An absent key reads its default.
     static func listPage(_ request: InProcessRequest) throws -> (limit: Int, offset: Int) {
-        func bounded(_ name: String, _ min: Double, _ max: Double, fallback: Double) throws -> Int {
-            let number: Double
-            if let raw = MarketLookupArea.raw(request, name) {
-                let coerced = raw.javaScriptNumber
-                guard coerced.isFinite else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Invalid input: expected number, received NaN")
-                }
-                guard coerced.rounded(.towardZero) == coerced else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Invalid input: expected int, received number")
-                }
-                guard coerced >= min else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Too small: expected number to be >=\(SQLArguments.javaScriptText(min))")
-                }
-                guard coerced <= max else {
-                    throw BackendHTTPError.validation(
-                        "\(name): Too big: expected number to be <=\(SQLArguments.javaScriptText(max))")
-                }
-                number = coerced
+        // Every field's first issue, joined with `"; "` as `parseInput` reports the object.
+        var issues: [String] = []
+        func bounded(_ name: String, _ min: Double, _ max: Double, fallback: Double) -> Int {
+            guard let raw = MarketLookupArea.raw(request, name) else { return Int(fallback) }
+            let coerced = raw.javaScriptNumber
+            let issue: String?
+            if !coerced.isFinite {
+                issue = "Invalid input: expected number, received NaN"
+            } else if coerced.rounded(.towardZero) != coerced {
+                issue = "Invalid input: expected int, received number"
+            } else if coerced < min {
+                issue = "Too small: expected number to be >=\(SQLArguments.javaScriptText(min))"
+            } else if coerced > max {
+                issue = "Too big: expected number to be <=\(SQLArguments.javaScriptText(max))"
             } else {
-                number = fallback
+                issue = nil
             }
-            return Int(number)
+            if let issue {
+                issues.append("\(name): \(issue)")
+                return 0
+            }
+            return Int(coerced)
         }
-        let limit = try bounded("limit", 1, 500, fallback: 100)
-        let offset = try bounded("offset", 0, .infinity, fallback: 0)
+        let limit = bounded("limit", 1, 500, fallback: 100)
+        let offset = bounded("offset", 0, .infinity, fallback: 0)
+        if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         return (limit, offset)
     }
 

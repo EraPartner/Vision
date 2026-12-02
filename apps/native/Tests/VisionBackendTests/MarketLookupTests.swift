@@ -43,8 +43,8 @@ import VisionNativeCore
               "regularMarketDayHigh": 190.1,
               "regularMarketDayLow": 187.9,
               "regularMarketPreviousClose": 188.25,
-              "regularMarketVolume": 52_300_000,
-              "averageDailyVolume3Month": 55_000_000,
+              "regularMarketVolume": 52300000,
+              "averageDailyVolume3Month": 55000000,
               "fiftyTwoWeekHigh": 199.62,
               "fiftyTwoWeekLow": 164.08
             }
@@ -80,14 +80,14 @@ import VisionNativeCore
         let quote = try #require(Self.object(
             #"""
             {"symbol": "AAPL", "shortName": "Apple Inc.", "regularMarketPrice": 189.5,
-             "currency": "USD", "marketCap": 2_900_000_000_000, "beta": 1.21}
+             "currency": "USD", "marketCap": 2900000000000, "beta": 1.21}
             """#))
         let summary = try #require(Self.object(
             #"""
-            {"summaryDetail": {"marketCap": 3_000_000_000_000, "trailingPE": 30.1, "beta": 1.2,
+            {"summaryDetail": {"marketCap": 3000000000000, "trailingPE": 30.1, "beta": 1.2,
                                "dividendYield": 0.44},
              "defaultKeyStatistics": {"priceToBook": 44.5, "trailingEps": 6.01},
-             "price": {"epsTrailingTwelveMonths": 6.04, "marketCap": 3_100_000_000_000},
+             "price": {"epsTrailingTwelveMonths": 6.04, "marketCap": 3100000000000},
              "recommendationTrend": {"trend": [
                {"period": "-1m", "strongBuy": 9},
                {"period": "0m", "strongBuy": 3, "buy": 12, "hold": null},
@@ -118,19 +118,25 @@ import VisionNativeCore
             """#))
     }
 
-    /// A missing quote answer is the unavailable quote; a missing summary keeps the core.
+    /// A missing quote answer is the unavailable quote. Without a summary (`detail=basic`)
+    /// the answer is `mapQuoteCore`, whose name falls back to the symbol; an empty summary
+    /// (the full path's rejected one) adds the null consensus and no analyst actions.
     @Test func quoteAvailability() throws {
         #expect(MarketLookupService.buildQuote(nil, summary: nil) == nil)
         let quote = try #require(Self.object(#"{"symbol": "AAPL"}"#))
         let bare = try #require(MarketLookupService.buildQuote(quote, summary: nil))
         #expect(try Self.json(bare) == Self.expected(
-            #"{"symbol":"AAPL","currency":"USD"}"#))
+            #"{"symbol":"AAPL","name":"AAPL","currency":"USD"}"#))
+        let unsummarized = try #require(MarketLookupService.buildQuote(quote, summary: JSObject()))
+        #expect(try Self.json(unsummarized) == Self.expected(
+            #"{"symbol":"AAPL","name":"AAPL","currency":"USD","analystConsensus":null,"recentAnalystActions":[]}"#))
     }
 
     /// `publishedAt`: the coercion's milliseconds, the strings the coercion left alone, and
     /// the nulls of a null, empty or unparseable publish time.
     @Test func newsPublishedAt() {
-        #expect(MarketLookupService.publishedAt(.number(1_767_225_600)) == .double(1_767_225_600_000))
+        // The client has already coerced the publish time's seconds to milliseconds.
+        #expect(MarketLookupService.publishedAt(.number(1_767_225_600_000)) == .double(1_767_225_600_000))
         #expect(MarketLookupService.publishedAt(.number(0)) == .double(0))
         #expect(MarketLookupService.publishedAt(.null) == .null)
         #expect(MarketLookupService.publishedAt(.string("")) == .null)
