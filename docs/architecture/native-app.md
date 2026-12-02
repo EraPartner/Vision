@@ -1216,6 +1216,25 @@ probability, the contribution schedule, the forward blend without a forward sign
 insufficient history of an unseeded currency, and the cross-field rejections and the
 NaN/coercion fallbacks) pins them.
 
+The research mappings run in-process too (`Areas/ResearchMappings.swift`, the eighth P24
+sub-phase, pass 3 of the research stack): the cross-provider symbol map of ADR-079 —
+`researchListMappings`, `researchSaveMappings`, `researchDeleteMapping`,
+`researchResolveMappings` and `researchAuditMappings` — the fool-proof anchor against silent
+wrong-instrument merges. The table CRUD mirrors `instrumentProviderMapRepository.ts` (the
+provider-ordered list, the upsert behind the `(instrument_key, key_type, provider)` conflict,
+the idempotent hard delete, the `verified_at` stamp), with the canonical timestamps the row
+schema emits. `resolve` walks the raw search chain with the stored and held providers appended:
+a confirmed stored mapping wins, a held provider is pre-seeded confirmed (the investment's
+`price_provider`/`price_provider_id`, never re-searched), the unkeyed answer from the store or
+`unavailable`, and a live search proposes the first hit with its candidates capped at five — the
+`investment_id` guard keeps the exact-id semantics `assertOptionalId` established. `audit`
+quotes every mapped, quote-capable keyed provider and flags the currency mismatches and price
+outliers beyond five percent of the median; the cookie-less corpus pins the yahoo quote's
+recorded fetch-failure text, the crumb chase's own passthrough. The `researchMappings` corpus
+(32 steps: the lists of both key types, the resolve shapes — held, stored, live, erroring and
+refused — the save with its zod issue texts and upsert shapes, the audits, and the deletes with
+their id rejections) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

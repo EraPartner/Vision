@@ -523,10 +523,9 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 
 ### P24 Research and markets
 
-In progress on the P24 branch: the watchlist, market lookup, provider key and dossier
-sub-phases are ported and corpus-pinned; the research reads and mappings below remain
-(they sit on the provider adapter, governor and cache stack the research reads port
-brings).
+Complete on the P24 branch: all eight sub-phases (watchlist, market lookup, provider keys,
+dossiers, research reads + scorecard, macro routes, portfolio forecast and mappings) are
+ported and corpus-pinned, every operation in-process and replayed by `ParityTests`.
 
 Notes for that stack, from the P24 branch's pass over it:
 
@@ -562,10 +561,16 @@ Notes for that stack, from the P24 branch's pass over it:
       cross-field schedule and goal rules, the portfolio summary, the snapshots and the
       forward view through the aggregator; the `researchForecast` corpus, 10 steps over a
       seeded portfolio)
-- [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
-      `researchDeleteMapping`, `researchAuditMappings`
-- [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
-      `researchDeleteMapping`, `researchAuditMappings`
+- [x] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
+      `researchDeleteMapping`, `researchAuditMappings` (P24, `Areas/ResearchMappings.swift`:
+      the table CRUD over `instrument_provider_map`, the resolve walk with its held and stored
+      pre-seeds and live proposals, and the audit's quote comparison; the `researchMappings`
+      corpus, 32 steps)
+- [x] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
+      `researchDeleteMapping`, `researchAuditMappings` (P24, `Areas/ResearchMappings.swift`:
+      the table CRUD over `instrument_provider_map`, the resolve walk with its held and stored
+      pre-seeds and live proposals, and the audit's quote comparison; the `researchMappings`
+      corpus, 32 steps)
 - [x] Provider keys: `researchListProviderKeys`, `researchSetProviderKey`,
       `researchClearProviderKey` (`Areas/ResearchProviderKeys.swift`). Never log or record
       real keys.

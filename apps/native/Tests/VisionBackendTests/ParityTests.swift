@@ -465,6 +465,10 @@ import VisionNativeCore
         try await Self.replay("researchForecast")
     }
 
+    @Test func researchMappings() async throws {
+        try await Self.replay("researchMappings")
+    }
+
     @Test func crossWorkspace() async throws {
         try await Self.replay("crossWorkspace")
     }
@@ -555,7 +559,7 @@ import VisionNativeCore
             "deductions", "insights", "belgianTax", "analysisCatalog", "analysisSaved",
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
             "analysisExecution", "watchlist", "market", "providerKeys", "researchDossiers",
-            "research", "researchMacro", "researchForecast",
+            "research", "researchMacro", "researchForecast", "researchMappings",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

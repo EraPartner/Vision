@@ -8515,6 +8515,235 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  // The cross-provider symbol map (ADR-079): the list/save/delete over the
+  // instrument_provider_map table and the resolve/audit over the adapter stack.
+  // The audit's quote needs the crumb chase, so the yahoo quote pins the
+  // fetch-failure error text the cookie-less stub produces on both sides.
+  researchMappings: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, price_provider_id, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,
+         1, 'yahoo', 'ACME.YH', 'held stock', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO instrument_provider_map (id, instrument_key, key_type, provider, provider_symbol,
+         resolved_name, exchange, currency, status, verified_at, created_at, updated_at) VALUES
+        (1, 'US0378331005', 'isin', 'yahoo', 'AAPL', 'Apple Inc.', 'NasdaqGS', 'USD', 'confirmed',
+         NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'US0378331005', 'isin', 'twelve_data', 'AAPL.TD', 'Apple Inc. TD', NULL, NULL, 'auto',
+         NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'US0378331005', 'isin', 'kinesis', NULL, NULL, NULL, NULL, 'failed',
+         NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, 'INT-1', 'internal', 'yahoo', 'ACME.YH', 'ACME Corp', NULL, 'EUR', 'confirmed',
+         '2026-06-02T08:00:00.000000Z', '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    fetch: {
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [
+              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              { symbol: "APLE", shortname: "Apple Paradise", exchange: "XPAR" },
+            ],
+            news: [],
+          }),
+        },
+    },
+    steps: [
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=isin",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=internal",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=bogus",
+      },
+      { operationId: "researchListMappings", method: "GET", path: "/api/research/mappings" },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=INT-1&key_type=internal",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=A&instrument_key=B",
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0000000002", key_type: "isin", query: "app", investment_id: 1 },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US7777777777", key_type: "isin", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US9999999999", key_type: "isin", query: "zzz" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { key_type: "isin", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "bogus", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "abc" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "12abc" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: 999 },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          mappings: [
+            {
+              provider: "yahoo",
+              provider_symbol: "AAPL2",
+              resolved_name: "Apple two",
+              exchange: "NasdaqGS",
+              currency: "USD",
+              status: "confirmed",
+            },
+            { provider: "binance", providerSymbol: "AACME-BTC", resolvedName: "Binance listing" },
+          ],
+        },
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=isin",
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [] },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: "x" },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin" },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [{}] },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [{ provider: "" }] },
+      },
+      {
+        operationId: "researchAuditMappings",
+        method: "POST",
+        path: "/api/research/mappings/audit",
+        body: { instrument_key: "US0378331005", key_type: "isin" },
+      },
+      {
+        operationId: "researchAuditMappings",
+        method: "POST",
+        path: "/api/research/mappings/audit",
+        body: { instrument_key: "US9999999999", key_type: "isin" },
+      },
+      {
+        operationId: "researchAuditMappings",
+        method: "POST",
+        path: "/api/research/mappings/audit",
+        body: { key_type: "isin" },
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/1",
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/1",
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/abc",
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/999999",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

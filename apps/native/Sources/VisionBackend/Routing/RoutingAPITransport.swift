@@ -63,6 +63,8 @@ public enum PortedOperations {
         "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier",
         "researchSearch", "researchChart", "researchAnalyst", "researchNews", "researchScorecard",
         "researchMacroSearch", "researchMacroSeries", "researchPortfolioForecast",
+        "researchListMappings", "researchResolveMappings", "researchSaveMappings",
+        "researchDeleteMapping", "researchAuditMappings",
     ]
 }
 
@@ -226,6 +228,7 @@ public struct InProcessBackend: Sendable {
         ResearchReadsArea.register(&backend, stack: researchStack)
         ResearchMacroArea.register(&backend, stack: researchStack)
         ResearchForecastArea.register(&backend, stack: researchStack)
+        ResearchMappingsArea.register(&backend, stack: researchStack)
         return backend
     }
 
