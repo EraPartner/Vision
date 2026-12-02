@@ -98,6 +98,16 @@ import VisionNativeCore
         let body: String
     }
 
+    /// The replay's wall clock: the corpus instant plus one millisecond per step, so every
+    /// write of one request shares a time and a later step writes a later one, as the
+    /// recorder's real clock did (lists ordered by `updated_at` keep their recorded order).
+    final class StepClock: Sendable {
+        private let ms: Mutex<Int64>
+        init(_ start: Int64) { ms = Mutex(start) }
+        func set(_ value: Int64) { ms.withLock { $0 = value } }
+        func instant() -> SQLTimestamps.Instant { SQLTimestamps.Instant(ms: ms.withLock { $0 }) }
+    }
+
     /// The recorder's `fetch`: a recorded answer by URL, anything else unreachable. A step can
     /// replace the answers for the steps from it on.
     final class StubFetcher: ProviderFetching {
@@ -278,7 +288,8 @@ import VisionNativeCore
         } else {
             now = Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))
         }
-        let wall: @Sendable () -> SQLTimestamps.Instant = { SQLTimestamps.Instant(ms: now) }
+        let clock = StepClock(now)
+        let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
@@ -293,6 +304,7 @@ import VisionNativeCore
         }
         for (index, step) in corpus.steps.enumerated() {
             let label = "\(area) step \(index): \(step.method) \(step.path)"
+            clock.set(now + Int64(index))
             if let next = step.fetch { fetcher.replace(next) }
             let url = try #require(URL(string: "http://127.0.0.1:3001" + Self.fetchEncoded(step.path)))
             let method = try #require(HTTPMethod(rawValue: step.method), "\(label)")

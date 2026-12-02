@@ -267,11 +267,26 @@ enum AnalysisProposals {
             }
             return .object(object)
         }
-        guard case .object(var object) = container, object.has(key) else {
+        // A hop before the last: `isRecord(target) && Object.hasOwn(target, part)`, which an
+        // array's in-range index also passes.
+        let head = parts[0]
+        let rest = Array(parts.dropFirst())
+        switch container {
+        case .object(var object) where object.has(head):
+            object[head] = try step(object[head] ?? .null, rest, operation)
+            return .object(object)
+        case .array(var items):
+            guard head.utf8.allSatisfy({ (48...57).contains($0) }), !head.isEmpty,
+                head.utf8.count == 1 || head.utf8.first != UInt8(ascii: "0"),
+                let index = Int(head), index < items.count
+            else {
+                throw VisualCompiler.Failure(message: "Proposal path does not exist: \(path)")
+            }
+            items[index] = try step(items[index], rest, operation)
+            return .array(items)
+        default:
             throw VisualCompiler.Failure(message: "Proposal path does not exist: \(path)")
         }
-        object[key] = try step(object[key] ?? .null, Array(parts.dropFirst()), operation)
-        return .object(object)
     }
 
     /// An array index must be decimal text inside the array.

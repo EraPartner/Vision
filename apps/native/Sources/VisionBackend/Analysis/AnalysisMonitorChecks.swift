@@ -442,7 +442,7 @@ enum AnalysisMonitorChecks {
                   condition_revision, analysis_definition_version, analysis_run_id,
                   historical_analysis_run_id, analysis_run_status, analysis_window_json, coverage_json,
                   reason_code, reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, vision_jsonb(?), vision_jsonb(?), ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, vision_jsonb(?), vision_jsonb(?), ?, ?)
                 RETURNING *
                 """,
                 [

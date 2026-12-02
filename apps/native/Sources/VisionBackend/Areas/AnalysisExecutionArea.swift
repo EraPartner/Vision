@@ -149,7 +149,7 @@ enum AnalysisExecutionArea {
             if mode == "visual" {  // lint:allow string-literal-compare the TypeScript analysis routes' own mode, status and scope spellings
                 guard let plan = optionalPlan(object["plan"]) else {
                     throw BackendHTTPError.validation(
-                        "plan: Invalid input: expected object, received \((object["plan"] ?? .null).zodTypeName)")
+                        "plan: Invalid input: expected object, received \(object["plan"]?.zodTypeName ?? "undefined")")
                 }
                 compiled = try VisualCompiler.compile(.object(plan))
                 financialPlan = AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue)
@@ -161,7 +161,7 @@ enum AnalysisExecutionArea {
             } else {
                 guard let text = object["sql"]?.stringValue else {
                     throw BackendHTTPError.validation(
-                        "sql: Invalid input: expected string, received \((object["sql"] ?? .null).zodTypeName)")
+                        "sql: Invalid input: expected string, received \(object["sql"]?.zodTypeName ?? "undefined")")
                 }
                 compiled = nil
                 financialPlan = nil
@@ -429,7 +429,7 @@ enum AnalysisExecutionArea {
     private static func drillPlan(_ object: JSObject) throws -> JSObject {
         guard let plan = optionalPlan(object["plan"]) else {
             throw BackendHTTPError.validation(
-                "plan: Invalid input: expected object, received \((object["plan"] ?? .null).zodTypeName)")
+                "plan: Invalid input: expected object, received \(object["plan"]?.zodTypeName ?? "undefined")")
         }
         return plan
     }
@@ -495,7 +495,7 @@ enum AnalysisExecutionArea {
         }
         guard let plan = optionalPlan(object["plan"]) else {
             throw BackendHTTPError.validation(
-                "plan: Invalid input: expected object, received \((object["plan"] ?? .null).zodTypeName)")
+                "plan: Invalid input: expected object, received \(object["plan"]?.zodTypeName ?? "undefined")")
         }
         let datasetId = plan["datasetId"]?.stringValue ?? ""
         guard AnalysisCatalogArea.datasets.contains(where: { $0.id == datasetId })
@@ -583,7 +583,7 @@ enum AnalysisExecutionArea {
             }
             guard let id = entry["id"]?.stringValue else {
                 throw BackendHTTPError.validation(
-                    "\(field).\(index).id: Invalid input: expected string, received \((entry["id"] ?? .null).zodTypeName)")
+                    "\(field).\(index).id: Invalid input: expected string, received \(entry["id"]?.zodTypeName ?? "undefined")")
             }
             out.append(entry)
         }

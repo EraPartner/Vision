@@ -162,7 +162,7 @@ enum AnalysisMonitors {
             "createdAt": .string(try row.instant("created_at").text),
             "updatedAt": .string(try row.instant("updated_at").text),
         ]
-        if let embedded = try row.optionalText("last_observation") {
+        if let embedded = try row.optionalText("last_observation::json") {
             json["lastObservation"] = observationObject(JSValue.parse(embedded))
         } else {
             json["lastObservation"] = .null

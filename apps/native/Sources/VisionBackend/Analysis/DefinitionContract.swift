@@ -70,13 +70,20 @@ enum DefinitionContract {
             let compiled = try VisualCompiler.compile(plan)
             datasetIds = compiled.datasetIds
             let measures = Set(compiled.measures)
+            // `definitionColumns`: the id, label, type and nullability, a unit only on a decimal
+            // column, and the calculation reference of a measure.
             columns = compiled.columns.map { column in
-                guard case .object(var keys) = column, let id = keys["id"]?.stringValue, measures.contains(id) else {
-                    return column
+                guard case .object(let keys) = column else { return column }
+                var definition: [String: JSONValue] = [:]
+                for key in ["id", "label", "type", "nullable"] { definition[key] = keys[key] }
+                if keys["type"] == .string("decimal"), let unit = keys["unit"], unit != .null {
+                    definition["unit"] = unit
                 }
-                keys["calculationId"] = .string(id)
-                keys["calculationVersion"] = .string("analysis-catalog-v1")
-                return .object(keys)
+                if let id = keys["id"]?.stringValue, measures.contains(id) {
+                    definition["calculationId"] = .string(id)
+                    definition["calculationVersion"] = .string("analysis-catalog-v1")
+                }
+                return .object(definition)
             }
             calculations = compiled.columns.compactMap { column in
                 guard case .object(let keys) = column,
