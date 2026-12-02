@@ -200,12 +200,13 @@ enum ResearchDossiersArea {
             guard index + 2 < bytes.count, digits(index + 1...index + 2) else { return false }
             index += 3
             if index < bytes.count, bytes[index] == 46 {
+                // The fraction after the dot: one digit or more.
+                index += 1
                 var fraction = 0
-                repeat {
-                    guard (48...57).contains(bytes[index]) else { return false }
+                while index < bytes.count, (48...57).contains(bytes[index]) {
                     fraction += 1
                     index += 1
-                } while index < bytes.count, (48...57).contains(bytes[index])
+                }
                 guard fraction >= 1 else { return false }
             }
         }
