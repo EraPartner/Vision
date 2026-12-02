@@ -1178,6 +1178,26 @@ scorecard paths the cookie-less stubs pin, the news pipeline with the raw-wrappe
 unparseable publish times, and the `symbol parameter required` rejections) pins them — the
 crumb-dependent quote paths stay degraded on both sides, exactly as the market corpus's do.
 
+The macro routes run in-process too (`Areas/ResearchMacro.swift` over
+`Research/MacroCatalog.swift`, the sixth P24 sub-phase): the macro vertical of ADR-082 —
+`researchMacroSearch` and `researchMacroSeries`. The search fans out over the keyless macro
+providers' curated catalogs and UNIONs them (never a race), each entry matched by the
+AND of its terms over the title, region and keywords, and the empty query answering the bare
+live shape. The series fetch is provider-pinned (no fallback chain) behind the route's own
+provider enum and per-provider seriesId shape guards, and the adapters behind it parse the
+Eurostat JSON-stat single-series payload (both the id→position map and the dense array index
+forms, `num`'s coercion skipping nulls and `NA`, the period ladder of `macroRange.ts` —
+`YYYY`, `YYYY-MM`, `YYYY-Qn`, `YYYY-Sn`, `YYYY-MM-DD` — and the range trim anchored on the
+last observation) and the DBnomics envelope (the `period_start_day` dates, the `NA` skips,
+the series-name and `@frequency` fallbacks, the `series not found` refusal). The titles fall
+back from the catalog entry through the payload's own label to the seriesId, and an
+unavailable fetch answers the route's stable `{ provider, seriesId, title, points: [] }`
+shape with the provider it was pinned to. The `researchMacro` corpus (18 steps over the
+stubbed Eurostat and DBnomics URLs: the catalog searches with their cache hits and multi-term
+matches, both JSON-stat index forms, the 1y trim against the 5y default, the dbnomics date
+and string-value handling, the not-found series, FRED's key-gated refusal, and the provider
+and seriesId rejections) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

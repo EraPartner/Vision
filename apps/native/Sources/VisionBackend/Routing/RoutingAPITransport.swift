@@ -62,6 +62,7 @@ public enum PortedOperations {
         "updateResearchDossier", "deleteResearchDossier", "listResearchDossierVersions",
         "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier",
         "researchSearch", "researchChart", "researchAnalyst", "researchNews", "researchScorecard",
+        "researchMacroSearch", "researchMacroSeries",
     ]
 }
 
@@ -223,6 +224,7 @@ public struct InProcessBackend: Sendable {
         ResearchDossiersArea.register(&backend, database: database)
         let researchStack = ResearchStack(database: database, fetcher: fetcher, keys: providerKeyService)
         ResearchReadsArea.register(&backend, stack: researchStack)
+        ResearchMacroArea.register(&backend, stack: researchStack)
         return backend
     }
 

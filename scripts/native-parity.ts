@@ -8232,6 +8232,182 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  // The macro routes (ADR-082): the curated catalog search over the keyless
+  // Eurostat/DBnomics adapters, and the provider-pinned series fetch with its
+  // range trim. FRED stays key-gated, so only its refused/unavailable paths pin.
+  researchMacro: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [],
+    fetch: {
+      "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=BE&coicop=CP00&unit=I15":
+        {
+          status: 200,
+          body: JSON.stringify({
+            label: "HICP - monthly data (index)",
+            dimension: {
+              time: {
+                category: {
+                  index: {
+                    "2025-01": 0,
+                    "2025-02": 1,
+                    "2025-03": 2,
+                    "2025-04": 3,
+                    "2025-05": 4,
+                    "2025-06": 5,
+                    "2025-07": 6,
+                    "2025-08": 7,
+                    "2025-09": 8,
+                    "2025-10": 9,
+                    "2025-11": 10,
+                    "2025-12": 11,
+                    "2026-01": 12,
+                    "2026-02": 13,
+                    "2026-03": 14,
+                    "2026-04": 15,
+                    "2026-05": 16,
+                    "2026-06": 17,
+                  },
+                },
+              },
+            },
+            value: [
+              "109.1",
+              109.4,
+              null,
+              "NA",
+              110.2,
+              110.5,
+              110.9,
+              111.1,
+              111.4,
+              111.6,
+              111.9,
+              112.0,
+              112.3,
+              112.6,
+              112.9,
+              113.1,
+              113.4,
+              113.6,
+            ],
+          }),
+        },
+      "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=LU&coicop=CP00&unit=I15":
+        {
+          status: 200,
+          body: JSON.stringify({
+            label: "HICP - monthly data, Luxembourg",
+            dimension: {
+              time: { category: { index: ["2025-11", "2025-12", "2026-01"] } },
+            },
+            value: [107.5, 108.1, 108.4],
+          }),
+        },
+      "https://api.db.nomics.world/v22/series/IMF/EXR/D.USD.EUR.SP00.A?observations=1":
+        {
+          status: 200,
+          body: JSON.stringify({
+            series: {
+              docs: [
+                {
+                  series_name: "US dollar / Euro, end of period",
+                  "@frequency": "monthly",
+                  period_start_day: ["2025-01-31", "2025-02-28", "2025-03-31"],
+                  value: [1.03, "NA", "1.05"],
+                },
+              ],
+            },
+          }),
+        },
+      "https://api.db.nomics.world/v22/series/ECB/EXR/NOPE.A?observations=1":
+        { status: 200, body: JSON.stringify({ series: { docs: [] } }) },
+    },
+    steps: [
+      { operationId: "researchMacroSearch", method: "GET", path: "/api/research/macro/search" },
+      { operationId: "researchMacroSearch", method: "GET", path: "/api/research/macro/search?q=" },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=inflation",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=inflation",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=inflation belgium",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=unemployment europe",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=gdp eurozone",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=nosuchterm",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DLU%26coicop%3DCP00%26unit%3DI15",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=dbnomics&series_id=IMF%2FEXR%2FD.USD.EUR.SP00.A",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=dbnomics&series_id=ECB%2FEXR%2FNOPE.A&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=fred&series_id=CPIAUCSL&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=bogus",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=nope&series_id=x",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

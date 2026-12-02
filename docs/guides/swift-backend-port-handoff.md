@@ -553,8 +553,10 @@ Notes for that stack, from the P24 branch's pass over it:
       with the exact TS method sets, the race-to-first aggregator, and the pure scorecard
       engine; the `research` corpus, 23 steps). The crumb-dependent analyst and scorecard
       merges stay degraded on both sides, as the market corpus's quotes do.
-  - [ ] `researchMacroSearch`, `researchMacroSeries` (macroCatalog, macroRange, the Eurostat/
-      DBnomics adapters — keyless, so a corpus with their stub URLs pins them)
+  - [x] `researchMacroSearch`, `researchMacroSeries` (P24, `Areas/ResearchMacro.swift` over
+      `Research/MacroCatalog.swift`: the curated catalog search union, the provider-pinned
+      series fetch, the JSON-stat and DBnomics parsers with their range trim; the
+      `researchMacro` corpus, 18 steps over the stubbed Eurostat/DBnomics URLs)
   - [ ] `researchPortfolioForecast` (the route's input assembly over the already-ported
       `Forecast/PortfolioProjection.swift` core; ADR-081's risk/drift decoupling, the
       on-demand unpersisted response)
