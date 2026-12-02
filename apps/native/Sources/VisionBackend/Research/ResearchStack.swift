@@ -11,7 +11,7 @@ import VisionNativeCore
 /// but their calls are key-gated stubs: without a key they answer `requireProviderKey`'s own
 /// error, and with one they fail as unimplemented (the corpus cannot carry a key, so both
 /// runtimes agree on every recorded path either way).
-struct ResearchStack: Sendable {
+final class ResearchStack: Sendable {
     enum Method: String, CaseIterable, Sendable {
         case search, quote, chart, fundamentals, analyst, news, macroSearch, macroSeries
     }
@@ -97,7 +97,7 @@ struct ResearchStack: Sendable {
                 if let bucket = buckets[provider], instant - bucket.startMs < ResearchStack.oneMinute {
                     return bucket
                 }
-                let bucket = (startMs: instant, count: 0)
+                let bucket = (startMs: instant, count: 0.0)
                 buckets[provider] = bucket
                 return bucket
             }
@@ -283,7 +283,7 @@ struct ResearchStack: Sendable {
         // `Date.now()` through the session clock (the replay's wall); the session only fails
         // to open when the database is gone, where the system clock stands in.
         let clock: @Sendable () async -> Double = { @Sendable in
-            (try? database.run { session in Double(session.currentInstant().ms) })
+            (try? await database.run { session in Double(session.currentInstant().ms) })
                 ?? (Date().timeIntervalSince1970 * 1000).rounded(.down)
         }
         self.cache = Cache(now: clock)
@@ -442,19 +442,22 @@ struct ResearchStack: Sendable {
     private func adapterMethod(_ adapter: Adapter, _ method: Method)
         -> (@Sendable (String?, String?, Int?) async throws -> JSObject)?
     {
+        typealias Call = @Sendable (String?, String?, Int?) async throws -> JSObject
+        func bySymbol(_ call: (@Sendable (String) async throws -> JSObject)?) -> Call? {
+            guard let call else { return nil }
+            return { @Sendable symbol, _, _ in try await call(symbol ?? "") }
+        }
         switch method {
-        case .search:
-            return adapter.search.map { call in { symbol, _, _ in try await call(symbol ?? "") } }
-        case .quote:
-            return adapter.quote.map { call in { symbol, _, _ in try await call(symbol ?? "") } }
+        case .search: return bySymbol(adapter.search)
+        case .quote: return bySymbol(adapter.quote)
+        case .fundamentals: return bySymbol(adapter.fundamentals)
+        case .analyst: return bySymbol(adapter.analyst)
         case .chart:
-            return adapter.chart.map { call in { symbol, range, _ in try await call(symbol ?? "", range) } }
-        case .fundamentals:
-            return adapter.fundamentals.map { call in { symbol, _, _ in try await call(symbol ?? "") } }
-        case .analyst:
-            return adapter.analyst.map { call in { symbol, _, _ in try await call(symbol ?? "") } }
+            guard let call = adapter.chart else { return nil }
+            return { @Sendable symbol, range, _ in try await call(symbol ?? "", range) }
         case .news:
-            return adapter.news.map { call in { symbol, _, count in try await call(symbol ?? "", count) } }
+            guard let call = adapter.news else { return nil }
+            return { @Sendable symbol, _, count in try await call(symbol ?? "", count) }
         case .macroSearch, .macroSeries:
             return nil
         }

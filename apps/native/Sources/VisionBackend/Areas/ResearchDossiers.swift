@@ -771,7 +771,7 @@ extension ResearchDossiersArea {
                 return HandlerResult(
                     data: .object([
                         "schemaVersion": .int(1),
-                        "exportedAt": .string(session.currentInstant().text),
+                        "exportedAt": .string(AnalysisFinancialDatasets.nowISO(session)),
                         "dossiers": .array(dossiers),
                     ]))
             }
@@ -857,7 +857,7 @@ extension ResearchDossiersArea {
                 return HandlerResult(
                     data: .object([
                         "schemaVersion": .int(1),
-                        "exportedAt": .string(session.currentInstant().text),
+                        "exportedAt": .string(AnalysisFinancialDatasets.nowISO(session)),
                         "dossiers": .array([.object(item)]),
                     ]))
             }

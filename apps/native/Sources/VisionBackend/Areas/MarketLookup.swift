@@ -159,14 +159,14 @@ enum MarketLookupArea {
 /// coalescing, and the search/chart/news fetch-and-shape logic. Every function returns the
 /// response `data` payload the route emits, with `JSON.stringify`'s own key set (an
 /// `undefined` leaf is dropped, a `null` kept).
-struct MarketLookupService {
+final class MarketLookupService: Sendable {
     private let yahoo: YahooClient
     private let instant: @Sendable () async -> SQLTimestamps.Instant
 
     init(fetcher: any ProviderFetching, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
         self.instant = { @Sendable in
-            (try? database.run { session in session.currentInstant() })
+            (try? await database.run { session in session.currentInstant() })
                 ?? SQLTimestamps.Instant(ms: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)))
         }
     }

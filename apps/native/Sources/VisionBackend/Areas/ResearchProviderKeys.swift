@@ -89,7 +89,7 @@ enum ResearchProviderKeysArea {
 /// The key service: the override map hydrated from `provider_api_keys`, the effective-key
 /// resolution and the masked statuses. One instance serves the routes and the research
 /// stack, so a Settings change is visible to both in the same process.
-struct ResearchProviderKeyService: Sendable {
+final class ResearchProviderKeyService: Sendable {
     private let database: BackendDatabase
     private let overrides = Mutex<[String: String]>([:])
     private let hydrated = Mutex(false)

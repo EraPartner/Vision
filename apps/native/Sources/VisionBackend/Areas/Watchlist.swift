@@ -284,7 +284,7 @@ enum WatchlistArea {
             LIMIT ? OFFSET ?
             """,
             arguments)
-        let items = rows.map(WatchlistRow.init)
+        let items = try rows.map(WatchlistRow.init)
         let total = (try? rows.first?.text("total_count")).flatMap { Int($0) } ?? 0
         return HandlerResult(
             data: .object([
