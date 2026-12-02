@@ -7325,6 +7325,1428 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  watchlist: {
+    router: { module: "watchlist.ts", mountPath: "/api/watchlist" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO watchlist (id, name, symbol, asset_class, target_price, currency, notes,
+         price_provider_id, added_price, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', vision_numeric('150.25', 18, 6), 'USD', 'grow to 200',
+         'yahoo', vision_numeric('120.5', 18, 6),
+         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),
+        (2, 'Crypto bet', 'BTC', 'crypto', vision_numeric('90000', 18, 6), 'EUR', NULL,
+         NULL, NULL, '2026-06-11T08:00:00.000000Z', '2026-06-11T08:00:00.000000Z'),
+        (3, 'Gold etf', NULL, 'etf', vision_numeric('55.5', 18, 6), 'EUR', 'hedge',
+         'yahoo', NULL, '2026-06-12T08:00:00.000000Z', '2026-06-12T08:00:00.000000Z'),
+        (4, 'Sofar fund', 'SF', 'stock', vision_numeric('12', 18, 6), 'EUR', NULL,
+         NULL, NULL, '2026-06-13T08:00:00.000000Z', '2026-06-13T08:00:00.000000Z')`,
+    ],
+    steps: [
+      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist" },
+      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=2&offset=1" },
+      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?asset_class=stock" },
+      {
+        operationId: "getWatchlist",
+        method: "GET",
+        path: "/api/watchlist?asset_class=etf&limit=5001",
+      },
+      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=abc" },
+      {
+        operationId: "getWatchlist",
+        method: "GET",
+        path: "/api/watchlist?asset_class=stock&asset_class=etf",
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: {
+          name: "New pick",
+          symbol: "NPK",
+          asset_class: "stock",
+          target_price: 42.5,
+          currency: "usd",
+          notes: "from the market page",
+          price_provider_id: "yahoo",
+          added_price: 40.25,
+        },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "Bare", asset_class: "metals", target_price: "12.50" },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: 123, asset_class: "crypto", target_price: 0.000001 },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { asset_class: "stock", target_price: 5 },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "X", asset_class: "stock", target_price: 0 },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "X", asset_class: "stock", target_price: -2 },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "X", asset_class: "stock", target_price: "abc" },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "X", asset_class: "bond", target_price: 5 },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "X", asset_class: "stock", target_price: 5, currency: null },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: { name: "X", asset_class: "stock", target_price: 5, currency: "xx" },
+      },
+      {
+        operationId: "addToWatchlist",
+        method: "POST",
+        path: "/api/watchlist",
+        body: {
+          name: "   ",
+          asset_class: "bond",
+          target_price: -2,
+          currency: "xx",
+          symbol: "y".repeat(21),
+        },
+      },
+      {
+        operationId: "updateWatchlistItem",
+        method: "PATCH",
+        path: "/api/watchlist/1",
+        body: { name: "ACME target up", target_price: 200.1234567 },
+      },
+      {
+        operationId: "updateWatchlistItem",
+        method: "PATCH",
+        path: "/api/watchlist/1",
+        body: { notes: null, symbol: null },
+      },
+      { operationId: "updateWatchlistItem", method: "PATCH", path: "/api/watchlist/1", body: {} },
+      {
+        operationId: "updateWatchlistItem",
+        method: "PATCH",
+        path: "/api/watchlist/1",
+        body: { added_price: 3 },
+      },
+      {
+        operationId: "updateWatchlistItem",
+        method: "PATCH",
+        path: "/api/watchlist/999",
+        body: { name: "Missing" },
+      },
+      {
+        operationId: "updateWatchlistItem",
+        method: "PATCH",
+        path: "/api/watchlist/abc",
+        body: { name: "Bad id" },
+      },
+      { operationId: "deleteWatchlistItem", method: "DELETE", path: "/api/watchlist/2" },
+      { operationId: "deleteWatchlistItem", method: "DELETE", path: "/api/watchlist/2" },
+      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=5000" },
+    ],
+  },
+  market: {
+    router: { module: "marketLookup.ts", mountPath: "/api/market" },
+    // No table of its own: every answer comes from the stubbed provider calls.
+    seed: [],
+    // The quotes need the crumb chase, which the stubs cannot carry cookies through, so
+    // every quote step records the degraded empty batch both sides answer; the search,
+    // chart and news URLs carry the answers their shaping pins.
+    now: "2026-06-15T09:00:00.000Z",
+    fetch: {
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [
+              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              { shortname: "no symbol entry" },
+              { symbol: "MSFT", longname: "Microsoft", quoteType: 42, exchange: "XNAS" },
+            ],
+            news: [],
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1778803200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL", currency: "USD" },
+                  timestamp: [1781433600, 1781520000, 1781606400],
+                  indicators: {
+                    quote: [
+                      {
+                        close: [150.5, null, 152.75],
+                        high: [151, 153, 154],
+                        low: [149, 150.5, 152],
+                        open: [150, 152, 153],
+                        volume: [1000, 2000, 3000],
+                      },
+                    ],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1wk&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1623715200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL" },
+                  timestamp: [1623715200],
+                  indicators: {
+                    quote: [{ close: [130.2], high: [131], low: [129], open: [130], volume: [10] }],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      ...Object.fromEntries(
+        [
+          ["AAPL", 3],
+          ["AAPL", 20],
+          ["SPY", 20],
+          ["QQQ", 20],
+          ["DIA", 20],
+        ].map(([symbol, newsCount]) => [
+          `https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=0&newsCount=${newsCount}&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=${symbol}`,
+          {
+            status: 200,
+            body: JSON.stringify({
+              quotes: [],
+              news:
+                symbol === "AAPL"
+                  ? newsCount === 3
+                    ? [
+                        {
+                          title: "Apple announces thing",
+                          link: "https://finance.yahoo.com/apple",
+                          publisher: "Reuters",
+                          providerPublishTime: 1781433600,
+                          thumbnail: {
+                            resolutions: [
+                              { url: "https://img.yahoo.com/small.png" },
+                              { url: "http://img.yahoo.com/insecure.jpg" },
+                            ],
+                          },
+                        },
+                        { title: "Apple announces thing", publisher: "AP", providerPublishTime: 0 },
+                        {
+                          title: "Older apple note",
+                          link: null,
+                          publisher: "Bloomberg",
+                          providerPublishTime: "not-a-date",
+                        },
+                      ]
+                    : [
+                        {
+                          title: "Apple count fallback",
+                          publisher: "Reuters",
+                          providerPublishTime: 1781433600,
+                          thumbnail: { resolutions: [] },
+                        },
+                      ]
+                  : symbol === "SPY"
+                    ? [
+                        {
+                          title: "Index rally",
+                          publisher: "WSJ",
+                          providerPublishTime: 1781347200,
+                          thumbnail: {
+                            resolutions: [{ url: "//cdn.yahoo.com/spy.png" }],
+                          },
+                        },
+                        {
+                          title: "Index rally",
+                          publisher: "AP",
+                          providerPublishTime: 1781257200,
+                          thumbnail: { resolutions: [{ url: "ftp://nope" }] },
+                        },
+                      ]
+                    : symbol === "QQQ"
+                      ? [
+                          {
+                            title: "QQQ earnings",
+                            publisher: "Bloomberg",
+                            providerPublishTime: 1781520000,
+                          },
+                        ]
+                      : [],
+            }),
+          },
+        ]),
+      ),
+    },
+    steps: [
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=app" },
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search" },
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=" },
+      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=a&q=b" },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=AAPL,MSFT",
+      },
+      { operationId: "marketQuote", method: "GET", path: "/api/market/quote" },
+      { operationId: "marketQuote", method: "GET", path: "/api/market/quote?symbols=" },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols= AAPL , MSFT ,&detail=basic",
+      },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=AAPL&symbols=MSFT",
+      },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=AAPL&detail=a&detail=b",
+      },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&range=1mo&interval=1d",
+      },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&range=5y&interval=1wk",
+      },
+      { operationId: "marketChart", method: "GET", path: "/api/market/chart" },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&interval=2h",
+      },
+      {
+        operationId: "marketChart",
+        method: "GET",
+        path: "/api/market/chart?symbol=AAPL&range=whatever",
+      },
+      { operationId: "marketNews", method: "GET", path: "/api/market/news?symbols=AAPL&count=3" },
+      { operationId: "marketNews", method: "GET", path: "/api/market/news" },
+      {
+        operationId: "marketNews",
+        method: "GET",
+        path: "/api/market/news?symbols=AAPL&count=abc",
+      },
+      { operationId: "marketNews", method: "GET", path: "/api/market/news?symbols=AAPL&count=0" },
+      {
+        operationId: "marketNews",
+        method: "GET",
+        path: "/api/market/news?symbols=AAPL&count=1&count=2",
+      },
+    ],
+  },
+  providerKeys: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    // Only the provider-key routes of the research router: no outbound provider call and
+    // no timestamp in an answer, so no clock and no fetch stub.
+    seed: [],
+    steps: [
+      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/twelve_data",
+        body: { api_key: "  abcd1234  " },
+      },
+      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/yahoo",
+        body: { api_key: "x" },
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: { api_key: "   " },
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: {},
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: { api_key: null },
+      },
+      {
+        operationId: "researchSetProviderKey",
+        method: "PUT",
+        path: "/api/research/provider-keys/finnhub",
+        body: { api_key: 42 },
+      },
+      {
+        operationId: "researchClearProviderKey",
+        method: "DELETE",
+        path: "/api/research/provider-keys/twelve_data",
+      },
+      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchClearProviderKey",
+        method: "DELETE",
+        path: "/api/research/provider-keys/twelve_data",
+      },
+      {
+        operationId: "researchClearProviderKey",
+        method: "DELETE",
+        path: "/api/research/provider-keys/not_a_provider",
+      },
+    ],
+  },
+  researchDossiers: {
+    router: { module: "researchDossiers.ts", mountPath: "/api/research-dossiers" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO categories (id, general, detail, path_name, name, legacy_compatible, is_active, created_at, updated_at) VALUES
+        (1, 'FOOD', 'GROCERIES', 'FOOD:GROCERIES', 'Food: Groceries', 0, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,
+         price_provider, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'USD', vision_numeric('150.5', 18, 6), 1, 'manual',
+         '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO saved_analyses (id, definition_id, name, workspace, created_at, updated_at) VALUES
+        ('sa-1', 'def-1', 'My analysis', 'research', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version,
+         extraction_status, created_at, updated_at) VALUES
+        ('11111111-1111-4111-8111-111111111111', 'Annual report', 'manual.pdf', 'application/pdf',
+         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 2, 'ready', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO ai_research_passages (id, document_id, ordinal, content, created_at) VALUES
+        ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111', 0,
+         'the passage', '${SEED_TIME}'),
+        ('22222222-2222-4222-8222-222222222223', '11111111-1111-4111-8111-111111111111', 1,
+         'the second passage', '${SEED_TIME}')`,
+      // Two seeded dossiers: one with a live category link and one unavailable investment
+      // link (its live target never existed), the second with two versions for the restore.
+      `INSERT INTO research_dossiers (id, version, workspace, title, content_json, created_at, updated_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', 1, 'research', 'Seeded dossier',
+         vision_jsonb('{"title":"Seeded dossier","workspace":"research","question":"Why ACME?","userThesis":"grows with index","assumptions":["markets rise"],"openQuestions":[],"conclusion":"","reviewDate":null,"evidence":[],"links":{"categoryIds":[1],"investmentIds":[],"savedAnalysisIds":["sa-1"]}}'), '2026-06-01T08:00:00.000000Z', '2026-06-01T08:00:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', 2, 'portfolio', 'Second dossier',
+         vision_jsonb('{"title":"Seeded dossier v1","workspace":"research","question":"Why ACME?","userThesis":"","assumptions":[],"openQuestions":[],"conclusion":"","reviewDate":"2026-01-15","evidence":[],"links":{"categoryIds":[],"investmentIds":[],"savedAnalysisIds":[]}}'), '2026-06-02T08:00:00.000000Z', '2026-06-03T08:00:00.000000Z')`,
+      `INSERT INTO research_dossier_versions (dossier_id, version, snapshot_json, created_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', 1, vision_jsonb('{"title":"Seeded dossier","workspace":"research","question":"Why ACME?","userThesis":"grows with index","assumptions":["markets rise"],"openQuestions":[],"conclusion":"","reviewDate":null,"evidence":[],"links":{"categoryIds":[1],"investmentIds":[],"savedAnalysisIds":["sa-1"]}}'), '2026-06-01T08:00:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', 1, vision_jsonb('{"title":"Seeded dossier v1","workspace":"research","question":"Why ACME?","userThesis":"","assumptions":[],"openQuestions":[],"conclusion":"","reviewDate":"2026-01-15","evidence":[],"links":{"categoryIds":[],"investmentIds":[],"savedAnalysisIds":[]}}'), '2026-06-02T08:00:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', 2, vision_jsonb('{"title":"Seeded dossier","workspace":"research","question":"Why ACME?","userThesis":"grows with index","assumptions":["markets rise"],"openQuestions":[],"conclusion":"","reviewDate":null,"evidence":[],"links":{"categoryIds":[1],"investmentIds":[],"savedAnalysisIds":["sa-1"]}}'), '2026-06-03T08:00:00.000000Z')`,
+      `INSERT INTO research_dossier_links (dossier_id, link_type, ordinal, historical_id,
+         label_snapshot, category_id) VALUES
+        ('44444444-4444-4444-8444-444444444444', 'category', 0, '1', 'Food: Groceries', 1)`,
+      `INSERT INTO research_dossier_links (dossier_id, link_type, ordinal, historical_id,
+         label_snapshot) VALUES
+        ('44444444-4444-4444-8444-444444444444', 'investment', 0, '9', 'Old fund')`,
+    ],
+    steps: [
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=1" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=abc" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=0" },
+      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=501&offset=1.5" },
+      { operationId: "exportResearchDossiers", method: "GET", path: "/api/research-dossiers/export" },
+      {
+        operationId: "getResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+      },
+      {
+        operationId: "listResearchDossierVersions",
+        method: "GET",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/versions",
+      },
+      {
+        operationId: "listResearchDossierVersions",
+        method: "GET",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555/versions",
+      },
+      { operationId: "getResearchDossier", method: "GET", path: "/api/research-dossiers/not-a-uuid" },
+      {
+        operationId: "getResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/33333333-3333-4333-8333-333333333333",
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: { title: "  Trimmed  ", question: "Why?", workspace: "research" },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "With evidence",
+          question: "Why?",
+          workspace: "research",
+          reviewDate: "2026-01-15",
+          userThesis: "thesis text",
+          assumptions: ["a1", "a2"],
+          openQuestions: ["q1"],
+          conclusion: "done",
+          evidence: [
+            {
+              stance: "support",
+              origin: "user",
+              claim: "Revenue grew",
+              notes: "from the annual report",
+              source: {
+                title: "Annual report citation",
+                reference: "page 12",
+                sourceDate: "2026-01-15",
+                accessedAt: "2026-01-15T10:00:00.123Z",
+                documentId: "11111111-1111-4111-8111-111111111111",
+                passageOrdinal: 0,
+              },
+            },
+          ],
+          links: { categoryIds: [1], investmentIds: [1], savedAnalysisIds: ["sa-1"] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Missing doc",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              stance: "context",
+              origin: "ai-draft",
+              claim: "c",
+              source: {
+                title: "s",
+                reference: "r",
+                documentId: "99999999-9999-4999-8999-999999999999",
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Version mismatch",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              stance: "support",
+              origin: "user",
+              claim: "c",
+              source: {
+                title: "s",
+                reference: "r",
+                documentId: "11111111-1111-4111-8111-111111111111",
+                documentVersion: 3,
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Passage mismatch",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              stance: "support",
+              origin: "user",
+              claim: "c",
+              source: {
+                title: "s",
+                reference: "r",
+                documentId: "11111111-1111-4111-8111-111111111111",
+                passageOrdinal: 5,
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Dup evidence",
+          question: "Why?",
+          workspace: "research",
+          evidence: [
+            {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              stance: "support",
+              origin: "user",
+              claim: "c",
+              source: { title: "s", reference: "r" },
+            },
+            {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              stance: "oppose",
+              origin: "user",
+              claim: "c2",
+              source: { title: "s2", reference: "r2" },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Dup link",
+          question: "Why?",
+          workspace: "research",
+          links: { categoryIds: [1, 1], investmentIds: [], savedAnalysisIds: [] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Unknown link",
+          question: "Why?",
+          workspace: "research",
+          links: { categoryIds: [99], investmentIds: [], savedAnalysisIds: [] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: {
+          title: "Unknown analysis link",
+          question: "Why?",
+          workspace: "research",
+          links: { categoryIds: [], investmentIds: [], savedAnalysisIds: ["sa-x"] },
+        },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: { title: "  ", question: "Why?", workspace: "x" },
+      },
+      {
+        operationId: "createResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers",
+        body: { title: "t", question: "Why?", workspace: "research", zzz: 1 },
+      },
+      {
+        operationId: "updateResearchDossier",
+        method: "PUT",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+        body: {
+          title: "Seeded dossier",
+          question: "Why ACME now?",
+          workspace: "research",
+          expectedVersion: 1,
+          assumptions: [],
+          openQuestions: [],
+          links: { categoryIds: [1], investmentIds: [1], savedAnalysisIds: [] },
+        },
+      },
+      {
+        operationId: "updateResearchDossier",
+        method: "PUT",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+        body: {
+          title: "Seeded dossier",
+          question: "Why ACME now?",
+          workspace: "research",
+          expectedVersion: 1,
+        },
+      },
+      {
+        operationId: "updateResearchDossier",
+        method: "PUT",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444",
+        body: {
+          title: "Seeded dossier",
+          question: "Why?",
+          workspace: "research",
+          expectedVersion: "x",
+        },
+      },
+      {
+        operationId: "restoreResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/restore",
+        body: { version: 1, expectedVersion: 2 },
+      },
+      {
+        operationId: "restoreResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/restore",
+        body: { version: 99, expectedVersion: 3 },
+      },
+      {
+        operationId: "restoreResearchDossier",
+        method: "POST",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555/restore",
+        body: { version: 1, expectedVersion: 99 },
+      },
+      {
+        operationId: "exportResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/44444444-4444-4444-8444-444444444444/export",
+      },
+      {
+        operationId: "deleteResearchDossier",
+        method: "DELETE",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555",
+      },
+      {
+        operationId: "deleteResearchDossier",
+        method: "DELETE",
+        path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555",
+      },
+    ],
+  },
+  // The research reads of routes/research.ts over the aggregator stack. Only the
+  // keyless providers can answer: Yahoo for search/chart/news (the quote-dependent
+  // analyst and fundamentals adapters need the crumb chase, which the stubs cannot
+  // carry cookies through, so both answer the degraded unavailable path), so the
+  // corpus pins the cached race-to-first, the empty shapes and the route schemas.
+  research: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [],
+    fetch: {
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [
+              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              { shortname: "no symbol entry" },
+              { symbol: "MSFT", longname: "Microsoft", quoteType: 42, exchange: "XNAS" },
+            ],
+            news: [],
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1778803200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL", currency: "USD" },
+                  timestamp: [1781433600, 1781520000, 1781606400],
+                  indicators: {
+                    quote: [
+                      {
+                        close: [150.5, null, 152.75],
+                        high: [151, 153, null],
+                        low: [149, 150.5, 152],
+                        open: [150, 152, 153],
+                        volume: [1000, null, 3000],
+                      },
+                    ],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1623715200&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { symbol: "AAPL" },
+                  timestamp: [1623715200],
+                  indicators: {
+                    quote: [{ close: [130.2], high: [131], low: [129], open: [130], volume: [10] }],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v8/finance/chart/AAPL?useYfid=true&interval=1d&includePrePost=false&events=div%7Csplit%7Cearn&lang=en-US&period1=1773532800&period2=1781514000":
+        {
+          status: 200,
+          body: JSON.stringify({
+            chart: {
+              result: [
+                {
+                  meta: { currency: "USD" },
+                  timestamp: [1773532800, 1776211200],
+                  indicators: {
+                    quote: [{ close: [99.5, 100.25], high: [100, 101], low: [99, 100], open: [99, 100], volume: [10, 20] }],
+                  },
+                },
+              ],
+              error: null,
+            },
+          }),
+        },
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=0&newsCount=20&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=AAPL":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [],
+            news: [
+              {
+                title: "Apple announces thing",
+                link: "https://finance.yahoo.com/apple",
+                publisher: "Reuters",
+                providerPublishTime: 1781433600,
+                thumbnail: {
+                  resolutions: [
+                    { url: "https://img.yahoo.com/small.png" },
+                    { url: "http://img.yahoo.com/insecure.jpg" },
+                  ],
+                },
+              },
+              { title: "Apple announces thing", publisher: "AP", providerPublishTime: 0 },
+              {
+                title: "Older apple note",
+                link: null,
+                publisher: "Bloomberg",
+                providerPublishTime: "not-a-date",
+              },
+              {
+                title: "Raw wrapped time",
+                publisher: "AP",
+                providerPublishTime: { raw: 1781347200 },
+                thumbnail: { resolutions: [{ url: "//cdn.yahoo.com/raw.png" }] },
+              },
+            ],
+          }),
+        },
+    },
+    steps: [
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=app" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=a&q=b" },
+      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=app" },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL&range=5y",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL&range=3mo",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL&range=zz&provider=twelve_data",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=NOPE&range=1mo&asset_class=stock",
+      },
+      { operationId: "researchChart", method: "GET", path: "/api/research/chart?symbol=AAPL" },
+      { operationId: "researchChart", method: "GET", path: "/api/research/chart" },
+      { operationId: "researchChart", method: "GET", path: "/api/research/chart?symbol=" },
+      {
+        operationId: "researchAnalyst",
+        method: "GET",
+        path: "/api/research/analyst?symbol=AAPL",
+      },
+      { operationId: "researchAnalyst", method: "GET", path: "/api/research/analyst" },
+      {
+        operationId: "researchAnalyst",
+        method: "GET",
+        path: "/api/research/analyst?symbol=AAPL&asset_class=stock",
+      },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=AAPL" },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news" },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=zzz" },
+      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=AAPL" },
+      {
+        operationId: "researchScorecard",
+        method: "GET",
+        path: "/api/research/scorecard?symbol=AAPL",
+      },
+      { operationId: "researchScorecard", method: "GET", path: "/api/research/scorecard" },
+      {
+        operationId: "researchScorecard",
+        method: "GET",
+        path: "/api/research/scorecard?symbol=AAPL&asset_class=stock",
+      },
+    ],
+  },
+  // The macro routes (ADR-082): the curated catalog search over the keyless
+  // Eurostat/DBnomics adapters, and the provider-pinned series fetch with its
+  // range trim. FRED stays key-gated, so only its refused/unavailable paths pin.
+  researchMacro: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [],
+    fetch: {
+      "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=BE&coicop=CP00&unit=I15":
+        {
+          status: 200,
+          body: JSON.stringify({
+            label: "HICP - monthly data (index)",
+            dimension: {
+              time: {
+                category: {
+                  index: {
+                    "2025-01": 0,
+                    "2025-02": 1,
+                    "2025-03": 2,
+                    "2025-04": 3,
+                    "2025-05": 4,
+                    "2025-06": 5,
+                    "2025-07": 6,
+                    "2025-08": 7,
+                    "2025-09": 8,
+                    "2025-10": 9,
+                    "2025-11": 10,
+                    "2025-12": 11,
+                    "2026-01": 12,
+                    "2026-02": 13,
+                    "2026-03": 14,
+                    "2026-04": 15,
+                    "2026-05": 16,
+                    "2026-06": 17,
+                  },
+                },
+              },
+            },
+            value: [
+              "109.1",
+              109.4,
+              null,
+              "NA",
+              110.2,
+              110.5,
+              110.9,
+              111.1,
+              111.4,
+              111.6,
+              111.9,
+              112.0,
+              112.3,
+              112.6,
+              112.9,
+              113.1,
+              113.4,
+              113.6,
+            ],
+          }),
+        },
+      "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=LU&coicop=CP00&unit=I15":
+        {
+          status: 200,
+          body: JSON.stringify({
+            label: "HICP - monthly data, Luxembourg",
+            dimension: {
+              time: { category: { index: ["2025-11", "2025-12", "2026-01"] } },
+            },
+            value: [107.5, 108.1, 108.4],
+          }),
+        },
+      "https://api.db.nomics.world/v22/series/IMF/EXR/D.USD.EUR.SP00.A?observations=1":
+        {
+          status: 200,
+          body: JSON.stringify({
+            series: {
+              docs: [
+                {
+                  series_name: "US dollar / Euro, end of period",
+                  "@frequency": "monthly",
+                  period_start_day: ["2025-01-31", "2025-02-28", "2025-03-31"],
+                  value: [1.03, "NA", "1.05"],
+                },
+              ],
+            },
+          }),
+        },
+      "https://api.db.nomics.world/v22/series/ECB/EXR/NOPE.A?observations=1":
+        { status: 200, body: JSON.stringify({ series: { docs: [] } }) },
+    },
+    steps: [
+      { operationId: "researchMacroSearch", method: "GET", path: "/api/research/macro/search" },
+      { operationId: "researchMacroSearch", method: "GET", path: "/api/research/macro/search?q=" },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=inflation",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=inflation",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=inflation belgium",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=unemployment europe",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=gdp eurozone",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=nosuchterm",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DLU%26coicop%3DCP00%26unit%3DI15",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=dbnomics&series_id=IMF%2FEXR%2FD.USD.EUR.SP00.A",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=dbnomics&series_id=ECB%2FEXR%2FNOPE.A&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=fred&series_id=CPIAUCSL&range=1y",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat&series_id=bogus",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=nope&series_id=x",
+      },
+      {
+        operationId: "researchMacroSeries",
+        method: "GET",
+        path: "/api/research/macro/series?provider=eurostat",
+      },
+    ],
+  },
+  // The portfolio forecast (ADR-081): the route's input assembly over the pure
+  // projection core and the portfolio summary/snapshot services. The forward
+  // view needs the quote/analyst/fundamentals adapters, which a cookie-less stub
+  // cannot serve, so the corpus pins the assembly and both simulators without it.
+  researchForecast: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, price_provider_id, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,
+         1, 'yahoo', 'ACME.YH', 'held stock', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'Bond Fund', 'BOND', 'bond', 'EUR', vision_numeric('100', 18, 6), NULL,
+         1, 'manual', NULL, NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, note, account_id, created_at, updated_at) VALUES
+        (1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'initial buy', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 1, 'buy', '2024-03-10', vision_numeric('505', 18, 4), vision_numeric('5', 18, 8),
+         vision_numeric('101', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'second buy', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 2, 'buy', '2024-02-01', vision_numeric('5000', 18, 4), vision_numeric('50', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'bond ladder', NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_performance_snapshots (snapshot_date, currency, value, invested, gain_loss,
+         return_pct, computed_at) VALUES
+        ('2026-01-15', 'EUR', vision_numeric('1502', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('0.5', 18, 6), vision_numeric('0.03', 10, 4), '${SEED_TIME}'),
+        ('2026-02-15', 'EUR', vision_numeric('1510', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('8.5', 18, 6), vision_numeric('0.56', 10, 4), '${SEED_TIME}'),
+        ('2026-03-15', 'EUR', vision_numeric('1517', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('15.5', 18, 6), vision_numeric('1.03', 10, 4), '${SEED_TIME}'),
+        ('2026-04-15', 'EUR', vision_numeric('1521', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('19.5', 18, 6), vision_numeric('1.3', 10, 4), '${SEED_TIME}'),
+        ('2026-05-15', 'EUR', vision_numeric('1530', 18, 6), vision_numeric('1501.5', 18, 6),
+         vision_numeric('28.5', 18, 6), vision_numeric('1.9', 10, 4), '${SEED_TIME}')`,
+    ],
+    steps: [
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, monthly_contribution: 100, paths: 100, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: {
+          horizon_months: 6,
+          monthly_contribution: 100,
+          paths: 100,
+          seed: "probe-seed",
+          method: "block_bootstrap",
+        },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, target_value: 3000, goal_month: 3, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, monthly_contribution_schedule: [100, 200], seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, forward_blend: 1, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, currency: "usd", seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, monthly_contribution_schedule: [1, 2, 3, 4, 5, 6, 7] },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, goal_month: 3 },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: 6, target_value: 3000, goal_month: 9, seed: "probe-seed" },
+      },
+      {
+        operationId: "researchPortfolioForecast",
+        method: "POST",
+        path: "/api/research/portfolio-forecast",
+        body: { horizon_months: "abc", paths: 3, forward_blend: 2, method: "zz", seed: "probe-seed" },
+      },
+    ],
+  },
+  // The cross-provider symbol map (ADR-079): the list/save/delete over the
+  // instrument_provider_map table and the resolve/audit over the adapter stack.
+  // The audit's quote needs the crumb chase, so the yahoo quote pins the
+  // fetch-failure error text the cookie-less stub produces on both sides.
+  researchMappings: {
+    router: { module: "research.ts", mountPath: "/api/research" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, price_provider_id, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,
+         1, 'yahoo', 'ACME.YH', 'held stock', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO instrument_provider_map (id, instrument_key, key_type, provider, provider_symbol,
+         resolved_name, exchange, currency, status, verified_at, created_at, updated_at) VALUES
+        (1, 'US0378331005', 'isin', 'yahoo', 'AAPL', 'Apple Inc.', 'NasdaqGS', 'USD', 'confirmed',
+         NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'US0378331005', 'isin', 'twelve_data', 'AAPL.TD', 'Apple Inc. TD', NULL, NULL, 'auto',
+         NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'US0378331005', 'isin', 'kinesis', NULL, NULL, NULL, NULL, 'failed',
+         NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, 'INT-1', 'internal', 'yahoo', 'ACME.YH', 'ACME Corp', NULL, 'EUR', 'confirmed',
+         '2026-06-02T08:00:00.000000Z', '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    fetch: {
+      "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app":
+        {
+          status: 200,
+          body: JSON.stringify({
+            quotes: [
+              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              { symbol: "APLE", shortname: "Apple Paradise", exchange: "XPAR" },
+            ],
+            news: [],
+          }),
+        },
+    },
+    steps: [
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=isin",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=internal",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=bogus",
+      },
+      { operationId: "researchListMappings", method: "GET", path: "/api/research/mappings" },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=INT-1&key_type=internal",
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=A&instrument_key=B",
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0000000002", key_type: "isin", query: "app", investment_id: 1 },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US7777777777", key_type: "isin", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US9999999999", key_type: "isin", query: "zzz" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { key_type: "isin", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "bogus", query: "app" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "abc" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "12abc" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "" },
+      },
+      {
+        operationId: "researchResolveMappings",
+        method: "POST",
+        path: "/api/research/mappings/resolve",
+        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: 999 },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          mappings: [
+            {
+              provider: "yahoo",
+              provider_symbol: "AAPL2",
+              resolved_name: "Apple two",
+              exchange: "NasdaqGS",
+              currency: "USD",
+              status: "confirmed",
+            },
+            { provider: "binance", providerSymbol: "AACME-BTC", resolvedName: "Binance listing" },
+          ],
+        },
+      },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings?instrument_key=US0378331005&key_type=isin",
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [] },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: "x" },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin" },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [{}] },
+      },
+      {
+        operationId: "researchSaveMappings",
+        method: "POST",
+        path: "/api/research/mappings",
+        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [{ provider: "" }] },
+      },
+      {
+        operationId: "researchAuditMappings",
+        method: "POST",
+        path: "/api/research/mappings/audit",
+        body: { instrument_key: "US0378331005", key_type: "isin" },
+      },
+      {
+        operationId: "researchAuditMappings",
+        method: "POST",
+        path: "/api/research/mappings/audit",
+        body: { instrument_key: "US9999999999", key_type: "isin" },
+      },
+      {
+        operationId: "researchAuditMappings",
+        method: "POST",
+        path: "/api/research/mappings/audit",
+        body: { key_type: "isin" },
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/1",
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/1",
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/abc",
+      },
+      {
+        operationId: "researchDeleteMapping",
+        method: "DELETE",
+        path: "/api/research/mappings/999999",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */

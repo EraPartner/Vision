@@ -468,6 +468,38 @@ import VisionNativeCore
         try await Self.replay("savedCharts")
     }
 
+    @Test func watchlist() async throws {
+        try await Self.replay("watchlist")
+    }
+
+    @Test func market() async throws {
+        try await Self.replay("market")
+    }
+
+    @Test func providerKeys() async throws {
+        try await Self.replay("providerKeys")
+    }
+
+    @Test func researchDossiers() async throws {
+        try await Self.replay("researchDossiers")
+    }
+
+    @Test func research() async throws {
+        try await Self.replay("research")
+    }
+
+    @Test func researchMacro() async throws {
+        try await Self.replay("researchMacro")
+    }
+
+    @Test func researchForecast() async throws {
+        try await Self.replay("researchForecast")
+    }
+
+    @Test func researchMappings() async throws {
+        try await Self.replay("researchMappings")
+    }
+
     @Test func crossWorkspace() async throws {
         try await Self.replay("crossWorkspace")
     }
@@ -560,7 +592,8 @@ import VisionNativeCore
             "bank-balances-mutations", "savedCharts", "savedCharts-mutations", "crossWorkspace",
             "deductions", "insights", "belgianTax", "analysisCatalog", "analysisSaved",
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
-            "analysisExecution",
+            "analysisExecution", "watchlist", "market", "providerKeys", "researchDossiers",
+            "research", "researchMacro", "researchForecast", "researchMappings",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

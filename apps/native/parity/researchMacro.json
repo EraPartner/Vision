@@ -1,0 +1,593 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "fetch": {
+    "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=BE&coicop=CP00&unit=I15": {
+      "status": 200,
+      "body": "{\"label\":\"HICP - monthly data (index)\",\"dimension\":{\"time\":{\"category\":{\"index\":{\"2025-01\":0,\"2025-02\":1,\"2025-03\":2,\"2025-04\":3,\"2025-05\":4,\"2025-06\":5,\"2025-07\":6,\"2025-08\":7,\"2025-09\":8,\"2025-10\":9,\"2025-11\":10,\"2025-12\":11,\"2026-01\":12,\"2026-02\":13,\"2026-03\":14,\"2026-04\":15,\"2026-05\":16,\"2026-06\":17}}}},\"value\":[\"109.1\",109.4,null,\"NA\",110.2,110.5,110.9,111.1,111.4,111.6,111.9,112,112.3,112.6,112.9,113.1,113.4,113.6]}"
+    },
+    "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=LU&coicop=CP00&unit=I15": {
+      "status": 200,
+      "body": "{\"label\":\"HICP - monthly data, Luxembourg\",\"dimension\":{\"time\":{\"category\":{\"index\":[\"2025-11\",\"2025-12\",\"2026-01\"]}}},\"value\":[107.5,108.1,108.4]}"
+    },
+    "https://api.db.nomics.world/v22/series/IMF/EXR/D.USD.EUR.SP00.A?observations=1": {
+      "status": 200,
+      "body": "{\"series\":{\"docs\":[{\"series_name\":\"US dollar / Euro, end of period\",\"@frequency\":\"monthly\",\"period_start_day\":[\"2025-01-31\",\"2025-02-28\",\"2025-03-31\"],\"value\":[1.03,\"NA\",\"1.05\"]}]}}"
+    },
+    "https://api.db.nomics.world/v22/series/ECB/EXR/NOPE.A?observations=1": {
+      "status": 200,
+      "body": "{\"series\":{\"docs\":[]}}"
+    }
+  },
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=inflation",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "eurostat",
+              "seriesId": "prc_hicp_midx?geo=BE&coicop=CP00&unit=I15",
+              "title": "HICP — All items, Belgium (2015=100)",
+              "region": "BE",
+              "units": "Index 2015=100",
+              "frequency": "monthly",
+              "source": "Eurostat"
+            },
+            {
+              "provider": "eurostat",
+              "seriesId": "prc_hicp_midx?geo=EA&coicop=CP00&unit=I15",
+              "title": "HICP — All items, Euro area (2015=100)",
+              "region": "EA",
+              "units": "Index 2015=100",
+              "frequency": "monthly",
+              "source": "Eurostat"
+            }
+          ]
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=inflation",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "eurostat",
+              "seriesId": "prc_hicp_midx?geo=BE&coicop=CP00&unit=I15",
+              "title": "HICP — All items, Belgium (2015=100)",
+              "region": "BE",
+              "units": "Index 2015=100",
+              "frequency": "monthly",
+              "source": "Eurostat"
+            },
+            {
+              "provider": "eurostat",
+              "seriesId": "prc_hicp_midx?geo=EA&coicop=CP00&unit=I15",
+              "title": "HICP — All items, Euro area (2015=100)",
+              "region": "EA",
+              "units": "Index 2015=100",
+              "frequency": "monthly",
+              "source": "Eurostat"
+            }
+          ]
+        },
+        "meta": {
+          "provider": null,
+          "source": "cache"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=inflation belgium",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "eurostat",
+              "seriesId": "prc_hicp_midx?geo=BE&coicop=CP00&unit=I15",
+              "title": "HICP — All items, Belgium (2015=100)",
+              "region": "BE",
+              "units": "Index 2015=100",
+              "frequency": "monthly",
+              "source": "Eurostat"
+            }
+          ]
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=unemployment europe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "eurostat",
+              "seriesId": "une_rt_m?geo=EU27_2020&s_adj=SA&sex=T&age=TOTAL&unit=PC_ACT",
+              "title": "Unemployment rate, European Union (% of active pop.)",
+              "region": "EU",
+              "units": "% of active population",
+              "frequency": "monthly",
+              "source": "Eurostat"
+            }
+          ]
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=gdp eurozone",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "eurostat",
+              "seriesId": "namq_10_gdp?geo=EA20&na_item=B1GQ&unit=CLV_PCH_PRE&s_adj=SCA",
+              "title": "Real GDP growth, Euro area (% q/q)",
+              "region": "EA",
+              "units": "% change on previous quarter",
+              "frequency": "quarterly",
+              "source": "Eurostat"
+            }
+          ]
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSearch",
+      "method": "GET",
+      "path": "/api/research/macro/search?q=nosuchterm",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": []
+        },
+        "meta": {
+          "provider": null,
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15&range=1y",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "eurostat",
+          "seriesId": "prc_hicp_midx?geo=BE&coicop=CP00&unit=I15",
+          "title": "HICP — All items, Belgium (2015=100)",
+          "units": "Index 2015=100",
+          "frequency": "monthly",
+          "points": [
+            {
+              "time": 1748736000000,
+              "close": 110.5
+            },
+            {
+              "time": 1751328000000,
+              "close": 110.9
+            },
+            {
+              "time": 1754006400000,
+              "close": 111.1
+            },
+            {
+              "time": 1756684800000,
+              "close": 111.4
+            },
+            {
+              "time": 1759276800000,
+              "close": 111.6
+            },
+            {
+              "time": 1761955200000,
+              "close": 111.9
+            },
+            {
+              "time": 1764547200000,
+              "close": 112
+            },
+            {
+              "time": 1767225600000,
+              "close": 112.3
+            },
+            {
+              "time": 1769904000000,
+              "close": 112.6
+            },
+            {
+              "time": 1772323200000,
+              "close": 112.9
+            },
+            {
+              "time": 1775001600000,
+              "close": 113.1
+            },
+            {
+              "time": 1777593600000,
+              "close": 113.4
+            },
+            {
+              "time": 1780272000000,
+              "close": 113.6
+            }
+          ]
+        },
+        "meta": {
+          "provider": "eurostat",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15&range=1y",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "eurostat",
+          "seriesId": "prc_hicp_midx?geo=BE&coicop=CP00&unit=I15",
+          "title": "HICP — All items, Belgium (2015=100)",
+          "units": "Index 2015=100",
+          "frequency": "monthly",
+          "points": [
+            {
+              "time": 1748736000000,
+              "close": 110.5
+            },
+            {
+              "time": 1751328000000,
+              "close": 110.9
+            },
+            {
+              "time": 1754006400000,
+              "close": 111.1
+            },
+            {
+              "time": 1756684800000,
+              "close": 111.4
+            },
+            {
+              "time": 1759276800000,
+              "close": 111.6
+            },
+            {
+              "time": 1761955200000,
+              "close": 111.9
+            },
+            {
+              "time": 1764547200000,
+              "close": 112
+            },
+            {
+              "time": 1767225600000,
+              "close": 112.3
+            },
+            {
+              "time": 1769904000000,
+              "close": 112.6
+            },
+            {
+              "time": 1772323200000,
+              "close": 112.9
+            },
+            {
+              "time": 1775001600000,
+              "close": 113.1
+            },
+            {
+              "time": 1777593600000,
+              "close": 113.4
+            },
+            {
+              "time": 1780272000000,
+              "close": 113.6
+            }
+          ]
+        },
+        "meta": {
+          "provider": "eurostat",
+          "source": "cache"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DBE%26coicop%3DCP00%26unit%3DI15",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "eurostat",
+          "seriesId": "prc_hicp_midx?geo=BE&coicop=CP00&unit=I15",
+          "title": "HICP — All items, Belgium (2015=100)",
+          "units": "Index 2015=100",
+          "frequency": "monthly",
+          "points": [
+            {
+              "time": 1735689600000,
+              "close": 109.1
+            },
+            {
+              "time": 1738368000000,
+              "close": 109.4
+            },
+            {
+              "time": 1746057600000,
+              "close": 110.2
+            },
+            {
+              "time": 1748736000000,
+              "close": 110.5
+            },
+            {
+              "time": 1751328000000,
+              "close": 110.9
+            },
+            {
+              "time": 1754006400000,
+              "close": 111.1
+            },
+            {
+              "time": 1756684800000,
+              "close": 111.4
+            },
+            {
+              "time": 1759276800000,
+              "close": 111.6
+            },
+            {
+              "time": 1761955200000,
+              "close": 111.9
+            },
+            {
+              "time": 1764547200000,
+              "close": 112
+            },
+            {
+              "time": 1767225600000,
+              "close": 112.3
+            },
+            {
+              "time": 1769904000000,
+              "close": 112.6
+            },
+            {
+              "time": 1772323200000,
+              "close": 112.9
+            },
+            {
+              "time": 1775001600000,
+              "close": 113.1
+            },
+            {
+              "time": 1777593600000,
+              "close": 113.4
+            },
+            {
+              "time": 1780272000000,
+              "close": 113.6
+            }
+          ]
+        },
+        "meta": {
+          "provider": "eurostat",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=eurostat&series_id=prc_hicp_midx%3Fgeo%3DLU%26coicop%3DCP00%26unit%3DI15",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "eurostat",
+          "seriesId": "prc_hicp_midx?geo=LU&coicop=CP00&unit=I15",
+          "title": "HICP - monthly data, Luxembourg",
+          "points": [
+            {
+              "time": 1761955200000,
+              "close": 107.5
+            },
+            {
+              "time": 1764547200000,
+              "close": 108.1
+            },
+            {
+              "time": 1767225600000,
+              "close": 108.4
+            }
+          ]
+        },
+        "meta": {
+          "provider": "eurostat",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=dbnomics&series_id=IMF%2FEXR%2FD.USD.EUR.SP00.A",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "dbnomics",
+          "seriesId": "IMF/EXR/D.USD.EUR.SP00.A",
+          "title": "US dollar / Euro, end of period",
+          "frequency": "monthly",
+          "points": [
+            {
+              "time": 1738281600000,
+              "close": 1.03
+            },
+            {
+              "time": 1743379200000,
+              "close": 1.05
+            }
+          ]
+        },
+        "meta": {
+          "provider": "dbnomics",
+          "source": "live"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=dbnomics&series_id=ECB%2FEXR%2FNOPE.A&range=1y",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "dbnomics",
+          "seriesId": "ECB/EXR/NOPE.A",
+          "title": "ECB/EXR/NOPE.A",
+          "points": []
+        },
+        "meta": {
+          "provider": "dbnomics",
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=fred&series_id=CPIAUCSL&range=1y",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "provider": "fred",
+          "seriesId": "CPIAUCSL",
+          "title": "CPIAUCSL",
+          "points": []
+        },
+        "meta": {
+          "provider": "fred",
+          "source": "unavailable"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=eurostat&series_id=bogus",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "valid series_id required for the given provider"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=nope&series_id=x",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "provider must be one of: fred, eurostat, dbnomics"
+        }
+      }
+    },
+    {
+      "operationId": "researchMacroSeries",
+      "method": "GET",
+      "path": "/api/research/macro/series?provider=eurostat",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "valid series_id required for the given provider"
+        }
+      }
+    }
+  ]
+}

@@ -1085,6 +1085,160 @@ with FX conversion and coverage, the drill, both pivots, the saved run with its 
 result, and the cancel rejections) pins them, replayed by `ParityTests`'s
 `analysisExecution`.
 
+The watchlist runs in-process (`Areas/Watchlist.swift`, the first P24 sub-phase): the
+list (`getAllWithCount`: the asset-class filter behind `singleQueryValue`'s bare
+`asset_class must be a single value`, the clamped `limit`/`offset` of
+`parsePagination` with `maxLimit: 5000`, newest first, the window's full count), the
+create and patch through the loose body schemas (`nameField`'s empty-name message and the
+200-character bound, the `symbol`/`price_provider_id` width bounds, `priceField`'s
+`Number()` coercion with the finite/range messages and the zero-target rejection,
+`assertCurrency`'s upper-cased ISO code, the `asset_class` enum, the raw-body presence
+rule answering `name, asset_class, and target_price are required` before any field rule,
+and the patch's explicit `added_price cannot be updated after creation`), the repository's
+`|| null` coalescing, the NUMERIC writes through the driver's canonical decimal text
+(`vision_numeric(?, 18, 6)`, so `200.1234567` stores as `200.123457` and a loose `name: 123`
+bounds as the double's `123.0` text), the patch allow-list with `updated_at` in the
+statement, and the 404s of a missing row. The `watchlist` corpus (26 steps: the list
+filters and pagination clamps, the create shapes and their rejections, the multi-issue
+join, the patch paths, the delete and its 404) pins them.
+
+The market lookup runs in-process too (`Areas/MarketLookup.swift` plus the `search`/`quoteSummary`
+additions to `Prices/YahooClient.swift`, the second P24 sub-phase): the four thin routes over
+`marketLookupService.ts` — the symbol search (the quotes' `looseString` narrowing with the
+`shortname || longname` fallbacks and the `UNKNOWN`/empty defaults), the batch quote (the
+union of the string and the array a repeated `symbols` key builds, the trim-and-filter
+split, the per-symbol cache with its 60 s TTL and the in-flight coalescing, the
+`detail=basic` price-only mode, and the graceful per-symbol drop), the chart (`rangeToDate`'s
+calendar boundaries in the app timezone — the day offsets, the month/year arithmetic
+`Date.UTC` carries, `max`, and the one-month fallback — over the client's chart call with the
+route's interval), and the news feed (the `SPY,QQQ,DIA` default, `parseInt`'s
+`nonZeroOr(20)` capped at 50, the first ten symbols' searches, the `providerPublishTime`
+date-time coercion ×1000, the `pickBestThumbnail` last-resolution rule with the
+`http://`/`//` upgrades, the title dedup, the newest-first sort and the cap). The Yahoo
+crumb chase now mirrors the lib exactly: the cookie page must yield a `set-cookie` header
+(the lib's `No set-cookie header present` failure) and `getcrumb` lives on `query1`, so a
+corpus whose stubs carry no cookies degrades every quote to the dropped symbol on both
+sides. The `market` corpus (20 steps over the stubbed provider URLs: the search shapes, the
+quote modes and rejections, two chart ranges with the null-close filter and the missing
+currency key, the unknown range's fallback, the news dedup/sort/thumbnail paths and the
+count fallbacks) pins them; the full quote's summary merge (the module precedence order, the
+consensus buckets, the ten analyst actions with their coerced dates) has no crumb-carrying
+stub, so it stays covered by the Swift unit tests rather than the corpus.
+
+The research provider keys run in-process too (`Areas/ResearchProviderKeys.swift`, the third
+P24 sub-phase): the Settings surface of ADR-079 over `provider_api_keys` — the fixed roster
+with its labels and environment variables, the effective key through the Settings override
+before the environment, the masked `••••1234` answers that never carry a full key, the
+override map hydrated from the table once per backend (the TypeScript startup's `hydrate`),
+the upsert behind `researchSetProviderKey` with the route's trim-and-non-empty rule and the
+`Unknown keyed provider` refine, and the idempotent 204 delete. The `providerKeys` corpus
+(12 steps: the roster, the masked set and clear, the rejections of an unknown provider and
+every bad `api_key` shape) pins them.
+
+The research dossiers run in-process too (`Areas/ResearchDossiers.swift`, the fourth P24
+sub-phase): the local, versioned dossiers of `services/researchDossierService.ts` — the
+strict content schema over the Zod engine (the trimmed non-empty bounds, the calendar-date
+pattern-and-refine pair, the offset datetime, the UUID and digest formats, the evidence and
+link caps, the strict objects' `Unrecognized key` issues, the defaults, and the
+`<path>: <message>` join the 400 `INVALID_DOSSIER` carries), the evidence ids assigned at
+`normalizeContent` with the duplicate refusals, the document provenance checks (the
+unchanged-snapshot exemption, the unavailable source and the version/digest/passage
+mismatches of `DOSSIER_SOURCE_MISMATCH`, and the save-time pinning of a live citation's
+version and digest), the live link resolution (`categories`/`investments`/`saved_analyses`
+labels, the `INVALID_DOSSIER_LINK` refusal) with the unavailable links kept after the live
+ones by their continuing ordinals, the versioned writes with the `expectedVersion`
+conflict (409 `DOSSIER_VERSION_CONFLICT`), the restore through its recorded snapshot, and
+the two JSON exports under `schemaVersion: 1`. The `researchDossiers` corpus (31 steps: the
+coerced list query with its NaN/int/bounds messages, the summaries with the
+`content_json->>` projection, both exports, the hydrate with live and deleted link
+details, the create shapes — trimmed, full with the pinned citation, and the eight
+rejections — the update and its conflict, the restore paths, and the delete) pins them; the
+random ids and the written timestamps compare by form, as the tokens do.
+
+The research reads run in-process too (`Areas/ResearchReads.swift` over
+`Research/ResearchStack.swift`, the fifth P24 sub-phase, with the scorecard riding it): the
+provider-agnostic research surface of ADR-079 — `researchSearch`, `researchChart`,
+`researchAnalyst`, `researchNews` and `researchScorecard`, one endpoint per capability-map data
+type, each answering the unified envelope with its provenance `meta` (`provider` and `source`
+beside the request id, which the envelope now merges as `wrapResponse` does). The stack is the
+TypeScript's whole research layer: the type-aware TTL cache (`researchCache.ts` over the wall
+clock, its keys and TTLs exact), the quota governor with its in-memory minute buckets and the
+`provider_quota`-backed day counters (`tryReserveDay`'s atomic upsert, failing closed), the
+static capability chains, and the race-to-first aggregator with its in-flight coalescing, its
+field-level fundamentals merge (FMP preferred, nulls and non-finite numbers never clobbering)
+and its `provider_health` recording. The five keyed providers stay wired with their exact
+method sets so the chains and the mapping service's support checks see them as the TypeScript
+does, but their calls are key-gated stubs: without a key they answer `requireProviderKey`'s
+own error, and with one they fail as unimplemented — the gap the corpora cannot reach, since
+a recording cannot carry a key. The Yahoo adapter rides the ported client (the search shaping,
+the chart's `rangeToDate` calendar boundaries in the app timezone, the news pipeline with its
+publish-time coercions and last-resolution thumbnail rule), and the pure
+`fundamentalsScorecard.ts` engine (the sixteen rules with their stable `code`/`reasonKey`, the
+penalty score and the worst-first flag order) answers for a live merge. The `research` corpus
+(23 steps: the search shapes with the repeated-key first value, the live/cache/unavailable
+provenance, three chart ranges with the null-close filter and the null high kept, the missing
+currency key and the symbol fallback, the ignored `provider` param, the degraded analyst and
+scorecard paths the cookie-less stubs pin, the news pipeline with the raw-wrapped and
+unparseable publish times, and the `symbol parameter required` rejections) pins them — the
+crumb-dependent quote paths stay degraded on both sides, exactly as the market corpus's do.
+
+The macro routes run in-process too (`Areas/ResearchMacro.swift` over
+`Research/MacroCatalog.swift`, the sixth P24 sub-phase): the macro vertical of ADR-082 —
+`researchMacroSearch` and `researchMacroSeries`. The search fans out over the keyless macro
+providers' curated catalogs and UNIONs them (never a race), each entry matched by the
+AND of its terms over the title, region and keywords, and the empty query answering the bare
+live shape. The series fetch is provider-pinned (no fallback chain) behind the route's own
+provider enum and per-provider seriesId shape guards, and the adapters behind it parse the
+Eurostat JSON-stat single-series payload (both the id→position map and the dense array index
+forms, `num`'s coercion skipping nulls and `NA`, the period ladder of `macroRange.ts` —
+`YYYY`, `YYYY-MM`, `YYYY-Qn`, `YYYY-Sn`, `YYYY-MM-DD` — and the range trim anchored on the
+last observation) and the DBnomics envelope (the `period_start_day` dates, the `NA` skips,
+the series-name and `@frequency` fallbacks, the `series not found` refusal). The titles fall
+back from the catalog entry through the payload's own label to the seriesId, and an
+unavailable fetch answers the route's stable `{ provider, seriesId, title, points: [] }`
+shape with the provider it was pinned to. The `researchMacro` corpus (18 steps over the
+stubbed Eurostat and DBnomics URLs: the catalog searches with their cache hits and multi-term
+matches, both JSON-stat index forms, the 1y trim against the 5y default, the dbnomics date
+and string-value handling, the not-found series, FRED's key-gated refusal, and the provider
+and seriesId rejections) pins them.
+
+The portfolio forecast runs in-process too (`Areas/ResearchForecast.swift`, the seventh P24
+sub-phase): ADR-081's `researchPortfolioForecast`, the Monte-Carlo projection of the portfolio's
+value, on-demand and never persisted. The pure core (`Forecast/PortfolioProjection.swift`,
+the seeded PRNG, both simulators, the flow-adjusted returns and the quantile aggregation) was
+already Swift; what the route adds is its own input assembly — the snake_case-only body with
+its lenient `Number()` knobs, the effective horizon both cross-field rules read (the schedule
+bound and the goal-month/target pair, with their recorded messages), the clamps and fallbacks
+the service applies — and the dependencies: the portfolio summary (`totalPortfolioValue`,
+`totalInvested` and every holding's identity, symbol, asset class and value), the value
+snapshots the drift and volatility come from, today in the app timezone, and the forward view
+through the aggregator's quote/analyst/fundamentals fetches for every eligible holding, whose
+absence (a cookie-less corpus cannot serve the crumb-dependent adapters) leaves the
+projection on its historical drift exactly as the TypeScript's does. The `researchForecast`
+corpus (10 steps over a seeded portfolio: both simulators, the goal month with its target
+probability, the contribution schedule, the forward blend without a forward signal, the
+insufficient history of an unseeded currency, and the cross-field rejections and the
+NaN/coercion fallbacks) pins them.
+
+The research mappings run in-process too (`Areas/ResearchMappings.swift`, the eighth P24
+sub-phase, pass 3 of the research stack): the cross-provider symbol map of ADR-079 —
+`researchListMappings`, `researchSaveMappings`, `researchDeleteMapping`,
+`researchResolveMappings` and `researchAuditMappings` — the fool-proof anchor against silent
+wrong-instrument merges. The table CRUD mirrors `instrumentProviderMapRepository.ts` (the
+provider-ordered list, the upsert behind the `(instrument_key, key_type, provider)` conflict,
+the idempotent hard delete, the `verified_at` stamp), with the canonical timestamps the row
+schema emits. `resolve` walks the raw search chain with the stored and held providers appended:
+a confirmed stored mapping wins, a held provider is pre-seeded confirmed (the investment's
+`price_provider`/`price_provider_id`, never re-searched), the unkeyed answer from the store or
+`unavailable`, and a live search proposes the first hit with its candidates capped at five — the
+`investment_id` guard keeps the exact-id semantics `assertOptionalId` established. `audit`
+quotes every mapped, quote-capable keyed provider and flags the currency mismatches and price
+outliers beyond five percent of the median; the cookie-less corpus pins the yahoo quote's
+recorded fetch-failure text, the crumb chase's own passthrough. The `researchMappings` corpus
+(32 steps: the lists of both key types, the resolve shapes — held, stored, live, erroring and
+refused — the save with its zod issue texts and upsert shapes, the audits, and the deletes with
+their id rejections) pins them.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

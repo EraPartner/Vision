@@ -1,0 +1,1076 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,\n         is_active, price_provider, price_provider_id, notes, created_at, updated_at) VALUES\n        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,\n         1, 'yahoo', 'ACME.YH', 'held stock', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO instrument_provider_map (id, instrument_key, key_type, provider, provider_symbol,\n         resolved_name, exchange, currency, status, verified_at, created_at, updated_at) VALUES\n        (1, 'US0378331005', 'isin', 'yahoo', 'AAPL', 'Apple Inc.', 'NasdaqGS', 'USD', 'confirmed',\n         NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'US0378331005', 'isin', 'twelve_data', 'AAPL.TD', 'Apple Inc. TD', NULL, NULL, 'auto',\n         NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'US0378331005', 'isin', 'kinesis', NULL, NULL, NULL, NULL, 'failed',\n         NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (4, 'INT-1', 'internal', 'yahoo', 'ACME.YH', 'ACME Corp', NULL, 'EUR', 'confirmed',\n         '2026-06-02T08:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "fetch": {
+    "https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=app": {
+      "status": 200,
+      "body": "{\"quotes\":[{\"symbol\":\"AAPL\",\"shortname\":\"Apple Inc.\",\"quoteType\":\"EQUITY\",\"exchDisp\":\"NasdaqGS\"},{\"symbol\":\"APLE\",\"shortname\":\"Apple Paradise\",\"exchange\":\"XPAR\"}],\"news\":[]}"
+    }
+  },
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=US0378331005&key_type=isin",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL",
+              "resolved_name": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=US0378331005",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL",
+              "resolved_name": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 3
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=US0378331005&key_type=internal",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [],
+          "total": 0
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=US0378331005&key_type=bogus",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "key_type must be 'isin' or 'internal'"
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instrument_key required"
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=INT-1&key_type=internal",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 4,
+              "instrument_key": "INT-1",
+              "key_type": "internal",
+              "provider": "yahoo",
+              "provider_symbol": "ACME.YH",
+              "resolved_name": "ACME Corp",
+              "exchange": null,
+              "currency": "EUR",
+              "status": "confirmed",
+              "verified_at": "2026-06-02T08:00:00.000Z",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ],
+          "total": 1
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=A&instrument_key=B",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [],
+          "total": 0
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0000000002",
+        "key_type": "isin",
+        "query": "app",
+        "investment_id": 1
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "instrument_key": "US0000000002",
+          "key_type": "isin",
+          "proposals": [
+            {
+              "provider": "yahoo",
+              "status": "confirmed",
+              "providerSymbol": "ACME.YH",
+              "resolvedName": "ACME Corp",
+              "currency": "EUR",
+              "fromHolding": true
+            },
+            {
+              "provider": "twelve_data",
+              "status": "unavailable"
+            },
+            {
+              "provider": "finnhub",
+              "status": "unavailable"
+            },
+            {
+              "provider": "fmp",
+              "status": "unavailable"
+            }
+          ],
+          "existing": []
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "query": "app"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "instrument_key": "US0378331005",
+          "key_type": "isin",
+          "proposals": [
+            {
+              "provider": "yahoo",
+              "status": "confirmed",
+              "providerSymbol": "AAPL",
+              "resolvedName": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "fromStore": true
+            },
+            {
+              "provider": "twelve_data",
+              "status": "auto",
+              "providerSymbol": "AAPL.TD",
+              "resolvedName": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "fromStore": true
+            },
+            {
+              "provider": "finnhub",
+              "status": "unavailable"
+            },
+            {
+              "provider": "fmp",
+              "status": "unavailable"
+            },
+            {
+              "provider": "kinesis",
+              "status": "failed",
+              "providerSymbol": null,
+              "resolvedName": null,
+              "exchange": null,
+              "currency": null,
+              "fromStore": true
+            }
+          ],
+          "existing": [
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL",
+              "resolved_name": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US7777777777",
+        "key_type": "isin",
+        "query": "app"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "instrument_key": "US7777777777",
+          "key_type": "isin",
+          "proposals": [
+            {
+              "provider": "yahoo",
+              "status": "auto",
+              "providerSymbol": "AAPL",
+              "resolvedName": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "candidates": [
+                {
+                  "symbol": "AAPL",
+                  "name": "Apple Inc.",
+                  "type": "EQUITY",
+                  "exchange": "NasdaqGS"
+                },
+                {
+                  "symbol": "APLE",
+                  "name": "Apple Paradise",
+                  "type": "UNKNOWN",
+                  "exchange": "XPAR"
+                }
+              ]
+            },
+            {
+              "provider": "twelve_data",
+              "status": "unavailable"
+            },
+            {
+              "provider": "finnhub",
+              "status": "unavailable"
+            },
+            {
+              "provider": "fmp",
+              "status": "unavailable"
+            }
+          ],
+          "existing": []
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US9999999999",
+        "key_type": "isin",
+        "query": "zzz"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "instrument_key": "US9999999999",
+          "key_type": "isin",
+          "proposals": [
+            {
+              "provider": "yahoo",
+              "status": "error",
+              "error": "fetch failed: https://query2.finance.yahoo.com/v1/finance/search?lang=en-US&region=US&quotesCount=8&newsCount=0&enableFuzzyQuery=false&quotesQueryId=tss_match_phrase_query&multiQuoteQueryId=multi_quote_single_token_query&newsQueryId=news_cie_vespa&enableCb=true&enableNavLinks=true&enableEnhancedTrivialQuery=true&q=zzz"
+            },
+            {
+              "provider": "twelve_data",
+              "status": "unavailable"
+            },
+            {
+              "provider": "finnhub",
+              "status": "unavailable"
+            },
+            {
+              "provider": "fmp",
+              "status": "unavailable"
+            }
+          ],
+          "existing": []
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "query required"
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "key_type": "isin",
+        "query": "app"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instrument_key required"
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "bogus",
+        "query": "app"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "key_type must be 'isin' or 'internal'"
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "query": "app",
+        "investment_id": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "investment_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "query": "app",
+        "investment_id": "12abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "investment_id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "query": "app",
+        "investment_id": ""
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "instrument_key": "US0378331005",
+          "key_type": "isin",
+          "proposals": [
+            {
+              "provider": "yahoo",
+              "status": "confirmed",
+              "providerSymbol": "AAPL",
+              "resolvedName": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "fromStore": true
+            },
+            {
+              "provider": "twelve_data",
+              "status": "auto",
+              "providerSymbol": "AAPL.TD",
+              "resolvedName": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "fromStore": true
+            },
+            {
+              "provider": "finnhub",
+              "status": "unavailable"
+            },
+            {
+              "provider": "fmp",
+              "status": "unavailable"
+            },
+            {
+              "provider": "kinesis",
+              "status": "failed",
+              "providerSymbol": null,
+              "resolvedName": null,
+              "exchange": null,
+              "currency": null,
+              "fromStore": true
+            }
+          ],
+          "existing": [
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL",
+              "resolved_name": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchResolveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/resolve",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "query": "app",
+        "investment_id": 999
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "instrument_key": "US0378331005",
+          "key_type": "isin",
+          "proposals": [
+            {
+              "provider": "yahoo",
+              "status": "confirmed",
+              "providerSymbol": "AAPL",
+              "resolvedName": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "fromStore": true
+            },
+            {
+              "provider": "twelve_data",
+              "status": "auto",
+              "providerSymbol": "AAPL.TD",
+              "resolvedName": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "fromStore": true
+            },
+            {
+              "provider": "finnhub",
+              "status": "unavailable"
+            },
+            {
+              "provider": "fmp",
+              "status": "unavailable"
+            },
+            {
+              "provider": "kinesis",
+              "status": "failed",
+              "providerSymbol": null,
+              "resolvedName": null,
+              "exchange": null,
+              "currency": null,
+              "fromStore": true
+            }
+          ],
+          "existing": [
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL",
+              "resolved_name": "Apple Inc.",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "researchSaveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "mappings": [
+          {
+            "provider": "yahoo",
+            "provider_symbol": "AAPL2",
+            "resolved_name": "Apple two",
+            "exchange": "NasdaqGS",
+            "currency": "USD",
+            "status": "confirmed"
+          },
+          {
+            "provider": "binance",
+            "providerSymbol": "AACME-BTC",
+            "resolvedName": "Binance listing"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 6,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "binance",
+              "provider_symbol": "AACME-BTC",
+              "resolved_name": "Binance listing",
+              "exchange": null,
+              "currency": null,
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2026-06-15T09:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL2",
+              "resolved_name": "Apple two",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            }
+          ],
+          "total": 4
+        }
+      }
+    },
+    {
+      "operationId": "researchListMappings",
+      "method": "GET",
+      "path": "/api/research/mappings?instrument_key=US0378331005&key_type=isin",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 6,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "binance",
+              "provider_symbol": "AACME-BTC",
+              "resolved_name": "Binance listing",
+              "exchange": null,
+              "currency": null,
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2026-06-15T09:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "id": 3,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "kinesis",
+              "provider_symbol": null,
+              "resolved_name": null,
+              "exchange": null,
+              "currency": null,
+              "status": "failed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 2,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "twelve_data",
+              "provider_symbol": "AAPL.TD",
+              "resolved_name": "Apple Inc. TD",
+              "exchange": null,
+              "currency": null,
+              "status": "auto",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z"
+            },
+            {
+              "id": 1,
+              "instrument_key": "US0378331005",
+              "key_type": "isin",
+              "provider": "yahoo",
+              "provider_symbol": "AAPL2",
+              "resolved_name": "Apple two",
+              "exchange": "NasdaqGS",
+              "currency": "USD",
+              "status": "confirmed",
+              "verified_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            }
+          ],
+          "total": 4
+        }
+      }
+    },
+    {
+      "operationId": "researchSaveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "mappings": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "mappings must be a non-empty array"
+        }
+      }
+    },
+    {
+      "operationId": "researchSaveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "mappings": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "mappings must be a non-empty array"
+        }
+      }
+    },
+    {
+      "operationId": "researchSaveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "mappings must be a non-empty array"
+        }
+      }
+    },
+    {
+      "operationId": "researchSaveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "mappings": [
+          {}
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "0.provider: Invalid input: expected string, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "researchSaveMappings",
+      "method": "POST",
+      "path": "/api/research/mappings",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin",
+        "mappings": [
+          {
+            "provider": ""
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "0.provider: Too small: expected string to have >=1 characters"
+        }
+      }
+    },
+    {
+      "operationId": "researchAuditMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/audit",
+      "body": {
+        "instrument_key": "US0378331005",
+        "key_type": "isin"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": true,
+          "quotes": [
+            {
+              "provider": "yahoo",
+              "error": "fetch failed: https://finance.yahoo.com/quote/AAPL"
+            }
+          ],
+          "discrepancies": []
+        }
+      }
+    },
+    {
+      "operationId": "researchAuditMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/audit",
+      "body": {
+        "instrument_key": "US9999999999",
+        "key_type": "isin"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": true,
+          "quotes": [],
+          "discrepancies": []
+        }
+      }
+    },
+    {
+      "operationId": "researchAuditMappings",
+      "method": "POST",
+      "path": "/api/research/mappings/audit",
+      "body": {
+        "key_type": "isin"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instrument_key required"
+        }
+      }
+    },
+    {
+      "operationId": "researchDeleteMapping",
+      "method": "DELETE",
+      "path": "/api/research/mappings/1",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "researchDeleteMapping",
+      "method": "DELETE",
+      "path": "/api/research/mappings/1",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "researchDeleteMapping",
+      "method": "DELETE",
+      "path": "/api/research/mappings/abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "researchDeleteMapping",
+      "method": "DELETE",
+      "path": "/api/research/mappings/999999",
+      "status": 204,
+      "response": {}
+    }
+  ]
+}

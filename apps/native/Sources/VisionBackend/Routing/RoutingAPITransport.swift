@@ -59,6 +59,16 @@ public enum PortedOperations {
         "listAnalysisMonitors", "createAnalysisMonitor", "patchAnalysisMonitor", "deleteAnalysisMonitor",
         "checkAnalysisMonitor", "listAnalysisMonitorObservations", "listAnalysisMonitorNotifications",
         "readAnalysisMonitorNotification",
+        "getWatchlist", "addToWatchlist", "updateWatchlistItem", "deleteWatchlistItem",
+        "marketSearch", "marketQuote", "marketChart", "marketNews",
+        "researchListProviderKeys", "researchSetProviderKey", "researchClearProviderKey",
+        "listResearchDossiers", "createResearchDossier", "getResearchDossier",
+        "updateResearchDossier", "deleteResearchDossier", "listResearchDossierVersions",
+        "restoreResearchDossier", "exportResearchDossiers", "exportResearchDossier",
+        "researchSearch", "researchChart", "researchAnalyst", "researchNews", "researchScorecard",
+        "researchMacroSearch", "researchMacroSeries", "researchPortfolioForecast",
+        "researchListMappings", "researchResolveMappings", "researchSaveMappings",
+        "researchDeleteMapping", "researchAuditMappings",
     ]
 }
 
@@ -215,6 +225,16 @@ public struct InProcessBackend: Sendable {
         AnalysisExecutionArea.register(&backend, database: database)
         AnalysisProposals.register(&backend, database: database)
         AnalysisMonitors.register(&backend, database: database)
+        WatchlistArea.register(&backend, database: database)
+        MarketLookupArea.register(&backend, database: database, fetcher: fetcher)
+        let providerKeyService = ResearchProviderKeyService(database: database)
+        ResearchProviderKeysArea.register(&backend, service: providerKeyService)
+        ResearchDossiersArea.register(&backend, database: database)
+        let researchStack = ResearchStack(database: database, fetcher: fetcher, keys: providerKeyService)
+        ResearchReadsArea.register(&backend, stack: researchStack)
+        ResearchMacroArea.register(&backend, stack: researchStack)
+        ResearchForecastArea.register(&backend, stack: researchStack)
+        ResearchMappingsArea.register(&backend, stack: researchStack)
         return backend
     }
 

@@ -1,0 +1,312 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "steps": [
+    {
+      "operationId": "researchListProviderKeys",
+      "method": "GET",
+      "path": "/api/research/provider-keys",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "twelve_data",
+              "label": "Twelve Data",
+              "envVar": "TWELVE_DATA_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "finnhub",
+              "label": "Finnhub",
+              "envVar": "FINNHUB_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fmp",
+              "label": "FMP",
+              "envVar": "FMP_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "alpha_vantage",
+              "label": "Alpha Vantage",
+              "envVar": "ALPHA_VANTAGE_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fred",
+              "label": "FRED (economic data)",
+              "envVar": "FRED_API_KEY",
+              "configured": false,
+              "source": "none"
+            }
+          ],
+          "total": 5
+        }
+      }
+    },
+    {
+      "operationId": "researchSetProviderKey",
+      "method": "PUT",
+      "path": "/api/research/provider-keys/twelve_data",
+      "body": {
+        "api_key": "  abcd1234  "
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "twelve_data",
+              "label": "Twelve Data",
+              "envVar": "TWELVE_DATA_API_KEY",
+              "configured": true,
+              "source": "settings",
+              "masked": "••••1234"
+            },
+            {
+              "provider": "finnhub",
+              "label": "Finnhub",
+              "envVar": "FINNHUB_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fmp",
+              "label": "FMP",
+              "envVar": "FMP_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "alpha_vantage",
+              "label": "Alpha Vantage",
+              "envVar": "ALPHA_VANTAGE_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fred",
+              "label": "FRED (economic data)",
+              "envVar": "FRED_API_KEY",
+              "configured": false,
+              "source": "none"
+            }
+          ],
+          "total": 5
+        }
+      }
+    },
+    {
+      "operationId": "researchListProviderKeys",
+      "method": "GET",
+      "path": "/api/research/provider-keys",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "twelve_data",
+              "label": "Twelve Data",
+              "envVar": "TWELVE_DATA_API_KEY",
+              "configured": true,
+              "source": "settings",
+              "masked": "••••1234"
+            },
+            {
+              "provider": "finnhub",
+              "label": "Finnhub",
+              "envVar": "FINNHUB_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fmp",
+              "label": "FMP",
+              "envVar": "FMP_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "alpha_vantage",
+              "label": "Alpha Vantage",
+              "envVar": "ALPHA_VANTAGE_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fred",
+              "label": "FRED (economic data)",
+              "envVar": "FRED_API_KEY",
+              "configured": false,
+              "source": "none"
+            }
+          ],
+          "total": 5
+        }
+      }
+    },
+    {
+      "operationId": "researchSetProviderKey",
+      "method": "PUT",
+      "path": "/api/research/provider-keys/yahoo",
+      "body": {
+        "api_key": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown keyed provider: yahoo"
+        }
+      }
+    },
+    {
+      "operationId": "researchSetProviderKey",
+      "method": "PUT",
+      "path": "/api/research/provider-keys/finnhub",
+      "body": {
+        "api_key": "   "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "api_key must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "researchSetProviderKey",
+      "method": "PUT",
+      "path": "/api/research/provider-keys/finnhub",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "api_key must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "researchSetProviderKey",
+      "method": "PUT",
+      "path": "/api/research/provider-keys/finnhub",
+      "body": {
+        "api_key": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "api_key must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "researchSetProviderKey",
+      "method": "PUT",
+      "path": "/api/research/provider-keys/finnhub",
+      "body": {
+        "api_key": 42
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "api_key must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "researchClearProviderKey",
+      "method": "DELETE",
+      "path": "/api/research/provider-keys/twelve_data",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "researchListProviderKeys",
+      "method": "GET",
+      "path": "/api/research/provider-keys",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "twelve_data",
+              "label": "Twelve Data",
+              "envVar": "TWELVE_DATA_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "finnhub",
+              "label": "Finnhub",
+              "envVar": "FINNHUB_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fmp",
+              "label": "FMP",
+              "envVar": "FMP_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "alpha_vantage",
+              "label": "Alpha Vantage",
+              "envVar": "ALPHA_VANTAGE_API_KEY",
+              "configured": false,
+              "source": "none"
+            },
+            {
+              "provider": "fred",
+              "label": "FRED (economic data)",
+              "envVar": "FRED_API_KEY",
+              "configured": false,
+              "source": "none"
+            }
+          ],
+          "total": 5
+        }
+      }
+    },
+    {
+      "operationId": "researchClearProviderKey",
+      "method": "DELETE",
+      "path": "/api/research/provider-keys/twelve_data",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "researchClearProviderKey",
+      "method": "DELETE",
+      "path": "/api/research/provider-keys/not_a_provider",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unknown keyed provider: not_a_provider"
+        }
+      }
+    }
+  ]
+}

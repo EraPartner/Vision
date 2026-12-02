@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-11-28
+date: 2026-12-01
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -523,18 +523,63 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
 
 ### P24 Research and markets
 
-- [ ] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
+Complete on the P24 branch: all eight sub-phases (watchlist, market lookup, provider keys,
+dossiers, research reads + scorecard, macro routes, portfolio forecast and mappings) are
+ported and corpus-pinned, every operation in-process and replayed by `ParityTests`.
+
+Notes for that stack, from the P24 branch's pass over it:
+
+- All eight adapters are wired in `providerRegistry.ADAPTERS`, but the five keyed ones
+  (twelve_data, finnhub, fmp, alpha_vantage, fred) are dropped from every chain while no
+  key is configured, and a parity corpus cannot carry a key (the recorder's stubs pass no
+  cookies and the Swift replay reads `ProcessInfo`), so the corpora can pin the keyless
+  paths only: Yahoo for search/chart/analyst/news (and the scorecard's fundamentals merge,
+  which reduces to Yahoo alone keyless), Eurostat and DBnomics for the macro routes.
+- The pure `PortfolioProjection` core of `researchPortfolioForecast` is already Swift
+  (`Forecast/PortfolioProjection.swift`); what the route adds is its own input assembly
+  (ADR-081's risk/drift decoupling over the portfolio core and the forward analyst
+  inputs) and the on-demand, unpersisted response.
+- The quota governor writes `provider_quota` rows and `provider_health` records, so its
+  corpus steps need the same fixed-clock discipline the insights area uses for its
+  caches.
+
+- [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
+      (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
 - [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
-      `researchNews`, `researchMacroSearch`, `researchMacroSeries`, `researchPortfolioForecast`
-      (research cache)
-- [ ] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
-      `researchDeleteMapping`, `researchAuditMappings`
-- [ ] Provider keys: `researchListProviderKeys`, `researchSetProviderKey`,
-      `researchClearProviderKey`. Never log or record real keys.
-- [ ] Watchlist: `getWatchlist`, `addToWatchlist`, `updateWatchlistItem`, `deleteWatchlistItem`
-- [ ] Dossiers: `listResearchDossiers`, `createResearchDossier`, `getResearchDossier`,
+      `researchNews` (the fifth P24 sub-phase: `Areas/ResearchReads.swift` over
+      `Research/ResearchStack.swift` — the cache, the quota governor over `provider_quota`,
+      the capability map, the adapter registry whose five keyed providers are key-gated stubs
+      with the exact TS method sets, the race-to-first aggregator, and the pure scorecard
+      engine; the `research` corpus, 23 steps). The crumb-dependent analyst and scorecard
+      merges stay degraded on both sides, as the market corpus's quotes do.
+  - [x] `researchMacroSearch`, `researchMacroSeries` (P24, `Areas/ResearchMacro.swift` over
+      `Research/MacroCatalog.swift`: the curated catalog search union, the provider-pinned
+      series fetch, the JSON-stat and DBnomics parsers with their range trim; the
+      `researchMacro` corpus, 18 steps over the stubbed Eurostat/DBnomics URLs)
+  - [x] `researchPortfolioForecast` (P24, `Areas/ResearchForecast.swift`: the route's input
+      assembly over the already-ported `Forecast/PortfolioProjection.swift` core — the
+      cross-field schedule and goal rules, the portfolio summary, the snapshots and the
+      forward view through the aggregator; the `researchForecast` corpus, 10 steps over a
+      seeded portfolio)
+- [x] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
+      `researchDeleteMapping`, `researchAuditMappings` (P24, `Areas/ResearchMappings.swift`:
+      the table CRUD over `instrument_provider_map`, the resolve walk with its held and stored
+      pre-seeds and live proposals, and the audit's quote comparison; the `researchMappings`
+      corpus, 32 steps)
+- [x] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
+      `researchDeleteMapping`, `researchAuditMappings` (P24, `Areas/ResearchMappings.swift`:
+      the table CRUD over `instrument_provider_map`, the resolve walk with its held and stored
+      pre-seeds and live proposals, and the audit's quote comparison; the `researchMappings`
+      corpus, 32 steps)
+- [x] Provider keys: `researchListProviderKeys`, `researchSetProviderKey`,
+      `researchClearProviderKey` (`Areas/ResearchProviderKeys.swift`). Never log or record
+      real keys.
+- [x] Watchlist: `getWatchlist`, `addToWatchlist`, `updateWatchlistItem`, `deleteWatchlistItem`
+      (`Areas/Watchlist.swift`; `getWatchlistItem` is not in the native client's allow-list)
+- [x] Dossiers: `listResearchDossiers`, `createResearchDossier`, `getResearchDossier`,
       `updateResearchDossier`, `deleteResearchDossier`, `listResearchDossierVersions`,
       `restoreResearchDossier`, `exportResearchDossiers`, `exportResearchDossier`
+      (`Areas/ResearchDossiers.swift`)
 
 ### P25 AI
 

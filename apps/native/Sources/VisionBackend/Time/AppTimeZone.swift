@@ -97,6 +97,15 @@ enum CalendarDays {
 struct AppTimeZone: Equatable, Sendable {
     static let defaultIdentifier = "Europe/Brussels"
 
+    /// The zone itself, for the default the identifier always resolves.
+    init(zone: TimeZone) {
+        self.zone = zone
+    }
+
+    /// `APP_TIMEZONE`'s default zone (ADR-009): the app timezone a backend read without a
+    /// settings row of its own resolves through.
+    static let app = AppTimeZone(zone: TimeZone(identifier: defaultIdentifier) ?? .current)
+
     struct Invalid: Error, Equatable, Sendable {
         let identifier: String
         var message: String { "Invalid APP_TIMEZONE: \(identifier). Use an IANA zone name (e.g. Europe/Brussels)." }
