@@ -63,7 +63,7 @@ public enum WarmupAdapters {
     final class RepeatingTick: WarmupTimerHandle, Sendable {
         private let task = Mutex<Task<Void, Never>?>(nil)
 
-        func start(_ ms: Double, _ tick: @Sendable () async -> Void) {
+        func start(_ ms: Double, _ tick: @escaping @Sendable () async -> Void) {
             task.withLock { slot in
                 slot = Task {
                     while !Task.isCancelled {
@@ -447,7 +447,7 @@ public enum WarmupAdapters {
     ) async -> WarmupTasks.WarmupPlanHandle {
         let store = dailyJobStore(database: database)
         let now = systemNow
-        await WarmupTasks.run(
+        return await WarmupTasks.run(
             warmupStatus: status,
             effects: effects(database: database),
             scheduler: scheduler(),

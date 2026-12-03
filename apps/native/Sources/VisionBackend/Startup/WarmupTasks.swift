@@ -99,16 +99,16 @@ public protocol WarmupTimerHandle: Sendable {}
 /// parity test's adapter stores the ticks and fires them as the corpus scripts.
 public struct WarmupScheduler: Sendable {
     public var interval:
-        @Sendable (_ name: String, _ ms: Double, _ tick: @Sendable () async -> Void) -> WarmupTimerHandle?
+        @Sendable (_ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void) -> WarmupTimerHandle?
     public var timeout:
-        @Sendable (_ name: String, _ ms: Double, _ run: @Sendable () async -> Void) -> WarmupTimerHandle?
+        @Sendable (_ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void) -> WarmupTimerHandle?
 
     public init(
         interval: @escaping @Sendable (
-            _ name: String, _ ms: Double, _ tick: @Sendable () async -> Void
+            _ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void
         ) -> WarmupTimerHandle?,
         timeout: @escaping @Sendable (
-            _ name: String, _ ms: Double, _ run: @Sendable () async -> Void
+            _ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void
         ) -> WarmupTimerHandle?
     ) {
         self.interval = interval
