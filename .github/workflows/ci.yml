@@ -532,7 +532,7 @@ jobs:
       - name: Stream the full swift test run live
         run: |
           set -uo pipefail
-          ( sleep 1500; echo "=== WATCHDOG: sampling stuck processes ==="; for pid in $(pgrep -f swiftpm-testing; pgrep -f xctest); do sample "$pid" 5 -file "$RUNNER_TEMP/sample_$pid.txt" >/dev/null 2>&1 || true; done; for f in "$RUNNER_TEMP"/sample_*.txt; do echo "=== SAMPLE $f ==="; head -400 "$f"; done; echo "=== WATCHDOG DONE ==="; ) &
+          ( sleep 1200; echo "=== WATCHDOG: ps ==="; ps aux | grep -E "swift|xctest|Testing" | grep -v grep; echo "=== WATCHDOG: tail of test.log ==="; tail -120 "$RUNNER_TEMP/test.log" | cut -c1-300; echo "=== WATCHDOG: sampling stuck processes ==="; for pid in $(pgrep -f swiftpm; pgrep -f swift-package; pgrep -f xctest); do sample "$pid" 5 -file "$RUNNER_TEMP/sample_$pid.txt" >/dev/null 2>&1 || true; done; for f in "$RUNNER_TEMP"/sample_*.txt; do echo "=== SAMPLE $f ==="; head -300 "$f"; done; echo "=== WATCHDOG DONE ==="; ) &
           watchdog=$!
           swift test --package-path apps/native --skip VisionNativeUITests > "$RUNNER_TEMP/test.log" 2>&1
           status=$?
