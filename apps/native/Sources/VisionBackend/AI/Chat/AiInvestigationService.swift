@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The AI investigations of `services/aiInvestigationService.ts` and `@vision/types/aiResearch`:
 /// the strict request schema, the bounded plan the service builds, the step execution over
@@ -67,8 +68,9 @@ struct AiInvestigationService {
     /// `aiInvestigationScopeSchema` (`strictObject`, with its defaults and superRefine).
     static let scopeSchema = Zod.strictObject([
         ("workspaces", Zod.array(.enumeration(["budgeting", "portfolio", "research", "cross-workspace"]), min: 1, max: 4)),
-        ("accountIds", Zod.array(Zod.number(min: 1, int: true), max: 100).defaulted(.array([]))),
-        ("investmentIds", Zod.array(Zod.number(min: 1, int: true), max: 100).defaulted(.array([]))),
+        // `z.number().int().positive()`: zod's exclusive `>0`, not `.min(1)`.
+        ("accountIds", Zod.array(Zod.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
+        ("investmentIds", Zod.array(Zod.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
         ("dateFrom", calendarDate.nullable.defaulted(.null)),
         ("dateTo", calendarDate.nullable.defaulted(.null)),
         (
@@ -83,7 +85,10 @@ struct AiInvestigationService {
         ("constraints", Zod.array(Zod.string(min: 1, max: 500), max: 30).defaulted(.array([]))),
     ]).check(.superRefine { value in
         let scope = value?.objectValue ?? JSObject()
-        guard let from = scope["dateFrom"]?.stringValue, let to = scope["dateTo"]?.stringValue else { return [] }
+        // `scope.dateFrom && scope.dateTo`: an empty string is falsy and skips the order check.
+        guard let from = scope["dateFrom"]?.stringValue, !from.isEmpty,
+            let to = scope["dateTo"]?.stringValue, !to.isEmpty
+        else { return [] }
         return from > to
             ? [ZodIssue(path: [.key("dateTo")], message: "dateTo must not be before dateFrom")] : []
     })
@@ -128,6 +133,7 @@ struct AiInvestigationService {
         var issues: [ZodIssue] = []
         if object["researchMode"]?.stringValue == "public-web",  // lint:allow string-literal-compare the TS literals, compared as recorded
             object["publicWebQuery"] == nil || object["publicWebQuery"] == .null
+                || object["publicWebQuery"] == .string("")  // `!request.publicWebQuery`: "" is falsy too
         {
             issues.append(
                 ZodIssue(
@@ -189,8 +195,8 @@ struct AiInvestigationService {
         var dateFrom: String? { scope.objectValue?["dateFrom"]?.stringValue }
         var dateTo: String? { scope.objectValue?["dateTo"]?.stringValue }
         var accountIds: [Int] {
-            (scope.objectValue?["accountIds"]?.arrayValue ?? []).compactMap { value in
-                if case .number(let number)? = value { return Int(number) }
+            (scope.objectValue?["accountIds"]?.arrayValue ?? []).compactMap { value -> Int? in
+                if case .number(let number) = value { return Int(number) }
                 return nil
             }
         }
@@ -540,7 +546,8 @@ struct AiInvestigationService {
     static func errorProperty(_ error: (any Error)?, _ key: String) -> JSValue? {
         guard let error else { return nil }
         if let failure = error as? OllamaError {
-            return key == "code" ? .string(failure.code) : .string(failure.message)  // lint:allow string-literal-compare the TS literals, compared as recorded
+            if key == "code" { return failure.code.map { JSValue.string($0) } }  // lint:allow string-literal-compare the TS literals, compared as recorded
+            return .string(failure.message)
         }
         if let failure = error as? BackendHTTPError {
             return key == "code" ? .string(failure.code) : .string(failure.message)  // lint:allow string-literal-compare the TS literals, compared as recorded
@@ -562,7 +569,7 @@ struct AiInvestigationService {
                 let stepId = object["id"]?.stringValue,
                 let tool = object["tool"]?.stringValue
             else { continue }
-            guard let currentJob = try await job(id) else { throw Failure.jobNotFound }
+            guard let currentJob = try await self.job(id) else { throw Failure.jobNotFound }
             if currentJob.cancelRequestedAt != nil {
                 return try await database.run { session in
                     try AiInvestigationRepository.finishJob(
@@ -570,17 +577,16 @@ struct AiInvestigationService {
                         error: JSValue.object(JSObject([("code", .string("CANCELLED"))])))
                 }
             }
-            let existing = try await steps(of: id).first { $0.step.stepId == stepId }?.step
-            if shouldReuseStep(existing, tool, skipAttemptedExternal) { continue }
+            let existing = try await self.steps(of: id).first { $0.stepId == stepId }
+            if Self.shouldReuseStep(existing, tool, skipAttemptedExternal) { continue }
             try await database.run { session in
                 try AiInvestigationRepository.startStep(session, id: id, stepId: stepId)
             }
             var args = object["args"]
             if tool == "fetchPublicResearchPage" {  // lint:allow string-literal-compare the TS literals, compared as recorded
                 let index = Int(object["args"]?.objectValue?["resultIndex"]?.numberValue ?? 0)
-                let dependency = try await steps(of: id).first { row in
-                    row.step.stepId == object["args"]?.objectValue?["urlFromStep"]?.stringValue
-                }?.step
+                let urlFromStep = object["args"]?.objectValue?["urlFromStep"]?.stringValue
+                let dependency = try await self.steps(of: id).first { $0.stepId == urlFromStep }
                 let url = AiInvestigationRepository.field(
                     AiInvestigationRepository.field(
                         AiInvestigationRepository.field(dependency?.result, "data"), String(index)),
@@ -595,20 +601,21 @@ struct AiInvestigationService {
                     research: research,
                     allowExternalResearch: request.researchMode != "local-only",
                     allowWebResearch: request.researchMode == "public-web",  // lint:allow string-literal-compare the TS literals, compared as recorded
-                    researchBudget: budget,
                     allowSavedAnalysis: true,
+                    researchBudget: budget,
                     scope: AiChatTools.Context.Scope(
                         accountIds: request.accountIds,
                         investmentIds: (request.scope.objectValue?["investmentIds"]?.arrayValue ?? []).compactMap {
-                            if case .number(let number)? = $0 { return Int(number) }
+                            value -> Int? in
+                            if case .number(let number) = value { return Int(number) }
                             return nil
                         },
                         dateFrom: request.dateFrom,
                         dateTo: request.dateTo,
                         currency: request.scope.objectValue?["currency"]?.stringValue))
                 )
-            let ok = dispatched.result.objectValue?["ok"] == .bool(true)
-            let error = ok ? nil : dispatched.result.objectValue?["error"]
+            let ok = dispatched.result.objectValue?["ok"] == JSValue.bool(true)
+            let error: JSValue? = ok ? nil : dispatched.result.objectValue?["error"]
             try await database.run { session in
                 try AiInvestigationRepository.finishStep(
                     session, id: id, stepId: stepId, result: dispatched.result, error: error)
@@ -923,11 +930,11 @@ struct AiInvestigationService {
         messages: [JSValue]
     ) async throws -> JSValue {
         if let stored = AiInvestigationRepository.field(job?.checkpoint, "providerResult") {
-            guard let answer = parseAnswer(stored) else { throw Failure.jobNotFound }
+            guard let answer = Self.parseAnswer(stored) else { throw Failure.jobNotFound }
             return answer
         }
         let response = try await generate(request, messages)
-        let answer = parseModelAnswer(
+        let answer = Self.parseModelAnswer(
             response.text, depth: request.depth, language: request.language, rows: rows)
         guard let job else { throw Failure.jobNotFound }
         let stored = try await database.run { session in
@@ -963,7 +970,7 @@ struct AiInvestigationService {
     /// next step.
     @discardableResult
     func run(id: String, skipAttemptedExternal: Bool = false) async throws -> AiInvestigationRepository.Job? {
-        guard var job = try await job(id) else { throw Failure.jobNotFound }
+        guard var job = try await self.job(id) else { throw Failure.jobNotFound }
         if job.state == "completed" || job.state == "cancelled" { return job }  // lint:allow string-literal-compare the TS literals, compared as recorded
         let request: Request
         do {
@@ -1022,10 +1029,11 @@ struct AiInvestigationService {
                 }
             }
         }
+        let chosenPlan = plan
         guard let running = try await database.run({ session in
-            try AiInvestigationRepository.setPlan(session, id: id, plan: plan)
+            try AiInvestigationRepository.setPlan(session, id: id, plan: chosenPlan)
         }) else {
-            return try await job(id)
+            return try await self.job(id)
         }
         job = running
         let planSteps = plan.objectValue?["steps"]?.arrayValue ?? []
@@ -1048,7 +1056,7 @@ struct AiInvestigationService {
         let hasRetrySteps = planSteps.contains {
             $0.objectValue?["id"]?.stringValue?.hasPrefix("retry-") == true
         }
-        if request.depth == "detailed", stepRows.contains({ $0.state == "failed" }), !hasRetrySteps {  // lint:allow string-literal-compare the TS literals, compared as recorded
+        if request.depth == "detailed", stepRows.contains(where: { $0.state == "failed" }), !hasRetrySteps {  // lint:allow string-literal-compare the TS literals, compared as recorded
             do {
                 let candidates = stepRows.filter { $0.state == "failed" }.map { step in  // lint:allow string-literal-compare the TS literals, compared as recorded
                     JSValue.object(JSObject([
@@ -1080,7 +1088,7 @@ struct AiInvestigationService {
                         let retrySteps = Array(revisedSteps.dropFirst(planSteps.count))
                         plan = revised
                         _ = try? await database.run { session in
-                            try AiInvestigationRepository.setPlan(session, id: id, plan: plan)
+                            try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
                         }
                         try await database.run { session in
                             try AiInvestigationRepository.seedSteps(
@@ -1118,11 +1126,11 @@ struct AiInvestigationService {
                         })),
             ])
             let answer = try await resolveProviderAnswer(
-                job: try await job(id), request: request, rows: stepRows,
+                job: try await self.job(id), request: request, rows: stepRows,
                 messages: Self.messages(
                     "Return only JSON matching Vision AI answer schema v1. Separate facts, calculations, interpretations, assumptions, missingInformation, conflicts, and evidenceIds. Cite only the supplied evidence ids. Use status complete, qualified, abstained, or partial.",
                     synthesis))
-            let state = stepRows.contains({ $0.state == "failed" })  // lint:allow string-literal-compare the TS literals, compared as recorded
+            let state = stepRows.contains(where: { $0.state == "failed" })  // lint:allow string-literal-compare the TS literals, compared as recorded
                 || answer.objectValue?["status"]?.stringValue == "partial"  // lint:allow string-literal-compare the TS literals, compared as recorded
                 ? "partial" : "completed"
             return try await database.run { session in
@@ -1130,24 +1138,24 @@ struct AiInvestigationService {
                     session, id: id, state: state, result: answer, error: nil)
             }
         } catch {
-            if let current = try await job(id), current.cancelRequestedAt != nil {
+            if let current = try await self.job(id), current.cancelRequestedAt != nil {
                 return try await database.run { session in
                     try AiInvestigationRepository.finishJob(
                         session, id: id, state: "cancelled", result: nil,
                         error: JSValue.object(JSObject([("code", .string("CANCELLED"))])))
                 }
             }
-            let error = JSValue.object(JSObject([
-                ("code", Self.errorProperty(error, "code") ?? .string("SYNTHESIS_FAILED")),
-                ("message", Self.errorProperty(error, "message") ?? .null),
+            let caught = error
+            let failure = JSValue.object(JSObject([
+                ("code", Self.errorProperty(caught, "code") ?? .string("SYNTHESIS_FAILED")),
+                ("message", Self.errorProperty(caught, "message") ?? .null),
             ]))
-            let state = stepRows.contains({ $0.state == "completed" }) ? "partial" : "failed"  // lint:allow string-literal-compare the TS literals, compared as recorded
+            let fallback = Self.fallbackAnswer(
+                depth: request.depth, language: request.language, rows: stepRows, error: caught)
+            let state = stepRows.contains(where: { $0.state == "completed" }) ? "partial" : "failed"  // lint:allow string-literal-compare the TS literals, compared as recorded
             return try await database.run { session in
                 try AiInvestigationRepository.finishJob(
-                    session, id: id, state: state,
-                    result: Self.fallbackAnswer(
-                        depth: request.depth, language: request.language, rows: stepRows, error: error),
-                    error: error)
+                    session, id: id, state: state, result: fallback, error: failure)
             }
         }
     }
@@ -1163,7 +1171,7 @@ struct AiInvestigationService {
 
     /// `getInvestigation`: the job with its steps.
     func get(id: String) async throws -> (job: AiInvestigationRepository.Job, steps: JSONValue)? {
-        try await database.run { session in
+        try await database.run { session -> (job: AiInvestigationRepository.Job, steps: JSONValue)? in
             guard let job = try AiInvestigationRepository.getJob(session, id: id) else { return nil }
             return (
                 job,
@@ -1193,7 +1201,7 @@ struct AiInvestigationService {
     func resume(
         id: String, clarification: String?, scope: JSValue?
     ) async throws -> AiInvestigationRepository.Job? {
-        guard var job = try await job(id) else { return nil }
+        guard var job = try await self.job(id) else { return nil }
         if job.state == "waiting" {  // lint:allow string-literal-compare the TS literals, compared as recorded
             guard let clarification else { throw Failure.clarificationRequired }
             let storedScope =

@@ -66,7 +66,10 @@ public final class AdminRequestMetrics: Sendable {
         let duration = finishedMs - startedMs
         let now = Self.nowMs()
         stores.withLock { stores in
-            guard var store = stores[routeKey] else {
+            var store: [Int64: Bucket]
+            if let existing = stores[routeKey] {
+                store = existing
+            } else {
                 guard stores.count < Self.maxRouteStores else { return }
                 store = [:]
             }
@@ -377,14 +380,19 @@ enum AdminMonitoringArea {
         case .url(let url):
             try await probeUrl(url, fetcher: fetcher)
         case .kinesis:
-            let base = String(cString: getenv("KINESIS_BASE_URL"), encoding: .utf8)
+            let base = ProcessInfo.processInfo.environment["KINESIS_BASE_URL"]
                 ?? "https://api.kinesis.money/api/market-data/trendlines"
             try await probeUrl(
                 "\(base)/trendline?symbol=KAU_USD&timeframe=60&take=1", fetcher: fetcher)
         case .yahoo:
             let yahoo = YahooClient(fetcher: fetcher)
             let nowMs = Double((Date().timeIntervalSince1970 * 1000).rounded(.down))
-            _ = try await yahoo.quote(symbols: ["AAPL"], nowMs: nowMs)
+            do {
+                _ = try await yahoo.quote(symbols: ["AAPL"], nowMs: nowMs)
+            } catch let error as YahooError {
+                // `err.message` of the yahoo-finance2 call, as the probe's own failure.
+                throw ProbeError(message: error.message)
+            }
         case .keyed(let envVar):
             guard keys.providerKey(definition.provider) != nil else {
                 throw ProbeError(message: "\(envVar) not configured")

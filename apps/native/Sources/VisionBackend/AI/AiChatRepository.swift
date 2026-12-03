@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The AI chat persistence layer of `repositories/aiChatRepository.ts` and the outgoing
 /// presentation of `services/aiChatService.ts`: the `ai_conversations` and `ai_messages`
@@ -31,17 +32,18 @@ enum AiChatRepository {
     /// The message row as `res.json` writes it, with the tool presentation added on the
     /// outgoing paths (`__presentAiToolMessage`).
     static func messageJSON(_ row: SQLRow, present: Bool) throws -> JSONValue {
-        var fields: [String: JSONValue] = [
-            "id": .string(try row.text("id")),
-            "conversationId": .string(try row.text("conversation_id")),
-            "role": .string(try row.text("role")),
-            "content": (try row.optionalText("content")).map(JSONValue.string) ?? .null,
-            "toolName": (try row.optionalText("tool_name")).map(JSONValue.string) ?? .null,
-            "toolArgs": try jsonb(row, "tool_args"),
-            "toolResult": try jsonb(row, "tool_result"),
-            "status": .string(try row.text("status")),
-            "createdAt": .string(try row.instant("created_at").text),
-        ]
+        let content: String? = try row.optionalText("content")
+        let toolName: String? = try row.optionalText("tool_name")
+        var fields: [String: JSONValue] = [:]
+        fields["id"] = .string(try row.text("id"))
+        fields["conversationId"] = .string(try row.text("conversation_id"))
+        fields["role"] = .string(try row.text("role"))
+        fields["content"] = content.map { JSONValue.string($0) } ?? .null
+        fields["toolName"] = toolName.map { JSONValue.string($0) } ?? .null
+        fields["toolArgs"] = try jsonb(row, "tool_args")
+        fields["toolResult"] = try jsonb(row, "tool_result")
+        fields["status"] = .string(try row.text("status"))
+        fields["createdAt"] = .string(try row.instant("created_at").text)
         if present, let presentation = try toolPresentation(row) {
             fields["toolPresentation"] = presentation
         }
@@ -66,25 +68,24 @@ enum AiChatRepository {
             role = try row.text("role")
             content = try row.optionalText("content")
             toolName = try row.optionalText("tool_name")
-            toolArgs = row.optionalText("tool_args").flatMap(JSValue.parse)
-            toolResult = row.optionalText("tool_result").flatMap(JSValue.parse)
+            toolArgs = try row.optionalText("tool_args").flatMap { JSValue.parse($0) }
+            toolResult = try row.optionalText("tool_result").flatMap { JSValue.parse($0) }
             status = try row.text("status")
             createdAt = try row.instant("created_at").text
         }
 
         /// The row as `res.json` writes it, with the presentation added when there is one.
         func json(present: Bool = true) -> JSONValue {
-            var fields: [String: JSONValue] = [
-                "id": .string(id),
-                "conversationId": .string(conversationId),
-                "role": .string(role),
-                "content": content.map(JSONValue.string) ?? .null,
-                "toolName": toolName.map(JSONValue.string) ?? .null,
-                "toolArgs": toolArgs?.envelopeValue ?? .null,
-                "toolResult": toolResult?.envelopeValue ?? .null,
-                "status": .string(status),
-                "createdAt": .string(createdAt),
-            ]
+            var fields: [String: JSONValue] = [:]
+            fields["id"] = .string(id)
+            fields["conversationId"] = .string(conversationId)
+            fields["role"] = .string(role)
+            fields["content"] = content.map { JSONValue.string($0) } ?? .null
+            fields["toolName"] = toolName.map { JSONValue.string($0) } ?? .null
+            fields["toolArgs"] = toolArgs?.envelopeValue ?? .null
+            fields["toolResult"] = toolResult?.envelopeValue ?? .null
+            fields["status"] = .string(status)
+            fields["createdAt"] = .string(createdAt)
             if present, let result = toolResult, let presentation = AiToolPresentation.of(result) {
                 fields["toolPresentation"] = presentation
             }
@@ -95,7 +96,7 @@ enum AiChatRepository {
         /// columns in the repository's order, the stored jsonb values in the text's own
         /// key order, with the presentation appended when there is one.
         func wire(present: Bool = true) -> JSObject {
-            let object = JSObject()
+            var object = JSObject()
             object["id"] = .string(id)
             object["conversationId"] = .string(conversationId)
             object["role"] = .string(role)
@@ -240,9 +241,9 @@ enum AiToolPresentation {
     /// `stringifyUnknown`: nullish is "", everything else keeps `String()` semantics.
     static func stringify(_ value: JSValue?) -> String {
         switch value {
-        case nil, .null: return ""
-        case .string(let text): return text
-        default: return value.javaScriptString
+        case nil, .null?: return ""
+        case .string(let text)?: return text
+        case let value?: return value.javaScriptString
         }
     }
 
@@ -254,7 +255,7 @@ enum AiToolPresentation {
     /// The presentation as the SSE frames write it: the TypeScript object's own key order.
     static func js(of result: JSValue) -> JSValue? {
         guard let envelope = result.objectValue else { return nil }
-        let rows = rowValues(envelope["ok"] == .bool(true) ? envelope["data"] : .null)
+        let rows = rowValues(envelope["ok"] == .bool(true) ? (envelope["data"] ?? .null) : .null)
         let meta = envelope["meta"]?.objectValue ?? JSObject()
         let columns = meta["columns"]?.arrayValue?.compactMap { $0.stringValue } ?? []
         let preferred = columns.isEmpty ? nil : columns
@@ -280,8 +281,8 @@ enum AiToolPresentation {
         let key = yKeys.first
         let pieData: [(name: String, value: Double)] = key.map { key in
             rows.map { row in
-                let value = isNumber(row[key]) ? row[key].javaScriptNumber : 0
-                return (stringify(row[xKey]), value)
+                let value = isNumber(row[key]) ? (row[key]?.javaScriptNumber ?? 0) : 0
+                return (name: stringify(row[xKey]), value: value)
             }
         } ?? []
         let sum = pieData.reduce(0) { $0 + $1.value }
@@ -293,7 +294,7 @@ enum AiToolPresentation {
                 let startAngle = previousEnd
                 let endAngle = startAngle + percent * 360
                 previousEnd = endAngle
-                let pieRow = JSObject()
+                var pieRow = JSObject()
                 pieRow["name"] = .string(row.name)
                 pieRow["value"] = .number(row.value)
                 pieRow["percent"] = .number(percent)
@@ -303,9 +304,9 @@ enum AiToolPresentation {
                 pieRows.append(.object(pieRow))
             }
         }
-        let object = JSObject()
+        var object = JSObject()
         object["renderAs"] = .string(renderAs)
-        object["rows"] = .array(rows.map { .object($0) })
+        object["rows"] = .array(rows.map { JSValue.object($0) })
         object["columns"] = .array(columnNames.map(JSValue.string))
         object["xKey"] = .string(xKey)
         object["yKeys"] = .array(yKeys.map(JSValue.string))

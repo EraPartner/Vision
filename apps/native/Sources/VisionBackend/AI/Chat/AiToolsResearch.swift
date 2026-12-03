@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The research tools of `services/aiChat/tools/research.ts`: the bounded public market and
 /// macro services behind the external-research gate, the deterministic portfolio forecast,
@@ -314,13 +315,11 @@ enum AiToolsResearch {
         guard let stack = context.stack else {
             throw AiChatTools.ToolValidationError(message: "Tool execution failed", field: nil)
         }
-        let answer = try await context.database.run { session in
-            try AiResearchDocuments.search(
-                session, stack: stack, query: query, mode: mode, limit: limit)
-        }
+        let answer = try await AiResearchDocuments.search(
+            context.database, stack: stack, query: query, mode: mode, limit: limit)
         return .object(JSObject([
             ("ok", .bool(true)),
-            ("data", answer.passages),
+            ("data", .array(answer.passages)),
             ("meta", answer.meta),
         ]))
     }

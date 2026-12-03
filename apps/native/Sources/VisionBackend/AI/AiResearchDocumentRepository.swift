@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import VisionNativeCore
 
 /// The research document persistence of `repositories/aiResearchDocumentRepository.ts`:
 /// the document rows, the duplicate and version rules of `createDocument`'s single
@@ -14,18 +15,19 @@ enum AiResearchDocumentRepository {
 
     /// One `ai_research_documents` row as `res.json` writes it (`researchDocumentRowSchema`).
     static func documentJSON(_ row: SQLRow) throws -> JSONValue {
-        .object([
-            "id": .string(try row.text("id")),
-            "title": .string(try row.text("title")),
-            "sourceName": .string(try row.text("sourceName")),
-            "mediaType": .string(try row.text("mediaType")),
-            "contentSha256": .string(try row.text("contentSha256")),
-            "version": .int(Int(try row.int64("version"))),
-            "extractionStatus": .string(try row.text("extractionStatus")),
-            "extractionError": (try row.optionalText("extractionError")).map(JSONValue.string) ?? .null,
-            "createdAt": .string(try row.instant("createdAt").text),
-            "updatedAt": .string(try row.instant("updatedAt").text),
-        ])
+        let extractionError: String? = try row.optionalText("extractionError")
+        var fields: [String: JSONValue] = [:]
+        fields["id"] = .string(try row.text("id"))
+        fields["title"] = .string(try row.text("title"))
+        fields["sourceName"] = .string(try row.text("sourceName"))
+        fields["mediaType"] = .string(try row.text("mediaType"))
+        fields["contentSha256"] = .string(try row.text("contentSha256"))
+        fields["version"] = .int(Int(try row.int64("version")))
+        fields["extractionStatus"] = .string(try row.text("extractionStatus"))
+        fields["extractionError"] = extractionError.map { JSONValue.string($0) } ?? .null
+        fields["createdAt"] = .string(try row.instant("createdAt").text)
+        fields["updatedAt"] = .string(try row.instant("updatedAt").text)
+        return .object(fields)
     }
 
     /// `listDocuments`, newest first.
@@ -86,7 +88,7 @@ enum AiResearchDocumentRepository {
                     """,
                     [
                         .text(title), .text(sourceName), .text(mediaType), .text(contentSha256),
-                        try next.int64("version"), .text(extractionStatus),
+                        .integer(try next.int64("version")), .text(extractionStatus),
                         extractionError.map(SQLValue.text) ?? .null,
                     ])
             else {
@@ -149,7 +151,7 @@ enum AiResearchIngest {
             value, "<(script|style|noscript|iframe)[^>]*>[\\s\\S]*?</\\1>", " ", caseInsensitive: true)
         text = replace(text, "<br\\s*/?>", "\n", caseInsensitive: true)
         text = replace(text, "</p>|</div>|</h[1-6]>", "\n", caseInsensitive: true)
-        text = replace(text, "<[^>]+>", " ")
+        text = replace(text, "<[^>]+>", " ", caseInsensitive: false)
         text = replace(text, "&nbsp;", " ", caseInsensitive: true)
         text = replace(text, "&lt;", "<", caseInsensitive: true)
         text = replace(text, "&gt;", ">", caseInsensitive: true)
@@ -175,8 +177,13 @@ enum AiResearchIngest {
 
     /// `decodeUtf8`: the fatal decode and the NUL check, then `\r\n?` to `\n`.
     static func decodeUtf8(_ buffer: Data) throws -> String {
-        guard let text = String(data: buffer, encoding: .utf8) else {
-            throw IngestError("The encoded data is not valid.")
+        // `new TextDecoder("utf-8", { fatal: true })`: Bun's own message for invalid bytes,
+        // and a leading byte-order mark dropped (`ignoreBOM` is false).
+        guard var text = String(data: buffer, encoding: .utf8) else {
+            throw IngestError("The encoded data was not valid for encoding utf-8")
+        }
+        if buffer.starts(with: [0xEF, 0xBB, 0xBF]), text.unicodeScalars.first?.value == 0xFEFF {
+            text.unicodeScalars.removeFirst()
         }
         if text.contains("\u{0}") { throw IngestError("Document contains binary data") }
         var normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
@@ -330,7 +337,7 @@ enum AiResearchIngest {
     /// `ingestResearchDocument`: the buffer and field guards, the extraction, the embeddings
     /// of a ready document, and the row `createDocument` returns.
     static func ingest(
-        _ session: BackendSession, stack: AiChatStack,
+        _ database: BackendDatabase, stack: AiChatStack,
         title: String?, sourceName: String?, mediaType: String, buffer: Data
     ) async throws -> SQLRow {
         guard !buffer.isEmpty else { throw IngestError("A non-empty document is required") }
@@ -346,15 +353,17 @@ enum AiResearchIngest {
             extracted.status == "ready"  // lint:allow string-literal-compare the extraction statuses, compared as recorded
             ? await addEmbeddings(extracted.passages, stack: stack)
             : []
-        let digest = SHA256.hash(data: buffer)
-        return try AiResearchDocumentRepository.createDocument(
-            session,
-            title: JavaScriptWhitespace.trim(title),
-            sourceName: JavaScriptWhitespace.trim(sourceName),
-            mediaType: mediaType,
-            contentSha256: digest.map { String(format: "%02x", $0) }.joined(),
-            extractionStatus: extracted.status,
-            extractionError: extracted.error,
-            passages: passages)
+        let digest = SHA256.hash(data: buffer).map { String(format: "%02x", $0) }.joined()
+        return try await database.run { session in
+            try AiResearchDocumentRepository.createDocument(
+                session,
+                title: JavaScriptWhitespace.trim(title),
+                sourceName: JavaScriptWhitespace.trim(sourceName),
+                mediaType: mediaType,
+                contentSha256: digest,
+                extractionStatus: extracted.status,
+                extractionError: extracted.error,
+                passages: passages)
+        }
     }
 }

@@ -46,6 +46,9 @@ enum AiChatTools {
         /// The research budget the web tools share, mutation through the reference.
         var researchBudget: Budget?
         var scope: Scope?
+        /// The market quote service the watchlist tool merges live prices from; without one
+        /// the prices degrade to null, the tool's own quote-failure path.
+        var market: MarketLookupService?
 
         /// `{searches, pages}` of the ToolContext, mutated in place as the web tools spend it.
         final class Budget: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded budget, every access behind the lock
@@ -148,7 +151,7 @@ enum AiChatTools {
         guard let value else { return nil }
         guard case .string(let text) = value, TransactionsArea.isYmdShape(text),
             let day = try? CalendarDays.epochDay(text),
-            (try? CalendarDays.isoPrefix(day)) == text
+            (try? CalendarDays.isoPrefix(dayNumber: day)) == text
         else {
             throw ToolValidationError(message: "\(field) must be an ISO date (YYYY-MM-DD)", field: field)
         }
