@@ -537,6 +537,9 @@ jobs:
           swift test --package-path apps/native --skip VisionNativeUITests > "$RUNNER_TEMP/test.log" 2>&1
           status=$?
           kill $watchdog 2>/dev/null || true
+          echo "=== SLOW TESTS (>=10s) ==="
+          grep -E "passed after|failed after" "$RUNNER_TEMP/test.log" | grep -E "after ([6-9][0-9]|[0-9]{3,})\." | head -120
+          echo "=== LAST EVENTS ==="
           grep -E "Suite .* started|Test .* started|Test run|recorded an issue|passed|failed" "$RUNNER_TEMP/test.log" | tail -400
           echo "=== FULL SUITE DONE status=$status ==="
           exit $status
