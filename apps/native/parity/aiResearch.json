@@ -1,0 +1,1779 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version, extraction_status, extraction_error, created_at, updated_at) VALUES\n        ('aaaaaaaa-0000-4000-8000-000000000001', 'ACME annual report', 'ACME report', 'text/plain', '1111111111111111111111111111111111111111111111111111111111111111', 2, 'ready', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO ai_research_passages (id, document_id, ordinal, page_number, section, content, created_at) VALUES\n        ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 0, NULL, 'Margins', 'What were ACME margins in 2024? The gross margin was 42 percent.', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, created_at, updated_at) VALUES\n        ('11111111-0000-4000-8000-000000000001', 'Compare my spending this month', 'local', NULL, 'quick', 'en', 'waiting',\n          vision_jsonb('{\"scope\":{\"workspaces\":[\"budgeting\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"researchMode\":\"local-only\",\"publicWebQuery\":null,\"publicSymbols\":[],\"publicMacroQueries\":[],\"clarification\":null,\"savedAnalysisId\":null}'),\n          vision_jsonb('{\"schemaVersion\":1,\"resolvedScope\":{\"workspaces\":[\"budgeting\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"assumptions\":[\"All accounts in the selected workspaces are in scope.\"],\"ambiguity\":{\"material\":true,\"question\":\"Which comparison periods should Vision use?\"},\"steps\":[{\"id\":\"context\",\"tool\":\"getCategories\",\"args\":{},\"purpose\":\"Establish the available analysis context\",\"dependsOn\":[],\"canRunInParallel\":true}],\"answerDepth\":\"quick\",\"language\":\"en\"}'),\n          vision_jsonb('{}'), '2025-03-02T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z')",
+    "INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, result_json, started_at, completed_at, created_at, updated_at) VALUES\n        ('22222222-0000-4000-8000-000000000002', 'What is my category tree?', 'local', NULL, 'quick', 'en', 'completed',\n          vision_jsonb('{\"scope\":{\"workspaces\":[\"budgeting\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"researchMode\":\"local-only\",\"publicWebQuery\":null,\"publicSymbols\":[],\"publicMacroQueries\":[],\"clarification\":null,\"savedAnalysisId\":null}'),\n          vision_jsonb('{\"schemaVersion\":1,\"resolvedScope\":{\"workspaces\":[\"budgeting\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"assumptions\":[\"All accounts in the selected workspaces are in scope.\"],\"ambiguity\":{\"material\":false,\"question\":null},\"steps\":[{\"id\":\"context\",\"tool\":\"getCategories\",\"args\":{},\"purpose\":\"Establish the available analysis context\",\"dependsOn\":[],\"canRunInParallel\":true}],\"answerDepth\":\"quick\",\"language\":\"en\"}'),\n          vision_jsonb('{}'),\n          vision_jsonb('{\"schemaVersion\":1,\"status\":\"complete\",\"depth\":\"quick\",\"language\":\"en\",\"summary\":\"The category tree is empty.\",\"facts\":[],\"calculations\":[],\"interpretations\":[],\"assumptions\":[],\"missingInformation\":[],\"conflicts\":[],\"evidence\":[],\"analysisReference\":null}'),\n          '2025-03-02T09:00:05.000000Z', '2025-03-02T09:00:06.000000Z', '2025-03-02T09:00:00.000000Z', '2025-03-02T09:00:06.000000Z')",
+    "INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES\n        ('33333333-0000-4000-8000-000000000003', 'What were ACME margins?', 'local', NULL, 'quick', 'en', 'queued',\n          vision_jsonb('{\"scope\":{\"workspaces\":[\"research\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"researchMode\":\"local-only\",\"publicWebQuery\":null,\"publicSymbols\":[],\"publicMacroQueries\":[],\"clarification\":null,\"savedAnalysisId\":null}'),\n          vision_jsonb('{}'), '2025-03-03T09:00:00.000000Z', '2025-03-03T09:00:00.000000Z')",
+    "INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, result_json, error_json, started_at, completed_at, created_at, updated_at) VALUES\n        ('44444444-0000-4000-8000-000000000004', 'What are my balances?', 'local', NULL, 'quick', 'en', 'failed',\n          vision_jsonb('{\"scope\":{\"workspaces\":[\"budgeting\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"researchMode\":\"local-only\",\"publicWebQuery\":null,\"publicSymbols\":[],\"publicMacroQueries\":[],\"clarification\":null,\"savedAnalysisId\":null}'),\n          vision_jsonb('{\"schemaVersion\":1,\"resolvedScope\":{\"workspaces\":[\"budgeting\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"assumptions\":[\"All accounts in the selected workspaces are in scope.\"],\"ambiguity\":{\"material\":false,\"question\":null},\"steps\":[{\"id\":\"balances\",\"tool\":\"getBankBalances\",\"args\":{},\"purpose\":\"Establish current account balances\",\"dependsOn\":[],\"canRunInParallel\":true}],\"answerDepth\":\"quick\",\"language\":\"en\"}'),\n          vision_jsonb('{\"providerResult\":{\"schemaVersion\":1,\"status\":\"abstained\",\"depth\":\"quick\",\"language\":\"en\",\"summary\":\"There is not enough verified evidence to answer this question.\",\"facts\":[],\"calculations\":[],\"interpretations\":[],\"assumptions\":[],\"missingInformation\":[\"A valid structured model response is unavailable.\"],\"conflicts\":[],\"evidence\":[],\"analysisReference\":null}}'),\n          vision_jsonb('{\"schemaVersion\":1,\"status\":\"abstained\",\"depth\":\"quick\",\"language\":\"en\",\"summary\":\"There is not enough verified evidence to answer this question.\",\"facts\":[],\"calculations\":[],\"interpretations\":[],\"assumptions\":[],\"missingInformation\":[\"A valid structured model response is unavailable.\"],\"conflicts\":[],\"evidence\":[],\"analysisReference\":null}'),\n          vision_jsonb('{\"code\":\"SYNTHESIS_FAILED\",\"message\":\"the model was offline\"}'),\n          '2025-03-04T09:00:05.000000Z', '2025-03-04T09:00:06.000000Z', '2025-03-04T09:00:00.000000Z', '2025-03-04T09:00:06.000000Z')",
+    "INSERT INTO ai_investigation_steps (job_id, step_id, state, attempt, result_json, started_at, completed_at, updated_at) VALUES\n        ('44444444-0000-4000-8000-000000000004', 'balances', 'completed', 1, vision_jsonb('{\"ok\":true,\"data\":[],\"meta\":{}}'), '2025-03-04T09:00:01.000000Z', '2025-03-04T09:00:02.000000Z', '2025-03-04T09:00:02.000000Z')",
+    "INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES\n        ('55555555-0000-4000-8000-000000000005', 'What were ACME margins?', 'local', NULL, 'detailed', 'en', 'queued',\n          vision_jsonb('{\"scope\":{\"workspaces\":[\"research\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"researchMode\":\"local-only\",\"publicWebQuery\":null,\"publicSymbols\":[],\"publicMacroQueries\":[],\"clarification\":null,\"savedAnalysisId\":null}'),\n          vision_jsonb('{}'), '2025-03-05T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')",
+    "INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES\n        ('66666666-0000-4000-8000-000000000006', 'What were ACME margins?', 'local', NULL, 'quick', 'en', 'queued',\n          vision_jsonb('{\"scope\":{\"workspaces\":[\"research\"],\"accountIds\":[],\"investmentIds\":[],\"dateFrom\":null,\"dateTo\":null,\"currency\":\"EUR\",\"constraints\":[]},\"researchMode\":\"local-only\",\"publicWebQuery\":null,\"publicSymbols\":[],\"publicMacroQueries\":[],\"clarification\":null,\"savedAnalysisId\":null}'),\n          vision_jsonb('{}'), '2025-03-06T09:00:00.000000Z', '2025-03-06T09:00:00.000000Z')"
+  ],
+  "fetch": {
+    "http://127.0.0.1:11434/api/chat": {
+      "status": 200,
+      "body": "{\"message\":{\"role\":\"assistant\",\"content\":\"Vision answer: {\\\"schemaVersion\\\":1,\\\"status\\\":\\\"complete\\\",\\\"depth\\\":\\\"quick\\\",\\\"language\\\":\\\"en\\\",\\\"summary\\\":\\\"Groceries spending stayed within the usual range.\\\",\\\"facts\\\":[],\\\"calculations\\\":[],\\\"interpretations\\\":[],\\\"assumptions\\\":[],\\\"missingInformation\\\":[],\\\"conflicts\\\":[],\\\"evidence\\\":[],\\\"analysisReference\\\":null}\"},\"done\":true,\"eval_count\":30,\"prompt_eval_count\":210}"
+    },
+    "http://127.0.0.1:11434/api/embed": {
+      "status": 200,
+      "body": "{\"model\":\"nomic-embed-text\",\"embeddings\":[[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25]]}"
+    }
+  },
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Summarize my balances",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ]
+        }
+      },
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "conversationId": null,
+          "question": "Summarize my balances",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "queued",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Compare my spending this month",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ]
+        }
+      },
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "{{uuid}}",
+          "conversationId": null,
+          "question": "Compare my spending this month",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "queued",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2026-06-15T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "No scope"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "scope: Invalid input: expected object, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Empty workspaces",
+        "scope": {
+          "workspaces": []
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "scope.workspaces: Too small: expected array to have >=1 items"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Unknown key",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ]
+        },
+        "extra": 1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unrecognized key: \"extra\""
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Bad range",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ],
+          "dateFrom": "2026-06-02",
+          "dateTo": "2026-06-01"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "scope.dateTo: dateTo must not be before dateFrom"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Web mode",
+        "scope": {
+          "workspaces": [
+            "research"
+          ]
+        },
+        "researchMode": "public-web"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "publicWebQuery: Public web research requires a separately authored public query"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Providers mode",
+        "scope": {
+          "workspaces": [
+            "portfolio"
+          ]
+        },
+        "researchMode": "public-providers"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "publicSymbols: Public provider research requires an explicit public symbol or macro query"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Bad symbol",
+        "scope": {
+          "workspaces": [
+            "portfolio"
+          ]
+        },
+        "researchMode": "public-providers",
+        "publicSymbols": [
+          "!!!"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "publicSymbols.0: Invalid string: must match pattern /^[A-Za-z0-9][A-Za-z0-9._:-]{0,19}$/"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Bad route",
+        "route": "cloud",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ]
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "route: Invalid input: expected \"local\""
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ]
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "question: Too small: expected string to have >=1 characters"
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "body": {
+        "question": "Bad depth",
+        "depth": "deep",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ]
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "depth: Invalid option: expected one of \"quick\"|\"detailed\""
+        }
+      }
+    },
+    {
+      "operationId": "createAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "11111111-0000-4000-8000-000000000001",
+          "conversationId": null,
+          "question": "Compare my spending this month",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "waiting",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "context",
+                "args": {},
+                "tool": "getCategories",
+                "purpose": "Establish the available analysis context",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": true,
+              "question": "Which comparison periods should Vision use?"
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-02T09:00:00.000Z",
+          "updatedAt": "2025-03-02T09:00:00.000Z",
+          "steps": []
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/not-a-uuid",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid UUID"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/99999999-9999-4999-8999-999999999999",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investigation not found"
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Bad Request"
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+      "body": {
+        "clarification": "This month"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Bad Request"
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+      "body": {
+        "clarification": "This month",
+        "scope": {
+          "workspaces": [
+            "budgeting"
+          ],
+          "dateFrom": "2026-06-01",
+          "dateTo": "2026-06-15"
+        }
+      },
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "11111111-0000-4000-8000-000000000001",
+          "conversationId": null,
+          "question": "Compare my spending this month",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "queued",
+          "scope": {
+            "scope": {
+              "dateTo": "{{today}}",
+              "currency": "EUR",
+              "dateFrom": "2026-06-01",
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": "This month",
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-02T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "11111111-0000-4000-8000-000000000001",
+          "conversationId": null,
+          "question": "Compare my spending this month",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "completed",
+          "scope": {
+            "scope": {
+              "dateTo": "{{today}}",
+              "currency": "EUR",
+              "dateFrom": "2026-06-01",
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": "This month",
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "cashflow-range",
+                "args": {
+                  "to": "{{today}}",
+                  "from": "2026-06-01"
+                },
+                "tool": "getNetCashflow",
+                "purpose": "Calculate canonical cash flow for the selected date range",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope.",
+              "User clarification: This month",
+              "Quick mode used the deterministic bounded plan to avoid an extra local model pass."
+            ],
+            "resolvedScope": {
+              "dateTo": "{{today}}",
+              "currency": "EUR",
+              "dateFrom": "2026-06-01",
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {
+            "providerResult": {
+              "depth": "quick",
+              "facts": [],
+              "status": "complete",
+              "summary": "Groceries spending stayed within the usual range.",
+              "evidence": [
+                {
+                  "id": "tool:cashflow-range",
+                  "kind": "research-service",
+                  "label": "cashflow-range",
+                  "excerpt": "{\"ok\":true,\"data\":[{\"net\":0,\"income\":0,\"period\":\"2026-06\",\"expenses\":0}],\"meta\":{\"to\":\"2026-06-15\",\"from\":\"2026-06-01\",\"xField\":\"period\",\"yField\":\"net\",\"groupBy\":\"month\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"totalNet\":0,\"totalIncome\":0,\"totalExpenses\":0,\"scopedAccountIds\":[]}}",
+                  "locator": "investigation-step:cashflow-range",
+                  "available": true,
+                  "sourceDate": null
+                }
+              ],
+              "language": "en",
+              "conflicts": [],
+              "assumptions": [],
+              "calculations": [],
+              "schemaVersion": 1,
+              "interpretations": [],
+              "analysisReference": null,
+              "missingInformation": []
+            }
+          },
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "complete",
+            "summary": "Groceries spending stayed within the usual range.",
+            "evidence": [
+              {
+                "id": "tool:cashflow-range",
+                "kind": "research-service",
+                "label": "cashflow-range",
+                "excerpt": "{\"ok\":true,\"data\":[{\"net\":0,\"income\":0,\"period\":\"2026-06\",\"expenses\":0}],\"meta\":{\"to\":\"2026-06-15\",\"from\":\"2026-06-01\",\"xField\":\"period\",\"yField\":\"net\",\"groupBy\":\"month\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"totalNet\":0,\"totalIncome\":0,\"totalExpenses\":0,\"scopedAccountIds\":[]}}",
+                "locator": "investigation-step:cashflow-range",
+                "available": true,
+                "sourceDate": null
+              }
+            ],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": []
+          },
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": "2026-06-15T09:00:00.000Z",
+          "completedAt": "2026-06-15T09:00:00.000Z",
+          "createdAt": "2025-03-02T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z",
+          "steps": [
+            {
+              "stepId": "cashflow-range",
+              "state": "completed",
+              "attempt": 1,
+              "result": {
+                "ok": true,
+                "data": [
+                  {
+                    "net": 0,
+                    "income": 0,
+                    "period": "2026-06",
+                    "expenses": 0
+                  }
+                ],
+                "meta": {
+                  "to": "{{today}}",
+                  "from": "2026-06-01",
+                  "xField": "period",
+                  "yField": "net",
+                  "groupBy": "month",
+                  "currency": "EUR",
+                  "renderAs": "bar",
+                  "totalNet": 0,
+                  "totalIncome": 0,
+                  "totalExpenses": 0,
+                  "scopedAccountIds": []
+                }
+              },
+              "error": null,
+              "startedAt": "2026-06-15T09:00:00.000Z",
+              "completedAt": "2026-06-15T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002/resume",
+      "body": {},
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "22222222-0000-4000-8000-000000000002",
+          "conversationId": null,
+          "question": "What is my category tree?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "completed",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "context",
+                "args": {},
+                "tool": "getCategories",
+                "purpose": "Establish the available analysis context",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {},
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "complete",
+            "summary": "The category tree is empty.",
+            "evidence": [],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": []
+          },
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": "2025-03-02T09:00:05.000Z",
+          "completedAt": "2025-03-02T09:00:06.000Z",
+          "createdAt": "2025-03-02T09:00:00.000Z",
+          "updatedAt": "2025-03-02T09:00:06.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "cancelAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002/cancel",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investigation is not active"
+        }
+      }
+    },
+    {
+      "operationId": "cancelAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003/cancel",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "33333333-0000-4000-8000-000000000003",
+          "conversationId": null,
+          "question": "What were ACME margins?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "cancelled",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": "2026-06-15T09:00:00.000Z",
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-03T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "33333333-0000-4000-8000-000000000003",
+          "conversationId": null,
+          "question": "What were ACME margins?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "cancelled",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": "2026-06-15T09:00:00.000Z",
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-03T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z",
+          "steps": []
+        }
+      }
+    },
+    {
+      "operationId": "deleteAiInvestigation",
+      "method": "DELETE",
+      "path": "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "deleteAiInvestigation",
+      "method": "DELETE",
+      "path": "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investigation not found"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "44444444-0000-4000-8000-000000000004",
+          "conversationId": null,
+          "question": "What are my balances?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "failed",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "balances",
+                "args": {},
+                "tool": "getBankBalances",
+                "purpose": "Establish current account balances",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {
+            "providerResult": {
+              "depth": "quick",
+              "facts": [],
+              "status": "abstained",
+              "summary": "There is not enough verified evidence to answer this question.",
+              "evidence": [],
+              "language": "en",
+              "conflicts": [],
+              "assumptions": [],
+              "calculations": [],
+              "schemaVersion": 1,
+              "interpretations": [],
+              "analysisReference": null,
+              "missingInformation": [
+                "A valid structured model response is unavailable."
+              ]
+            }
+          },
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "abstained",
+            "summary": "There is not enough verified evidence to answer this question.",
+            "evidence": [],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": [
+              "A valid structured model response is unavailable."
+            ]
+          },
+          "error": {
+            "code": "SYNTHESIS_FAILED",
+            "message": "the model was offline"
+          },
+          "cancelRequestedAt": null,
+          "startedAt": "2025-03-04T09:00:05.000Z",
+          "completedAt": "2025-03-04T09:00:06.000Z",
+          "createdAt": "2025-03-04T09:00:00.000Z",
+          "updatedAt": "2025-03-04T09:00:06.000Z",
+          "steps": [
+            {
+              "stepId": "balances",
+              "state": "completed",
+              "attempt": 1,
+              "result": {
+                "ok": true,
+                "data": [],
+                "meta": {}
+              },
+              "error": null,
+              "startedAt": "2025-03-04T09:00:01.000Z",
+              "completedAt": "2025-03-04T09:00:02.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004/resume",
+      "body": {},
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "44444444-0000-4000-8000-000000000004",
+          "conversationId": null,
+          "question": "What are my balances?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "failed",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "balances",
+                "args": {},
+                "tool": "getBankBalances",
+                "purpose": "Establish current account balances",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {
+            "providerResult": {
+              "depth": "quick",
+              "facts": [],
+              "status": "abstained",
+              "summary": "There is not enough verified evidence to answer this question.",
+              "evidence": [],
+              "language": "en",
+              "conflicts": [],
+              "assumptions": [],
+              "calculations": [],
+              "schemaVersion": 1,
+              "interpretations": [],
+              "analysisReference": null,
+              "missingInformation": [
+                "A valid structured model response is unavailable."
+              ]
+            }
+          },
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "abstained",
+            "summary": "There is not enough verified evidence to answer this question.",
+            "evidence": [],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": [
+              "A valid structured model response is unavailable."
+            ]
+          },
+          "error": {
+            "code": "SYNTHESIS_FAILED",
+            "message": "the model was offline"
+          },
+          "cancelRequestedAt": null,
+          "startedAt": "2025-03-04T09:00:05.000Z",
+          "completedAt": "2025-03-04T09:00:06.000Z",
+          "createdAt": "2025-03-04T09:00:00.000Z",
+          "updatedAt": "2025-03-04T09:00:06.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "44444444-0000-4000-8000-000000000004",
+          "conversationId": null,
+          "question": "What are my balances?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "completed",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "balances",
+                "args": {},
+                "tool": "getBankBalances",
+                "purpose": "Establish current account balances",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {
+            "providerResult": {
+              "depth": "quick",
+              "facts": [],
+              "status": "complete",
+              "summary": "Groceries spending stayed within the usual range.",
+              "evidence": [
+                {
+                  "id": "tool:balances",
+                  "kind": "research-service",
+                  "label": "balances",
+                  "excerpt": "{\"ok\":true,\"data\":[],\"meta\":{\"currency\":\"EUR\",\"renderAs\":\"table\",\"accountCount\":0,\"scopedAccountIds\":[],\"totalNetPosition\":0}}",
+                  "locator": "investigation-step:balances",
+                  "available": true,
+                  "sourceDate": null
+                }
+              ],
+              "language": "en",
+              "conflicts": [],
+              "assumptions": [],
+              "calculations": [],
+              "schemaVersion": 1,
+              "interpretations": [],
+              "analysisReference": null,
+              "missingInformation": []
+            }
+          },
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "complete",
+            "summary": "Groceries spending stayed within the usual range.",
+            "evidence": [
+              {
+                "id": "tool:balances",
+                "kind": "research-service",
+                "label": "balances",
+                "excerpt": "{\"ok\":true,\"data\":[],\"meta\":{\"currency\":\"EUR\",\"renderAs\":\"table\",\"accountCount\":0,\"scopedAccountIds\":[],\"totalNetPosition\":0}}",
+                "locator": "investigation-step:balances",
+                "available": true,
+                "sourceDate": null
+              }
+            ],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": []
+          },
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": "2025-03-04T09:00:05.000Z",
+          "completedAt": "2026-06-15T09:00:00.000Z",
+          "createdAt": "2025-03-04T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z",
+          "steps": [
+            {
+              "stepId": "balances",
+              "state": "completed",
+              "attempt": 2,
+              "result": {
+                "ok": true,
+                "data": [],
+                "meta": {
+                  "currency": "EUR",
+                  "renderAs": "table",
+                  "accountCount": 0,
+                  "scopedAccountIds": [],
+                  "totalNetPosition": 0
+                }
+              },
+              "error": null,
+              "startedAt": "2026-06-15T09:00:00.000Z",
+              "completedAt": "2026-06-15T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/55555555-0000-4000-8000-000000000005/resume",
+      "body": {},
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "55555555-0000-4000-8000-000000000005",
+          "conversationId": null,
+          "question": "What were ACME margins?",
+          "route": "local",
+          "model": null,
+          "depth": "detailed",
+          "language": "en",
+          "state": "queued",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-05T09:00:00.000Z",
+          "updatedAt": "2025-03-05T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/55555555-0000-4000-8000-000000000005",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "55555555-0000-4000-8000-000000000005",
+          "conversationId": null,
+          "question": "What were ACME margins?",
+          "route": "local",
+          "model": null,
+          "depth": "detailed",
+          "language": "en",
+          "state": "completed",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "documents",
+                "args": {
+                  "mode": "hybrid",
+                  "limit": 12,
+                  "query": "What were ACME margins?"
+                },
+                "tool": "searchLocalResearchDocuments",
+                "purpose": "Retrieve cited local research passages",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "detailed",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {
+            "providerResult": {
+              "depth": "quick",
+              "facts": [],
+              "status": "complete",
+              "summary": "Groceries spending stayed within the usual range.",
+              "evidence": [
+                {
+                  "id": "document:{{uuid}}:v2:p0",
+                  "kind": "document",
+                  "label": "ACME annual report (version 2)",
+                  "excerpt": "What were ACME margins in 2024? The gross margin was 42 percent.",
+                  "locator": "ACME report · section Margins · passage 0",
+                  "available": true,
+                  "sourceDate": null
+                }
+              ],
+              "language": "en",
+              "conflicts": [],
+              "assumptions": [],
+              "calculations": [],
+              "schemaVersion": 1,
+              "interpretations": [],
+              "analysisReference": null,
+              "missingInformation": []
+            }
+          },
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "complete",
+            "summary": "Groceries spending stayed within the usual range.",
+            "evidence": [
+              {
+                "id": "document:{{uuid}}:v2:p0",
+                "kind": "document",
+                "label": "ACME annual report (version 2)",
+                "excerpt": "What were ACME margins in 2024? The gross margin was 42 percent.",
+                "locator": "ACME report · section Margins · passage 0",
+                "available": true,
+                "sourceDate": null
+              }
+            ],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": []
+          },
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": "2026-06-15T09:00:00.000Z",
+          "completedAt": "2026-06-15T09:00:00.000Z",
+          "createdAt": "2025-03-05T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z",
+          "steps": [
+            {
+              "stepId": "documents",
+              "state": "completed",
+              "attempt": 1,
+              "result": {
+                "ok": true,
+                "data": [
+                  {
+                    "id": "document:{{uuid}}:v2:p0",
+                    "kind": "document",
+                    "text": "What were ACME margins in 2024? The gross margin was 42 percent.",
+                    "score": 0.2,
+                    "title": "ACME annual report",
+                    "trust": "untrusted-evidence",
+                    "section": "Margins",
+                    "passageId": "{{uuid}}",
+                    "retrieval": "keyword",
+                    "documentId": "{{uuid}}",
+                    "pageNumber": null,
+                    "sourceName": "ACME report",
+                    "documentHash": "1111111111111111111111111111111111111111111111111111111111111111",
+                    "passageOrdinal": 0,
+                    "documentVersion": 2
+                  }
+                ],
+                "meta": {
+                  "mode": "hybrid",
+                  "partial": true,
+                  "semanticStatus": "unavailable"
+                }
+              },
+              "error": null,
+              "startedAt": "2026-06-15T09:00:00.000Z",
+              "completedAt": "2026-06-15T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "resumeAiInvestigation",
+      "method": "POST",
+      "path": "/api/ai-research/investigations/66666666-0000-4000-8000-000000000006/resume",
+      "body": {},
+      "fetch": {},
+      "status": 202,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "66666666-0000-4000-8000-000000000006",
+          "conversationId": null,
+          "question": "What were ACME margins?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "queued",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": null,
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": null,
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-06T09:00:00.000Z",
+          "updatedAt": "2025-03-06T09:00:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "getAiInvestigation",
+      "method": "GET",
+      "path": "/api/ai-research/investigations/66666666-0000-4000-8000-000000000006",
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"message\":{\"role\":\"assistant\",\"content\":\"Vision answer: {\\\"schemaVersion\\\":1,\\\"status\\\":\\\"complete\\\",\\\"depth\\\":\\\"quick\\\",\\\"language\\\":\\\"en\\\",\\\"summary\\\":\\\"Groceries spending stayed within the usual range.\\\",\\\"facts\\\":[],\\\"calculations\\\":[],\\\"interpretations\\\":[],\\\"assumptions\\\":[],\\\"missingInformation\\\":[],\\\"conflicts\\\":[],\\\"evidence\\\":[],\\\"analysisReference\\\":null}\"},\"done\":true,\"eval_count\":30,\"prompt_eval_count\":210}"
+        },
+        "http://127.0.0.1:11434/api/embed": {
+          "status": 200,
+          "body": "{\"model\":\"nomic-embed-text\",\"embeddings\":[[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25],[0.5,0.25]]}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "66666666-0000-4000-8000-000000000006",
+          "conversationId": null,
+          "question": "What were ACME margins?",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "partial",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "documents",
+                "args": {
+                  "mode": "hybrid",
+                  "limit": 6,
+                  "query": "What were ACME margins?"
+                },
+                "tool": "searchLocalResearchDocuments",
+                "purpose": "Retrieve cited local research passages",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": false,
+              "question": null
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope.",
+              "Quick mode used the deterministic bounded plan to avoid an extra local model pass."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "research"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {},
+          "result": {
+            "depth": "quick",
+            "facts": [],
+            "status": "partial",
+            "summary": "Evidence was collected, but the selected model did not return a valid structured synthesis.",
+            "evidence": [
+              {
+                "id": "document:{{uuid}}:v2:p0",
+                "kind": "document",
+                "label": "ACME annual report (version 2)",
+                "excerpt": "What were ACME margins in 2024? The gross margin was 42 percent.",
+                "locator": "ACME report · section Margins · passage 0",
+                "available": true,
+                "sourceDate": null
+              }
+            ],
+            "language": "en",
+            "conflicts": [],
+            "assumptions": [],
+            "calculations": [],
+            "schemaVersion": 1,
+            "interpretations": [],
+            "analysisReference": null,
+            "missingInformation": [
+              "Ollama POST /api/chat failed: fetch failed: http://127.0.0.1:11434/api/chat"
+            ]
+          },
+          "error": {
+            "code": "NETWORK_ERROR",
+            "message": "Ollama POST /api/chat failed: fetch failed: http://127.0.0.1:11434/api/chat"
+          },
+          "cancelRequestedAt": null,
+          "startedAt": "2026-06-15T09:00:00.000Z",
+          "completedAt": null,
+          "createdAt": "2025-03-06T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z",
+          "steps": [
+            {
+              "stepId": "documents",
+              "state": "completed",
+              "attempt": 1,
+              "result": {
+                "ok": true,
+                "data": [
+                  {
+                    "id": "document:{{uuid}}:v2:p0",
+                    "kind": "document",
+                    "text": "What were ACME margins in 2024? The gross margin was 42 percent.",
+                    "score": 0.2,
+                    "title": "ACME annual report",
+                    "trust": "untrusted-evidence",
+                    "section": "Margins",
+                    "passageId": "{{uuid}}",
+                    "retrieval": "keyword",
+                    "documentId": "{{uuid}}",
+                    "pageNumber": null,
+                    "sourceName": "ACME report",
+                    "documentHash": "1111111111111111111111111111111111111111111111111111111111111111",
+                    "passageOrdinal": 0,
+                    "documentVersion": 2
+                  }
+                ],
+                "meta": {
+                  "mode": "hybrid",
+                  "partial": true,
+                  "semanticStatus": "unavailable"
+                }
+              },
+              "error": null,
+              "startedAt": "2026-06-15T09:00:00.000Z",
+              "completedAt": "2026-06-15T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "deleteAiInvestigation",
+      "method": "DELETE",
+      "path": "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002",
+      "status": 204,
+      "response": {}
+    }
+  ]
+}

@@ -1,0 +1,206 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "steps": [
+    {
+      "operationId": "getAiStatus",
+      "method": "GET",
+      "path": "/api/ai/status",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "baseUrl": "http://127.0.0.1:11434",
+          "displayUrl": "http://127.0.0.1:11434",
+          "modelCount": 0,
+          "error": "Ollama GET /api/tags failed: fetch failed: http://127.0.0.1:11434/api/tags",
+          "code": "NETWORK_ERROR",
+          "hint": null,
+          "defaultModel": "llama3.1:8b",
+          "enabled": true
+        }
+      }
+    },
+    {
+      "operationId": "getAiModels",
+      "method": "GET",
+      "path": "/api/ai/models",
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later.",
+          "details": {
+            "ollamaCode": "NETWORK_ERROR"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getAiStatus",
+      "method": "GET",
+      "path": "/api/ai/status",
+      "fetch": {
+        "http://127.0.0.1:11434/api/tags": {
+          "status": 200,
+          "body": "{\"models\":[{\"name\":\"llama3.1:8b\",\"size\":4944515488,\"modified_at\":\"2025-02-01T10:00:00.000Z\",\"details\":{\"family\":\"llama\",\"parameter_size\":\"8.0B\",\"quantization_level\":\"Q4_K_M\"}},{\"name\":\"nomic-embed-text\"}]}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": true,
+          "baseUrl": "http://127.0.0.1:11434",
+          "displayUrl": "http://127.0.0.1:11434",
+          "modelCount": 2,
+          "error": null,
+          "code": null,
+          "hint": null,
+          "defaultModel": "llama3.1:8b",
+          "enabled": true
+        }
+      }
+    },
+    {
+      "operationId": "getAiModels",
+      "method": "GET",
+      "path": "/api/ai/models",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "name": "llama3.1:8b",
+              "size": 4944515488,
+              "family": "llama",
+              "parameterSize": "8.0B",
+              "quantization": "Q4_K_M",
+              "modifiedAt": "2025-02-01T10:00:00.000Z"
+            },
+            {
+              "name": "nomic-embed-text",
+              "size": null,
+              "family": null,
+              "parameterSize": null,
+              "quantization": null,
+              "modifiedAt": null
+            }
+          ],
+          "total": 2
+        }
+      }
+    },
+    {
+      "operationId": "getAiModels",
+      "method": "GET",
+      "path": "/api/ai/models",
+      "fetch": {
+        "http://127.0.0.1:11434/api/tags": {
+          "status": 500,
+          "body": "{\"error\":\"boom\"}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later.",
+          "details": {
+            "ollamaCode": "HTTP_ERROR"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "warmAiModel",
+      "method": "POST",
+      "path": "/api/ai/model/warm",
+      "body": {
+        "model": "llama3.1:8b"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/tags": {
+          "status": 200,
+          "body": "{\"models\":[{\"name\":\"llama3.1:8b\",\"size\":1024}]}"
+        },
+        "http://127.0.0.1:11434/api/show": {
+          "status": 200,
+          "body": "{\"model_info\":{\"general.architecture\":\"llama\",\"llama.block_count\":32,\"llama.context_length\":131072,\"llama.embedding_length\":4096,\"llama.attention.head_count\":32,\"llama.attention.head_count_kv\":8,\"llama.attention.key_length\":128,\"llama.attention.value_length\":128}}"
+        },
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"done\":true}"
+        }
+      },
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "warmAiModel",
+      "method": "POST",
+      "path": "/api/ai/model/warm",
+      "body": {
+        "model": " "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"model\" must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "releaseAiModel",
+      "method": "POST",
+      "path": "/api/ai/model/release",
+      "body": {},
+      "fetch": {
+        "http://127.0.0.1:11434/api/ps": {
+          "status": 200,
+          "body": "{\"models\":[]}"
+        }
+      },
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "releaseAiModel",
+      "method": "POST",
+      "path": "/api/ai/model/release",
+      "body": {
+        "model": "llama3.1:8b"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/tags": {
+          "status": 200,
+          "body": "{\"models\":[{\"name\":\"llama3.1:8b\",\"size\":1024}]}"
+        },
+        "http://127.0.0.1:11434/api/ps": {
+          "status": 200,
+          "body": "{\"models\":[{\"name\":\"llama3.1:8b\",\"model\":\"llama3.1:8b\"}]}"
+        },
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"done\":true}"
+        }
+      },
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "warmAiModel",
+      "method": "POST",
+      "path": "/api/ai/model/warm",
+      "body": {},
+      "status": 204,
+      "response": {}
+    }
+  ]
+}

@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-01
-updated: 2026-12-01
+date: 2026-12-03
+updated: 2026-12-03
 tags:
   [
     architecture,
@@ -1238,6 +1238,88 @@ recorded fetch-failure text, the crumb chase's own passthrough. The `researchMap
 (32 steps: the lists of both key types, the resolve shapes — held, stored, live, erroring and
 refused — the save with its zod issue texts and upsert shapes, the audits, and the deletes with
 their id rejections) pins them.
+
+The AI conversation CRUD runs in-process (`Areas/AiChat.swift` + `AI/AiChatRepository.swift`,
+the first P25 sub-phase): the five routes of `routes/ai.ts` over the `ai_conversations` and
+`ai_messages` tables — the bounded list (default 50, cap 200, `updated_at` newest first with
+the window's full count), the create with its loose title/model schema (an empty title is
+allowed, only type and the 200-character cap are checked; an explicit null model is the
+schema's own 400), the read with the presented tool rows (`toolResultPresentation` of the
+shared utils adds the card inference — rows, columns, axes and the pie sectors — only on the
+outgoing paths, never to what the model replays), the rename (trim, collapse, 60-character
+cap with an ellipsis) and the delete with its cascading messages. The case-insensitive UUID
+check of the router keeps any-case ids, and the `aiConversations` corpus (23 steps: the list
+variants, the create shapes, the presented read, the renames and the deletes) pins them. The
+chat routes themselves arrive with the chat sub-phase; JSON `POST /api/ai/chat` is not in the
+native client's allow-list and stays on Bun.
+
+The AI model routes run in-process too (`Areas/AiModels.swift` over `AI/OllamaClient.swift`,
+`AI/ContextTuner.swift` and `AI/AppleFoundation.swift`, the second P25 sub-phase): the Ollama
+REST client with its loose response schemas and error normalization (the unreachable, the
+HTTP error with Ollama's own `error` detail, the non-JSON and oversized bodies), the context
+tuner of ADR-248 (the 4k/8k/16k/32k buckets, the RAM-share ceiling with the weights and the
+f16 KV-cache bytes from `/api/show`, the loaded window that never steps down, the 10m/2m
+residency with the quarter-of-RAM unload), and the Apple Foundation wrapper of ADR-246 (the
+helper that speaks the Ollama chat format over stdin/stdout, with the 4,096-token trimming of
+`fitForAppleModel`). `getAiStatus` answers the normalized health probe (never throwing),
+`getAiModels` the installed models, and `warm`/`release` the best-effort residency hints that
+answer 204 whatever happens — registered before the enabled check, so a disabled chat is a
+no-op. `getAiModelFit` reports the machine's total memory, which no corpus can pin across
+hosts, so `AiModelTests` pins it (and the tuner's arithmetic) with an injected memory instead;
+the `aiModels` corpus (10 steps: the unreachable, the lists, the upstream 502 with its masked
+production message and `ollamaCode` detail, and the residency hints) pins the rest. The
+corpus stubs the loopback Ollama URL the way a deployment points `OLLAMA_URL` at the real one
+(the recorder grew a per-area `env` for it).
+
+The chat turn runs in-process (`Areas/AiChat.swift` over `AI/Chat/`, the third P25 sub-phase):
+`POST /api/ai/chat/stream` — the hand-written `AIChatStreamRequest`, an operation the generator
+has no route for and the client calls by path — answers the whole SSE text of one turn in one
+chunk, which `RoutingAPITransport.stream` feeds to the client reader. The area is
+`routes/ai.ts` phase by phase: the chat body schema with its joined 400s before the headers, the
+`createSseWriter` frames after them (`user_message`, `token`, `tool_call`, `tool_result`,
+`complete`, `error`, with the flush padding first and the service failures riding the `error`
+frame). `AI/Chat/AiChatService.swift` is `runChatTurn`: the conversation ensure with its
+default-title rename and model override, the per-conversation turn queue that keeps a retry
+behind the original append, the retry replay from the history before the interrupted turn, the
+ADR-110 \u00a74 server-side pre-call, the tool-call loop with its six-iteration cap and `error`
+fallback row, and the NDJSON deltas of `chatStream` as `token` frames. The prompt shaping
+(`AI/Chat/AiChatPrompts.swift`), the tuned request plan (`AI/Chat/AiChatPlan.swift` over the
+context tuner) and the tool dispatcher (`AI/Chat/AiChatTools.swift` with the expense, planned,
+portfolio, research and tax domains of `AI/Chat/AiTools*.swift`) mirror their TypeScript modules
+over the same repository. The SSE answer is compared byte-for-byte, so the wire rows
+(`AiChatRepository.Message.wire`, the presentation of `AiToolPresentation.js`) keep the
+TypeScript objects' own key order, and the recorder masks the server-generated UUIDs of an
+event-stream answer exactly like a JSON answer's. The `aiChat` corpus (16 steps: the body
+schema's 400s, the unknown-conversation and retry error frames, the retry replay with its
+persisted row read back, the plain streamed turn, the default-title rename with the model
+override, the pre-call digest, the unreachable Ollama and the iteration-cap tool loop) records
+the raw SSE text under the area's fixed clock.
+
+The research AI routes run in-process too: the documents of `Areas/AiResearchDocumentsArea.swift`
+(`listAiResearchDocuments`, the multipart `createAiResearchDocument`, `deleteAiResearchDocument`)
+over the ingest of `AI/AiResearchDocumentRepository.swift` — the fatal utf-8 decode, the
+entity-aware HTML cleaner, the markdown-heading sections, the passage assembly around the
+1800-character target, the duplicate and version rules of the single transaction, and the
+degradation to unembedded passages when the embedding model is not configured — and the
+investigations of `Areas/AiInvestigationsArea.swift` (`createAiInvestigation`, `getAiInvestigation`,
+`resumeAiInvestigation`, `cancelAiInvestigation`, `deleteAiInvestigation`) over the plan, the step
+execution, the evidence collection and the synthesis of `AI/Chat/AiInvestigationService.swift` with
+the job and step rows of `AI/AiInvestigationRepository.swift`. The jobs the create and the resume
+start run beside the answered row, exactly as the Bun backend's background task has finished by
+the time the next request reads the job; the resume's clarification and scope guards keep the
+middleware's forwarded-4xx shape (400 "Bad Request" with `VALIDATION_ERROR`, 409 "Conflict" with
+`CONFLICT`), and a synthesis failure falls back to the partial answer with the `NETWORK_ERROR`
+detail the corpus pins. The `aiResearchDocuments` corpus (18 steps) and the `aiResearch` corpus
+(34 steps) both record under the fixed clock against the stubbed loopback Ollama; a created job's
+random id never reaches a later step's path, so the corpus seeds the jobs it resumes with fixed
+ids instead. The fuzzing twins cover what the hand-written steps did not choose: the
+`aiResearchDocuments-mutations` corpus (380 steps) mutates the multipart fields, the file
+names, the content types and the uploaded bytes, and the `aiResearch-mutations` corpus
+(380 steps) mutates the strict request, resume and scope bodies over the seeded jobs — the
+public research modes stay on their validation errors there, so every job the corpus runs
+stays local-only against the stubbed Ollama. GET `/:id` of the documents and
+`GET /investigations` are not in the native client's
+allow-list and stay on Bun, like JSON `POST /api/ai/chat`.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

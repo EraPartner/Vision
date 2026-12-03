@@ -586,12 +586,35 @@ Notes for that stack, from the P24 branch's pass over it:
 The backend is Ollama (ADR-229). The Apple Foundation Models helper `vision-apple-ai` is already
 Swift (ADR-246).
 
-- [ ] Model: `getAiStatus`, `getAiModels`, `getAiModelFit`, `warmAiModel`, `releaseAiModel`
-- [ ] Conversations: `getAiConversations`, `createAiConversation`, `getAiConversation`,
+- [x] Model: `getAiStatus`, `getAiModels`, `getAiModelFit`, `warmAiModel`, `releaseAiModel`
+      (P25, `Areas/AiModels.swift` over `AI/OllamaClient.swift` + `AI/ContextTuner.swift` +
+      `AI/AppleFoundation.swift`; `getAiModelFit`'s machine-dependent answer is pinned by
+      `AiModelTests`, the `aiModels` corpus pins the rest. JSON `POST /api/ai/chat` is not in
+      the native client's allow-list and stays on Bun, like `getWatchlistItem`.)
+- [x] Conversations: `getAiConversations`, `createAiConversation`, `getAiConversation`,
       `updateAiConversation`, `deleteAiConversation`, and the SSE `aiChatStream`
-- [ ] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
+      (P25: the conversation CRUD — `Areas/AiChat.swift` + `AI/AiChatRepository.swift`, the
+      `aiConversations` corpus; the chat sub-phase adds `AI/Chat/` — the turn orchestrator, the
+      prompt shaping, the tuned request plan and the tool dispatcher over the already-ported
+      area engines — with the `aiChat` corpus recording the raw SSE text under a fixed clock.
+      The P25 fuzzing task added the `aiConversations-mutations` (466 steps), the
+      `aiModels-mutations` (230 steps) and the `aiChat-mutations` (465 steps) corpora over
+      these three areas; the research sub-phase's fuzzing pass added the
+      `aiResearchDocuments-mutations` (380 steps, mutated multipart fields, file names,
+      content types and bytes) and the `aiResearch-mutations` (380 steps, mutated request,
+      resume and scope bodies over the seeded jobs) corpora — the public research modes
+      stay on their validation errors there, so no job the corpus runs calls an unstubbed
+      provider.)
+- [x] Research AI: `listAiResearchDocuments`, `createAiResearchDocument` (multipart),
       `deleteAiResearchDocument`, `createAiInvestigation`, `getAiInvestigation`,
       `deleteAiInvestigation`, `resumeAiInvestigation`, `cancelAiInvestigation`
+      (P25: `Areas/AiResearchDocumentsArea.swift` over `AI/AiResearchDocumentRepository.swift`
+      and `Areas/AiInvestigationsArea.swift` over `AI/Chat/AiInvestigationService.swift` +
+      `AI/AiInvestigationRepository.swift`; the `aiResearchDocuments` corpus (18 steps) and the
+      `aiResearch` corpus (34 steps) record under the fixed clock against the stubbed loopback
+      Ollama, the seeded jobs carry fixed ids because a created job's masked id never reaches a
+      later step's path, and the jobs the routes start run beside the answered row the way the
+      Bun background task does by the time the next request reads the job.)
 
 ### P26 Admin
 

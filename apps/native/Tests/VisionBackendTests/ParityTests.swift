@@ -110,9 +110,13 @@ import VisionNativeCore
     }
 
     /// The recorder's `fetch`: a recorded answer by URL, anything else unreachable. A step can
-    /// replace the answers for the steps from it on.
-    final class StubFetcher: ProviderFetching {
-        struct Unreachable: Error { let url: URL }
+    /// replace the answers for the steps from it on. The Ollama client's POST answers come
+    /// from the same recorded stubs (the corpus's stubbed Ollama ignores the request body).
+    final class StubFetcher: OllamaFetching {
+        struct Unreachable: Error, ProviderFailure {
+            let url: URL
+            var failureMessage: String { "fetch failed: \(url.absoluteString)" }
+        }
         private let stubs: Mutex<[String: Stub]>
 
         init(stubs: [String: Stub]) { self.stubs = Mutex(stubs) }
@@ -120,6 +124,11 @@ import VisionNativeCore
         func replace(_ next: [String: Stub]) { stubs.withLock { $0 = next } }
 
         func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+            guard let stub = stubs.withLock({ $0[url.absoluteString] }) else { throw Unreachable(url: url) }
+            return ProviderResponse(status: stub.status, body: Data(stub.body.utf8))
+        }
+
+        func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
             guard let stub = stubs.withLock({ $0[url.absoluteString] }) else { throw Unreachable(url: url) }
             return ProviderResponse(status: stub.status, body: Data(stub.body.utf8))
         }
@@ -146,13 +155,18 @@ import VisionNativeCore
         .appendingPathComponent("parity")
 
     /// A database file as `runMigrations` leaves it, plus the area's seed.
-    static func migratedDatabase(seed: [String]) throws -> URL {
+    /// `wall` is the clock the seed's triggers read through `now()`: a corpus recorded under
+    /// a fixed `now` seeded under that instant (`trg_ai_messages_touch_conversation`, say).
+    static func migratedDatabase(
+        seed: [String],
+        wall: @escaping @Sendable () -> SQLTimestamps.Instant = SQLConnectionClock.systemNow
+    ) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("vision-parity-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("vision.sqlite3")
         let db = try SQLiteConnection(path: file.path)
-        try db.registerVisionFunctions()
+        try db.registerVisionFunctions(clock: SQLConnectionClock(wall: wall))
         try db.registerSchemaFunctions()
         try db.execute("PRAGMA foreign_keys = OFF")
         try db.execute("BEGIN IMMEDIATE")
@@ -282,9 +296,10 @@ import VisionNativeCore
 
     static func replay(_ area: String, relativeTolerance: Double = 0) async throws {
         let data = try Data(contentsOf: corpusDirectory.appendingPathComponent("\(area).json"))
+        // The AI areas' `OLLAMA_URL` (the recorder sets it from the corpus before the backend
+        // loads; the Swift backend reads it live for the same stubbed loopback Ollama).
+        setenv("OLLAMA_URL", "http://127.0.0.1:11434", 1)
         let corpus = try JSONDecoder().decode(Corpus.self, from: data)
-        let file = try migratedDatabase(seed: corpus.seed)
-        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         // The instant the corpus recorded under: a today-dependent area replays on the
         // same wall clock, an ordinary one on the real one.
         let now: Int64
@@ -298,6 +313,11 @@ import VisionNativeCore
         // clock wrote a later time at every step.
         let advancesPerStep = corpus.now == nil
         let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
+        // The recorder seeded under `setSystemTime` too, so a frozen corpus's seed triggers
+        // read the same `now()`; a real-clock corpus seeds on the real clock as before.
+        let file = try advancesPerStep
+            ? migratedDatabase(seed: corpus.seed) : migratedDatabase(seed: corpus.seed, wall: wall)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
@@ -325,8 +345,29 @@ import VisionNativeCore
             } else if step.hasBody {
                 body = rawSteps[index].objectValue?["body"].map { Data($0.jsonText.utf8) }
             }
-            let request = APIRequest(method: method, url: url, headers: headers, body: body, timeout: 30)
+            var request = APIRequest(method: method, url: url, headers: headers, body: body, timeout: 30)
+            // Express routes non-strictly: an empty trailing `{id}` (`/items/`) is the parent
+            // path `/items`, so a fuzzed empty id can land on the list route. The native app
+            // leaves such a path to its fallback; the replay serves the parent route Express ran.
+            var expectedOperationId = step.operationId
+            var parentLeftToFallback = false
+            if backend.match(request) == nil, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                parts.percentEncodedPath.count > 1, parts.percentEncodedPath.hasSuffix("/")
+            {
+                parts.percentEncodedPath.removeLast()
+                if let parentURL = parts.url {
+                    let parent = APIRequest(method: method, url: parentURL, headers: headers, body: body, timeout: 30)
+                    if let parentMatch = backend.match(parent) {
+                        request = parent
+                        expectedOperationId = parentMatch.0.operationId
+                    } else {
+                        // Neither the path nor its parent is ported: Bun answers it on both sides.
+                        parentLeftToFallback = true
+                    }
+                }
+            }
             guard let matched = backend.match(request) else {
+                if parentLeftToFallback, step.status != 404 { continue }
                 // Express's own "Not Found" for a path no route template serves (an empty id):
                 // no handler answers it on either side, and the app's fallback carries it.
                 let recorded = rawSteps[index].objectValue?["response"]?.objectValue?["error"]?.objectValue
@@ -335,7 +376,7 @@ import VisionNativeCore
                 #expect(expressNotFound, "\(label) is not ported")
                 continue
             }
-            #expect(matched.0.operationId == step.operationId, "\(label)")
+            #expect(matched.0.operationId == expectedOperationId, "\(label)")
             let response = try await transport.send(request)
             if response.status >= 500, step.status < 500 {
                 print("parity server-error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
@@ -567,9 +608,31 @@ import VisionNativeCore
         "portfolio-commit-mutations", "portfolio-uploads-mutations",
         "portfolio-rollback-mutations", "portfolio-repairs-mutations", "portfolio-figures-mutations",
         "account-totals-mutations", "bank-balances-mutations", "savedCharts-mutations",
+        "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
+        "aiResearchDocuments-mutations", "aiResearch-mutations",
     ])
     func mutations(_ area: String) async throws {
         try await Self.replay(area)
+    }
+
+    @Test func aiConversations() async throws {
+        try await Self.replay("aiConversations")
+    }
+
+    @Test func aiModels() async throws {
+        try await Self.replay("aiModels")
+    }
+
+    @Test func aiChat() async throws {
+        try await Self.replay("aiChat")
+    }
+
+    @Test func aiResearchDocuments() async throws {
+        try await Self.replay("aiResearchDocuments")
+    }
+
+    @Test func aiResearch() async throws {
+        try await Self.replay("aiResearch")
     }
 
     /// Every recorded corpus in `parity/` is replayed by a test above, so a recording added
@@ -594,6 +657,9 @@ import VisionNativeCore
             "analysisSavedWrites", "analysisProposals", "analysisMonitors", "analysisExtensions",
             "analysisExecution", "watchlist", "market", "providerKeys", "researchDossiers",
             "research", "researchMacro", "researchForecast", "researchMappings",
+            "aiConversations", "aiModels", "aiChat", "aiResearchDocuments", "aiResearch",
+            "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
+            "aiResearchDocuments-mutations", "aiResearch-mutations",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)
@@ -634,7 +700,10 @@ import VisionNativeCore
             let data = try Data(contentsOf: Self.corpusDirectory.appendingPathComponent(file))
             covered.formUnion(try JSONDecoder().decode(Corpus.self, from: data).steps.map(\.operationId))
         }
-        #expect(PortedOperations.ids.isSubset(of: covered))
+        // GET /api/ai/model/fit reports the machine's total memory, which no corpus can pin
+        // across hosts; its Swift port is covered by AiModelTests instead.
+        let corpusExemptIds: Set<String> = ["getAiModelFit"]
+        #expect(PortedOperations.ids.subtracting(corpusExemptIds).isSubset(of: covered))
     }
 }
 

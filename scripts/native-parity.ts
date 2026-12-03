@@ -95,6 +95,12 @@ interface ParityArea {
    * `setSystemTime`; the Swift replay passes it to `BackendDatabase` as its wall clock.
    */
   now?: string;
+  /**
+   * Environment variables set before any backend module loads (the AI areas point
+   * `OLLAMA_URL` at the corpus's stubbed Ollama, the way a deployment points it at the real
+   * one).
+   */
+  env?: Record<string, string>;
 }
 
 /** Recorded in place of today's date (APP_TIMEZONE Europe/Brussels): the replay substitutes its own. */
@@ -8747,6 +8753,1163 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+
+  // ── P25: the AI areas ──
+  //
+  // The Ollama REST API the AI routes call is stubbed by URL exactly like the providers are:
+  // the recorder's fetch stub replaces globalThis.fetch for every outbound call, so the
+  // corpus pins the client's normalization (the unreachable, the HTTP error with its
+  // upstream detail, the loose response schemas) and the residency hints' best-effort 204s.
+  // GET /api/ai/model/fit reports the machine's total memory (`os.totalmem()`), which no
+  // corpus can pin across hosts; its Swift port is covered by AiModelTests instead.
+  "aiModels": {
+    router: { module: "ai.ts", mountPath: "/api/ai" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    seed: [],
+    steps: [
+      // Unreachable: every status field degrades to the failure shape.
+      {
+        operationId: "getAiStatus",
+        method: "GET",
+        path: "/api/ai/status",
+      },
+      {
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+      },
+      // Reachable: the normalized status and the model list.
+      {
+        operationId: "getAiStatus",
+        method: "GET",
+        path: "/api/ai/status",
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 200,
+            body: JSON.stringify({
+              models: [
+                {
+                  name: "llama3.1:8b",
+                  size: 4944515488,
+                  modified_at: "2025-02-01T10:00:00.000Z",
+                  details: {
+                    family: "llama",
+                    parameter_size: "8.0B",
+                    quantization_level: "Q4_K_M",
+                  },
+                },
+                { name: "nomic-embed-text" },
+              ],
+            }),
+          },
+        },
+      },
+      {
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+      },
+      // An HTTP error with Ollama's own error body becomes the upstream 502.
+      {
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 500,
+            body: JSON.stringify({ error: "boom" }),
+          },
+        },
+      },
+      // The residency hints are best-effort: whatever happens, 204.
+      {
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body: { model: "llama3.1:8b" },
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 200,
+            body: JSON.stringify({
+              models: [{ name: "llama3.1:8b", size: 1024 }],
+            }),
+          },
+          "http://127.0.0.1:11434/api/show": {
+            status: 200,
+            body: JSON.stringify({
+              model_info: {
+                "general.architecture": "llama",
+                "llama.block_count": 32,
+                "llama.context_length": 131072,
+                "llama.embedding_length": 4096,
+                "llama.attention.head_count": 32,
+                "llama.attention.head_count_kv": 8,
+                "llama.attention.key_length": 128,
+                "llama.attention.value_length": 128,
+              },
+            }),
+          },
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: JSON.stringify({ done: true }),
+          },
+        },
+      },
+      // A blank model in the body is the schema's own 400.
+      {
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body: { model: " " },
+      },
+      // Release of a model that is not resident is a no-op.
+      {
+        operationId: "releaseAiModel",
+        method: "POST",
+        path: "/api/ai/model/release",
+        body: {},
+        fetch: {
+          "http://127.0.0.1:11434/api/ps": {
+            status: 200,
+            body: JSON.stringify({ models: [] }),
+          },
+        },
+      },
+      // Release of the resident model asks Ollama to unload it.
+      {
+        operationId: "releaseAiModel",
+        method: "POST",
+        path: "/api/ai/model/release",
+        body: { model: "llama3.1:8b" },
+        fetch: {
+          "http://127.0.0.1:11434/api/tags": {
+            status: 200,
+            body: JSON.stringify({
+              models: [{ name: "llama3.1:8b", size: 1024 }],
+            }),
+          },
+          "http://127.0.0.1:11434/api/ps": {
+            status: 200,
+            body: JSON.stringify({
+              models: [{ name: "llama3.1:8b", model: "llama3.1:8b" }],
+            }),
+          },
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: JSON.stringify({ done: true }),
+          },
+        },
+      },
+      // A fetch failure during a hint is swallowed: still 204.
+      {
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body: {},
+      },
+    ],
+  },
+
+  // The conversation CRUD of routes/ai.ts: the bounded list, the loose create schema, the
+  // read with the presented tool messages, the rename and the delete. The chat routes need
+  // the tool dispatcher and arrive with their own corpus in the chat sub-phase.
+  "aiConversations": {
+    router: { module: "ai.ts", mountPath: "/api/ai" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    seed: [
+      `INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES
+        ('11111111-1111-4111-8111-111111111111', 'Groceries month', 'llama3.1:8b', '2025-03-01T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z'),
+        ('22222222-2222-4222-8222-222222222222', 'New conversation', 'mistral:7b', '2025-03-03T09:00:00.000000Z', '2025-03-03T10:00:00.000000Z'),
+        ('33333333-3333-4333-8333-333333333333', 'Portfolio review', 'llama3.1:8b', '2025-03-04T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, created_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', 'user', 'What did I spend on groceries?', '2025-03-01T09:01:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', 'assistant', 'You spent 42.50 EUR.', '2025-03-01T09:01:05.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, tool_name, tool_args, tool_result, created_at) VALUES
+        ('66666666-6666-4666-8666-666666666666', '33333333-3333-4333-8333-333333333333', 'tool', null, 'getSpendByCategory',
+          vision_jsonb('{"from":"2025-01-01","to":"2025-01-31"}'),
+          vision_jsonb('{"ok":true,"data":[{"category":"Groceries","total":42.5,"count":2},{"category":"Rent","total":10,"count":1}],"meta":{"from":"2025-01-01","to":"2025-01-31","rowsScanned":3,"categoryCount":2,"currency":"EUR","renderAs":"bar","xField":"category","yField":"total"}}'),
+          '2025-03-04T09:01:00.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES
+        ('77777777-7777-4777-8777-777777777777', '33333333-3333-4333-8333-333333333333', 'assistant', 'The groceries category dominates.', 'error', '2025-03-04T09:01:06.000000Z')`,
+    ],
+    steps: [
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?limit=2",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?limit=0",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?limit=999&offset=1",
+      },
+      {
+        operationId: "getAiConversations",
+        method: "GET",
+        path: "/api/ai/conversations?offset=2&limit=1.9",
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: {},
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "  Tax questions  " },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "x".repeat(200) },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "x".repeat(201) },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: 5 },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "", model: "" },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { model: null },
+      },
+      {
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body: { title: "Too long", model: " ", extra: 1 },
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/11111111-1111-4111-8111-111111111111",
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/33333333-3333-4333-8333-333333333333",
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/not-a-uuid",
+      },
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/99999999-9999-4999-8999-999999999999",
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+        body: { title: "Renamed" },
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+        body: { title: " " },
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+        body: { title: "x".repeat(201) },
+      },
+      {
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: "/api/ai/conversations/99999999-9999-4999-8999-999999999999",
+        body: { title: "Missing" },
+      },
+      {
+        operationId: "deleteAiConversation",
+        method: "DELETE",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      },
+      {
+        operationId: "deleteAiConversation",
+        method: "DELETE",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      },
+    ],
+  },
+
+  // POST /api/ai/chat/stream: one streamed turn as the raw SSE text the route writes, with
+  // the Ollama /api/chat answer stubbed by URL exactly like the model corpus stubs it. A
+  // stub serves every iteration of the tool loop the same body, so a stubbed tool call
+  // repeats until the iteration cap: the corpus pins the frames of the cap fallback too.
+  // The whole area records under a fixed clock: the ids and timestamps the turn writes are
+  // masked or fixed, so the SSE text replays byte-for-byte on any day.
+  "aiChat": {
+    router: { module: "ai.ts", mountPath: "/api/ai" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES
+        ('11111111-1111-4111-8111-111111111111', 'Groceries month', 'llama3.1:8b', '2025-03-01T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z'),
+        ('22222222-2222-4222-8222-222222222222', 'Portfolio review', 'llama3.1:8b', '2025-03-03T09:00:00.000000Z', '2025-03-03T10:00:00.000000Z'),
+        ('33333333-3333-4333-8333-333333333333', 'New conversation', 'llama3.1:8b', '2025-03-05T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES
+        ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', 'user', 'What did I spend on groceries?', 'complete', '2025-03-01T09:01:00.000000Z'),
+        ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', 'assistant', 'You spent 42.50 EUR.', 'complete', '2025-03-01T09:01:05.000000Z')`,
+      `INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES
+        ('66666666-6666-4666-8666-666666666666', '22222222-2222-4222-8222-222222222222', 'user', 'Summarize my portfolio.', 'complete', '2025-03-03T09:01:00.000000Z')`,
+    ],
+    steps: [
+      // The chat body schema's own 400s travel the envelope: they fire before the writer.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "" },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "   " },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "x".repeat(4001) },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { conversationId: "not-a-uuid", message: "hi" },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "hi", useTools: "yes" },
+      },
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "hi", model: " " },
+      },
+      // An unknown conversation fails inside the turn, after the headers: the error rides
+      // the SSE `error` frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { conversationId: "99999999-9999-4999-8999-999999999999", message: "hi" },
+      },
+      // A retry of a turn that already completed is the service's own 409 error frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          conversationId: "11111111-1111-4111-8111-111111111111",
+          message: "ignored",
+          retryLastTurn: true,
+        },
+      },
+      // A retry without a conversation cannot replay any turn.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "ignored", retryLastTurn: true },
+      },
+      // A retry replays the seeded trailing user row: no new user_message frame, and the
+      // complete turn lands after the assistant answer.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          conversationId: "22222222-2222-4222-8222-222222222222",
+          message: "ignored",
+          useTools: false,
+          retryLastTurn: true,
+        },
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: [
+              JSON.stringify({
+                message: { role: "assistant", content: "Your portfolio is small." },
+                done: false,
+              }),
+              JSON.stringify({ done: true, eval_count: 12, prompt_eval_count: 40 }),
+            ].join("\n"),
+          },
+        },
+      },
+      // The read shows the row the retry persisted (the seeded user row keeps its place:
+      // the two rows' timestamps differ, so the corpus's order is the query's own).
+      {
+        operationId: "getAiConversation",
+        method: "GET",
+        path: "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      },
+      // A plain streamed turn on a fresh conversation: the persisted user row, the content
+      // deltas and the terminal `complete` frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "How much did I spend on groceries?", useTools: false },
+      },
+      // A turn on the untitled conversation: the model override sticks and the default
+      // title is replaced by the truncated message.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          conversationId: "33333333-3333-4333-8333-333333333333",
+          message: "What stands out in my finances?",
+          model: "mistral:7b",
+          useTools: false,
+        },
+      },
+      // The model pre-call of ADR-110 §4: the digest tool runs before the model turn and
+      // its row streams as a tool_call/tool_result pair.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: {
+          message: "What stands out in my finances?",
+          useTools: false,
+          insightsPreCall: true,
+        },
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: [
+              JSON.stringify({
+                message: { role: "assistant", content: "Nothing stands out yet." },
+                done: false,
+              }),
+              JSON.stringify({ done: true, eval_count: 18, prompt_eval_count: 90 }),
+            ].join("\n"),
+          },
+        },
+      },
+      // An unreachable Ollama is the provider failure the stream reports as an error frame.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "Try again", useTools: false },
+        fetch: {},
+      },
+      // A stubbed tool call repeats for every iteration of the loop, so the turn falls
+      // through to the iteration-cap assistant message with its `error` status.
+      {
+        operationId: "aiChatStream",
+        method: "POST",
+        path: "/api/ai/chat/stream",
+        body: { message: "Break down my spending by category.", useTools: true },
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: [
+              JSON.stringify({
+                message: {
+                  role: "assistant",
+                  content: "",
+                  tool_calls: [
+                    {
+                      function: {
+                        name: "getSpendByCategory",
+                        arguments: { from: "2025-01-01", to: "2025-01-31" },
+                      },
+                    },
+                  ],
+                },
+                done: false,
+              }),
+              JSON.stringify({
+                done: true,
+                eval_count: 30,
+                prompt_eval_count: 210,
+                total_duration: 2_000_000_000,
+              }),
+            ].join("\n"),
+          },
+        },
+      },
+    ],
+  },
+
+  // The research document routes of routes/aiResearchDocuments.ts: the bounded list, the
+  // multipart ingest over services/aiResearchDocuments.ts (the extraction, the Ollama
+  // embeddings, the duplicate and version rules of the repository) and the delete. GET
+  // /:id is not in the native client's allow-list and stays on Bun. A ready upload's
+  // Ollama /api/embed answer is stubbed by URL exactly like the chat stubs; an
+  // unreachable embedding endpoint degrades to passages without embeddings, the
+  // service's own fallback. The whole area records under the fixed clock: the ingest
+  // writes now() timestamps the replay compares by form.
+  aiResearchDocuments: {
+    router: {
+      module: "aiResearchDocuments.ts",
+      mountPath: "/api/ai-research/documents",
+    },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version, extraction_status, extraction_error, created_at, updated_at) VALUES
+        ('aaaaaaaa-0000-4000-8000-000000000001', 'ACME annual report', 'ACME report', 'text/plain', '1111111111111111111111111111111111111111111111111111111111111111', 2, 'ready', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO ai_research_passages (id, document_id, ordinal, page_number, section, content, created_at) VALUES
+        ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 0, NULL, 'Margins', 'What were ACME margins in 2024? The gross margin was 42 percent.', '2025-03-01T09:00:00.000000Z')`,
+    ],
+    fetch: {
+      "http://127.0.0.1:11434/api/embed": {
+        status: 200,
+        body: JSON.stringify({
+          model: "nomic-embed-text",
+          embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+        }),
+      },
+    },
+    steps: [
+      {
+        operationId: "listAiResearchDocuments",
+        method: "GET",
+        path: "/api/ai-research/documents",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/not-a-uuid",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/99999999-9999-4999-8999-999999999999",
+      },
+      // The happy path: a ready text upload with both text fields, one passage.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "Q1 notes", source_name: "q1-notes.txt" },
+          files: [
+            filePart(
+              textBytes(
+                "What were ACME margins in 2024? The gross margin was 42 percent.",
+              ),
+              "q1.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // The same source and bytes return the stored document unchanged: the duplicate rule.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "Q1 notes again", source_name: "q1-notes.txt" },
+          files: [
+            filePart(
+              textBytes(
+                "What were ACME margins in 2024? The gross margin was 42 percent.",
+              ),
+              "q1-copy.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // The same source with new bytes is the next version.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [
+            filePart(
+              textBytes(
+                "The 2025 gross margin improved to 44 percent of revenue.",
+              ),
+              "q1-v2.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // An unreachable embedding endpoint degrades to a ready document without embeddings.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        fetch: {},
+        multipart: {
+          fields: { source_name: "offline-notes.txt" },
+          files: [
+            filePart(
+              textBytes("Offline evidence text."),
+              "offline.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // The embed stub comes back for the rest of the area.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        fetch: {
+          "http://127.0.0.1:11434/api/embed": {
+            status: 200,
+            body: JSON.stringify({
+              model: "nomic-embed-text",
+              embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+            }),
+          },
+        },
+        multipart: {
+          files: [
+            filePart(
+              textBytes("%PDF-1.4 fake pdf bytes"),
+              "report.pdf",
+              "application/pdf",
+            ),
+          ],
+        },
+      },
+      // text/html runs the entity-aware cleaner; the status stays ready.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "ACME html notes", source_name: "acme.html" },
+          files: [
+            filePart(
+              textBytes(
+                "<html><body><p>Gross margin &amp;lt; was 42%.</p><script>evil()</script><p>Second line.</p></body></html>",
+              ),
+              "acme.html",
+              "text/html",
+            ),
+          ],
+        },
+      },
+      // A NUL byte in the text fails the utf-8 decode.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [filePart([65, 0, 66], "binary.txt", "text/plain")],
+        },
+      },
+      // An empty file reaches the service's own guard and becomes the wrapped 400.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [filePart([], "empty.txt", "text/plain")],
+        },
+      },
+      // No file part at all is the route's own 400.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "No file" },
+          files: [],
+        },
+      },
+      // Empty text fields fall back to the uploaded file's name.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { title: "", source_name: "" },
+          files: [
+            filePart(
+              textBytes("Named by the file."),
+              "fallback.txt",
+              "text/plain",
+            ),
+          ],
+        },
+      },
+      // An unsupported type that is not the PDF special case.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          files: [
+            filePart(
+              textBytes("raw bytes"),
+              "blob.bin",
+              "application/octet-stream",
+            ),
+          ],
+        },
+      },
+      // A markdown heading becomes the passage's section.
+      {
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: {
+          fields: { source_name: "notes.md" },
+          files: [
+            filePart(
+              textBytes("# Heading\n\nBody under the heading."),
+              "notes.md",
+              "text/markdown",
+            ),
+          ],
+        },
+      },
+      // The list again: every ingest, newest first.
+      {
+        operationId: "listAiResearchDocuments",
+        method: "GET",
+        path: "/api/ai-research/documents",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/aaaaaaaa-0000-4000-8000-000000000001",
+      },
+      {
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: "/api/ai-research/documents/aaaaaaaa-0000-4000-8000-000000000001",
+      },
+    ],
+  },
+
+  // The AI investigations of routes/ai.ts's sibling routes/aiResearch.ts: the strict
+  // request schema, the job rows, the resume of waiting/failed/queued jobs and the
+  // cancel. The jobs the routes start run against the stubbed Ollama (/api/chat for the
+  // planner and the synthesis, /api/embed for the document search); the seeded jobs have
+  // fixed ids because a created job's random id never reaches a later step's path. The
+  // area records under the fixed clock: every timestamp the run writes compares by form.
+  aiResearch: {
+    router: { module: "aiResearch.ts", mountPath: "/api/ai-research" },
+    env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO ai_research_documents (id, title, source_name, media_type, content_sha256, version, extraction_status, extraction_error, created_at, updated_at) VALUES
+        ('aaaaaaaa-0000-4000-8000-000000000001', 'ACME annual report', 'ACME report', 'text/plain', '1111111111111111111111111111111111111111111111111111111111111111', 2, 'ready', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')`,
+      `INSERT INTO ai_research_passages (id, document_id, ordinal, page_number, section, content, created_at) VALUES
+        ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', 0, NULL, 'Margins', 'What were ACME margins in 2024? The gross margin was 42 percent.', '2025-03-01T09:00:00.000000Z')`,
+      // A waiting job: the comparison ambiguity stopped it before any step ran.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, created_at, updated_at) VALUES
+        ('11111111-0000-4000-8000-000000000001', 'Compare my spending this month', 'local', NULL, 'quick', 'en', 'waiting',
+          vision_jsonb('{"scope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{"schemaVersion":1,"resolvedScope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"assumptions":["All accounts in the selected workspaces are in scope."],"ambiguity":{"material":true,"question":"Which comparison periods should Vision use?"},"steps":[{"id":"context","tool":"getCategories","args":{},"purpose":"Establish the available analysis context","dependsOn":[],"canRunInParallel":true}],"answerDepth":"quick","language":"en"}'),
+          vision_jsonb('{}'), '2025-03-02T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z')`,
+      // A completed job with a stored plan, result and checkpoint.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, result_json, started_at, completed_at, created_at, updated_at) VALUES
+        ('22222222-0000-4000-8000-000000000002', 'What is my category tree?', 'local', NULL, 'quick', 'en', 'completed',
+          vision_jsonb('{"scope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{"schemaVersion":1,"resolvedScope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"assumptions":["All accounts in the selected workspaces are in scope."],"ambiguity":{"material":false,"question":null},"steps":[{"id":"context","tool":"getCategories","args":{},"purpose":"Establish the available analysis context","dependsOn":[],"canRunInParallel":true}],"answerDepth":"quick","language":"en"}'),
+          vision_jsonb('{}'),
+          vision_jsonb('{"schemaVersion":1,"status":"complete","depth":"quick","language":"en","summary":"The category tree is empty.","facts":[],"calculations":[],"interpretations":[],"assumptions":[],"missingInformation":[],"conflicts":[],"evidence":[],"analysisReference":null}'),
+          '2025-03-02T09:00:05.000000Z', '2025-03-02T09:00:06.000000Z', '2025-03-02T09:00:00.000000Z', '2025-03-02T09:00:06.000000Z')`,
+      // A queued job, for the cancel of a live one.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES
+        ('33333333-0000-4000-8000-000000000003', 'What were ACME margins?', 'local', NULL, 'quick', 'en', 'queued',
+          vision_jsonb('{"scope":{"workspaces":["research"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{}'), '2025-03-03T09:00:00.000000Z', '2025-03-03T09:00:00.000000Z')`,
+      // A failed job with a completed local step and a stored provider result, for the
+      // resume that resets the retryable steps and clears the checkpoint.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, plan_json, checkpoint_json, result_json, error_json, started_at, completed_at, created_at, updated_at) VALUES
+        ('44444444-0000-4000-8000-000000000004', 'What are my balances?', 'local', NULL, 'quick', 'en', 'failed',
+          vision_jsonb('{"scope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{"schemaVersion":1,"resolvedScope":{"workspaces":["budgeting"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"assumptions":["All accounts in the selected workspaces are in scope."],"ambiguity":{"material":false,"question":null},"steps":[{"id":"balances","tool":"getBankBalances","args":{},"purpose":"Establish current account balances","dependsOn":[],"canRunInParallel":true}],"answerDepth":"quick","language":"en"}'),
+          vision_jsonb('{"providerResult":{"schemaVersion":1,"status":"abstained","depth":"quick","language":"en","summary":"There is not enough verified evidence to answer this question.","facts":[],"calculations":[],"interpretations":[],"assumptions":[],"missingInformation":["A valid structured model response is unavailable."],"conflicts":[],"evidence":[],"analysisReference":null}}'),
+          vision_jsonb('{"schemaVersion":1,"status":"abstained","depth":"quick","language":"en","summary":"There is not enough verified evidence to answer this question.","facts":[],"calculations":[],"interpretations":[],"assumptions":[],"missingInformation":["A valid structured model response is unavailable."],"conflicts":[],"evidence":[],"analysisReference":null}'),
+          vision_jsonb('{"code":"SYNTHESIS_FAILED","message":"the model was offline"}'),
+          '2025-03-04T09:00:05.000000Z', '2025-03-04T09:00:06.000000Z', '2025-03-04T09:00:00.000000Z', '2025-03-04T09:00:06.000000Z')`,
+      `INSERT INTO ai_investigation_steps (job_id, step_id, state, attempt, result_json, started_at, completed_at, updated_at) VALUES
+        ('44444444-0000-4000-8000-000000000004', 'balances', 'completed', 1, vision_jsonb('{"ok":true,"data":[],"meta":{}}'), '2025-03-04T09:00:01.000000Z', '2025-03-04T09:00:02.000000Z', '2025-03-04T09:00:02.000000Z')`,
+      // A queued detailed job with the research workspace, for the planner pass.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES
+        ('55555555-0000-4000-8000-000000000005', 'What were ACME margins?', 'local', NULL, 'detailed', 'en', 'queued',
+          vision_jsonb('{"scope":{"workspaces":["research"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{}'), '2025-03-05T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')`,
+      // A queued quick job, for the synthesis failure pass.
+      `INSERT INTO ai_investigation_jobs (id, question, route, model, depth, language, state, scope_json, checkpoint_json, created_at, updated_at) VALUES
+        ('66666666-0000-4000-8000-000000000006', 'What were ACME margins?', 'local', NULL, 'quick', 'en', 'queued',
+          vision_jsonb('{"scope":{"workspaces":["research"],"accountIds":[],"investmentIds":[],"dateFrom":null,"dateTo":null,"currency":"EUR","constraints":[]},"researchMode":"local-only","publicWebQuery":null,"publicSymbols":[],"publicMacroQueries":[],"clarification":null,"savedAnalysisId":null}'),
+          vision_jsonb('{}'), '2025-03-06T09:00:00.000000Z', '2025-03-06T09:00:00.000000Z')`,
+    ],
+    fetch: {
+      "http://127.0.0.1:11434/api/chat": {
+        status: 200,
+        body: JSON.stringify({
+          message: {
+            role: "assistant",
+            content:
+              "Vision answer: " +
+              JSON.stringify({
+                schemaVersion: 1,
+                status: "complete",
+                depth: "quick",
+                language: "en",
+                summary: "Groceries spending stayed within the usual range.",
+                facts: [],
+                calculations: [],
+                interpretations: [],
+                assumptions: [],
+                missingInformation: [],
+                conflicts: [],
+                evidence: [],
+                analysisReference: null,
+              }),
+          },
+          done: true,
+          eval_count: 30,
+          prompt_eval_count: 210,
+        }),
+      },
+      "http://127.0.0.1:11434/api/embed": {
+        status: 200,
+        body: JSON.stringify({
+          model: "nomic-embed-text",
+          embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+        }),
+      },
+    },
+    steps: [
+      // The create answers with the queued row; the job the background task runs is
+      // never read again (its id is masked), so its timing stays unobservable.
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Summarize my balances",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      // A comparison question without dates stops at the waiting state.
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Compare my spending this month",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      // The request schema's own 400s, in the order the checks run.
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: { question: "No scope" },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: { question: "Empty workspaces", scope: { workspaces: [] } },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Unknown key",
+          scope: { workspaces: ["budgeting"] },
+          extra: 1,
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad range",
+          scope: {
+            workspaces: ["budgeting"],
+            dateFrom: "2026-06-02",
+            dateTo: "2026-06-01",
+          },
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Web mode",
+          scope: { workspaces: ["research"] },
+          researchMode: "public-web",
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Providers mode",
+          scope: { workspaces: ["portfolio"] },
+          researchMode: "public-providers",
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad symbol",
+          scope: { workspaces: ["portfolio"] },
+          researchMode: "public-providers",
+          publicSymbols: ["!!!"],
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad route",
+          route: "cloud",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: { question: "", scope: { workspaces: ["budgeting"] } },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: {
+          question: "Bad depth",
+          depth: "deep",
+          scope: { workspaces: ["budgeting"] },
+        },
+      },
+      {
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+      },
+      // The seeded waiting job: the stored plan, no steps, no provider calls.
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001",
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/not-a-uuid",
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/99999999-9999-4999-8999-999999999999",
+      },
+      // The resume of the waiting job: the clarification, then the date range, then the
+      // run to completion against the stubbed Ollama.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+        body: {},
+      },
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+        body: { clarification: "This month" },
+      },
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/resume",
+        body: {
+          clarification: "This month",
+          scope: {
+            workspaces: ["budgeting"],
+            dateFrom: "2026-06-01",
+            dateTo: "2026-06-15",
+          },
+        },
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001",
+      },
+      // A completed job: resume is a no-op, cancel is a 404.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002/resume",
+        body: {},
+      },
+      {
+        operationId: "cancelAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002/cancel",
+      },
+      // A live queued job cancels into the cancelled state.
+      {
+        operationId: "cancelAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003/cancel",
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      },
+      {
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      },
+      {
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: "/api/ai-research/investigations/33333333-0000-4000-8000-000000000003",
+      },
+      // The failed job before and after its resume: the reset step reruns, the stored
+      // provider result is cleared and re-stored, the synthesis completes.
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004",
+      },
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004/resume",
+        body: {},
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/44444444-0000-4000-8000-000000000004",
+      },
+      // The detailed planner pass: the stub's answer serves the planner (no stepIds, so
+      // the baseline order stays) and the synthesis; the documents step cites the seeded
+      // passage.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/55555555-0000-4000-8000-000000000005/resume",
+        body: {},
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/55555555-0000-4000-8000-000000000005",
+      },
+      // With every provider unreachable, the steps still collect the keyword evidence
+      // and the synthesis failure falls back to the partial answer.
+      {
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations/66666666-0000-4000-8000-000000000006/resume",
+        body: {},
+        fetch: {},
+      },
+      {
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: "/api/ai-research/investigations/66666666-0000-4000-8000-000000000006",
+        fetch: {
+          "http://127.0.0.1:11434/api/chat": {
+            status: 200,
+            body: JSON.stringify({
+              message: {
+                role: "assistant",
+                content:
+                  "Vision answer: " +
+                  JSON.stringify({
+                    schemaVersion: 1,
+                    status: "complete",
+                    depth: "quick",
+                    language: "en",
+                    summary:
+                      "Groceries spending stayed within the usual range.",
+                    facts: [],
+                    calculations: [],
+                    interpretations: [],
+                    assumptions: [],
+                    missingInformation: [],
+                    conflicts: [],
+                    evidence: [],
+                    analysisReference: null,
+                  }),
+              },
+              done: true,
+              eval_count: 30,
+              prompt_eval_count: 210,
+            }),
+          },
+          "http://127.0.0.1:11434/api/embed": {
+            status: 200,
+            body: JSON.stringify({
+              model: "nomic-embed-text",
+              embeddings: Array.from({ length: 16 }, () => [0.5, 0.25]),
+            }),
+          },
+        },
+      },
+      {
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: "/api/ai-research/investigations/22222222-0000-4000-8000-000000000002",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
@@ -8769,6 +9932,11 @@ function mutationAreas(): Record<string, ParityArea> {
   const importReviewArea = AREAS.importReview;
   const importUploadsArea = AREAS.importUploads;
   const investmentsArea = AREAS.investments;
+  const aiConversationsArea = AREAS.aiConversations;
+  const aiModelsArea = AREAS.aiModels;
+  const aiChatArea = AREAS.aiChat;
+  const aiResearchDocumentsArea = AREAS.aiResearchDocuments;
+  const aiResearchArea = AREAS.aiResearch;
   if (
     tags === undefined ||
     settings === undefined ||
@@ -8782,7 +9950,12 @@ function mutationAreas(): Record<string, ParityArea> {
     importBatchesArea === undefined ||
     importReviewArea === undefined ||
     importUploadsArea === undefined ||
-    investmentsArea === undefined
+    investmentsArea === undefined ||
+    aiConversationsArea === undefined ||
+    aiModelsArea === undefined ||
+    aiChatArea === undefined ||
+    aiResearchDocumentsArea === undefined ||
+    aiResearchArea === undefined
   )
     throw new Error("missing base area");
 
@@ -9833,6 +11006,575 @@ function mutationAreas(): Record<string, ParityArea> {
           `?currency=${encodeURIComponent(randomText(bankBalancesRandom, 3))}`,
         ),
       );
+    }
+  }
+
+  // ── The P25 AI areas' mutations ──────────────────────────────────────────────
+  //
+  // The three corpora the AI sub-phases landed without (section 6b): the conversation
+  // CRUD, the model residency hints against the stubbed loopback Ollama, and the chat
+  // stream. The chat one keeps the corpus's determinism rules: the clock stays fixed and
+  // no step ever reads or retries a conversation after a fresh turn in the same run, so
+  // the rows a turn appends (one shared timestamp) are never ordered against each other.
+  const conversationRandom = new Random(0x5a17);
+  const conversationIds = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333",
+    "99999999-9999-4999-8999-999999999999",
+    "AAAAAAAA-1111-4111-8111-111111111111",
+    "not-a-uuid",
+    "0",
+    "-1",
+    "abc",
+    "1e3",
+    "2147483648",
+    "",
+  ];
+  const conversationTitles: unknown[] = [
+    "Tax questions",
+    "  Padded  ",
+    "",
+    "x".repeat(200),
+    "x".repeat(201),
+    "Groceries éü month",
+    5,
+    null,
+    [],
+    {},
+    true,
+  ];
+  const conversationModels: unknown[] = [
+    "llama3.1:8b",
+    "mistral:7b",
+    "",
+    " ",
+    null,
+    5,
+    [],
+    "x".repeat(201),
+    "llama3.1:8b",
+  ];
+  const conversationSteps: ParityStep[] = [
+    ...mutatedSteps(conversationRandom, aiConversationsArea.steps, 3),
+  ];
+  for (let i = 0; i < 430; i++) {
+    const roll = conversationRandom.next();
+    if (roll < 0.3) {
+      const body: Record<string, unknown> = {};
+      if (conversationRandom.chance(0.9)) {
+        body.title = conversationRandom.pick(conversationTitles);
+      }
+      if (conversationRandom.chance(0.5)) {
+        body.model = conversationRandom.pick(conversationModels);
+      }
+      if (conversationRandom.chance(0.06)) {
+        body[conversationRandom.pick(["extra", "title"])] = randomValue(
+          conversationRandom,
+          1,
+        );
+      }
+      conversationSteps.push({
+        operationId: "createAiConversation",
+        method: "POST",
+        path: "/api/ai/conversations",
+        body,
+      });
+    } else if (roll < 0.45) {
+      const id = conversationRandom.pick(conversationIds);
+      const body: Record<string, unknown> = {};
+      if (conversationRandom.chance(0.9)) {
+        body.title = conversationRandom.pick(conversationTitles);
+      }
+      if (conversationRandom.chance(0.2)) {
+        body.model = conversationRandom.pick(conversationModels);
+      }
+      conversationSteps.push({
+        operationId: "updateAiConversation",
+        method: "PATCH",
+        path: `/api/ai/conversations/${id}`,
+        body,
+      });
+    } else if (roll < 0.52) {
+      conversationSteps.push({
+        operationId: "deleteAiConversation",
+        method: "DELETE",
+        path: `/api/ai/conversations/${conversationRandom.pick(conversationIds)}`,
+      });
+    } else if (roll < 0.8) {
+      const query = randomQuery(conversationRandom, ["limit", "offset"]);
+      conversationSteps.push({
+        operationId: "getAiConversations",
+        method: "GET",
+        path: `/api/ai/conversations${query}`,
+      });
+    } else {
+      conversationSteps.push({
+        operationId: "getAiConversation",
+        method: "GET",
+        path: `/api/ai/conversations/${conversationRandom.pick(conversationIds)}`,
+      });
+    }
+  }
+
+  const aiModelsRandom = new Random(0x6b2d);
+  const modelBodies: Record<string, unknown>[] = [
+    {},
+    { model: "llama3.1:8b" },
+    { model: "" },
+    { model: " " },
+    { model: 5 },
+    { model: null },
+    { model: [] },
+    { model: {} },
+    { model: "x".repeat(201) },
+    { model: "nomic-embed-text" },
+    { model: "Mistral:7b" },
+    { model: "1e3" },
+    { model: "0" },
+  ];
+  const aiModelsSteps: ParityStep[] = [];
+  for (let i = 0; i < 230; i++) {
+    const roll = aiModelsRandom.next();
+    if (roll < 0.3) {
+      aiModelsSteps.push({
+        operationId: "getAiStatus",
+        method: "GET",
+        path: "/api/ai/status",
+      });
+    } else if (roll < 0.6) {
+      aiModelsSteps.push({
+        operationId: "getAiModels",
+        method: "GET",
+        path: "/api/ai/models",
+      });
+    } else if (roll < 0.85) {
+      let body: Record<string, unknown> = aiModelsRandom.pick(modelBodies);
+      if (aiModelsRandom.chance(0.3)) {
+        const mutated = mutate(aiModelsRandom, body);
+        if (
+          typeof mutated === "object" &&
+          mutated !== null &&
+          !Array.isArray(mutated)
+        ) {
+          body = mutated as Record<string, unknown>;
+        }
+      }
+      aiModelsSteps.push({
+        operationId: "warmAiModel",
+        method: "POST",
+        path: "/api/ai/model/warm",
+        body,
+      });
+    } else {
+      let body: Record<string, unknown> = aiModelsRandom.pick(modelBodies);
+      if (aiModelsRandom.chance(0.3)) {
+        const mutated = mutate(aiModelsRandom, body);
+        if (
+          typeof mutated === "object" &&
+          mutated !== null &&
+          !Array.isArray(mutated)
+        ) {
+          body = mutated as Record<string, unknown>;
+        }
+      }
+      aiModelsSteps.push({
+        operationId: "releaseAiModel",
+        method: "POST",
+        path: "/api/ai/model/release",
+        body,
+      });
+    }
+  }
+
+  const chatRandom = new Random(0x7e40);
+  const chatConversationIds = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333",
+    "99999999-9999-4999-8999-999999999999",
+    "not-a-uuid",
+    "",
+  ];
+  const chatMessages: unknown[] = [
+    "What did I spend on groceries?",
+    "Summarize my portfolio.",
+    "How much did I save this year?",
+    "x".repeat(4000),
+    "x".repeat(4001),
+    "",
+    "   ",
+    5,
+    null,
+    [],
+    {},
+  ];
+  const chatModels: unknown[] = [
+    "llama3.1:8b",
+    " ",
+    5,
+    null,
+    "x".repeat(201),
+    "mistral:7b",
+  ];
+  const chatFlags: unknown[] = [true, false, "yes", 1, null, [], {}];
+  const aiChatSteps: ParityStep[] = [
+    // The hand-written corpus's per-step stubs are dropped: the area-level stub below
+    // serves every step, so no step replaces the recorder's map.
+    ...mutatedSteps(chatRandom, aiChatArea.steps, 3).map(
+      ({ fetch: _fetch, ...rest }) => rest,
+    ),
+  ];
+  for (let i = 0; i < 420; i++) {
+    const body: Record<string, unknown> = {};
+    if (chatRandom.chance(0.95)) {
+      body.message = chatRandom.pick(chatMessages);
+    }
+    if (chatRandom.chance(0.9)) {
+      body.conversationId = chatRandom.pick(chatConversationIds);
+    }
+    if (chatRandom.chance(0.3)) {
+      body.model = chatRandom.pick(chatModels);
+    }
+    if (chatRandom.chance(0.2)) {
+      body[chatRandom.pick(["useTools", "insightsPreCall", "retryLastTurn"])] =
+        chatRandom.pick(chatFlags);
+    }
+    aiChatSteps.push({
+      operationId: "aiChatStream",
+      method: "POST",
+      path: "/api/ai/chat/stream",
+      body,
+    });
+  }
+
+  // ── The P25 research AI areas' mutations ──────────────────────────────
+  //
+  // The two corpora the research sub-phase landed without (section 6b): the
+  // research document ingests and the investigations. The document one mutates the
+  // multipart fields, the file names, the content types and the uploaded bytes, with
+  // list reads between; every ingest lands under the fixed clock, so the list's
+  // `updated_at desc` tie is the same tie the hand-written corpus already replays
+  // (the rows insert in the same order on both sides). The investigation one mutates
+  // the strict request, resume and scope bodies over the seeded jobs: a created job's
+  // masked id never reaches a later step's path, the steps a resume writes order by
+  // `step_id`, and the public research modes stay on their validation errors, so no
+  // job the corpus runs ever calls an unstubbed provider.
+  const researchDocumentsRandom = new Random(0x7264);
+  const researchDocumentIds = [
+    "aaaaaaaa-0000-4000-8000-000000000001",
+    "99999999-9999-4999-8999-999999999999",
+    "AAAAAAAA-0000-4000-8000-000000000001",
+    "not-a-uuid",
+    "0",
+    "abc",
+    "1e3",
+    "",
+  ];
+  const researchDocumentFields = [
+    "Q1 notes",
+    "  Padded  ",
+    "",
+    "é中文 rocket 🚀",
+    "x".repeat(300),
+    "a\tb\nc",
+  ];
+  const researchDocumentNames = [
+    "notes.txt",
+    "report.pdf",
+    "page.html",
+    "README.md",
+    "data.bin",
+    "no-extension",
+    "UPPER.TXT",
+    "x.csv",
+  ];
+  const researchDocumentTypes = [
+    "text/plain",
+    "text/html",
+    "text/markdown",
+    "application/pdf",
+    "application/octet-stream",
+    "",
+    "text/csv",
+    "application/json",
+  ];
+  const researchDocumentContents = [
+    "What were ACME margins in 2024? The gross margin was 42 percent.",
+    "# Heading\n\nBody under the heading.",
+    "<html><body><p>Gross margin &amp;lt; was 42%.</p><script>evil()</script></body></html>",
+    "Multi\n\nparagraph\n\ntext with\n\nmore than\n\nnine\n\nlines\n\nfor the\n\nsplit.",
+    "%PDF-1.4 fake pdf bytes",
+    "",
+    "x".repeat(120),
+  ];
+  const researchDocumentBytes = (): number[] =>
+    researchDocumentsRandom.chance(0.08)
+      ? [65, 0, 66]
+      : textBytes(
+          researchDocumentsRandom.chance(0.85)
+            ? researchDocumentsRandom.pick(researchDocumentContents)
+            : randomText(researchDocumentsRandom, 40),
+        );
+  const researchDocumentSteps: ParityStep[] = [];
+  for (let i = 0; i < 380; i++) {
+    const roll = researchDocumentsRandom.next();
+    if (roll < 0.6) {
+      const fields: Record<string, string> = {};
+      if (researchDocumentsRandom.chance(0.8)) {
+        fields.title = researchDocumentsRandom.pick(researchDocumentFields);
+      }
+      if (researchDocumentsRandom.chance(0.8)) {
+        fields.source_name = researchDocumentsRandom.pick(
+          researchDocumentFields,
+        );
+      }
+      const files = researchDocumentsRandom.chance(0.06)
+        ? []
+        : [
+            filePart(
+              researchDocumentBytes(),
+              researchDocumentsRandom.pick(researchDocumentNames),
+              researchDocumentsRandom.pick(researchDocumentTypes),
+            ),
+          ];
+      researchDocumentSteps.push({
+        operationId: "createAiResearchDocument",
+        method: "POST",
+        path: "/api/ai-research/documents",
+        multipart: { fields, files },
+      });
+    } else if (roll < 0.8) {
+      researchDocumentSteps.push({
+        operationId: "listAiResearchDocuments",
+        method: "GET",
+        path: "/api/ai-research/documents",
+      });
+    } else {
+      researchDocumentSteps.push({
+        operationId: "deleteAiResearchDocument",
+        method: "DELETE",
+        path: `/api/ai-research/documents/${encodeURIComponent(
+          researchDocumentsRandom.pick(researchDocumentIds),
+        )}`,
+      });
+    }
+  }
+
+  const investigationRandom = new Random(0x7261);
+  const investigationIds = [
+    "11111111-0000-4000-8000-000000000001",
+    "22222222-0000-4000-8000-000000000002",
+    "33333333-0000-4000-8000-000000000003",
+    "44444444-0000-4000-8000-000000000004",
+    "55555555-0000-4000-8000-000000000005",
+    "66666666-0000-4000-8000-000000000006",
+    "99999999-9999-4999-8999-999999999999",
+    "not-a-uuid",
+    "0",
+    "abc",
+    "",
+  ];
+  const investigationQuestions: unknown[] = [
+    "Summarize my balances",
+    "Compare my spending this month",
+    "What were ACME margins?",
+    "",
+    "   ",
+    "x".repeat(8001),
+    5,
+    null,
+    [],
+    {},
+  ];
+  const investigationWorkspaces: unknown[] = [
+    ["budgeting"],
+    ["research"],
+    ["portfolio"],
+    [],
+    ["nope"],
+    ["budgeting", "research"],
+    "budgeting",
+    5,
+  ];
+  const investigationModes: unknown[] = [
+    "local-only",
+    "public-providers",
+    "public-web",
+    "cloud",
+    5,
+    null,
+  ];
+  const investigationRoutes: unknown[] = ["local", "cloud", 5, null];
+  const investigationSymbols: unknown[] = [
+    [],
+    ["ACME"],
+    ["!!!"],
+    ["a"],
+    ["x".repeat(21)],
+    5,
+  ];
+  const investigationMacroQueries: unknown[] = [
+    [],
+    ["inflation"],
+    [""],
+    [5],
+    5,
+  ];
+  const investigationDepths: unknown[] = ["quick", "detailed", "deep", 5, null];
+  const investigationLanguages: unknown[] = ["en", "nl", "fr", 5, null];
+  const investigationDates: unknown[] = [
+    "2026-06-01",
+    "2026-06-15",
+    "2026-13-01",
+    "2026-06-31",
+    "01-06-2026",
+    "",
+    5,
+    null,
+  ];
+  const investigationCurrencies: unknown[] = [
+    "EUR",
+    "USD",
+    "usd",
+    "",
+    "EU",
+    5,
+    null,
+  ];
+  const investigationConstraints: unknown[] = [
+    [],
+    ["Focus on food"],
+    [""],
+    5,
+    "x",
+  ];
+  const investigationAccountIds: unknown[] = [
+    [],
+    [1],
+    [0],
+    [-1],
+    [1.5],
+    [9999999999],
+    5,
+  ];
+  const investigationClarifications: unknown[] = [
+    "This month",
+    "",
+    "  ",
+    5,
+    null,
+    [],
+    {},
+    "x".repeat(1001),
+  ];
+  const investigationScopes = (): Record<string, unknown> => {
+    const scope: Record<string, unknown> = {
+      workspaces: investigationRandom.pick(investigationWorkspaces),
+    };
+    if (investigationRandom.chance(0.6))
+      scope.accountIds = investigationRandom.pick(investigationAccountIds);
+    if (investigationRandom.chance(0.6))
+      scope.dateFrom = investigationRandom.pick(investigationDates);
+    if (investigationRandom.chance(0.6))
+      scope.dateTo = investigationRandom.pick(investigationDates);
+    if (investigationRandom.chance(0.5))
+      scope.currency = investigationRandom.pick(investigationCurrencies);
+    if (investigationRandom.chance(0.3))
+      scope.constraints = investigationRandom.pick(investigationConstraints);
+    if (investigationRandom.chance(0.2))
+      scope.extra = randomValue(investigationRandom, 1);
+    return scope;
+  };
+  const investigationBodies = (): Record<string, unknown> => {
+    const body: Record<string, unknown> = {};
+    if (investigationRandom.chance(0.95))
+      body.question = investigationRandom.pick(investigationQuestions);
+    const mode = investigationRandom.pick(investigationModes);
+    if (investigationRandom.chance(0.6)) body.researchMode = mode;
+    // The public modes stay on their validation errors: a public-web body never
+    // carries a publicWebQuery and a public-providers body never carries symbols or
+    // macro queries, so every job the corpus runs stays local-only.
+    if (mode !== "public-providers" && investigationRandom.chance(0.4))
+      body.publicSymbols = investigationRandom.pick(investigationSymbols);
+    if (mode !== "public-providers" && investigationRandom.chance(0.4))
+      body.publicMacroQueries = investigationRandom.pick(
+        investigationMacroQueries,
+      );
+    if (investigationRandom.chance(0.2))
+      body.clarification = investigationRandom.pick(
+        investigationClarifications,
+      );
+    if (investigationRandom.chance(0.2))
+      body.depth = investigationRandom.pick(investigationDepths);
+    if (investigationRandom.chance(0.2))
+      body.language = investigationRandom.pick(investigationLanguages);
+    if (investigationRandom.chance(0.2))
+      body.route = investigationRandom.pick(investigationRoutes);
+    if (investigationRandom.chance(0.9)) body.scope = investigationScopes();
+    if (investigationRandom.chance(0.1))
+      body[investigationRandom.pick(["extra", "savedAnalysisId", "model"])] =
+        randomValue(investigationRandom, 1);
+    return body;
+  };
+  const resumeBodies = (): Record<string, unknown> => {
+    const body: Record<string, unknown> = {};
+    if (investigationRandom.chance(0.7))
+      body.clarification = investigationRandom.pick(
+        investigationClarifications,
+      );
+    if (investigationRandom.chance(0.7)) body.scope = investigationScopes();
+    if (investigationRandom.chance(0.1))
+      body[investigationRandom.pick(["extra", "clarification"])] = randomValue(
+        investigationRandom,
+        1,
+      );
+    return body;
+  };
+  const investigationSteps: ParityStep[] = [];
+  for (let i = 0; i < 380; i++) {
+    const roll = investigationRandom.next();
+    if (roll < 0.5) {
+      investigationSteps.push({
+        operationId: "createAiInvestigation",
+        method: "POST",
+        path: "/api/ai-research/investigations",
+        body: investigationBodies(),
+      });
+    } else if (roll < 0.65) {
+      investigationSteps.push({
+        operationId: "getAiInvestigation",
+        method: "GET",
+        path: `/api/ai-research/investigations/${encodeURIComponent(
+          investigationRandom.pick(investigationIds),
+        )}`,
+      });
+    } else if (roll < 0.85) {
+      investigationSteps.push({
+        operationId: "resumeAiInvestigation",
+        method: "POST",
+        path: `/api/ai-research/investigations/${investigationRandom.pick([
+          "11111111-0000-4000-8000-000000000001",
+          "44444444-0000-4000-8000-000000000004",
+        ])}/resume`,
+        body: resumeBodies(),
+      });
+    } else if (roll < 0.95) {
+      investigationSteps.push({
+        operationId: "cancelAiInvestigation",
+        method: "POST",
+        path: `/api/ai-research/investigations/${encodeURIComponent(
+          investigationRandom.pick(investigationIds),
+        )}/cancel`,
+      });
+    } else {
+      investigationSteps.push({
+        operationId: "deleteAiInvestigation",
+        method: "DELETE",
+        path: `/api/ai-research/investigations/${encodeURIComponent(
+          investigationRandom.pick(investigationIds),
+        )}`,
+      });
     }
   }
 
@@ -12673,6 +14415,91 @@ function mutationAreas(): Record<string, ParityArea> {
       now: "2026-11-20T12:00:00.000Z",
       steps: asRecorded(uploadSteps),
     },
+    "aiConversations-mutations": {
+      ...aiConversationsArea,
+      // The create and rename answers carry `now()` timestamps, so the area records on
+      // the fixed clock the replay runs on, byte-identical on every re-record.
+      now: "2026-06-15T09:00:00.000Z",
+      steps: asRecorded(conversationSteps),
+    },
+    "aiModels-mutations": {
+      ...aiModelsArea,
+      // The residency hints and the reads run against the same stubbed loopback Ollama
+      // for every step, unlike the hand-written corpus's per-step stubs.
+      fetch: {
+        "http://127.0.0.1:11434/api/tags": {
+          status: 200,
+          body: JSON.stringify({
+            models: [
+              {
+                name: "llama3.1:8b",
+                size: 1024,
+                modified_at: "2025-02-01T10:00:00.000Z",
+                details: {
+                  family: "llama",
+                  parameter_size: "8.0B",
+                  quantization_level: "Q4_K_M",
+                },
+              },
+              { name: "nomic-embed-text" },
+            ],
+          }),
+        },
+        "http://127.0.0.1:11434/api/ps": {
+          status: 200,
+          body: JSON.stringify({
+            models: [{ name: "llama3.1:8b", model: "llama3.1:8b" }],
+          }),
+        },
+        "http://127.0.0.1:11434/api/show": {
+          status: 200,
+          body: JSON.stringify({
+            model_info: {
+              "general.architecture": "llama",
+              "llama.block_count": 32,
+              "llama.context_length": 131072,
+              "llama.embedding_length": 4096,
+              "llama.attention.head_count": 32,
+              "llama.attention.head_count_kv": 8,
+              "llama.attention.key_length": 128,
+              "llama.attention.value_length": 128,
+            },
+          }),
+        },
+        "http://127.0.0.1:11434/api/chat": {
+          status: 200,
+          body: JSON.stringify({ done: true }),
+        },
+      },
+      steps: asRecorded(aiModelsSteps),
+    },
+    "aiChat-mutations": {
+      ...aiChatArea,
+      // One plain completion stub serves every valid turn of the run: no step replaces
+      // the map, so no step runs the tool loop. The corpus never reads or retries a
+      // conversation after a fresh turn, so the rows a turn appends under the fixed
+      // clock are never ordered against each other.
+      fetch: {
+        "http://127.0.0.1:11434/api/chat": {
+          status: 200,
+          body: JSON.stringify({
+            message: { role: "assistant", content: "Here is the summary." },
+            done: true,
+            eval_count: 12,
+            prompt_eval_count: 34,
+          }),
+        },
+      },
+      steps: asRecorded(aiChatSteps),
+    },
+    "aiResearchDocuments-mutations": {
+      ...aiResearchDocumentsArea,
+      steps: asRecorded(researchDocumentSteps),
+    },
+    "aiResearch-mutations": {
+      ...aiResearchArea,
+      steps: asRecorded(investigationSteps),
+    },
   };
 }
 
@@ -12737,6 +14564,10 @@ async function recordArea(
   if (area.now !== undefined) {
     const { setSystemTime } = await import("bun:test");
     setSystemTime(new Date(area.now));
+  }
+  // Before any backend module loads its settings (the AI client reads OLLAMA_URL once).
+  for (const [key, value] of Object.entries(area.env ?? {})) {
+    process.env[key] = value;
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `vision-parity-${name}-`));
   const file = path.join(dir, "vision.sqlite3");
@@ -12838,17 +14669,24 @@ async function recordArea(
     const contentType = Array.isArray(rawContentType)
       ? (rawContentType[0] ?? "")
       : (rawContentType ?? "");
+    const text = res.text ?? "";
     const isTextAnswer =
       (contentType.startsWith("text/") || contentType.includes("ndjson")) &&
-      res.text !== undefined &&
-      res.text.length > 0;
+      text.length > 0;
     // A streamed file answer (the exports' text/csv and x-ndjson, and an attachment
     // download's raw bytes) never parses into `res.body` — its raw bytes (base64, for a
     // binary download) are the answer the corpus must hold.
     const response = Buffer.isBuffer(res.body)
       ? { buffer: res.body.toString("base64") }
       : isTextAnswer
-        ? res.text
+        ? // An SSE answer holds the server-generated ids of the rows the turn
+          // persisted; they are masked exactly like a JSON answer's, while the
+          // exports' plain text keeps recording verbatim.
+          contentType.startsWith("text/event-stream")
+          ? text.replace(UUID_RE, (uuid) =>
+              callerUuids.has(uuid.toLowerCase()) ? uuid : UUID_TOKEN,
+            )
+          : text
         : (JSON.parse(
             JSON.stringify(
               withoutRequestId(res.body),

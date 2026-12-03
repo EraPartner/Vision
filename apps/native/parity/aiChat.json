@@ -1,0 +1,276 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES\n        ('11111111-1111-4111-8111-111111111111', 'Groceries month', 'llama3.1:8b', '2025-03-01T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z'),\n        ('22222222-2222-4222-8222-222222222222', 'Portfolio review', 'llama3.1:8b', '2025-03-03T09:00:00.000000Z', '2025-03-03T10:00:00.000000Z'),\n        ('33333333-3333-4333-8333-333333333333', 'New conversation', 'llama3.1:8b', '2025-03-05T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')",
+    "INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES\n        ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', 'user', 'What did I spend on groceries?', 'complete', '2025-03-01T09:01:00.000000Z'),\n        ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', 'assistant', 'You spent 42.50 EUR.', 'complete', '2025-03-01T09:01:05.000000Z')",
+    "INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES\n        ('66666666-6666-4666-8666-666666666666', '22222222-2222-4222-8222-222222222222', 'user', 'Summarize my portfolio.', 'complete', '2025-03-03T09:01:00.000000Z')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"message\" is required"
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "   "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"message\" is required"
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"message\" must be <= 4000 chars"
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "conversationId": "not-a-uuid",
+        "message": "hi"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"conversationId\" must be a UUID"
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "hi",
+        "useTools": "yes"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"useTools\" must be a boolean"
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "hi",
+        "model": " "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"model\" must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "conversationId": "99999999-9999-4999-8999-999999999999",
+        "message": "hi"
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: error\ndata: {\"detail\":\"Conversation 99999999-9999-4999-8999-999999999999 not found\",\"code\":\"CONVERSATION_NOT_FOUND\"}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "conversationId": "11111111-1111-4111-8111-111111111111",
+        "message": "ignored",
+        "retryLastTurn": true
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: error\ndata: {\"detail\":\"The latest turn is already complete\",\"code\":\"TURN_ALREADY_COMPLETE\"}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "ignored",
+        "retryLastTurn": true
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: error\ndata: {\"detail\":\"conversationId is required to retry a turn\",\"code\":\"INVALID_INPUT\"}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "conversationId": "22222222-2222-4222-8222-222222222222",
+        "message": "ignored",
+        "useTools": false,
+        "retryLastTurn": true
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"message\":{\"role\":\"assistant\",\"content\":\"Your portfolio is small.\"},\"done\":false}\n{\"done\":true,\"eval_count\":12,\"prompt_eval_count\":40}"
+        }
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: token\ndata: \"Your portfolio is small.\"\n\nevent: complete\ndata: {\"conversation\":{\"id\":\"22222222-2222-4222-8222-222222222222\",\"title\":\"Portfolio review\",\"model\":\"llama3.1:8b\",\"createdAt\":\"2025-03-03T09:00:00.000Z\",\"updatedAt\":\"2026-06-15T09:00:00.000Z\"},\"assistantMessage\":{\"id\":\"{{uuid}}\",\"conversationId\":\"22222222-2222-4222-8222-222222222222\",\"role\":\"assistant\",\"content\":\"Your portfolio is small.\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"},\"usage\":{\"evalCount\":12,\"promptEvalCount\":40,\"totalDurationMs\":null},\"iterations\":1}\n\n"
+    },
+    {
+      "operationId": "getAiConversation",
+      "method": "GET",
+      "path": "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "conversation": {
+            "id": "22222222-2222-4222-8222-222222222222",
+            "title": "Portfolio review",
+            "model": "llama3.1:8b",
+            "createdAt": "2025-03-03T09:00:00.000Z",
+            "updatedAt": "2026-06-15T09:00:00.000Z"
+          },
+          "messages": [
+            {
+              "id": "{{uuid}}",
+              "conversationId": "22222222-2222-4222-8222-222222222222",
+              "role": "user",
+              "content": "Summarize my portfolio.",
+              "toolName": null,
+              "toolArgs": null,
+              "toolResult": null,
+              "status": "complete",
+              "createdAt": "2025-03-03T09:01:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "conversationId": "22222222-2222-4222-8222-222222222222",
+              "role": "assistant",
+              "content": "Your portfolio is small.",
+              "toolName": null,
+              "toolArgs": null,
+              "toolResult": null,
+              "status": "complete",
+              "createdAt": "2026-06-15T09:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "How much did I spend on groceries?",
+        "useTools": false
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: user_message\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"user\",\"content\":\"How much did I spend on groceries?\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"}}\n\nevent: token\ndata: \"Your portfolio is small.\"\n\nevent: complete\ndata: {\"conversation\":{\"id\":\"{{uuid}}\",\"title\":\"How much did I spend on groceries?\",\"model\":\"llama3.1:8b\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"updatedAt\":\"2026-06-15T09:00:00.000Z\"},\"assistantMessage\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"assistant\",\"content\":\"Your portfolio is small.\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"},\"usage\":{\"evalCount\":12,\"promptEvalCount\":40,\"totalDurationMs\":null},\"iterations\":1}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "conversationId": "33333333-3333-4333-8333-333333333333",
+        "message": "What stands out in my finances?",
+        "model": "mistral:7b",
+        "useTools": false
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: user_message\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"33333333-3333-4333-8333-333333333333\",\"role\":\"user\",\"content\":\"What stands out in my finances?\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"}}\n\nevent: token\ndata: \"Your portfolio is small.\"\n\nevent: complete\ndata: {\"conversation\":{\"id\":\"33333333-3333-4333-8333-333333333333\",\"title\":\"What stands out in my finances?\",\"model\":\"mistral:7b\",\"createdAt\":\"2025-03-05T09:00:00.000Z\",\"updatedAt\":\"2025-03-05T09:00:00.000Z\"},\"assistantMessage\":{\"id\":\"{{uuid}}\",\"conversationId\":\"33333333-3333-4333-8333-333333333333\",\"role\":\"assistant\",\"content\":\"Your portfolio is small.\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"},\"usage\":{\"evalCount\":12,\"promptEvalCount\":40,\"totalDurationMs\":null},\"iterations\":1}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "What stands out in my finances?",
+        "useTools": false,
+        "insightsPreCall": true
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"message\":{\"role\":\"assistant\",\"content\":\"Nothing stands out yet.\"},\"done\":false}\n{\"done\":true,\"eval_count\":18,\"prompt_eval_count\":90}"
+        }
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: user_message\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"user\",\"content\":\"What stands out in my finances?\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"}}\n\nevent: tool_call\ndata: {\"name\":\"insightsDigest\",\"args\":{}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"insightsDigest\",\"toolArgs\":{},\"toolResult\":{\"ok\":true,\"data\":{\"cashForecast\":{\"month\":\"2026-06\",\"currency\":\"EUR\",\"methodId\":\"monte_carlo_parametric\",\"prominence\":\"standing\",\"movedSignificantly\":false,\"monthEndNetCashflow\":0,\"monthEndNetCashflowLow\":0,\"monthEndNetCashflowHigh\":0},\"categoryOutliers\":[],\"subscriptionCreep\":{\"new\":[],\"priceChanges\":[]}},\"meta\":{\"counts\":{\"priceChanges\":0,\"categoryOutliers\":0,\"newSubscriptions\":0},\"hasCashForecast\":true}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"table\",\"rows\":[{\"cashForecast\":{\"month\":\"2026-06\",\"currency\":\"EUR\",\"methodId\":\"monte_carlo_parametric\",\"prominence\":\"standing\",\"movedSignificantly\":false,\"monthEndNetCashflow\":0,\"monthEndNetCashflowLow\":0,\"monthEndNetCashflowHigh\":0},\"categoryOutliers\":[],\"subscriptionCreep\":{\"new\":[],\"priceChanges\":[]}}],\"columns\":[\"cashForecast\",\"categoryOutliers\",\"subscriptionCreep\"],\"xKey\":\"cashForecast\",\"yKeys\":[],\"rowCount\":1,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: token\ndata: \"Nothing stands out yet.\"\n\nevent: complete\ndata: {\"conversation\":{\"id\":\"{{uuid}}\",\"title\":\"What stands out in my finances?\",\"model\":\"llama3.1:8b\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"updatedAt\":\"2026-06-15T09:00:00.000Z\"},\"assistantMessage\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"assistant\",\"content\":\"Nothing stands out yet.\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"},\"usage\":{\"evalCount\":18,\"promptEvalCount\":90,\"totalDurationMs\":null},\"iterations\":1}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "Try again",
+        "useTools": false
+      },
+      "fetch": {},
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: user_message\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"user\",\"content\":\"Try again\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"}}\n\nevent: error\ndata: {\"detail\":\"AI provider call failed: Ollama POST /api/chat failed: fetch failed: http://127.0.0.1:11434/api/chat\",\"code\":\"NETWORK_ERROR\"}\n\n"
+    },
+    {
+      "operationId": "aiChatStream",
+      "method": "POST",
+      "path": "/api/ai/chat/stream",
+      "body": {
+        "message": "Break down my spending by category.",
+        "useTools": true
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"function\":{\"name\":\"getSpendByCategory\",\"arguments\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}}]},\"done\":false}\n{\"done\":true,\"eval_count\":30,\"prompt_eval_count\":210,\"total_duration\":2000000000}"
+        }
+      },
+      "status": 200,
+      "response": ":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                \n\nevent: user_message\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"user\",\"content\":\"Break down my spending by category.\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"}}\n\nevent: tool_call\ndata: {\"name\":\"getSpendByCategory\",\"args\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"getSpendByCategory\",\"toolArgs\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\"},\"toolResult\":{\"ok\":true,\"data\":[],\"meta\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\",\"xField\":\"category\",\"yField\":\"total\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"rowsScanned\":0,\"categoryCount\":0}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"bar\",\"rows\":[],\"columns\":[],\"xKey\":\"\",\"yKeys\":[],\"rowCount\":0,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: tool_call\ndata: {\"name\":\"getSpendByCategory\",\"args\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"getSpendByCategory\",\"toolArgs\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\"},\"toolResult\":{\"ok\":true,\"data\":[],\"meta\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\",\"xField\":\"category\",\"yField\":\"total\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"rowsScanned\":0,\"categoryCount\":0}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"bar\",\"rows\":[],\"columns\":[],\"xKey\":\"\",\"yKeys\":[],\"rowCount\":0,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: tool_call\ndata: {\"name\":\"getSpendByCategory\",\"args\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"getSpendByCategory\",\"toolArgs\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\"},\"toolResult\":{\"ok\":true,\"data\":[],\"meta\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\",\"xField\":\"category\",\"yField\":\"total\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"rowsScanned\":0,\"categoryCount\":0}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"bar\",\"rows\":[],\"columns\":[],\"xKey\":\"\",\"yKeys\":[],\"rowCount\":0,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: tool_call\ndata: {\"name\":\"getSpendByCategory\",\"args\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"getSpendByCategory\",\"toolArgs\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\"},\"toolResult\":{\"ok\":true,\"data\":[],\"meta\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\",\"xField\":\"category\",\"yField\":\"total\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"rowsScanned\":0,\"categoryCount\":0}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"bar\",\"rows\":[],\"columns\":[],\"xKey\":\"\",\"yKeys\":[],\"rowCount\":0,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: tool_call\ndata: {\"name\":\"getSpendByCategory\",\"args\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"getSpendByCategory\",\"toolArgs\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\"},\"toolResult\":{\"ok\":true,\"data\":[],\"meta\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\",\"xField\":\"category\",\"yField\":\"total\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"rowsScanned\":0,\"categoryCount\":0}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"bar\",\"rows\":[],\"columns\":[],\"xKey\":\"\",\"yKeys\":[],\"rowCount\":0,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: tool_call\ndata: {\"name\":\"getSpendByCategory\",\"args\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}}\n\nevent: tool_result\ndata: {\"message\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"tool\",\"content\":null,\"toolName\":\"getSpendByCategory\",\"toolArgs\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\"},\"toolResult\":{\"ok\":true,\"data\":[],\"meta\":{\"to\":\"2025-01-31\",\"from\":\"2025-01-01\",\"xField\":\"category\",\"yField\":\"total\",\"currency\":\"EUR\",\"renderAs\":\"bar\",\"rowsScanned\":0,\"categoryCount\":0}},\"status\":\"complete\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"toolPresentation\":{\"renderAs\":\"bar\",\"rows\":[],\"columns\":[],\"xKey\":\"\",\"yKeys\":[],\"rowCount\":0,\"pieRenderable\":false,\"pieRows\":[]}}}\n\nevent: complete\ndata: {\"conversation\":{\"id\":\"{{uuid}}\",\"title\":\"Break down my spending by category.\",\"model\":\"llama3.1:8b\",\"createdAt\":\"2026-06-15T09:00:00.000Z\",\"updatedAt\":\"2026-06-15T09:00:00.000Z\"},\"assistantMessage\":{\"id\":\"{{uuid}}\",\"conversationId\":\"{{uuid}}\",\"role\":\"assistant\",\"content\":\"I wasn't able to finish answering — I hit the tool-call iteration limit. Try rephrasing your question.\",\"toolName\":null,\"toolArgs\":null,\"toolResult\":null,\"status\":\"error\",\"createdAt\":\"2026-06-15T09:00:00.000Z\"},\"usage\":{\"evalCount\":30,\"promptEvalCount\":210,\"totalDurationMs\":2000},\"iterations\":6}\n\n"
+    }
+  ]
+}

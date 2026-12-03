@@ -1,0 +1,583 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES\n        ('11111111-1111-4111-8111-111111111111', 'Groceries month', 'llama3.1:8b', '2025-03-01T09:00:00.000000Z', '2025-03-02T09:00:00.000000Z'),\n        ('22222222-2222-4222-8222-222222222222', 'New conversation', 'mistral:7b', '2025-03-03T09:00:00.000000Z', '2025-03-03T10:00:00.000000Z'),\n        ('33333333-3333-4333-8333-333333333333', 'Portfolio review', 'llama3.1:8b', '2025-03-04T09:00:00.000000Z', '2025-03-05T09:00:00.000000Z')",
+    "INSERT INTO ai_messages (id, conversation_id, role, content, created_at) VALUES\n        ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', 'user', 'What did I spend on groceries?', '2025-03-01T09:01:00.000000Z'),\n        ('55555555-5555-4555-8555-555555555555', '11111111-1111-4111-8111-111111111111', 'assistant', 'You spent 42.50 EUR.', '2025-03-01T09:01:05.000000Z')",
+    "INSERT INTO ai_messages (id, conversation_id, role, content, tool_name, tool_args, tool_result, created_at) VALUES\n        ('66666666-6666-4666-8666-666666666666', '33333333-3333-4333-8333-333333333333', 'tool', null, 'getSpendByCategory',\n          vision_jsonb('{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\"}'),\n          vision_jsonb('{\"ok\":true,\"data\":[{\"category\":\"Groceries\",\"total\":42.5,\"count\":2},{\"category\":\"Rent\",\"total\":10,\"count\":1}],\"meta\":{\"from\":\"2025-01-01\",\"to\":\"2025-01-31\",\"rowsScanned\":3,\"categoryCount\":2,\"currency\":\"EUR\",\"renderAs\":\"bar\",\"xField\":\"category\",\"yField\":\"total\"}}'),\n          '2025-03-04T09:01:00.000000Z')",
+    "INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) VALUES\n        ('77777777-7777-4777-8777-777777777777', '33333333-3333-4333-8333-333333333333', 'assistant', 'The groceries category dominates.', 'error', '2025-03-04T09:01:06.000000Z')"
+  ],
+  "steps": [
+    {
+      "operationId": "getAiConversations",
+      "method": "GET",
+      "path": "/api/ai/conversations",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "Portfolio review",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-04T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.543Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "Groceries month",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.535Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "New conversation",
+              "model": "mistral:7b",
+              "createdAt": "2025-03-03T09:00:00.000Z",
+              "updatedAt": "2025-03-03T10:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 50,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversations",
+      "method": "GET",
+      "path": "/api/ai/conversations?limit=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "Portfolio review",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-04T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.543Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "Groceries month",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.535Z"
+            }
+          ],
+          "total": 3,
+          "limit": 2,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversations",
+      "method": "GET",
+      "path": "/api/ai/conversations?limit=0",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "Portfolio review",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-04T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.543Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "Groceries month",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.535Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "New conversation",
+              "model": "mistral:7b",
+              "createdAt": "2025-03-03T09:00:00.000Z",
+              "updatedAt": "2025-03-03T10:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 50,
+          "offset": 0
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversations",
+      "method": "GET",
+      "path": "/api/ai/conversations?limit=999&offset=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "Groceries month",
+              "model": "llama3.1:8b",
+              "createdAt": "2025-03-01T09:00:00.000Z",
+              "updatedAt": "2026-12-02T06:52:15.535Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "title": "New conversation",
+              "model": "mistral:7b",
+              "createdAt": "2025-03-03T09:00:00.000Z",
+              "updatedAt": "2025-03-03T10:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 200,
+          "offset": 1
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversations",
+      "method": "GET",
+      "path": "/api/ai/conversations?offset=2&limit=1.9",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "{{uuid}}",
+              "title": "New conversation",
+              "model": "mistral:7b",
+              "createdAt": "2025-03-03T09:00:00.000Z",
+              "updatedAt": "2025-03-03T10:00:00.000Z"
+            }
+          ],
+          "total": 3,
+          "limit": 1,
+          "offset": 2
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {},
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "conversation": {
+            "id": "{{uuid}}",
+            "title": "New conversation",
+            "model": "llama3.1:8b",
+            "createdAt": "2026-12-02T06:52:16.159Z",
+            "updatedAt": "2026-12-02T06:52:16.159Z"
+          },
+          "messages": []
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "title": "  Tax questions  "
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "conversation": {
+            "id": "{{uuid}}",
+            "title": "Tax questions",
+            "model": "llama3.1:8b",
+            "createdAt": "2026-12-02T06:52:16.175Z",
+            "updatedAt": "2026-12-02T06:52:16.175Z"
+          },
+          "messages": []
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "conversation": {
+            "id": "{{uuid}}",
+            "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+            "model": "llama3.1:8b",
+            "createdAt": "2026-12-02T06:52:16.183Z",
+            "updatedAt": "2026-12-02T06:52:16.183Z"
+          },
+          "messages": []
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"title\" must be a string up to 200 chars"
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "title": 5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"title\" must be a string up to 200 chars"
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "title": "",
+        "model": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"model\" must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "model": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"model\" must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "createAiConversation",
+      "method": "POST",
+      "path": "/api/ai/conversations",
+      "body": {
+        "title": "Too long",
+        "model": " ",
+        "extra": 1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"model\" must be a non-empty string"
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversation",
+      "method": "GET",
+      "path": "/api/ai/conversations/11111111-1111-4111-8111-111111111111",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "conversation": {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "title": "Groceries month",
+            "model": "llama3.1:8b",
+            "createdAt": "2025-03-01T09:00:00.000Z",
+            "updatedAt": "2026-12-02T06:52:15.535Z"
+          },
+          "messages": [
+            {
+              "id": "{{uuid}}",
+              "conversationId": "11111111-1111-4111-8111-111111111111",
+              "role": "user",
+              "content": "What did I spend on groceries?",
+              "toolName": null,
+              "toolArgs": null,
+              "toolResult": null,
+              "status": "complete",
+              "createdAt": "2025-03-01T09:01:00.000Z"
+            },
+            {
+              "id": "{{uuid}}",
+              "conversationId": "11111111-1111-4111-8111-111111111111",
+              "role": "assistant",
+              "content": "You spent 42.50 EUR.",
+              "toolName": null,
+              "toolArgs": null,
+              "toolResult": null,
+              "status": "complete",
+              "createdAt": "2025-03-01T09:01:05.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversation",
+      "method": "GET",
+      "path": "/api/ai/conversations/33333333-3333-4333-8333-333333333333",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "conversation": {
+            "id": "33333333-3333-4333-8333-333333333333",
+            "title": "Portfolio review",
+            "model": "llama3.1:8b",
+            "createdAt": "2025-03-04T09:00:00.000Z",
+            "updatedAt": "2026-12-02T06:52:15.543Z"
+          },
+          "messages": [
+            {
+              "id": "{{uuid}}",
+              "conversationId": "33333333-3333-4333-8333-333333333333",
+              "role": "tool",
+              "content": null,
+              "toolName": "getSpendByCategory",
+              "toolArgs": {
+                "to": "2025-01-31",
+                "from": "2025-01-01"
+              },
+              "toolResult": {
+                "ok": true,
+                "data": [
+                  {
+                    "count": 2,
+                    "total": 42.5,
+                    "category": "Groceries"
+                  },
+                  {
+                    "count": 1,
+                    "total": 10,
+                    "category": "Rent"
+                  }
+                ],
+                "meta": {
+                  "to": "2025-01-31",
+                  "from": "2025-01-01",
+                  "xField": "category",
+                  "yField": "total",
+                  "currency": "EUR",
+                  "renderAs": "bar",
+                  "rowsScanned": 3,
+                  "categoryCount": 2
+                }
+              },
+              "status": "complete",
+              "createdAt": "2025-03-04T09:01:00.000Z",
+              "toolPresentation": {
+                "renderAs": "bar",
+                "rows": [
+                  {
+                    "count": 2,
+                    "total": 42.5,
+                    "category": "Groceries"
+                  },
+                  {
+                    "count": 1,
+                    "total": 10,
+                    "category": "Rent"
+                  }
+                ],
+                "columns": [
+                  "count",
+                  "total",
+                  "category"
+                ],
+                "xKey": "count",
+                "yKeys": [
+                  "total"
+                ],
+                "rowCount": 2,
+                "pieRenderable": true,
+                "pieRows": [
+                  {
+                    "name": "2",
+                    "value": 42.5,
+                    "percent": 0.8095238095238095,
+                    "labelPercent": 80.95238095238095,
+                    "startAngle": 0,
+                    "endAngle": 291.42857142857144
+                  },
+                  {
+                    "name": "1",
+                    "value": 10,
+                    "percent": 0.19047619047619047,
+                    "labelPercent": 19.047619047619047,
+                    "startAngle": 291.42857142857144,
+                    "endAngle": 360
+                  }
+                ]
+              }
+            },
+            {
+              "id": "{{uuid}}",
+              "conversationId": "33333333-3333-4333-8333-333333333333",
+              "role": "assistant",
+              "content": "The groceries category dominates.",
+              "toolName": null,
+              "toolArgs": null,
+              "toolResult": null,
+              "status": "error",
+              "createdAt": "2025-03-04T09:01:06.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversation",
+      "method": "GET",
+      "path": "/api/ai/conversations/not-a-uuid",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid conversation id"
+        }
+      }
+    },
+    {
+      "operationId": "getAiConversation",
+      "method": "GET",
+      "path": "/api/ai/conversations/99999999-9999-4999-8999-999999999999",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Conversation not found"
+        }
+      }
+    },
+    {
+      "operationId": "updateAiConversation",
+      "method": "PATCH",
+      "path": "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      "body": {
+        "title": "Renamed"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "title": "Renamed",
+          "model": "mistral:7b",
+          "createdAt": "2025-03-03T09:00:00.000Z",
+          "updatedAt": "2026-12-02T06:52:16.243Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateAiConversation",
+      "method": "PATCH",
+      "path": "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      "body": {
+        "title": " "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"title\" is required"
+        }
+      }
+    },
+    {
+      "operationId": "updateAiConversation",
+      "method": "PATCH",
+      "path": "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      "body": {
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "\"title\" must be <= 200 chars"
+        }
+      }
+    },
+    {
+      "operationId": "updateAiConversation",
+      "method": "PATCH",
+      "path": "/api/ai/conversations/99999999-9999-4999-8999-999999999999",
+      "body": {
+        "title": "Missing"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Conversation not found"
+        }
+      }
+    },
+    {
+      "operationId": "deleteAiConversation",
+      "method": "DELETE",
+      "path": "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "deleteAiConversation",
+      "method": "DELETE",
+      "path": "/api/ai/conversations/22222222-2222-4222-8222-222222222222",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Conversation not found"
+        }
+      }
+    }
+  ]
+}

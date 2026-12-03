@@ -380,6 +380,12 @@ extension ZodCheck {
         }
     }
 
+    /// `.positive()` (`.gt(0)`): zod's exclusive bound and its own message.
+    static let positive = ZodCheck(when: nil) { value in
+        guard let number = numeric(value), !(number > 0) else { return [] }
+        return [ZodIssue(message: "Too small: expected number to be >0", continues: true)]
+    }
+
     /// `.max(n)` on a number (`<=`).
     static func max(_ bound: Double) -> ZodCheck {
         ZodCheck(when: nil) { value in

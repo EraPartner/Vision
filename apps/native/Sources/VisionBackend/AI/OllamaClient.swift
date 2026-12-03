@@ -1,0 +1,551 @@
+import Foundation
+
+/// An Ollama client failure, as `OllamaError` of `integrations/ollama/client.ts`: the message
+/// the routes and the health answer carry, plus the machine-readable `status` and `code`.
+public struct OllamaError: Error, Sendable, Equatable {
+    public let message: String
+    public let status: Int?
+    public let code: String?
+
+    public init(_ message: String, status: Int? = nil, code: String? = nil) {
+        self.message = message
+        self.status = status
+        self.code = code
+    }
+}
+
+/// A fetch-layer failure whose text `errorMessage` reads: the parity stub's unreachable URL
+/// answers `fetch failed: <url>`, exactly as the recorder's TypeScript stub does.
+public protocol ProviderFailure: Sendable {
+    var failureMessage: String { get }
+}
+
+/// The outbound POST the Ollama client adds to `ProviderFetching`'s GET: a JSON request with a
+/// millisecond timeout, the same answer shape. The parity replay and the tests answer from the
+/// recorded stubs; the app uses `URLSessionProviderFetcher`.
+public protocol OllamaFetching: ProviderFetching {
+    func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse
+}
+
+extension URLSessionProviderFetcher: OllamaFetching {
+    public func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
+        var request = URLRequest(url: url, timeoutInterval: Double(timeoutMs) / 1000)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = json
+        let (data, response) = try await Self.session.data(for: request)
+        let http = response as? HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (key, value) in http?.allHeaderFields ?? [:] {
+            if let name = key as? String, let text = value as? String {
+                headers[name.lowercased()] = text
+            }
+        }
+        return ProviderResponse(status: http?.statusCode ?? 0, body: data, headers: headers)
+    }
+}
+
+/// `errorMessage` of `lib/errors.ts`: a failure's own message, a `ProviderFailure`'s text
+/// first (the stub's `fetch failed: <url>`), exactly as the TypeScript helper reads `message`.
+enum OllamaErrorMessage {
+    static func text(_ error: Error) -> String {
+        if let failure = error as? ProviderFailure { return failure.failureMessage }
+        if let ollama = error as? OllamaError { return ollama.message }
+        let describe = (error as? CustomStringConvertible)?.description
+        return describe ?? error.localizedDescription
+    }
+}
+
+/// The Ollama REST client of `integrations/ollama/client.ts`, over the backend's fetcher.
+/// The Apple Foundation model runs through the same wrapper (`withAppleFoundation`), so a
+/// `/api/chat` for it may be answered by the Swift helper instead of the loopback server.
+struct OllamaClient: Sendable {
+    /// One installed model as `listModels` reports it.
+    struct ModelSummary: Sendable, Equatable {
+        var name: String?
+        var size: Double?
+        var family: String?
+        var parameterSize: String?
+        var quantization: String?
+        var modifiedAt: String?
+    }
+
+    /// One `/api/ps` entry of `listRunningModels`.
+    struct RunningModel: Sendable, Equatable {
+        var name: String?
+        var model: String
+        var size: Double?
+        var sizeVram: Double?
+        var contextLength: Double?
+        var expiresAt: String?
+    }
+
+    /// A `tool_calls[]` entry as the loose schema keeps it: absent fields degrade, junk nulls.
+    struct ToolCall: Sendable, Equatable {
+        var id: String?
+        var name: String?
+        var arguments: JSValue?
+    }
+
+    /// One `/api/chat` answer (non-streaming or the accumulated stream).
+    struct ChatResult: Sendable {
+        var model: String
+        var role = "assistant"
+        var content: String
+        var toolCalls: [ToolCall]
+        var done: Bool
+        var doneReason: String?
+        var evalCount: Double?
+        var promptEvalCount: Double?
+        var totalDurationMs: Double?
+        var loadDurationMs: Double?
+        var promptEvalDurationMs: Double?
+        var evalDurationMs: Double?
+    }
+
+    /// One `/api/embed` answer.
+    struct EmbedResult: Sendable {
+        var model: String
+        var embeddings: [[Double]]
+    }
+
+    let baseUrl: String
+    private let fetcher: any OllamaFetching
+
+    /// `OllamaKeepAlive`: a duration string or a number of seconds (0 unloads at once).
+    enum KeepAlive: Sendable, Equatable {
+        case text(String)
+        case seconds(Int)
+
+        /// The JSON value `keep_alive` carries.
+        var json: JSValue {
+            switch self {
+            case .text(let value): return .string(value)
+            case .seconds(let value): return .int(value)
+            }
+        }
+    }
+
+    init(fetcher: any OllamaFetching, baseUrl: String = AiSettings.ollamaUrl) {
+        self.fetcher = fetcher
+        self.baseUrl = baseUrl
+    }
+
+    // MARK: - The loose response schemas
+
+    /// `optString` / `optNumber`: a leaf of the wrong type degrades to nil.
+    private func optString(_ object: JSObject, _ key: String) -> String? {
+        object[key]?.stringValue
+    }
+
+    private func optNumber(_ object: JSObject, _ key: String) -> Double? {
+        switch object[key] {
+        case .number(let value)?: return value.isFinite ? value : nil
+        default: return nil
+        }
+    }
+
+    /// `modelEntrySchema` over one `/api/tags` or `/api/ps` entry; a non-object is skipped.
+    private func modelEntry(_ value: JSValue?) -> JSObject? {
+        value?.objectValue
+    }
+
+    private func modelDetails(_ entry: JSObject) -> JSObject? {
+        entry["details"]?.objectValue
+    }
+
+    /// `chatResponseSchema` over a whole response or one NDJSON chunk: an object or nil.
+    private func chatResponse(_ value: JSValue?) -> JSObject? {
+        value?.objectValue
+    }
+
+    /// `responseMessageSchema`'s `message` object.
+    private func message(_ response: JSObject) -> JSObject? {
+        response["message"]?.objectValue
+    }
+
+    /// `toolCallSchema`: a junk entry becomes nil.
+    private func toolCall(_ value: JSValue) -> ToolCall? {
+        guard let entry = value.objectValue else { return nil }
+        let function = entry["function"]?.objectValue
+        return ToolCall(
+            id: optString(entry, "id"),
+            name: function?["name"]?.stringValue ?? optString(entry, "name"),
+            arguments: function?["arguments"])
+    }
+
+    /// `tool_calls` of a response message, junk entries skipped.
+    private func toolCalls(_ message: JSObject?) -> [ToolCall] {
+        guard let items = message?["tool_calls"]?.arrayValue else { return [] }
+        return items.compactMap(toolCall)
+    }
+
+    // MARK: - The request path
+
+    /// `withAppleFoundation`'s one intercepted request: the chat POST.
+    private static func isChatPost(_ method: String, _ path: String) -> Bool {
+        method == "POST" && path == "/api/chat"  // lint:allow string-literal-compare the helper's own two constants
+    }
+
+    /// `upstreamDetail`: ": <message>" from an error body shaped `{"error": "..."}`.
+    static func upstreamDetail(_ payload: String) -> String {
+        guard let parsed = JSValue.parse(payload)?.objectValue,
+            case .string(let error)? = parsed["error"]
+        else { return "" }
+        return ": \(error)"
+    }
+
+    /// One response message's content, "" when absent.
+    private func content(_ message: JSObject?) -> String {
+        message?["content"]?.stringValue ?? ""
+    }
+
+    /// `withAppleFoundation`'s `/api/tags` branch, applied to every tags answer.
+    private static func withAppleTags(_ data: JSValue?) -> JSValue? {
+        AppleFoundationModel.tagsAnswer(data)
+    }
+
+    /// The durations of a chat answer: nanoseconds to rounded milliseconds, absent or zero nil.
+    static func nsToMs(_ ns: Double?) -> Double? {
+        guard let ns, ns != 0 else { return nil }
+        return (ns / 1e6).rounded()
+    }
+
+    /// `request()` without the JSON parse: the raw answer text, for the NDJSON reader
+    /// of `chatStream` (which parses each line itself).
+    private func requestText(
+        _ method: String, _ path: String, body: JSValue?, timeoutMs: Int
+    ) async throws -> String {
+        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
+            if apple.status != 200 {
+                throw OllamaError(
+                    "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
+                    status: apple.status, code: "HTTP_ERROR")
+            }
+            return apple.body
+        }
+        let url = URL(string: baseUrl + path) ?? URL(fileURLWithPath: baseUrl + path)
+        do {
+            let answer: ProviderResponse
+            if let body {
+                answer = try await fetcher.post(url, json: Data(body.jsonText.utf8), timeoutMs: timeoutMs)
+            } else {
+                answer = try await fetcher.get(url, timeout: Double(timeoutMs) / 1000)
+            }
+            guard answer.ok else {
+                throw OllamaError(
+                    "Ollama \(method) \(path) failed with \(answer.status)\(Self.upstreamDetail(answer.text))",
+                    status: answer.status, code: "HTTP_ERROR")
+            }
+            return answer.text
+        } catch let error as OllamaError {
+            throw error
+        } catch {
+            throw OllamaError(
+                "Ollama \(method) \(path) failed: \(OllamaErrorMessage.text(error))", code: "NETWORK_ERROR")
+        }
+    }
+
+    /// `request()`: the fetch with its timeout, the HTTP error, the JSON parse and the
+    /// 8 MiB bound, every failure normalized to an `OllamaError` with its code.
+    private func request(
+        _ method: String, _ path: String, body: JSValue?, timeoutMs: Int,
+        maxResponseBytes: Int = 8 * 1024 * 1024
+    ) async throws -> JSValue? {
+        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
+            if apple.status != 200 {
+                throw OllamaError(
+                    "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
+                    status: apple.status, code: "HTTP_ERROR")
+            }
+            return try Self.readJson(
+                ProviderResponse(status: 200, body: Data(apple.body.utf8)), maxBytes: maxResponseBytes)
+        }
+        let url = URL(string: baseUrl + path)
+            ?? URL(fileURLWithPath: baseUrl + path)
+        do {
+            let answer: ProviderResponse
+            if let body {
+                answer = try await fetcher.post(url, json: Data(body.jsonText.utf8), timeoutMs: timeoutMs)
+            } else {
+                answer = try await fetcher.get(url, timeout: Double(timeoutMs) / 1000)
+            }
+            guard answer.ok else {
+                let payload = answer.text
+                throw OllamaError(
+                    "Ollama \(method) \(path) failed with \(answer.status)\(Self.upstreamDetail(payload))",
+                    status: answer.status, code: "HTTP_ERROR")
+            }
+            return try Self.readJson(answer, maxBytes: maxResponseBytes)
+        } catch let error as OllamaError {
+            throw error
+        } catch {
+            throw OllamaError(
+                "Ollama \(method) \(path) failed: \(OllamaErrorMessage.text(error))", code: "NETWORK_ERROR")
+        }
+    }
+
+    /// `readJson`: the content-length bound, the streamed byte bound, and the JSON parse
+    /// error of a non-JSON body.
+    static func readJson(_ response: ProviderResponse, maxBytes: Int) throws -> JSValue? {
+        if let declared = response.headers["content-length"], let bytes = Double(declared),
+            bytes.isFinite, Int(bytes) > maxBytes
+        {
+            throw OllamaError(
+                "Ollama response exceeds the configured memory bound",
+                status: response.status, code: "RESPONSE_TOO_LARGE")
+        }
+        if response.body.count > maxBytes {
+            throw OllamaError(
+                "Ollama response exceeds the configured memory bound",
+                status: response.status, code: "RESPONSE_TOO_LARGE")
+        }
+        guard !response.body.isEmpty else { return nil }
+        guard let parsed = JSValue.parse(response.body) else {
+            throw OllamaError(
+                "Ollama returned non-JSON response", status: response.status, code: "INVALID_JSON")
+        }
+        return parsed
+    }
+
+    // MARK: - The endpoints
+
+    /// `healthCheck`: `{reachable, baseUrl, modelCount}` or `{reachable: false, error, code}`;
+    /// never throws.
+    func healthCheck() async -> (reachable: Bool, baseUrl: String, modelCount: Int?, error: String?, code: String?) {
+        do {
+            let data = try await request("GET", "/api/tags", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
+            let count = Self.withAppleTags(data)?.objectValue?["models"]?.arrayValue?.count ?? 0
+            return (true, baseUrl, count, nil, nil)
+        } catch let error as OllamaError {
+            return (false, baseUrl, nil, error.message, error.code ?? "UNKNOWN")
+        } catch {
+            return (false, baseUrl, nil, OllamaErrorMessage.text(error), "UNKNOWN")
+        }
+    }
+
+    /// `listModels`: `/api/tags` mapped to the normalized summaries.
+    func listModels() async throws -> [ModelSummary] {
+        let data = try await request("GET", "/api/tags", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
+        let raw = Self.withAppleTags(data)?.objectValue?["models"]?.arrayValue ?? []
+        return raw.compactMap { entry in
+            guard let object = modelEntry(entry) else { return nil }
+            let details = modelDetails(object)
+            return ModelSummary(
+                name: optString(object, "name"),
+                size: optNumber(object, "size"),
+                family: details?["family"]?.stringValue,
+                parameterSize: details.flatMap { optString($0, "parameter_size") },
+                quantization: details.flatMap { optString($0, "quantization_level") },
+                modifiedAt: optString(object, "modified_at"))
+        }
+    }
+
+    /// `z.array(z.array(z.number()))`: one embedding vector, junk entries skipped.
+    private func numberVector(_ value: JSValue) -> [Double] {
+        (value.arrayValue ?? []).compactMap { item in
+            if case .number(let number) = item, number.isFinite { return number }
+            return nil
+        }
+    }
+
+    /// `embed`: `/api/embed` with the 1..64 non-empty input bound and the vector checks.
+    func embed(
+        input: [String], model: String? = nil, keepAlive: KeepAlive? = nil
+    ) async throws -> EmbedResult {
+        let model = model ?? AiSettings.embeddingModel
+        guard let model, !model.isEmpty else {
+            throw OllamaError("No local embedding model is configured", code: "EMBEDDING_MODEL_UNAVAILABLE")
+        }
+        guard !input.isEmpty, input.count <= 64, input.allSatisfy({ !$0.isEmpty && $0.allSatisfy { !$0.isWhitespace } })
+        else {
+            throw OllamaError("embed requires 1 to 64 non-empty strings", code: "INVALID_INPUT")
+        }
+        var body = JSObject()
+        body["model"] = .string(model)
+        body["input"] = .array(input.map(JSValue.string))
+        body["truncate"] = .bool(false)
+        if let keepAlive { body["keep_alive"] = keepAlive.json }
+        let data = try await request(
+            "POST", "/api/embed", body: .object(body), timeoutMs: AiSettings.requestTimeoutMs,
+            maxResponseBytes: 4 * 1024 * 1024)
+        let object = data?.objectValue
+        let embeddings = (object?["embeddings"]?.arrayValue ?? []).map(numberVector)
+        guard embeddings.count == input.count,
+            embeddings.allSatisfy({ !$0.isEmpty && $0.count <= 8192 })
+        else {
+            throw OllamaError("Ollama returned invalid embeddings", code: "INVALID_EMBEDDING_RESPONSE")
+        }
+        return EmbedResult(model: object.flatMap { optString($0, "model") } ?? model, embeddings: embeddings)
+    }
+
+    /// `listRunningModels`: `/api/ps` for the residency check and the evaluation telemetry.
+    func listRunningModels() async throws -> [RunningModel] {
+        let data = try await request("GET", "/api/ps", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
+        let raw = data?.objectValue?["models"]?.arrayValue ?? []
+        return raw.compactMap { entry in
+            guard let object = modelEntry(entry) else { return nil }
+            return RunningModel(
+                name: optString(object, "name"),
+                model: optString(object, "model") ?? optString(object, "name") ?? "",
+                size: optNumber(object, "size"),
+                sizeVram: optNumber(object, "size_vram"),
+                contextLength: optNumber(object, "context_length"),
+                expiresAt: optString(object, "expires_at"))
+        }
+    }
+
+    /// `showModel`: `/api/show` `model_info` (the GGUF metadata) for one installed model.
+    func showModel(_ model: String) async throws -> JSObject? {
+        var body = JSObject()
+        body["model"] = .string(model)
+        let data = try await request(
+            "POST", "/api/show", body: .object(body), timeoutMs: AiSettings.healthTimeoutMs)
+        return data?.objectValue?["model_info"]?.objectValue
+    }
+
+    /// `setModelResidency`: load (or keep) a model without generating; `keepAlive: 0` unloads.
+    func setModelResidency(model: String, keepAlive: KeepAlive, numCtx: Int? = nil) async throws {
+        var body = JSObject()
+        body["model"] = .string(model)
+        body["messages"] = .array([])
+        body["keep_alive"] = keepAlive.json
+        if let numCtx {
+            var options = JSObject()
+            options["num_ctx"] = .int(numCtx)
+            body["options"] = .object(options)
+        }
+        _ = try await request("POST", "/api/chat", body: .object(body), timeoutMs: AiSettings.requestTimeoutMs)
+    }
+
+    /// The chat body `chat` and `chatStream` share, in the TypeScript key order.
+    private func chatBody(
+        model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
+        keepAlive: KeepAlive?, stream: Bool
+    ) -> JSValue {
+        var body = JSObject()
+        body["model"] = .string(model)
+        body["messages"] = .array(messages)
+        body["stream"] = .bool(stream)
+        if let tools, !tools.isEmpty { body["tools"] = .array(tools) }
+        if let options { body["options"] = .object(options) }
+        if let keepAlive { body["keep_alive"] = keepAlive.json }
+        return .object(body)
+    }
+
+    /// `z.boolean()`: the loose schema keeps a true boolean, anything else degrades.
+    private func optBool(_ object: JSObject, _ key: String) -> Bool? {
+        if case .bool(let flag)? = object[key] { return flag }
+        return nil
+    }
+
+    /// The assembled `ChatResult` of one response object (or one NDJSON chunk).
+    private func chatResult(_ model: String, _ response: JSObject?) -> ChatResult {
+        let message = response.flatMap { self.message($0) }
+        return ChatResult(
+            model: response.flatMap { optString($0, "model") } ?? model,
+            content: content(message),
+            toolCalls: toolCalls(message),
+            done: response.flatMap { optBool($0, "done") } ?? true,
+            doneReason: response.flatMap { optString($0, "done_reason") },
+            evalCount: response.flatMap { optNumber($0, "eval_count") },
+            promptEvalCount: response.flatMap { optNumber($0, "prompt_eval_count") },
+            totalDurationMs: response.flatMap { optNumber($0, "total_duration") }.flatMap(Self.nsToMs),
+            loadDurationMs: response.flatMap { optNumber($0, "load_duration") }.flatMap(Self.nsToMs),
+            promptEvalDurationMs: response.flatMap { optNumber($0, "prompt_eval_duration") }.flatMap(Self.nsToMs),
+            evalDurationMs: response.flatMap { optNumber($0, "eval_duration") }.flatMap(Self.nsToMs))
+    }
+
+    /// `chat`: one non-streaming `/api/chat` completion.
+    func chat(
+        model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
+        keepAlive: KeepAlive?
+    ) async throws -> ChatResult {
+        guard !messages.isEmpty else {
+            throw OllamaError("chat requires a non-empty messages array", code: "INVALID_INPUT")
+        }
+        let data = try await request(
+            "POST", "/api/chat",
+            body: chatBody(model: model, messages: messages, tools: tools, options: options, keepAlive: keepAlive, stream: false),
+            timeoutMs: AiSettings.requestTimeoutMs)
+        return chatResult(model, data?.objectValue)
+    }
+
+    /// `chatStream` over a stubbed whole answer: the NDJSON chunks are read line by line, the
+    /// content deltas flow to `onToken` in order, and tool calls dedupe by their signature.
+    /// The transport gathers the whole answer at once, so the idle re-arm window of the
+    /// TypeScript reader cannot elapse between chunks.
+    func chatStream(
+        model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
+        keepAlive: KeepAlive?, onToken: ((String) async throws -> Void)? = nil
+    ) async throws -> ChatResult {
+        guard !messages.isEmpty else {
+            throw OllamaError("chatStream requires a non-empty messages array", code: "INVALID_INPUT")
+        }
+        let body = chatBody(
+            model: model, messages: messages, tools: tools, options: options, keepAlive: keepAlive,
+            stream: true)
+        let text = try await requestText("POST", "/api/chat", body: body, timeoutMs: AiSettings.requestTimeoutMs)
+        var accumulated = ""
+        var calls: [ToolCall] = []
+        var signatures: Set<String> = []
+        var modelName = model
+        var evalCount: Double?
+        var promptEvalCount: Double?
+        var totalDurationNs: Double?
+        var loadDurationNs: Double?
+        var promptEvalDurationNs: Double?
+        var evalDurationNs: Double?
+        var doneReason: String?
+        var done = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            guard let chunk = JSValue.parse(trimmed)?.objectValue else {
+                throw OllamaError("Ollama returned malformed NDJSON chunk", code: "INVALID_JSON")
+            }
+            if case .string(let error)? = chunk["error"] {
+                throw OllamaError(error, code: "PROVIDER_ERROR")
+            }
+            if let name = optString(chunk, "model") { modelName = name }
+            let chunkMessage = self.message(chunk)
+            let delta = content(chunkMessage)
+            if !delta.isEmpty {
+                accumulated += delta
+                try? await onToken?(delta)
+            }
+            for call in toolCalls(chunkMessage) {
+                let signature = JSValue.array([
+                    call.id.map(JSValue.string) ?? .null,
+                    call.name.map(JSValue.string) ?? .null,
+                    call.arguments ?? .null,
+                ]).jsonText
+                guard !signatures.contains(signature) else { continue }
+                signatures.insert(signature)
+                calls.append(call)
+            }
+            if optBool(chunk, "done") == true {
+                done = true
+                doneReason = optString(chunk, "done_reason") ?? doneReason
+                evalCount = optNumber(chunk, "eval_count") ?? evalCount
+                promptEvalCount = optNumber(chunk, "prompt_eval_count") ?? promptEvalCount
+                totalDurationNs = optNumber(chunk, "total_duration") ?? totalDurationNs
+                loadDurationNs = optNumber(chunk, "load_duration") ?? loadDurationNs
+                promptEvalDurationNs = optNumber(chunk, "prompt_eval_duration") ?? promptEvalDurationNs
+                evalDurationNs = optNumber(chunk, "eval_duration") ?? evalDurationNs
+            }
+        }
+        return ChatResult(
+            model: modelName,
+            content: accumulated,
+            toolCalls: calls,
+            done: done,
+            doneReason: doneReason,
+            evalCount: evalCount,
+            promptEvalCount: promptEvalCount,
+            totalDurationMs: totalDurationNs.flatMap(Self.nsToMs),
+            loadDurationMs: loadDurationNs.flatMap(Self.nsToMs),
+            promptEvalDurationMs: promptEvalDurationNs.flatMap(Self.nsToMs),
+            evalDurationMs: evalDurationNs.flatMap(Self.nsToMs))
+    }
+}
