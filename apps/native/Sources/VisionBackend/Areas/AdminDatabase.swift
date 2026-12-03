@@ -913,7 +913,9 @@ extension AdminDatabaseArea {
                         dir: dir, filtersDigest: digest,
                         values: cursorColumns.map { column in
                             last.flatMap { row in
-                                (try? row.value(column.valueKey)).flatMap { value in
+                                // The alias keeps its `::text` hint: SQLRow names columns as
+                                // SQLite reports them.
+                                (try? row.value("\(column.valueKey)::text")).flatMap { value in
                                     value == .null ? nil : storedText(value)
                                 }
                             }
@@ -1332,7 +1334,13 @@ extension AdminDatabaseArea {
             results = try session.transaction {
                 var applied: [JSONValue] = []
                 for (index, change) in changes.enumerated() {
-                    applied.append(try applyOne(session, safeTable, change, info, index: index))
+                    // `applied.push({ op, after })`: the pk goes only to the commit log.
+                    var result = try applyOne(session, safeTable, change, info, index: index)
+                    if case .object(var fields) = result {
+                        fields["pk"] = nil
+                        result = .object(fields)
+                    }
+                    applied.append(result)
                 }
                 return applied
             }
@@ -1413,7 +1421,7 @@ extension AdminDatabaseArea {
                 """)
             state.hasDbstat.withLock { $0 = true }
             var sizes: [String: Int64] = [:]
-            for row in rows { sizes[try row.text("table_name")] = try row.int64("size_bytes") }
+            for row in rows { sizes[try row.text("table_name")] = try row.int64("size_bytes::bigint") }
             return sizes
         } catch let error as DatabaseError
         where error.message.contains("no such table: dbstat") {
@@ -1439,7 +1447,7 @@ extension AdminDatabaseArea {
             SELECT c.page_count * s.page_size AS "size_bytes::bigint"
               FROM pragma_page_count AS c, pragma_page_size AS s
             """)
-        return (try? row?.int64("size_bytes")) ?? 0
+        return try row?.int64("size_bytes::bigint") ?? 0
     }
 
     /// `GET /database/stats`: the table stats and the database's size. `last_vacuum` and
@@ -1453,10 +1461,11 @@ extension AdminDatabaseArea {
         if !names.isEmpty {
             let counts = try session.rows(
                 names.map {
-                    "SELECT \(quoteIdent($0)) AS table_name, count(*) AS \"live_rows::bigint\" FROM \(quoteIdent($0))"
+                    "SELECT ? AS table_name, count(*) AS \"live_rows::bigint\" FROM \(quoteIdent($0))"
                 }
-                    .joined(separator: " UNION ALL "))
-            for row in counts { liveRows[try row.text("table_name")] = try row.int64("live_rows") }
+                    .joined(separator: " UNION ALL "),
+                names.map { SQLValue.text($0) })
+            for row in counts { liveRows[try row.text("table_name")] = try row.int64("live_rows::bigint") }
         }
         let sizes = try readTableSizes(session, state: state)
         var tables: [[String: JSONValue]] = []
@@ -1574,13 +1583,13 @@ extension AdminDatabaseArea {
         }
     }
 
-    /// The `{ constraint, dbDetail }` details of the constraint errors, absent when both
-    /// are nil, as the route's `details` object.
+    /// The `{ constraint, ...detail }` details of the constraint errors: always an object,
+    /// empty when the driver named neither (the undefined keys drop out of the JSON).
     static func merged(constraint: String?, detail: String?) -> JSONValue? {
         var object: [String: JSONValue] = [:]
         if let constraint { object["constraint"] = .string(constraint) }
         if let detail { object["dbDetail"] = .string(detail) }
-        return object.isEmpty ? nil : .object(object)
+        return .object(object)
     }
 }
 

@@ -380,7 +380,7 @@ enum AdminMonitoringArea {
         case .url(let url):
             try await probeUrl(url, fetcher: fetcher)
         case .kinesis:
-            let base = String(cString: getenv("KINESIS_BASE_URL"), encoding: .utf8)
+            let base = ProcessInfo.processInfo.environment["KINESIS_BASE_URL"]
                 ?? "https://api.kinesis.money/api/market-data/trendlines"
             try await probeUrl(
                 "\(base)/trendline?symbol=KAU_USD&timeframe=60&take=1", fetcher: fetcher)
