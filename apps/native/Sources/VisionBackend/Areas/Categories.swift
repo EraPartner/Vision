@@ -320,8 +320,8 @@ enum CategoriesArea {
     static func nodeCreateBody(_ input: JSObject) throws -> OpenAPI.CategoryNodeCreate {
         OpenAPI.CategoryNodeCreate(
             name: input["name"]?.stringValue ?? "",
-            parentId: (try optionalCategoryId(input["parentId"]) ?? nil) ?? nil,
-            description: (optionalText(input["description"]) ?? nil) ?? nil)
+            parentId: (try optionalCategoryId(input["parentId"])) ?? nil,
+            description: optionalText(input["description"]) ?? nil)
     }
 
     /// The validated node-update body as the generated request type (`CategoryNodeUpdate`):
