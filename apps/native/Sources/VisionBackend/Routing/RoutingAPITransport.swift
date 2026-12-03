@@ -285,8 +285,8 @@ public struct InProcessBackend: Sendable {
     /// manifest and the request metrics' route keys write their paths.
     static func expressPath(_ segments: [String]) -> String {
         "/" + segments.map { segment in
-            segment.hasPrefix("{"), segment.hasSuffix("}")
-                ? ":" + segment.dropFirst().dropLast() : segment
+            segment.hasPrefix("{") && segment.hasSuffix("}")
+                ? ":" + String(segment.dropFirst().dropLast()) : segment
         }.joined(separator: "/")
     }
 

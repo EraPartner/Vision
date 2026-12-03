@@ -792,8 +792,8 @@ extension AdminDatabaseArea {
                     filter, into: &arguments, columnNames: columnNames, storage: info.storage))
         }
 
-        if let where = request.query("where"),
-            !where.trimmingCharacters(in: .whitespaces).isEmpty
+        if let rawWhere = request.query("where"),
+            !rawWhere.trimmingCharacters(in: .whitespaces).isEmpty
         {
             throw BackendHTTPError.validation(
                 "The raw WHERE parameter has been removed. Use the structured filters[] parameter instead.")
@@ -1118,12 +1118,12 @@ extension AdminDatabaseArea {
                 statement.literals.append(literalForDisplay(value))
                 return "\(quoteIdent(name)) = \(storagePlaceholder("?", info.storage[name]))"
             }.joined(separator: ", ")
-            let where = try primaryKeyWhere(pk, info, into: &statement)
-            statement.sql = "UPDATE \(tbl) SET \(assignments) WHERE \(where) RETURNING *"
+            let keyWhere = try primaryKeyWhere(pk, info, into: &statement)
+            statement.sql = "UPDATE \(tbl) SET \(assignments) WHERE \(keyWhere) RETURNING *"
             return statement
         case .delete:
-            let where = try primaryKeyWhere(pk, info, into: &statement)
-            statement.sql = "DELETE FROM \(tbl) WHERE \(where)"
+            let keyWhere = try primaryKeyWhere(pk, info, into: &statement)
+            statement.sql = "DELETE FROM \(tbl) WHERE \(keyWhere)"
             return statement
         case nil:
             throw BackendHTTPError.validation("Unknown op: \(change.op.javaScriptString)")
@@ -1201,9 +1201,9 @@ extension AdminDatabaseArea {
     ) throws -> JSONValue? {
         guard let row else { return nil }
         var statement = BoundStatement(sql: "", arguments: [], literals: [])
-        let where = try rowKeyWhere(row, info, into: &statement)
+        let keyWhere = try rowKeyWhere(row, info, into: &statement)
         return try session.row(
-            "SELECT * FROM \(quoteIdent(table)) WHERE \(where)", statement.arguments
+            "SELECT * FROM \(quoteIdent(table)) WHERE \(keyWhere)", statement.arguments
         ).map { try rowJSON($0, info) }
     }
 
