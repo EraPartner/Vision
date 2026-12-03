@@ -120,16 +120,16 @@ public struct WarmupScheduler: Sendable {
 /// tick (`createDailyJob` in the TypeScript, `DailyJob` here).
 public struct WarmupDailyJobs: Sendable {
     public var priceRefresh:
-        @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
     public var cashflowForecast:
-        @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
     public var holdingGaps:
-        @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
 
     public init(
-        priceRefresh: @escaping @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void,
-        cashflowForecast: @escaping @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void,
-        holdingGaps: @escaping @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        priceRefresh: @escaping @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void,
+        cashflowForecast: @escaping @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void,
+        holdingGaps: @escaping @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
     ) {
         self.priceRefresh = priceRefresh
         self.cashflowForecast = cashflowForecast

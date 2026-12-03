@@ -447,15 +447,15 @@ public enum WarmupAdapters {
             effects: effects(database: database),
             scheduler: scheduler(),
             dailyJobs: WarmupDailyJobs(
-                priceRefresh: { (@escaping run: @Sendable () async throws -> Bool) in
+                priceRefresh: { run in
                     let job = DailyJob(name: "price_refresh", run: run, store: store, now: now)
                     return { await job.tick() }
                 },
-                cashflowForecast: { (@escaping run: @Sendable () async throws -> Bool) in
+                cashflowForecast: { run in
                     let job = DailyJob(name: "cashflow_forecast", run: run, store: store, now: now)
                     return { await job.tick() }
                 },
-                holdingGaps: { (@escaping run: @Sendable () async throws -> Bool) in
+                holdingGaps: { run in
                     let job = DailyJob(name: "holding_gaps", run: run, store: store, now: now)
                     return { await job.tick() }
                 }))
