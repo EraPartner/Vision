@@ -182,7 +182,9 @@ public enum BelgianInflation {
     static func parseStatbelMonthString(_ value: JSValue) -> String? {
         if isFalsey(value) { return nil }
         let text = JavaScriptWhitespace.trim(value.javaScriptString)
-        let parts = text.split { JavaScriptWhitespace.contains($0) }.map(String.init)
+        let parts = text
+            .split(whereSeparator: { $0.unicodeScalars.allSatisfy(JavaScriptWhitespace.contains) })
+            .map(String.init)
         guard parts.count >= 2, let monthNumber = monthNumberForName(parts[0].lowercased()),
             let year = parseNumeric(.string(parts[parts.count - 1])), year >= 1900, year <= 2100
         else { return nil }

@@ -321,13 +321,18 @@ public enum WarmupAdapters {
                 }
             },
             recordProviderSuccess: { provider in
-                _ = try? database.run { session in
-                    ExchangeRatesArea.recordProvider(session, provider, succeeded: true, error: "")
+                _ = Task<Void, Never> {
+                    _ = try? await database.run { session in
+                        ExchangeRatesArea.recordProvider(session, provider, succeeded: true, error: "")
+                    }
                 }
             },
             recordProviderError: { provider, message in
-                _ = try? database.run { session in
-                    ExchangeRatesArea.recordProvider(session, provider, succeeded: false, error: message)
+                _ = Task<Void, Never> {
+                    _ = try? await database.run { session in
+                        ExchangeRatesArea.recordProvider(
+                            session, provider, succeeded: false, error: message)
+                    }
                 }
             })
         let fxDeps = FxBackfill.Deps(
