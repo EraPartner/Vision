@@ -1536,6 +1536,30 @@ flag's single run, the 7-day lookback, the weekend on-or-before save, the proven
 of the stamp, the unreachable feeds, the blocked and offline policy, and the set-based
 resolver's persistence) pins them, replayed by `FxBackfillParityTests`.
 
+The portfolio performance snapshots run in-process too (`Portfolio/SnapshotBuilder.swift` +
+`SnapshotWalk.swift` + `SnapshotStore.swift`, the twelfth P27 sub-phase): the daily walk of
+`computeDailySnapshots` — the seven compiled query result sets (unit investments, the
+three-way union of transactions and transfers with its sells-last-within-day ordering,
+non-unit investments, the price history, inflation, the latest and historical FX rates), the
+per-day transaction sort, the custody projection over sells and asset transfers/adjustments
+(including the consumed-lots FX-neutral stripping and the adjustment legs), the running
+invested/value/sleeve accumulators with the FX-neutral cost-weighted series, the non-unit
+fixed-income accrual, real-estate appreciation and `current_price` fallback, the inflation
+compounding, the spike sanitisation (`sanitizeIsolatedValueSpikes` over the extra fields,
+the sum fields and the parallel totals) and the post pass of `gain_loss`/`return_pct`/
+`inflation_adjusted_value` — plus `computeAndStoreSnapshots`' atomic replace: the delete and
+the 500-row batched upserts in one transaction, `vision_numeric` doing the write plugin's
+decimal canonicalisation. On the TypeScript side `computeDailySnapshots` takes a
+`SnapshotRunDeps` client, `computeAndStoreSnapshots` optional client/executor deps, and
+`getRowsForPortfolioMath` an optional client — the defaults are the production
+collaborators, so Bun's boot behaviour is unchanged. The `snapshots` plan corpus (16 scenarios
+over scratch migrated schemas: the empty database, the forward-filled price history, the
+buy/sell/buy round trip, the split and return of capital, the three sleeves, the USD stock
+with stored FX and FX history, the savings interest accrual, the bond and real-estate
+appreciation, the non-unit `current_price` fallback, the inflation across a month boundary,
+the spike sanitisation, the custody transfer, the oversell error, the asset adjustment, and
+the USD target currency) pins them, replayed by `SnapshotParityTests`.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

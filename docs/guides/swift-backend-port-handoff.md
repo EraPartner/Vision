@@ -691,6 +691,23 @@ as in production. The warn throttle only shapes log output and does not port. Th
 `WarmupEffects.warmInflationCache` adapter and the boot hookup land with the warmup wiring
 sub-phase at the end of the stack.
 
+Twelfth sub-phase done: the portfolio performance snapshots are in Swift with recorded runs
+(`Portfolio/SnapshotBuilder.swift` + `SnapshotWalk.swift` + `SnapshotStore.swift` +
+`parity/plans/snapshots.jsonl`, 16 scratch-database scenarios, `SnapshotParityTests`): the
+full `computeDailySnapshots` day walk — the seven compiled query result sets, the per-day
+transaction ordering, the custody projection over sells and asset transfers/adjustments
+with the consumed-lots FX-neutral stripping, the running invested/value/sleeve accumulators,
+the non-unit fixed-income accrual and real-estate appreciation, the inflation compounding,
+the spike sanitisation and the post pass — plus `computeAndStoreSnapshots`' atomic replace
+(the delete and the 500-row batched upserts in one transaction). The TypeScript side takes
+its collaborators as injected options (a `SnapshotRunDeps` client on
+`computeDailySnapshots`, optional client/executor deps on `computeAndStoreSnapshots`, an
+optional client on `getRowsForPortfolioMath`, the defaults the production ones). The
+`portfolioPerformanceSnapshotService.ts` wrapper (the broker-split aggregation and today's
+`portfolio_broker_snapshots` row over the summary) is the follow-up; the real
+`WarmupEffects.portfolioPerformanceSnapshots` adapter and the boot hookup land with the
+warmup wiring sub-phase at the end of the stack.
+
 Eleventh sub-phase done: the portfolio FX backfill is in Swift with recorded runs
 (`Areas/FxBackfill.swift` + `parity/plans/fx-backfill.jsonl`, 19 scratch-database scenarios,
 `FxBackfillParityTests`): `backfillPortfolioHistoricalRates` with the one-time
@@ -706,8 +723,7 @@ connection layer does. The real `WarmupEffects.backfillPortfolioHistoricalRates`
 the boot hookup land with the warmup wiring sub-phase at the end of the stack.
 
 The remaining warmup effects are each their own future sub-phase, because their fetch and
-persistence halves are still unported: the portfolio performance snapshots
-(`snapshotBuilder.ts`'s daily aggregation), and the quote backfill entry points
+persistence halves are still unported: the quote backfill entry points
 (`fetchHistoricalPrices`' provider fetches behind `backfillHistoricalAssetQuotes`,
 `refreshActiveHoldingQuotes` and `backfillHoldingGaps`). The app-side `WarmupEffects` adapters
 and the runtime-supervisor boot hookup land with them.

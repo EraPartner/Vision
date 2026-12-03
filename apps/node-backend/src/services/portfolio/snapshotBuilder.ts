@@ -8,8 +8,15 @@
  */
 
 import { sql } from "kysely";
-import { withTransaction } from "../../database/connection.ts";
-import { checkedRow, checkedRows, db } from "../../database/db.ts";
+import type { Kysely } from "kysely";
+import { query, withTransaction } from "../../database/connection.ts";
+import {
+  checkedRow,
+  checkedRows,
+  compileQuery,
+  db,
+} from "../../database/db.ts";
+import type { BuiltQuery } from "../../database/db.ts";
 import { checkRows } from "../../database/rowContracts.ts";
 import {
   firstDataDateRowSchema,
@@ -40,6 +47,8 @@ import {
 } from "@vision/shared-utils/portfolio";
 import type { ProjectedCustodyTxn } from "@vision/shared-utils/portfolio";
 import type { DecimalInput } from "../../lib/money.ts";
+import type { DB } from "../../database/schema.generated.ts";
+import type { QueryRunner } from "../../types/rows.ts";
 import { asPartitionedTxns } from "./portfolioTransactionRules.ts";
 import { nanToZero, nonZeroOr } from "../../lib/math.ts";
 import { requiredValue } from "../requiredValue.ts";
@@ -230,7 +239,9 @@ function latestDayOnOrBefore(days: readonly string[], day: string): string {
 }
 
 /** @returns the first data day (a DATE, local midnight) or null */
-export async function getFirstDataDate(): Promise<Date | null> {
+export async function getFirstDataDate(
+  client: QueryRunner = { query },
+): Promise<Date | null> {
   // MIN over canonical 'YYYY-MM-DD' text is the earliest day; ts_date() is
   // the backend-local calendar day of a timestamp.
   const row = await checkedRow(
@@ -246,8 +257,30 @@ export async function getFirstDataDate(): Promise<Date | null> {
       WHERE is_active = true
     ) seed
   `,
+    client,
   );
   return row?.first_data_date ?? null;
+}
+
+/**
+ * The collaborators the snapshot computation runs over. The defaults are the
+ * production ones; the plan-parity recorder passes its scratch query runner.
+ */
+export interface SnapshotRunDeps {
+  /** The runner the computation's reads go through. */
+  client: QueryRunner;
+}
+
+const defaultSnapshotRunDeps = (): SnapshotRunDeps => ({ client: { query } });
+
+/** One built query's rows, run through the deps' client (the global `query` by default). */
+async function runBuilder(
+  builder: BuiltQuery,
+  deps: SnapshotRunDeps = defaultSnapshotRunDeps(),
+): Promise<unknown[]> {
+  const { sql: text, parameters } = compileQuery(builder);
+  const result = await deps.client.query(text, [...parameters]);
+  return result.rows;
 }
 
 /**
@@ -256,8 +289,9 @@ export async function getFirstDataDate(): Promise<Date | null> {
  */
 export async function computeDailySnapshots(
   targetCurrency: string = "EUR",
+  deps: SnapshotRunDeps = defaultSnapshotRunDeps(),
 ): Promise<SnapshotRow[]> {
-  const firstDataDate = await getFirstDataDate();
+  const firstDataDate = await getFirstDataDate(deps.client);
   if (!firstDataDate) {
     logger.info("No portfolio data available for snapshots");
     return [];
@@ -291,12 +325,16 @@ export async function computeDailySnapshots(
         ])
         .where("i.is_active", "=", true)
         .where("i.asset_class", "in", ["stock", "etf", "crypto", "metals"]),
+      deps.client,
     ),
-    portfolioTransactionRepository.getRowsForPortfolioMath({
-      dateFrom: firstDateYmd,
-      dateTo: todayYmd,
-      sellsLastWithinDay: true,
-    }),
+    portfolioTransactionRepository.getRowsForPortfolioMath(
+      {
+        dateFrom: firstDateYmd,
+        dateTo: todayYmd,
+        sellsLastWithinDay: true,
+      },
+      deps.client,
+    ),
     checkedRows(
       snapshotNonUnitInvestmentRowSchema,
       db
@@ -313,6 +351,7 @@ export async function computeDailySnapshots(
         ])
         .where("is_active", "=", true)
         .where(sql<string>`asset_class`, "in", NON_UNIT_ASSET_CLASSES),
+      deps.client,
     ),
     checkedRows(
       snapshotPriceHistoryRowSchema,
@@ -327,6 +366,7 @@ export async function computeDailySnapshots(
         .where("price_date", "<=", sql<Date>`${todayYmd}`)
         .orderBy("investment_id")
         .orderBy("price_date"),
+      deps.client,
     ),
     checkedRows(
       snapshotInflationRowSchema,
@@ -338,30 +378,33 @@ export async function computeDailySnapshots(
         ])
         .where("month_date", ">=", sql<Date>`${firstDateYmd}`)
         .orderBy("month_date"),
+      deps.client,
     ),
     // A failed FX read degrades to "no rates" (the .catch), but a row that
     // breaks its contract must still surface, so the check runs after it.
-    db
-      .selectFrom("exchange_rates")
-      .select(["currency_code", "rate_to_eur"])
-      .where("is_latest", "=", true)
-      .execute()
-      .catch((): unknown[] => []),
+    runBuilder(
+      db
+        .selectFrom("exchange_rates")
+        .select(["currency_code", "rate_to_eur"])
+        .where("is_latest", "=", true),
+      deps,
+    ).catch((): unknown[] => []),
     // Historical FX so each day of the walk converts at the rate that applied
     // then, not today's. Sparse/empty is fine — convertAmount falls back to the
     // latest (is_latest) rate when no historical row precedes the day.
-    db
-      .selectFrom("exchange_rates")
-      .select([
-        "currency_code",
-        sql<string>`to_char(rate_date, 'YYYY-MM-DD')`.as("day"),
-        "rate_to_eur",
-      ])
-      .where("rate_date", ">=", sql<Date>`${firstDateYmd}`)
-      .orderBy("currency_code")
-      .orderBy("rate_date")
-      .execute()
-      .catch((): unknown[] => []),
+    runBuilder(
+      db
+        .selectFrom("exchange_rates")
+        .select([
+          "currency_code",
+          sql<string>`to_char(rate_date, 'YYYY-MM-DD')`.as("day"),
+          "rate_to_eur",
+        ])
+        .where("rate_date", ">=", sql<Date>`${firstDateYmd}`)
+        .orderBy("currency_code")
+        .orderBy("rate_date"),
+      deps,
+    ).catch((): unknown[] => []),
   ]);
   const fxRows: FxLatestRow[] = checkRows(fxRateRowSchema, fxResult);
   const fxHistoryRows: FxHistoryRow[] = checkRows(
@@ -1139,13 +1182,13 @@ const BATCH_SIZE = 500;
  * Migrations are user-applied, so the writer degrades gracefully on databases
  * that haven't run it yet — the FX-neutral series is simply not persisted.
  */
-async function hasFxNeutralColumn(): Promise<boolean> {
+async function hasFxNeutralColumn(executor: Kysely<DB> = db): Promise<boolean> {
   const result = await sql`
     SELECT 1
     FROM pragma_table_info('portfolio_performance_snapshots')
     WHERE name = 'value_fx_neutral'
     LIMIT 1
-  `.execute(db);
+  `.execute(executor);
   return result.rows.length > 0;
 }
 
@@ -1186,16 +1229,20 @@ function snapshotValue(column: string, value: unknown) {
  */
 export async function computeAndStoreSnapshots(
   targetCurrency: string = "EUR",
+  deps: { client?: QueryRunner; executor?: Kysely<DB> } = {},
 ): Promise<SnapshotRow[]> {
   logger.info("Computing portfolio performance snapshots...");
 
-  const snapshots = await computeDailySnapshots(targetCurrency);
+  const snapshots = await computeDailySnapshots(targetCurrency, {
+    client: deps.client ?? { query },
+  });
   if (snapshots.length === 0) {
     logger.info("No snapshots to store");
     return [];
   }
 
-  const includeFxNeutral = await hasFxNeutralColumn();
+  const executor = deps.executor ?? db;
+  const includeFxNeutral = await hasFxNeutralColumn(executor);
   if (!includeFxNeutral) {
     logger.warn(
       "portfolio_performance_snapshots.value_fx_neutral missing — apply migration 0039 to store the FX-neutral series",
@@ -1245,8 +1292,8 @@ export async function computeAndStoreSnapshots(
   // (e.g. /api/info/net-worth during startup warmup) see either fully-old or
   // fully-new state (the read connection sees committed data only) — never an
   // empty/partial table.
-  await withTransaction(async () => {
-    await db
+  const writeSnapshots = async () => {
+    await executor
       .deleteFrom("portfolio_performance_snapshots")
       .where(sql<string>`currency`, "=", targetCurrency)
       .execute();
@@ -1262,9 +1309,18 @@ export async function computeAndStoreSnapshots(
         INSERT INTO portfolio_performance_snapshots (${sql.join(columns.map((c) => sql.id(c)))}, computed_at)
         VALUES ${sql.join(values)}
         ON CONFLICT (snapshot_date, currency) DO UPDATE SET ${sql.join(updateSet)}
-      `.execute(db);
+      `.execute(executor);
     }
-  });
+  };
+
+  // The global executor runs on the shared connection, where the atomic
+  // replace belongs to one transaction; a scratch executor owns its own
+  // connection.
+  if (executor === db) {
+    await withTransaction(writeSnapshots);
+  } else {
+    await writeSnapshots();
+  }
 
   logger.info("Portfolio performance snapshots stored", {
     count: snapshots.length,

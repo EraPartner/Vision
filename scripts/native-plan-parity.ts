@@ -75,6 +75,15 @@
  * fallback with the provider-health events, the background refresh's single flight, and the
  * db-only/force-refresh mode splits.
  *
+ * snapshots.jsonl holds scripted scenarios of the portfolio performance snapshots
+ * (`computeDailySnapshots` + `computeAndStoreSnapshots` of
+ * `services/portfolio/snapshotBuilder.ts`) over scratch copies of the migrated schema: the
+ * day walk from the first data date to the scripted today over unit and non-unit assets,
+ * the sleeve split, the price forward-fill, the FX on-or-before conversion and the FX-neutral
+ * cost-weighted series, the inflation compounding, the spike sanitisation, the custody
+ * transfer and adjustment partitions, and the atomic replace of the stored rows with its
+ * canonical NUMERIC text.
+ *
  * fx-backfill.jsonl holds scripted scenarios of the portfolio FX backfill
  * (`backfillPortfolioHistoricalRates` of `services/currency/currencyConversionService.ts`)
  * and the rate fetcher's historical fetch half (`getRateToEurForDate` and
@@ -276,6 +285,7 @@ import {
   rateOnOrBeforeFromMap,
 } from "../apps/node-backend/src/services/currency/rateFetcher.ts";
 import { backfillPortfolioHistoricalRates } from "../apps/node-backend/src/services/currency/currencyConversionService.ts";
+import { computeAndStoreSnapshots } from "../apps/node-backend/src/services/portfolio/snapshotBuilder.ts";
 import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
 import { VisionWritePlugin } from "../apps/node-backend/src/database/writePlugin.ts";
 import {
@@ -484,6 +494,12 @@ const INFLATION_RATES = repoPath(
  * historical fetch half: see `evaluateFxBackfill`.
  */
 const FX_BACKFILL = repoPath("apps/native/parity/plans/fx-backfill.jsonl");
+/**
+ * `{ op, r }` lines of the portfolio performance snapshots
+ * (`computeDailySnapshots` and `computeAndStoreSnapshots` of
+ * `services/portfolio/snapshotBuilder.ts`): see `evaluateSnapshots`.
+ */
+const SNAPSHOTS = repoPath("apps/native/parity/plans/snapshots.jsonl");
 /** `{ op, r }` lines of the import-batch retention sweep: see `evaluateImportPrune`. */
 const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
 /** `{ op, r }` lines of the rate fetcher's historical half: see `evaluateRateHistory`. */
@@ -2594,6 +2610,56 @@ function scratchExecutor(file: string): typeof db {
 }
 
 /**
+ * A `QueryRunner` over one scratch SQLite handle: the same statement decode the
+ * connection layer applies (planColumn, array mode, bigint readers), so the row
+ * contracts read the driver shapes.
+ */
+function scratchQueryRunner(sqlite: ReturnType<typeof openDatabase>): QueryRunner {
+  const prepared = new Map<
+    string,
+    {
+      stmt: ReturnType<typeof sqlite.prepare>;
+      plan: ReturnType<typeof planColumn>[] | null;
+    }
+  >();
+  const prepareLike = (text: string) => {
+    let cached = prepared.get(text);
+    if (cached) return cached;
+    const stmt = sqlite.prepare(text);
+    const columns = stmt.columns();
+    stmt.setReturnArrays(true);
+    let plan = columns.length > 0 ? columns.map((column) => planColumn(column.name, column.type)) : null;
+    if (plan?.some((column) => readsBigint(column.read))) {
+      stmt.setReadBigInts(true);
+      plan = plan.map((column) => ({ ...column, read: withBigIntInput(column.read) }));
+    }
+    cached = { stmt, plan };
+    prepared.set(text, cached);
+    return cached;
+  };
+  return {
+    query: (text, params) => {
+      const { stmt, plan } = prepareLike(text);
+      const bound = toSqlParams(params ?? []);
+      if (plan) {
+        const raw = stmt.all(...bound) as unknown as unknown[][];
+        const rows = raw.map((values) => {
+          const row: Record<string, unknown> = {};
+          for (let c = 0; c < plan.length; c += 1) {
+            const column = plan[c] as { key: string; read: (value: unknown) => unknown };
+            row[column.key] = column.read(values[c]);
+          }
+          return row;
+        });
+        return Promise.resolve({ rows, rowCount: rows.length });
+      }
+      const info = stmt.run(...bound);
+      return Promise.resolve({ rows: [], rowCount: Number(info.changes) });
+    },
+  };
+}
+
+/**
  * One run of the Kinesis history sanitize sweep (`sanitizePersistedKinesisHistory`) over a
  * scratch copy of the migrated schema, answered with the sweep's counts and the persisted
  * series after it (the points the detector moved, written back with their source).
@@ -2919,50 +2985,7 @@ export async function evaluateFxBackfill(op: unknown[]): Promise<unknown> {
     }
     const readConnection = openDatabase(file);
     const executor = scratchExecutor(file);
-    // The runner the backfill's reads go through: the same statement decode the
-    // connection layer applies (planColumn, array mode, bigint readers).
-    const prepared = new Map<
-      string,
-      {
-        stmt: ReturnType<typeof readConnection.prepare>;
-        plan: ReturnType<typeof planColumn>[] | null;
-      }
-    >();
-    const prepareLike = (text: string) => {
-      let cached = prepared.get(text);
-      if (cached) return cached;
-      const stmt = readConnection.prepare(text);
-      const columns = stmt.columns();
-      stmt.setReturnArrays(true);
-      let plan = columns.length > 0 ? columns.map((column) => planColumn(column.name, column.type)) : null;
-      if (plan?.some((column) => readsBigint(column.read))) {
-        stmt.setReadBigInts(true);
-        plan = plan.map((column) => ({ ...column, read: withBigIntInput(column.read) }));
-      }
-      cached = { stmt, plan };
-      prepared.set(text, cached);
-      return cached;
-    };
-    const client: QueryRunner = {
-      query: (text, params) => {
-        const { stmt, plan } = prepareLike(text);
-        const bound = toSqlParams(params ?? []);
-        if (plan) {
-          const raw = stmt.all(...bound) as unknown as unknown[][];
-          const rows = raw.map((values) => {
-            const row: Record<string, unknown> = {};
-            for (let c = 0; c < plan.length; c += 1) {
-              const column = plan[c] as { key: string; read: (value: unknown) => unknown };
-              row[column.key] = column.read(values[c]);
-            }
-            return row;
-          });
-          return Promise.resolve({ rows, rowCount: rows.length });
-        }
-        const info = stmt.run(...bound);
-        return Promise.resolve({ rows: [], rowCount: Number(info.changes) });
-      },
-    };
+    const client = scratchQueryRunner(readConnection);
 
     const fetchLog: string[] = [];
     const stubbed = (input: string | URL | Request): Promise<Response> => {
@@ -3082,6 +3105,81 @@ export async function evaluateFxBackfill(op: unknown[]): Promise<unknown> {
       __resetNetworkGuardForTests(originalFetch);
       globalThis.fetch = originalFetch;
       clearHistoricalCache();
+      readConnection.close();
+    }
+  });
+}
+
+/**
+ * One scripted scenario of the portfolio performance snapshots over a scratch copy of the
+ * migrated schema. The op names the epoch-ms instant the walk reads as today (its calendar day
+ * in the app zone ends the day list), the seed statements and the target currency. The answer
+ * is the computed snapshot rows `computeAndStoreSnapshots` returned, the persisted table rows
+ * after it (canonical NUMERIC text included), or the message of the first error the walk threw.
+ */
+export async function evaluateSnapshots(op: unknown[]): Promise<unknown> {
+  const [name, baseMs, seed, targetCurrency] = op as [
+    string,
+    number,
+    string[],
+    string | undefined,
+  ];
+  if (name !== "snapshots")
+    throw new Error(`unknown snapshots operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const readConnection = openDatabase(file);
+    const client = scratchQueryRunner(readConnection);
+    const executor = scratchExecutor(file);
+    try {
+      const stored = await atInstantAsync(baseMs, () =>
+        computeAndStoreSnapshots(targetCurrency ?? "EUR", {
+          client,
+          executor,
+        }),
+      );
+      const table = readConnection
+        .prepare(
+          "SELECT snapshot_date, invested, value, value_fx_neutral, stocks_etfs_value, crypto_value, metals_value, cash_value, gain_loss, return_pct, inflation_adjusted_value, stocks_etfs_invested, crypto_invested, metals_invested, currency FROM portfolio_performance_snapshots ORDER BY snapshot_date, currency",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as Record<string, string | number>;
+          return [
+            typed.snapshot_date,
+            typed.invested,
+            typed.value,
+            typed.value_fx_neutral,
+            typed.stocks_etfs_value,
+            typed.crypto_value,
+            typed.metals_value,
+            typed.cash_value,
+            typed.gain_loss,
+            typed.return_pct,
+            typed.inflation_adjusted_value,
+            typed.stocks_etfs_invested,
+            typed.crypto_invested,
+            typed.metals_invested,
+            typed.currency,
+          ];
+        });
+      return { stored, table };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
       readConnection.close();
     }
   });
@@ -3403,6 +3501,14 @@ if (isEntrypoint(import.meta)) {
     async (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: await evaluateFxBackfill(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    SNAPSHOTS,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateSnapshots(op) };
     },
     check,
   );
