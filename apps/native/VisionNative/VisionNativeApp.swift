@@ -19,10 +19,20 @@ enum AppRuntime {
     /// The in-process Swift backend's connection (ADR-270); the runtime suspends it while
     /// the Bun backend is stopped and resumes it on the live database file.
     static let backendDatabase = BackendDatabase()
+    /// The warmup's `warmupStatus` record (P27), owned app-side as `main.ts` owns it; the
+    /// health route of the in-process end state will read it.
+    static let warmupStatus = WarmupStatusBox()
     /// Starts and stops Vision Native's backend, which opens the SQLite database in-process.
     static let supervisor = RuntimeSupervisor.live(
         allowPayloadOverride: AppRuntime.isDebugBuild, variant: AppRuntime.variant,
-        databaseHolder: AppRuntime.backendDatabase)
+        databaseHolder: AppRuntime.backendDatabase,
+        // The ported warmup (P27). The supervisor starts it only for a launch that runs no
+        // compiled backend process (the ADR-270 end state) — while Bun is alive it owns the
+        // warmup, so the background work runs exactly once.
+        inProcessWarmup: { @Sendable in
+            _ = await WarmupAdapters.startWarmup(
+                database: AppRuntime.backendDatabase, status: AppRuntime.warmupStatus)
+        })
     /// The Vision version the bundled runtime payload was prepared from (`appVersion` in its
     /// manifest), which Electron reports as `app.getVersion()`: the About section, the update
     /// check and backups use it rather than the app bundle's own version. `nil` without a payload.

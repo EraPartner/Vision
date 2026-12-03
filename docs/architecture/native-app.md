@@ -1580,8 +1580,27 @@ clock, and the service's `fetchHistoricalPrices` import keeps the plan-parity re
 `quoteBackfillService.ts` (the `priceProviderService.ts` split precedent), so a recorded corpus
 for the orchestration itself is the follow-up once that split lands;
 `QuoteBackfillTests.scheduledJobsHealGapsBackfillAndRefreshHoldings` exercises the three jobs
-end-to-end over a migrated database instead. The real `WarmupEffects` adapters for all four
-warmup quote/price effects land with the warmup wiring sub-phase at the end of the stack.
+end-to-end over a migrated database instead.
+
+The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
+the fourteenth P27 sub-phase): the real `WarmupEffects` — the materialized-view preparation
+(`createMaterializedViews`' fill-empty pass with its best-effort ANALYZE, the index ensure,
+the one-transaction refresh), the one-time transfer backfill behind its settings flag, the
+import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
+and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
+and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
+the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
+snapshots, the three quote-backfill jobs, the startup live-price refresh (`getAll` of the
+active holdings, the `splitStartupPriceRefresh` deferral, `persistRefreshedPrices`), and
+the nightly forecast recompute — plus the Task-backed scheduler, the three daily jobs over
+the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmupTasks`.
+The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
+response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
+backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
+The boot hookup is gated exactly once: `SupervisorConfiguration.inProcessWarmup` fires only
+for a launch that started no compiled backend process — the ADR-270 end state — and the
+app wires it to `startWarmup` over its in-process connection; while the compiled Bun
+backend is alive it keeps owning the warmup, as the handoff's exactly-once rule requires.
 
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream

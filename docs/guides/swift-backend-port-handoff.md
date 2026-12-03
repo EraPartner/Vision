@@ -691,6 +691,22 @@ as in production. The warn throttle only shapes log output and does not port. Th
 `WarmupEffects.warmInflationCache` adapter and the boot hookup land with the warmup wiring
 sub-phase at the end of the stack.
 
+Fourteenth sub-phase done: the warmup wiring is in Swift (`Startup/WarmupAdapters.swift` +
+the `RuntimeSupervisor` hookup). The real `WarmupEffects` bind every now-ported service —
+the materialized-view preparation and refresh, the one-time transfer backfill, the import
+prune, the network probe and the policy JSON, the exchange-rate warm, the inflation warm and
+clear, the FX backfill with its repair flag, the Kinesis sanitize, the portfolio snapshots,
+the three quote-backfill jobs, the startup live-price refresh, and the nightly forecast
+recompute — over the Task-backed scheduler, the three daily jobs on the `user_settings`
+checkpoint store, and `WarmupAdapters.startWarmup`, the one-call `runWarmupTasks`. The two
+recorded non-ports are documented no-ops (`warmInfoCaches`, the ADR-270 response-plane
+decision; `clearExchangeRateCache`, the rate cache the Swift backend keeps none of), and the
+broker-split snapshot wrapper remains the follow-up below. The boot hookup runs the warmup
+exactly once: `SupervisorConfiguration.inProcessWarmup` fires only for a launch that started
+no compiled backend process (the ADR-270 end state), and the app wires it to `startWarmup`
+over its in-process connection; while the compiled Bun backend is alive it keeps owning the
+warmup. P27 is done.
+
 Thirteenth sub-phase done: the quote backfill entry points are in Swift
 (`Prices/QuoteBackfillJobs.swift` — `backfillHistoricalAssetQuotes`,
 `refreshActiveHoldingQuotes` and `backfillHoldingGaps` over the all-investments holding-window
@@ -738,10 +754,11 @@ parameters through `toSqlParams`, so a boolean reaches SQLite as 0/1 exactly as 
 connection layer does. The real `WarmupEffects.backfillPortfolioHistoricalRates` adapter and
 the boot hookup land with the warmup wiring sub-phase at the end of the stack.
 
-The remaining warmup work is the wiring sub-phase: the app-side `WarmupEffects` adapters and
-the runtime-supervisor boot hookup, binding the now-ported effects (inflation, FX backfill,
-snapshots, quote backfill, live prices) with documented no-ops only where this guide records a
-non-port (info caches, hydrate).
+The remaining warmup work was the wiring sub-phase, now done above: the app-side
+`WarmupEffects` adapters and the runtime-supervisor boot hookup bind the now-ported effects
+(inflation, FX backfill, snapshots, quote backfill, live prices), with documented no-ops
+only where this guide records a non-port (info caches, hydrate at backend build, the Bun
+rate cache).
 
 Eighth sub-phase done: the first still-missing warmup effect is in Swift with recorded runs —
 the Kinesis history sanitize sweep (`PriceProviders.sanitizePersistedKinesisHistory`, an

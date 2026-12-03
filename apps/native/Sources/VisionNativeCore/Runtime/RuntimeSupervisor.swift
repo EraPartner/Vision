@@ -34,6 +34,12 @@ public struct SupervisorConfiguration: Sendable {
     /// The in-process Swift backend's connection, which the runtime suspends while Bun is
     /// stopped (ADR-270).
     public var databaseHolder: (any InProcessDatabaseHolder)?
+    /// The ported warmup (P27) of a launch that serves the whole backend in-process — no
+    /// compiled backend process, the ADR-270 end state. While the compiled Bun backend is
+    /// alive it keeps owning the warmup, so the background work runs exactly once; the
+    /// supervisor only fires this for a launch that started no backend process. Nil in
+    /// today's two-runtime launches.
+    public var inProcessWarmup: (@Sendable () async -> Void)?
 
     public init(
         environment: [String: String],
@@ -42,7 +48,8 @@ public struct SupervisorConfiguration: Sendable {
         readinessAttempts: Int = 600,
         allowPayloadOverride: Bool = false,
         variant: NativeVariant = .standard,
-        databaseHolder: (any InProcessDatabaseHolder)? = nil
+        databaseHolder: (any InProcessDatabaseHolder)? = nil,
+        inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) {
         self.databaseHolder = databaseHolder
         self.environment = environment
@@ -51,6 +58,7 @@ public struct SupervisorConfiguration: Sendable {
         self.variant = variant
         self.readinessAttempts = readinessAttempts
         self.allowPayloadOverride = allowPayloadOverride
+        self.inProcessWarmup = inProcessWarmup
     }
 }
 
@@ -71,6 +79,9 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     public private(set) var phase: RuntimePhase = .idle
     private var runtime: NativeRuntime?
     private var launchTask: Task<URL, Error>?
+    /// Whether this launch started or adopted a compiled backend process. The warmup of a
+    /// launch that runs no backend process (the ADR-270 end state) is the supervisor's own.
+    private var launchedBackendProcess = false
     private var shutdownRequested = false
     private var shutdownInProgress = false
     private var logRotated = false
@@ -95,13 +106,15 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         resourcesDirectory: String? = Bundle.main.resourcePath,
         allowPayloadOverride: Bool,
         variant: NativeVariant = .standard,
-        databaseHolder: (any InProcessDatabaseHolder)? = nil
+        databaseHolder: (any InProcessDatabaseHolder)? = nil,
+        inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) -> RuntimeSupervisor {
         let userData = variant.userDataDirectory(homeDirectory: homeDirectory)
         return RuntimeSupervisor(
             configuration: SupervisorConfiguration(
                 environment: environment, homeDirectory: homeDirectory, resourcesDirectory: resourcesDirectory,
-                allowPayloadOverride: allowPayloadOverride, variant: variant, databaseHolder: databaseHolder),
+                allowPayloadOverride: allowPayloadOverride, variant: variant, databaseHolder: databaseHolder,
+                inProcessWarmup: inProcessWarmup),
             dependencies: .live(),
             instanceLock: FileInstanceLock(),
             logger: FileRuntimeLog(path: PathUtilities.join(userData, "logs", "main.log"), rotate: false)
@@ -141,6 +154,12 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             launchTask = nil
             try checkShutdown()
             enter(.running(url))
+            // The ported warmup (P27) starts only when no compiled backend process backs
+            // this launch — while Bun is alive it owns the warmup, so the background work
+            // runs exactly once (ADR-270's staged retirement).
+            if !launchedBackendProcess, let warmup = configuration.inProcessWarmup {
+                _ = Task.detached { await warmup() }
+            }
             return url
         } catch {
             launchTask = nil
@@ -248,6 +267,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
                 started = try await runtime.start()
             }
             logger.log("log", "[runtime] backend \(started)")
+            launchedBackendProcess = true
             if schemaUpgrade != nil { try enterLaunchPhase(.backingUpDatabase) }
             if prepared.switchToken != nil {
                 try await runtime.waitUntilReady(detailed: true)
