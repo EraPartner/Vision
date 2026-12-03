@@ -66,7 +66,10 @@ public final class AdminRequestMetrics: Sendable {
         let duration = finishedMs - startedMs
         let now = Self.nowMs()
         stores.withLock { stores in
-            guard var store = stores[routeKey] else {
+            var store: [Int64: Bucket]
+            if let existing = stores[routeKey] {
+                store = existing
+            } else {
                 guard stores.count < Self.maxRouteStores else { return }
                 store = [:]
             }

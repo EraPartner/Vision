@@ -155,8 +155,9 @@ enum AdminDatabaseArea {
         followUps: LedgerFollowUps
     ) {
         backend.serve(OpenAPIOperations.AdminDatabaseStats.self) { _ in
-            try await database.run { session in
-                try stats(session, database: database, state: state)
+            let path = await database.filePath
+            return try await database.run { session in
+                try stats(session, path: path, state: state)
             }
         }
         backend.serve(OpenAPIOperations.AdminDatabaseVacuum.self) { request in
@@ -210,7 +211,7 @@ enum AdminDatabaseArea {
     /// `resolveIdent`: the catalog's own copy of a caller-supplied name, or nil when the
     /// catalog holds no exact case-sensitive match. Every identifier that reaches SQL text
     /// goes through here first.
-    static func resolveIdent(_ name: String, allowed: some Sequence<String>) -> String? {
+    static func resolveIdent(_ name: String, _ allowed: some Sequence<String>) -> String? {
         guard !name.isEmpty else { return nil }
         for candidate in allowed where candidate == name { return candidate }
         return nil
@@ -587,7 +588,7 @@ enum AdminDatabaseArea {
         switch value {
         case .null: return .null
         case .bool(let flag): return .integer(flag ? 1 : 0)
-        case .number(let number): return PlannedArea.looseSQL(.number(number))
+        case .number(let number): return try PlannedArea.looseSQL(.number(number))
         case .string(let text): return .text(text)
         case .array, .object: return .text(value.jsonText)
         }
@@ -638,8 +639,8 @@ extension AdminDatabaseArea {
     /// parse error's message (`JSON.parse` of the raw parameter).
     static func parseFilters(_ raw: String) throws -> [AdminFilter] {
         switch JavaScriptJSON.shared.parse(raw) {
-        case .failure(let message):
-            throw BackendHTTPError.validation("Invalid filters parameter: \(message)")
+        case .failure(let failure):
+            throw BackendHTTPError.validation("Invalid filters parameter: \(failure.message)")
         case .success(let parsed):
             guard case .array(let items)? = parsed else {
                 throw BackendHTTPError.validation(
@@ -647,7 +648,7 @@ extension AdminDatabaseArea {
             }
             var filters: [AdminFilter] = []
             for (index, item) in items.enumerated() {
-                guard case .object(let object)? = item else {
+                guard case .object(let object) = item else {
                     throw BackendHTTPError.validation(
                         "Invalid filters parameter: filters must be an array")
                 }
@@ -785,7 +786,7 @@ extension AdminDatabaseArea {
         var arguments: [SQLValue] = []
         var whereParts: [String] = []
 
-        let filters = request.query("filters").map { try parseFilters($0) } ?? []
+        let filters = try request.query("filters").map { try parseFilters($0) } ?? []
         for filter in filters {
             whereParts.append(
                 try buildFilterFragment(
@@ -851,7 +852,7 @@ extension AdminDatabaseArea {
                 payload["table"]?.stringValue == safeTable,
                 payload["dir"]?.stringValue == dir,
                 payload["filters"]?.stringValue == digest,
-                payload["orderColumns"]?.arrayValue.map(\.stringValue) == cursorContextOrder,
+                payload["orderColumns"]?.arrayValue == cursorContextOrder.map(JSValue.string),
                 rawValues.count == cursorColumns.count,
                 rawValues.allSatisfy({ $0 == .null || $0.stringValue != nil })
             else {
@@ -1000,8 +1001,8 @@ extension AdminDatabaseArea {
 extension AdminDatabaseArea {
     /// `literalForDisplay`: a parameter as the preview shows it.
     static func literalForDisplay(_ value: JSValue) -> String {
-        if value == .null { return "NULL" }
         switch value {
+        case .null: return "NULL"
         case .number(let number): return SQLArguments.javaScriptText(number)
         case .bool(let flag): return flag ? "TRUE" : "FALSE"
         case .object, .array:
@@ -1086,9 +1087,9 @@ extension AdminDatabaseArea {
                         "Column \"\(name)\" is generated and cannot be written")
                 }
             }
-            let columnList = names.map { quoteIdent(try requireColumn(info, $0).name) }
+            let columnList = try names.map { quoteIdent(try requireColumn(info, $0).name) }
                 .joined(separator: ", ")
-            let placeholders = names.map { name -> String in
+            let placeholders = try names.map { name -> String in
                 let value = normalizeWrite(values[name])
                 statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
                 statement.literals.append(literalForDisplay(value))
@@ -1112,7 +1113,7 @@ extension AdminDatabaseArea {
                         "Column \"\(name)\" is generated and cannot be written")
                 }
             }
-            let assignments = names.map { name -> String in
+            let assignments = try names.map { name -> String in
                 let value = normalizeWrite(set[name])
                 statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
                 statement.literals.append(literalForDisplay(value))
@@ -1240,7 +1241,7 @@ extension AdminDatabaseArea {
             let statement = try buildMutationSql(table, change, info, index: index)
             let row = try session.row(statement.sql, statement.arguments)
             // The committed log carries the pk; the answer carries only op and after.
-            let answer: [String: JSONValue] = ["op": .string("insert")]
+            var answer: [String: JSONValue] = ["op": .string("insert")]
             if let after = try readBack(session, table, row, info) { answer["after"] = after }
             return .object(answer)
         }
@@ -1427,8 +1428,10 @@ extension AdminDatabaseArea {
     /// log, with the page counters as the fallback.
     static func readDatabaseBytes(_ session: BackendSession, path: String?) throws -> Int64 {
         if let path, path != ":memory:" {
-            let main = (try? FileManager.default.attributesForItem(atPath: path)[.size] as? Int64)
-            let wal = (try? FileManager.default.attributesForItem(atPath: path + "-wal")[.size] as? Int64)
+            let main = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?
+                .int64Value
+            let wal = (try? FileManager.default.attributesOfItem(atPath: path + "-wal")[.size] as? NSNumber)?
+                .int64Value
             if let main { return main + (wal ?? 0) }
         }
         let row = try session.row(
@@ -1443,7 +1446,7 @@ extension AdminDatabaseArea {
     /// `last_analyze` are this process's own bookkeeping, null before the first run. The
     /// table sizes come from dbstat, or read as unknown when the SQLite build lacks it.
     static func stats(
-        _ session: BackendSession, database: BackendDatabase, state: State
+        _ session: BackendSession, path: String?, state: State
     ) throws -> HandlerResult {
         let names = try listUserTables(session).sorted()
         var liveRows: [String: Int64] = [:]
@@ -1479,7 +1482,7 @@ extension AdminDatabaseArea {
             if byRows != 0 { return byRows > 0 }
             return (a["table_name"]?.stringValue ?? "") < (b["table_name"]?.stringValue ?? "")
         }
-        let bytes = try readDatabaseBytes(session, path: database.filePath)
+        let bytes = try readDatabaseBytes(session, path: path)
         return HandlerResult(
             data: .object([
                 "tables": .array(tables.map(JSONValue.object)),
