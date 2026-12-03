@@ -14,14 +14,14 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("kinesis-sanitize.jsonl")
 
     /// One recorded sweep, answered by the Swift counterpart of the sanitize sweep.
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [JSValue]) async throws -> JSValue {
         let seed = (op[1].arrayValue ?? []).map { $0.stringValue ?? "" }
         let file = try ParityTests.migratedDatabase(seed: seed)
         defer { try? FileManager.default.removeItem(at: file) }
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
             wall: { SQLTimestamps.Instant(ms: 1_780_000_000_000) })
-        return try database.run { session -> JSValue in
+        return try await database.run { session -> JSValue in
             let counts = try PriceProviders.sanitizePersistedKinesisHistory(session)
             let rows = try session.rows(
                 """
@@ -29,7 +29,7 @@ import Testing
                 ORDER BY investment_id, price_date, id
                 """
             )
-            let stored = rows.map { row -> JSValue in
+            let stored = try rows.map { row -> JSValue in
                 .array([
                     .int(Int(try row.optionalInt64("investment_id") ?? 0)),
                     .string(try row.text("price_date")),
@@ -49,14 +49,14 @@ import Testing
         }
     }
 
-    @Test func everyRecordedSweepIsReproduced() throws {
+    @Test func everyRecordedSweepIsReproduced() async throws {
         let lines = try String(contentsOf: Self.corpus, encoding: .utf8).split(separator: "\n")
         var failures: [String] = []
         var mismatches = 0
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
-            let gotText = PlanFixture.canonical(try Self.evaluate(op))
+            let gotText = PlanFixture.canonical(try await Self.evaluate(op))
             let want = PlanFixture.canonical(recorded["r"] ?? .null)
             if !gotText.utf8.elementsEqual(want.utf8) {
                 mismatches += 1

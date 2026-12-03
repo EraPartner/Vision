@@ -28,7 +28,7 @@ import Testing
         private let lock = Mutex<Inner>(.init())
 
         private struct Inner {
-            var answers: [String: ScriptedAnswer]
+            var answers: [String: ScriptedAnswer] = [:]
             var log: [String] = []
         }
 
@@ -205,7 +205,7 @@ import Testing
                     .map { row in
                         .array([
                             .int(Int(try row.optionalInt64("id") ?? 0)),
-                            row.optionalText("fx_rate_to_eur").map { .string($0) } ?? .null,
+                            try row.optionalText("fx_rate_to_eur").map { .string($0) } ?? .null,
                         ])
                     })
         }

@@ -29,7 +29,7 @@ import Testing
         private let lock = Mutex<Inner>(.init())
 
         private struct Inner {
-            var answers: [String: ScriptedAnswer]
+            var answers: [String: ScriptedAnswer] = [:]
             var log: [String] = []
             var held: [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, Error>)] = []
         }
@@ -158,14 +158,13 @@ import Testing
                         (
                             "rates",
                             .array(
-                                result.rates.map { rate in
+                                result.rates.map { (rate: BelgianInflation.Rate) -> JSValue in
                                     .object(
                                         JSObject([
                                             ("month", .string(rate.month)),
                                             ("monthly_rate", .number(rate.monthlyRate)),
                                         ]))
                                 }))
-                        ),
                     ])))
         }
         fetcher.releaseHeld()
@@ -224,4 +223,5 @@ import Testing
         #expect(mismatches == 0, "\(mismatches) of \(lines.count)\n\(failures.joined(separator: "\n"))")
         #expect(lines.count > 20)
     }
+}
 }

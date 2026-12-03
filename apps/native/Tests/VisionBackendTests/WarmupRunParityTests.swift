@@ -36,13 +36,13 @@ import Testing
         let ticks = (script["ticks"]?.arrayValue ?? []).compactMap(\.objectValue)
 
         let events = Mutex<[(String, String)]>([])
-        func trace(_ chain: String, _ text: String) {
+        @Sendable func trace(_ chain: String, _ text: String) {
             events.withLock { $0.append((chain, text)) }
         }
 
         // The scripted reachability/policy state, which a tick may override while it runs.
         let current = Mutex<(online: Bool, policy: JSObject)>((online, policy))
-        func maybe(_ name: String) throws {
+        @Sendable func maybe(_ name: String) throws {
             if failing.contains(name) { throw FixtureFailure() }
         }
 
@@ -60,7 +60,7 @@ import Testing
             })
 
         // The real daily job over a fixture store, so the checkpoint semantics stay traced.
-        func jobChain(_ key: String) -> String {
+        @Sendable func jobChain(_ key: String) -> String {
             if key.hasSuffix("price_refresh") { return "dailyPrice" }
             if key.hasSuffix("cashflow_forecast") { return "forecast" }
             return "gaps"
