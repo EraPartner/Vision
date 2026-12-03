@@ -1589,7 +1589,7 @@ enum AdminVacuumBody {
     /// The schema's own issues, joined with `"; "`: a non-string `table`, and a length
     /// check that runs whenever the value has one.
     static func validate(_ body: JSValue) throws {
-        guard case .object(let object)? = body else { return }
+        guard case .object(let object) = body else { return }
         guard let table = object["table"] else { return }
         switch table {
         case .null, .string:
@@ -1613,7 +1613,7 @@ enum AdminVacuumBody {
 
     /// The body's `table`, null and absent both reading as "the whole file".
     static func table(_ body: JSValue) -> String? {
-        guard case .object(let object)? = body, case .string(let name)? = object["table"] else {
+        guard case .object(let object) = body, case .string(let name)? = object["table"] else {
             return nil
         }
         return name
@@ -1667,7 +1667,7 @@ enum AdminMutateBody {
             var changes: [AdminChange] = []
             if case .array(let items)? = object["changes"] {
                 for item in items {
-                    guard case .object(let change)? = item else { continue }
+                    guard case .object(let change) = item else { continue }
                     changes.append(
                         AdminChange(
                             op: change["op"] ?? .null,
