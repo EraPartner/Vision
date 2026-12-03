@@ -53,9 +53,9 @@ import VisionNativeCore
         let database = BackendDatabase(path: file.path, time: ParityTests.recorderTime)
         let state = AdminDatabaseArea.State()
         let answer = try await database.run { session in
-            try AdminDatabaseArea.stats(session, database: database, state: state)
+            try AdminDatabaseArea.stats(session, path: file.path, state: state)
         }
-        guard case .object(let data)? = HandlerResult(status: 200, data: answer.data).data.objectValue,
+        guard let data = answer.data.objectValue,
             case .array(let tables)? = data["tables"],
             case .string(let dbSize)? = data["db_size"]
         else {
@@ -90,15 +90,15 @@ import VisionNativeCore
         let all = try await database.run { session in
             try AdminDatabaseArea.vacuum(session, table: nil, state: state)
         }
-        guard case .object(let data)? = all.data.objectValue, data["vacuumed"]?.stringValue == "all"
+        guard let data = all.data.objectValue, data["vacuumed"]?.stringValue == "all"
         else {
             Issue.record("the vacuum answer is not {vacuumed: all}")
             return
         }
         let stamped = try await database.run { session in
-            try AdminDatabaseArea.stats(session, database: database, state: state)
+            try AdminDatabaseArea.stats(session, path: file.path, state: state)
         }
-        guard case .array(let tables)? = stamped.data.objectValue?["tables"]?.arrayValue else {
+        guard let tables = stamped.data.objectValue?["tables"]?.arrayValue else {
             Issue.record("the second stats answer has no tables")
             return
         }
@@ -154,7 +154,11 @@ import VisionNativeCore
     /// `coerceValue`'s canonicalization and error wording, the way the corpus records it.
     @Test func coerceValueCanonicalizesAndReports() {
         func message(_ body: () throws -> JSValue) -> String {
-            do { _ = try body(); return "" } catch let error as BackendHTTPError { return error.message }
+            do { _ = try body(); return "" } catch let error as BackendHTTPError {
+                return error.message
+            } catch {
+                return String(describing: error)
+            }
         }
         #expect(
             (try? AdminDatabaseArea.coerceUuid(.string("{11111111-0000-4000-8000-000000000001}")))?
