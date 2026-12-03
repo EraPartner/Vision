@@ -1602,6 +1602,93 @@ for a launch that started no compiled backend process — the ADR-270 end state 
 app wires it to `startWarmup` over its in-process connection; while the compiled Bun
 backend is alive it keeps owning the warmup, as the handoff's exactly-once rule requires.
 
+P28 closes the port's optimisation and type-strength ledger (ADR-270 phase 6e). The one
+TypeScript optimisation the port had silently dropped is now ported: the 400-entry
+least-recently-used compiled-statement cache of `connection.ts`'s `prepare` lives in
+`SQLiteConnection` (`Persistence/SQLiteConnection.swift`) — each connection keeps its
+compiled statements and their column plans, a hit refreshes its LRU position, an insert
+past `STATEMENT_CACHE_LIMIT` finalizes the least recently used statement, every run resets
+and clears the bindings whether it succeeds or fails, and the cache drops with the
+connection at close, as TypeScript's shutdown clear does. The rest of the audit, class by
+class:
+
+- **Batched sub-collection loads** (the planned page's executions/loan/tags, transaction
+  and split junction reads, the merge repoints, watchlist items, dossier links): ported —
+  the SQL was copied from the compiled Kysely queries, so the batching carries.
+- **Window counts** (`COUNT(*) OVER()` in the transaction, planned, investment,
+  portfolio-transaction, watchlist and account-merge reads): ported verbatim, twelve sites.
+- **Single-statement upserts** (`ON CONFLICT DO UPDATE/DO NOTHING/RETURNING` in tags,
+  recipients, planned executions, settings, import staging, prices, exposure and the
+  snapshot store): ported verbatim.
+- **Prepared statements in the analysis sandbox** (the per-copy insert and
+  `registerFunctions`' `prepare`): ported — `bindInsert` prepares once per copy and resets
+  per row, as the TypeScript reuses its insert statement across the copy's rows.
+- **Debounces**: the materialized-view refresh (5 s trailing, 10 s max wait) is
+  `MaterializedViewRefresher`; the transfer reconcile (5 s/10 s, plus the 1 s cache clear)
+  is `TransferReconciliation` — both with the TypeScript timings. The synchronous
+  statistics-cache clear that `scheduleRefresh` also performs clears a response-plane TTL
+  cache the in-process backend does not have (the non-port below).
+- **Table-data caches** (ADR-270 decision 4): the exchange-rate latest/historical caches
+  revalidate on `PRAGMA data_version` in Bun and Swift reads fresh
+  (`Areas/ExchangeRates.swift` keeps none, the P27 `clearExchangeRateCache` no-op); the
+  ECB 90-day and full-history feed memos are `FxBackfill`'s `cacheLifetimeMs` cache; the
+  Belgian inflation memory cache is `BelgianInflationState` (P27); the price cache and its
+  provider memos are `PricesService`'s `PriceMemoryCache` — TypeScript's 5-minute sweep
+  interval does not port, entries expire on read, which keeps the same lifetime without a
+  background timer; the market quote cache (60 s) with its single-flight `inFlight` map is
+  `MarketLookup`; the research stack's cache and quota governor moved with P24; the
+  analysis job registry, the AI chat conversation turn tails (single-flight) and the
+  active-investigation map moved with their areas.
+- **Response-plane and compute memos, not ported** (each per the ADR-270 decision that the
+  in-process backend has no response plane to cache): the `/api/info` TTL caches (net
+  worth, performance, portfolio summary, bank balances, statistics pivots) with their
+  inflight de-duplication and the warmup's `warmInfoCaches`; the investments list and bulk
+  60 s response caches; the forecast payload memo; the recurring-patterns 3-minute and
+  category-outlier 3-minute TTL memos (Swift recomputes per request — strictly fresher
+  than the TypeScript's documented eventual consistency); the dbEditor's 60-second
+  table-meta memo (P26: no DDL at runtime, every call reads the live catalog); the
+  recipient-pattern compiled-regex LRU (512), a pure JavaScriptCore compile memo whose
+  loss is compile time only — the patterns are re-read from the table per request on both
+  sides; and the forecast accuracy store's in-memory fallback Map, which guards a
+  table-absent edge a migrated database never hits — Swift reads `latestAccuracy` from
+  the table.
+- **The 2-second list count cache** of the transaction reads stays unported by the recorded
+  P10 decision: Swift counts exactly every time.
+
+The type-strength half of the phase (ADR-270 decision 7: no untyped JSON in a handler
+where a generated `Codable` type exists) resolved as a per-operation audit, because a
+generated type is a contract for what the client sends, while a handler must accept
+everything the TypeScript route's own schema accepts — the corpora pin exactly that wider
+input:
+
+- **Decoded into the generated type now**: `dismissInsight` (`InsightDismissalRequest`,
+  the discriminated union with its two variants), `warmAiModel`/`releaseAiModel`
+  (`AiModelResidencyRequest`), `createCategoryNode`/`updateCategoryNode`
+  (`CategoryNodeCreate`/`CategoryNodeUpdate`, the explicit-null `Nullable` patches), and
+  `createCategory` (`CategoryCreate`, which replaces a hand-written duplicate of it);
+  `createTag` already decoded `TagCreate`. The zod-parity validation stays byte-identical —
+  the generated type is constructed from the validated fields, never decoded from the
+  wire, so the 400 messages and their order do not move.
+- **Kept as validated columns or loose objects, with reasons**: `createAccount`/
+  `updateAccount` — the route's schema also accepts `is_active` on create and an
+  explicit-null `funding_account_id` whose _presence_ drives the funding-graph lock, both
+  of which the client types collapse, and the validated body already becomes a typed
+  `(column, SQLValue)` list; `createRecipient`/`updateRecipient` — an explicit-null
+  `notes` or `default_category_id` writes a NULL column, which `RecipientCreate` collapses
+  and only `RecipientUpdate`'s id field models; the transaction create/update and bulk
+  routes — `z.looseObject` passthrough with JavaScript truthiness and unchecked `tags`
+  items; the planned create/update (loose loan superRefine); the investment and
+  portfolio-transaction writes (`z.looseObject` with untyped pass-through fields the
+  repository reads); the analysis monitor create/patch (`z.record(z.string(),
+z.unknown())`, an open record); `updateResearchDossier` (the content is normalized and
+  stored verbatim as the snapshot JSON, so its key order is observable).
+- **Already typed at the parse boundary, no untyped JSON to remove**:
+  `createAiInvestigation` (a typed `Request` whose `scope` stays a JS value because
+  `scope_json` stores it verbatim), the exposure bundle and classification changes
+  (`ClassificationInput` over typed ids), the portfolio reconciliation scope
+  (`BatchPolicyInput`/`RowChoiceInput` with typed ids feeding the pure planner), and the
+  settings, import and admin bodies, whose schemas are arbitrary JSON by contract.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

@@ -553,14 +553,14 @@ Notes for that stack, from the P24 branch's pass over it:
       engine; the `research` corpus, 23 steps). The crumb-dependent analyst and scorecard
       merges stay degraded on both sides, as the market corpus's quotes do.
   - [x] `researchMacroSearch`, `researchMacroSeries` (P24, `Areas/ResearchMacro.swift` over
-      `Research/MacroCatalog.swift`: the curated catalog search union, the provider-pinned
-      series fetch, the JSON-stat and DBnomics parsers with their range trim; the
-      `researchMacro` corpus, 18 steps over the stubbed Eurostat/DBnomics URLs)
+        `Research/MacroCatalog.swift`: the curated catalog search union, the provider-pinned
+        series fetch, the JSON-stat and DBnomics parsers with their range trim; the
+        `researchMacro` corpus, 18 steps over the stubbed Eurostat/DBnomics URLs)
   - [x] `researchPortfolioForecast` (P24, `Areas/ResearchForecast.swift`: the route's input
-      assembly over the already-ported `Forecast/PortfolioProjection.swift` core — the
-      cross-field schedule and goal rules, the portfolio summary, the snapshots and the
-      forward view through the aggregator; the `researchForecast` corpus, 10 steps over a
-      seeded portfolio)
+        assembly over the already-ported `Forecast/PortfolioProjection.swift` core — the
+        cross-field schedule and goal rules, the portfolio summary, the snapshots and the
+        forward view through the aggregator; the `researchForecast` corpus, 10 steps over a
+        seeded portfolio)
 - [x] Mappings: `researchListMappings`, `researchResolveMappings`, `researchSaveMappings`,
       `researchDeleteMapping`, `researchAuditMappings` (P24, `Areas/ResearchMappings.swift`:
       the table CRUD over `instrument_provider_map`, the resolve walk with its held and stored
@@ -841,11 +841,21 @@ port; the inflation routes are not in the generated client and stay on Bun.
 
 ### P28 Optimisations and type strength (ADR-270 phase 6e)
 
-- [ ] Audit each ported area for every TS optimisation and record each one as ported or not needed
-      (with a reason) in `native-app.md`. Examples: batched sub-collection loads, window counts,
-      caches, debounces, single-statement upserts, prepared statement reuse.
-- [ ] No untyped JSON left in handlers where a generated `Codable` type exists (ADR-270
-      decision 7).
+- [x] Audit each ported area for every TS optimisation and record each one as ported or not
+      needed (with a reason) in `native-app.md` (the P28 paragraph of the API-client section,
+      class by class: batched sub-collection loads, window counts and single-statement upserts
+      are ported verbatim with the SQL; the MV-refresh and reconcile debounces carry the
+      TypeScript timings; every table-data cache is ported, revalidated or recorded — the one
+      optimisation the port had dropped, the 400-entry LRU compiled-statement cache of
+      `connection.ts`, is now `SQLiteConnection`'s; the response-plane and compute memos are
+      the recorded non-ports).
+- [x] No untyped JSON left in handlers where a generated `Codable` type exists (ADR-270
+      decision 7) (the per-operation audit with the same paragraph: `dismissInsight`,
+      `warmAiModel`/`releaseAiModel`, `createCategoryNode`/`updateCategoryNode` and
+      `createCategory` now decode into their generated types over the byte-identical zod
+      validation; every other body either is already typed at the parse boundary or its
+      route schema is looser than the client type — explicit nulls, `z.record`, `z.looseObject`
+      passthrough — each with its reason recorded).
 
 ### P29 Switch (ADR-270 phase 6f and the last step of decision 6)
 
