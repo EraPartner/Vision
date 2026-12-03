@@ -103,7 +103,7 @@ import VisionNativeCore
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
         let transport = RoutingAPITransport(backend: .live(database: database), fallback: bun, streamFallback: bun)
-        let response = try await transport.send(try Self.request(.get, "/api/admin/endpoints"))
+        let response = try await transport.send(try Self.request(.get, "/api/accounts/1"))
         #expect(response.body == Data("bun".utf8))
         #expect(bun.sent.count == 1)
     }

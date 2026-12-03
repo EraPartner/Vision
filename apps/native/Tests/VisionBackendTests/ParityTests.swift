@@ -609,7 +609,8 @@ import VisionNativeCore
         "portfolio-rollback-mutations", "portfolio-repairs-mutations", "portfolio-figures-mutations",
         "account-totals-mutations", "bank-balances-mutations", "savedCharts-mutations",
         "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
-        "aiResearchDocuments-mutations", "aiResearch-mutations",
+        "aiResearchDocuments-mutations", "aiResearch-mutations", "adminDatabase-mutations",
+        "adminProviders-mutations",
     ])
     func mutations(_ area: String) async throws {
         try await Self.replay(area)
@@ -633,6 +634,14 @@ import VisionNativeCore
 
     @Test func aiResearch() async throws {
         try await Self.replay("aiResearch")
+    }
+
+    @Test func adminDatabase() async throws {
+        try await Self.replay("adminDatabase")
+    }
+
+    @Test func adminProviders() async throws {
+        try await Self.replay("adminProviders")
     }
 
     /// Every recorded corpus in `parity/` is replayed by a test above, so a recording added
@@ -660,6 +669,8 @@ import VisionNativeCore
             "aiConversations", "aiModels", "aiChat", "aiResearchDocuments", "aiResearch",
             "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
             "aiResearchDocuments-mutations", "aiResearch-mutations",
+            "adminDatabase", "adminDatabase-mutations", "adminProviders",
+            "adminProviders-mutations",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)
@@ -700,9 +711,17 @@ import VisionNativeCore
             let data = try Data(contentsOf: Self.corpusDirectory.appendingPathComponent(file))
             covered.formUnion(try JSONDecoder().decode(Corpus.self, from: data).steps.map(\.operationId))
         }
-        // GET /api/ai/model/fit reports the machine's total memory, which no corpus can pin
-        // across hosts; its Swift port is covered by AiModelTests instead.
-        let corpusExemptIds: Set<String> = ["getAiModelFit"]
+        // GET /api/ai/model/fit reports the machine's total memory, and
+        // GET /api/admin/database/stats reports the host's own database file bytes and
+        // dbstat page accounting; neither can be pinned across hosts, so their Swift ports
+        // are covered by AiModelTests and AdminDatabaseTests instead. The two admin
+        // observability routes report the HTTP plane they run in — the route manifest is
+        // the Express app the TypeScript backend scans (the recorder mounts one area's
+        // router only), and the request metrics carry the middleware's wall-clock
+        // latencies — so their Swift ports are covered by AdminMonitoringTests instead.
+        let corpusExemptIds: Set<String> = [
+            "getAiModelFit", "adminDatabaseStats", "adminMetricsRequests", "adminListEndpoints",
+        ]
         #expect(PortedOperations.ids.subtracting(corpusExemptIds).isSubset(of: covered))
     }
 }

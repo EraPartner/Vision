@@ -37,6 +37,10 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     /// build pointed at another backend), ported operations go to that backend instead.
     public var isConfigured: Bool { path != nil }
 
+    /// The database file's path, for the admin maintenance stats (`stat` of the file and
+    /// its write-ahead log).
+    public var filePath: String? { path }
+
     public func suspend() {
         session = nil
         suspended = true

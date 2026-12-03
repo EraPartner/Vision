@@ -1492,6 +1492,14 @@ const analysisExtensionRows = [
 const analysisExtensionCleanRows = analysisExtensionRows.slice(0, 3);
 const analysisExtensionCleanColumns = analysisExtensionColumns.slice(0, 4);
 
+// The admin corpus's pagination cursors: base64url of the cursor context over the
+// seeded rows, deterministic on every re-record (the context's `filters` digest is
+// sha256 of `JSON.stringify([])`).
+const TAGS_CURSOR =
+  "eyJ2IjoyLCJ0YWJsZSI6InRhZ3MiLCJvcmRlckNvbHVtbnMiOlsiaWQiXSwiZGlyIjoiQVNDIiwiZmlsdGVycyI6IjRmNTNjZGExOGMyYmFhMGMwMzU0YmI1ZjlhM2VjYmU1ZWQxMmFiNGQ4ZTExYmE4NzNjMmYxMTE2MTIwMmI5NDUiLCJ2YWx1ZXMiOlsiMSJdfQ";
+const MV_CURSOR =
+  "eyJ2IjoyLCJ0YWJsZSI6Im12X21vbnRobHlfc3VtbWFyeSIsIm9yZGVyQ29sdW1ucyI6WyJfX3N5c3RlbV9yb3dpZCJdLCJkaXIiOiJBU0MiLCJmaWx0ZXJzIjoiNGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsInZhbHVlcyI6WyIxIl19";
+
 export const AREAS: Record<string, ParityArea> = {
   tags: {
     router: { module: "tags.ts", mountPath: "/api/tags" },
@@ -3527,7 +3535,6 @@ export const AREAS: Record<string, ParityArea> = {
   // digest: the count's background refresh is a race a corpus cannot record
   // deterministically, and a digest first leaves the state row ready. The fixed
   // clock pins the month-end projection and the dismissal suppression window.
-
 
   // The Belgian tax routes (P22): the overview over stored settings (the live household
   // v2, a v2 snapshot for 2024 and the frozen meta that serves it), the stateless compute,
@@ -6153,7 +6160,9 @@ export const AREAS: Record<string, ParityArea> = {
           savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
           baseVersion: 1,
           rationale: "Forbidden property",
-          operations: [{ op: "replace", path: "/parameters/__proto__", value: "x" }],
+          operations: [
+            { op: "replace", path: "/parameters/__proto__", value: "x" },
+          ],
         },
       },
       {
@@ -6189,7 +6198,9 @@ export const AREAS: Record<string, ParityArea> = {
           savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
           baseVersion: 1,
           rationale: "Invalid plan edit",
-          operations: [{ op: "replace", path: "/querySpec/plan/fields", value: ["nope"] }],
+          operations: [
+            { op: "replace", path: "/querySpec/plan/fields", value: ["nope"] },
+          ],
         },
       },
       {
@@ -6201,7 +6212,9 @@ export const AREAS: Record<string, ParityArea> = {
           savedAnalysisId: "afb08242-255a-420f-a383-b69d512d48cd",
           baseVersion: 1,
           rationale: "Apply the rename",
-          operations: [{ op: "replace", path: "/name", value: "Monthly spending applied" }],
+          operations: [
+            { op: "replace", path: "/name", value: "Monthly spending applied" },
+          ],
         },
       },
       {
@@ -6216,11 +6229,18 @@ export const AREAS: Record<string, ParityArea> = {
           operations: [{ op: "replace", path: "/name", value: "Again" }],
         },
       },
-      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/versions" },
+      {
+        operationId: "listSavedAnalysisVersions",
+        method: "GET",
+        path: "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/versions",
+      },
     ],
   },
   analysisMonitors: {
-    router: { module: "analysisMonitors.ts", mountPath: "/api/analysis/monitors" },
+    router: {
+      module: "analysisMonitors.ts",
+      mountPath: "/api/analysis/monitors",
+    },
     // The P23 monitor CRUD and check: the list with the latest observation embedded,
     // the threshold and dossier creates (the target, frozen and field checks), the patch
     // with its condition-change resets, the observations, the notification inbox with
@@ -6305,10 +6325,27 @@ export const AREAS: Record<string, ParityArea> = {
          'Total spending', 'sum_amount', 'below', '90', 60, 1440, '${SEED_TIME}', 1,
          '${SEED_TIME}', '${SEED_TIME}')`,
     ],
-    steps: [{ operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
-      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=1&offset=1" },
-      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=0" },
-      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors?limit=abc" },
+    steps: [
+      {
+        operationId: "listAnalysisMonitors",
+        method: "GET",
+        path: "/api/analysis/monitors",
+      },
+      {
+        operationId: "listAnalysisMonitors",
+        method: "GET",
+        path: "/api/analysis/monitors?limit=1&offset=1",
+      },
+      {
+        operationId: "listAnalysisMonitors",
+        method: "GET",
+        path: "/api/analysis/monitors?limit=0",
+      },
+      {
+        operationId: "listAnalysisMonitors",
+        method: "GET",
+        path: "/api/analysis/monitors?limit=abc",
+      },
       {
         operationId: "createAnalysisMonitor",
         method: "POST",
@@ -6436,7 +6473,11 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/analysis/monitors/99999999-9999-4999-8999-999999999999/observations",
       },
-      { operationId: "listAnalysisMonitorNotifications", method: "GET", path: "/api/analysis/monitors/notifications" },
+      {
+        operationId: "listAnalysisMonitorNotifications",
+        method: "GET",
+        path: "/api/analysis/monitors/notifications",
+      },
       {
         operationId: "readAnalysisMonitorNotification",
         method: "POST",
@@ -6510,7 +6551,11 @@ export const AREAS: Record<string, ParityArea> = {
         method: "DELETE",
         path: "/api/analysis/monitors/33333333-3333-4333-8333-333333333333",
       },
-      { operationId: "listAnalysisMonitors", method: "GET", path: "/api/analysis/monitors" },
+      {
+        operationId: "listAnalysisMonitors",
+        method: "GET",
+        path: "/api/analysis/monitors",
+      },
     ],
   },
   analysisSavedWrites: {
@@ -6551,7 +6596,11 @@ export const AREAS: Record<string, ParityArea> = {
               measures: ["sum_amount"],
               joins: ["transactions.account"],
               filters: [
-                { fieldId: "transaction_date", operator: "gte", value: "2026-01-01" },
+                {
+                  fieldId: "transaction_date",
+                  operator: "gte",
+                  value: "2026-01-01",
+                },
                 { fieldId: "memo", operator: "contains", value: "shop" },
                 { fieldId: "comment", operator: "is-null" },
               ],
@@ -6575,7 +6624,11 @@ export const AREAS: Record<string, ParityArea> = {
           workspace: "portfolio",
           querySpec: {
             mode: "visual",
-            plan: { datasetId: "positions", fields: ["investment_name", "currency"], measures: ["current_value"] },
+            plan: {
+              datasetId: "positions",
+              fields: ["investment_name", "currency"],
+              measures: ["current_value"],
+            },
           },
           refreshMode: "frozen",
         },
@@ -6593,7 +6646,12 @@ export const AREAS: Record<string, ParityArea> = {
             datasetIds: ["transactions"],
             columns: [
               { id: "id", label: "Transaction", type: "integer" },
-              { id: "amount", label: "Amount", type: "decimal", nullable: true },
+              {
+                id: "amount",
+                label: "Amount",
+                type: "decimal",
+                nullable: true,
+              },
             ],
           },
         },
@@ -6616,10 +6674,25 @@ export const AREAS: Record<string, ParityArea> = {
             },
           },
           formulas: [
-            { id: "net_after_tax", label: "Net after tax", scope: "row", expression: "sum_spending * 0.79", resultType: "decimal", unit: { kind: "money", currency: "EUR" } },
+            {
+              id: "net_after_tax",
+              label: "Net after tax",
+              scope: "row",
+              expression: "sum_spending * 0.79",
+              resultType: "decimal",
+              unit: { kind: "money", currency: "EUR" },
+            },
           ],
           assumptions: [
-            { id: "tax_rate", label: "Tax rate", type: "decimal", defaultValue: "0.21", editable: true, source: "user", unit: { kind: "percentage", percentageBasis: "ratio" } },
+            {
+              id: "tax_rate",
+              label: "Tax rate",
+              type: "decimal",
+              defaultValue: "0.21",
+              editable: true,
+              source: "user",
+              unit: { kind: "percentage", percentageBasis: "ratio" },
+            },
           ],
           assumptionValues: { tax_rate: "0.21" },
         },
@@ -6633,7 +6706,10 @@ export const AREAS: Record<string, ParityArea> = {
           workspace: "cross-workspace",
           querySpec: {
             mode: "visual",
-            plan: { datasetId: "accounts", fields: ["account_name", "currency"] },
+            plan: {
+              datasetId: "accounts",
+              fields: ["account_name", "currency"],
+            },
           },
           parameters: {
             scenarioModel: {
@@ -6642,7 +6718,8 @@ export const AREAS: Record<string, ParityArea> = {
                   id: "budget",
                   fileName: "budget.csv",
                   importedAt: "2026-05-01T10:00:00.000Z",
-                  sha256: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  sha256:
+                    "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
                   columns: [
                     { id: "account", label: "Account", type: "string" },
                     { id: "budget", label: "Budget", type: "decimal" },
@@ -6653,7 +6730,13 @@ export const AREAS: Record<string, ParityArea> = {
                   ],
                 },
               ],
-              joins: [{ inputId: "budget", resultColumn: "account_name", inputColumn: "account" }],
+              joins: [
+                {
+                  inputId: "budget",
+                  resultColumn: "account_name",
+                  inputColumn: "account",
+                },
+              ],
             },
           },
         },
@@ -6665,7 +6748,10 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad field",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["nope"] } },
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["nope"] },
+          },
         },
       },
       {
@@ -6675,7 +6761,10 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad workspace",
           workspace: "personal",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
         },
       },
       {
@@ -6685,8 +6774,18 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad formula id",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
-          formulas: [{ id: "1bad", scope: "row", expression: "1", resultType: "decimal" }],
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+          formulas: [
+            {
+              id: "1bad",
+              scope: "row",
+              expression: "1",
+              resultType: "decimal",
+            },
+          ],
         },
       },
       {
@@ -6696,7 +6795,10 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad scenario join",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "accounts", fields: ["account_name"] } },
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "accounts", fields: ["account_name"] },
+          },
           parameters: {
             scenarioModel: {
               attachments: [
@@ -6704,12 +6806,21 @@ export const AREAS: Record<string, ParityArea> = {
                   id: "budget",
                   fileName: "budget.csv",
                   importedAt: "2026-05-01T10:00:00.000Z",
-                  sha256: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
-                  columns: [{ id: "account", label: "Account", type: "string" }],
+                  sha256:
+                    "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                  columns: [
+                    { id: "account", label: "Account", type: "string" },
+                  ],
                   rows: [{ account: "Alpha" }],
                 },
               ],
-              joins: [{ inputId: "budget", resultColumn: "missing_column", inputColumn: "account" }],
+              joins: [
+                {
+                  inputId: "budget",
+                  resultColumn: "missing_column",
+                  inputColumn: "account",
+                },
+              ],
             },
           },
         },
@@ -6721,7 +6832,10 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "x".repeat(201),
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
         },
       },
       {
@@ -6731,8 +6845,18 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad formula result type",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
-          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "percentage" }],
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+          formulas: [
+            {
+              id: "pct",
+              scope: "row",
+              expression: "1",
+              resultType: "percentage",
+            },
+          ],
         },
       },
       {
@@ -6742,9 +6866,22 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad formula unit",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
           formulas: [
-            { id: "pct", scope: "row", expression: "1", resultType: "integer", unit: { kind: "money", currency: "EUR", currencyColumn: "currency" } },
+            {
+              id: "pct",
+              scope: "row",
+              expression: "1",
+              resultType: "integer",
+              unit: {
+                kind: "money",
+                currency: "EUR",
+                currencyColumn: "currency",
+              },
+            },
           ],
         },
       },
@@ -6755,8 +6892,20 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad assumption default",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
-          assumptions: [{ id: "rate", label: "Rate", type: "date", defaultValue: "not-a-date", editable: true, source: "user" }],
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+          assumptions: [
+            {
+              id: "rate",
+              label: "Rate",
+              type: "date",
+              defaultValue: "not-a-date",
+              editable: true,
+              source: "user",
+            },
+          ],
         },
       },
       {
@@ -6766,8 +6915,19 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Empty formula label",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
-          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "decimal", label: "" }],
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+          formulas: [
+            {
+              id: "pct",
+              scope: "row",
+              expression: "1",
+              resultType: "decimal",
+              label: "",
+            },
+          ],
         },
       },
       {
@@ -6777,7 +6937,10 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad query mode",
           workspace: "budgeting",
-          querySpec: { mode: "mdx", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          querySpec: {
+            mode: "mdx",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
         },
       },
       {
@@ -6787,8 +6950,19 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Bad formula rounding",
           workspace: "budgeting",
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
-          formulas: [{ id: "pct", scope: "row", expression: "1", resultType: "decimal", rounding: { mode: "half-even", scale: 13 } }],
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
+          formulas: [
+            {
+              id: "pct",
+              scope: "row",
+              expression: "1",
+              resultType: "decimal",
+              rounding: { mode: "half-even", scale: 13 },
+            },
+          ],
         },
       },
       {
@@ -6798,10 +6972,19 @@ export const AREAS: Record<string, ParityArea> = {
         body: {
           name: "Custom SQL without datasets",
           workspace: "budgeting",
-          querySpec: { mode: "sql", sql: "SELECT 1 AS one", datasetIds: [], columns: [{ id: "one", type: "integer" }] },
+          querySpec: {
+            mode: "sql",
+            sql: "SELECT 1 AS one",
+            datasetIds: [],
+            columns: [{ id: "one", type: "integer" }],
+          },
         },
       },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved",
+      },
       {
         operationId: "updateSavedAnalysis",
         method: "PUT",
@@ -6811,7 +6994,12 @@ export const AREAS: Record<string, ParityArea> = {
           expectedVersion: 2,
           querySpec: {
             mode: "visual",
-            plan: { datasetId: "holdings", fields: ["event_date"], groups: ["event_date"], measures: ["count"] },
+            plan: {
+              datasetId: "holdings",
+              fields: ["event_date"],
+              groups: ["event_date"],
+              measures: ["count"],
+            },
           },
         },
       },
@@ -6832,10 +7020,17 @@ export const AREAS: Record<string, ParityArea> = {
         method: "PUT",
         path: "/api/analysis/saved/missing-one",
         body: {
-          querySpec: { mode: "visual", plan: { datasetId: "transactions", fields: ["transaction_id"] } },
+          querySpec: {
+            mode: "visual",
+            plan: { datasetId: "transactions", fields: ["transaction_id"] },
+          },
         },
       },
-      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/legacy-one/versions" },
+      {
+        operationId: "listSavedAnalysisVersions",
+        method: "GET",
+        path: "/api/analysis/saved/legacy-one/versions",
+      },
       {
         operationId: "restoreSavedAnalysisVersion",
         method: "POST",
@@ -6860,7 +7055,11 @@ export const AREAS: Record<string, ParityArea> = {
         path: "/api/analysis/saved/missing-one/restore",
         body: { version: 1, expectedVersion: 1 },
       },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved",
+      },
     ],
   },
   analysisSaved: {
@@ -6908,19 +7107,71 @@ export const AREAS: Record<string, ParityArea> = {
       `UPDATE saved_analyses SET last_successful_run_id = 'run-one' WHERE id = 'sa-three'`,
     ],
     steps: [
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=budgeting" },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=" },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=research" },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=bogus" },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved?workspace=budgeting&workspace=portfolio" },
-      { operationId: "getSavedAnalysis", method: "GET", path: "/api/analysis/saved/sa-one" },
-      { operationId: "getSavedAnalysis", method: "GET", path: "/api/analysis/saved/missing" },
-      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/sa-three/versions" },
-      { operationId: "listSavedAnalysisVersions", method: "GET", path: "/api/analysis/saved/missing/versions" },
-      { operationId: "deleteSavedAnalysis", method: "DELETE", path: "/api/analysis/saved/sa-two" },
-      { operationId: "deleteSavedAnalysis", method: "DELETE", path: "/api/analysis/saved/sa-two" },
-      { operationId: "listSavedAnalyses", method: "GET", path: "/api/analysis/saved" },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved",
+      },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved?workspace=budgeting",
+      },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved?workspace=",
+      },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved?workspace=research",
+      },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved?workspace=bogus",
+      },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved?workspace=budgeting&workspace=portfolio",
+      },
+      {
+        operationId: "getSavedAnalysis",
+        method: "GET",
+        path: "/api/analysis/saved/sa-one",
+      },
+      {
+        operationId: "getSavedAnalysis",
+        method: "GET",
+        path: "/api/analysis/saved/missing",
+      },
+      {
+        operationId: "listSavedAnalysisVersions",
+        method: "GET",
+        path: "/api/analysis/saved/sa-three/versions",
+      },
+      {
+        operationId: "listSavedAnalysisVersions",
+        method: "GET",
+        path: "/api/analysis/saved/missing/versions",
+      },
+      {
+        operationId: "deleteSavedAnalysis",
+        method: "DELETE",
+        path: "/api/analysis/saved/sa-two",
+      },
+      {
+        operationId: "deleteSavedAnalysis",
+        method: "DELETE",
+        path: "/api/analysis/saved/sa-two",
+      },
+      {
+        operationId: "listSavedAnalyses",
+        method: "GET",
+        path: "/api/analysis/saved",
+      },
     ],
   },
   analysisExecution: {
@@ -7349,14 +7600,26 @@ export const AREAS: Record<string, ParityArea> = {
     ],
     steps: [
       { operationId: "getWatchlist", method: "GET", path: "/api/watchlist" },
-      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=2&offset=1" },
-      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?asset_class=stock" },
+      {
+        operationId: "getWatchlist",
+        method: "GET",
+        path: "/api/watchlist?limit=2&offset=1",
+      },
+      {
+        operationId: "getWatchlist",
+        method: "GET",
+        path: "/api/watchlist?asset_class=stock",
+      },
       {
         operationId: "getWatchlist",
         method: "GET",
         path: "/api/watchlist?asset_class=etf&limit=5001",
       },
-      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=abc" },
+      {
+        operationId: "getWatchlist",
+        method: "GET",
+        path: "/api/watchlist?limit=abc",
+      },
       {
         operationId: "getWatchlist",
         method: "GET",
@@ -7423,13 +7686,23 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "addToWatchlist",
         method: "POST",
         path: "/api/watchlist",
-        body: { name: "X", asset_class: "stock", target_price: 5, currency: null },
+        body: {
+          name: "X",
+          asset_class: "stock",
+          target_price: 5,
+          currency: null,
+        },
       },
       {
         operationId: "addToWatchlist",
         method: "POST",
         path: "/api/watchlist",
-        body: { name: "X", asset_class: "stock", target_price: 5, currency: "xx" },
+        body: {
+          name: "X",
+          asset_class: "stock",
+          target_price: 5,
+          currency: "xx",
+        },
       },
       {
         operationId: "addToWatchlist",
@@ -7455,7 +7728,12 @@ export const AREAS: Record<string, ParityArea> = {
         path: "/api/watchlist/1",
         body: { notes: null, symbol: null },
       },
-      { operationId: "updateWatchlistItem", method: "PATCH", path: "/api/watchlist/1", body: {} },
+      {
+        operationId: "updateWatchlistItem",
+        method: "PATCH",
+        path: "/api/watchlist/1",
+        body: {},
+      },
       {
         operationId: "updateWatchlistItem",
         method: "PATCH",
@@ -7474,9 +7752,21 @@ export const AREAS: Record<string, ParityArea> = {
         path: "/api/watchlist/abc",
         body: { name: "Bad id" },
       },
-      { operationId: "deleteWatchlistItem", method: "DELETE", path: "/api/watchlist/2" },
-      { operationId: "deleteWatchlistItem", method: "DELETE", path: "/api/watchlist/2" },
-      { operationId: "getWatchlist", method: "GET", path: "/api/watchlist?limit=5000" },
+      {
+        operationId: "deleteWatchlistItem",
+        method: "DELETE",
+        path: "/api/watchlist/2",
+      },
+      {
+        operationId: "deleteWatchlistItem",
+        method: "DELETE",
+        path: "/api/watchlist/2",
+      },
+      {
+        operationId: "getWatchlist",
+        method: "GET",
+        path: "/api/watchlist?limit=5000",
+      },
     ],
   },
   market: {
@@ -7493,9 +7783,19 @@ export const AREAS: Record<string, ParityArea> = {
           status: 200,
           body: JSON.stringify({
             quotes: [
-              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              {
+                symbol: "AAPL",
+                shortname: "Apple Inc.",
+                quoteType: "EQUITY",
+                exchDisp: "NasdaqGS",
+              },
               { shortname: "no symbol entry" },
-              { symbol: "MSFT", longname: "Microsoft", quoteType: 42, exchange: "XNAS" },
+              {
+                symbol: "MSFT",
+                longname: "Microsoft",
+                quoteType: 42,
+                exchange: "XNAS",
+              },
             ],
             news: [],
           }),
@@ -7536,7 +7836,15 @@ export const AREAS: Record<string, ParityArea> = {
                   meta: { symbol: "AAPL" },
                   timestamp: [1623715200],
                   indicators: {
-                    quote: [{ close: [130.2], high: [131], low: [129], open: [130], volume: [10] }],
+                    quote: [
+                      {
+                        close: [130.2],
+                        high: [131],
+                        low: [129],
+                        open: [130],
+                        volume: [10],
+                      },
+                    ],
                   },
                 },
               ],
@@ -7573,7 +7881,11 @@ export const AREAS: Record<string, ParityArea> = {
                             ],
                           },
                         },
-                        { title: "Apple announces thing", publisher: "AP", providerPublishTime: 0 },
+                        {
+                          title: "Apple announces thing",
+                          publisher: "AP",
+                          providerPublishTime: 0,
+                        },
                         {
                           title: "Older apple note",
                           link: null,
@@ -7621,17 +7933,37 @@ export const AREAS: Record<string, ParityArea> = {
       ),
     },
     steps: [
-      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=app" },
-      { operationId: "marketSearch", method: "GET", path: "/api/market/search" },
-      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=" },
-      { operationId: "marketSearch", method: "GET", path: "/api/market/search?q=a&q=b" },
+      {
+        operationId: "marketSearch",
+        method: "GET",
+        path: "/api/market/search?q=app",
+      },
+      {
+        operationId: "marketSearch",
+        method: "GET",
+        path: "/api/market/search",
+      },
+      {
+        operationId: "marketSearch",
+        method: "GET",
+        path: "/api/market/search?q=",
+      },
+      {
+        operationId: "marketSearch",
+        method: "GET",
+        path: "/api/market/search?q=a&q=b",
+      },
       {
         operationId: "marketQuote",
         method: "GET",
         path: "/api/market/quote?symbols=AAPL,MSFT",
       },
       { operationId: "marketQuote", method: "GET", path: "/api/market/quote" },
-      { operationId: "marketQuote", method: "GET", path: "/api/market/quote?symbols=" },
+      {
+        operationId: "marketQuote",
+        method: "GET",
+        path: "/api/market/quote?symbols=",
+      },
       {
         operationId: "marketQuote",
         method: "GET",
@@ -7668,14 +8000,22 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/market/chart?symbol=AAPL&range=whatever",
       },
-      { operationId: "marketNews", method: "GET", path: "/api/market/news?symbols=AAPL&count=3" },
+      {
+        operationId: "marketNews",
+        method: "GET",
+        path: "/api/market/news?symbols=AAPL&count=3",
+      },
       { operationId: "marketNews", method: "GET", path: "/api/market/news" },
       {
         operationId: "marketNews",
         method: "GET",
         path: "/api/market/news?symbols=AAPL&count=abc",
       },
-      { operationId: "marketNews", method: "GET", path: "/api/market/news?symbols=AAPL&count=0" },
+      {
+        operationId: "marketNews",
+        method: "GET",
+        path: "/api/market/news?symbols=AAPL&count=0",
+      },
       {
         operationId: "marketNews",
         method: "GET",
@@ -7689,14 +8029,22 @@ export const AREAS: Record<string, ParityArea> = {
     // no timestamp in an answer, so no clock and no fetch stub.
     seed: [],
     steps: [
-      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchListProviderKeys",
+        method: "GET",
+        path: "/api/research/provider-keys",
+      },
       {
         operationId: "researchSetProviderKey",
         method: "PUT",
         path: "/api/research/provider-keys/twelve_data",
         body: { api_key: "  abcd1234  " },
       },
-      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchListProviderKeys",
+        method: "GET",
+        path: "/api/research/provider-keys",
+      },
       {
         operationId: "researchSetProviderKey",
         method: "PUT",
@@ -7732,7 +8080,11 @@ export const AREAS: Record<string, ParityArea> = {
         method: "DELETE",
         path: "/api/research/provider-keys/twelve_data",
       },
-      { operationId: "researchListProviderKeys", method: "GET", path: "/api/research/provider-keys" },
+      {
+        operationId: "researchListProviderKeys",
+        method: "GET",
+        path: "/api/research/provider-keys",
+      },
       {
         operationId: "researchClearProviderKey",
         method: "DELETE",
@@ -7746,7 +8098,10 @@ export const AREAS: Record<string, ParityArea> = {
     ],
   },
   researchDossiers: {
-    router: { module: "researchDossiers.ts", mountPath: "/api/research-dossiers" },
+    router: {
+      module: "researchDossiers.ts",
+      mountPath: "/api/research-dossiers",
+    },
     now: "2026-06-15T09:00:00.000Z",
     seed: [
       `INSERT INTO categories (id, general, detail, path_name, name, legacy_compatible, is_active, created_at, updated_at) VALUES
@@ -7785,12 +8140,36 @@ export const AREAS: Record<string, ParityArea> = {
         ('44444444-4444-4444-8444-444444444444', 'investment', 0, '9', 'Old fund')`,
     ],
     steps: [
-      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers" },
-      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=1" },
-      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=abc" },
-      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=0" },
-      { operationId: "listResearchDossiers", method: "GET", path: "/api/research-dossiers?limit=501&offset=1.5" },
-      { operationId: "exportResearchDossiers", method: "GET", path: "/api/research-dossiers/export" },
+      {
+        operationId: "listResearchDossiers",
+        method: "GET",
+        path: "/api/research-dossiers",
+      },
+      {
+        operationId: "listResearchDossiers",
+        method: "GET",
+        path: "/api/research-dossiers?limit=1",
+      },
+      {
+        operationId: "listResearchDossiers",
+        method: "GET",
+        path: "/api/research-dossiers?limit=abc",
+      },
+      {
+        operationId: "listResearchDossiers",
+        method: "GET",
+        path: "/api/research-dossiers?limit=0",
+      },
+      {
+        operationId: "listResearchDossiers",
+        method: "GET",
+        path: "/api/research-dossiers?limit=501&offset=1.5",
+      },
+      {
+        operationId: "exportResearchDossiers",
+        method: "GET",
+        path: "/api/research-dossiers/export",
+      },
       {
         operationId: "getResearchDossier",
         method: "GET",
@@ -7806,7 +8185,11 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/research-dossiers/55555555-5555-4555-8555-555555555555/versions",
       },
-      { operationId: "getResearchDossier", method: "GET", path: "/api/research-dossiers/not-a-uuid" },
+      {
+        operationId: "getResearchDossier",
+        method: "GET",
+        path: "/api/research-dossiers/not-a-uuid",
+      },
       {
         operationId: "getResearchDossier",
         method: "GET",
@@ -7847,7 +8230,11 @@ export const AREAS: Record<string, ParityArea> = {
               },
             },
           ],
-          links: { categoryIds: [1], investmentIds: [1], savedAnalysisIds: ["sa-1"] },
+          links: {
+            categoryIds: [1],
+            investmentIds: [1],
+            savedAnalysisIds: ["sa-1"],
+          },
         },
       },
       {
@@ -7952,7 +8339,11 @@ export const AREAS: Record<string, ParityArea> = {
           title: "Dup link",
           question: "Why?",
           workspace: "research",
-          links: { categoryIds: [1, 1], investmentIds: [], savedAnalysisIds: [] },
+          links: {
+            categoryIds: [1, 1],
+            investmentIds: [],
+            savedAnalysisIds: [],
+          },
         },
       },
       {
@@ -7974,7 +8365,11 @@ export const AREAS: Record<string, ParityArea> = {
           title: "Unknown analysis link",
           question: "Why?",
           workspace: "research",
-          links: { categoryIds: [], investmentIds: [], savedAnalysisIds: ["sa-x"] },
+          links: {
+            categoryIds: [],
+            investmentIds: [],
+            savedAnalysisIds: ["sa-x"],
+          },
         },
       },
       {
@@ -8075,9 +8470,19 @@ export const AREAS: Record<string, ParityArea> = {
           status: 200,
           body: JSON.stringify({
             quotes: [
-              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              {
+                symbol: "AAPL",
+                shortname: "Apple Inc.",
+                quoteType: "EQUITY",
+                exchDisp: "NasdaqGS",
+              },
               { shortname: "no symbol entry" },
-              { symbol: "MSFT", longname: "Microsoft", quoteType: 42, exchange: "XNAS" },
+              {
+                symbol: "MSFT",
+                longname: "Microsoft",
+                quoteType: 42,
+                exchange: "XNAS",
+              },
             ],
             news: [],
           }),
@@ -8118,7 +8523,15 @@ export const AREAS: Record<string, ParityArea> = {
                   meta: { symbol: "AAPL" },
                   timestamp: [1623715200],
                   indicators: {
-                    quote: [{ close: [130.2], high: [131], low: [129], open: [130], volume: [10] }],
+                    quote: [
+                      {
+                        close: [130.2],
+                        high: [131],
+                        low: [129],
+                        open: [130],
+                        volume: [10],
+                      },
+                    ],
                   },
                 },
               ],
@@ -8136,7 +8549,15 @@ export const AREAS: Record<string, ParityArea> = {
                   meta: { currency: "USD" },
                   timestamp: [1773532800, 1776211200],
                   indicators: {
-                    quote: [{ close: [99.5, 100.25], high: [100, 101], low: [99, 100], open: [99, 100], volume: [10, 20] }],
+                    quote: [
+                      {
+                        close: [99.5, 100.25],
+                        high: [100, 101],
+                        low: [99, 100],
+                        open: [99, 100],
+                        volume: [10, 20],
+                      },
+                    ],
                   },
                 },
               ],
@@ -8162,7 +8583,11 @@ export const AREAS: Record<string, ParityArea> = {
                   ],
                 },
               },
-              { title: "Apple announces thing", publisher: "AP", providerPublishTime: 0 },
+              {
+                title: "Apple announces thing",
+                publisher: "AP",
+                providerPublishTime: 0,
+              },
               {
                 title: "Older apple note",
                 link: null,
@@ -8173,18 +8598,40 @@ export const AREAS: Record<string, ParityArea> = {
                 title: "Raw wrapped time",
                 publisher: "AP",
                 providerPublishTime: { raw: 1781347200 },
-                thumbnail: { resolutions: [{ url: "//cdn.yahoo.com/raw.png" }] },
+                thumbnail: {
+                  resolutions: [{ url: "//cdn.yahoo.com/raw.png" }],
+                },
               },
             ],
           }),
         },
     },
     steps: [
-      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=app" },
-      { operationId: "researchSearch", method: "GET", path: "/api/research/search" },
-      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=" },
-      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=a&q=b" },
-      { operationId: "researchSearch", method: "GET", path: "/api/research/search?q=app" },
+      {
+        operationId: "researchSearch",
+        method: "GET",
+        path: "/api/research/search?q=app",
+      },
+      {
+        operationId: "researchSearch",
+        method: "GET",
+        path: "/api/research/search",
+      },
+      {
+        operationId: "researchSearch",
+        method: "GET",
+        path: "/api/research/search?q=",
+      },
+      {
+        operationId: "researchSearch",
+        method: "GET",
+        path: "/api/research/search?q=a&q=b",
+      },
+      {
+        operationId: "researchSearch",
+        method: "GET",
+        path: "/api/research/search?q=app",
+      },
       {
         operationId: "researchChart",
         method: "GET",
@@ -8210,30 +8657,66 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/research/chart?symbol=NOPE&range=1mo&asset_class=stock",
       },
-      { operationId: "researchChart", method: "GET", path: "/api/research/chart?symbol=AAPL" },
-      { operationId: "researchChart", method: "GET", path: "/api/research/chart" },
-      { operationId: "researchChart", method: "GET", path: "/api/research/chart?symbol=" },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=AAPL",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart",
+      },
+      {
+        operationId: "researchChart",
+        method: "GET",
+        path: "/api/research/chart?symbol=",
+      },
       {
         operationId: "researchAnalyst",
         method: "GET",
         path: "/api/research/analyst?symbol=AAPL",
       },
-      { operationId: "researchAnalyst", method: "GET", path: "/api/research/analyst" },
+      {
+        operationId: "researchAnalyst",
+        method: "GET",
+        path: "/api/research/analyst",
+      },
       {
         operationId: "researchAnalyst",
         method: "GET",
         path: "/api/research/analyst?symbol=AAPL&asset_class=stock",
       },
-      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=AAPL" },
-      { operationId: "researchNews", method: "GET", path: "/api/research/news" },
-      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=zzz" },
-      { operationId: "researchNews", method: "GET", path: "/api/research/news?symbol=AAPL" },
+      {
+        operationId: "researchNews",
+        method: "GET",
+        path: "/api/research/news?symbol=AAPL",
+      },
+      {
+        operationId: "researchNews",
+        method: "GET",
+        path: "/api/research/news",
+      },
+      {
+        operationId: "researchNews",
+        method: "GET",
+        path: "/api/research/news?symbol=zzz",
+      },
+      {
+        operationId: "researchNews",
+        method: "GET",
+        path: "/api/research/news?symbol=AAPL",
+      },
       {
         operationId: "researchScorecard",
         method: "GET",
         path: "/api/research/scorecard?symbol=AAPL",
       },
-      { operationId: "researchScorecard", method: "GET", path: "/api/research/scorecard" },
+      {
+        operationId: "researchScorecard",
+        method: "GET",
+        path: "/api/research/scorecard",
+      },
       {
         operationId: "researchScorecard",
         method: "GET",
@@ -8329,12 +8812,22 @@ export const AREAS: Record<string, ParityArea> = {
             },
           }),
         },
-      "https://api.db.nomics.world/v22/series/ECB/EXR/NOPE.A?observations=1":
-        { status: 200, body: JSON.stringify({ series: { docs: [] } }) },
+      "https://api.db.nomics.world/v22/series/ECB/EXR/NOPE.A?observations=1": {
+        status: 200,
+        body: JSON.stringify({ series: { docs: [] } }),
+      },
     },
     steps: [
-      { operationId: "researchMacroSearch", method: "GET", path: "/api/research/macro/search" },
-      { operationId: "researchMacroSearch", method: "GET", path: "/api/research/macro/search?q=" },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search",
+      },
+      {
+        operationId: "researchMacroSearch",
+        method: "GET",
+        path: "/api/research/macro/search?q=",
+      },
       {
         operationId: "researchMacroSearch",
         method: "GET",
@@ -8460,7 +8953,12 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchPortfolioForecast",
         method: "POST",
         path: "/api/research/portfolio-forecast",
-        body: { horizon_months: 6, monthly_contribution: 100, paths: 100, seed: "probe-seed" },
+        body: {
+          horizon_months: 6,
+          monthly_contribution: 100,
+          paths: 100,
+          seed: "probe-seed",
+        },
       },
       {
         operationId: "researchPortfolioForecast",
@@ -8478,13 +8976,22 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchPortfolioForecast",
         method: "POST",
         path: "/api/research/portfolio-forecast",
-        body: { horizon_months: 6, target_value: 3000, goal_month: 3, seed: "probe-seed" },
+        body: {
+          horizon_months: 6,
+          target_value: 3000,
+          goal_month: 3,
+          seed: "probe-seed",
+        },
       },
       {
         operationId: "researchPortfolioForecast",
         method: "POST",
         path: "/api/research/portfolio-forecast",
-        body: { horizon_months: 6, monthly_contribution_schedule: [100, 200], seed: "probe-seed" },
+        body: {
+          horizon_months: 6,
+          monthly_contribution_schedule: [100, 200],
+          seed: "probe-seed",
+        },
       },
       {
         operationId: "researchPortfolioForecast",
@@ -8502,7 +9009,10 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchPortfolioForecast",
         method: "POST",
         path: "/api/research/portfolio-forecast",
-        body: { horizon_months: 6, monthly_contribution_schedule: [1, 2, 3, 4, 5, 6, 7] },
+        body: {
+          horizon_months: 6,
+          monthly_contribution_schedule: [1, 2, 3, 4, 5, 6, 7],
+        },
       },
       {
         operationId: "researchPortfolioForecast",
@@ -8514,13 +9024,24 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchPortfolioForecast",
         method: "POST",
         path: "/api/research/portfolio-forecast",
-        body: { horizon_months: 6, target_value: 3000, goal_month: 9, seed: "probe-seed" },
+        body: {
+          horizon_months: 6,
+          target_value: 3000,
+          goal_month: 9,
+          seed: "probe-seed",
+        },
       },
       {
         operationId: "researchPortfolioForecast",
         method: "POST",
         path: "/api/research/portfolio-forecast",
-        body: { horizon_months: "abc", paths: 3, forward_blend: 2, method: "zz", seed: "probe-seed" },
+        body: {
+          horizon_months: "abc",
+          paths: 3,
+          forward_blend: 2,
+          method: "zz",
+          seed: "probe-seed",
+        },
       },
     ],
   },
@@ -8553,7 +9074,12 @@ export const AREAS: Record<string, ParityArea> = {
           status: 200,
           body: JSON.stringify({
             quotes: [
-              { symbol: "AAPL", shortname: "Apple Inc.", quoteType: "EQUITY", exchDisp: "NasdaqGS" },
+              {
+                symbol: "AAPL",
+                shortname: "Apple Inc.",
+                quoteType: "EQUITY",
+                exchDisp: "NasdaqGS",
+              },
               { symbol: "APLE", shortname: "Apple Paradise", exchange: "XPAR" },
             ],
             news: [],
@@ -8581,7 +9107,11 @@ export const AREAS: Record<string, ParityArea> = {
         method: "GET",
         path: "/api/research/mappings?instrument_key=US0378331005&key_type=bogus",
       },
-      { operationId: "researchListMappings", method: "GET", path: "/api/research/mappings" },
+      {
+        operationId: "researchListMappings",
+        method: "GET",
+        path: "/api/research/mappings",
+      },
       {
         operationId: "researchListMappings",
         method: "GET",
@@ -8596,25 +9126,42 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0000000002", key_type: "isin", query: "app", investment_id: 1 },
+        body: {
+          instrument_key: "US0000000002",
+          key_type: "isin",
+          query: "app",
+          investment_id: 1,
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0378331005", key_type: "isin", query: "app" },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          query: "app",
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US7777777777", key_type: "isin", query: "app" },
+        body: {
+          instrument_key: "US7777777777",
+          key_type: "isin",
+          query: "app",
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US9999999999", key_type: "isin", query: "zzz" },
+        body: {
+          instrument_key: "US9999999999",
+          key_type: "isin",
+          query: "zzz",
+        },
       },
       {
         operationId: "researchResolveMappings",
@@ -8632,31 +9179,55 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0378331005", key_type: "bogus", query: "app" },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "bogus",
+          query: "app",
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "abc" },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          query: "app",
+          investment_id: "abc",
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "12abc" },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          query: "app",
+          investment_id: "12abc",
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: "" },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          query: "app",
+          investment_id: "",
+        },
       },
       {
         operationId: "researchResolveMappings",
         method: "POST",
         path: "/api/research/mappings/resolve",
-        body: { instrument_key: "US0378331005", key_type: "isin", query: "app", investment_id: 999 },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          query: "app",
+          investment_id: 999,
+        },
       },
       {
         operationId: "researchSaveMappings",
@@ -8674,7 +9245,11 @@ export const AREAS: Record<string, ParityArea> = {
               currency: "USD",
               status: "confirmed",
             },
-            { provider: "binance", providerSymbol: "AACME-BTC", resolvedName: "Binance listing" },
+            {
+              provider: "binance",
+              providerSymbol: "AACME-BTC",
+              resolvedName: "Binance listing",
+            },
           ],
         },
       },
@@ -8687,13 +9262,21 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchSaveMappings",
         method: "POST",
         path: "/api/research/mappings",
-        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [] },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          mappings: [],
+        },
       },
       {
         operationId: "researchSaveMappings",
         method: "POST",
         path: "/api/research/mappings",
-        body: { instrument_key: "US0378331005", key_type: "isin", mappings: "x" },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          mappings: "x",
+        },
       },
       {
         operationId: "researchSaveMappings",
@@ -8705,13 +9288,21 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "researchSaveMappings",
         method: "POST",
         path: "/api/research/mappings",
-        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [{}] },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          mappings: [{}],
+        },
       },
       {
         operationId: "researchSaveMappings",
         method: "POST",
         path: "/api/research/mappings",
-        body: { instrument_key: "US0378331005", key_type: "isin", mappings: [{ provider: "" }] },
+        body: {
+          instrument_key: "US0378331005",
+          key_type: "isin",
+          mappings: [{ provider: "" }],
+        },
       },
       {
         operationId: "researchAuditMappings",
@@ -8762,7 +9353,7 @@ export const AREAS: Record<string, ParityArea> = {
   // upstream detail, the loose response schemas) and the residency hints' best-effort 204s.
   // GET /api/ai/model/fit reports the machine's total memory (`os.totalmem()`), which no
   // corpus can pin across hosts; its Swift port is covered by AiModelTests instead.
-  "aiModels": {
+  aiModels: {
     router: { module: "ai.ts", mountPath: "/api/ai" },
     env: { OLLAMA_URL: "http://127.0.0.1:11434" },
     seed: [],
@@ -8913,7 +9504,7 @@ export const AREAS: Record<string, ParityArea> = {
   // The conversation CRUD of routes/ai.ts: the bounded list, the loose create schema, the
   // read with the presented tool messages, the rename and the delete. The chat routes need
   // the tool dispatcher and arrive with their own corpus in the chat sub-phase.
-  "aiConversations": {
+  aiConversations: {
     router: { module: "ai.ts", mountPath: "/api/ai" },
     env: { OLLAMA_URL: "http://127.0.0.1:11434" },
     seed: [
@@ -9069,7 +9660,7 @@ export const AREAS: Record<string, ParityArea> = {
   // repeats until the iteration cap: the corpus pins the frames of the cap fallback too.
   // The whole area records under a fixed clock: the ids and timestamps the turn writes are
   // masked or fixed, so the SSE text replays byte-for-byte on any day.
-  "aiChat": {
+  aiChat: {
     router: { module: "ai.ts", mountPath: "/api/ai" },
     env: { OLLAMA_URL: "http://127.0.0.1:11434" },
     now: "2026-06-15T09:00:00.000Z",
@@ -9128,7 +9719,10 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "aiChatStream",
         method: "POST",
         path: "/api/ai/chat/stream",
-        body: { conversationId: "99999999-9999-4999-8999-999999999999", message: "hi" },
+        body: {
+          conversationId: "99999999-9999-4999-8999-999999999999",
+          message: "hi",
+        },
       },
       // A retry of a turn that already completed is the service's own 409 error frame.
       {
@@ -9165,10 +9759,17 @@ export const AREAS: Record<string, ParityArea> = {
             status: 200,
             body: [
               JSON.stringify({
-                message: { role: "assistant", content: "Your portfolio is small." },
+                message: {
+                  role: "assistant",
+                  content: "Your portfolio is small.",
+                },
                 done: false,
               }),
-              JSON.stringify({ done: true, eval_count: 12, prompt_eval_count: 40 }),
+              JSON.stringify({
+                done: true,
+                eval_count: 12,
+                prompt_eval_count: 40,
+              }),
             ].join("\n"),
           },
         },
@@ -9186,7 +9787,10 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "aiChatStream",
         method: "POST",
         path: "/api/ai/chat/stream",
-        body: { message: "How much did I spend on groceries?", useTools: false },
+        body: {
+          message: "How much did I spend on groceries?",
+          useTools: false,
+        },
       },
       // A turn on the untitled conversation: the model override sticks and the default
       // title is replaced by the truncated message.
@@ -9217,10 +9821,17 @@ export const AREAS: Record<string, ParityArea> = {
             status: 200,
             body: [
               JSON.stringify({
-                message: { role: "assistant", content: "Nothing stands out yet." },
+                message: {
+                  role: "assistant",
+                  content: "Nothing stands out yet.",
+                },
                 done: false,
               }),
-              JSON.stringify({ done: true, eval_count: 18, prompt_eval_count: 90 }),
+              JSON.stringify({
+                done: true,
+                eval_count: 18,
+                prompt_eval_count: 90,
+              }),
             ].join("\n"),
           },
         },
@@ -9239,7 +9850,10 @@ export const AREAS: Record<string, ParityArea> = {
         operationId: "aiChatStream",
         method: "POST",
         path: "/api/ai/chat/stream",
-        body: { message: "Break down my spending by category.", useTools: true },
+        body: {
+          message: "Break down my spending by category.",
+          useTools: true,
+        },
         fetch: {
           "http://127.0.0.1:11434/api/chat": {
             status: 200,
@@ -9910,6 +10524,702 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+
+  // The admin database-maintenance routes (P26, `routes/admin.ts` and
+  // `services/dbEditor.ts`). The stats and vacuum answers carry this process's
+  // maintenance bookkeeping and `now()`-stamped timestamps, so the area records
+  // on the fixed clock like the watchlist corpus. The `__xmin` tokens and the
+  // cursors below are deterministic digests of the seeded rows and the request,
+  // so the recorded answers match every re-record.
+  adminDatabase: {
+    router: { module: "admin.ts", mountPath: "/api/admin" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO tags (id, slug, color, is_active, created_at, updated_at) VALUES
+        (1, 'editor-a', '#00aaff', 1, '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),
+        (2, 'editor-b', NULL, 0, '2026-06-11T08:00:00.000000Z', '2026-06-11T08:00:00.000000Z')`,
+      `INSERT INTO watchlist (id, name, symbol, asset_class, target_price, currency, notes,
+         price_provider_id, added_price, created_at, updated_at) VALUES
+        (1, 'Editor pick', 'EDT', 'stock', vision_numeric('123.45', 18, 6), 'EUR', 'watch',
+         'yahoo', vision_numeric('100.00', 18, 6),
+         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')`,
+      `INSERT INTO belgian_inflation_rates (id, month_date, monthly_rate, source, fetched_at) VALUES
+        (1, '2026-01-01', vision_numeric('0.01234567', 10, 8), 'statbel', '2026-06-10T08:00:00.000000Z'),
+        (2, '2026-02-01', vision_numeric('-0.00000001', 10, 8), 'statbel', '2026-06-10T08:00:00.000000Z')`,
+      `INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES
+        ('11111111-0000-4000-8000-000000000001', 'Alpha chat', 'llama3.1:8b',
+         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),
+        ('22222222-0000-4000-8000-000000000002', 'Beta chat', 'mistral:7b',
+         '2026-06-11T08:00:00.000000Z', '2026-06-11T08:00:00.000000Z')`,
+      `INSERT INTO user_settings ("key", value, updated_at, created_at) VALUES
+        ('ui.theme', vision_jsonb('{"mode":"dark","density":2}'),
+         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),
+        ('includeTransfers', vision_jsonb('true'),
+         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')`,
+      `INSERT INTO categories (id, general, detail, name, is_active, created_at, updated_at) VALUES
+        (10, 'expense', 'editor', 'Editor category', 1,
+         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')`,
+      `INSERT INTO mv_monthly_summary (month_start, month, year, currency, transaction_count,
+         total_income, total_spending, net_amount, category_id, category_id_key, category_name) VALUES
+        ('2026-04-01', 4, 2026, 'EUR', 12, vision_numeric('1200.50'), vision_numeric('-300.25'),
+         vision_numeric('900.25'), 10, 10, 'Editor category'),
+        ('2026-05-01', 5, 2026, 'EUR', 8, vision_numeric('800.00'), vision_numeric('-100.00'),
+         vision_numeric('700.00'), 10, 10, 'Editor category')`,
+    ],
+    steps: [
+      {
+        operationId: "adminGetTableSchema",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/schema",
+      },
+      {
+        operationId: "adminGetTableSchema",
+        method: "GET",
+        path: "/api/admin/database/tables/mv_monthly_summary/schema",
+      },
+      {
+        operationId: "adminGetTableSchema",
+        method: "GET",
+        path: "/api/admin/database/tables/nope/schema",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?limit=1",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?limit=1&cursor=" + TAGS_CURSOR,
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?limit=0",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?limit=abc",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?orderBy=slug&dir=DESC",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?orderBy=color",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent('[{"column":"color","op":"isnull"}]'),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent('[{"column":"is_active","op":"eq","value":true}]'),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent(
+            '[{"column":"slug","op":"contains","value":"itor-a"}]',
+          ),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent(
+            '[{"column":"slug","op":"startsWith","value":"EDITOR"}]',
+          ),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/watchlist/rows?filters=" +
+          encodeURIComponent(
+            '[{"column":"target_price","op":"gte","value":100}]',
+          ),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/belgian_inflation_rates/rows?orderBy=month_date&dir=desc",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/ai_conversations/rows?filters=" +
+          encodeURIComponent(
+            '[{"column":"id","op":"eq","value":"{11111111-0000-4000-8000-000000000001}"}]',
+          ),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent('[{"column":"nope"}]'),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent('[{"column":"slug","op":"regex"}]'),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?filters=" +
+          encodeURIComponent("{bad"),
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?filters=not-array",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?where=1",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows?cursor=%21%21",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/user_settings/rows",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/mv_monthly_summary/rows?limit=1",
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/mv_monthly_summary/rows?limit=1&cursor=" +
+          MV_CURSOR,
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          "/api/admin/database/tables/tags/rows?limit=1&cursor=" + MV_CURSOR,
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/nope/rows",
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          dryRun: true,
+          changes: [
+            {
+              op: "insert",
+              values: { slug: "dry-run", color: "#fff", is_active: false },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          dryRun: true,
+          changes: [
+            {
+              op: "update",
+              pk: { id: 1 },
+              set: { slug: "renamed", color: null },
+            },
+            { op: "delete", pk: { id: 2 } },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          dryRun: true,
+          changes: [{ op: "upsert", values: { slug: "x" } }],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          dryRun: true,
+          changes: [{ op: "update", set: { slug: "renamed" } }],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          dryRun: true,
+          changes: [
+            { op: "update", pk: { id: 1 }, set: { id: 9, slug: "renamed" } },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: { changes: [] },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: { changes: [{ op: "insert", values: { unknown_column: 1 } }] },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: { slug: "editor-c", color: "#fff", is_active: "yes" },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/tags/rows",
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          changes: [
+            {
+              op: "update",
+              pk: { id: 1 },
+              set: { color: "#123456" },
+              xmin: "36d1701e8334204fb0a2f9db58d6fab7",
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          changes: [
+            {
+              op: "update",
+              pk: { id: 1 },
+              set: { color: "#654321" },
+              xmin: "00000000000000000000000000000000",
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: {
+          changes: [
+            {
+              op: "delete",
+              pk: { id: 3 },
+              xmin: "29e684ee35e9afdb98c03ff7998af0de",
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: { changes: [{ op: "delete", pk: { id: 999 } }] },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: { changes: [{ op: "insert", values: { slug: null } }] },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/tags/mutate",
+        body: { changes: [{ op: "insert", values: { slug: "editor-a" } }] },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/ai_conversations/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: {
+                id: "not-a-uuid",
+                title: "Bad id",
+                model: "llama3.1:8b",
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/belgian_inflation_rates/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: {
+                id: 3,
+                month_date: "2026-03-04T23:00:00Z",
+                monthly_rate: "12.3.4",
+                source: "statbel",
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/belgian_inflation_rates/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: {
+                id: 4,
+                month_date: "2026-03-05T10:00:00Z",
+                monthly_rate: 0.5,
+                source: "statbel-".repeat(8),
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/belgian_inflation_rates/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: {
+                id: 5,
+                month_date: "2026-03-06T23:00:00Z",
+                monthly_rate: 0.5,
+                source: "statbel",
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path: "/api/admin/database/tables/belgian_inflation_rates/rows?orderBy=id",
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/attachments/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: {
+                id: 1,
+                transaction_id: 999999,
+                filename: "proof.pdf",
+                stored_path: "attachments/proof.pdf",
+                mime_type: "application/pdf",
+                size_bytes: 100,
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/attachments/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: {
+                transaction_id: 1,
+                filename: "proof.pdf",
+                stored_path: "attachments/proof.pdf",
+                mime_type: "application/pdf",
+                size_bytes: 1e30,
+              },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/user_settings/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: { key: "includeTransfers", value: 1 },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/user_settings/mutate",
+        body: {
+          changes: [
+            {
+              op: "insert",
+              values: { key: "editor.json", value: { a: [1, 2], b: "x" } },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/mv_monthly_summary/mutate",
+        body: { changes: [{ op: "insert", values: { month: 6 } }] },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/categories/mutate",
+        body: {
+          changes: [
+            {
+              op: "update",
+              pk: { id: 10 },
+              set: { description: "refreshed by the editor" },
+            },
+          ],
+        },
+      },
+      {
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: "/api/admin/database/tables/nope/mutate",
+        body: { changes: [{ op: "insert", values: { a: 1 } }] },
+      },
+      {
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body: {},
+      },
+      {
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body: { table: "tags" },
+      },
+      {
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body: { table: null },
+      },
+      {
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body: { table: "nope" },
+      },
+      {
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body: { table: "" },
+      },
+      {
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body: { table: 5 },
+      },
+    ],
+  },
+
+  // The provider-health half of the admin routes (P26 sub-phase 26b, the
+  // `adminProvidersHealth`/`adminProviderProbe` routes over
+  // `services/providerHealthService.ts`). The probes run against the recorder's stubbed
+  // `fetch` map, so a success and every failure shape (an HTTP error status, an
+  // unreachable host, a missing key, the unset Kinesis base URL, the Yahoo crumb page's
+  // unreachable first fetch) is deterministic, and the fixed clock pins the NOW() stamps
+  // the upserts write.
+  adminProviders: {
+    router: { module: "admin.ts", mountPath: "/api/admin" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO provider_health (provider, kind, last_success_at, last_error_at, last_error,
+         consecutive_failures, updated_at) VALUES
+        ('binance', 'price', '2026-06-10T08:00:00.000000Z', NULL, NULL, 0,
+         '2026-06-10T08:00:00.000000Z'),
+        ('yahoo', 'price', NULL, '2026-06-11T08:00:00.000000Z', 'HTTP 429', 2,
+         '2026-06-11T08:00:00.000000Z'),
+        ('fmp', 'research', NULL, '2026-06-12T08:00:00.000000Z',
+         'FMP_API_KEY not configured', 1, '2026-06-12T08:00:00.000000Z')`,
+    ],
+    fetch: {
+      "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+        status: 200,
+        body: JSON.stringify({ symbol: "BTCUSDT", price: "123.45" }),
+      },
+      "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml": {
+        status: 500,
+        body: "<Error/>",
+      },
+      "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=BE&coicop=CP00&unit=I15":
+        {
+          status: 200,
+          body: JSON.stringify({ value: {} }),
+        },
+    },
+    steps: [
+      {
+        operationId: "adminProvidersHealth",
+        method: "GET",
+        path: "/api/admin/providers/health",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/nope/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/binance/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/ecb/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/statbel/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/eurostat/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/open.er-api/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/kinesis/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/twelve_data/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/finnhub/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/fmp/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/alpha_vantage/probe",
+      },
+      {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/yahoo/probe",
+      },
+      {
+        // A second binance probe whose answer fails: the step's own fetch map replaces
+        // the area's, so the upsert's conflict branch increments the failure count.
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: "/api/admin/providers/binance/probe",
+        fetch: {
+          "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+            status: 404,
+            body: "{}",
+          },
+        },
+      },
+      {
+        operationId: "adminProvidersHealth",
+        method: "GET",
+        path: "/api/admin/providers/health",
+      },
+    ],
+  },
 };
 
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
@@ -9937,6 +11247,8 @@ function mutationAreas(): Record<string, ParityArea> {
   const aiChatArea = AREAS.aiChat;
   const aiResearchDocumentsArea = AREAS.aiResearchDocuments;
   const aiResearchArea = AREAS.aiResearch;
+  const adminDatabaseArea = AREAS.adminDatabase;
+  const adminProvidersArea = AREAS.adminProviders;
   if (
     tags === undefined ||
     settings === undefined ||
@@ -9955,7 +11267,9 @@ function mutationAreas(): Record<string, ParityArea> {
     aiModelsArea === undefined ||
     aiChatArea === undefined ||
     aiResearchDocumentsArea === undefined ||
-    aiResearchArea === undefined
+    aiResearchArea === undefined ||
+    adminDatabaseArea === undefined ||
+    adminProvidersArea === undefined
   )
     throw new Error("missing base area");
 
@@ -11578,11 +12892,307 @@ function mutationAreas(): Record<string, ParityArea> {
     }
   }
 
+  // ── The P26 admin database area's mutations ────────────────────────────────
+  //
+  // Random schema reads, browse queries (filters, sort, cursors) and row edits
+  // against the corpus's seeded tables. The materialized-view base tables
+  // (transactions, recipients, categories) stay out: a committed edit schedules
+  // the debounced refresh, which a run this long would fire mid-corpus.
+  const adminDbRandom = new Random(0xa4d6);
+  const adminTables = [
+    "tags",
+    "watchlist",
+    "belgian_inflation_rates",
+    "ai_conversations",
+    "user_settings",
+    "mv_monthly_summary",
+    "attachments",
+  ];
+  const adminTableIds = [
+    "1",
+    "2",
+    "3",
+    "10",
+    "999",
+    "0",
+    "-1",
+    "abc",
+    "1e3",
+    "",
+  ];
+  const adminFilterColumns = [
+    "id",
+    "slug",
+    "color",
+    "is_active",
+    "created_at",
+    "nope",
+    "",
+  ];
+  const adminFilterOps = [
+    "eq",
+    "ne",
+    "lt",
+    "lte",
+    "gt",
+    "gte",
+    "contains",
+    "startsWith",
+    "isnull",
+    "notnull",
+    "regex",
+    "",
+  ];
+  const adminFilterValues: unknown[] = [
+    1,
+    0,
+    -1,
+    1.5,
+    true,
+    false,
+    null,
+    "",
+    "editor-a",
+    "ITOR",
+    "2026",
+    "not a number",
+    [],
+    {},
+  ];
+  const adminSortColumns = ["id", "slug", "color", "nope", ""];
+  const adminDirs = ["asc", "desc", "DESC", "ASC", "nope", ""];
+  const adminMutateOps = ["insert", "update", "delete", "upsert", ""];
+  const adminColumnValues: unknown[] = [
+    "editor-x",
+    "  padded  ",
+    "#00aaff",
+    "",
+    null,
+    5,
+    -1,
+    1.25,
+    true,
+    false,
+    "yes",
+    "off",
+    "2026-06-01",
+    "2026-13-40",
+    "x".repeat(60),
+    [],
+    {},
+  ];
+
+  /** One random `filters` parameter: a JSON array of structured clauses, or a
+   * string the route's JSON.parse rejects (the Swift side answers with the same
+   * JavaScriptCore message). */
+  function adminFilters(random: Random): string {
+    if (random.chance(0.15)) return encodeURIComponent(randomText(random, 3));
+    const count = 1 + random.int(3);
+    const filters: unknown[] = [];
+    for (let i = 0; i < count; i++) {
+      const filter: Record<string, unknown> = {
+        column: random.pick(adminFilterColumns),
+      };
+      if (random.chance(0.8)) filter.op = random.pick(adminFilterOps);
+      if (random.chance(0.8)) filter.value = random.pick(adminFilterValues);
+      filters.push(filter);
+    }
+    return encodeURIComponent(JSON.stringify(filters));
+  }
+
+  const adminDbSteps: ParityStep[] = [
+    ...mutatedSteps(adminDbRandom, adminDatabaseArea.steps, 3),
+  ];
+  for (let i = 0; i < 430; i++) {
+    const roll = adminDbRandom.next();
+    const table = adminDbRandom.pick(adminTables);
+    if (roll < 0.12) {
+      adminDbSteps.push({
+        operationId: "adminGetTableSchema",
+        method: "GET",
+        path: `/api/admin/database/tables/${encodeURIComponent(
+          adminDbRandom.chance(0.85) ? table : randomText(adminDbRandom, 2),
+        )}/schema`,
+      });
+    } else if (roll < 0.5) {
+      const query: string[] = [];
+      if (adminDbRandom.chance(0.7))
+        query.push(
+          `limit=${encodeURIComponent(adminDbRandom.pick(adminTableIds))}`,
+        );
+      if (adminDbRandom.chance(0.4))
+        query.push(
+          `orderBy=${encodeURIComponent(adminDbRandom.pick(adminSortColumns))}`,
+        );
+      if (adminDbRandom.chance(0.4))
+        query.push(`dir=${encodeURIComponent(adminDbRandom.pick(adminDirs))}`);
+      if (adminDbRandom.chance(0.6))
+        query.push(`filters=${adminFilters(adminDbRandom)}`);
+      if (adminDbRandom.chance(0.1))
+        query.push(`where=${encodeURIComponent(randomText(adminDbRandom, 2))}`);
+      adminDbSteps.push({
+        operationId: "adminGetTableRows",
+        method: "GET",
+        path:
+          `/api/admin/database/tables/${encodeURIComponent(table)}/rows` +
+          (query.length > 0 ? `?${query.join("&")}` : ""),
+      });
+    } else if (roll < 0.85) {
+      const change: Record<string, unknown> = {
+        op: adminDbRandom.pick(adminMutateOps),
+      };
+      if (adminDbRandom.chance(0.8)) {
+        const values: Record<string, unknown> = {};
+        for (const column of [
+          "slug",
+          "color",
+          "is_active",
+          "name",
+          "value",
+          "title",
+          "unknown_column",
+        ]) {
+          if (adminDbRandom.chance(0.4))
+            values[column] = adminDbRandom.pick(adminColumnValues);
+        }
+        change.values = values;
+      }
+      if (adminDbRandom.chance(0.7)) {
+        const set: Record<string, unknown> = {};
+        for (const column of [
+          "slug",
+          "color",
+          "is_active",
+          "name",
+          "value",
+          "id",
+          "unknown_column",
+        ]) {
+          if (adminDbRandom.chance(0.4))
+            set[column] = adminDbRandom.pick(adminColumnValues);
+        }
+        change.set = set;
+      }
+      if (adminDbRandom.chance(0.8)) {
+        change.pk =
+          table === "user_settings"
+            ? {
+                key: adminDbRandom.pick([
+                  "ui.theme",
+                  "includeTransfers",
+                  "nope",
+                  "",
+                ]),
+              }
+            : { id: adminDbRandom.pick(adminTableIds) };
+      }
+      if (adminDbRandom.chance(0.25))
+        change.xmin = adminDbRandom.pick([
+          "36d1701e8334204fb0a2f9db58d6fab7",
+          "00000000000000000000000000000000",
+          "x".repeat(32),
+          5,
+        ]);
+      adminDbSteps.push({
+        operationId: "adminMutateTableRows",
+        method: "POST",
+        path: `/api/admin/database/tables/${encodeURIComponent(table)}/mutate`,
+        body: {
+          changes: [change],
+          ...(adminDbRandom.chance(0.3)
+            ? { dryRun: adminDbRandom.chance(0.8) }
+            : {}),
+        },
+      });
+    } else {
+      const body: Record<string, unknown> = {};
+      if (adminDbRandom.chance(0.8))
+        body.table = adminDbRandom.chance(0.7)
+          ? table
+          : randomText(adminDbRandom, 2);
+      adminDbSteps.push({
+        operationId: "adminDatabaseVacuum",
+        method: "POST",
+        path: "/api/admin/database/vacuum",
+        body,
+      });
+    }
+  }
+
+  // ── The P26 provider-health area's mutations ─────────────────────────────────
+  //
+  // Random provider names against the probe (the known list, hostile text and
+  // path-breaking shapes), probes with step-local answer maps, and health reads
+  // between the writes so the upserts' NOW() stamps and failure counters are
+  // pinned in order on the fixed clock.
+  const adminProbeRandom = new Random(0x7c31);
+  const adminProbeNames = [
+    "binance",
+    "yahoo",
+    "kinesis",
+    "ecb",
+    "open.er-api",
+    "statbel",
+    "eurostat",
+    "twelve_data",
+    "finnhub",
+    "fmp",
+    "alpha_vantage",
+    "constructor",
+    "toString",
+    "nope",
+    "",
+    "  spaced  ",
+    "biNance",
+    "BINANCE",
+    "a/b",
+    "../binance",
+    "binance%20",
+  ];
+  const adminProbeFailures: Record<string, { status: number; body: string }>[] =
+    [
+      {
+        "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+          status: 500,
+          body: "{}",
+        },
+      },
+      {
+        "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+          status: 200,
+          body: "{}",
+        },
+        "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml": {
+          status: 503,
+          body: "",
+        },
+      },
+    ];
+  const adminProbeSteps: ParityStep[] = [];
+  for (let i = 0; i < 210; i++) {
+    const roll = adminProbeRandom.next();
+    if (roll < 0.75) {
+      const step: ParityStep = {
+        operationId: "adminProviderProbe",
+        method: "POST",
+        path: `/api/admin/providers/${encodeURIComponent(
+          adminProbeRandom.pick(adminProbeNames),
+        )}/probe`,
+      };
+      if (adminProbeRandom.chance(0.12)) {
+        step.fetch = adminProbeRandom.pick(adminProbeFailures);
+      }
+      adminProbeSteps.push(step);
+    } else {
+      adminProbeSteps.push({
+        operationId: "adminProvidersHealth",
+        method: "GET",
+        path: "/api/admin/providers/health",
+      });
+    }
+  }
+
   return {
-    "planned-mutations": {
-      ...plannedArea,
-      steps: asRecorded(plannedSteps),
-    },
     "transactions-mutations": {
       ...transactionArea,
       steps: asRecorded(transactionSteps),
@@ -13987,7 +15597,7 @@ function mutationAreas(): Record<string, ParityArea> {
       ],
       steps: asRecorded(accountTotalsSteps),
     },
-    "aggregations": {
+    aggregations: {
       router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
       // The P20 aggregation reads: every route of the area beside bank-balances
       // (which keeps its own corpus). The ledger spans several months and two
@@ -14066,48 +15676,204 @@ function mutationAreas(): Record<string, ParityArea> {
                  t.currency, c.id, COALESCE(c.path_name, 'UNCATEGORISED')`,
       ],
       steps: [
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?currency=USD" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?all_time=true" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start_date=2026-02-01&end_date=2026-04-30" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?excluded_category_ids=2" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?excluded_recipient_ids=1&excluded_category_ids=2,3" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start=2026-01-01" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start_date=2026-13-01" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?start_date=2026-05-01&end_date=2026-02-01" },
-        { operationId: "getMonthlySummary", method: "GET", path: "/api/aggregations/monthly-summary?excluded_category_ids=abc" },
-        { operationId: "getAverageVsCurrent", method: "GET", path: "/api/aggregations/average-vs-current" },
-        { operationId: "getAverageVsCurrent", method: "GET", path: "/api/aggregations/average-vs-current?currency=usd" },
-        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights" },
-        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3" },
-        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights?start_date=2026-03-01&end_date=2026-06-30" },
-        { operationId: "getRecipientInsights", method: "GET", path: "/api/aggregations/recipient-insights?excluded_recipient_ids=3" },
-        { operationId: "getCategoryPivot", method: "GET", path: "/api/aggregations/category-pivot" },
-        { operationId: "getCategoryPivot", method: "GET", path: "/api/aggregations/category-pivot?currency=USD&start_date=2026-02-01" },
-        { operationId: "getCategoryPivot", method: "GET", path: "/api/aggregations/category-pivot?excluded_category_ids=2&excluded_recipient_ids=1" },
-        { operationId: "getRecipientByYear", method: "GET", path: "/api/aggregations/recipient-by-year" },
-        { operationId: "getRecipientByYear", method: "GET", path: "/api/aggregations/recipient-by-year?end_date=2026-05-31" },
-        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot" },
-        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?bucket=yearly" },
-        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?recipient_ids=1,3" },
-        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?recipient_ids=99&excluded_recipient_ids=2" },
-        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?recipient_ids=abc" },
-        { operationId: "getRecipientPivot", method: "GET", path: "/api/aggregations/recipient-pivot?start_date=2026-04-01&bucket=yearly" },
-        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot" },
-        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?all=1" },
-        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?all=true&bucket=yearly" },
-        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?tag_ids=1&currency=USD" },
-        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?all_tags=1" },
-        { operationId: "getTagPivot", method: "GET", path: "/api/aggregations/tag-pivot?tag_ids=0" },
-        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey" },
-        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=2026" },
-        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=1999&currency=USD" },
-        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=abc" },
-        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=2026&excluded_category_ids=2" },
-        { operationId: "getSankey", method: "GET", path: "/api/aggregations/sankey?year=2030" },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?currency=USD",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?all_time=true",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?start_date=2026-02-01&end_date=2026-04-30",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?excluded_category_ids=2",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?excluded_recipient_ids=1&excluded_category_ids=2,3",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?start=2026-01-01",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?start_date=2026-13-01",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?start_date=2026-05-01&end_date=2026-02-01",
+        },
+        {
+          operationId: "getMonthlySummary",
+          method: "GET",
+          path: "/api/aggregations/monthly-summary?excluded_category_ids=abc",
+        },
+        {
+          operationId: "getAverageVsCurrent",
+          method: "GET",
+          path: "/api/aggregations/average-vs-current",
+        },
+        {
+          operationId: "getAverageVsCurrent",
+          method: "GET",
+          path: "/api/aggregations/average-vs-current?currency=usd",
+        },
+        {
+          operationId: "getRecipientInsights",
+          method: "GET",
+          path: "/api/aggregations/recipient-insights",
+        },
+        {
+          operationId: "getRecipientInsights",
+          method: "GET",
+          path: "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3",
+        },
+        {
+          operationId: "getRecipientInsights",
+          method: "GET",
+          path: "/api/aggregations/recipient-insights?start_date=2026-03-01&end_date=2026-06-30",
+        },
+        {
+          operationId: "getRecipientInsights",
+          method: "GET",
+          path: "/api/aggregations/recipient-insights?excluded_recipient_ids=3",
+        },
+        {
+          operationId: "getCategoryPivot",
+          method: "GET",
+          path: "/api/aggregations/category-pivot",
+        },
+        {
+          operationId: "getCategoryPivot",
+          method: "GET",
+          path: "/api/aggregations/category-pivot?currency=USD&start_date=2026-02-01",
+        },
+        {
+          operationId: "getCategoryPivot",
+          method: "GET",
+          path: "/api/aggregations/category-pivot?excluded_category_ids=2&excluded_recipient_ids=1",
+        },
+        {
+          operationId: "getRecipientByYear",
+          method: "GET",
+          path: "/api/aggregations/recipient-by-year",
+        },
+        {
+          operationId: "getRecipientByYear",
+          method: "GET",
+          path: "/api/aggregations/recipient-by-year?end_date=2026-05-31",
+        },
+        {
+          operationId: "getRecipientPivot",
+          method: "GET",
+          path: "/api/aggregations/recipient-pivot",
+        },
+        {
+          operationId: "getRecipientPivot",
+          method: "GET",
+          path: "/api/aggregations/recipient-pivot?bucket=yearly",
+        },
+        {
+          operationId: "getRecipientPivot",
+          method: "GET",
+          path: "/api/aggregations/recipient-pivot?recipient_ids=1,3",
+        },
+        {
+          operationId: "getRecipientPivot",
+          method: "GET",
+          path: "/api/aggregations/recipient-pivot?recipient_ids=99&excluded_recipient_ids=2",
+        },
+        {
+          operationId: "getRecipientPivot",
+          method: "GET",
+          path: "/api/aggregations/recipient-pivot?recipient_ids=abc",
+        },
+        {
+          operationId: "getRecipientPivot",
+          method: "GET",
+          path: "/api/aggregations/recipient-pivot?start_date=2026-04-01&bucket=yearly",
+        },
+        {
+          operationId: "getTagPivot",
+          method: "GET",
+          path: "/api/aggregations/tag-pivot",
+        },
+        {
+          operationId: "getTagPivot",
+          method: "GET",
+          path: "/api/aggregations/tag-pivot?all=1",
+        },
+        {
+          operationId: "getTagPivot",
+          method: "GET",
+          path: "/api/aggregations/tag-pivot?all=true&bucket=yearly",
+        },
+        {
+          operationId: "getTagPivot",
+          method: "GET",
+          path: "/api/aggregations/tag-pivot?tag_ids=1&currency=USD",
+        },
+        {
+          operationId: "getTagPivot",
+          method: "GET",
+          path: "/api/aggregations/tag-pivot?all_tags=1",
+        },
+        {
+          operationId: "getTagPivot",
+          method: "GET",
+          path: "/api/aggregations/tag-pivot?tag_ids=0",
+        },
+        {
+          operationId: "getSankey",
+          method: "GET",
+          path: "/api/aggregations/sankey",
+        },
+        {
+          operationId: "getSankey",
+          method: "GET",
+          path: "/api/aggregations/sankey?year=2026",
+        },
+        {
+          operationId: "getSankey",
+          method: "GET",
+          path: "/api/aggregations/sankey?year=1999&currency=USD",
+        },
+        {
+          operationId: "getSankey",
+          method: "GET",
+          path: "/api/aggregations/sankey?year=abc",
+        },
+        {
+          operationId: "getSankey",
+          method: "GET",
+          path: "/api/aggregations/sankey?year=2026&excluded_category_ids=2",
+        },
+        {
+          operationId: "getSankey",
+          method: "GET",
+          path: "/api/aggregations/sankey?year=2030",
+        },
       ],
     },
-    "forecast": {
+    forecast: {
       router: { module: "aggregations.ts", mountPath: "/api/aggregations" },
       // The three P20 forecast routes. The methods call runs its backtest and
       // writes the MC cache and the accuracy rows, so the corpus covers the
@@ -14149,20 +15915,76 @@ function mutationAreas(): Record<string, ParityArea> {
         (2, '2026-07-05', vision_numeric('-25', 18, 4), 'USD', 2, 2, 1, 0, '${SEED_TIME}', '${SEED_TIME}')`,
       ],
       steps: [
-        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods" },
-        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods" },
-        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?include_breakdown=true" },
-        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?mc_paths=50&mc_percentiles=25&mc_percentiles=75&include_backtest=false" },
-        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?history_months=6&include_planned=1&currency=USD" },
-        { operationId: "getCashflowForecastMethods", method: "GET", path: "/api/aggregations/cashflow-forecast-methods?excluded_category_ids=abc" },
-        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?days_back=30&days_forward=30" },
-        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?mc_paths=500&mc_percentiles=25&mc_percentiles=75&days_back=20&days_forward=20" },
-        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?mc_paths=500&mc_percentiles=25&mc_percentiles=75&days_back=20&days_forward=20" },
-        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?days_back=10&days_forward=10" },
-        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?days_back=60&days_forward=20" },
-        { operationId: "getCashflowForecastRolling", method: "GET", path: "/api/aggregations/cashflow-forecast-rolling?include_backtest=true&mc_paths=20&days_back=5&days_forward=5" },
-        { operationId: "getCashflowForecastAccuracy", method: "GET", path: "/api/aggregations/cashflow-forecast-accuracy" },
-        { operationId: "getCashflowForecastAccuracy", method: "GET", path: "/api/aggregations/cashflow-forecast-accuracy?limit_months=1" },
+        {
+          operationId: "getCashflowForecastMethods",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-methods",
+        },
+        {
+          operationId: "getCashflowForecastMethods",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-methods",
+        },
+        {
+          operationId: "getCashflowForecastMethods",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-methods?include_breakdown=true",
+        },
+        {
+          operationId: "getCashflowForecastMethods",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-methods?mc_paths=50&mc_percentiles=25&mc_percentiles=75&include_backtest=false",
+        },
+        {
+          operationId: "getCashflowForecastMethods",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-methods?history_months=6&include_planned=1&currency=USD",
+        },
+        {
+          operationId: "getCashflowForecastMethods",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-methods?excluded_category_ids=abc",
+        },
+        {
+          operationId: "getCashflowForecastRolling",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-rolling?days_back=30&days_forward=30",
+        },
+        {
+          operationId: "getCashflowForecastRolling",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-rolling?mc_paths=500&mc_percentiles=25&mc_percentiles=75&days_back=20&days_forward=20",
+        },
+        {
+          operationId: "getCashflowForecastRolling",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-rolling?mc_paths=500&mc_percentiles=25&mc_percentiles=75&days_back=20&days_forward=20",
+        },
+        {
+          operationId: "getCashflowForecastRolling",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-rolling?days_back=10&days_forward=10",
+        },
+        {
+          operationId: "getCashflowForecastRolling",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-rolling?days_back=60&days_forward=20",
+        },
+        {
+          operationId: "getCashflowForecastRolling",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-rolling?include_backtest=true&mc_paths=20&days_back=5&days_forward=5",
+        },
+        {
+          operationId: "getCashflowForecastAccuracy",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-accuracy",
+        },
+        {
+          operationId: "getCashflowForecastAccuracy",
+          method: "GET",
+          path: "/api/aggregations/cashflow-forecast-accuracy?limit_months=1",
+        },
       ],
     },
     "bank-balances": {
@@ -14499,6 +16321,20 @@ function mutationAreas(): Record<string, ParityArea> {
     "aiResearch-mutations": {
       ...aiResearchArea,
       steps: asRecorded(investigationSteps),
+    },
+    "adminDatabase-mutations": {
+      ...adminDatabaseArea,
+      // The categories edit schedules the debounced view refresh, which fires mid-recording
+      // on a wall-clock timer. Without seeded summary rows the refresh (over no transactions)
+      // leaves the views as they were, so its timing cannot change a recorded answer.
+      seed: adminDatabaseArea.seed.filter(
+        (statement) => !statement.includes("INSERT INTO mv_monthly_summary"),
+      ),
+      steps: asRecorded(adminDbSteps),
+    },
+    "adminProviders-mutations": {
+      ...adminProvidersArea,
+      steps: asRecorded(adminProbeSteps),
     },
   };
 }

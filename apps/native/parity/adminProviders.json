@@ -1,0 +1,564 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO provider_health (provider, kind, last_success_at, last_error_at, last_error,\n         consecutive_failures, updated_at) VALUES\n        ('binance', 'price', '2026-06-10T08:00:00.000000Z', NULL, NULL, 0,\n         '2026-06-10T08:00:00.000000Z'),\n        ('yahoo', 'price', NULL, '2026-06-11T08:00:00.000000Z', 'HTTP 429', 2,\n         '2026-06-11T08:00:00.000000Z'),\n        ('fmp', 'research', NULL, '2026-06-12T08:00:00.000000Z',\n         'FMP_API_KEY not configured', 1, '2026-06-12T08:00:00.000000Z')"
+  ],
+  "fetch": {
+    "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+      "status": 200,
+      "body": "{\"symbol\":\"BTCUSDT\",\"price\":\"123.45\"}"
+    },
+    "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml": {
+      "status": 500,
+      "body": "<Error/>"
+    },
+    "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?geo=BE&coicop=CP00&unit=I15": {
+      "status": 200,
+      "body": "{\"value\":{}}"
+    }
+  },
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "adminProvidersHealth",
+      "method": "GET",
+      "path": "/api/admin/providers/health",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "binance",
+              "label": "Binance",
+              "kind": "price",
+              "last_success_at": "2026-06-10T08:00:00.000Z",
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": "2026-06-10T08:00:00.000Z"
+            },
+            {
+              "provider": "yahoo",
+              "label": "Yahoo Finance",
+              "kind": "price",
+              "last_success_at": null,
+              "last_error_at": "2026-06-11T08:00:00.000Z",
+              "last_error": "HTTP 429",
+              "consecutive_failures": 2,
+              "updated_at": "2026-06-11T08:00:00.000Z"
+            },
+            {
+              "provider": "kinesis",
+              "label": "Kinesis",
+              "kind": "price",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "ecb",
+              "label": "ECB",
+              "kind": "fx",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "open.er-api",
+              "label": "open.er-api.com",
+              "kind": "fx",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "statbel",
+              "label": "Statbel",
+              "kind": "inflation",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "eurostat",
+              "label": "Eurostat",
+              "kind": "inflation",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "twelve_data",
+              "label": "Twelve Data",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "finnhub",
+              "label": "Finnhub",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            },
+            {
+              "provider": "fmp",
+              "label": "FMP",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": "2026-06-12T08:00:00.000Z",
+              "last_error": "FMP_API_KEY not configured",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-12T08:00:00.000Z"
+            },
+            {
+              "provider": "alpha_vantage",
+              "label": "Alpha Vantage",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": null
+            }
+          ],
+          "total": 11
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/nope/probe",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Not Found"
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/binance/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": true,
+          "provider": {
+            "provider": "binance",
+            "label": "Binance",
+            "kind": "price",
+            "last_success_at": "2026-06-15T09:00:00.000Z",
+            "last_error_at": null,
+            "last_error": null,
+            "consecutive_failures": 0,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/ecb/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "HTTP 500",
+          "provider": {
+            "provider": "ecb",
+            "label": "ECB",
+            "kind": "fx",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "HTTP 500",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/statbel/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "fetch failed: https://bestat.statbel.fgov.be/bestat/api/views/{{uuid}}/result/JSON",
+          "provider": {
+            "provider": "statbel",
+            "label": "Statbel",
+            "kind": "inflation",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "fetch failed: https://bestat.statbel.fgov.be/bestat/api/views/{{uuid}}/result/JSON",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/eurostat/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": true,
+          "provider": {
+            "provider": "eurostat",
+            "label": "Eurostat",
+            "kind": "inflation",
+            "last_success_at": "2026-06-15T09:00:00.000Z",
+            "last_error_at": null,
+            "last_error": null,
+            "consecutive_failures": 0,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/open.er-api/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "fetch failed: https://open.er-api.com/v6/latest/EUR",
+          "provider": {
+            "provider": "open.er-api",
+            "label": "open.er-api.com",
+            "kind": "fx",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "fetch failed: https://open.er-api.com/v6/latest/EUR",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/kinesis/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "fetch failed: https://api.kinesis.money/api/market-data/trendlines/trendline?symbol=KAU_USD&timeframe=60&take=1",
+          "provider": {
+            "provider": "kinesis",
+            "label": "Kinesis",
+            "kind": "price",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "fetch failed: https://api.kinesis.money/api/market-data/trendlines/trendline?symbol=KAU_USD&timeframe=60&take=1",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/twelve_data/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "TWELVE_DATA_API_KEY not configured",
+          "provider": {
+            "provider": "twelve_data",
+            "label": "Twelve Data",
+            "kind": "research",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "TWELVE_DATA_API_KEY not configured",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/finnhub/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "FINNHUB_API_KEY not configured",
+          "provider": {
+            "provider": "finnhub",
+            "label": "Finnhub",
+            "kind": "research",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "FINNHUB_API_KEY not configured",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/fmp/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "FMP_API_KEY not configured",
+          "provider": {
+            "provider": "fmp",
+            "label": "FMP",
+            "kind": "research",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "FMP_API_KEY not configured",
+            "consecutive_failures": 2,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/alpha_vantage/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "ALPHA_VANTAGE_API_KEY not configured",
+          "provider": {
+            "provider": "alpha_vantage",
+            "label": "Alpha Vantage",
+            "kind": "research",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "ALPHA_VANTAGE_API_KEY not configured",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/yahoo/probe",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "fetch failed: https://finance.yahoo.com/quote/AAPL",
+          "provider": {
+            "provider": "yahoo",
+            "label": "Yahoo Finance",
+            "kind": "price",
+            "last_success_at": null,
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "fetch failed: https://finance.yahoo.com/quote/AAPL",
+            "consecutive_failures": 3,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProviderProbe",
+      "method": "POST",
+      "path": "/api/admin/providers/binance/probe",
+      "fetch": {
+        "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": {
+          "status": 404,
+          "body": "{}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "error": "HTTP 404",
+          "provider": {
+            "provider": "binance",
+            "label": "Binance",
+            "kind": "price",
+            "last_success_at": "2026-06-15T09:00:00.000Z",
+            "last_error_at": "2026-06-15T09:00:00.000Z",
+            "last_error": "HTTP 404",
+            "consecutive_failures": 1,
+            "updated_at": "2026-06-15T09:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "adminProvidersHealth",
+      "method": "GET",
+      "path": "/api/admin/providers/health",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "provider": "binance",
+              "label": "Binance",
+              "kind": "price",
+              "last_success_at": "2026-06-15T09:00:00.000Z",
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "HTTP 404",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "yahoo",
+              "label": "Yahoo Finance",
+              "kind": "price",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "fetch failed: https://finance.yahoo.com/quote/AAPL",
+              "consecutive_failures": 3,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "kinesis",
+              "label": "Kinesis",
+              "kind": "price",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "fetch failed: https://api.kinesis.money/api/market-data/trendlines/trendline?symbol=KAU_USD&timeframe=60&take=1",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "ecb",
+              "label": "ECB",
+              "kind": "fx",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "HTTP 500",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "open.er-api",
+              "label": "open.er-api.com",
+              "kind": "fx",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "fetch failed: https://open.er-api.com/v6/latest/EUR",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "statbel",
+              "label": "Statbel",
+              "kind": "inflation",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "fetch failed: https://bestat.statbel.fgov.be/bestat/api/views/{{uuid}}/result/JSON",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "eurostat",
+              "label": "Eurostat",
+              "kind": "inflation",
+              "last_success_at": "2026-06-15T09:00:00.000Z",
+              "last_error_at": null,
+              "last_error": null,
+              "consecutive_failures": 0,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "twelve_data",
+              "label": "Twelve Data",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "TWELVE_DATA_API_KEY not configured",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "finnhub",
+              "label": "Finnhub",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "FINNHUB_API_KEY not configured",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "fmp",
+              "label": "FMP",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "FMP_API_KEY not configured",
+              "consecutive_failures": 2,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            },
+            {
+              "provider": "alpha_vantage",
+              "label": "Alpha Vantage",
+              "kind": "research",
+              "last_success_at": null,
+              "last_error_at": "2026-06-15T09:00:00.000Z",
+              "last_error": "ALPHA_VANTAGE_API_KEY not configured",
+              "consecutive_failures": 1,
+              "updated_at": "2026-06-15T09:00:00.000Z"
+            }
+          ],
+          "total": 11
+        }
+      }
+    }
+  ]
+}

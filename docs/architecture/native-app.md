@@ -1321,6 +1321,50 @@ stays local-only against the stubbed Ollama. GET `/:id` of the documents and
 `GET /investigations` are not in the native client's
 allow-list and stay on Bun, like JSON `POST /api/ai/chat`.
 
+The admin database routes run in-process (`Areas/AdminDatabase.swift`, the first P26
+sub-phase): `adminGetTableSchema`, `adminGetTableRows`, `adminMutateTableRows` over
+`services/dbEditor.ts`, and `adminDatabaseVacuum` over the maintenance half of
+`routes/admin.ts`. Identifiers resolve against SQLite's catalog before they reach SQL text
+(`resolveIdent`), reads accept only the structured parameterized `filters[]` (a raw `where`
+answers the removal's 400), and the values are written through the storage functions of
+their declared type with PostgreSQL's input coercion (the int ranges, the boolean words,
+the uuid and array forms, the date prefix). The rows answer carries the driver's own read
+semantics per declared storage (a boolean, a millisecond ISO timestamp, a parsed jsonb, a
+bigint as decimal text), the row-version `__xmin` token (sha256 of the
+`quote(col) || ','` text), and the base64url cursor the next page replays — byte-identical,
+including the cursor context's sha256 `filters` digest, which is why the corpus's cursors
+and `__xmin` tokens are hard-coded digests of the seeded rows. Writes run in one
+`BEGIN IMMEDIATE` transaction with the loaded `__xmin` compared first (a mismatch is the
+409, never a silent overwrite), a committed edit of a materialized-view base table
+schedules the debounced refresh, and the driver's SQLSTATEs map to the same friendly
+errors. VACUUM runs outside any transaction on the actor's serialized session, then
+ANALYZE and `PRAGMA optimize`, and stamps the process's `last_vacuum`/`last_analyze`
+bookkeeping. The filters parameter parses through JavaScriptCore, so a malformed one
+answers the same `JSON Parse error: …` message. `GET /api/admin/database/stats` reports
+the host's own database file bytes and its dbstat page accounting, which no corpus can pin
+across hosts, so it is exempt from the corpora (like `getAiModelFit`) and pinned by
+`AdminDatabaseTests` instead: `prettySize`'s vectors, the catalog's table list, the counts,
+the maintenance bookkeeping and the sort order. The `adminDatabase` corpus (62 steps) and
+its mutations corpus (523 steps) cover the rest, replayed by `ParityTests`.
+
+The admin provider and observability routes run in-process
+(`Areas/AdminMonitoring.swift`, the second P26 sub-phase): the provider health list and
+the probe over `providerHealthService.ts`, the request metrics over
+`middleware/requestMetrics.ts`, and the endpoint manifest over `routeManifest.ts`. The
+probe looks the provider up in its own table, so an unknown name answers the forwarded
+404 the error handler writes, and a known one runs the same probe the TypeScript does:
+binance through the stubbed fetch, yahoo through the ported `YahooClient` quote URL,
+kinesis through `KINESIS_BASE_URL` (defaulting to the recorded api.kinesis.money URL), and
+a keyed provider without its key answers the keyed-adapter message; the answer and the
+`provider_health` upserts (the failure counter, the reset, the timestamp) are the TS ones.
+The `adminProviders` corpus (15 steps) and its mutations corpus (210 steps) pin the list
+and the probe, again with the recorder's fetch stubs. `adminMetricsRequests` and
+`adminListEndpoints` are corpus-exempt like the stats: the metrics carry the host's own
+wall-clock latencies and the manifest reports the routes the running app actually mounted,
+so `AdminMonitoringTests` pins their math and shape instead — the 15-minute window, the
+percentile `ceil(p/100*n)-1`, the `error_rate` rounding, the stable count-descending sort,
+and the manifest's `:param` paths in registration order.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
