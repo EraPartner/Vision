@@ -260,7 +260,12 @@ struct ContextTuner: Sendable {
             return fixedNumCtx
         }
         if !isTuned(model) { return Self.defaultNumCtx }
-        let numCtx = state.loadedWindow(model) ?? min(Self.defaultNumCtx, await ceilingFor(model))
+        let numCtx: Int
+        if let loaded = state.loadedWindow(model) {
+            numCtx = loaded
+        } else {
+            numCtx = min(Self.defaultNumCtx, await ceilingFor(model))
+        }
         state.setLoadedWindow(model, numCtx)
         state.addResident(model)
         return numCtx

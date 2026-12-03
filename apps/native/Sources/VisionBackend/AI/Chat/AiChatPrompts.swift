@@ -83,10 +83,10 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
 
         static func toolCallJSON(_ call: ToolCall) -> JSValue {
             var function = JSObject()
-            if let name { function["name"] = .string(name) }
-            if let arguments { function["arguments"] = arguments }
+            if let name = call.name { function["name"] = .string(name) }
+            if let arguments = call.arguments { function["arguments"] = arguments }
             var object = JSObject()
-            if let id { object["id"] = .string(id) }
+            if let id = call.id { object["id"] = .string(id) }
             object["function"] = .object(function)
             return .object(object)
         }
@@ -144,7 +144,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         let hasMeta = result.has("meta")
         let hasError = result.has("error")
         let hasOk = result.has("ok")
-        func envelope(previewChars: Int, summarize: Bool) -> JSValue {
+        @Sendable func envelope(previewChars: Int, summarize: Bool) -> JSValue {
             var object = JSObject()
             if hasOk { object["ok"] = result["ok"] ?? .null }
             if hasMeta {
@@ -249,7 +249,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     /// `serializeToolResultForPrompt`.
     static func serializeToolResultForPrompt(_ rawPayload: JSValue, maxChars: Int = defaultToolResultChars) -> String {
         let payload = compactToolPayload(rawPayload)
-        let limit = maxChars.isFinite ? max(1, Int(maxChars.rounded(.down))) : defaultToolResultChars
+        let limit = max(1, maxChars)
         if case .string(let text) = payload { return truncateText(text, limit) }
 
         let serialized = jsonText(payload)

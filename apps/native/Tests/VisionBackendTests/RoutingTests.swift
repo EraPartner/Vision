@@ -41,6 +41,7 @@ import VisionNativeCore
         PortfolioImportCsvCustomRequest.operationId,
         PortfolioImportCsvStreamRequest.operationId,
         AIChatStreamRequest.operationId,
+        AIUploadResearchDocumentRequest.operationId,
     ]
 
     @Test func liveHandlersAreExactlyThePortedList() {

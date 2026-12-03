@@ -49,7 +49,7 @@ enum AiToolsExpenses {
                 if amount.gte(.zero) { continue }
                 let label = AiToolSupport.categoryLabel(row)
                 var entry = byCategory[label] ?? (label, .zero, 0)
-                entry.total = entry.total.plus(amount.abs())
+                entry.total = entry.total.plus(amount.abs)
                 entry.count += 1
                 byCategory[label] = entry
             }
@@ -167,7 +167,7 @@ enum AiToolsExpenses {
                 if amount.gte(.zero) { continue }
                 let label = row.recipientName ?? AiToolSupport.unknownRecipientLabel
                 var entry = byRecipient[label] ?? (label, .zero, 0)
-                entry.total = entry.total.plus(amount.abs())
+                entry.total = entry.total.plus(amount.abs)
                 entry.count += 1
                 byRecipient[label] = entry
             }
@@ -311,7 +311,7 @@ enum AiToolsExpenses {
             let category = AiToolSupport.categoryLabel(row)
             var monthMap = byMonth[month] ?? [:]
             var entry = monthMap[category] ?? (.zero, 0)
-            entry.total = entry.total.plus(amount.abs())
+            entry.total = entry.total.plus(amount.abs)
             entry.count += 1
             monthMap[category] = entry
             byMonth[month] = monthMap
@@ -371,8 +371,8 @@ enum AiToolsExpenses {
         }
         let searchQuery = JavaScriptWhitespace.trim(rawQuery)
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 200, defaultValue: 50) ?? 50
-        let from = args["from"].map { try AiChatTools.requireDate($0, "from") }
-        let to = args["to"].map { try AiChatTools.requireDate($0, "to") }
+        let from = try args["from"].map { try AiChatTools.requireDate($0, "from") }
+        let to = try args["to"].map { try AiChatTools.requireDate($0, "to") }
         try AiChatTools.assertDateOrder(from, to)
 
         return try await AiToolSupport.withSession(context) { session in
@@ -437,7 +437,7 @@ enum AiToolsExpenses {
                 let keep =
                     direction == "expense" ? amount.lt(.zero) : direction == "income" ? amount.gt(.zero) : true  // lint:allow string-literal-compare the tool direction literals
                 guard keep else { continue }
-                withAbs.append((AiToolSupport.shapeTransaction(row), amount.abs().toNumber))
+                withAbs.append((AiToolSupport.shapeTransaction(row), amount.abs.toNumber))
             }
             withAbs.sort { $0.abs > $1.abs }
 
@@ -496,7 +496,7 @@ enum AiToolsExpenses {
                 if amount.gte(.zero) { continue }
                 let key = AiToolSupport.bucketKey(row.date, "month")
                 var entry = byMonth[key] ?? (key, .zero, 0)
-                entry.total = entry.total.plus(amount.abs())
+                entry.total = entry.total.plus(amount.abs)
                 entry.count += 1
                 byMonth[key] = entry
             }
@@ -571,7 +571,7 @@ enum AiToolsExpenses {
                     let amount = AiToolSupport.dec(row.amount)
                     if amount.gte(.zero) { continue }
                     let label = AiToolSupport.categoryLabel(row)
-                    map[label] = (map[label] ?? .zero).plus(amount.abs())
+                    map[label] = (map[label] ?? .zero).plus(amount.abs)
                 }
                 return map
             }
@@ -585,15 +585,19 @@ enum AiToolsExpenses {
                     let prev = AiToolSupport.cents(prevMap[category] ?? .zero)
                     return (category, curr, prev)
                 }
-                .map { pair in
+                .map { pair -> JSValue in
                     var object = JSObject()
                     object["category"] = .string(pair.category)
                     object[String(year)] = .number(pair.curr)
                     object[String(prevYear)] = .number(pair.prev)
-                    let delta = ((pair.curr - pair.prev) * 100).rounded() / 100
+                    let delta: Double = ((pair.curr - pair.prev) * 100).rounded() / 100
                     object["delta"] = .number(delta)
-                    object["pctChange"] = pair.prev > 0
-                        ? .number(((delta / pair.prev) * 10_000).rounded() / 100) : .null
+                    if pair.prev > 0 {
+                        let percent: Double = ((delta / pair.prev) * 10_000).rounded() / 100
+                        object["pctChange"] = .number(percent)
+                    } else {
+                        object["pctChange"] = .null
+                    }
                     return JSValue.object(object)
                 }
                 .sorted {

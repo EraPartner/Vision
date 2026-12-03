@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The local research library of `services/aiResearchDocuments.ts` and
 /// `repositories/aiResearchDocumentRepository.ts`: the keyword and semantic passage search
@@ -126,7 +127,7 @@ enum AiResearchDocuments {
     /// `searchResearchDocuments`: the keyword and semantic searches merged by passage, the
     /// better score kept, the retrieval mode recorded.
     static func search(
-        _ session: BackendSession, stack: AiChatStack, query: String, mode: String, limit: Int
+        _ database: BackendDatabase, stack: AiChatStack, query: String, mode: String, limit: Int
     ) async throws -> (passages: [JSValue], meta: JSValue) {
         let normalized = JavaScriptWhitespace.trim(query)
         guard !normalized.isEmpty else {
@@ -138,10 +139,16 @@ enum AiResearchDocuments {
         }
         let boundedLimit = bounded(limit)
 
+        // A Map in the TypeScript: insertion order is the stable sort's tie order.
+        var order: [String] = []
         var merged: [String: JSValue] = [:]
         var scores: [String: Double] = [:]
         if mode != "semantic" {
-            for (passage, score) in try keywordSearch(session, search: normalized, limit: boundedLimit * 2) {
+            let keyword = try await database.run { session in
+                try keywordSearch(session, search: normalized, limit: boundedLimit * 2)
+            }
+            for (passage, score) in keyword {
+                if merged[passage.id] == nil { order.append(passage.id) }
                 merged[passage.id] = cite(passage, score: score, retrieval: "keyword")
                 scores[passage.id] = score
             }
@@ -152,7 +159,7 @@ enum AiResearchDocuments {
             do {
                 let embedded = try await stack.client.embed(
                     input: [normalized], keepAlive: embeddingKeepAlive)
-                let candidates = try semanticCandidates(session)
+                let candidates = try await database.run { session in try semanticCandidates(session) }
                 let semantic = candidates
                     .filter { $0.embeddingModel == embedded.model }
                     .map { passage in
@@ -162,11 +169,12 @@ enum AiResearchDocuments {
                     .sorted { $0.score > $1.score }
                     .prefix(boundedLimit * 2)
                 for (passage, score) in semantic {
-                    if let existing = merged[passage.id] {
+                    if merged[passage.id] != nil {
                         let better = max(scores[passage.id] ?? -1, score)
                         merged[passage.id] = cite(passage, score: better, retrieval: "hybrid")
                         scores[passage.id] = better
                     } else {
+                        order.append(passage.id)
                         merged[passage.id] = cite(passage, score: score, retrieval: "semantic")
                         scores[passage.id] = score
                     }
@@ -177,15 +185,18 @@ enum AiResearchDocuments {
             }
         }
 
-        let passages = merged.values.sorted {
-            (scores[$0.objectValue?["id"]?.stringValue ?? ""] ?? -1)
-                > (scores[$1.objectValue?["id"]?.stringValue ?? ""] ?? -1)
-        }.prefix(boundedLimit)
+        // Swift's sort is not stable: the insertion index breaks score ties, as V8's stable sort does.
+        let ranked = order.enumerated().sorted { a, b in
+            let left = scores[a.element] ?? -1
+            let right = scores[b.element] ?? -1
+            return left != right ? left > right : a.offset < b.offset
+        }
+        let passages = ranked.prefix(boundedLimit).compactMap { merged[$0.element] }
         let meta = JSValue.object(JSObject([
             ("mode", .string(mode)),
             ("semanticStatus", .string(semanticStatus)),
             ("partial", .bool(mode != "keyword" && semanticStatus != "available")),
         ]))
-        return (.array(Array(passages)), meta)
+        return (Array(passages), meta)
     }
 }

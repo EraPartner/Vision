@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The money helpers of `lib/money.ts` and the transaction shapers of
 /// `services/aiChat/tools/expenses.ts`, shared by the tool domains.
@@ -93,12 +94,12 @@ enum AiToolSupport {
     ) throws -> [TransactionRow] {
         let key =
             "expenses:txn:\(from ?? ""):\(to ?? ""):\(limit):\(categoryId.map(String.init) ?? "*"):\(recipientId.map(String.init) ?? "*")"
-        func page() throws -> [TransactionRow] {
+        let page: @Sendable (BackendSession) throws -> [TransactionRow] = { session in
             try transactionPage(
                 session, from: from, to: to, limit: limit, categoryId: categoryId,
                 recipientId: recipientId, search: nil, uncategorised: false)
         }
-        guard let cache else { return try page() }
+        guard let cache else { return try page(session) }
         return try cache.memoize(key, page, session)
     }
 
@@ -149,7 +150,7 @@ enum AiToolSupport {
     /// currency, EUR when the setting is missing or malformed.
     static func displayCurrency(_ cache: AiChatTools.ToolCache?, _ session: BackendSession) throws -> String {
         guard let cache else { return try readDisplayCurrency(session) }
-        return try cache.memoize("settings:app_settings", readDisplayCurrency, session)
+        return try cache.memoize("settings:app_settings", { try readDisplayCurrency($0) }, session)
     }
 
     private static func readDisplayCurrency(_ session: BackendSession) throws -> String {
@@ -168,10 +169,15 @@ enum AiToolSupport {
     ) throws -> (currency: String, rows: [JSValue]) {
         let currency = try displayCurrency(cache, session)
         let key = "monthly-summary:\(currency):\(from):\(to):"
-        func summary() throws -> [JSObject] {
+        let summary: @Sendable (BackendSession) throws -> [JSObject] = { session in
             try monthlySummaryData(session, currency: currency, from: from, to: to)
         }
-        let months = cache.map { try $0.memoize(key, summary, session) } ?? (try summary())
+        let months: [JSObject]
+        if let cache {
+            months = try cache.memoize(key, summary, session)
+        } else {
+            months = try summary(session)
+        }
 
         var buckets: [String: (bucket: String, income: DecimalJS, spend: DecimalJS, net: DecimalJS, count: Int)] = [:]
         for month in months {
@@ -182,7 +188,7 @@ enum AiToolSupport {
             var entry = buckets[key] ?? (
                 bucket: key, income: .zero, spend: .zero, net: .zero, count: 0)
             entry.income = entry.income.plus(dec(month["total_income"]?.javaScriptNumber ?? 0))
-            entry.spend = entry.spend.plus(dec(month["total_spending"]?.javaScriptNumber ?? 0).abs())
+            entry.spend = entry.spend.plus(dec(month["total_spending"]?.javaScriptNumber ?? 0).abs)
             entry.net = entry.net.plus(dec(month["net_amount"]?.javaScriptNumber ?? 0))
             entry.count += Int(month["transaction_count"]?.javaScriptNumber ?? 0)
             buckets[key] = entry
@@ -214,7 +220,7 @@ enum AiToolSupport {
                 URLQueryItem(name: "end_date", value: to),
             ],
             headers: [:], body: nil)
-        let (data, _) = try AggregationMonthly.monthlySummaryData(session, request: request)
+        let (data, _) = try AggregationsArea.monthlySummaryData(session, request: request)
         var months: [JSObject] = []
         if case .array(let items)? = data["months"] {
             for item in monthsItems(items) { months.append(item) }
