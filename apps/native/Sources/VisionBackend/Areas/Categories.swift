@@ -145,14 +145,16 @@ enum CategoriesArea {
             try await database.run { session in try CategoriesArea.tree(session) }
         }
         backend.serve(OpenAPIOperations.CreateCategoryNode.self) { request in
-            let input = try CategoriesArea.parse(nodeCreateSchema, try RequestBody.parseJavaScript(request.body))
+            let parsed = try CategoriesArea.parse(nodeCreateSchema, try RequestBody.parseJavaScript(request.body))
+            let input = CategoriesArea.nodeCreateBody(parsed)
             let result = try await database.run { session in try CategoriesArea.createNode(session, input) }
             views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.UpdateCategoryNode.self) { request in
             let (id, raw) = try CategoriesArea.pathId(request)
-            let input = try CategoriesArea.parse(nodeUpdateSchema, try RequestBody.parseJavaScript(request.body))
+            let parsed = try CategoriesArea.parse(nodeUpdateSchema, try RequestBody.parseJavaScript(request.body))
+            let input = CategoriesArea.nodeUpdateBody(parsed)
             let result = try await database.run { session in
                 try CategoriesArea.updateNode(session, id: id, segment: raw, input)
             }
@@ -314,10 +316,30 @@ enum CategoriesArea {
     }
 
     /// `createCategoryNode`: 201 with the new node.
-    static func createNode(_ session: BackendSession, _ input: JSObject) throws -> HandlerResult {
-        let normalized = try normalizedName(input["name"]?.stringValue ?? "")
-        let parent = try optionalCategoryId(input["parentId"]) ?? nil
-        let description = optionalText(input["description"]) ?? nil
+    /// The validated node-create body as the generated request type (`CategoryNodeCreate`).
+    static func nodeCreateBody(_ input: JSObject) throws -> OpenAPI.CategoryNodeCreate {
+        OpenAPI.CategoryNodeCreate(
+            name: input["name"]?.stringValue ?? "",
+            parentId: (try optionalCategoryId(input["parentId"]) ?? nil) ?? nil,
+            description: (optionalText(input["description"]) ?? nil) ?? nil)
+    }
+
+    /// The validated node-update body as the generated request type (`CategoryNodeUpdate`):
+    /// an explicit `null` parent or description is a clear, an absent one is no change.
+    static func nodeUpdateBody(_ input: JSObject) throws -> OpenAPI.CategoryNodeUpdate {
+        let parent = try optionalCategoryId(input["parentId"])
+        let description = optionalText(input["description"])
+        return OpenAPI.CategoryNodeUpdate(
+            name: input["name"]?.stringValue,
+            parentId: parent.map { $0.map(Nullable.value) ?? .null } ?? .absent,
+            description: description.map { $0.map(Nullable.value) ?? .null } ?? .absent,
+            isActive: if case .bool(let flag)? = input["is_active"] { flag } else { nil })
+    }
+
+    static func createNode(_ session: BackendSession, _ input: OpenAPI.CategoryNodeCreate) throws -> HandlerResult {
+        let normalized = try normalizedName(input.name)
+        let parent = input.parentId
+        let description = input.description
         let node = try session.transaction { () throws -> CategoryNode? in
             if let parent {
                 try requireActiveParent(session, parent)
@@ -357,13 +379,13 @@ enum CategoriesArea {
     }
 
     /// `updateCategoryNode`: 404 when absent, else the changed node.
-    static func updateNode(_ session: BackendSession, id: CategoryID, segment: String, _ input: JSObject) throws
-        -> HandlerResult
-    {
-        let name = input["name"]?.stringValue
-        let parentPatch = try optionalCategoryId(input["parentId"])
-        let descriptionPatch = optionalText(input["description"])
-        let isActive: Bool? = if case .bool(let flag)? = input["is_active"] { flag } else { nil }
+    static func updateNode(
+        _ session: BackendSession, id: CategoryID, segment: String, _ input: OpenAPI.CategoryNodeUpdate
+    ) throws -> HandlerResult {
+        let name = input.name
+        let parentPatch = input.parentId
+        let descriptionPatch = input.description
+        let isActive = input.isActive
         let node = try session.transaction { () throws -> CategoryNode? in
             guard let existing = try session.row("SELECT * FROM categories WHERE id = ?", [id.sqlValue]).map(CategoryRow.init)
             else { return nil }
@@ -373,7 +395,12 @@ enum CategoriesArea {
                     throw BackendHTTPError.validation("Category name must contain 1 to 100 characters")
                 }
             }
-            let nextParent = parentPatch ?? existing.parentId
+            let nextParent: CategoryID?
+            switch parentPatch {
+            case .value(let parent): nextParent = parent
+            case .null: nextParent = nil
+            case .absent: nextParent = existing.parentId
+            }
             let nextName = name.map { JavaScriptWhitespace.trim($0).uppercased() } ?? existing.name
             if let nextParent { try requireActiveParent(session, nextParent) }
             // A root may not take a name another root's legacy redirect holds, or later legacy
@@ -391,7 +418,12 @@ enum CategoriesArea {
             {
                 throw conflict("Deactivate or move active children before deactivating a parent")
             }
-            let description = descriptionPatch ?? existing.description
+            let description: String?
+            switch descriptionPatch {
+            case .value(let text): description = text
+            case .null: description = nil
+            case .absent: description = existing.description
+            }
             do {
                 _ = try session.rows(
                     """
@@ -617,12 +649,6 @@ enum CategoriesArea {
 
     // MARK: - POST /api/categories
 
-    struct LegacyCreate: Sendable {
-        let general: String
-        let detail: String
-        let description: String?
-    }
-
     static let legacyCreateSchema = Zod.transform(
         .object(
             [
@@ -640,10 +666,11 @@ enum CategoriesArea {
         return value
     }
 
-    /// `parseInput(legacyCreate, req.body ?? {})`.
-    static func legacyCreateBody(_ body: JSValue?) throws -> LegacyCreate {
+    /// `parseInput(legacyCreate, req.body ?? {})`, as the generated request type
+    /// (`CategoryCreate`).
+    static func legacyCreateBody(_ body: JSValue?) throws -> OpenAPI.CategoryCreate {
         let object = try parse(legacyCreateSchema, body ?? .object(JSObject()))
-        return LegacyCreate(
+        return OpenAPI.CategoryCreate(
             general: object["general"]?.stringValue ?? "", detail: object["detail"]?.stringValue ?? "",
             description: object["description"]?.stringValue)
     }
@@ -654,7 +681,7 @@ enum CategoriesArea {
 
     /// `categoryRepository.createOrGet`: a merge redirect, else insert, else the existing row;
     /// 201 when created, else 200.
-    static func createOrGet(_ session: BackendSession, _ input: LegacyCreate) throws -> HandlerResult {
+    static func createOrGet(_ session: BackendSession, _ input: OpenAPI.CategoryCreate) throws -> HandlerResult {
         let general = JavaScriptWhitespace.trim(input.general.uppercased())
         let detail = JavaScriptWhitespace.trim(input.detail.uppercased())
         let (category, created) = try session.transaction { () throws -> (CategoryRow?, Bool) in

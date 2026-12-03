@@ -31,7 +31,7 @@ enum InsightsArea {
             try await database.run { session in try InsightsArea.count(session) }
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try InsightsArea.dismissalInput(try RequestBody.parseJavaScript(request.body))
             return try await database.run { session in try InsightsArea.dismiss(session, body: body) }
         }
     }
@@ -558,31 +558,38 @@ enum InsightsArea {
     }
 
     /// `dismissInsight`: the route (`PUT /insight-dismissals`).
-    static func dismiss(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
-        let input = try dismissalInput(body)
-        if let (kind, recipient) = input.subscription {
+    static func dismiss(
+        _ session: BackendSession, body: OpenAPI.InsightDismissalRequest
+    ) throws -> HandlerResult {
+        switch body {
+        case .subscriptionNewOrSubscriptionPriceChange(let variant):
+            let kind = variant.kind.rawValue
+            let recipient = variant.recipientId.rawValue
             guard try recipientExists(session, recipient: recipient) else {
                 throw BackendHTTPError.notFound("Recipient is no longer available")
             }
             let row = try upsertSubscription(session, kind: kind, recipient: recipient)
             return HandlerResult(data: row)
-        }
-        guard let (categoryId, monthKey) = input.outlier else {
+        case .categoryOutlier(let variant):
+            let categoryId = variant.categoryId.rawValue
+            let monthKey = variant.monthKey
+            let findings = try detectCategoryOutliers(session, records: [])
+            guard let finding = findings.first(where: { $0.categoryId == categoryId && $0.monthKey == monthKey })
+            else {
+                throw BackendHTTPError.notFound("Category outlier is no longer active")
+            }
+            let row = try upsertOutlier(session, categoryId: categoryId, monthKey: monthKey, deviation: finding.deviation)
+            return HandlerResult(data: row)
+        case .unknown:
             throw BackendHTTPError.validation(
                 "Invalid discriminator value. Expected 'subscription_new' | "
                     + "'subscription_price_change' | 'category_outlier'")
         }
-        let findings = try detectCategoryOutliers(session, records: [])
-        guard let finding = findings.first(where: { $0.categoryId == categoryId && $0.monthKey == monthKey }) else {
-            throw BackendHTTPError.notFound("Category outlier is no longer active")
-        }
-        let row = try upsertOutlier(session, categoryId: categoryId, monthKey: monthKey, deviation: finding.deviation)
-        return HandlerResult(data: row)
     }
 
-    /// The parsed dismissal body: one branch of the discriminated union, or the 400 the
-    /// zod schema's issues answer.
-    static func dismissalInput(_ body: JSValue?) throws -> (subscription: (String, Int)?, outlier: (Int, String)?) {
+    /// The parsed dismissal body as the generated union (`InsightDismissalRequest`), the
+    /// zod checks kept so the 400s stay byte-identical.
+    static func dismissalInput(_ body: JSValue?) throws -> OpenAPI.InsightDismissalRequest {
         guard case .object(let object)? = body else {
             throw BackendHTTPError.validation(
                 "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
@@ -617,7 +624,9 @@ enum InsightsArea {
         if SubscriptionKinds.contains(kind) {
             let recipient = try positiveInt("recipient_id")
             try strictKeys(["kind", "recipient_id"])
-            return ((kind, recipient), nil)
+            return .subscriptionNewOrSubscriptionPriceChange(
+                OpenAPI.InsightDismissalRequest.SubscriptionNewOrSubscriptionPriceChangeVariant(
+                    kind: .init(rawValue: kind), recipientId: RecipientID(rawValue: recipient)))
         } else {
             let category = try positiveInt("category_id")
             guard let monthKey = object["month_key"]?.stringValue else {
@@ -634,7 +643,9 @@ enum InsightsArea {
                     "Invalid string: must match pattern /^\\d{4}-(0[1-9]|1[0-2])$/")
             }
             try strictKeys(["kind", "category_id", "month_key"])
-            return (nil, (category, monthKey))
+            return .categoryOutlier(
+                OpenAPI.InsightDismissalRequest.CategoryOutlierVariant(
+                    kind: .categoryOutlier, categoryId: CategoryID(rawValue: category), monthKey: monthKey))
         }
     }
 
