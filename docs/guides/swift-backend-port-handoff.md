@@ -691,6 +691,22 @@ as in production. The warn throttle only shapes log output and does not port. Th
 `WarmupEffects.warmInflationCache` adapter and the boot hookup land with the warmup wiring
 sub-phase at the end of the stack.
 
+Thirteenth sub-phase done: the quote backfill entry points are in Swift
+(`Prices/QuoteBackfillJobs.swift` — `backfillHistoricalAssetQuotes`,
+`refreshActiveHoldingQuotes` and `backfillHoldingGaps` over the all-investments holding-window
+loader, the stored-date read, the pure gap decision and `forEachConcurrent`'s work queue, plus
+the batched `cleanupStaleQuotes`; the per-investment core's `backfillInvestmentQuotes` gained
+the `force` option the gap walk needs). The TypeScript side is untouched, as directed: the
+provider fetch half these jobs orchestrate was already ported and corpus-pinned as
+`PricesArea.historicalPoints` (the `prices` corpus), the live-price startup half's pieces are
+likewise ported (`PricesArea.livePricesDetailed`, `WarmupScheduler.splitStartupPriceRefresh`),
+and `quoteBackfillService.ts`'s `priceProviderService.ts` import keeps the recorder out of it
+anyway — so no new corpus was recorded; `QuoteBackfillTests.scheduledJobsHealGapsBackfillAnd-
+RefreshHoldings` exercises the three jobs end-to-end over a migrated database instead, and a
+recorded quote-backfill corpus is the follow-up once the service is recorder-safe (the
+registry-split precedent). The real `WarmupEffects` adapters and the runtime-supervisor boot
+hookup land with the warmup wiring sub-phase at the end of the stack.
+
 Twelfth sub-phase done: the portfolio performance snapshots are in Swift with recorded runs
 (`Portfolio/SnapshotBuilder.swift` + `SnapshotWalk.swift` + `SnapshotStore.swift` +
 `parity/plans/snapshots.jsonl`, 16 scratch-database scenarios, `SnapshotParityTests`): the
@@ -722,11 +738,10 @@ parameters through `toSqlParams`, so a boolean reaches SQLite as 0/1 exactly as 
 connection layer does. The real `WarmupEffects.backfillPortfolioHistoricalRates` adapter and
 the boot hookup land with the warmup wiring sub-phase at the end of the stack.
 
-The remaining warmup effects are each their own future sub-phase, because their fetch and
-persistence halves are still unported: the quote backfill entry points
-(`fetchHistoricalPrices`' provider fetches behind `backfillHistoricalAssetQuotes`,
-`refreshActiveHoldingQuotes` and `backfillHoldingGaps`). The app-side `WarmupEffects` adapters
-and the runtime-supervisor boot hookup land with them.
+The remaining warmup work is the wiring sub-phase: the app-side `WarmupEffects` adapters and
+the runtime-supervisor boot hookup, binding the now-ported effects (inflation, FX backfill,
+snapshots, quote backfill, live prices) with documented no-ops only where this guide records a
+non-port (info caches, hydrate).
 
 Eighth sub-phase done: the first still-missing warmup effect is in Swift with recorded runs —
 the Kinesis history sanitize sweep (`PriceProviders.sanitizePersistedKinesisHistory`, an

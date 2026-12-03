@@ -1560,6 +1560,29 @@ appreciation, the non-unit `current_price` fallback, the inflation across a mont
 the spike sanitisation, the custody transfer, the oversell error, the asset adjustment, and
 the USD target currency) pins them, replayed by `SnapshotParityTests`.
 
+The quote backfill's scheduled entry points run in-process too (`Prices/QuoteBackfillJobs.swift`,
+the thirteenth P27 sub-phase): the all-investments holding-window loader
+(`getInvestmentsWithHoldingWindows`, the same projection the transaction-triggered half reads),
+the stored-date read (`getStoredPriceDates`), the pure gap decision
+(`holdingWindowsNeedBackfill` with the strict `YYYY-MM-DD` day arithmetic and the
+unparseable-boundary skip), and the three jobs over `forEachConcurrent`'s work queue at
+`BACKFILL_CONCURRENCY` — the startup full backfill (`backfillHistoricalAssetQuotes`, with the
+batched `cleanupStaleQuotes` DELETE over every walked investment's window bounds), the hourly
+open-position refresh (`refreshActiveHoldingQuotes`, the 7-day lookback) and the daily
+gap-filling backfill (`backfillHoldingGaps`, forced per-provider re-fetches, with the
+row-contract violation aborting the job where the TypeScript's `forEachConcurrent` rejects).
+The per-provider historical fetches they orchestrate were already ported and corpus-pinned as
+`PricesArea.historicalPoints` (the `prices` corpus), which the per-investment core calls; the
+`refreshInvestmentPricesOnStartup` live-price half's pieces are likewise ported
+(`PricesArea.livePricesDetailed`, `WarmupScheduler.splitStartupPriceRefresh`). The TypeScript
+side is untouched in this sub-phase: the jobs compose the pinned pieces over the caller's wall
+clock, and the service's `fetchHistoricalPrices` import keeps the plan-parity recorder out of
+`quoteBackfillService.ts` (the `priceProviderService.ts` split precedent), so a recorded corpus
+for the orchestration itself is the follow-up once that split lands;
+`QuoteBackfillTests.scheduledJobsHealGapsBackfillAndRefreshHoldings` exercises the three jobs
+end-to-end over a migrated database instead. The real `WarmupEffects` adapters for all four
+warmup quote/price effects land with the warmup wiring sub-phase at the end of the stack.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,
