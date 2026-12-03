@@ -155,13 +155,18 @@ import VisionNativeCore
         .appendingPathComponent("parity")
 
     /// A database file as `runMigrations` leaves it, plus the area's seed.
-    static func migratedDatabase(seed: [String]) throws -> URL {
+    /// `wall` is the clock the seed's triggers read through `now()`: a corpus recorded under
+    /// a fixed `now` seeded under that instant (`trg_ai_messages_touch_conversation`, say).
+    static func migratedDatabase(
+        seed: [String],
+        wall: @escaping @Sendable () -> SQLTimestamps.Instant = SQLConnectionClock.systemNow
+    ) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("vision-parity-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent("vision.sqlite3")
         let db = try SQLiteConnection(path: file.path)
-        try db.registerVisionFunctions()
+        try db.registerVisionFunctions(clock: SQLConnectionClock(wall: wall))
         try db.registerSchemaFunctions()
         try db.execute("PRAGMA foreign_keys = OFF")
         try db.execute("BEGIN IMMEDIATE")
@@ -295,8 +300,6 @@ import VisionNativeCore
         // loads; the Swift backend reads it live for the same stubbed loopback Ollama).
         setenv("OLLAMA_URL", "http://127.0.0.1:11434", 1)
         let corpus = try JSONDecoder().decode(Corpus.self, from: data)
-        let file = try migratedDatabase(seed: corpus.seed)
-        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         // The instant the corpus recorded under: a today-dependent area replays on the
         // same wall clock, an ordinary one on the real one.
         let now: Int64
@@ -310,6 +313,11 @@ import VisionNativeCore
         // clock wrote a later time at every step.
         let advancesPerStep = corpus.now == nil
         let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
+        // The recorder seeded under `setSystemTime` too, so a frozen corpus's seed triggers
+        // read the same `now()`; a real-clock corpus seeds on the real clock as before.
+        let file = try advancesPerStep
+            ? migratedDatabase(seed: corpus.seed) : migratedDatabase(seed: corpus.seed, wall: wall)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)

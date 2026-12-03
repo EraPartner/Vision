@@ -30,8 +30,11 @@ enum AiModelsArea {
                         "total": .int(models.count),
                     ]))
             } catch let error as OllamaError {
+                // The Node route's "Ollama not reachable: …" 502 is masked by the production
+                // error handler; the Ollama detail survives only in `details.ollamaCode`.
                 throw BackendHTTPError(
-                    status: 502, code: "BAD_GATEWAY", message: "Ollama not reachable: \(error.message)",
+                    status: 502, code: "BAD_GATEWAY",
+                    message: "An internal server error occurred. Please try again later.",
                     details: .object(["ollamaCode": error.code.map(JSONValue.string) ?? .null]))
             }
         }

@@ -144,8 +144,9 @@ enum AiChatArea {
             }
         }
 
+        // `z.boolean().optional()`: an absent key passes, an explicit null does not.
         func boolean(_ key: String, _ field: String) -> Bool? {
-            guard let value = object[key], value != .null else { return nil }
+            guard let value = object[key] else { return nil }
             if case .bool(let flag) = value { return flag }
             issues.append("\"\(field)\" must be a boolean")
             return nil
