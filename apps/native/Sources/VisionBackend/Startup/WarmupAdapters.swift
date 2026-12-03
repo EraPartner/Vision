@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// The app-side wiring of the warmup (the last P27 sub-phase): the real `WarmupEffects` of
 /// `startup/warmup.ts`'s `runWarmupTasks` composition, each closure bound to the now-ported
@@ -235,6 +236,7 @@ public enum WarmupAdapters {
             rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
         }
         guard !rowsJSON.isEmpty else { return 0 }
+        let jsonText = "[\(rowsJSON)]"
         return try await database.run { session in
             _ = try session.rows(
                 """
@@ -242,7 +244,7 @@ public enum WarmupAdapters {
                 price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
                 FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
                 """,
-                [.text("[\(rowsJSON)]")])
+                [.text(jsonText)])
             return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
         }
     }
@@ -357,7 +359,7 @@ public enum WarmupAdapters {
         let refresher = MaterializedViewRefresher(database: database)
         return WarmupEffects(
             hydrateResearchKeys: {
-                let rows = try await database.run { session -> Int in
+                let rows = try await database.run { session -> Int64 in
                     try session.row("SELECT COUNT(*) AS n FROM provider_api_keys")?.int64("n") ?? 0
                 }
                 return Int(rows)
@@ -445,15 +447,15 @@ public enum WarmupAdapters {
             effects: effects(database: database),
             scheduler: scheduler(),
             dailyJobs: WarmupDailyJobs(
-                priceRefresh: { run in
+                priceRefresh: { (@escaping run: @Sendable () async throws -> Bool) in
                     let job = DailyJob(name: "price_refresh", run: run, store: store, now: now)
                     return { await job.tick() }
                 },
-                cashflowForecast: { run in
+                cashflowForecast: { (@escaping run: @Sendable () async throws -> Bool) in
                     let job = DailyJob(name: "cashflow_forecast", run: run, store: store, now: now)
                     return { await job.tick() }
                 },
-                holdingGaps: { run in
+                holdingGaps: { (@escaping run: @Sendable () async throws -> Bool) in
                     let job = DailyJob(name: "holding_gaps", run: run, store: store, now: now)
                     return { await job.tick() }
                 }))

@@ -150,7 +150,7 @@ public enum FxBackfill {
         // SELECT (the N+1). Same accounting: a pair with an exact stored row now counts as
         // inserted, everything else unresolved.
         if !resolved.isEmpty {
-            let wanted = resolved.map { pair in
+            let wanted = resolved.map { pair -> JSValue in
                 .array([.string(pair.currencyCode), .string(pair.rateDate)])
             }
             let present = try await deps.database.run { session -> Set<String> in
@@ -329,7 +329,7 @@ public enum FxBackfill {
                 AND rate_date <= ts_date(?) ORDER BY rate_date DESC LIMIT 1
                 """,
                 [.text(currencyCode), .text(dateStr)])
-                .map { Double(try $0.text("rate_to_eur")) }
+                .flatMap { Double(try $0.text("rate_to_eur")) }
         }
     }
 
@@ -437,10 +437,9 @@ public enum FxBackfill {
         }
         do {
             try await deps.networkAllowed()
-            guard let url = URL(string: history90dUrl),
-                let response = try await deps.fetcher.get(url, timeout: 8),
-                response.ok
-            else { return JSObject() }
+            guard let url = URL(string: history90dUrl) else { return JSObject() }
+            let response = try await deps.fetcher.get(url, timeout: 8)
+            guard response.ok else { return JSObject() }
             let byDate = ExchangeRatesArea.parseEcbHistoricalXml(response.text)
             state.setHistory90d(byDate, timestamp: deps.now())
             return byDate
@@ -458,10 +457,9 @@ public enum FxBackfill {
         }
         do {
             try await deps.networkAllowed()
-            guard let url = URL(string: historyFullUrl),
-                let response = try await deps.fetcher.get(url, timeout: 30),
-                response.ok
-            else { return JSObject() }
+            guard let url = URL(string: historyFullUrl) else { return JSObject() }
+            let response = try await deps.fetcher.get(url, timeout: 30)
+            guard response.ok else { return JSObject() }
             let byDate = ExchangeRatesArea.parseEcbHistoricalXml(response.text)
             if !byDate.isEmpty {
                 state.setHistoryFull(byDate, timestamp: deps.now())

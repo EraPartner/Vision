@@ -204,7 +204,7 @@ public enum WarmupTasks {
         dailyJobs: WarmupDailyJobs,
         trace: (@Sendable (String, String) -> Void)? = nil
     ) async -> WarmupPlanHandle {
-        func event(_ chain: String, _ text: String) { trace?(chain, text) }
+        @Sendable func event(_ chain: String, _ text: String) { trace?(chain, text) }
 
         // Load Settings-managed research provider API keys; a failure only logs.
         do {
