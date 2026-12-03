@@ -387,7 +387,12 @@ enum AdminMonitoringArea {
         case .yahoo:
             let yahoo = YahooClient(fetcher: fetcher)
             let nowMs = Double((Date().timeIntervalSince1970 * 1000).rounded(.down))
-            _ = try await yahoo.quote(symbols: ["AAPL"], nowMs: nowMs)
+            do {
+                _ = try await yahoo.quote(symbols: ["AAPL"], nowMs: nowMs)
+            } catch let error as YahooError {
+                // `err.message` of the yahoo-finance2 call, as the probe's own failure.
+                throw ProbeError(message: error.message)
+            }
         case .keyed(let envVar):
             guard keys.providerKey(definition.provider) != nil else {
                 throw ProbeError(message: "\(envVar) not configured")

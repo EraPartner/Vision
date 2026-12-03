@@ -185,7 +185,7 @@ import VisionNativeCore
             (try? AdminDatabaseArea.coerceValue(
                 .object(JSObject([("a", .array([.int(1), .int(2)]))])),
                 AdminDatabaseArea.storageOf("JSONB_TEXT")))?
-                .jsonText == "{\"a\":[1,2]}")
+                .stringValue == "{\"a\":[1,2]}")
     }
 
     /// The cursor text and the `__xmin` token, byte-for-byte against the corpus's recorded

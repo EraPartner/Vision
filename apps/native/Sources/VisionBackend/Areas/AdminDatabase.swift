@@ -1028,9 +1028,36 @@ extension AdminDatabaseArea {
     /// A built statement: its SQL, the coerced bound arguments, and each argument's
     /// display form for the preview (`MutationSql`).
     struct BoundStatement: Sendable {
+        /// A parameter as `buildMutationSql` pushes it: a column value waits, uncoerced,
+        /// for its storage's `coerceValue` until the statement runs, so a dry run only
+        /// renders the preview.
+        enum Part: Sendable {
+            case value(SQLValue)
+            case column(JSValue, AdminColumnStorage?)
+        }
+
         var sql: String
-        var arguments: [SQLValue]
+        var parts: [Part]
         var literals: [String]
+
+        init(sql: String, arguments: [SQLValue], literals: [String]) {
+            self.sql = sql
+            self.parts = arguments.map(Part.value)
+            self.literals = literals
+        }
+
+        /// `statement.params.map((value, i) => coerceValue(value, statement.storages[i]))`.
+        var arguments: [SQLValue] {
+            get throws {
+                try parts.map { part in
+                    switch part {
+                    case .value(let value): return value
+                    case .column(let value, let storage):
+                        return try AdminDatabaseArea.bound(try AdminDatabaseArea.coerceValue(value, storage))
+                    }
+                }
+            }
+        }
     }
 
     /// `primaryKeyWhere`'s `out`: the bound values in the order the placeholders number
@@ -1041,7 +1068,7 @@ extension AdminDatabaseArea {
         var parts: [String] = []
         for key in info.primaryKey {
             let value = normalizeWrite(pk[key])
-            statement.arguments.append(try bound(try coerceValue(value, info.storage[key])))
+            statement.parts.append(.column(value, info.storage[key]))
             statement.literals.append(literalForDisplay(value))
             parts.append("\(quoteIdent(key)) = \(storagePlaceholder("?", info.storage[key]))")
         }
@@ -1091,9 +1118,9 @@ extension AdminDatabaseArea {
             }
             let columnList = try names.map { quoteIdent(try requireColumn(info, $0).name) }
                 .joined(separator: ", ")
-            let placeholders = try names.map { name -> String in
+            let placeholders = names.map { name -> String in
                 let value = normalizeWrite(values[name])
-                statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
+                statement.parts.append(.column(value, info.storage[name]))
                 statement.literals.append(literalForDisplay(value))
                 return storagePlaceholder("?", info.storage[name])
             }.joined(separator: ", ")
@@ -1115,9 +1142,9 @@ extension AdminDatabaseArea {
                         "Column \"\(name)\" is generated and cannot be written")
                 }
             }
-            let assignments = try names.map { name -> String in
+            let assignments = names.map { name -> String in
                 let value = normalizeWrite(set[name])
-                statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
+                statement.parts.append(.column(value, info.storage[name]))
                 statement.literals.append(literalForDisplay(value))
                 return "\(quoteIdent(name)) = \(storagePlaceholder("?", info.storage[name]))"
             }.joined(separator: ", ")
@@ -1184,14 +1211,7 @@ extension AdminDatabaseArea {
     ) throws -> String {
         var parts: [String] = []
         for key in info.primaryKey {
-            let value = try row.value(key)
-            switch value {
-            case .null: statement.arguments.append(.null)
-            case .integer(let number): statement.arguments.append(.integer(number))
-            case .real(let number): statement.arguments.append(.real(number))
-            case .text(let text): statement.arguments.append(.text(text))
-            case .blob(let bytes): statement.arguments.append(.blob(bytes))
-            }
+            statement.parts.append(.value(try row.value(key)))
             parts.append("\(quoteIdent(key)) = \(storagePlaceholder("?", info.storage[key]))")
         }
         return parts.joined(separator: " AND ")
@@ -1486,9 +1506,9 @@ extension AdminDatabaseArea {
         }
         tables.sort { a, b in
             let bySize = count(b, "size_bytes") - count(a, "size_bytes")
-            if bySize != 0 { return bySize > 0 }
+            if bySize != 0 { return bySize < 0 }
             let byRows = count(b, "live_rows") - count(a, "live_rows")
-            if byRows != 0 { return byRows > 0 }
+            if byRows != 0 { return byRows < 0 }
             return (a["table_name"]?.stringValue ?? "") < (b["table_name"]?.stringValue ?? "")
         }
         let bytes = try readDatabaseBytes(session, path: path)
@@ -1598,7 +1618,9 @@ enum AdminVacuumBody {
     /// The schema's own issues, joined with `"; "`: a non-string `table`, and a length
     /// check that runs whenever the value has one.
     static func validate(_ body: JSValue) throws {
-        guard case .object(let object) = body else { return }
+        guard case .object(let object) = body else {
+            throw BackendHTTPError.validation(SplitsArea.expectedObject(body))
+        }
         guard let table = object["table"] else { return }
         switch table {
         case .null, .string:
