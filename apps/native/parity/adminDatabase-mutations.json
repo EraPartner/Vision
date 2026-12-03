@@ -6,8 +6,7 @@
     "INSERT INTO belgian_inflation_rates (id, month_date, monthly_rate, source, fetched_at) VALUES\n        (1, '2026-01-01', vision_numeric('0.01234567', 10, 8), 'statbel', '2026-06-10T08:00:00.000000Z'),\n        (2, '2026-02-01', vision_numeric('-0.00000001', 10, 8), 'statbel', '2026-06-10T08:00:00.000000Z')",
     "INSERT INTO ai_conversations (id, title, model, created_at, updated_at) VALUES\n        ('11111111-0000-4000-8000-000000000001', 'Alpha chat', 'llama3.1:8b',\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),\n        ('22222222-0000-4000-8000-000000000002', 'Beta chat', 'mistral:7b',\n         '2026-06-11T08:00:00.000000Z', '2026-06-11T08:00:00.000000Z')",
     "INSERT INTO user_settings (\"key\", value, updated_at, created_at) VALUES\n        ('ui.theme', vision_jsonb('{\"mode\":\"dark\",\"density\":2}'),\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z'),\n        ('includeTransfers', vision_jsonb('true'),\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')",
-    "INSERT INTO categories (id, general, detail, name, is_active, created_at, updated_at) VALUES\n        (10, 'expense', 'editor', 'Editor category', 1,\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')",
-    "INSERT INTO mv_monthly_summary (month_start, month, year, currency, transaction_count,\n         total_income, total_spending, net_amount, category_id, category_id_key, category_name) VALUES\n        ('2026-04-01', 4, 2026, 'EUR', 12, vision_numeric('1200.50'), vision_numeric('-300.25'),\n         vision_numeric('900.25'), 10, 10, 'Editor category'),\n        ('2026-05-01', 5, 2026, 'EUR', 8, vision_numeric('800.00'), vision_numeric('-100.00'),\n         vision_numeric('700.00'), 10, 10, 'Editor category')"
+    "INSERT INTO categories (id, general, detail, name, is_active, created_at, updated_at) VALUES\n        (10, 'expense', 'editor', 'Editor category', 1,\n         '2026-06-10T08:00:00.000000Z', '2026-06-10T08:00:00.000000Z')"
   ],
   "now": "2026-06-15T09:00:00.000Z",
   "steps": [
@@ -3665,37 +3664,8 @@
             }
           ],
           "primaryKey": [],
-          "rows": [
-            {
-              "month_start": "2026-05-01",
-              "month": 5,
-              "year": 2026,
-              "currency": "EUR",
-              "transaction_count": "8",
-              "total_income": "800.00",
-              "total_spending": "-100.00",
-              "net_amount": "700.00",
-              "category_id": 10,
-              "category_id_key": 10,
-              "category_name": "Editor category",
-              "__xmin": "b9307ce6c08bf40e4b3443bf0a14b6a3"
-            },
-            {
-              "month_start": "2026-04-01",
-              "month": 4,
-              "year": 2026,
-              "currency": "EUR",
-              "transaction_count": "12",
-              "total_income": "1200.50",
-              "total_spending": "-300.25",
-              "net_amount": "900.25",
-              "category_id": 10,
-              "category_id_key": 10,
-              "category_name": "Editor category",
-              "__xmin": "cfdfda23fbe502b884fa3ae3b0e22bd5"
-            }
-          ],
-          "total": 2,
+          "rows": [],
+          "total": 0,
           "limit": 100,
           "hasMore": false,
           "nextCursor": null
@@ -9192,25 +9162,11 @@
             }
           ],
           "primaryKey": [],
-          "rows": [
-            {
-              "month_start": "2026-04-01",
-              "month": 4,
-              "year": 2026,
-              "currency": "EUR",
-              "transaction_count": "12",
-              "total_income": "1200.50",
-              "total_spending": "-300.25",
-              "net_amount": "900.25",
-              "category_id": 10,
-              "category_id_key": 10,
-              "category_name": "Editor category",
-              "__xmin": "cfdfda23fbe502b884fa3ae3b0e22bd5"
-            }
-          ],
+          "rows": [],
+          "total": 0,
           "limit": 1,
-          "hasMore": true,
-          "nextCursor": "eyJ2IjoyLCJ0YWJsZSI6Im12X21vbnRobHlfc3VtbWFyeSIsIm9yZGVyQ29sdW1ucyI6WyJfX3N5c3RlbV9yb3dpZCJdLCJkaXIiOiJBU0MiLCJmaWx0ZXJzIjoiNGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsInZhbHVlcyI6WyIxIl19"
+          "hasMore": false,
+          "nextCursor": null
         }
       }
     },
@@ -9594,37 +9550,8 @@
             }
           ],
           "primaryKey": [],
-          "rows": [
-            {
-              "month_start": "2026-04-01",
-              "month": 4,
-              "year": 2026,
-              "currency": "EUR",
-              "transaction_count": "12",
-              "total_income": "1200.50",
-              "total_spending": "-300.25",
-              "net_amount": "900.25",
-              "category_id": 10,
-              "category_id_key": 10,
-              "category_name": "Editor category",
-              "__xmin": "cfdfda23fbe502b884fa3ae3b0e22bd5"
-            },
-            {
-              "month_start": "2026-05-01",
-              "month": 5,
-              "year": 2026,
-              "currency": "EUR",
-              "transaction_count": "8",
-              "total_income": "800.00",
-              "total_spending": "-100.00",
-              "net_amount": "700.00",
-              "category_id": 10,
-              "category_id_key": 10,
-              "category_name": "Editor category",
-              "__xmin": "b9307ce6c08bf40e4b3443bf0a14b6a3"
-            }
-          ],
-          "total": 2,
+          "rows": [],
+          "total": 0,
           "limit": 100,
           "hasMore": false,
           "nextCursor": null
@@ -12003,25 +11930,11 @@
             }
           ],
           "primaryKey": [],
-          "rows": [
-            {
-              "month_start": "2026-04-01",
-              "month": 4,
-              "year": 2026,
-              "currency": "EUR",
-              "transaction_count": "12",
-              "total_income": "1200.50",
-              "total_spending": "-300.25",
-              "net_amount": "900.25",
-              "category_id": 10,
-              "category_id_key": 10,
-              "category_name": "Editor category",
-              "__xmin": "cfdfda23fbe502b884fa3ae3b0e22bd5"
-            }
-          ],
+          "rows": [],
+          "total": 0,
           "limit": 1,
-          "hasMore": true,
-          "nextCursor": "eyJ2IjoyLCJ0YWJsZSI6Im12X21vbnRobHlfc3VtbWFyeSIsIm9yZGVyQ29sdW1ucyI6WyJfX3N5c3RlbV9yb3dpZCJdLCJkaXIiOiJBU0MiLCJmaWx0ZXJzIjoiNGY1M2NkYTE4YzJiYWEwYzAzNTRiYjVmOWEzZWNiZTVlZDEyYWI0ZDhlMTFiYTg3M2MyZjExMTYxMjAyYjk0NSIsInZhbHVlcyI6WyIxIl19"
+          "hasMore": false,
+          "nextCursor": null
         }
       }
     },
