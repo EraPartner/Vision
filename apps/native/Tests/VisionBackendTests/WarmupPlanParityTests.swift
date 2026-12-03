@@ -58,7 +58,7 @@ import Testing
             }
             let rawFx = sources["exchangeRates"] ?? .null
             let rawMarket = sources["marketData"] ?? .null
-            let notManual = .bool(policy["priceRefresh"]?.stringValue != "manual")
+            let notManual = JSValue.bool(policy["priceRefresh"]?.stringValue != "manual")
             return object([
                 ("fxOnline", jsAnd(.bool(online), rawFx)),
                 ("pricesOnline", jsAnd(jsAnd(.bool(online), rawMarket), notManual)),
@@ -73,14 +73,13 @@ import Testing
         case "dailyDue":
             let dailyPolicy = at(1)?.objectValue ?? JSObject()
             let dailySources = dailyPolicy["sources"]?.objectValue ?? JSObject()
-            return BelgianInflation.isTruthy(.bool(dailyPolicy["priceRefresh"]?.stringValue == "daily"))
-                ? (dailySources["marketData"] ?? .null)
-                : .bool(false)
+            let isDaily = JSValue.bool(dailyPolicy["priceRefresh"]?.stringValue == "daily")
+            return BelgianInflation.isTruthy(isDaily) ? (dailySources["marketData"] ?? .null) : isDaily
         case "gapsDue":
             let gapsPolicy = at(1)?.objectValue ?? JSObject()
             let gapsSources = gapsPolicy["sources"]?.objectValue ?? JSObject()
             let rawMarket = gapsSources["marketData"] ?? .null
-            let notManual = .bool(gapsPolicy["priceRefresh"]?.stringValue != "manual")
+            let notManual = JSValue.bool(gapsPolicy["priceRefresh"]?.stringValue != "manual")
             return BelgianInflation.isTruthy(rawMarket) ? notManual : rawMarket
         default:
             throw UnknownOperation(name: name)
