@@ -35,6 +35,10 @@ import Testing
                 ]))
         } catch let error as SnapshotBuilder.SnapshotError {
             return .object(JSObject([("error", .string(error.message))]))
+        } catch let error as PortfolioCore.Failure {
+            // A custody rule the replay enforces (a transfer past the source holdings), the
+            // error message the recorder answers.
+            return .object(JSObject([("error", .string(error.message))]))
         }
     }
 
