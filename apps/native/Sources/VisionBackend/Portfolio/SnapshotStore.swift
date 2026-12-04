@@ -44,8 +44,8 @@ extension SnapshotBuilder {
             ]
             if includeFxNeutral { columns.append("value_fx_neutral") }
 
-            /// The statement cells of one row: `snapshot_date`, the decimal columns (or the
-            /// plain ones when the column is not decimal), `currency`, and the stamp.
+            /// The statement cells of one row, in `columns` order: `snapshot_date`, then each
+            /// decimal column (or plain one when the column is not decimal) and `currency`.
             func cells(_ snap: Row) -> (cells: [String], arguments: [SQLValue]) {
                 var cells: [String] = []
                 var arguments: [SQLValue] = []
@@ -59,7 +59,13 @@ extension SnapshotBuilder {
                     snap.metalsInvested, snap.valueFxNeutral,
                 ]
                 for column in columns {
-                    guard column != "snapshot_date" && column != "currency" else { continue }
+                    guard column != "snapshot_date" else { continue }
+                    guard column != "currency" else {
+                        // In the column list's own position, not after the decimals.
+                        cells.append("?")
+                        arguments.append(.text(targetCurrency))
+                        continue
+                    }
                     let value = numeric[numericIndex]
                     numericIndex += 1
                     if let typmod = decimalColumns[column] {
@@ -69,8 +75,6 @@ extension SnapshotBuilder {
                     }
                     arguments.append(.text(SQLArguments.javaScriptText(value)))
                 }
-                cells.append("?")
-                arguments.append(.text(targetCurrency))
                 return (cells, arguments)
             }
 
@@ -293,7 +297,7 @@ extension SnapshotBuilder {
             ])
             .map { row in
                 UnionRow(
-                    id: try row.text("id::bigint"),
+                    id: String(try row.int64("id::bigint")),
                     investmentId: Double(try row.optionalInt64("investment_id") ?? 0),
                     type: try row.text("type"),
                     amount: try row.text("amount"),
@@ -303,13 +307,30 @@ extension SnapshotBuilder {
                     day: try row.text("day"),
                     currency: try row.text("currency"),
                     fxRateToEur: try row.optionalText("fx_rate_to_eur").map(number(text:)),
-                    accountId: try row.optionalText("account_id").map(number(text:)),
-                    sourceAccountId: try row.optionalText("source_account_id").map(number(text:)),
-                    destinationAccountId: try row.optionalText("destination_account_id")
-                        .map(number(text:)),
+                    accountId: try row.optionalInt64("account_id").map(Double.init),
+                    sourceAccountId: try row.optionalInt64("source_account_id").map(Double.init),
+                    destinationAccountId: try row.optionalInt64("destination_account_id")
+                        .map(Double.init),
                     feeUnits: try row.text("fee_units"),
-                    sourceRecordHash: try row.optionalText("source_record_hash"))
+                    sourceRecordHash: try row.optionalText("source_record_hash"),
+                    adjustmentKind: try row.optionalText("adjustment_kind"),
+                    basisPolicy: try row.optionalText("basis_policy"),
+                    eligibleSourceRecordHashes: eligibleHashes(
+                        try row.optionalText("eligible_source_record_hashes::json")),
+                    incomeRecognitionRole: try row.optionalText("income_recognition_role"))
             }
+    }
+
+    /// The `eligible_source_record_hashes::json` text as the JSON array it holds: a string
+    /// stays, anything else is nil, and a missing or non-array value is empty.
+    static func eligibleHashes(_ text: String?) -> [String?] {
+        guard let text, !text.isEmpty, case .array(let items)? = JSValue.parse(Data(text.utf8)) else {
+            return []
+        }
+        return items.map { item -> String? in
+            if case .string(let value) = item { return value }
+            return nil
+        }
     }
 
     /// `closePrincipalSegment`: a principal change from `day` on accrues at the new principal.

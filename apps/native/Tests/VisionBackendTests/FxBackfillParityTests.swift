@@ -107,7 +107,7 @@ import Testing
                         body: answer["body"]?.stringValue ?? "")
                 }
             }
-        let file = try ParityTests.migratedDatabase(seed: seed)
+        let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let scenario = Scenario()
         let database = BackendDatabase(

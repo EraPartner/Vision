@@ -126,6 +126,12 @@ public enum SnapshotBuilder {
         let destinationAccountId: Double?
         let feeUnits: String
         let sourceRecordHash: String?
+        /// The adjustment leg's custody columns and the income role, which the TypeScript
+        /// hands the custody projection through its `...row` spread.
+        let adjustmentKind: String?
+        let basisPolicy: String?
+        let eligibleSourceRecordHashes: [String?]
+        let incomeRecognitionRole: String?
     }
 
     /// A map keyed by partition, in first-touch order (a TS `Map<account | null, V>`).

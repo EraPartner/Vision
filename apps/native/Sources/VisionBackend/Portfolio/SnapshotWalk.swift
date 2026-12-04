@@ -306,10 +306,14 @@ extension SnapshotBuilder {
                         amount: .text(row.amount),
                         fees: .text(row.fees),
                         taxes: .text(row.taxes),
+                        incomeRecognitionRole: row.incomeRecognitionRole,
                         accountId: row.accountId,
                         sourceAccountId: row.sourceAccountId,
                         destinationAccountId: row.destinationAccountId,
                         feeUnits: .text(row.feeUnits),
+                        adjustmentKind: row.adjustmentKind,
+                        basisPolicy: row.basisPolicy,
+                        eligibleSourceRecordHashes: row.eligibleSourceRecordHashes,
                         sourceRecordHash: row.sourceRecordHash,
                         currency: row.currency)
                 }

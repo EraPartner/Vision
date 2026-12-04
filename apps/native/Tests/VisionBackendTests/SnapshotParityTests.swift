@@ -20,7 +20,7 @@ import Testing
         let baseMs = op[1].javaScriptNumber
         let seed = (op[2].arrayValue ?? []).map { $0.stringValue ?? "" }
         let targetCurrency = op[3].stringValue ?? "EUR"
-        let file = try ParityTests.migratedDatabase(seed: seed)
+        let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
@@ -34,6 +34,10 @@ import Testing
                     ("table", try await tableRows(database)),
                 ]))
         } catch let error as SnapshotBuilder.SnapshotError {
+            return .object(JSObject([("error", .string(error.message))]))
+        } catch let error as PortfolioCore.Failure {
+            // A custody rule the replay enforces (a transfer past the source holdings), the
+            // error message the recorder answers.
             return .object(JSObject([("error", .string(error.message))]))
         }
     }
@@ -59,8 +63,14 @@ import Testing
         ])
     }
 
+    /// One persisted cell as the recorder's driver hands it back: text, or null.
+    static func cell(_ row: SQLRow, _ column: String) throws -> JSValue {
+        guard let text = try row.optionalText(column) else { return .null }
+        return .string(text)
+    }
+
     /// The persisted `portfolio_performance_snapshots` rows, as the recorder reads them
-    /// back (NUMERIC affinity hands SQLite's driver back the numbers).
+    /// back: the DECIMAL_TEXT cells as their stored text, a missing one as null.
     static func tableRows(_ database: BackendDatabase) async throws -> JSValue {
         try await database.run { session in
             .array(
@@ -71,19 +81,19 @@ import Testing
                     .map { row in
                         .array([
                             .string(try row.text("snapshot_date")),
-                            .number(try row.double("invested")),
-                            .number(try row.double("value")),
-                            .number(try row.double("value_fx_neutral")),
-                            .number(try row.double("stocks_etfs_value")),
-                            .number(try row.double("crypto_value")),
-                            .number(try row.double("metals_value")),
-                            .number(try row.double("cash_value")),
-                            .number(try row.double("gain_loss")),
-                            .number(try row.double("return_pct")),
-                            .number(try row.double("inflation_adjusted_value")),
-                            .number(try row.double("stocks_etfs_invested")),
-                            .number(try row.double("crypto_invested")),
-                            .number(try row.double("metals_invested")),
+                            try Self.cell(row, "invested"),
+                            try Self.cell(row, "value"),
+                            try Self.cell(row, "value_fx_neutral"),
+                            try Self.cell(row, "stocks_etfs_value"),
+                            try Self.cell(row, "crypto_value"),
+                            try Self.cell(row, "metals_value"),
+                            try Self.cell(row, "cash_value"),
+                            try Self.cell(row, "gain_loss"),
+                            try Self.cell(row, "return_pct"),
+                            try Self.cell(row, "inflation_adjusted_value"),
+                            try Self.cell(row, "stocks_etfs_invested"),
+                            try Self.cell(row, "crypto_invested"),
+                            try Self.cell(row, "metals_invested"),
                             .string(try row.text("currency")),
                         ])
                     })
