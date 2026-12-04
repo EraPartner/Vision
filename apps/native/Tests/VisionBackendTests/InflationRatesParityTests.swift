@@ -32,6 +32,10 @@ import Testing
             var answers: [String: ScriptedAnswer] = [:]
             var log: [String] = []
             var held: [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, Error>)] = []
+            /// Set by `releaseHeld`: a background refresh that reaches its held fetch only
+            /// after the release (its Task was scheduled late) answers at once instead of
+            /// waiting for a release that already happened.
+            var released = false
         }
 
         init(answers: [String: ScriptedAnswer]) {
@@ -53,8 +57,13 @@ import Testing
                 return ProviderResponse(status: status, body: Data(body.utf8))
             case .hold(let status, let body):
                 _ = try await withCheckedThrowingContinuation { continuation in
-                    lock.withLock { inner in
+                    let releaseNow = lock.withLock { inner -> Bool in
+                        if inner.released { return true }
                         inner.held.append((status, body, continuation))
+                        return false
+                    }
+                    if releaseNow {
+                        continuation.resume(returning: ProviderResponse(status: status, body: Data(body.utf8)))
                     }
                 }
                 return ProviderResponse(status: status, body: Data(body.utf8))
@@ -71,6 +80,7 @@ import Testing
             let held = lock.withLock { inner -> [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, Error>)] in
                 let held = inner.held
                 inner.held = []
+                inner.released = true
                 return held
             }
             for answer in held {
