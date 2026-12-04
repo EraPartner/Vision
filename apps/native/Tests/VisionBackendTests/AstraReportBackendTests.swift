@@ -267,7 +267,8 @@ import VisionNativeCore
         let database = try Self.database([])
         try await database.run { session in
             func create(_ name: String) throws -> CategoryID {
-                let result = try CategoriesArea.createNode(session, JSObject([("name", .string(name))]))
+                let result = try CategoriesArea.createNode(
+                    session, try CategoriesArea.nodeCreateBody(JSObject([("name", .string(name))])))
                 guard case .object(let node) = result.data, case .int(let id)? = node["id"] else {
                     throw BackendHTTPError.notFound("no node id")
                 }
@@ -280,7 +281,8 @@ import VisionNativeCore
             #expect(
                 Self.status {
                     _ = try CategoriesArea.updateNode(
-                        session, id: other, segment: "\(other.rawValue)", JSObject([("name", .string("Alpha"))]))
+                        session, id: other, segment: "\(other.rawValue)",
+                        try CategoriesArea.nodeUpdateBody(JSObject([("name", .string("Alpha"))])))
                 } == 409)
         }
     }
