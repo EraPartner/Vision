@@ -2560,7 +2560,9 @@ function scratchExecutor(file: string): typeof db {
       // The connection layer's binding: booleans as 0/1, numbers as REAL, dates
       // as canonical text. (The inflation upsert binds a boolean `is_latest`.)
       const bound = toSqlParams([...compiled.parameters]);
-      if (compiled.query.kind === "SelectQueryNode" && plan) {
+      // Rows whenever the statement has result columns, as the connection layer decides
+      // (a raw `sql` read such as hasFxNeutralColumn's pragma is not a SelectQueryNode).
+      if (plan) {
         const raw = stmt.all(...bound) as unknown as unknown[][];
         const rows = raw.map((values) => {
           const row: Record<string, unknown> = {};
@@ -3080,12 +3082,13 @@ export async function evaluateFxBackfill(op: unknown[]): Promise<unknown> {
           datesByCurrency: [string, string[]][];
           nowMs: number;
           policy?: string;
+          save?: boolean;
         };
         clock.now = givenUnindexed.nowMs;
         policyOf(givenUnindexed.policy);
         const resolved = await getUnindexedRatesToEurForDates(
           new Map(givenUnindexed.datesByCurrency),
-          { executor },
+          { executor, saveFetchedHistoricalRates: givenUnindexed.save ?? true },
         );
         const { rates, stamps } = readBack();
         return {
