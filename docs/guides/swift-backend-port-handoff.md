@@ -435,6 +435,9 @@ The reconciliation planner is on main (#432).
       `commitPortfolioImportBatch`
 - [ ] Reconciliation: `previewPortfolioImportReconciliation`, `commitReviewedPortfolioImports`
 - [ ] Uploads: `portfolioImportCsvCustom`, `portfolioImportCsvStream` (hand-written)
+- [x] Probe: `probePortfolioImport` (hand-written; ported in P29,
+      `Areas/PortfolioImportProbe.swift`, `portfolioImportProbe` corpus; no SheetJS, so no XLS
+      or IBKR funding-workbook detection)
 
 ### P19 Portfolio-dependent figures
 

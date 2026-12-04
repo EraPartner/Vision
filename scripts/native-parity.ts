@@ -27,6 +27,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { isEntrypoint } from "./lib/isEntrypoint.ts";
 import { REPO_ROOT, repoPath } from "./lib/nativeCodegen.ts";
@@ -3039,6 +3040,22 @@ export const AREAS: Record<string, ParityArea> = {
       },
       investmentWriteList("?active=false&limit=50"),
     ],
+  },
+  // P29: the read-only portfolio statement probe (`probePortfolioImport`,
+  // routes/portfolioImportProbeRoutes.ts): the multipart boundary, the option schema,
+  // statement detection over CSV and XLSX, and the preview of the first PEEK_BYTES.
+  // Legacy XLS files and IBKR funding workbooks are left out: SheetJS reads them in
+  // TypeScript and the Swift backend has no reader for them (ADR-272's residuals).
+  portfolioImportProbe: {
+    router: {
+      module: "portfolioImportRoutes.ts",
+      mountPath: "/api/portfolio/import",
+    },
+    seed: [],
+    // A getter: the fixtures are declared at the end of the module.
+    get steps() {
+      return portfolioProbeSteps();
+    },
   },
   importCommit: {
     router: { module: "importRoutes.ts", mountPath: "/api/import" },
@@ -17161,3 +17178,375 @@ async function main(): Promise<void> {
 }
 
 if (isEntrypoint(import.meta)) await main();
+
+// ── portfolioImportProbe fixtures ──
+
+function probeSaxoHeader(): string[] {
+  return [
+    "Transactiedatum",
+    "Rekening-ID",
+    "Transactie-ID",
+    "Transactietype",
+    "Acties",
+    "Boekingsbedrag",
+    "Instrumentsymbool",
+    "Instrumentvaluta",
+  ];
+}
+function probeKinesisHeader(): string[] {
+  return [
+    "DateTime",
+    "HIN",
+    "Currency_Code",
+    "Transaction_Type",
+    "Transaction_ID",
+    "Order_ID",
+    "Starting_Balance",
+    "Closing_Balance",
+  ];
+}
+function probeNexoHeader(): string[] {
+  return [
+    "Transaction",
+    "Type",
+    "Input Currency",
+    "Input Amount",
+    "Output Currency",
+    "Output Amount",
+    "USD Equivalent",
+    "Date / Time (UTC)",
+  ];
+}
+function probeNexoProHeader(): string[] {
+  return [
+    "id",
+    "timestamp",
+    "pair",
+    "side",
+    "type",
+    "executedPrice",
+    "filledAmount",
+    "tradingFee",
+    "feeCurrency",
+    "status",
+    "orderId",
+  ];
+}
+
+/** UTF-8 bytes of a text file. */
+function utf8Bytes(text: string): number[] {
+  return Array.from(Buffer.from(text, "utf8"));
+}
+
+/** An XLSX workbook written by SheetJS (the backend's own dependency), sheet by sheet. */
+function probeWorkbook(sheets: [string, unknown[][]][]): number[] {
+  const require = createRequire(repoPath("apps/node-backend/package.json"));
+  // The scripts workspace does not depend on SheetJS: the backend's own copy writes the
+  // fixtures, resolved from the backend's package at run time (no import edge to check).
+  const sheetJs = "xlsx";
+  const XLSX = require(sheetJs) as {
+    utils: {
+      book_new(): unknown;
+      aoa_to_sheet(rows: unknown[][]): unknown;
+      book_append_sheet(workbook: unknown, sheet: unknown, name: string): void;
+    };
+    write(workbook: unknown, options: Record<string, unknown>): unknown;
+  };
+  const workbook = XLSX.utils.book_new();
+  for (const [name, rows] of sheets)
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), name);
+  const buffer = XLSX.write(workbook, {
+    type: "buffer",
+    bookType: "xlsx",
+    compression: true,
+  }) as Buffer;
+  return Array.from(buffer);
+}
+
+/** One probe request: the file part (absent for none) and the text fields. */
+function probeStep(
+  file:
+    | { bytes: number[]; filename: string; contentType?: string; name?: string }
+    | undefined,
+  fields: Record<string, string> = {},
+): ParityStep {
+  return {
+    operationId: "probePortfolioImport",
+    method: "POST",
+    path: "/api/portfolio/import/probe",
+    multipart: {
+      fields,
+      files:
+        file === undefined
+          ? []
+          : [
+              {
+                name: file.name ?? "file",
+                filename: file.filename,
+                contentType: file.contentType ?? "text/csv",
+                base64: Buffer.from(file.bytes).toString("base64"),
+              },
+            ],
+    },
+  };
+}
+
+function probeCsv(
+  text: string,
+  fields: Record<string, string> = {},
+  filename = "statement.csv",
+): ParityStep {
+  return probeStep({ bytes: utf8Bytes(text), filename }, fields);
+}
+
+function portfolioProbeSteps(): ParityStep[] {
+  const lines = (rows: string[][], separator = ",", end = "\n") =>
+    rows.map((row) => row.join(separator)).join(end) + end;
+  const kinesis = lines([
+    probeKinesisHeader(),
+    ["2024-01-01", "K1", "EUR", "Deposit", "t1", "o1", "0", "1"],
+    ["2024-01-02", "K1", "EUR", "Deposit", "t2", "o2", "1", "2"],
+    ["2024-01-03", " K2 ", "EUR", "Deposit", "t3", "o3", "2", "3"],
+    ["2024-01-04", "", "EUR", "Deposit", "t4", "o4", "3", "4"],
+    ["2024-01-05"],
+  ]);
+  const saxo = lines(
+    [
+      probeSaxoHeader(),
+      ["2024-01-01", "SAXO-1", "1", "Trade", "Buy", "-100", "AAPL", "USD"],
+      ["2024-01-02", "SAXO-2", "2", "Trade", "Sell", "100", "AAPL", "USD"],
+      ["2024-01-03", "SAXO-1", "3", "Cash", "Deposit", "50", "", "EUR"],
+    ],
+    ";",
+  );
+  // A preview cut inside an open quote: the record crosses PEEK_BYTES.
+  const long = `a,b,c\n${"1,2,3\n".repeat(2729)}"open quoted field that ${"x".repeat(200)} ends late",2,3\n4,5,6\n`;
+  const latin1 = [...textBytes("Naam;Bedrag\nCaf"), 0xe9, ...textBytes(";1\n")];
+  const cp1252 = [
+    ...textBytes("Name,Amount\nEuro "),
+    0x80,
+    ...textBytes(",1\n"),
+  ];
+  const invalidUtf8 = [...textBytes("a,b\n"), 0xff, 0xfe, ...textBytes(",2\n")];
+  const steps: ParityStep[] = [
+    // Detection: each maintained statement, by its header signature.
+    probeCsv(
+      "Transaction History,Header,Date,Symbol,Transaction Type,Quantity\nTransaction History,Data,2024-01-01,AAPL,Buy,1\n",
+    ),
+    probeCsv(kinesis),
+    probeCsv(
+      lines([
+        probeNexoHeader(),
+        ["t1", "Deposit", "EUR", "1", "EUR", "1", "1", "2024-01-01 00:00:00"],
+      ]),
+    ),
+    probeCsv(
+      lines([
+        probeNexoProHeader(),
+        [
+          "1",
+          "2024",
+          "BTC/EUR",
+          "buy",
+          "market",
+          "1",
+          "1",
+          "0",
+          "EUR",
+          "done",
+          "o",
+        ],
+      ]),
+    ),
+    probeCsv(saxo),
+    probeCsv(saxo, { separator: ";" }),
+    // Two signatures, a signature with padding, none at all.
+    probeCsv(lines([probeKinesisHeader(), probeNexoHeader()])),
+    probeCsv(lines([probeNexoHeader().map((field) => ` ${field} `)])),
+    probeCsv(lines([["Transaction History", "Header", "Date", "Symbol"]])),
+    probeCsv("a,b\n1,2\n"),
+    // Separator sniffing and explicit separators.
+    probeCsv("a;b;c\n1;2;3\n"),
+    probeCsv("a\tb\tc\n1\t2\t3\n"),
+    probeCsv("a|b\n1|2\n"),
+    probeCsv("a,b;c;d\n1,2;3;4\n"),
+    probeCsv("\n\n  \na;b\n1;2\n"),
+    probeCsv("a;b;c\n1;2;3\n", { separator: "," }),
+    probeCsv("a\tb\n1\t2\n", { separator: "\t" }),
+    probeCsv("a,b\n1,2\n", { separator: "x" }),
+    probeCsv("a,b\n1,2\n", { separator: "" }),
+    // Encodings.
+    probeStep({ bytes: latin1, filename: "latin.csv" }),
+    probeStep({ bytes: latin1, filename: "latin.csv" }, { encoding: "latin1" }),
+    probeStep(
+      { bytes: latin1, filename: "latin.csv" },
+      { encoding: "ISO-8859-1" },
+    ),
+    probeStep(
+      { bytes: cp1252, filename: "cp.csv" },
+      { encoding: "windows-1252" },
+    ),
+    probeStep({ bytes: invalidUtf8, filename: "bad.csv" }),
+    probeCsv("a,b\n1,2\n", { encoding: "utf-16" }),
+    probeCsv("a,b\n1,2\n", { encoding: "" }),
+    probeCsv("a,b\n1,2\n", { encoding: " UTF8 " }),
+    probeCsv("﻿a,b\n1,2\n"),
+    probeCsv("café,b\nü,2\n"),
+    // skipRows.
+    probeCsv("title\na,b\n1,2\n", { skipRows: "1" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "5" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "0" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "007" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "abc" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "-1" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "1234567" }),
+    probeCsv("a,b\n1,2\n", { skipRows: "" }),
+    probeCsv("a,b\n1,2\n", {
+      skipRows: "1.5",
+      separator: "?",
+      encoding: "ebcdic",
+    }),
+    probeCsv("t\r\nt2\ra,b\n1,2\n", { skipRows: "2" }),
+    // The preview's records: trimmed fields, uneven rows, the five-row cap, quotes.
+    probeCsv(" a , b \n 1 , 2 \n3\n4,5,6\n7,8\n9,10\n11,12\n13,14\n15,16\n"),
+    probeCsv('a,b\n"x, y",2\n"say ""hi""",3\n'),
+    probeCsv('a,b\n"unclosed,2\n3,4\n'),
+    probeCsv('a,b\nx"y,2\n'),
+    probeCsv('a,b\n"x"y,2\n'),
+    probeCsv("a,b\r\n1,2\n3,4\r5,6\r\n"),
+    probeCsv("a,b\n\n\n1,2\n"),
+    probeCsv(long),
+    probeCsv(""),
+    probeCsv("\n\n"),
+    // The upload boundary.
+    probeStep(undefined, { separator: ";" }),
+    probeStep({
+      bytes: utf8Bytes("a,b\n"),
+      filename: "notes.pdf",
+      contentType: "application/pdf",
+    }),
+    probeStep({
+      bytes: utf8Bytes("a,b\n"),
+      filename: "statement.csv",
+      name: "upload",
+    }),
+    probeStep({
+      bytes: utf8Bytes("a,b\n1,2\n"),
+      filename: "STATEMENT.CSV",
+      contentType: "text/plain",
+    }),
+    probeStep({
+      bytes: utf8Bytes("a,b\n1,2\n"),
+      filename: "statement.csv",
+      contentType: "application/octet-stream",
+    }),
+    // XLSX: the Saxo workbook is the one detection, by its single matching sheet.
+    probeStep({
+      bytes: probeWorkbook([
+        [
+          "Transacties",
+          [
+            probeSaxoHeader(),
+            ["2024-01-01", "SAXO-9", "1", "Trade", "Buy", "-1", "AAPL", "USD"],
+            ["2024-01-02", 4711, "2", "Trade", "Buy", "-1", "AAPL", "USD"],
+          ],
+        ],
+      ]),
+      filename: "saxo.xlsx",
+      contentType: "application/octet-stream",
+    }),
+    probeStep({
+      bytes: probeWorkbook([
+        ["Info", [["Saxo export"], ["generated", true]]],
+        [
+          "Transacties",
+          [
+            probeSaxoHeader(),
+            ["2024-01-01", "SAXO-9", "1", "Trade", "Buy", "-1", "AAPL", "USD"],
+          ],
+        ],
+      ]),
+      filename: "Saxo.XLSX",
+      contentType: "application/octet-stream",
+    }),
+    probeStep({
+      bytes: probeWorkbook([
+        [
+          "A",
+          [
+            probeSaxoHeader(),
+            ["2024-01-01", "S1", "1", "Trade", "Buy", "-1", "AAPL", "USD"],
+          ],
+        ],
+        [
+          "B",
+          [
+            probeSaxoHeader(),
+            ["2024-01-01", "S2", "1", "Trade", "Buy", "-1", "AAPL", "USD"],
+          ],
+        ],
+      ]),
+      filename: "two.xlsx",
+      contentType: "application/octet-stream",
+    }),
+    probeStep({
+      bytes: probeWorkbook([
+        [
+          "Kinesis",
+          [
+            probeKinesisHeader(),
+            ["2024-01-01", "K1", "EUR", "Deposit", "t", "o", "0", "1"],
+          ],
+        ],
+      ]),
+      filename: "kinesis.xlsx",
+      contentType: "application/octet-stream",
+    }),
+    probeStep({
+      bytes: probeWorkbook([
+        [
+          "Sheet1",
+          [
+            ["a", "b"],
+            [1, 2],
+          ],
+        ],
+      ]),
+      filename: "plain.xlsx",
+      contentType: "application/octet-stream",
+    }),
+    probeStep(
+      {
+        bytes: probeWorkbook([
+          [
+            "Sheet1",
+            [
+              ["a", "b"],
+              [1, 2],
+            ],
+          ],
+        ]),
+        filename: "plain.xlsx",
+        contentType: "application/octet-stream",
+      },
+      { separator: ";", skipRows: "2" },
+    ),
+    // An .xlsx name over CSV bytes, a truncated archive, a ZIP without a workbook.
+    probeStep({
+      bytes: utf8Bytes(saxo),
+      filename: "saxo.xlsx",
+      contentType: "application/octet-stream",
+    }),
+    probeStep({
+      bytes: [0x50, 0x4b, 0x03, 0x04, ...textBytes("truncated archive")],
+      filename: "broken.xlsx",
+      contentType: "application/octet-stream",
+    }),
+    probeStep({
+      bytes: probeWorkbook([["Sheet1", [["a"]]]]).slice(0, 200),
+      filename: "cut.xlsx",
+      contentType: "application/octet-stream",
+    }),
+  ];
+  return steps;
+}

@@ -1747,6 +1747,17 @@ ported; Swift reads fresh, so a write is visible immediately. The mutated read q
 `investments-mutations` (205 steps) replay the same way; the `investments` corpus itself
 waits for the exposure reads, which need the portfolio summary core.
 
+The read-only statement probe runs in-process too (P29, `Areas/PortfolioImportProbe.swift`):
+`probePortfolioImport` (`POST /api/portfolio/import/probe`) reads the file through the portfolio
+upload boundary, checks its `separator`, `encoding` and `skipRows` fields, detects a maintained
+statement by its header signature (IBKR, Kinesis, Nexo, Nexo Pro and Saxo, with the account
+identities a Kinesis or Saxo file carries; a workbook only as a Saxo export), and previews the
+first 16 KiB as `parseCsvText` does. `CSVParse` gained csv-parse's `record_delimiter` list and
+`bom` options for it. SheetJS is not ported: a legacy XLS file and an XLSX workbook with a
+`Deposit` or `Withdrawal` sheet are never detected, where TypeScript can detect the IBKR funding
+workbook (which the Swift import cannot read either). The `portfolioImportProbe` corpus (63
+steps) pins the rest.
+
 The price routes run in-process (`Areas/Prices.swift`, with the pure `VisionBackend/Prices`
 core): `POST /refresh-prices` walks the same live-price chain (`refreshPrices` ->
 `fetchLivePricesDetailed`): the five-minute in-memory cache, then the provider bucket fetches

@@ -37,7 +37,8 @@ enum PortfolioImportUploadsArea {
         for part in parts {
             if let filename = part.filename {
                 guard part.name == "file", file == nil else {  // lint:allow string-literal-compare the upload form field name, as multer reads it
-                    throw BackendHTTPError.validation("Upload error: Unexpected field")
+                    // Multer 2's `LIMIT_UNEXPECTED_FILE` text, as the probe corpus records it.
+                    throw BackendHTTPError.validation("Upload error: Unexpected file field")
                 }
                 guard PortfolioUpload.isLikelyStatement(name: filename, mimeType: part.contentType)
                 else {
