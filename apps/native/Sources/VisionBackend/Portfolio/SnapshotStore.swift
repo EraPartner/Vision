@@ -293,7 +293,7 @@ extension SnapshotBuilder {
             ])
             .map { row in
                 UnionRow(
-                    id: try row.text("id::bigint"),
+                    id: String(try row.int64("id::bigint")),
                     investmentId: Double(try row.optionalInt64("investment_id") ?? 0),
                     type: try row.text("type"),
                     amount: try row.text("amount"),
@@ -303,10 +303,10 @@ extension SnapshotBuilder {
                     day: try row.text("day"),
                     currency: try row.text("currency"),
                     fxRateToEur: try row.optionalText("fx_rate_to_eur").map(number(text:)),
-                    accountId: try row.optionalText("account_id").map(number(text:)),
-                    sourceAccountId: try row.optionalText("source_account_id").map(number(text:)),
-                    destinationAccountId: try row.optionalText("destination_account_id")
-                        .map(number(text:)),
+                    accountId: try row.optionalInt64("account_id").map(Double.init),
+                    sourceAccountId: try row.optionalInt64("source_account_id").map(Double.init),
+                    destinationAccountId: try row.optionalInt64("destination_account_id")
+                        .map(Double.init),
                     feeUnits: try row.text("fee_units"),
                     sourceRecordHash: try row.optionalText("source_record_hash"))
             }

@@ -105,7 +105,7 @@ import Testing
             }
         let calls = op[3].arrayValue ?? []
 
-        let file = try ParityTests.migratedDatabase(seed: seed)
+        let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let clock = ScenarioClock()
         let database = BackendDatabase(

@@ -391,8 +391,8 @@ enum PriceProviders {
 
 extension PriceProviders {
     /// `sanitizePersistedKinesisHistory`: the startup sweep that repairs isolated spikes in
-    /// every Kinesis investment's persisted series — the loaded points through the already
-    /// ported `sanitizeIsolatedSpikes`, the moved ones written back through the change-only
+    /// every Kinesis investment's persisted series — the loaded points through
+    /// `sanitizeKinesisIsolatedSpikes` (`sanitizingKinesisSpikes`), the moved ones written back through the change-only
     /// upsert with their source. A per-investment failure is counted, not thrown, exactly as
     /// the TypeScript logs it and keeps warming. The `kinesis-sanitize` plan corpus pins it.
     static func sanitizePersistedKinesisHistory(
@@ -409,7 +409,7 @@ extension PriceProviders {
             do {
                 let points = try PricesArea.storedPoints(session, investment, from: nil, to: nil)
                 if points.count < 3 { continue }
-                let sanitized = QuoteBackfill.sanitizeIsolatedSpikes(points)
+                let sanitized = sanitizingKinesisSpikes(points)
                 let changed = PriceHistory.changedPrices(
                     PriceHistory.jsPoints(points), PriceHistory.jsPoints(sanitized))
                 if changed > 0 {

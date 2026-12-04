@@ -16,7 +16,7 @@ import Testing
     /// One recorded sweep, answered by the Swift counterpart of the sanitize sweep.
     static func evaluate(_ op: [JSValue]) async throws -> JSValue {
         let seed = (op[1].arrayValue ?? []).map { $0.stringValue ?? "" }
-        let file = try ParityTests.migratedDatabase(seed: seed)
+        let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,

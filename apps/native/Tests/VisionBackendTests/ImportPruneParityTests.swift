@@ -16,7 +16,7 @@ import Testing
     static func evaluate(_ op: [JSValue]) async throws -> JSValue {
         let baseMs = Int64(op[1].javaScriptNumber)
         let seed = (op[2].arrayValue ?? []).map { $0.stringValue ?? "" }
-        let file = try ParityTests.migratedDatabase(seed: seed)
+        let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
