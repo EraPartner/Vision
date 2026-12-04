@@ -302,10 +302,10 @@ extension SnapshotBuilder {
                     taxes: try row.text("taxes"),
                     day: try row.text("day"),
                     currency: try row.text("currency"),
-                    fxRateToEur: row.optionalText("fx_rate_to_eur").map(number(text:)),
-                    accountId: row.optionalText("account_id").map(number(text:)),
-                    sourceAccountId: row.optionalText("source_account_id").map(number(text:)),
-                    destinationAccountId: row.optionalText("destination_account_id")
+                    fxRateToEur: try row.optionalText("fx_rate_to_eur").map(number(text:)),
+                    accountId: try row.optionalText("account_id").map(number(text:)),
+                    sourceAccountId: try row.optionalText("source_account_id").map(number(text:)),
+                    destinationAccountId: try row.optionalText("destination_account_id")
                         .map(number(text:)),
                     feeUnits: try row.text("fee_units"),
                     sourceRecordHash: try row.optionalText("source_record_hash"))
@@ -320,7 +320,7 @@ extension SnapshotBuilder {
         guard let segmentStart = current.segmentStart, day > segmentStart else { return }
         let principal = current.runningInvested.gt(.zero) ? current.runningInvested : .zero
         state[investmentId]?.closedPrincipalDays = current.closedPrincipalDays.plus(
-            principal.times(decimal(calendarDaysBetween(segmentStart, day))))
+            principal.times(decimal(Double(calendarDaysBetween(segmentStart, day)))))
         state[investmentId]?.segmentStart = day
     }
 

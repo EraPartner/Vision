@@ -16324,6 +16324,12 @@ function mutationAreas(): Record<string, ParityArea> {
     },
     "adminDatabase-mutations": {
       ...adminDatabaseArea,
+      // The categories edit schedules the debounced view refresh, which fires mid-recording
+      // on a wall-clock timer. Without seeded summary rows the refresh (over no transactions)
+      // leaves the views as they were, so its timing cannot change a recorded answer.
+      seed: adminDatabaseArea.seed.filter(
+        (statement) => !statement.includes("INSERT INTO mv_monthly_summary"),
+      ),
       steps: asRecorded(adminDbSteps),
     },
     "adminProviders-mutations": {

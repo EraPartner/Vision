@@ -70,8 +70,6 @@ export interface WarmupIntervals {
   startupPriceRefreshTimer: NodeJS.Timeout | null;
 }
 
-export { STARTUP_PRICE_REFRESH_DELAY_MS } from "./warmupRun.ts";
-
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
 }

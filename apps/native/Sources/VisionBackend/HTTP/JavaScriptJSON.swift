@@ -43,8 +43,13 @@ final class JavaScriptJSON: @unchecked Sendable {
         }
     }
 
+    /// The engine's `SyntaxError` message.
+    struct ParseFailure: Error, Equatable {
+        let message: String
+    }
+
     /// `JSON.parse(text)`: the parsed value, or the engine's error message.
-    func parse(_ text: String) -> Result<JSValue?, String> {
+    func parse(_ text: String) -> Result<JSValue?, ParseFailure> {
         withEngine { engine in
             guard
                 let answer = engine.parse.call(withArguments: [text]),
@@ -57,7 +62,7 @@ final class JavaScriptJSON: @unchecked Sendable {
                 return .success(value.flatMap(JSValue.parse))
             }
             let message = answer.objectForKeyedSubscript("error")?.toString() ?? "JSON Parse error"
-            return .failure(message)
+            return .failure(ParseFailure(message: message))
         }
     }
 }

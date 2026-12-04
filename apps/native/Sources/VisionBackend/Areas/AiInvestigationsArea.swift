@@ -10,11 +10,7 @@ import VisionNativeCore
 enum AiInvestigationsArea {
     /// `z.uuid()`'s own message, `parseInput(uuid, req.params.id)` throws.
     private static func pathId(_ request: InProcessRequest) throws -> String {
-        guard let id = request.pathParameters["id"],
-            id.range(
-                of: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-                options: .regularExpression) != nil
-        else {
+        guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isZodUUID(id) else {
             throw BackendHTTPError.validation("Invalid UUID")
         }
         return id

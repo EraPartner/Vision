@@ -2364,9 +2364,14 @@ export async function evaluateWarmupRun(script: unknown): Promise<unknown> {
   ];
   const events = new Map<string, string[]>(chains.map((chain) => [chain, []]));
   const trace = (chain: string, text: string) => {
-    (events.get(chain) ?? events.set(chain, []).get(chain)!).push(text);
+    const recorded = events.get(chain);
+    if (recorded) {
+      recorded.push(text);
+    } else {
+      events.set(chain, [text]);
+    }
   };
-  const failing = new Set(given.fail ?? []);
+  const failing = new Set(given.fail);
   const maybe = (name: string, run: () => Promise<unknown>) =>
     failing.has(name) ? Promise.reject(new Error(`fixture: ${name}`)) : run();
 

@@ -175,7 +175,7 @@ extension SnapshotBuilder {
         var fullyAssignedUnitInvestments: Set<Double> = []
         for (investmentId, rows) in txnsByInvestment {
             if investmentsById[investmentId] != nil,
-                PortfolioCustody.areLotsFullyAssigned(rows)
+                PortfolioCore.areLotsFullyAssigned(rows)
             {
                 fullyAssignedUnitInvestments.insert(investmentId)
             }
@@ -618,7 +618,7 @@ extension SnapshotBuilder {
                                 (try? decimal(inv.interestRate).dividedBy(decimal(100))
                                     .dividedBy(decimal(365))) ?? .zero
                             accrued = state.closedPrincipalDays
-                                .plus(state.runningInvested.times(decimal(days)))
+                                .plus(state.runningInvested.times(decimal(Double(days))))
                                 .times(dailyRate)
                         }
                     }
@@ -670,7 +670,9 @@ extension SnapshotBuilder {
                     inflationAdjustedValue:
                         cumulativeInflation.gt(.zero)
                         ? round((try? totalValue.dividedBy(cumulativeInflation)) ?? .zero)
-                        : round(totalValue)))
+                        : round(totalValue),
+                    gainLoss: 0,
+                    returnPct: 0))
         }
 
         // Sanitize spike noise from raw price feeds, then compute gain/loss fields after

@@ -98,7 +98,7 @@ import Testing
                 async let first: Void = job.tick()
                 await enteredGet.wait()
                 await job.tick()
-                finishRun.open()
+                await finishRun.open()
                 await first
             } else {
                 for step in ticks {

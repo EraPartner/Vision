@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// The app-side wiring of the warmup (the last P27 sub-phase): the real `WarmupEffects` of
 /// `startup/warmup.ts`'s `runWarmupTasks` composition, each closure bound to the now-ported
@@ -62,7 +63,7 @@ public enum WarmupAdapters {
     final class RepeatingTick: WarmupTimerHandle, Sendable {
         private let task = Mutex<Task<Void, Never>?>(nil)
 
-        func start(_ ms: Double, _ tick: @Sendable () async -> Void) {
+        func start(_ ms: Double, _ tick: @escaping @Sendable () async -> Void) {
             task.withLock { slot in
                 slot = Task {
                     while !Task.isCancelled {
@@ -235,6 +236,7 @@ public enum WarmupAdapters {
             rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
         }
         guard !rowsJSON.isEmpty else { return 0 }
+        let jsonText = "[\(rowsJSON)]"
         return try await database.run { session in
             _ = try session.rows(
                 """
@@ -242,7 +244,7 @@ public enum WarmupAdapters {
                 price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
                 FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
                 """,
-                [.text("[\(rowsJSON)]")])
+                [.text(jsonText)])
             return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
         }
     }
@@ -319,13 +321,18 @@ public enum WarmupAdapters {
                 }
             },
             recordProviderSuccess: { provider in
-                _ = try? database.run { session in
-                    ExchangeRatesArea.recordProvider(session, provider, succeeded: true, error: "")
+                _ = Task<Void, Never> {
+                    _ = try? await database.run { session in
+                        ExchangeRatesArea.recordProvider(session, provider, succeeded: true, error: "")
+                    }
                 }
             },
             recordProviderError: { provider, message in
-                _ = try? database.run { session in
-                    ExchangeRatesArea.recordProvider(session, provider, succeeded: false, error: message)
+                _ = Task<Void, Never> {
+                    _ = try? await database.run { session in
+                        ExchangeRatesArea.recordProvider(
+                            session, provider, succeeded: false, error: message)
+                    }
                 }
             })
         let fxDeps = FxBackfill.Deps(
@@ -357,7 +364,7 @@ public enum WarmupAdapters {
         let refresher = MaterializedViewRefresher(database: database)
         return WarmupEffects(
             hydrateResearchKeys: {
-                let rows = try await database.run { session -> Int in
+                let rows = try await database.run { session -> Int64 in
                     try session.row("SELECT COUNT(*) AS n FROM provider_api_keys")?.int64("n") ?? 0
                 }
                 return Int(rows)
@@ -440,7 +447,7 @@ public enum WarmupAdapters {
     ) async -> WarmupTasks.WarmupPlanHandle {
         let store = dailyJobStore(database: database)
         let now = systemNow
-        await WarmupTasks.run(
+        return await WarmupTasks.run(
             warmupStatus: status,
             effects: effects(database: database),
             scheduler: scheduler(),

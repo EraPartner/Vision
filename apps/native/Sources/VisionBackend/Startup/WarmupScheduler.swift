@@ -109,7 +109,7 @@ enum Warmup {
             guard let price = priceData["price"], price != .null,
                 priceData["source"]?.stringValue != "cached"  // lint:allow string-literal-compare a cached price never rewrites
             else { continue }
-            if case .number(let number)? = price, number.isNaN { continue }
+            if case .number(let number) = price, number.isNaN { continue }
             updates.append((Int(JavaScriptNumber.fromString(key)), price))
         }
         return updates.map { (investmentId: $0.0, price: $0.1) }

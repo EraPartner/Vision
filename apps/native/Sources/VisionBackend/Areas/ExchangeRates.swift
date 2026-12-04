@@ -336,7 +336,8 @@ extension ExchangeRatesArea {
     /// first, else the nearest entry on or before the day.
     static func findRateOnOrBefore(_ index: HistoricalRateIndex, currency: String, date: String) -> Double? {
         if currency == "EUR" { return 1 }  // lint:allow string-literal-compare the currency code of `searchRateIndex`'s shortcut
-        guard let entries = index.first(where: { $0.currency == currency }), !entries.isEmpty else { return nil }
+        guard let match = index.first(where: { $0.currency == currency }), !match.entries.isEmpty else { return nil }
+        let entries = match.entries
         var low = 0
         var high = entries.count - 1
         while low <= high {

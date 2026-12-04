@@ -285,8 +285,8 @@ public struct InProcessBackend: Sendable {
     /// manifest and the request metrics' route keys write their paths.
     static func expressPath(_ segments: [String]) -> String {
         "/" + segments.map { segment in
-            segment.hasPrefix("{"), segment.hasSuffix("}")
-                ? ":" + segment.dropFirst().dropLast() : segment
+            segment.hasPrefix("{") && segment.hasSuffix("}")
+                ? ":" + String(segment.dropFirst().dropLast()) : segment
         }.joined(separator: "/")
     }
 
@@ -369,7 +369,7 @@ public struct RoutingAPITransport: APITransport, APIStreamTransport {
                 queryItems: items, headers: request.headers, body: request.body))
         // The request metrics middleware records what the HTTP plane served itself.
         AdminRequestMetrics.shared.record(
-            routeKey: "\(route.method.rawValue) \(Self.expressPath(route.segments))",
+            routeKey: "\(route.method.rawValue) \(InProcessBackend.expressPath(route.segments))",
             status: response.status, startedMs: startedMs,
             finishedMs: AdminRequestMetrics.nowMs())
         return response

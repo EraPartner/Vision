@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The Apple Foundation Models helper wrapper of `integrations/ollama/appleFoundation.ts`
 /// (ADR-246): the packaged `vision-apple-ai` helper speaks the Ollama `/api/chat` request and
@@ -31,15 +32,15 @@ enum AppleFoundationModel {
         #endif
     }
 
-    private static var lastCheck: (at: Date, available: Bool)?
+    private static let lastCheck = Mutex<(at: Date, available: Bool)?>(nil)
 
     /// `appleModelAvailable`: the helper exists and reports the model ready (60 s cache).
     static func available(now: Date = Date()) -> Bool {
-        if let check = lastCheck, now.timeIntervalSince(check.at) * 1000 < Double(checkTtlMs) {
+        if let check = lastCheck.withLock({ $0 }), now.timeIntervalSince(check.at) * 1000 < Double(checkTtlMs) {
             return check.available
         }
         let result = checkHelper()
-        lastCheck = (now, result)
+        lastCheck.withLock { $0 = (now, result) }
         return result
     }
 

@@ -30,8 +30,11 @@ enum AiModelsArea {
                         "total": .int(models.count),
                     ]))
             } catch let error as OllamaError {
+                // The Node route's "Ollama not reachable: …" 502 is masked by the production
+                // error handler; the Ollama detail survives only in `details.ollamaCode`.
                 throw BackendHTTPError(
-                    status: 502, code: "BAD_GATEWAY", message: "Ollama not reachable: \(error.message)",
+                    status: 502, code: "BAD_GATEWAY",
+                    message: "An internal server error occurred. Please try again later.",
                     details: .object(["ollamaCode": error.code.map(JSONValue.string) ?? .null]))
             }
         }
@@ -80,7 +83,7 @@ enum AiModelsArea {
     /// `modelBodySchema` (`omitPaths`): an optional non-blank `model` body field, as the
     /// generated residency request.
     static func modelBody(_ request: InProcessRequest) throws -> OpenAPI.AiModelResidencyRequest? {
-        guard let body = RequestBody.parse(request.body) else { return nil }
+        guard let body = try RequestBody.parse(request.body) else { return nil }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(InputIssues.expected("object", received: body))
         }
@@ -101,7 +104,8 @@ enum AiModelsArea {
     /// `residencyRoute`: the best-effort warm/release hints, 204 whatever happens. Registered
     /// before the enabled check, so a disabled chat is a no-op rather than a 503.
     static func residency(_ request: InProcessRequest, stack: AiChatStack, warm: Bool) async throws {
-        let model = (try? modelBody(request))?.model ?? AiSettings.defaultModel
+        // The body parse is the route's own 400; only the Ollama calls below are best-effort.
+        let model = try modelBody(request)?.model ?? AiSettings.defaultModel
         guard AiSettings.aiChatEnabled, model != AppleFoundationModel.name else { return }
         do {
             let residency = await stack.tuner.residencyFor(model)

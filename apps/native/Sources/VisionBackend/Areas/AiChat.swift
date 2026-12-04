@@ -7,7 +7,7 @@ import VisionNativeCore
 /// themselves (POST /api/ai/chat and its SSE stream) arrive with the chat sub-phase.
 enum AiChatArea {
     /// `UUID_RE` of the router: case-insensitive, any case passes through unchanged.
-    static let uuidPattern = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    static let uuidPattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 
     /// `MAX_TITLE_LENGTH`.
     static let maxTitleLength = 200
@@ -67,7 +67,7 @@ enum AiChatArea {
                 else {
                     throw BackendHTTPError.notFound("Conversation not found")
                 }
-                return HandlerResult(data: .object(try AiChatRepository.conversationJSON(row)))
+                return HandlerResult(data: try AiChatRepository.conversationJSON(row))
             }
         }
         backend.serve(OpenAPIOperations.DeleteAiConversation.self) { request in
@@ -144,8 +144,9 @@ enum AiChatArea {
             }
         }
 
+        // `z.boolean().optional()`: an absent key passes, an explicit null does not.
         func boolean(_ key: String, _ field: String) -> Bool? {
-            guard let value = object[key], value != .null else { return nil }
+            guard let value = object[key] else { return nil }
             if case .bool(let flag) = value { return flag }
             issues.append("\"\(field)\" must be a boolean")
             return nil

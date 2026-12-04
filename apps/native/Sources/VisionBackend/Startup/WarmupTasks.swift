@@ -99,16 +99,16 @@ public protocol WarmupTimerHandle: Sendable {}
 /// parity test's adapter stores the ticks and fires them as the corpus scripts.
 public struct WarmupScheduler: Sendable {
     public var interval:
-        @Sendable (_ name: String, _ ms: Double, _ tick: @Sendable () async -> Void) -> WarmupTimerHandle?
+        @Sendable (_ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void) -> WarmupTimerHandle?
     public var timeout:
-        @Sendable (_ name: String, _ ms: Double, _ run: @Sendable () async -> Void) -> WarmupTimerHandle?
+        @Sendable (_ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void) -> WarmupTimerHandle?
 
     public init(
         interval: @escaping @Sendable (
-            _ name: String, _ ms: Double, _ tick: @Sendable () async -> Void
+            _ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void
         ) -> WarmupTimerHandle?,
         timeout: @escaping @Sendable (
-            _ name: String, _ ms: Double, _ run: @Sendable () async -> Void
+            _ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void
         ) -> WarmupTimerHandle?
     ) {
         self.interval = interval
@@ -120,16 +120,16 @@ public struct WarmupScheduler: Sendable {
 /// tick (`createDailyJob` in the TypeScript, `DailyJob` here).
 public struct WarmupDailyJobs: Sendable {
     public var priceRefresh:
-        @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
     public var cashflowForecast:
-        @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
     public var holdingGaps:
-        @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
 
     public init(
-        priceRefresh: @escaping @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void,
-        cashflowForecast: @escaping @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void,
-        holdingGaps: @escaping @Sendable (@Sendable () async throws -> Bool) -> @Sendable () async -> Void
+        priceRefresh: @escaping @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void,
+        cashflowForecast: @escaping @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void,
+        holdingGaps: @escaping @Sendable (@escaping @Sendable () async throws -> Bool) -> @Sendable () async -> Void
     ) {
         self.priceRefresh = priceRefresh
         self.cashflowForecast = cashflowForecast
@@ -204,7 +204,7 @@ public enum WarmupTasks {
         dailyJobs: WarmupDailyJobs,
         trace: (@Sendable (String, String) -> Void)? = nil
     ) async -> WarmupPlanHandle {
-        func event(_ chain: String, _ text: String) { trace?(chain, text) }
+        @Sendable func event(_ chain: String, _ text: String) { trace?(chain, text) }
 
         // Load Settings-managed research provider API keys; a failure only logs.
         do {

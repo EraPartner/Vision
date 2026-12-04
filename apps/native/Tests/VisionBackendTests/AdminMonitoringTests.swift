@@ -118,7 +118,7 @@ import VisionNativeCore
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let keys = ResearchProviderKeyService(database: database)
         let fetcher = ParityTests.StubFetcher(
-            stubs: ["https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": .init(status: 200, body: Data("{}".utf8))]
+            stubs: ["https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": .init(status: 200, body: "{}")]
         )
 
         func answer(_ provider: String) async throws -> JSONValue {
@@ -135,7 +135,7 @@ import VisionNativeCore
         // An HTTP error status is the probe's own message, and the failure counter climbs.
         fetcher.replace([
             "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT":
-                .init(status: 500, body: Data("{}".utf8))
+                ParityTests.Stub(status: 500, body: "{}")
         ])
         let httpError = try await answer("binance")
         #expect(httpError.objectValue?["ok"] == .bool(false))
@@ -170,7 +170,7 @@ import VisionNativeCore
         let health = try await database.run { session in
             try AdminMonitoringArea.listHealth(session)
         }
-        guard case .object(let data)? = health.data.objectValue,
+        guard let data = health.data.objectValue,
             case .array(let items)? = data["items"]
         else {
             Issue.record("the health answer has no items")

@@ -41,14 +41,14 @@ import Testing
             switch name {
             case "parseHistorical":
                 let byDate = ExchangeRatesArea.parseEcbHistoricalXml(input(1).stringValue ?? "")
-                return .array(byDate.entries.map { (date, rates) in
-                    .array([.string(date), .array(rates.entries.map { .array([.string($0.0), $0.1]) })])
+                return .array(byDate.entries.map { (date, rates) -> JSValue in
+                    .array([.string(date), .array((rates.objectValue ?? JSObject()).entries.map { .array([.string($0.0), $0.1]) })])
                 })
             case "normalizeDate":
                 return ExchangeRatesArea.normalizeDateInput(input(1)).map(JSValue.string) ?? .null
             case "onOrBefore":
                 let lookback = at(4).map { Int($0.javaScriptNumber) } ?? 7
-                return ExchangeRatesArea.rateOnOrBefore(
+                return try ExchangeRatesArea.rateOnOrBefore(
                     days(at(1)), currency: input(2).stringValue ?? "", date: input(3).stringValue ?? "",
                     maxLookbackDays: lookback
                 ).map { .number($0) } ?? .null

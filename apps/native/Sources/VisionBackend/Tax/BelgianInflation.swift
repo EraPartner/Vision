@@ -11,16 +11,16 @@ import Foundation
 /// instance (the pg driver's shape) cannot arrive over JSON; a string the TypeScript would
 /// hand to `new Date` after the month forms fail is host-timezone-dependent there and reads
 /// as no month here.
-enum BelgianInflation {
+public enum BelgianInflation {
     /// `BelgianInflationRate`.
-    struct Rate: Equatable, Sendable {
-        let month: String
-        let monthlyRate: Double
+    public struct Rate: Equatable, Sendable {
+        public let month: String
+        public let monthlyRate: Double
 
         /// `RATE_DECIMALS`: the stored scale of `monthly_rate`.
         static let rateDecimals = 8
 
-        init(month: String, monthlyRate: Double) {
+        public init(month: String, monthlyRate: Double) {
             self.month = month
             self.monthlyRate = monthlyRate
         }
@@ -30,7 +30,7 @@ enum BelgianInflation {
         init(month: String, unroundedRate: Double) {
             self.init(
                 month: month,
-                monthlyRate: (try? Money.roundMoney(DecimalJS(unroundedRate), places: Rate.rateDecimals))
+                monthlyRate: (try? DecimalMoney.roundMoney(DecimalJS(unroundedRate), places: Rate.rateDecimals))
                     ?? unroundedRate)
         }
     }
@@ -182,7 +182,9 @@ enum BelgianInflation {
     static func parseStatbelMonthString(_ value: JSValue) -> String? {
         if isFalsey(value) { return nil }
         let text = JavaScriptWhitespace.trim(value.javaScriptString)
-        let parts = text.split(whereSeparator: JavaScriptWhitespace.contains).map(String.init)
+        let parts = text
+            .split(whereSeparator: { $0.unicodeScalars.allSatisfy(JavaScriptWhitespace.contains) })
+            .map(String.init)
         guard parts.count >= 2, let monthNumber = monthNumberForName(parts[0].lowercased()),
             let year = parseNumeric(.string(parts[parts.count - 1])), year >= 1900, year <= 2100
         else { return nil }
@@ -208,7 +210,8 @@ enum BelgianInflation {
         guard let year = coalescing(row, ["year", "jaar", "annee", "année"]).flatMap(parseNumeric) else { return nil }
         let rawMonth = coalescing(
             row, ["month_number", "monthnr", "maand_nr", "mois_nr", "month", "maand", "mois"])
-        let monthNumber = rawMonth.flatMap(parseNumeric) ?? rawMonth.flatMap(parseMonthName)
+        let monthNumber = rawMonth.flatMap(parseNumeric)
+            ?? rawMonth.flatMap(parseMonthName).map { Double($0) }
         guard let monthNumber, monthNumber >= 1, monthNumber <= 12 else { return nil }
         return "\(Int(year))-\(String(format: "%02d", Int(monthNumber)))"
     }

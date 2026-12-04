@@ -45,6 +45,10 @@ public final class SQLiteConnection {
     let handle: OpaquePointer
     public let role: Role
 
+    /// `resolveUniqueIndex`'s map of `table(col,…)` to the unique index or constraint
+    /// name, read once on the first unique violation the connection reports.
+    private var uniqueIndexNames: [String: String]?
+
     public static var libraryVersion: String { String(cString: sqlite3_libversion()) }
 
     /// False while a transaction is open (`db.isTransaction` of node:sqlite, negated).
@@ -170,8 +174,54 @@ public final class SQLiteConnection {
         if status != SQLITE_OK {
             let message = errorMessage.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(handle))
             sqlite3_free(errorMessage)
-            throw DatabaseError.translate(sqliteCode: sqlite3_extended_errcode(handle), message: message)
+            throw DatabaseError.translate(
+                sqliteCode: sqlite3_extended_errcode(handle), message: message,
+                resolveUnique: self.uniqueIndexName)
         }
+    }
+
+    /// `resolveUniqueIndex` (connection.ts): the name a unique violation on `table(columns)`
+    /// reports, as PostgreSQL named the index or constraint.
+    func uniqueIndexName(_ table: String, _ columns: [String]) -> String? {
+        if uniqueIndexNames == nil { uniqueIndexNames = (try? readUniqueIndexNames()) ?? [:] }
+        return uniqueIndexNames?["\(table)(\(columns.joined(separator: ",")))"]
+    }
+
+    private func readUniqueIndexNames() throws -> [String: String] {
+        func quoted(_ name: String) -> String { "\"\(name.replacingOccurrences(of: "\"", with: "\"\""))\"" }
+        let pkPattern = try NSRegularExpression(
+            pattern: #"CONSTRAINT\s+"?(\w+)"?\s+PRIMARY\s+KEY"#, options: [.caseInsensitive])
+        var names: [String: String] = [:]
+        let tables = try rows("SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        for table in tables {
+            guard case .text(let name) = try table.value("name") else { continue }
+            let tableSql: String
+            if case .text(let sql) = try table.value("sql") { tableSql = sql } else { tableSql = "" }
+            let pkName =
+                pkPattern.firstMatch(in: tableSql, range: NSRange(tableSql.startIndex..., in: tableSql))
+                .flatMap { Range($0.range(at: 1), in: tableSql) }
+                .map { String(tableSql[$0]) } ?? "\(name)_pkey"
+            for index in try rows("PRAGMA index_list(\(quoted(name)))") {
+                guard case .text(let indexName) = try index.value("name"),
+                    case .integer(let unique) = try index.value("unique"), unique != 0
+                else { continue }
+                let origin: String
+                if case .text(let text) = try index.value("origin") { origin = text } else { origin = "" }
+                let columns = try rows("PRAGMA index_info(\(quoted(indexName)))").map { column -> String in
+                    if case .text(let text) = try column.value("name") { return text }
+                    return "<expr>"
+                }
+                let key = "\(name)(\(columns.joined(separator: ",")))"
+                // sqlite_autoindex_* names stand for a table-level UNIQUE/PRIMARY KEY.
+                let auto = indexName.hasPrefix("sqlite_autoindex_")
+                if names[key] == nil || !auto {
+                    names[key] =
+                        !auto ? indexName
+                        : origin == "pk" ? pkName : "\(name)_\(columns.joined(separator: "_"))_key"  // lint:allow string-literal-compare PRAGMA index_list's origin code
+                }
+            }
+        }
+        return names
     }
 
     /// Runs one statement and returns every row.
@@ -211,7 +261,8 @@ public final class SQLiteConnection {
                 guard status == SQLITE_ROW else {
                     throw DatabaseError.translate(
                         sqliteCode: sqlite3_extended_errcode(handle),
-                        message: String(cString: sqlite3_errmsg(handle)))
+                        message: String(cString: sqlite3_errmsg(handle)),
+                        resolveUnique: self.uniqueIndexName)
                 }
                 var row: [SQLValue] = []
                 row.reserveCapacity(Int(count))

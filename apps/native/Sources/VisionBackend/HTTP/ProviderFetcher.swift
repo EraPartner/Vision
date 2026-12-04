@@ -52,7 +52,8 @@ extension ProviderFetching {
 public struct URLSessionProviderFetcher: ProviderFetching {
     struct TimedOut: Error {}
 
-    private static let session = URLSession(configuration: .ephemeral)
+    /// Internal so the Ollama `post` extension shares the same ephemeral session.
+    static let session = URLSession(configuration: .ephemeral)
 
     /// Refuses every redirect, so the 3xx answer itself is returned.
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {

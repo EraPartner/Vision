@@ -138,7 +138,7 @@ extension QuoteBackfill {
         let parts = ymd.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3,
             parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
-            parts.allSatisfy({ $0.allSatisfy(\.isASCII && $0.isNumber })
+            parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } })
         else { return nil }
         let number = SnapshotBuilder.dayNumber(ymd)
         guard SnapshotBuilder.civilDay(number) == ymd else { return nil }

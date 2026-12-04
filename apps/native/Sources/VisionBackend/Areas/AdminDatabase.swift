@@ -155,8 +155,9 @@ enum AdminDatabaseArea {
         followUps: LedgerFollowUps
     ) {
         backend.serve(OpenAPIOperations.AdminDatabaseStats.self) { _ in
-            try await database.run { session in
-                try stats(session, database: database, state: state)
+            let path = await database.filePath
+            return try await database.run { session in
+                try stats(session, path: path, state: state)
             }
         }
         backend.serve(OpenAPIOperations.AdminDatabaseVacuum.self) { request in
@@ -210,7 +211,7 @@ enum AdminDatabaseArea {
     /// `resolveIdent`: the catalog's own copy of a caller-supplied name, or nil when the
     /// catalog holds no exact case-sensitive match. Every identifier that reaches SQL text
     /// goes through here first.
-    static func resolveIdent(_ name: String, allowed: some Sequence<String>) -> String? {
+    static func resolveIdent(_ name: String, _ allowed: some Sequence<String>) -> String? {
         guard !name.isEmpty else { return nil }
         for candidate in allowed where candidate == name { return candidate }
         return nil
@@ -587,7 +588,7 @@ enum AdminDatabaseArea {
         switch value {
         case .null: return .null
         case .bool(let flag): return .integer(flag ? 1 : 0)
-        case .number(let number): return PlannedArea.looseSQL(.number(number))
+        case .number(let number): return try PlannedArea.looseSQL(.number(number))
         case .string(let text): return .text(text)
         case .array, .object: return .text(value.jsonText)
         }
@@ -638,8 +639,8 @@ extension AdminDatabaseArea {
     /// parse error's message (`JSON.parse` of the raw parameter).
     static func parseFilters(_ raw: String) throws -> [AdminFilter] {
         switch JavaScriptJSON.shared.parse(raw) {
-        case .failure(let message):
-            throw BackendHTTPError.validation("Invalid filters parameter: \(message)")
+        case .failure(let failure):
+            throw BackendHTTPError.validation("Invalid filters parameter: \(failure.message)")
         case .success(let parsed):
             guard case .array(let items)? = parsed else {
                 throw BackendHTTPError.validation(
@@ -647,7 +648,7 @@ extension AdminDatabaseArea {
             }
             var filters: [AdminFilter] = []
             for (index, item) in items.enumerated() {
-                guard case .object(let object)? = item else {
+                guard case .object(let object) = item else {
                     throw BackendHTTPError.validation(
                         "Invalid filters parameter: filters must be an array")
                 }
@@ -785,15 +786,15 @@ extension AdminDatabaseArea {
         var arguments: [SQLValue] = []
         var whereParts: [String] = []
 
-        let filters = request.query("filters").map { try parseFilters($0) } ?? []
+        let filters = try request.query("filters").map { try parseFilters($0) } ?? []
         for filter in filters {
             whereParts.append(
                 try buildFilterFragment(
                     filter, into: &arguments, columnNames: columnNames, storage: info.storage))
         }
 
-        if let where = request.query("where"),
-            !where.trimmingCharacters(in: .whitespaces).isEmpty
+        if let rawWhere = request.query("where"),
+            !rawWhere.trimmingCharacters(in: .whitespaces).isEmpty
         {
             throw BackendHTTPError.validation(
                 "The raw WHERE parameter has been removed. Use the structured filters[] parameter instead.")
@@ -851,7 +852,7 @@ extension AdminDatabaseArea {
                 payload["table"]?.stringValue == safeTable,
                 payload["dir"]?.stringValue == dir,
                 payload["filters"]?.stringValue == digest,
-                payload["orderColumns"]?.arrayValue.map(\.stringValue) == cursorContextOrder,
+                payload["orderColumns"]?.arrayValue == cursorContextOrder.map(JSValue.string),
                 rawValues.count == cursorColumns.count,
                 rawValues.allSatisfy({ $0 == .null || $0.stringValue != nil })
             else {
@@ -912,7 +913,9 @@ extension AdminDatabaseArea {
                         dir: dir, filtersDigest: digest,
                         values: cursorColumns.map { column in
                             last.flatMap { row in
-                                (try? row.value(column.valueKey)).flatMap { value in
+                                // The alias keeps its `::text` hint: SQLRow names columns as
+                                // SQLite reports them.
+                                (try? row.value("\(column.valueKey)::text")).flatMap { value in
                                     value == .null ? nil : storedText(value)
                                 }
                             }
@@ -1000,8 +1003,8 @@ extension AdminDatabaseArea {
 extension AdminDatabaseArea {
     /// `literalForDisplay`: a parameter as the preview shows it.
     static func literalForDisplay(_ value: JSValue) -> String {
-        if value == .null { return "NULL" }
         switch value {
+        case .null: return "NULL"
         case .number(let number): return SQLArguments.javaScriptText(number)
         case .bool(let flag): return flag ? "TRUE" : "FALSE"
         case .object, .array:
@@ -1025,9 +1028,36 @@ extension AdminDatabaseArea {
     /// A built statement: its SQL, the coerced bound arguments, and each argument's
     /// display form for the preview (`MutationSql`).
     struct BoundStatement: Sendable {
+        /// A parameter as `buildMutationSql` pushes it: a column value waits, uncoerced,
+        /// for its storage's `coerceValue` until the statement runs, so a dry run only
+        /// renders the preview.
+        enum Part: Sendable {
+            case value(SQLValue)
+            case column(JSValue, AdminColumnStorage?)
+        }
+
         var sql: String
-        var arguments: [SQLValue]
+        var parts: [Part]
         var literals: [String]
+
+        init(sql: String, arguments: [SQLValue], literals: [String]) {
+            self.sql = sql
+            self.parts = arguments.map(Part.value)
+            self.literals = literals
+        }
+
+        /// `statement.params.map((value, i) => coerceValue(value, statement.storages[i]))`.
+        var arguments: [SQLValue] {
+            get throws {
+                try parts.map { part in
+                    switch part {
+                    case .value(let value): return value
+                    case .column(let value, let storage):
+                        return try AdminDatabaseArea.bound(try AdminDatabaseArea.coerceValue(value, storage))
+                    }
+                }
+            }
+        }
     }
 
     /// `primaryKeyWhere`'s `out`: the bound values in the order the placeholders number
@@ -1038,7 +1068,7 @@ extension AdminDatabaseArea {
         var parts: [String] = []
         for key in info.primaryKey {
             let value = normalizeWrite(pk[key])
-            statement.arguments.append(try bound(try coerceValue(value, info.storage[key])))
+            statement.parts.append(.column(value, info.storage[key]))
             statement.literals.append(literalForDisplay(value))
             parts.append("\(quoteIdent(key)) = \(storagePlaceholder("?", info.storage[key]))")
         }
@@ -1086,11 +1116,11 @@ extension AdminDatabaseArea {
                         "Column \"\(name)\" is generated and cannot be written")
                 }
             }
-            let columnList = names.map { quoteIdent(try requireColumn(info, $0).name) }
+            let columnList = try names.map { quoteIdent(try requireColumn(info, $0).name) }
                 .joined(separator: ", ")
             let placeholders = names.map { name -> String in
                 let value = normalizeWrite(values[name])
-                statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
+                statement.parts.append(.column(value, info.storage[name]))
                 statement.literals.append(literalForDisplay(value))
                 return storagePlaceholder("?", info.storage[name])
             }.joined(separator: ", ")
@@ -1114,16 +1144,16 @@ extension AdminDatabaseArea {
             }
             let assignments = names.map { name -> String in
                 let value = normalizeWrite(set[name])
-                statement.arguments.append(try bound(try coerceValue(value, info.storage[name])))
+                statement.parts.append(.column(value, info.storage[name]))
                 statement.literals.append(literalForDisplay(value))
                 return "\(quoteIdent(name)) = \(storagePlaceholder("?", info.storage[name]))"
             }.joined(separator: ", ")
-            let where = try primaryKeyWhere(pk, info, into: &statement)
-            statement.sql = "UPDATE \(tbl) SET \(assignments) WHERE \(where) RETURNING *"
+            let keyWhere = try primaryKeyWhere(pk, info, into: &statement)
+            statement.sql = "UPDATE \(tbl) SET \(assignments) WHERE \(keyWhere) RETURNING *"
             return statement
         case .delete:
-            let where = try primaryKeyWhere(pk, info, into: &statement)
-            statement.sql = "DELETE FROM \(tbl) WHERE \(where)"
+            let keyWhere = try primaryKeyWhere(pk, info, into: &statement)
+            statement.sql = "DELETE FROM \(tbl) WHERE \(keyWhere)"
             return statement
         case nil:
             throw BackendHTTPError.validation("Unknown op: \(change.op.javaScriptString)")
@@ -1181,14 +1211,7 @@ extension AdminDatabaseArea {
     ) throws -> String {
         var parts: [String] = []
         for key in info.primaryKey {
-            let value = try row.value(key)
-            switch value {
-            case .null: statement.arguments.append(.null)
-            case .integer(let number): statement.arguments.append(.integer(number))
-            case .real(let number): statement.arguments.append(.real(number))
-            case .text(let text): statement.arguments.append(.text(text))
-            case .blob(let bytes): statement.arguments.append(.blob(bytes))
-            }
+            statement.parts.append(.value(try row.value(key)))
             parts.append("\(quoteIdent(key)) = \(storagePlaceholder("?", info.storage[key]))")
         }
         return parts.joined(separator: " AND ")
@@ -1201,9 +1224,9 @@ extension AdminDatabaseArea {
     ) throws -> JSONValue? {
         guard let row else { return nil }
         var statement = BoundStatement(sql: "", arguments: [], literals: [])
-        let where = try rowKeyWhere(row, info, into: &statement)
+        let keyWhere = try rowKeyWhere(row, info, into: &statement)
         return try session.row(
-            "SELECT * FROM \(quoteIdent(table)) WHERE \(where)", statement.arguments
+            "SELECT * FROM \(quoteIdent(table)) WHERE \(keyWhere)", statement.arguments
         ).map { try rowJSON($0, info) }
     }
 
@@ -1240,7 +1263,7 @@ extension AdminDatabaseArea {
             let statement = try buildMutationSql(table, change, info, index: index)
             let row = try session.row(statement.sql, statement.arguments)
             // The committed log carries the pk; the answer carries only op and after.
-            let answer: [String: JSONValue] = ["op": .string("insert")]
+            var answer: [String: JSONValue] = ["op": .string("insert")]
             if let after = try readBack(session, table, row, info) { answer["after"] = after }
             return .object(answer)
         }
@@ -1331,7 +1354,13 @@ extension AdminDatabaseArea {
             results = try session.transaction {
                 var applied: [JSONValue] = []
                 for (index, change) in changes.enumerated() {
-                    applied.append(try applyOne(session, safeTable, change, info, index: index))
+                    // `applied.push({ op, after })`: the pk goes only to the commit log.
+                    var result = try applyOne(session, safeTable, change, info, index: index)
+                    if case .object(var fields) = result {
+                        fields["pk"] = nil
+                        result = .object(fields)
+                    }
+                    applied.append(result)
                 }
                 return applied
             }
@@ -1412,7 +1441,7 @@ extension AdminDatabaseArea {
                 """)
             state.hasDbstat.withLock { $0 = true }
             var sizes: [String: Int64] = [:]
-            for row in rows { sizes[try row.text("table_name")] = try row.int64("size_bytes") }
+            for row in rows { sizes[try row.text("table_name")] = try row.int64("size_bytes::bigint") }
             return sizes
         } catch let error as DatabaseError
         where error.message.contains("no such table: dbstat") {
@@ -1427,8 +1456,10 @@ extension AdminDatabaseArea {
     /// log, with the page counters as the fallback.
     static func readDatabaseBytes(_ session: BackendSession, path: String?) throws -> Int64 {
         if let path, path != ":memory:" {
-            let main = (try? FileManager.default.attributesForItem(atPath: path)[.size] as? Int64)
-            let wal = (try? FileManager.default.attributesForItem(atPath: path + "-wal")[.size] as? Int64)
+            let main = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?
+                .int64Value
+            let wal = (try? FileManager.default.attributesOfItem(atPath: path + "-wal")[.size] as? NSNumber)?
+                .int64Value
             if let main { return main + (wal ?? 0) }
         }
         let row = try session.row(
@@ -1436,24 +1467,25 @@ extension AdminDatabaseArea {
             SELECT c.page_count * s.page_size AS "size_bytes::bigint"
               FROM pragma_page_count AS c, pragma_page_size AS s
             """)
-        return (try? row?.int64("size_bytes")) ?? 0
+        return try row?.int64("size_bytes::bigint") ?? 0
     }
 
     /// `GET /database/stats`: the table stats and the database's size. `last_vacuum` and
     /// `last_analyze` are this process's own bookkeeping, null before the first run. The
     /// table sizes come from dbstat, or read as unknown when the SQLite build lacks it.
     static func stats(
-        _ session: BackendSession, database: BackendDatabase, state: State
+        _ session: BackendSession, path: String?, state: State
     ) throws -> HandlerResult {
         let names = try listUserTables(session).sorted()
         var liveRows: [String: Int64] = [:]
         if !names.isEmpty {
             let counts = try session.rows(
                 names.map {
-                    "SELECT \(quoteIdent($0)) AS table_name, count(*) AS \"live_rows::bigint\" FROM \(quoteIdent($0))"
+                    "SELECT ? AS table_name, count(*) AS \"live_rows::bigint\" FROM \(quoteIdent($0))"
                 }
-                    .joined(separator: " UNION ALL "))
-            for row in counts { liveRows[try row.text("table_name")] = try row.int64("live_rows") }
+                    .joined(separator: " UNION ALL "),
+                names.map { SQLValue.text($0) })
+            for row in counts { liveRows[try row.text("table_name")] = try row.int64("live_rows::bigint") }
         }
         let sizes = try readTableSizes(session, state: state)
         var tables: [[String: JSONValue]] = []
@@ -1474,12 +1506,12 @@ extension AdminDatabaseArea {
         }
         tables.sort { a, b in
             let bySize = count(b, "size_bytes") - count(a, "size_bytes")
-            if bySize != 0 { return bySize > 0 }
+            if bySize != 0 { return bySize < 0 }
             let byRows = count(b, "live_rows") - count(a, "live_rows")
-            if byRows != 0 { return byRows > 0 }
+            if byRows != 0 { return byRows < 0 }
             return (a["table_name"]?.stringValue ?? "") < (b["table_name"]?.stringValue ?? "")
         }
-        let bytes = try readDatabaseBytes(session, path: database.filePath)
+        let bytes = try readDatabaseBytes(session, path: path)
         return HandlerResult(
             data: .object([
                 "tables": .array(tables.map(JSONValue.object)),
@@ -1571,13 +1603,13 @@ extension AdminDatabaseArea {
         }
     }
 
-    /// The `{ constraint, dbDetail }` details of the constraint errors, absent when both
-    /// are nil, as the route's `details` object.
+    /// The `{ constraint, ...detail }` details of the constraint errors: always an object,
+    /// empty when the driver named neither (the undefined keys drop out of the JSON).
     static func merged(constraint: String?, detail: String?) -> JSONValue? {
         var object: [String: JSONValue] = [:]
         if let constraint { object["constraint"] = .string(constraint) }
         if let detail { object["dbDetail"] = .string(detail) }
-        return object.isEmpty ? nil : .object(object)
+        return .object(object)
     }
 }
 
@@ -1586,7 +1618,9 @@ enum AdminVacuumBody {
     /// The schema's own issues, joined with `"; "`: a non-string `table`, and a length
     /// check that runs whenever the value has one.
     static func validate(_ body: JSValue) throws {
-        guard case .object(let object)? = body else { return }
+        guard case .object(let object) = body else {
+            throw BackendHTTPError.validation(SplitsArea.expectedObject(body))
+        }
         guard let table = object["table"] else { return }
         switch table {
         case .null, .string:
@@ -1610,7 +1644,7 @@ enum AdminVacuumBody {
 
     /// The body's `table`, null and absent both reading as "the whole file".
     static func table(_ body: JSValue) -> String? {
-        guard case .object(let object)? = body, case .string(let name)? = object["table"] else {
+        guard case .object(let object) = body, case .string(let name)? = object["table"] else {
             return nil
         }
         return name
@@ -1664,7 +1698,7 @@ enum AdminMutateBody {
             var changes: [AdminChange] = []
             if case .array(let items)? = object["changes"] {
                 for item in items {
-                    guard case .object(let change)? = item else { continue }
+                    guard case .object(let change) = item else { continue }
                     changes.append(
                         AdminChange(
                             op: change["op"] ?? .null,
