@@ -146,7 +146,7 @@ enum CategoriesArea {
         }
         backend.serve(OpenAPIOperations.CreateCategoryNode.self) { request in
             let parsed = try CategoriesArea.parse(nodeCreateSchema, try RequestBody.parseJavaScript(request.body))
-            let input = CategoriesArea.nodeCreateBody(parsed)
+            let input = try CategoriesArea.nodeCreateBody(parsed)
             let result = try await database.run { session in try CategoriesArea.createNode(session, input) }
             views.schedule()
             return result
@@ -154,7 +154,7 @@ enum CategoriesArea {
         backend.serve(OpenAPIOperations.UpdateCategoryNode.self) { request in
             let (id, raw) = try CategoriesArea.pathId(request)
             let parsed = try CategoriesArea.parse(nodeUpdateSchema, try RequestBody.parseJavaScript(request.body))
-            let input = CategoriesArea.nodeUpdateBody(parsed)
+            let input = try CategoriesArea.nodeUpdateBody(parsed)
             let result = try await database.run { session in
                 try CategoriesArea.updateNode(session, id: id, segment: raw, input)
             }
@@ -329,11 +329,13 @@ enum CategoriesArea {
     static func nodeUpdateBody(_ input: JSObject) throws -> OpenAPI.CategoryNodeUpdate {
         let parent = try optionalCategoryId(input["parentId"])
         let description = optionalText(input["description"])
+        var isActive: Bool?
+        if case .bool(let flag)? = input["is_active"] { isActive = flag }
         return OpenAPI.CategoryNodeUpdate(
             name: input["name"]?.stringValue,
             parentId: parent.map { $0.map(Nullable.value) ?? .null } ?? .absent,
             description: description.map { $0.map(Nullable.value) ?? .null } ?? .absent,
-            isActive: if case .bool(let flag)? = input["is_active"] { flag } else { nil })
+            isActive: isActive)
     }
 
     static func createNode(_ session: BackendSession, _ input: OpenAPI.CategoryNodeCreate) throws -> HandlerResult {
