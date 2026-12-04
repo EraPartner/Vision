@@ -312,8 +312,25 @@ extension SnapshotBuilder {
                     destinationAccountId: try row.optionalInt64("destination_account_id")
                         .map(Double.init),
                     feeUnits: try row.text("fee_units"),
-                    sourceRecordHash: try row.optionalText("source_record_hash"))
+                    sourceRecordHash: try row.optionalText("source_record_hash"),
+                    adjustmentKind: try row.optionalText("adjustment_kind"),
+                    basisPolicy: try row.optionalText("basis_policy"),
+                    eligibleSourceRecordHashes: eligibleHashes(
+                        try row.optionalText("eligible_source_record_hashes::json")),
+                    incomeRecognitionRole: try row.optionalText("income_recognition_role"))
             }
+    }
+
+    /// The `eligible_source_record_hashes::json` text as the JSON array it holds: a string
+    /// stays, anything else is nil, and a missing or non-array value is empty.
+    static func eligibleHashes(_ text: String?) -> [String?] {
+        guard let text, !text.isEmpty, case .array(let items)? = JSValue.parse(Data(text.utf8)) else {
+            return []
+        }
+        return items.map { item -> String? in
+            if case .string(let value) = item { return value }
+            return nil
+        }
     }
 
     /// `closePrincipalSegment`: a principal change from `day` on accrues at the new principal.
