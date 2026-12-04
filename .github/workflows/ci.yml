@@ -529,18 +529,37 @@ jobs:
             exit 1
           }
 
-      - name: Stream the full swift test run live
+      - name: Find the swift tests that never finish (scratch)
         run: |
           set -uo pipefail
-          ( sleep 1200; echo "=== WATCHDOG: ps ==="; ps aux | grep -E "swift|xctest|Testing" | grep -v grep; echo "=== WATCHDOG: tail of test.log ==="; tail -120 "$RUNNER_TEMP/test.log" | cut -c1-300; echo "=== WATCHDOG: sampling stuck processes ==="; for pid in $(pgrep -f swiftpm; pgrep -f swift-package; pgrep -f xctest); do sample "$pid" 5 -file "$RUNNER_TEMP/sample_$pid.txt" >/dev/null 2>&1 || true; done; for f in "$RUNNER_TEMP"/sample_*.txt; do echo "=== SAMPLE $f ==="; head -300 "$f"; done; echo "=== WATCHDOG DONE ==="; ) &
-          watchdog=$!
-          swift test --package-path apps/native --skip VisionNativeUITests > "$RUNNER_TEMP/test.log" 2>&1
-          status=$?
-          kill $watchdog 2>/dev/null || true
-          echo "=== SLOW TESTS (>=10s) ==="
-          grep -E "passed after|failed after" "$RUNNER_TEMP/test.log" | grep -E "after ([6-9][0-9]|[0-9]{3,})\." | head -120
-          echo "=== LAST EVENTS ==="
-          grep -E "Suite .* started|Test .* started|Test run|recorded an issue|passed|failed" "$RUNNER_TEMP/test.log" | tail -400
+          log="$RUNNER_TEMP/test.log"
+          swift test --package-path apps/native --skip VisionNativeUITests > "$log" 2>&1 &
+          pid=$!
+          last=0; idle=0
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 20
+            size=$(wc -c < "$log")
+            if [ "$size" = "$last" ] && grep -q "✔ Test" "$log"; then idle=$((idle+20)); else idle=0; fi
+            last=$size
+            if [ "$idle" -ge 240 ]; then
+              echo "=== STALLED: no output for ${idle}s ==="
+              sed -n 's/^.*◇ Test \(.*\) started\.$/\1/p' "$log" | sort -u > "$RUNNER_TEMP/started.txt"
+              sed -n -E 's/^.*(✔|✘) Test (.*) (passed|failed)( after.*| with .*)?$/\2/p' "$log" \
+                | sed -E 's/ with [0-9]+ test cases?$//' | sort -u > "$RUNNER_TEMP/done.txt"
+              echo "=== STARTED BUT NOT FINISHED ==="
+              comm -23 "$RUNNER_TEMP/started.txt" "$RUNNER_TEMP/done.txt"
+              echo "=== SUITES STARTED BUT NOT FINISHED ==="
+              sed -n 's/^.*◇ Suite \(.*\) started\.$/\1/p' "$log" | sort -u > "$RUNNER_TEMP/s1.txt"
+              sed -n -E 's/^.*(✔|✘) Suite (.*) (passed|failed) after.*$/\2/p' "$log" | sort -u > "$RUNNER_TEMP/s2.txt"
+              comm -23 "$RUNNER_TEMP/s1.txt" "$RUNNER_TEMP/s2.txt"
+              echo "=== ISSUES ==="
+              grep -E -A8 "recorded an issue|✘" "$log" | grep -v "warning: " | head -200
+              kill "$pid"; pkill -f swiftpm-testing-helper || true
+              exit 1
+            fi
+          done
+          wait "$pid"; status=$?
+          tail -3 "$log"
           echo "=== FULL SUITE DONE status=$status ==="
           exit $status
       - name: Setup toolchain
