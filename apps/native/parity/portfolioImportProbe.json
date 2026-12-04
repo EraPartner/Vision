@@ -1,0 +1,2431 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [],
+  "steps": [
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "VHJhbnNhY3Rpb24gSGlzdG9yeSxIZWFkZXIsRGF0ZSxTeW1ib2wsVHJhbnNhY3Rpb24gVHlwZSxRdWFudGl0eQpUcmFuc2FjdGlvbiBIaXN0b3J5LERhdGEsMjAyNC0wMS0wMSxBQVBMLEJ1eSwxCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "ibkr",
+            "sourceAccountIdentities": []
+          },
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transaction History",
+              "Header",
+              "Date",
+              "Symbol",
+              "Transaction Type",
+              "Quantity"
+            ],
+            "rows": [
+              [
+                "Transaction History",
+                "Data",
+                "2024-01-01",
+                "AAPL",
+                "Buy",
+                "1"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "RGF0ZVRpbWUsSElOLEN1cnJlbmN5X0NvZGUsVHJhbnNhY3Rpb25fVHlwZSxUcmFuc2FjdGlvbl9JRCxPcmRlcl9JRCxTdGFydGluZ19CYWxhbmNlLENsb3NpbmdfQmFsYW5jZQoyMDI0LTAxLTAxLEsxLEVVUixEZXBvc2l0LHQxLG8xLDAsMQoyMDI0LTAxLTAyLEsxLEVVUixEZXBvc2l0LHQyLG8yLDEsMgoyMDI0LTAxLTAzLCBLMsKgLEVVUixEZXBvc2l0LHQzLG8zLDIsMwoyMDI0LTAxLTA0LCxFVVIsRGVwb3NpdCx0NCxvNCwzLDQKMjAyNC0wMS0wNQo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "kinesis",
+            "sourceAccountIdentities": [
+              "K1",
+              "K2"
+            ]
+          },
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "DateTime",
+              "HIN",
+              "Currency_Code",
+              "Transaction_Type",
+              "Transaction_ID",
+              "Order_ID",
+              "Starting_Balance",
+              "Closing_Balance"
+            ],
+            "rows": [
+              [
+                "2024-01-01",
+                "K1",
+                "EUR",
+                "Deposit",
+                "t1",
+                "o1",
+                "0",
+                "1"
+              ],
+              [
+                "2024-01-02",
+                "K1",
+                "EUR",
+                "Deposit",
+                "t2",
+                "o2",
+                "1",
+                "2"
+              ],
+              [
+                "2024-01-03",
+                "K2",
+                "EUR",
+                "Deposit",
+                "t3",
+                "o3",
+                "2",
+                "3"
+              ],
+              [
+                "2024-01-04",
+                "",
+                "EUR",
+                "Deposit",
+                "t4",
+                "o4",
+                "3",
+                "4"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "VHJhbnNhY3Rpb24sVHlwZSxJbnB1dCBDdXJyZW5jeSxJbnB1dCBBbW91bnQsT3V0cHV0IEN1cnJlbmN5LE91dHB1dCBBbW91bnQsVVNEIEVxdWl2YWxlbnQsRGF0ZSAvIFRpbWUgKFVUQykKdDEsRGVwb3NpdCxFVVIsMSxFVVIsMSwxLDIwMjQtMDEtMDEgMDA6MDA6MDAK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "nexo",
+            "sourceAccountIdentities": []
+          },
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transaction",
+              "Type",
+              "Input Currency",
+              "Input Amount",
+              "Output Currency",
+              "Output Amount",
+              "USD Equivalent",
+              "Date / Time (UTC)"
+            ],
+            "rows": [
+              [
+                "t1",
+                "Deposit",
+                "EUR",
+                "1",
+                "EUR",
+                "1",
+                "1",
+                "2024-01-01 00:00:00"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "aWQsdGltZXN0YW1wLHBhaXIsc2lkZSx0eXBlLGV4ZWN1dGVkUHJpY2UsZmlsbGVkQW1vdW50LHRyYWRpbmdGZWUsZmVlQ3VycmVuY3ksc3RhdHVzLG9yZGVySWQKMSwyMDI0LEJUQy9FVVIsYnV5LG1hcmtldCwxLDEsMCxFVVIsZG9uZSxvCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "nexo_pro",
+            "sourceAccountIdentities": []
+          },
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "id",
+              "timestamp",
+              "pair",
+              "side",
+              "type",
+              "executedPrice",
+              "filledAmount",
+              "tradingFee",
+              "feeCurrency",
+              "status",
+              "orderId"
+            ],
+            "rows": [
+              [
+                "1",
+                "2024",
+                "BTC/EUR",
+                "buy",
+                "market",
+                "1",
+                "1",
+                "0",
+                "EUR",
+                "done",
+                "o"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "VHJhbnNhY3RpZWRhdHVtO1Jla2VuaW5nLUlEO1RyYW5zYWN0aWUtSUQ7VHJhbnNhY3RpZXR5cGU7QWN0aWVzO0JvZWtpbmdzYmVkcmFnO0luc3RydW1lbnRzeW1ib29sO0luc3RydW1lbnR2YWx1dGEKMjAyNC0wMS0wMTtTQVhPLTE7MTtUcmFkZTtCdXk7LTEwMDtBQVBMO1VTRAoyMDI0LTAxLTAyO1NBWE8tMjsyO1RyYWRlO1NlbGw7MTAwO0FBUEw7VVNECjIwMjQtMDEtMDM7U0FYTy0xOzM7Q2FzaDtEZXBvc2l0OzUwOztFVVIK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transactiedatum",
+              "Rekening-ID",
+              "Transactie-ID",
+              "Transactietype",
+              "Acties",
+              "Boekingsbedrag",
+              "Instrumentsymbool",
+              "Instrumentvaluta"
+            ],
+            "rows": [
+              [
+                "2024-01-01",
+                "SAXO-1",
+                "1",
+                "Trade",
+                "Buy",
+                "-100",
+                "AAPL",
+                "USD"
+              ],
+              [
+                "2024-01-02",
+                "SAXO-2",
+                "2",
+                "Trade",
+                "Sell",
+                "100",
+                "AAPL",
+                "USD"
+              ],
+              [
+                "2024-01-03",
+                "SAXO-1",
+                "3",
+                "Cash",
+                "Deposit",
+                "50",
+                "",
+                "EUR"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": ";"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "VHJhbnNhY3RpZWRhdHVtO1Jla2VuaW5nLUlEO1RyYW5zYWN0aWUtSUQ7VHJhbnNhY3RpZXR5cGU7QWN0aWVzO0JvZWtpbmdzYmVkcmFnO0luc3RydW1lbnRzeW1ib29sO0luc3RydW1lbnR2YWx1dGEKMjAyNC0wMS0wMTtTQVhPLTE7MTtUcmFkZTtCdXk7LTEwMDtBQVBMO1VTRAoyMDI0LTAxLTAyO1NBWE8tMjsyO1RyYWRlO1NlbGw7MTAwO0FBUEw7VVNECjIwMjQtMDEtMDM7U0FYTy0xOzM7Q2FzaDtEZXBvc2l0OzUwOztFVVIK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transactiedatum",
+              "Rekening-ID",
+              "Transactie-ID",
+              "Transactietype",
+              "Acties",
+              "Boekingsbedrag",
+              "Instrumentsymbool",
+              "Instrumentvaluta"
+            ],
+            "rows": [
+              [
+                "2024-01-01",
+                "SAXO-1",
+                "1",
+                "Trade",
+                "Buy",
+                "-100",
+                "AAPL",
+                "USD"
+              ],
+              [
+                "2024-01-02",
+                "SAXO-2",
+                "2",
+                "Trade",
+                "Sell",
+                "100",
+                "AAPL",
+                "USD"
+              ],
+              [
+                "2024-01-03",
+                "SAXO-1",
+                "3",
+                "Cash",
+                "Deposit",
+                "50",
+                "",
+                "EUR"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "RGF0ZVRpbWUsSElOLEN1cnJlbmN5X0NvZGUsVHJhbnNhY3Rpb25fVHlwZSxUcmFuc2FjdGlvbl9JRCxPcmRlcl9JRCxTdGFydGluZ19CYWxhbmNlLENsb3NpbmdfQmFsYW5jZQpUcmFuc2FjdGlvbixUeXBlLElucHV0IEN1cnJlbmN5LElucHV0IEFtb3VudCxPdXRwdXQgQ3VycmVuY3ksT3V0cHV0IEFtb3VudCxVU0QgRXF1aXZhbGVudCxEYXRlIC8gVGltZSAoVVRDKQo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "DateTime",
+              "HIN",
+              "Currency_Code",
+              "Transaction_Type",
+              "Transaction_ID",
+              "Order_ID",
+              "Starting_Balance",
+              "Closing_Balance"
+            ],
+            "rows": [
+              [
+                "Transaction",
+                "Type",
+                "Input Currency",
+                "Input Amount",
+                "Output Currency",
+                "Output Amount",
+                "USD Equivalent",
+                "Date / Time (UTC)"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "IFRyYW5zYWN0aW9uwqAsIFR5cGXCoCwgSW5wdXQgQ3VycmVuY3nCoCwgSW5wdXQgQW1vdW50wqAsIE91dHB1dCBDdXJyZW5jecKgLCBPdXRwdXQgQW1vdW50wqAsIFVTRCBFcXVpdmFsZW50wqAsIERhdGUgLyBUaW1lIChVVEMpwqAK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "nexo",
+            "sourceAccountIdentities": []
+          },
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transaction",
+              "Type",
+              "Input Currency",
+              "Input Amount",
+              "Output Currency",
+              "Output Amount",
+              "USD Equivalent",
+              "Date / Time (UTC)"
+            ],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "VHJhbnNhY3Rpb24gSGlzdG9yeSxIZWFkZXIsRGF0ZSxTeW1ib2wK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transaction History",
+              "Header",
+              "Date",
+              "Symbol"
+            ],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YTtiO2MKMTsyOzMK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b",
+              "c"
+            ],
+            "rows": [
+              [
+                "1",
+                "2",
+                "3"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YQliCWMKMQkyCTMK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b",
+              "c"
+            ],
+            "rows": [
+              [
+                "1",
+                "2",
+                "3"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": "\t"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YXxiCjF8Mgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": "|"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiO2M7ZAoxLDI7Mzs0Cg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a,b",
+              "c",
+              "d"
+            ],
+            "rows": [
+              [
+                "1,2",
+                "3",
+                "4"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "CgogIAphO2IKMTsyCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": ","
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YTtiO2MKMTsyOzMK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a;b;c"
+            ],
+            "rows": [
+              [
+                "1;2;3"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": "\t"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YQliCjEJMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": "\t"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": "x"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid option: expected one of \",\"|\";\"|\"\t\"|\"|\""
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": ""
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid option: expected one of \",\"|\";\"|\"\t\"|\"|\""
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "latin.csv",
+            "contentType": "text/csv",
+            "base64": "TmFhbTtCZWRyYWcKQ2Fm6TsxCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Naam",
+              "Bedrag"
+            ],
+            "rows": [
+              [
+                "Café",
+                "1"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "encoding": "latin1"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "latin.csv",
+            "contentType": "text/csv",
+            "base64": "TmFhbTtCZWRyYWcKQ2Fm6TsxCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Naam",
+              "Bedrag"
+            ],
+            "rows": [
+              [
+                "Café",
+                "1"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "encoding": "ISO-8859-1"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "latin.csv",
+            "contentType": "text/csv",
+            "base64": "TmFhbTtCZWRyYWcKQ2Fm6TsxCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Naam",
+              "Bedrag"
+            ],
+            "rows": [
+              [
+                "Café",
+                "1"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "encoding": "windows-1252"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "cp.csv",
+            "contentType": "text/csv",
+            "base64": "TmFtZSxBbW91bnQKRXVybyCALDEK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Name",
+              "Amount"
+            ],
+            "rows": [
+              [
+                "Euro €",
+                "1"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "bad.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCv/+LDIK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "ÿþ",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "encoding": "utf-16"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unsupported CSV encoding \"utf-16\""
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "encoding": ""
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "encoding": " UTF8 "
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "77u/YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "Y2Fmw6ksYgrDvCwyCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "café",
+              "b"
+            ],
+            "rows": [
+              [
+                "ü",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "1"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "dGl0bGUKYSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "5"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "0"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "007"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "abc"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid string: must match pattern /^\\d{1,6}$/"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "-1"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid string: must match pattern /^\\d{1,6}$/"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "1234567"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid string: must match pattern /^\\d{1,6}$/"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": ""
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid string: must match pattern /^\\d{1,6}$/"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "1.5",
+          "separator": "?",
+          "encoding": "ebcdic"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid option: expected one of \",\"|\";\"|\"\t\"|\"|\"; Unsupported CSV encoding \"ebcdic\"; Invalid string: must match pattern /^\\d{1,6}$/"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "skipRows": "2"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "dA0KdDINYSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "IGEgLCBiIAogMSAsIDIgCjMKNCw1LDYKNyw4CjksMTAKMTEsMTIKMTMsMTQKMTUsMTYK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ],
+              [
+                "7",
+                "8"
+              ],
+              [
+                "9",
+                "10"
+              ],
+              [
+                "11",
+                "12"
+              ],
+              [
+                "13",
+                "14"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCiJ4LCB5IiwyCiJzYXkgIiJoaSIiIiwzCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "x, y",
+                "2"
+              ],
+              [
+                "say \"hi\"",
+                "3"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCiJ1bmNsb3NlZCwyCjMsNAo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": "parse_error",
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCngieSwyCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": "parse_error",
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "x\"y",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCiJ4InksMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": "parse_error",
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiDQoxLDIKMyw0DTUsNg0K"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ],
+              [
+                "3",
+                "4"
+              ],
+              [
+                "5",
+                "6"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCgoKMSwyCg=="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiLGMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKMSwyLDMKIm9wZW4gcXVvdGVkIGZpZWxkIHRoYXQgeHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHggZW5kcyBsYXRlIiwyLDMKNCw1LDYK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b",
+              "c"
+            ],
+            "rows": [
+              [
+                "1",
+                "2",
+                "3"
+              ],
+              [
+                "1",
+                "2",
+                "3"
+              ],
+              [
+                "1",
+                "2",
+                "3"
+              ],
+              [
+                "1",
+                "2",
+                "3"
+              ],
+              [
+                "1",
+                "2",
+                "3"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": ""
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "Cgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": ";"
+        },
+        "files": []
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "No file uploaded."
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "notes.pdf",
+            "contentType": "application/pdf",
+            "base64": "YSxiCg=="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "File must be a CSV, XLSX or supported XLS workbook"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "upload",
+            "filename": "statement.csv",
+            "contentType": "text/csv",
+            "base64": "YSxiCg=="
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Upload error: Unexpected file field"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "STATEMENT.CSV",
+            "contentType": "text/plain",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "statement.csv",
+            "contentType": "application/octet-stream",
+            "base64": "YSxiCjEsMgo="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "1",
+                "2"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "saxo.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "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"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "saxo",
+            "sourceAccountIdentities": [
+              "SAXO-9",
+              "4711"
+            ]
+          },
+          "detectionError": null,
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "Saxo.XLSX",
+            "contentType": "application/octet-stream",
+            "base64": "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"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": {
+            "source": "saxo",
+            "sourceAccountIdentities": [
+              "SAXO-9"
+            ]
+          },
+          "detectionError": null,
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "two.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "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"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "kinesis.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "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"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "plain.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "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"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {
+          "separator": ";",
+          "skipRows": "2"
+        },
+        "files": [
+          {
+            "name": "file",
+            "filename": "plain.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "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"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": null,
+          "previewError": "parse_error",
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "saxo.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "VHJhbnNhY3RpZWRhdHVtO1Jla2VuaW5nLUlEO1RyYW5zYWN0aWUtSUQ7VHJhbnNhY3RpZXR5cGU7QWN0aWVzO0JvZWtpbmdzYmVkcmFnO0luc3RydW1lbnRzeW1ib29sO0luc3RydW1lbnR2YWx1dGEKMjAyNC0wMS0wMTtTQVhPLTE7MTtUcmFkZTtCdXk7LTEwMDtBQVBMO1VTRAoyMDI0LTAxLTAyO1NBWE8tMjsyO1RyYWRlO1NlbGw7MTAwO0FBUEw7VVNECjIwMjQtMDEtMDM7U0FYTy0xOzM7Q2FzaDtEZXBvc2l0OzUwOztFVVIK"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": null,
+          "preview": {
+            "headers": [
+              "Transactiedatum",
+              "Rekening-ID",
+              "Transactie-ID",
+              "Transactietype",
+              "Acties",
+              "Boekingsbedrag",
+              "Instrumentsymbool",
+              "Instrumentvaluta"
+            ],
+            "rows": [
+              [
+                "2024-01-01",
+                "SAXO-1",
+                "1",
+                "Trade",
+                "Buy",
+                "-100",
+                "AAPL",
+                "USD"
+              ],
+              [
+                "2024-01-02",
+                "SAXO-2",
+                "2",
+                "Trade",
+                "Sell",
+                "100",
+                "AAPL",
+                "USD"
+              ],
+              [
+                "2024-01-03",
+                "SAXO-1",
+                "3",
+                "Cash",
+                "Deposit",
+                "50",
+                "",
+                "EUR"
+              ]
+            ]
+          },
+          "previewError": null,
+          "separator": ";"
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "broken.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "UEsDBHRydW5jYXRlZCBhcmNoaXZl"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": "parse_error",
+          "preview": {
+            "headers": [
+              "PK\u0003\u0004truncated archive"
+            ],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    },
+    {
+      "operationId": "probePortfolioImport",
+      "method": "POST",
+      "path": "/api/portfolio/import/probe",
+      "multipart": {
+        "fields": {},
+        "files": [
+          {
+            "name": "file",
+            "filename": "cut.xlsx",
+            "contentType": "application/octet-stream",
+            "base64": "UEsDBBQAAAAIAAAAAACkAYS4WgEAALUCAAAaAAAAeGwvX3JlbHMvd29ya2Jvb2sueG1sLnJlbHOzsa/IzVEoSy0qzszPs1Uy1DNQUkjNS85PycxLt1UKDXHTtVBSKC5JzEtJzMnPS7VVqkwtVrK34+WyCUrNSSzJzM8rzsgsKFaoyM3JK7ZVyigpKbDS1y9OzkjNTSzWyy9IzavIzUnLL8pNLCnWyy9K1y9ITM5OTE/VNzIwMNMvSkUyQ8nOJgjJTAXPFFulIs8="
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "detected": null,
+          "detectionError": "parse_error",
+          "preview": {
+            "headers": [
+              "PK\u0003\u0004\u0014\u0000\u0000\u0000\b\u0000\u0000\u0000\u0000\u0000¤\u0001¸Z\u0001\u0000\u0000µ\u0002\u0000\u0000\u001a\u0000\u0000\u0000xl/_rels/workbook.xml.rels³±¯ÈÍQ(K-*ÎÌÏ³U2Ô3PRHÍKÎOÉÌK·U"
+            ],
+            "rows": []
+          },
+          "previewError": null,
+          "separator": ","
+        }
+      }
+    }
+  ]
+}

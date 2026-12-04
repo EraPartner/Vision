@@ -30,6 +30,11 @@ enum CSVParse {
         var columns = Columns.none
         /// `trim`: whitespace around unquoted fields and outside quotes is dropped.
         var trim = false
+        /// `record_delimiter`: the record ends tried in order at every position. Empty is
+        /// csv-parse's default, the first line ending found decides for the whole text.
+        var recordDelimiters: [String] = []
+        /// `bom`: a UTF-8 byte order mark at the start is skipped.
+        var bom = false
     }
 
     struct Record: Equatable, Sendable {
@@ -80,8 +85,10 @@ enum CSVParse {
     static func parse(_ text: String, _ options: Options = Options()) throws -> Output {
         let delimiter = Array(options.delimiter.utf8)
         guard !delimiter.isEmpty else { throw Failure(code: .invalidDelimiter) }
-        let buffer = Array(text.utf8)
+        var buffer = Array(text.utf8)
+        if options.bom, buffer.starts(with: [0xEF, 0xBB, 0xBF]) { buffer.removeFirst(3) }
         let count = buffer.count
+        let explicitDelimiters = options.recordDelimiters.map { Array($0.utf8) }.filter { !$0.isEmpty }
         var output = Output()
 
         var recordDelimiter: [UInt8] = []
@@ -117,7 +124,11 @@ enum CSVParse {
         }
 
         func recordDelimiterLength(at position: Int) -> Int {
-            !recordDelimiter.isEmpty && matches(recordDelimiter, at: position) ? recordDelimiter.count : 0
+            if !explicitDelimiters.isEmpty {
+                // `__isRecordDelimiter`: the first listed delimiter that matches here.
+                return explicitDelimiters.first { matches($0, at: position) }?.count ?? 0
+            }
+            return !recordDelimiter.isEmpty && matches(recordDelimiter, at: position) ? recordDelimiter.count : 0
         }
 
         func trimableLength(at position: Int) -> Int {
@@ -197,7 +208,7 @@ enum CSVParse {
                 lines += 1
                 wasRowDelimiter = false
             }
-            if !quoting, recordDelimiter.isEmpty { _ = discover(at: position) }
+            if !quoting, explicitDelimiters.isEmpty, recordDelimiter.isEmpty { _ = discover(at: position) }
             let character = buffer[position]
             raw.append(character)
             if character == carriageReturn || character == lineFeed { wasRowDelimiter = true }
@@ -214,7 +225,7 @@ enum CSVParse {
                         let nextIsTrimable = options.trim && trimableLength(at: position + 1) != 0
                         let nextIsDelimiter = matches(delimiter, at: position + 1)
                         let nextIsRecordDelimiter =
-                            recordDelimiter.isEmpty
+                            explicitDelimiters.isEmpty && recordDelimiter.isEmpty
                             ? discover(at: position + 1) != 0 : recordDelimiterLength(at: position + 1) != 0
                         // `!nextChr`: the end of the text, or a NUL byte.
                         if next == nil || next == 0 || nextIsDelimiter || nextIsRecordDelimiter || nextIsTrimable {

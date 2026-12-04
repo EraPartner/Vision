@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 tags:
   [
     architecture,
@@ -104,7 +104,7 @@ on Vision Demo running.
 | `RuntimeSupervisor`  | Actor. Single instance lock, payload, app port, Demo seeding, start, readiness and quit       |
 | `NativeRuntime`      | Actor. Backend process, PID records, database tool, database and attachment generation switch |
 | `NativeDemo`         | Seed manifest validation, seed activation, verification after start, finalize and rollback    |
-| `DatabaseTool`       | `tools/db-file.js` commands (`verify`, `snapshot`, `create`) and their JSON result line       |
+| `DatabaseTool`       | Database tool commands (`verify`, `snapshot`, `create`), run in-process by `DatabaseFile`     |
 | `DatabaseStatistics` | The SQLite file header (page size, `user_version`, library version) without the backend       |
 | `RuntimePayload`     | Payload location, `manifest.json` verification, the compiled backend                          |
 | `RuntimeFileSystem`  | Protocol seams for files, processes, signals, ports, HTTP, clock and randomness (tests)       |
@@ -163,16 +163,24 @@ unlisted, symlinked or special files; hashed in full once per installed payload,
 
 ### Database tool
 
-`NativeRuntime` runs `tools/db-file.js` through the packaged `vision-backend` executable with
-`BUN_BE_BUN=1`, so the tool uses the backend's own Bun and SQLite. The child gets the allowlisted
-environment plus `NODE_ENV=production`, `VISION_SKIP_DOTENV=1`, `VISION_RUNTIME_ROOT` and
-`VISION_DATABASE_PATH`. `verify <file>` runs `integrity_check`, `foreign_key_check` and reads the
-migration ledger; `snapshot <source> <destination>` writes a consistent copy with `VACUUM INTO`
-and verifies it; `create <file> [seed.sql]` makes a database at the packaged migration head. The
-last stdout line that is a JSON object with a boolean `ok` is the result: a report with the size,
-SHA-256, SQLite version, schema version, pending migrations and (for `verify`) row counts per
-table, or `{ ok: false, error }`, which becomes `DATABASE_VERIFY_FAILED`,
-`DATABASE_SNAPSHOT_FAILED` or `DATABASE_CREATE_FAILED` with the tool's own message.
+Since P29 (ADR-272) `NativeRuntime` runs the database tool in-process, off the actor:
+`DatabaseFile` in VisionBackend ports `apps/node-backend/scripts/db-file.ts` (Electron's
+`tools/db-file.js`) and is injected as `DatabaseFileOperations`, because VisionNativeCore cannot
+import VisionBackend. It reads the payload's `db/migrations`. `verify <file>` opens the file
+read-only and runs `integrity_check`, `foreign_key_check`, the migration plan (no newer or
+edited migration) and a schema comparison with a fresh in-memory install at the same version;
+`snapshot <source> <destination>` writes a consistent copy with `VACUUM INTO` and verifies it;
+`create <file> [seed.sql]` makes a database at the packaged migration head, runs the seed in one
+transaction that must leave the ledger and `foreign_key_check` alone, and leaves it in
+rollback-journal mode. A refused command removes its partial file. Every command returns a report
+with the size, SHA-256, SQLite version, schema version, pending migrations and row counts per
+table; a refusal becomes `DATABASE_VERIFY_FAILED`, `DATABASE_SNAPSHOT_FAILED` or
+`DATABASE_CREATE_FAILED` with the TypeScript tool's own message. `DatabaseFileTests` replays what
+the TypeScript tool recorded in `parity/migrations/ts-migrations.json` (`databaseFile`, written
+by `bun run native:migration-fixtures`): the same reports for the same files, every refusal
+message, and the cleanup of a refused `create`. A snapshot's and a created file's bytes are
+SQLite's own page output, which no Vision document pins; their reports, ledgers and schema
+fingerprints are compared instead of their SHA-256.
 
 ### Database generation switch
 
@@ -990,10 +998,17 @@ prototype properties refused, in-range array indices, `-` appending, `replace` n
 the key, `remove` on `-` taking the first element as `splice(NaN)` does), and build the
 definition the result would write — validated, with the version checks answering the
 409 `ANALYSIS_VERSION_CONFLICT` and a missing analysis the 404. The apply writes through
-the update route the saved writes port serves. `generateAnalysisProposal` calls the
-P25 Ollama upstream and stays on Bun. The `analysisProposals` corpus (12 steps over a
+the update route the saved writes port serves. The `analysisProposals` corpus (12 steps over a
 saved analysis the real create service seeded: the pointer errors, the schema
 rejections, the version conflicts and the applied version history) pins them.
+`generateAnalysisProposal` runs in-process too (P29, `registerGenerate`, registered once the AI
+stack exists): the route's body schema, the saved-analysis lookup, one Ollama chat with the
+tuner's window, the chat model's residency and `format: "json"`, the strict edit contract the
+model's JSON must meet, then the same preview. A failed call or an answer outside the contract is
+the 502 `BAD_GATEWAY` whose message the production handler masks. The
+`analysisProposalGenerate` corpus and its mutations pin it; a proposal that leaves the
+definition unbuildable fails inside the preview's `__buildDefinition` with texts the shared
+preview port does not reproduce, so those answers are not pinned.
 
 The monitor CRUD runs in-process too (`Areas/AnalysisMonitors.swift`, the fifth P23
 sub-phase): the list with the latest observation embedded as the LATERAL join's
@@ -1719,12 +1734,29 @@ investment is an empty breakdown, not a 404), the per-investment transactions an
 `ROW_NUMBER()`-limited bulk read over `json_each`-bound ids (`getInvestmentTransactions`,
 `getBulkPortfolioTransactions`, with `validateIntArray`'s accept set on the ids and the
 opt-in outer `LIMIT`), and the static provider list (`listInvestmentProviders`).
-`getInvestment` is deliberately not registered yet: its `/:id` template would capture the
-unported `GET /api/investments/exposure` and answer a 400 the TS router never sends, because
-its fixed route wins there. The two 60 s Bun response caches over these reads are not
+`getInvestment` is registered with the exposure reads (`Areas/Exposure.swift`). The writes
+follow (P29, `Areas/InvestmentWrites.swift`): `createInvestment` and `updateInvestment` run
+the loose body schema (the bounded numbers, the column widths, the currency), the
+no-DNS provider-URL check, the repository's name, asset-class and case-insensitive symbol
+rules, the create defaults through the write plugin's conversions, and the update's raw
+`SET` clauses (only the decimals via `vision_numeric` and `price_updated_at` via `vision_ts`
+are converted, so a CHECK refusal is a 500); the ticker preference upserts before the UPDATE,
+outside a transaction, as in TypeScript. `deleteInvestment` cascades through the foreign keys.
+The `investmentWrites` corpus and its mutations pin them. The two 60 s Bun response caches over these reads are not
 ported; Swift reads fresh, so a write is visible immediately. The mutated read queries of
 `investments-mutations` (205 steps) replay the same way; the `investments` corpus itself
 waits for the exposure reads, which need the portfolio summary core.
+
+The read-only statement probe runs in-process too (P29, `Areas/PortfolioImportProbe.swift`):
+`probePortfolioImport` (`POST /api/portfolio/import/probe`) reads the file through the portfolio
+upload boundary, checks its `separator`, `encoding` and `skipRows` fields, detects a maintained
+statement by its header signature (IBKR, Kinesis, Nexo, Nexo Pro and Saxo, with the account
+identities a Kinesis or Saxo file carries; a workbook only as a Saxo export), and previews the
+first 16 KiB as `parseCsvText` does. `CSVParse` gained csv-parse's `record_delimiter` list and
+`bom` options for it. SheetJS is not ported: a legacy XLS file and an XLSX workbook with a
+`Deposit` or `Withdrawal` sheet are never detected, where TypeScript can detect the IBKR funding
+workbook (which the Swift import cannot read either). The `portfolioImportProbe` corpus (63
+steps) pins the rest.
 
 The price routes run in-process (`Areas/Prices.swift`, with the pure `VisionBackend/Prices`
 core): `POST /refresh-prices` walks the same live-price chain (`refreshPrices` ->
@@ -1894,6 +1926,16 @@ generated analysis SQL, generated forecast and projection calls, generated bank 
 sampled inputs of the shared helpers, each with what the TypeScript answered. `PortfolioImportPlanParityTests`, `AnalysisFormulaParityTests`, `BelgianTaxParityTests`,
 `AnalysisSQLRulesParityTests`, `ForecastParityTests`, `BankImportParityTests`, `PortfolioAdapterParityTests`, `WorkbookParityTests`, `PriceParityTests`, `MigrationRulesParityTests`, `ReportParityTests` and
 `FoundationParityTests` replay them.
+`MigrationRunner` (`VisionBackend/Persistence`, P29) runs the SQL around `MigrationRules`: the
+verified `VACUUM INTO` pre-migration copy with the newest three kept, then one `BEGIN IMMEDIATE`
+transaction with foreign keys off that creates the `vision_migrations` ledger, applies and records
+each pending migration, refuses foreign key violations and sets `user_version`; `revertLatest`
+runs the latest `.down.sql` the same way. `bun run native:migration-fixtures` records what the
+TypeScript runner leaves on disk into `apps/native/parity/migrations/` (files migrated to version 1
+and to the head, stored raw-DEFLATE compressed, with their ledgers, `user_version`, fingerprints,
+the revert and two failing runs); `MigrationRunnerTests` runs the Swift runner over them in both
+directions.
+
 `ForecastParityTests` compares the random draws exactly and the other numbers to nine digits,
 because `Math.log`, `Math.cos` and `Math.exp` need not round alike in every engine.
 

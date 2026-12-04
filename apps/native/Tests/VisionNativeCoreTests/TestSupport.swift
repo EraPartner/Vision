@@ -573,8 +573,8 @@ func sqliteUserVersion(_ data: Data) -> Int? {
     (try? DatabaseStatistics.parseHeader(data))?.userVersion
 }
 
-/// Fakes wired together like a Mac with a prepared payload: the packaged backend answers
-/// the database tool (`tools/db-file.js`) from the fake file system.
+/// Fakes wired together like a Mac with a prepared payload: `databaseFiles` answers the
+/// in-process database tool (verify, snapshot, create) from the fake file system.
 final class Harness: @unchecked Sendable {
     let fileSystem = FakeFileSystem()
     let runner = FakeRunner()
@@ -610,7 +610,7 @@ final class Harness: @unchecked Sendable {
     /// The database tool commands run, without the tool path (`["verify", file]`).
     var toolCommands: [[String]] { lock.withLock { toolCommandsValue } }
 
-    /// Makes the database tool print `{ ok: false, error }` and exit 1 for a command.
+    /// Makes the database tool fail a command with `message`, as `{ ok: false, error }`.
     func failTool(_ command: String, _ message: String) {
         lock.withLock { toolFailures[command] = message }
     }
@@ -633,8 +633,11 @@ final class Harness: @unchecked Sendable {
     {
         try NativeRuntime(
             layout: layout, runtimeRoot: testRuntimeRoot, appPort: appPort, inheritedEnvironment: environment,
-            dependencies: dependencies)
+            dependencies: dependencies, databaseFiles: databaseFiles)
     }
+
+    /// The in-process database tool over the fake file system.
+    var databaseFiles: any DatabaseFileOperations { FakeDatabaseFiles(harness: self) }
 
     func installPayload() {
         let fs = fileSystem
@@ -697,61 +700,45 @@ final class Harness: @unchecked Sendable {
         switch call.name {
         case "ps":
             return RunResult(stdout: psOutput ?? "\(testRuntimeRoot)/vision-backend\n")
-        case "vision-backend":
-            return try respondDatabaseTool(call)
         default:
             return RunResult()
         }
     }
 
-    private func toolLine(_ object: [String: JSONValue]) -> String {
-        // One line, as the tool prints it (`serialized()` pretty-prints).
-        String(decoding: try! JSONEncoder().encode(JSONValue.object(object)), as: UTF8.self)
-    }
-
-    private func report(_ path: String, counts: Bool) throws -> String {
+    private func report(_ path: String) throws -> DatabaseFileReport {
         let data = try fileSystem.readFile(path)
-        guard let version = sqliteUserVersion(data) else {
-            throw ProcessRunError(
-                executable: "vision-backend", exitStatus: 1, message: "exit 1",
-                stdout: toolLine(["ok": .bool(false), "error": .string("file is not a database")]))
-        }
-        var line: [String: JSONValue] = [
-            "ok": .bool(true),
-            "file": .string(path),
-            "bytes": .int(data.count),
-            "sha256": .string(sha256Hex(data)),
-            "sqliteVersion": .string("3.43.2"),
-            "schemaVersion": .int(version),
-            "pendingMigrations": .int(max(0, Self.packagedSchemaVersion - version)),
-        ]
-        if counts { line["tableCounts"] = .object(tableCounts.mapValues { .int($0) }) }
-        return "[logger] tool started\n" + toolLine(line) + "\n"
+        guard let version = sqliteUserVersion(data) else { throw DatabaseFileFailure("file is not a database") }
+        return DatabaseFileReport(
+            file: path, bytes: data.count, sha256: sha256Hex(data), sqliteVersion: "3.43.2", schemaVersion: version,
+            pendingMigrations: max(0, Self.packagedSchemaVersion - version), tableCounts: tableCounts)
     }
 
-    private func respondDatabaseTool(_ call: FakeRunner.Call) throws -> RunResult {
-        let command = Array(call.arguments.dropFirst())
-        lock.withLock { toolCommandsValue.append(command) }
-        guard call.arguments.first == "\(testRuntimeRoot)/\(RuntimeConstants.packagedDatabaseTool)",
-            call.options.environment["BUN_BE_BUN"] == "1", let verb = command.first
-        else { return RunResult() }
-        if let message = lock.withLock({ toolFailures[verb] }) {
-            throw ProcessRunError(
-                executable: call.executable, exitStatus: 1, message: "exit 1",
-                stdout: toolLine(["ok": .bool(false), "error": .string(message)]))
+    /// The database tool over the fake file system: records the command, then answers it.
+    func runDatabaseTool(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {
+        lock.withLock { toolCommandsValue.append(command.arguments) }
+        guard migrationsDirectory == "\(testRuntimeRoot)/db/migrations", let verb = command.arguments.first else {
+            throw DatabaseFileFailure("unexpected migrations directory \(migrationsDirectory)")
         }
-        switch (verb, command.count) {
-        case ("verify", 2):
-            return RunResult(stdout: try report(command[1], counts: true))
-        case ("snapshot", 3):
-            try fileSystem.writeFile(command[2], try fileSystem.readFile(command[1]), mode: 0o600)
-            return RunResult(stdout: try report(command[2], counts: true))
-        case ("create", 2), ("create", 3):
+        if let message = lock.withLock({ toolFailures[verb] }) { throw DatabaseFileFailure(message) }
+        switch command {
+        case .verify(let file):
+            return try report(file)
+        case .snapshot(let source, let destination):
+            try fileSystem.writeFile(destination, try fileSystem.readFile(source), mode: 0o600)
+            return try report(destination)
+        case .create(let file, _):
             try fileSystem.writeFile(
-                command[1], sqliteDatabase(userVersion: Self.packagedSchemaVersion, body: "created"), mode: 0o600)
-            return RunResult(stdout: try report(command[1], counts: true))
-        default:
-            return RunResult()
+                file, sqliteDatabase(userVersion: Self.packagedSchemaVersion, body: "created"), mode: 0o600)
+            return try report(file)
         }
+    }
+}
+
+/// `Harness.runDatabaseTool` as the runtime's `DatabaseFileOperations`.
+struct FakeDatabaseFiles: DatabaseFileOperations {
+    let harness: Harness
+
+    func run(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {
+        try harness.runDatabaseTool(command, migrationsDirectory: migrationsDirectory)
     }
 }

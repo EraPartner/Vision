@@ -11,7 +11,7 @@ public struct DatabaseFileReport: Sendable, Equatable {
     public let schemaVersion: Int
     /// Migrations this build would still apply when the backend opens it.
     public let pendingMigrations: Int
-    /// Rows per table; only `create` reports them.
+    /// Rows per table; every command of the tool reports them.
     public let tableCounts: [String: Int]?
 
     public init(
@@ -35,6 +35,21 @@ public struct DatabaseFileReport: Sendable, Equatable {
     }
 }
 
+/// The database tool's commands, run in-process (P29, ADR-272): `DatabaseFile.Operations` in
+/// VisionBackend, which this module cannot import, is injected through it.
+public protocol DatabaseFileOperations: Sendable {
+    /// Runs `command` against the migrations in `migrationsDirectory`. A failure throws
+    /// `DatabaseFileFailure` with the message `tools/db-file.js` prints as `error`.
+    func run(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport
+}
+
+/// A database command that failed: `{ ok: false, error }` of the TypeScript tool.
+public struct DatabaseFileFailure: Error, Equatable, Sendable, LocalizedError {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
 /// The result line of a database tool run.
 public enum DatabaseToolOutcome: Sendable, Equatable {
     case report(DatabaseFileReport)
@@ -43,7 +58,7 @@ public enum DatabaseToolOutcome: Sendable, Equatable {
 
 /// The packaged database tool's commands and output (`databaseToolCommand`,
 /// `parseDatabaseToolOutput`).
-public enum DatabaseTool {
+public enum DatabaseTool: Sendable {
     /// `verify <file>`: `integrity_check`, `foreign_key_check` and the migration ledger.
     case verify(String)
     /// `snapshot <source> <destination>`: a consistent copy (`VACUUM INTO`), verified.

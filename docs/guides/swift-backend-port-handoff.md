@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-03
+date: 2026-12-04
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -404,10 +404,11 @@ The pure cores for these are already on main (`BankImport`, `Workbook`, from #43
 
 - [x] Investments: `getInvestments`, `createInvestment`, `updateInvestment`, `deleteInvestment`,
       `getInvestment`, `getInvestmentSummary`
-      (the reads except `getInvestment` are ported in `Areas/Investments.swift` with the corpus
-      `investments-mutations`; `getInvestment` waits for the exposure reads — its `/:id` route
-      template would capture the unported `/api/investments/exposure` until the portfolio
-      summary core lands and those routes come with it)
+      (the reads are ported in `Areas/Investments.swift` with the corpus
+      `investments-mutations`; `getInvestment` landed with the exposure reads in
+      `Areas/Exposure.swift`. The three writes were ticked here before they were ported; they
+      landed in P29, `Areas/InvestmentWrites.swift`, with the `investmentWrites` (84 steps) and
+      `investmentWrites-mutations` (484 steps, seed `0x1e57`) corpora)
 - [x] Portfolio transactions: `getInvestmentTransactions`, `createInvestmentTransaction`,
       `updatePortfolioTransaction`, `deletePortfolioTransaction`, `getBulkPortfolioTransactions`,
       `bulkRetagPortfolioTransactions`
@@ -434,6 +435,9 @@ The reconciliation planner is on main (#432).
       `commitPortfolioImportBatch`
 - [ ] Reconciliation: `previewPortfolioImportReconciliation`, `commitReviewedPortfolioImports`
 - [ ] Uploads: `portfolioImportCsvCustom`, `portfolioImportCsvStream` (hand-written)
+- [x] Probe: `probePortfolioImport` (hand-written; ported in P29,
+      `Areas/PortfolioImportProbe.swift`, `portfolioImportProbe` corpus; no SheetJS, so no XLS
+      or IBKR funding-workbook detection)
 
 ### P19 Portfolio-dependent figures
 
@@ -502,7 +506,12 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `analysisSavedWrites` corpus. The definition contract validation covers the corpus's
       issue classes; the definition-level superRefines (duplicates/references) and the
       scenario schema's structural issues stay with the full contract port)
-- [ ] AI proposals: `generateAnalysisProposal` (needs the P25 Ollama upstream)
+- [x] AI proposals: `generateAnalysisProposal` (ported in P29, `Areas/AnalysisProposals.swift`
+      `registerGenerate`, over the P25 Ollama client with `format: "json"`; the
+      `analysisProposalGenerate` (40 steps) and `analysisProposalGenerate-mutations` (248 steps,
+      seed `0x9e0a`) corpora. A proposal that leaves the definition unbuildable fails in the
+      preview's `__buildDefinition` with a ZodError dump or an engine TypeError text that the
+      shared preview port does not reproduce; those answers are not pinned)
 - [x] AI proposals: `previewAnalysisProposal`, `applyAnalysisProposal` (P23,
       `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
       real create service seeded: the pointer walk, the version checks and the schema rejections)

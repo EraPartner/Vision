@@ -26,6 +26,8 @@ enum AppRuntime {
     static let supervisor = RuntimeSupervisor.live(
         allowPayloadOverride: AppRuntime.isDebugBuild, variant: AppRuntime.variant,
         databaseHolder: AppRuntime.backendDatabase,
+        // The database tool's verify, snapshot and create, in-process (P29).
+        databaseFiles: DatabaseFile.Operations(),
         // The ported warmup (P27). The supervisor starts it only for a launch that runs no
         // compiled backend process (the ADR-270 end state) — while Bun is alive it owns the
         // warmup, so the background work runs exactly once.

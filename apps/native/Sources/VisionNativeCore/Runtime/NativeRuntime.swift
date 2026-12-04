@@ -44,6 +44,8 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     /// The in-process Swift backend's connection (ADR-270): suspended while Bun is stopped,
     /// so no snapshot, restore or switch runs with a second writer on the file.
     private let databaseHolder: (any InProcessDatabaseHolder)?
+    /// The database tool's commands, in-process (P29, ADR-272).
+    private let databaseFiles: (any DatabaseFileOperations)?
     private var appPort: Int
     private var tools: NativeTools?
     private var backendChild: SpawnedChild?
@@ -64,10 +66,12 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         inheritedEnvironment: [String: String],
         dependencies: RuntimeDependencies,
         recordBootPhase: (@Sendable (String, Int) -> Void)? = nil,
-        databaseHolder: (any InProcessDatabaseHolder)? = nil
+        databaseHolder: (any InProcessDatabaseHolder)? = nil,
+        databaseFiles: (any DatabaseFileOperations)? = nil
     ) throws {
         self.recordBootPhase = recordBootPhase
         self.databaseHolder = databaseHolder
+        self.databaseFiles = databaseFiles
         self.layout = layout
         names = try RuntimeNames(runtimeId: layout.runtimeId)
         self.runtimeRoot = PathUtilities.normalize(runtimeRoot)
@@ -428,39 +432,22 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
 
     // MARK: - Database tool
 
-    /// `runDatabaseTool`: `tools/db-file.js` through the packaged backend executable acting
-    /// as Bun, so the tool uses the same Bun and SQLite as the backend. A failure carries the
-    /// tool's own JSON error when it printed one.
+    /// `runDatabaseTool`: the `tools/db-file.js` commands, run in-process by the Swift port
+    /// (`DatabaseFile` in VisionBackend, P29) over the payload's `db/migrations`, off the actor.
+    /// A failure carries the tool's own error message under the command's code.
     private func runDatabaseTool(_ command: DatabaseTool) async throws -> DatabaseFileReport {
-        try await ensureDiscovered()
-        let backend = try requireTools().compiledBackend
-        let tool = PathUtilities.join(runtimeRoot, RuntimeConstants.packagedDatabaseTool)
-        guard fileSystem.isExecutable(backend), fileSystem.info(tool) != nil else {
+        guard let databaseFiles else {
             throw NativeRuntimeError(
                 "DATABASE_TOOL_MISSING", "Vision's database tool is missing from this installation. Reinstall Vision.")
         }
-        let environment = ChildEnvironment.databaseTool(
-            inherited: inheritedEnvironment, layout: layout, runtimeRoot: runtimeRoot)
-        let stdout: String
+        let migrations = PathUtilities.join(runtimeRoot, "db", "migrations")
         do {
-            stdout = try await run(
-                backend, [tool] + command.arguments, timeout: 30 * 60, environment: environment, cwd: runtimeRoot
-            ).stdout
+            return try await runBlocking { try databaseFiles.run(command, migrationsDirectory: migrations) }
+        } catch let failure as DatabaseFileFailure {
+            throw NativeRuntimeError(command.failureCode, failure.message)
         } catch {
-            let output = (error as? ProcessRunError)?.stdout ?? ""
-            if case .failure(let message)? = try? DatabaseTool.parseOutput(output) {
-                throw NativeRuntimeError(command.failureCode, message)
-            }
             throw NativeRuntimeError(
                 command.failureCode, "Vision's database tool failed: \(backupErrorMessage(error))")
-        }
-        switch try DatabaseTool.parseOutput(stdout) {
-        case .report(let report)?:
-            return report
-        case .failure(let message)?:
-            throw NativeRuntimeError(command.failureCode, message)
-        case nil:
-            throw NativeRuntimeError(command.failureCode, "Vision's database tool returned no result")
         }
     }
 

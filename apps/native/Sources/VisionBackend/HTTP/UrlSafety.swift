@@ -91,7 +91,46 @@ enum URLSafety {
     ) throws -> URLComponents {
         func blocked(_ message: String) -> Blocked { Blocked(message: message) }
 
-        guard let url = URLComponents(string: rawURL) else { throw blocked("Invalid URL: \(rawURL)") }
+        let (url, host, isLiteral) = try checkShape(rawURL)
+        if isLiteral { return url }
+
+        let addresses: [String]
+        do {
+            addresses = try resolve(host)
+        } catch {
+            throw blocked("DNS resolution failed for host: \(host)")
+        }
+        guard !addresses.isEmpty else { throw blocked("No DNS records for host: \(host)") }
+        for address in addresses where isBlockedAddress(address) {
+            throw blocked("Host \(host) resolves to a blocked address: \(address)")
+        }
+        return url
+    }
+
+    /// `assertPublicHttpUrl(rawUrl, { resolveDns: false })`: the scheme, credential and
+    /// literal-address checks only; a host name passes without a lookup.
+    static func assertPublicHTTPWithoutDNS(_ rawURL: String) throws {
+        _ = try checkShape(rawURL)
+    }
+
+    /// `new URL(rawUrl)` strips leading and trailing C0 controls and spaces and drops ASCII tab
+    /// and newline anywhere before it parses; the message still quotes the raw input.
+    static func whatwgInput(_ rawURL: String) -> String {
+        var scalars = Array(rawURL.unicodeScalars)
+        while let first = scalars.first, first.value <= 0x20 { scalars.removeFirst() }
+        while let last = scalars.last, last.value <= 0x20 { scalars.removeLast() }
+        scalars.removeAll { $0 == "\t" || $0 == "\n" || $0 == "\r" }  // lint:allow string-literal-compare the WHATWG URL parser's tab and newline set
+        var text = ""
+        text.unicodeScalars.append(contentsOf: scalars)
+        return text
+    }
+
+    /// The checks before the DNS lookup: the parsed URL, its host, and whether the host is
+    /// an IP literal (already checked).
+    private static func checkShape(_ rawURL: String) throws -> (URLComponents, String, Bool) {
+        func blocked(_ message: String) -> Blocked { Blocked(message: message) }
+
+        guard let url = URLComponents(string: whatwgInput(rawURL)) else { throw blocked("Invalid URL: \(rawURL)") }
         guard let scheme = url.scheme?.lowercased() else { throw blocked("Invalid URL: \(rawURL)") }
         guard allowedProtocols.contains(scheme) else {
             throw blocked("Blocked URL scheme \"\(scheme):\" — only http and https are allowed")
@@ -109,19 +148,8 @@ enum URLSafety {
             if isBlockedAddress(literal) {
                 throw blocked("Blocked private/loopback address: \(host)")
             }
-            return url
+            return (url, host, true)
         }
-
-        let addresses: [String]
-        do {
-            addresses = try resolve(host)
-        } catch {
-            throw blocked("DNS resolution failed for host: \(host)")
-        }
-        guard !addresses.isEmpty else { throw blocked("No DNS records for host: \(host)") }
-        for address in addresses where isBlockedAddress(address) {
-            throw blocked("Host \(host) resolves to a blocked address: \(address)")
-        }
-        return url
+        return (url, host, false)
     }
 }

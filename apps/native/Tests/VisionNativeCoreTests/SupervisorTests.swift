@@ -60,7 +60,8 @@ private func makeSupervisor(
             homeDirectory: testHome,
             resourcesDirectory: bundleResources,
             readinessAttempts: readinessAttempts,
-            allowPayloadOverride: true),
+            allowPayloadOverride: true,
+            databaseFiles: harness.databaseFiles),
         dependencies: harness.dependencies,
         instanceLock: lock,
         logger: log)

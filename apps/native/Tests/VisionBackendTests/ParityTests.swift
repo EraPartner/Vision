@@ -503,6 +503,14 @@ import VisionNativeCore
         try await Self.replay("investments")
     }
 
+    @Test func investmentWrites() async throws {
+        try await Self.replay("investmentWrites")
+    }
+
+    @Test func portfolioImportProbe() async throws {
+        try await Self.replay("portfolioImportProbe")
+    }
+
     @Test func bankBalances() async throws {
         try await Self.replay("bank-balances")
     }
@@ -586,6 +594,10 @@ import VisionNativeCore
         try await Self.replay("analysisProposals")
     }
 
+    @Test func analysisProposalGenerate() async throws {
+        try await Self.replay("analysisProposalGenerate")
+    }
+
     @Test func analysisMonitors() async throws {
         try await Self.replay("analysisMonitors")
     }
@@ -604,13 +616,14 @@ import VisionNativeCore
         "recipients-mutations", "transactions-mutations", "planned-mutations", "importParsers-mutations",
         "importBatches-mutations",
         "importReview-mutations", "importUploads-mutations", "investments-mutations",
-        "portfolio-transactions-mutations", "prices-mutations", "exposure-mutations",
+        "investmentWrites-mutations", "portfolio-transactions-mutations", "prices-mutations", "exposure-mutations",
         "portfolio-parsers-mutations", "portfolio-batches-mutations",
         "portfolio-overrides-mutations", "portfolio-reconciliation-mutations",
         "portfolio-commit-mutations", "portfolio-uploads-mutations",
         "portfolio-rollback-mutations", "portfolio-repairs-mutations", "portfolio-figures-mutations",
         "account-totals-mutations", "bank-balances-mutations", "savedCharts-mutations",
         "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
+        "analysisProposalGenerate-mutations",
         "aiResearchDocuments-mutations", "aiResearch-mutations", "adminDatabase-mutations",
         "adminProviders-mutations",
     ])
@@ -652,12 +665,13 @@ import VisionNativeCore
         let replayed: Set<String> = [
             "tags", "settings", "accounts", "recipients", "planned", "splits", "attachments", "categories",
             "transactions", "exchange-rates", "exchange-rates-empty", "importParsers", "importBatches",
-            "importReview", "importCommit", "info", "importUploads", "investments", "bank-balances",
+            "importReview", "importCommit", "info", "importUploads", "investments", "investmentWrites",
+            "portfolioImportProbe", "bank-balances",
             "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations",
             "categories-mutations", "recipients-mutations", "transactions-mutations", "planned-mutations",
             "importParsers-mutations", "importBatches-mutations", "importReview-mutations",
-            "importUploads-mutations", "investments-mutations", "portfolio-transactions-mutations",
-            "aggregations", "forecast",
+            "importUploads-mutations", "investments-mutations", "investmentWrites-mutations",
+            "portfolio-transactions-mutations", "aggregations", "forecast",
             "prices-mutations", "exposure-mutations", "portfolio-parsers-mutations",
             "portfolio-batches-mutations", "portfolio-overrides-mutations",
             "portfolio-reconciliation-mutations", "portfolio-commit-mutations",
@@ -670,6 +684,7 @@ import VisionNativeCore
             "research", "researchMacro", "researchForecast", "researchMappings",
             "aiConversations", "aiModels", "aiChat", "aiResearchDocuments", "aiResearch",
             "aiConversations-mutations", "aiModels-mutations", "aiChat-mutations",
+            "analysisProposalGenerate", "analysisProposalGenerate-mutations",
             "aiResearchDocuments-mutations", "aiResearch-mutations",
             "adminDatabase", "adminDatabase-mutations", "adminProviders",
             "adminProviders-mutations",
