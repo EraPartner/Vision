@@ -34,6 +34,8 @@ public struct SupervisorConfiguration: Sendable {
     /// The in-process Swift backend's connection, which the runtime suspends while Bun is
     /// stopped (ADR-270).
     public var databaseHolder: (any InProcessDatabaseHolder)?
+    /// The database tool's commands (`verify`, `snapshot`, `create`), in-process (P29).
+    public var databaseFiles: (any DatabaseFileOperations)?
     /// The ported warmup (P27) of a launch that serves the whole backend in-process — no
     /// compiled backend process, the ADR-270 end state. While the compiled Bun backend is
     /// alive it keeps owning the warmup, so the background work runs exactly once; the
@@ -49,9 +51,11 @@ public struct SupervisorConfiguration: Sendable {
         allowPayloadOverride: Bool = false,
         variant: NativeVariant = .standard,
         databaseHolder: (any InProcessDatabaseHolder)? = nil,
+        databaseFiles: (any DatabaseFileOperations)? = nil,
         inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) {
         self.databaseHolder = databaseHolder
+        self.databaseFiles = databaseFiles
         self.environment = environment
         self.homeDirectory = homeDirectory
         self.resourcesDirectory = resourcesDirectory
@@ -107,6 +111,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         allowPayloadOverride: Bool,
         variant: NativeVariant = .standard,
         databaseHolder: (any InProcessDatabaseHolder)? = nil,
+        databaseFiles: (any DatabaseFileOperations)? = nil,
         inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) -> RuntimeSupervisor {
         let userData = variant.userDataDirectory(homeDirectory: homeDirectory)
@@ -114,7 +119,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             configuration: SupervisorConfiguration(
                 environment: environment, homeDirectory: homeDirectory, resourcesDirectory: resourcesDirectory,
                 allowPayloadOverride: allowPayloadOverride, variant: variant, databaseHolder: databaseHolder,
-                inProcessWarmup: inProcessWarmup),
+                databaseFiles: databaseFiles, inProcessWarmup: inProcessWarmup),
             dependencies: .live(),
             instanceLock: FileInstanceLock(),
             logger: FileRuntimeLog(path: PathUtilities.join(userData, "logs", "main.log"), rotate: false)
@@ -227,7 +232,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             inheritedEnvironment: configuration.environment,
             dependencies: dependencies,
             recordBootPhase: { phase, milliseconds in log.log("log", "[runtime] \(phase) \(milliseconds) ms") },
-            databaseHolder: configuration.databaseHolder)
+            databaseHolder: configuration.databaseHolder,
+            databaseFiles: configuration.databaseFiles)
         self.runtime = runtime
 
         try enterLaunchPhase(.preparingDatabase)

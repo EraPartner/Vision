@@ -104,7 +104,7 @@ on Vision Demo running.
 | `RuntimeSupervisor`  | Actor. Single instance lock, payload, app port, Demo seeding, start, readiness and quit       |
 | `NativeRuntime`      | Actor. Backend process, PID records, database tool, database and attachment generation switch |
 | `NativeDemo`         | Seed manifest validation, seed activation, verification after start, finalize and rollback    |
-| `DatabaseTool`       | `tools/db-file.js` commands (`verify`, `snapshot`, `create`) and their JSON result line       |
+| `DatabaseTool`       | Database tool commands (`verify`, `snapshot`, `create`), run in-process by `DatabaseFile`     |
 | `DatabaseStatistics` | The SQLite file header (page size, `user_version`, library version) without the backend       |
 | `RuntimePayload`     | Payload location, `manifest.json` verification, the compiled backend                          |
 | `RuntimeFileSystem`  | Protocol seams for files, processes, signals, ports, HTTP, clock and randomness (tests)       |
@@ -163,16 +163,24 @@ unlisted, symlinked or special files; hashed in full once per installed payload,
 
 ### Database tool
 
-`NativeRuntime` runs `tools/db-file.js` through the packaged `vision-backend` executable with
-`BUN_BE_BUN=1`, so the tool uses the backend's own Bun and SQLite. The child gets the allowlisted
-environment plus `NODE_ENV=production`, `VISION_SKIP_DOTENV=1`, `VISION_RUNTIME_ROOT` and
-`VISION_DATABASE_PATH`. `verify <file>` runs `integrity_check`, `foreign_key_check` and reads the
-migration ledger; `snapshot <source> <destination>` writes a consistent copy with `VACUUM INTO`
-and verifies it; `create <file> [seed.sql]` makes a database at the packaged migration head. The
-last stdout line that is a JSON object with a boolean `ok` is the result: a report with the size,
-SHA-256, SQLite version, schema version, pending migrations and (for `verify`) row counts per
-table, or `{ ok: false, error }`, which becomes `DATABASE_VERIFY_FAILED`,
-`DATABASE_SNAPSHOT_FAILED` or `DATABASE_CREATE_FAILED` with the tool's own message.
+Since P29 (ADR-272) `NativeRuntime` runs the database tool in-process, off the actor:
+`DatabaseFile` in VisionBackend ports `apps/node-backend/scripts/db-file.ts` (Electron's
+`tools/db-file.js`) and is injected as `DatabaseFileOperations`, because VisionNativeCore cannot
+import VisionBackend. It reads the payload's `db/migrations`. `verify <file>` opens the file
+read-only and runs `integrity_check`, `foreign_key_check`, the migration plan (no newer or
+edited migration) and a schema comparison with a fresh in-memory install at the same version;
+`snapshot <source> <destination>` writes a consistent copy with `VACUUM INTO` and verifies it;
+`create <file> [seed.sql]` makes a database at the packaged migration head, runs the seed in one
+transaction that must leave the ledger and `foreign_key_check` alone, and leaves it in
+rollback-journal mode. A refused command removes its partial file. Every command returns a report
+with the size, SHA-256, SQLite version, schema version, pending migrations and row counts per
+table; a refusal becomes `DATABASE_VERIFY_FAILED`, `DATABASE_SNAPSHOT_FAILED` or
+`DATABASE_CREATE_FAILED` with the TypeScript tool's own message. `DatabaseFileTests` replays what
+the TypeScript tool recorded in `parity/migrations/ts-migrations.json` (`databaseFile`, written
+by `bun run native:migration-fixtures`): the same reports for the same files, every refusal
+message, and the cleanup of a refused `create`. A snapshot's and a created file's bytes are
+SQLite's own page output, which no Vision document pins; their reports, ledgers and schema
+fingerprints are compared instead of their SHA-256.
 
 ### Database generation switch
 

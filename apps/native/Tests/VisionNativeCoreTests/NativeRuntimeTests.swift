@@ -235,7 +235,7 @@ import Testing
 }
 
 @Suite struct NativeRuntimeDatabaseToolTests {
-    @Test func verifyRunsThePackagedToolThroughTheBackendExecutable() async throws {
+    @Test func verifyRunsTheToolInProcessOverThePayloadMigrations() async throws {
         let harness = try Harness()
         let data = harness.installDatabase()
         let report = try await harness.makeRuntime().verifyDatabaseFile(harness.layout.database)
@@ -244,13 +244,9 @@ import Testing
         #expect(report.schemaVersion == Harness.packagedSchemaVersion)
         #expect(report.pendingMigrations == 0)
         #expect(report.tableCounts == harness.tableCounts)
-
-        let call = try #require(harness.runner.calls(named: "vision-backend").last)
-        #expect(call.arguments == ["\(testRuntimeRoot)/tools/db-file.js", "verify", harness.layout.database])
-        #expect(call.options.cwd == testRuntimeRoot)
-        #expect(call.options.environment["BUN_BE_BUN"] == "1")
-        #expect(call.options.environment["VISION_SKIP_DOTENV"] == "1")
-        #expect(call.options.environment["VISION_DATABASE_PATH"] == harness.layout.database)
+        #expect(harness.toolCommands == [["verify", harness.layout.database]])
+        // No process runs for it: no Bun, no `tools/db-file.js`.
+        #expect(harness.runner.calls(named: "vision-backend").isEmpty)
     }
 
     @Test func aToolFailureCarriesTheToolsOwnError() async throws {
@@ -265,12 +261,30 @@ import Testing
 
     @Test func aMissingToolIsReportedAsAnInstallationProblem() async throws {
         let harness = try Harness()
-        try harness.fileSystem.remove("\(testRuntimeRoot)/tools/db-file.js")
-        harness.writeManifest()
+        harness.installDatabase()
+        let runtime = try NativeRuntime(
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            dependencies: harness.dependencies)
         let error = await #expect(throws: NativeRuntimeError.self) {
-            try await harness.makeRuntime().verifyDatabaseFile(harness.layout.database)
+            try await runtime.verifyDatabaseFile(harness.layout.database)
         }
         #expect(error?.code == "DATABASE_TOOL_MISSING")
+    }
+
+    @Test func anUnexpectedErrorIsWrappedUnderTheCommandsCode() async throws {
+        struct Broken: DatabaseFileOperations {
+            func run(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {
+                throw NativeRuntimeError("IO", "permission denied")
+            }
+        }
+        let harness = try Harness()
+        let runtime = try NativeRuntime(
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            dependencies: harness.dependencies, databaseFiles: Broken())
+        let error = await #expect(throws: NativeRuntimeError.self) {
+            try await runtime.createDatabaseFile("/tmp/x.sqlite3")
+        }
+        #expect(error == NativeRuntimeError("DATABASE_CREATE_FAILED", "Vision's database tool failed: permission denied"))
     }
 
     @Test func snapshotLandsAtItsFinalNameOnlyOnceVerified() async throws {
