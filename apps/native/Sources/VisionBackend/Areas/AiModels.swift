@@ -80,8 +80,9 @@ enum AiModelsArea {
         return raw
     }
 
-    /// `modelBodySchema` (`omitPaths`): an optional non-blank `model` body field.
-    static func modelBody(_ request: InProcessRequest) throws -> String? {
+    /// `modelBodySchema` (`omitPaths`): an optional non-blank `model` body field, as the
+    /// generated residency request.
+    static func modelBody(_ request: InProcessRequest) throws -> OpenAPI.AiModelResidencyRequest? {
         guard let body = try RequestBody.parse(request.body) else { return nil }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(InputIssues.expected("object", received: body))
@@ -90,7 +91,7 @@ enum AiModelsArea {
         guard case .string(let model) = value, !JavaScriptWhitespace.trim(model).isEmpty else {
             throw BackendHTTPError.validation("\"model\" must be a non-empty string")
         }
-        return model
+        return OpenAPI.AiModelResidencyRequest(model: model)
     }
 
     /// `sameModel`: Ollama lists `name:tag`; a request may omit the implicit `:latest`.
@@ -104,7 +105,7 @@ enum AiModelsArea {
     /// before the enabled check, so a disabled chat is a no-op rather than a 503.
     static func residency(_ request: InProcessRequest, stack: AiChatStack, warm: Bool) async throws {
         // The body parse is the route's own 400; only the Ollama calls below are best-effort.
-        let model = try modelBody(request) ?? AiSettings.defaultModel
+        let model = try modelBody(request)?.model ?? AiSettings.defaultModel
         guard AiSettings.aiChatEnabled, model != AppleFoundationModel.name else { return }
         do {
             let residency = await stack.tuner.residencyFor(model)

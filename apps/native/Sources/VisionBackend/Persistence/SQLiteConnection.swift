@@ -90,6 +90,7 @@ public final class SQLiteConnection {
     }
 
     deinit {
+        clearStatementCache()
         sqlite3_close_v2(handle)
     }
 
@@ -112,6 +113,59 @@ public final class SQLiteConnection {
     }
 
     // MARK: Statements
+
+    /// `STATEMENT_CACHE_LIMIT` of connection.ts: each connection keeps at most 400 compiled
+    /// statements, least recently used first.
+    private static let statementCacheLimit = 400
+
+    /// A cached compiled statement with its column names, the `PreparedStatement` of
+    /// connection.ts (the statement plus its column plan).
+    private struct CachedStatement {
+        let statement: OpaquePointer
+        let columns: SQLColumns
+    }
+
+    private var statements: [String: CachedStatement] = [:]
+    private var statementOrder: [String] = []
+
+    /// `prepare` of connection.ts: the LRU of compiled statements. A hit refreshes its
+    /// position; an insert past the limit finalizes the least recently used statement.
+    private func prepared(_ sql: String) throws -> CachedStatement {
+        if let cached = statements[sql] {
+            if let index = statementOrder.firstIndex(of: sql) { statementOrder.remove(at: index) }
+            statementOrder.append(sql)
+            return cached
+        }
+        var statement: OpaquePointer?
+        let prepared = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
+        guard prepared == SQLITE_OK, let statement else {
+            throw DatabaseError.translate(
+                sqliteCode: sqlite3_extended_errcode(handle),
+                message: String(cString: sqlite3_errmsg(handle)))
+        }
+        let count = sqlite3_column_count(statement)
+        let cached = CachedStatement(
+            statement: statement,
+            columns: SQLColumns((0..<count).map { String(cString: sqlite3_column_name(statement, $0)) }))
+        statements[sql] = cached
+        statementOrder.append(sql)
+        if statementOrder.count > Self.statementCacheLimit, let oldest = statementOrder.first {
+            statementOrder.removeFirst()
+            if let evicted = statements.removeValue(forKey: oldest) {
+                sqlite3_finalize(evicted.statement)
+            }
+        }
+        return cached
+    }
+
+    /// `resetSchemaCaches`'s statement half: the compiled statements drop with the
+    /// connection, at close, as TypeScript's clear-at-shutdown does.
+    private func clearStatementCache() {
+        for key in statementOrder {
+            if let cached = statements.removeValue(forKey: key) { sqlite3_finalize(cached.statement) }
+        }
+        statementOrder = []
+    }
 
     /// Runs one or more statements that take no arguments.
     public func execute(_ sql: String) throws {
@@ -185,38 +239,43 @@ public final class SQLiteConnection {
         return rows
     }
 
-    /// Prepares, binds and steps one statement, handing each row to `body`.
+    /// Steps one cached statement and hands each row to `body`, resetting it for the next
+    /// use whatever happens (a statement returns to the cache ready to run).
     private func run(
         _ sql: String, _ arguments: [SQLValue], _ body: (_ columns: SQLColumns, _ values: [SQLValue]) -> Void
     ) throws {
-        var statement: OpaquePointer?
-        let prepared = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
-        guard prepared == SQLITE_OK, let statement else {
-            throw DatabaseError.translate(
-                sqliteCode: sqlite3_extended_errcode(handle), message: String(cString: sqlite3_errmsg(handle)))
-        }
-        defer { sqlite3_finalize(statement) }
-        for (offset, argument) in arguments.enumerated() {
-            let status = Self.bind(argument, to: statement, at: Int32(offset + 1))
-            guard status == SQLITE_OK else {
-                throw DatabaseError.translate(sqliteCode: status, message: String(cString: sqlite3_errmsg(handle)))
+        let cached = try prepared(sql)
+        let statement = cached.statement
+        do {
+            for (offset, argument) in arguments.enumerated() {
+                let status = Self.bind(argument, to: statement, at: Int32(offset + 1))
+                guard status == SQLITE_OK else {
+                    throw DatabaseError.translate(
+                        sqliteCode: status, message: String(cString: sqlite3_errmsg(handle)))
+                }
             }
-        }
-        let count = sqlite3_column_count(statement)
-        let columns = SQLColumns((0..<count).map { String(cString: sqlite3_column_name(statement, $0)) })
-        while true {
-            let status = sqlite3_step(statement)
-            if status == SQLITE_DONE { break }
-            guard status == SQLITE_ROW else {
-                throw DatabaseError.translate(
-                    sqliteCode: sqlite3_extended_errcode(handle), message: String(cString: sqlite3_errmsg(handle)),
-                    resolveUnique: self.uniqueIndexName)
+            let count = sqlite3_column_count(statement)
+            while true {
+                let status = sqlite3_step(statement)
+                if status == SQLITE_DONE { break }
+                guard status == SQLITE_ROW else {
+                    throw DatabaseError.translate(
+                        sqliteCode: sqlite3_extended_errcode(handle),
+                        message: String(cString: sqlite3_errmsg(handle)),
+                        resolveUnique: self.uniqueIndexName)
+                }
+                var row: [SQLValue] = []
+                row.reserveCapacity(Int(count))
+                for column in 0..<count { row.append(Self.columnValue(statement, column)) }
+                body(cached.columns, row)
             }
-            var row: [SQLValue] = []
-            row.reserveCapacity(Int(count))
-            for column in 0..<count { row.append(Self.columnValue(statement, column)) }
-            body(columns, row)
+        } catch {
+            sqlite3_reset(statement)
+            sqlite3_clear_bindings(statement)
+            throw error
         }
+        sqlite3_reset(statement)
+        sqlite3_clear_bindings(statement)
     }
 
     /// The rows the last INSERT, UPDATE or DELETE changed directly (`sqlite3_changes`).
