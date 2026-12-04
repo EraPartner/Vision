@@ -89,7 +89,7 @@ enum PriceProviders {
         "XPD_EUR": "XPD_USD",
     ]
     /// `KINESIS_ASSETS` of `config/kinesisConfig.ts`, by asset name.
-    private static let kinesisAssets = [
+    static let kinesisAssets = [
         "kaufen_gold": "KAU_USD", "xau_usd": "XAU_USD", "kaufen_silver": "KAG_USD", "xag_usd": "XAG_USD",
         "xpt_usd": "XPT_USD", "xpd_usd": "XPD_USD",
     ]
@@ -384,5 +384,43 @@ enum PriceProviders {
         guard case .array(let rows)? = payload?.objectValue?[symbol], !rows.isEmpty else { return nil }
         guard let price = kinesisTrendline(.array(rows)).last?.price, PriceHistory.isValid(price) else { return nil }
         return price
+    }
+}
+
+// MARK: - The Kinesis DB sanitization of `priceProviderRegistry.ts`
+
+extension PriceProviders {
+    /// `sanitizePersistedKinesisHistory`: the startup sweep that repairs isolated spikes in
+    /// every Kinesis investment's persisted series — the loaded points through
+    /// `sanitizeKinesisIsolatedSpikes` (`sanitizingKinesisSpikes`), the moved ones written back through the change-only
+    /// upsert with their source. A per-investment failure is counted, not thrown, exactly as
+    /// the TypeScript logs it and keeps warming. The `kinesis-sanitize` plan corpus pins it.
+    static func sanitizePersistedKinesisHistory(
+        _ session: BackendSession
+    ) throws -> (processed: Int, updated: Int, correctedPoints: Int, failed: Int) {
+        let investments = try session
+            .rows("SELECT id FROM investments WHERE price_provider = 'kinesis'", [])
+            .map { try $0.integerId("id") }  // lint:allow raw-id the investment ids the sweep reads
+        guard !investments.isEmpty else { return (0, 0, 0, 0) }
+        var updated = 0
+        var correctedPoints = 0
+        var failed = 0
+        for investment in investments {
+            do {
+                let points = try PricesArea.storedPoints(session, investment, from: nil, to: nil)
+                if points.count < 3 { continue }
+                let sanitized = sanitizingKinesisSpikes(points)
+                let changed = PriceHistory.changedPrices(
+                    PriceHistory.jsPoints(points), PriceHistory.jsPoints(sanitized))
+                if changed > 0 {
+                    try PricesArea.storePoints(session, investment, sanitized, "kinesis")
+                    updated += 1
+                    correctedPoints += changed
+                }
+            } catch {
+                failed += 1
+            }
+        }
+        return (investments.count, updated, correctedPoints, failed)
     }
 }

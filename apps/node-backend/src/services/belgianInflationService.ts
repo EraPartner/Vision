@@ -1,7 +1,10 @@
 import { sql } from "kysely";
+import type { Kysely } from "kysely";
 import { z } from "zod";
 import { withTransaction } from "../database/connection.ts";
-import { checkedRows, db } from "../database/db.ts";
+import { db } from "../database/db.ts";
+import { checkRows } from "../database/rowContracts.ts";
+import type { DB } from "../database/schema.generated.ts";
 import { belgianInflationMonthRowSchema } from "../database/rows/info.ts";
 import { logger } from "../config/logger.ts";
 import {
@@ -57,6 +60,30 @@ export interface InflationRatesResult {
   rates: BelgianInflationRate[];
 }
 
+/**
+ * The collaborators the orchestration runs over. The defaults are the
+ * production ones; the plan-parity recorder passes its own (a scratch
+ * executor, a scripted clock and health writes it can observe).
+ */
+export interface InflationRunDeps {
+  /** Where the `belgian_inflation_rates` rows are read and saved. */
+  executor: Kysely<DB>;
+  /** The clock the memory-cache freshness rule reads. */
+  now(): number;
+  /** `recordSuccess` of `providerHealthService`. */
+  recordProviderSuccess(provider: string): void;
+  /** `recordError` of `providerHealthService`. */
+  recordProviderError(provider: string, error: unknown): void;
+}
+
+const defaultInflationRunDeps = (): InflationRunDeps => ({
+  executor: db,
+  now: () => Date.now(),
+  recordProviderSuccess: (provider) => void recordProviderSuccess(provider),
+  recordProviderError: (provider, error) =>
+    void recordProviderError(provider, error),
+});
+
 // belgian_inflation_rates.monthly_rate is NUMERIC(10,8): keep the full 8 dp of
 // stored scale. Rounding to 6 dp here threw away precision the column could
 // hold, and the truncation compounds multiplicatively in snapshotBuilder.
@@ -81,7 +108,7 @@ let memoryCache: { rates: BelgianInflationRate[]; timestamp: number } | null =
 let statbelFailureLogState = { lastWarnAt: 0, suppressed: 0 };
 let backgroundRefreshPromise: Promise<void> | null = null;
 
-function isTruthy(value: unknown): boolean {
+export function isTruthy(value: unknown): boolean {
   if (value === true || value === 1) return true;
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
@@ -130,7 +157,7 @@ function logStatbelFallbackWarning(error: unknown) {
 }
 
 /** @returns 'YYYY-MM' */
-function normalizeMonthInput(value: unknown): string | undefined {
+export function normalizeMonthInput(value: unknown): string | undefined {
   if (!value) return undefined;
   const text = looseString(value).trim();
   const direct = text.match(/^(\d{4})-(\d{2})$/);
@@ -146,7 +173,7 @@ function normalizeMonthInput(value: unknown): string | undefined {
 }
 
 /** @returns 'YYYY-MM' */
-function monthKeyFromDatabaseValue(
+export function monthKeyFromDatabaseValue(
   value: Date | string | null | undefined,
 ): string | undefined {
   if (value === null || value === undefined) return undefined;
@@ -363,7 +390,7 @@ function extractObjectRows(payload: unknown): JsonObject[] {
   return looksLikeRow ? [payload, ...nestedRows] : nestedRows;
 }
 
-function normalizeRatesFromPayload(payload: unknown): BelgianInflationRate[] {
+export function normalizeRatesFromPayload(payload: unknown): BelgianInflationRate[] {
   const rows = extractObjectRows(payload);
   const byMonth = new Map<string, BelgianInflationRate>();
 
@@ -385,7 +412,7 @@ function normalizeRatesFromPayload(payload: unknown): BelgianInflationRate[] {
  * @param value e.g. 'January 2024'.
  * @returns 'YYYY-MM'
  */
-function parseStatbelMonthString(value: unknown): string | undefined {
+export function parseStatbelMonthString(value: unknown): string | undefined {
   if (!value) return undefined;
   const parts = looseString(value).trim().split(/\s+/);
   const [monthName] = parts;
@@ -405,7 +432,7 @@ function parseStatbelMonthString(value: unknown): string | undefined {
   return `${Math.trunc(year)}-${String(monthNum).padStart(2, "0")}`;
 }
 
-function normalizeRatesFromStatbelPayload(
+export function normalizeRatesFromStatbelPayload(
   payload: unknown,
 ): BelgianInflationRate[] {
   const facts = parseOr(statbelPayloadSchema, payload, null)?.facts;
@@ -443,7 +470,7 @@ function normalizeRatesFromStatbelPayload(
   return rates;
 }
 
-function normalizeRatesFromEurostatIndexPayload(
+export function normalizeRatesFromEurostatIndexPayload(
   payload: unknown,
 ): BelgianInflationRate[] {
   const eurostat = parseOr(eurostatIndexPayloadSchema, payload, null);
@@ -604,48 +631,48 @@ async function fetchFromEurostat(): Promise<BelgianInflationRate[]> {
     : new Error("Failed to fetch Belgian inflation rates from Eurostat", { cause: lastError });
 }
 
-async function fetchExternalInflationRates() {
+async function fetchExternalInflationRates(deps: InflationRunDeps) {
   // Settings › Privacy: a blocked source is not a provider failure, so it is
   // neither retried nor recorded against Statbel/Eurostat health.
   await assertNetworkAllowed("inflation");
   try {
     const rates = await fetchFromStatbel();
-    void recordProviderSuccess("statbel");
+    deps.recordProviderSuccess("statbel");
     return { source: "statbel", rates };
   } catch (statbelError) {
     logger.debug("Statbel inflation fetch failed; trying Eurostat fallback", {
       error: errorMessage(statbelError),
     });
-    void recordProviderError("statbel", statbelError);
+    deps.recordProviderError("statbel", statbelError);
   }
 
   try {
     const rates = await fetchFromEurostat();
-    void recordProviderSuccess("eurostat");
+    deps.recordProviderSuccess("eurostat");
     return { source: "eurostat", rates };
   } catch (eurostatError) {
-    void recordProviderError("eurostat", eurostatError);
+    deps.recordProviderError("eurostat", eurostatError);
     throw eurostatError;
   }
 }
 
-async function refreshFromExternalAndPersist() {
-  const external = await fetchExternalInflationRates();
+async function refreshFromExternalAndPersist(deps: InflationRunDeps) {
+  const external = await fetchExternalInflationRates(deps);
   const fetchedRates = external.rates;
-  await saveToDatabase(fetchedRates, external.source);
-  memoryCache = { rates: fetchedRates, timestamp: Date.now() };
+  await saveToDatabase(fetchedRates, external.source, deps.executor);
+  memoryCache = { rates: fetchedRates, timestamp: deps.now() };
   return {
     source: external.source,
     rates: fetchedRates,
   };
 }
 
-function scheduleBackgroundInflationRefresh() {
+function scheduleBackgroundInflationRefresh(deps: InflationRunDeps) {
   if (backgroundRefreshPromise) return;
 
   backgroundRefreshPromise = (async () => {
     try {
-      const result = await refreshFromExternalAndPersist();
+      const result = await refreshFromExternalAndPersist(deps);
       logger.debug("Belgian inflation background refresh completed", {
         source: result.source,
         count: result.rates.length,
@@ -659,14 +686,23 @@ function scheduleBackgroundInflationRefresh() {
 }
 
 /**
+ * The in-flight background refresh, if one is scheduled. The parity recorder
+ * awaits it before it reads the database back.
+ */
+export function inflationBackgroundRefresh(): Promise<unknown> | null {
+  return backgroundRefreshPromise;
+}
+
+/**
  * @param startMonth 'YYYY-MM'
  * @param endMonth 'YYYY-MM'
  */
 async function loadFromDatabase(
   startMonth?: string,
   endMonth?: string,
+  executor: Kysely<DB> = db,
 ): Promise<BelgianInflationRate[]> {
-  let builder = db
+  let builder = executor
     .selectFrom("belgian_inflation_rates")
     .select(["month_date", "monthly_rate"])
     .orderBy("month_date", "asc");
@@ -674,7 +710,11 @@ async function loadFromDatabase(
     builder = builder.where("month_date", ">=", sql<Date>`ts_date(${`${startMonth}-01`})`);
   if (endMonth)
     builder = builder.where("month_date", "<=", sql<Date>`ts_date(${`${endMonth}-01`})`);
-  const rows = await checkedRows(belgianInflationMonthRowSchema, builder);
+  const rows = checkRows(
+    belgianInflationMonthRowSchema,
+    await builder.execute(),
+    { label: "belgian_inflation_rates" },
+  );
 
   return rows
     .map((row) => ({
@@ -691,13 +731,14 @@ const INFLATION_INSERT_CHUNK = 1000;
 async function saveToDatabase(
   rates: BelgianInflationRate[],
   source = "statbel",
+  executor: Kysely<DB> = db,
 ): Promise<void> {
   if (!Array.isArray(rates) || rates.length === 0) return;
 
-  await withTransaction(async () => {
+  const insertChunks = async () => {
     for (let i = 0; i < rates.length; i += INFLATION_INSERT_CHUNK) {
       const chunk = rates.slice(i, i + INFLATION_INSERT_CHUNK);
-      await db
+      await executor
         .insertInto("belgian_inflation_rates")
         .values(
           chunk.map((rate) => ({
@@ -716,14 +757,22 @@ async function saveToDatabase(
         )
         .execute();
     }
-  });
+  };
+
+  // The global executor runs on the shared connection, where the chunks
+  // belong to one transaction; a scratch executor owns its own connection.
+  if (executor === db) {
+    await withTransaction(insertChunks);
+  } else {
+    await insertChunks();
+  }
 }
 
 /**
  * @param startMonth 'YYYY-MM'
  * @param endMonth 'YYYY-MM'
  */
-function filterRates(
+export function filterRates(
   rates: BelgianInflationRate[],
   startMonth: string | undefined,
   endMonth: string | undefined,
@@ -744,13 +793,16 @@ export interface GetInflationRatesOptions {
   scheduleBackgroundRefresh?: boolean;
 }
 
-export async function getInflationRates({
-  startMonth,
-  endMonth,
-  forceRefresh = false,
-  dbOnly = false,
-  scheduleBackgroundRefresh = false,
-}: GetInflationRatesOptions = {}): Promise<InflationRatesResult> {
+export async function getInflationRates(
+  {
+    startMonth,
+    endMonth,
+    forceRefresh = false,
+    dbOnly = false,
+    scheduleBackgroundRefresh = false,
+  }: GetInflationRatesOptions = {},
+  deps: InflationRunDeps = defaultInflationRunDeps(),
+): Promise<InflationRatesResult> {
   const normalizedStart = normalizeMonthInput(startMonth);
   const normalizedEnd = normalizeMonthInput(endMonth);
   const forceRefreshMode = isTruthy(forceRefresh);
@@ -762,7 +814,7 @@ export async function getInflationRates({
     !forceRefreshMode &&
     !dbOnlyMode &&
     memoryCache &&
-    Date.now() - memoryCache.timestamp < CACHE_LIFETIME_MS
+    deps.now() - memoryCache.timestamp < CACHE_LIFETIME_MS
   ) {
     return {
       source: "memory",
@@ -770,13 +822,21 @@ export async function getInflationRates({
     };
   }
 
-  const dbRates = await loadFromDatabase(normalizedStart, normalizedEnd);
+  const dbRates = await loadFromDatabase(
+    normalizedStart,
+    normalizedEnd,
+    deps.executor,
+  );
   if (!forceRefreshMode && dbRates.length > 0) {
-    const allDbRates = await loadFromDatabase();
-    memoryCache = { rates: allDbRates, timestamp: Date.now() };
+    const allDbRates = await loadFromDatabase(
+      undefined,
+      undefined,
+      deps.executor,
+    );
+    memoryCache = { rates: allDbRates, timestamp: deps.now() };
 
     if (dbOnlyMode && scheduleBackgroundRefreshMode) {
-      scheduleBackgroundInflationRefresh();
+      scheduleBackgroundInflationRefresh(deps);
     }
 
     return { source: "database", rates: dbRates };
@@ -784,13 +844,13 @@ export async function getInflationRates({
 
   if (dbOnlyMode) {
     if (scheduleBackgroundRefreshMode) {
-      scheduleBackgroundInflationRefresh();
+      scheduleBackgroundInflationRefresh(deps);
     }
     return { source: "database", rates: dbRates };
   }
 
   try {
-    const external = await refreshFromExternalAndPersist();
+    const external = await refreshFromExternalAndPersist(deps);
     return {
       source: external.source,
       rates: filterRates(external.rates, normalizedStart, normalizedEnd),
@@ -799,8 +859,12 @@ export async function getInflationRates({
     logStatbelFallbackWarning(error);
     // Cache the *full* rate set, never a date-range-filtered subset — caching
     // the subset let a later wider-range call get a truncated cache hit.
-    const allDbRates = await loadFromDatabase();
-    memoryCache = { rates: allDbRates, timestamp: Date.now() };
+    const allDbRates = await loadFromDatabase(
+      undefined,
+      undefined,
+      deps.executor,
+    );
+    memoryCache = { rates: allDbRates, timestamp: deps.now() };
     const fallbackRates =
       dbRates.length > 0
         ? dbRates
@@ -809,13 +873,17 @@ export async function getInflationRates({
   }
 }
 
-export async function warmInflationCache({
-  allowExternal = true,
-}: { allowExternal?: boolean } = {}) {
-  const result = await getInflationRates({
-    dbOnly: true,
-    scheduleBackgroundRefresh: allowExternal,
-  });
+export async function warmInflationCache(
+  { allowExternal = true }: { allowExternal?: boolean } = {},
+  deps: InflationRunDeps = defaultInflationRunDeps(),
+) {
+  const result = await getInflationRates(
+    {
+      dbOnly: true,
+      scheduleBackgroundRefresh: allowExternal,
+    },
+    deps,
+  );
   logger.info("Belgian inflation cache warm completed", {
     source: result.source,
     count: result.rates.length,

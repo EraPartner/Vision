@@ -159,6 +159,7 @@ import VisionNativeCore
     /// a fixed `now` seeded under that instant (`trg_ai_messages_touch_conversation`, say).
     static func migratedDatabase(
         seed: [String],
+        foreignKeysWhileSeeding: Bool = true,
         wall: @escaping @Sendable () -> SQLTimestamps.Instant = SQLConnectionClock.systemNow
     ) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
@@ -183,7 +184,8 @@ import VisionNativeCore
         }
         try db.execute("PRAGMA user_version = \(MigrationLedger.expected.count)")
         try db.execute("COMMIT")
-        try db.execute("PRAGMA foreign_keys = ON")
+        // The P27 recorders seed with the foreign keys off, as their partial fixtures need.
+        if foreignKeysWhileSeeding { try db.execute("PRAGMA foreign_keys = ON") }
         for statement in seed { try db.execute(statement) }
         return file
     }

@@ -25,6 +25,7 @@ import type {
 import { coerceNumericFields, toNumber } from "../lib/money.ts";
 import { toYmd } from "../lib/dateFormat.ts";
 import { validateId } from "../lib/validation.ts";
+import type { QueryRunner } from "../types/rows.ts";
 import { hasPortfolioTransactionImportBatchIdColumn } from "./portfolioTxRepo.common.ts";
 
 import { asInvestmentId } from "@vision/types/brands";
@@ -399,17 +400,20 @@ export async function getById(
  * @param options.sellsLastWithinDay replay ordering: sells after other types within the same day (snapshot day-walk); otherwise pt.date, pt.id
  * @returns raw joined rows
  */
-export async function getRowsForPortfolioMath({
-  activeInvestmentsOnly = false,
-  dateFrom,
-  dateTo,
-  sellsLastWithinDay = false,
-}: {
-  activeInvestmentsOnly?: boolean;
-  dateFrom?: string;
-  dateTo?: string;
-  sellsLastWithinDay?: boolean;
-} = {}): Promise<PortfolioMathTxRow[]> {
+export async function getRowsForPortfolioMath(
+  {
+    activeInvestmentsOnly = false,
+    dateFrom,
+    dateTo,
+    sellsLastWithinDay = false,
+  }: {
+    activeInvestmentsOnly?: boolean;
+    dateFrom?: string;
+    dateTo?: string;
+    sellsLastWithinDay?: boolean;
+  } = {},
+  client?: QueryRunner,
+): Promise<PortfolioMathTxRow[]> {
   // The same filters apply to each event table's `date` column.
   const where = (dateColumn: string) => {
     const date = sql.ref(dateColumn);
@@ -469,6 +473,7 @@ export async function getRowsForPortfolioMath({
       FROM portfolio_asset_adjustments aa JOIN investments i ON i.id=aa.investment_id
       ${where("aa.date")}
     ) events ${orderBy}`,
+    client,
   );
 }
 

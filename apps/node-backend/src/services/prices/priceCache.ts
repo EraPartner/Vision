@@ -6,9 +6,12 @@
  */
 
 import { sql } from "kysely";
+import type { Kysely } from "kysely";
+import type { DB } from "../../database/schema.generated.ts";
 import { asInvestmentId } from "@vision/types/brands";
 import type { InvestmentId } from "@vision/types/brands";
 import { checkedRows, db } from "../../database/db.ts";
+import { checkRows } from "../../database/rowContracts.ts";
 import {
   latestPricePointDbRowSchema,
   pricePointDbRowSchema,
@@ -271,6 +274,7 @@ if (typeof _sweepInterval.unref === "function") _sweepInterval.unref();
 export async function loadHistoricalPointsFromDatabase(
   investmentId: number,
   { fromMs, toMs }: PointRange = {},
+  executor: Kysely<DB> = db,
 ): Promise<PricePoint[]> {
   if (!Number.isFinite(investmentId)) return [];
   const fromDate = Number.isFinite(Number(fromMs))
@@ -281,7 +285,7 @@ export async function loadHistoricalPointsFromDatabase(
     : null;
 
   try {
-    let builder = db
+    let builder = executor
       .selectFrom("asset_price_history")
       .select(["price_date", "close_price"])
       .where("investment_id", "=", asInvestmentId(investmentId))
@@ -291,7 +295,9 @@ export async function loadHistoricalPointsFromDatabase(
       builder = builder.where("price_date", ">=", sql<Date>`${fromDate}`);
     if (toDateVal !== null)
       builder = builder.where("price_date", "<=", sql<Date>`${toDateVal}`);
-    const rows = await checkedRows(pricePointDbRowSchema, builder);
+    const rows = checkRows(pricePointDbRowSchema, await builder.execute(), {
+      label: "asset_price_history",
+    });
 
     return normalizeHistoryPoints(
       rows.map((row) => ({
@@ -378,6 +384,7 @@ export async function saveHistoricalPointsToDatabase(
   investmentId: number,
   points: readonly RawPricePoint[] | null | undefined,
   source: string | null | undefined,
+  executor: Kysely<DB> = db,
 ): Promise<void> {
   const normalized = normalizeHistoryPoints(points);
   if (!Number.isFinite(investmentId) || normalized.length === 0) return;
@@ -408,7 +415,7 @@ export async function saveHistoricalPointsToDatabase(
        fetched_at = now(),
        updated_at = now()
      WHERE asset_price_history.close_price IS NOT excluded.close_price
-        OR asset_price_history.source IS NOT excluded.source`.execute(db);
+        OR asset_price_history.source IS NOT excluded.source`.execute(executor);
   } catch (error) {
     if (hasErrorCode(error, "42P01")) return;
     if (hasErrorCode(error, "23503")) {

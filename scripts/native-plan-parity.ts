@@ -55,6 +55,79 @@
  * foundations.jsonl samples the shared helpers (money, number rendering, `lib/math.ts`,
  * `lib/timezone.ts`).
  *
+ * startup.jsonl holds calls of the background-startup helpers (`startup/dailyJobs.ts`,
+ * `startup/prepareViews.ts`): scripted ticks of the daily-job checkpoint over a fake settings
+ * store and clock (missed periods, invalid checkpoints, failed reads and runs, the overlap
+ * guard), the six prepare/backfill outcome combinations, and seeded mutations of both, with
+ * the event trace each produced.
+ *
+ * inflation.jsonl holds calls of the Belgian inflation service's parsing rules
+ * (`services/belgianInflationService.ts`): month-input normalisation, the Statbel and
+ * Eurostat index payloads, the generic provider-row flattening (EN/NL/FR key sets), the
+ * month-name table, the database month key, the truthiness rule and the range filter, over
+ * hand-written provider shapes and generated mutations of them.
+ *
+ * inflation-rates.jsonl holds scripted scenarios of the Belgian inflation orchestration
+ * (`getInflationRates` and `warmInflationCache` of `services/belgianInflationService.ts`)
+ * over scratch copies of the migrated schema with scripted fetches, a scripted clock and
+ * the real network-policy gate: the memory-cache freshness rule, the `belgian_inflation_rates`
+ * read/save with its range bounds and canonical text, the Statbel/Eurostat retries and
+ * fallback with the provider-health events, the background refresh's single flight, and the
+ * db-only/force-refresh mode splits.
+ *
+ * snapshots.jsonl holds scripted scenarios of the portfolio performance snapshots
+ * (`computeDailySnapshots` + `computeAndStoreSnapshots` of
+ * `services/portfolio/snapshotBuilder.ts`) over scratch copies of the migrated schema: the
+ * day walk from the first data date to the scripted today over unit and non-unit assets,
+ * the sleeve split, the price forward-fill, the FX on-or-before conversion and the FX-neutral
+ * cost-weighted series, the inflation compounding, the spike sanitisation, the custody
+ * transfer and adjustment partitions, and the atomic replace of the stored rows with its
+ * canonical NUMERIC text.
+ *
+ * fx-backfill.jsonl holds scripted scenarios of the portfolio FX backfill
+ * (`backfillPortfolioHistoricalRates` of `services/currency/currencyConversionService.ts`)
+ * and the rate fetcher's historical fetch half (`getRateToEurForDate` and
+ * `getUnindexedRatesToEurForDates` of `services/currency/rateFetcher.ts`) over scratch
+ * copies of the migrated schema with the ECB feeds scripted: the one-time repair against
+ * the full history with its flag and tolerance, the missing-pair tier walk (exact row,
+ * 90-day feed, full history, prior stored row) with its persistence and unresolved
+ * accounting, the transaction stamping with its provenance filters and on-or-before
+ * window, the feeds memoised within a run, and the blocked policy.
+ *
+ * exchange-rates-history.jsonl holds calls of the rate fetcher's historical half
+ * (`services/currency/rateFetcher.ts`): the ECB history-document splitter, the date-input
+ * normalisation, the on-or-before map walk with its lookback, the stored-row index builder
+ * and its binary-search lookup, over hand-written ECB shapes and generated mutations.
+ *
+ * warmup.jsonl holds calls of the warmup scheduler's decision core
+ * (`startup/warmupGates.ts`, extracted from `startup/warmup.ts`): the per-investment live-config
+ * rule, the stored-price gate, the launch split and the persist filter, and every policy
+ * gate (startup outbound gates and their skip reason, the twelve-hour FX/inflation tick, the
+ * hourly quote tick, the launch price dispatch, the two daily jobs' due checks), over each
+ * provider and policy shape, offline variants, and generated mutations.
+ *
+ * warmup-run.jsonl holds full runs of the warmup orchestration (`runWarmupPlan` of
+ * `startup/warmupRun.ts`) over scripted effects, a fake scheduler and the real `createDailyJob`
+ * over a fixture store: the semantic event trace each run produced — the kickoff order, the
+ * status-flag settle, the MV lifecycle with the backfill rewrite, the launch price dispatch,
+ * the interval registrations, and every tick's actions, including the daily jobs' checkpoint
+ * reads and writes.
+ *
+ * kinesis-sanitize.jsonl holds runs of the Kinesis history sanitize sweep
+ * (`sanitizePersistedKinesisHistory` of `services/prices/priceProviderRegistry.ts`) over
+ * scratch copies of the migrated schema: the sweep's counts and the persisted series after
+ * it, over kinesis and non-kinesis investments, short and clean series, isolated spikes and
+ * multiple investments.
+ *
+ * import-prune.jsonl holds runs of the startup import-batch retention sweep
+ * (`pruneOldImportBatches` of `startup/warmup.ts`) over scratch copies of the migrated
+ * schema: the 30-day cutoff boundary, every terminal and non-terminal status, each
+ * preservation link of the portfolio sweep (journal, source bindings, income and repair
+ * journals, transfers, adjustments, adjustment sources, cash receipts, native detail keys,
+ * the annotation route), the swallowed foreign-key rejection of a doubly linked batch, and
+ * seeded mutations, with the surviving batch rows of both tables. Each line runs at the
+ * epoch-ms instant its op names.
+ *
  * The Swift test (VisionBackendTests/PortfolioImportPlanParityTests.swift) builds the same
  * inputs and compares the same projection, ignoring key order. Sets are recorded as arrays
  * and `historySourceIds` as its entries.
@@ -196,6 +269,69 @@ import {
   normalizeToUppercase,
 } from "../apps/node-backend/src/lib/textNormalization.ts";
 import { ValidationError } from "../apps/node-backend/src/middleware/errorHandler.ts";
+import {
+  createDailyJob,
+  type DailyJobStore,
+} from "../apps/node-backend/src/startup/dailyJobs.ts";
+import { prepareViewsAfterBackfill } from "../apps/node-backend/src/startup/prepareViews.ts";
+import { __pruneOldImportBatches as pruneOldImportBatches } from "../apps/node-backend/src/startup/importBatchPruning.ts";
+import {
+  buildHistoricalRateIndex,
+  clearHistoricalCache,
+  findRateOnOrBeforeInIndex,
+  getUnindexedRatesToEurForDates,
+  normalizeDateInput,
+  parseEcbHistoricalXml,
+  rateOnOrBeforeFromMap,
+} from "../apps/node-backend/src/services/currency/rateFetcher.ts";
+import { backfillPortfolioHistoricalRates } from "../apps/node-backend/src/services/currency/currencyConversionService.ts";
+import { computeAndStoreSnapshots } from "../apps/node-backend/src/services/portfolio/snapshotBuilder.ts";
+import { openDatabase } from "../apps/node-backend/src/database/connection.ts";
+import { VisionWritePlugin } from "../apps/node-backend/src/database/writePlugin.ts";
+import {
+  planColumn,
+  readsBigint,
+  toSqlParams,
+  withBigIntInput,
+} from "../apps/node-backend/src/database/sqlite/values.ts";
+import { db } from "../apps/node-backend/src/database/db.ts";
+import type { SQLInputValue } from "node:sqlite";
+import type { QueryRunner } from "../apps/node-backend/src/types/rows.ts";
+// The backend's own kysely: this script's folder has no dependencies of its own. The
+// constructor is the `db` singleton's shape with the connection bound to a scratch file
+// instead of the global one, so `pruneOldImportBatches` can take it as its executor.
+const requireFromBackend = createRequire(
+  repoPath("apps/node-backend/package.json"),
+);
+const {
+  Kysely: KyselyConstructor,
+  SqliteAdapter,
+  SqliteIntrospector,
+  SqliteQueryCompiler,
+} = requireFromBackend("kysely") as {
+  Kysely: new (options: { dialect: unknown; plugins?: unknown[] }) => unknown;
+  SqliteAdapter: new () => unknown;
+  SqliteIntrospector: new (kysely: unknown) => unknown;
+  SqliteQueryCompiler: new () => unknown;
+};
+import {
+  clearInflationMemoryCache,
+  filterRates,
+  getInflationRates,
+  inflationBackgroundRefresh,
+  isTruthy,
+  monthKeyFromDatabaseValue,
+  normalizeMonthInput,
+  normalizeRatesFromEurostatIndexPayload,
+  normalizeRatesFromPayload,
+  normalizeRatesFromStatbelPayload,
+  parseStatbelMonthString,
+  warmInflationCache,
+} from "../apps/node-backend/src/services/belgianInflationService.ts";
+import {
+  __resetNetworkGuardForTests,
+  installNetworkGuard,
+} from "../apps/node-backend/src/lib/networkPolicy.ts";
 import { parseWithConfig as parsePortfolioStatement } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import type { PortfolioParserConfig } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioGenericAdapter.ts";
 import { normalizeType } from "../apps/node-backend/src/services/portfolioImportPipeline/portfolioTypeNormalizer.ts";
@@ -239,12 +375,27 @@ import {
   resolveKinesisConfig,
   resolveYahooSymbol,
   sanitizeKinesisIsolatedSpikes,
+  sanitizePersistedKinesisHistory,
 } from "../apps/node-backend/src/services/prices/priceProviderRegistry.ts";
 import type {
   CustomHistoryConfig,
   InvestmentRow,
 } from "../apps/node-backend/src/services/prices/priceProviderRegistry.ts";
 import { getYahooClient } from "../apps/node-backend/src/services/prices/yahooClient.ts";
+import {
+  dailyPriceRefreshDue,
+  exchangeRateTickActions,
+  hasLivePriceRefreshConfig,
+  holdingGapBackfillDue,
+  isValidStoredPrice,
+  quotesTickAction,
+  selectPersistedPrices,
+  splitStartupPriceRefresh,
+  startupDataGates,
+  startupPriceDispatch,
+} from "../apps/node-backend/src/startup/warmupGates.ts";
+import type { WarmupPolicy } from "../apps/node-backend/src/startup/warmupGates.ts";
+import { runWarmupPlan } from "../apps/node-backend/src/startup/warmupRun.ts";
 import { DatabaseSync } from "node:sqlite";
 import {
   LEDGER_TABLE,
@@ -326,6 +477,43 @@ const INTEROP = repoPath("apps/native/parity/plans/import-interop.jsonl");
 const BANK_IMPORT = repoPath("apps/native/parity/plans/bank-import.jsonl");
 const PRICES = repoPath("apps/native/parity/plans/prices.jsonl");
 const MIGRATIONS = repoPath("apps/native/parity/plans/migrations.jsonl");
+/** `{ op, r }` lines of the background-startup helpers: see `evaluateStartup`. */
+const STARTUP = repoPath("apps/native/parity/plans/startup.jsonl");
+/** `{ op, r }` lines of the inflation parsing rules: see `evaluateInflation`. */
+const INFLATION = repoPath("apps/native/parity/plans/inflation.jsonl");
+/**
+ * `{ op, r }` lines of the Belgian inflation orchestration
+ * (`getInflationRates` and `warmInflationCache` of
+ * `services/belgianInflationService.ts`): see `evaluateInflationRates`.
+ */
+const INFLATION_RATES = repoPath(
+  "apps/native/parity/plans/inflation-rates.jsonl",
+);
+/**
+ * `{ op, r }` lines of the portfolio FX backfill and the rate fetcher's
+ * historical fetch half: see `evaluateFxBackfill`.
+ */
+const FX_BACKFILL = repoPath("apps/native/parity/plans/fx-backfill.jsonl");
+/**
+ * `{ op, r }` lines of the portfolio performance snapshots
+ * (`computeDailySnapshots` and `computeAndStoreSnapshots` of
+ * `services/portfolio/snapshotBuilder.ts`): see `evaluateSnapshots`.
+ */
+const SNAPSHOTS = repoPath("apps/native/parity/plans/snapshots.jsonl");
+/** `{ op, r }` lines of the import-batch retention sweep: see `evaluateImportPrune`. */
+const IMPORT_PRUNE = repoPath("apps/native/parity/plans/import-prune.jsonl");
+/** `{ op, r }` lines of the rate fetcher's historical half: see `evaluateRateHistory`. */
+const RATE_HISTORY = repoPath(
+  "apps/native/parity/plans/exchange-rates-history.jsonl",
+);
+/** `{ op, r }` lines of the warmup scheduler's decision core: see `evaluateWarmup`. */
+const WARMUP = repoPath("apps/native/parity/plans/warmup.jsonl");
+/** `{ op, r }` lines of the warmup orchestration traces: see `evaluateWarmupRun`. */
+const WARMUP_RUN = repoPath("apps/native/parity/plans/warmup-run.jsonl");
+/** `{ op, r }` lines of the Kinesis history sanitize sweep: see `evaluateKinesisSanitize`. */
+const KINESIS_SANITIZE = repoPath(
+  "apps/native/parity/plans/kinesis-sanitize.jsonl",
+);
 const REPORTS = repoPath("apps/native/parity/plans/reports.jsonl");
 const WORKBOOK = repoPath("apps/native/parity/plans/workbook.jsonl");
 const PORTFOLIO_IMPORT = repoPath(
@@ -1341,6 +1529,23 @@ function ledgerDatabase(
   return db;
 }
 
+/** Like `atInstant`, holding the pinned clock until an async `run` settles. */
+async function atInstantAsync<T>(
+  epochMs: number,
+  run: () => Promise<T>,
+): Promise<T> {
+  const RealDate = Date;
+  globalThis.Date = new Proxy(RealDate, {
+    construct: (target, args: unknown[]) =>
+      Reflect.construct(target, args.length === 0 ? [epochMs] : args) as Date,
+  });
+  try {
+    return await run();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
+
 /** Runs `run` with `new Date()` answering one instant. */
 function atInstant<T>(epochMs: number, run: () => T): T {
   const RealDate = Date;
@@ -1992,6 +2197,1107 @@ function evaluateLoan(op: readonly unknown[]): unknown {
  * One operation of the deduction classifier (`services/tax/deductionClassifier.ts`):
  * `["classify", general, detail]` answers the deduction type or null.
  */
+/**
+ * One recorded call of the rate fetcher's historical half, answered by the real TypeScript
+ * of `services/currency/rateFetcher.ts`. A `parseHistorical` line splits one ECB history
+ * document into per-day rate tables, a `normalizeDate` line coerces a date input, an
+ * `onOrBefore` line walks a by-date map looking back at most the given days, a `buildIndex`
+ * line groups stored `exchange_rates` rows, and a `findOnOrBefore` line binary-searches a
+ * built index. Maps travel as `[key, value]` arrays; a thrown message (the malformed-date
+ * walk) is recorded as `{ error }`.
+ */
+export function evaluateRateHistory(op: unknown[]): unknown {
+  const [name, ...args] = op;
+  const failure = (error: unknown): { error: string } => ({
+    error: error instanceof Error ? error.message : String(error),
+  });
+  if (name === "parseHistorical") {
+    try {
+      const byDate = parseEcbHistoricalXml(args[0] as string);
+      return [...byDate.entries()].map(([date, rates]) => [
+        date,
+        Object.entries(rates),
+      ]);
+    } catch (error) {
+      return failure(error);
+    }
+  }
+  if (name === "normalizeDate") {
+    return normalizeDateInput(args[0] as string | null) ?? null;
+  }
+  if (name === "onOrBefore") {
+    const [entries, currency, date, lookback] = args as [
+      [string, Record<string, number>][],
+      string,
+      string,
+      number | null,
+    ];
+    const byDate = new Map<string, Record<string, number>>(
+      entries.map(([date, rates]) => [date, rates]),
+    );
+    try {
+      return (
+        rateOnOrBeforeFromMap(byDate, currency, date, lookback ?? 7) ?? null
+      );
+    } catch (error) {
+      return failure(error);
+    }
+  }
+  if (name === "buildIndex") {
+    try {
+      const index = buildHistoricalRateIndex(
+        (args[0] as Array<Record<string, unknown>>).map((row) => ({
+          currency_code: row.currency_code as string,
+          rate_date: row.rate_date,
+          rate_to_eur: row.rate_to_eur as string,
+        })) as Parameters<typeof buildHistoricalRateIndex>[0],
+      );
+      return [...index.entries()].map(([currency, points]) => [
+        currency,
+        points.map((point) => [point.date, point.rate]),
+      ]);
+    } catch (error) {
+      return failure(error);
+    }
+  }
+  if (name === "findOnOrBefore") {
+    const [entries, currency, date] = args as [
+      [string, [string, number][]][],
+      string,
+      string,
+    ];
+    const index = new Map(
+      entries.map(([currency, points]) => [
+        currency,
+        points.map(([date, rate]) => ({ date, rate })),
+      ]),
+    );
+    return findRateOnOrBeforeInIndex(index, currency, date) ?? null;
+  }
+  throw new Error(`unknown rate history operation: ${String(name)}`);
+}
+
+/**
+ * One call of the warmup scheduler's decision core (`startup/warmupGates.ts`, extracted
+ * from `startup/warmup.ts`): the per-investment live-config rule, the stored-price gate, the
+ * launch split and the persist filter, and the policy gates of every scheduled tick.
+ */
+export function evaluateWarmup(op: unknown[]): unknown {
+  const [name, ...args] = op;
+  const row = (value: unknown): InvestmentRow =>
+    value as Parameters<typeof hasLivePriceRefreshConfig>[0];
+  const policy = (value: unknown): Parameters<typeof startupDataGates>[1] =>
+    value as Parameters<typeof startupDataGates>[1];
+  switch (name) {
+    case "liveConfig":
+      return hasLivePriceRefreshConfig(row(args[0]));
+    case "storedPrice":
+      return isValidStoredPrice(args[0]);
+    case "split": {
+      const split = splitStartupPriceRefresh((args[0] as unknown[]).map(row));
+      return {
+        immediate: split.immediate.map((investment) => investment.id),
+        deferredKinesis: split.deferredKinesis.map(
+          (investment) => investment.id,
+        ),
+      };
+    }
+    case "persist":
+      return selectPersistedPrices(
+        Object.fromEntries(
+          (args[0] as [number, Record<string, unknown> | null][]).map(
+            ([id, price]) => [id, price ?? undefined],
+          ),
+        ) as Parameters<typeof selectPersistedPrices>[0],
+      );
+    case "gates":
+      return startupDataGates(args[0] === true, policy(args[1]));
+    case "fxTick":
+      return exchangeRateTickActions(args[0] === true, policy(args[1]));
+    case "quoteTick":
+      return quotesTickAction(args[0] === true, policy(args[1]));
+    case "dispatch":
+      return startupPriceDispatch(args[0] === true, policy(args[1]));
+    case "dailyDue":
+      return dailyPriceRefreshDue(policy(args[0]));
+    case "gapsDue":
+      return holdingGapBackfillDue(policy(args[0]));
+  }
+  throw new Error(`unknown warmup operation: ${String(name)}`);
+}
+
+/**
+ * One run of the warmup orchestration (`runWarmupPlan` of `startup/warmupRun.ts`) over
+ * scripted effects, a fake scheduler and the real `createDailyJob` over a fixture store,
+ * answered with the semantic event trace the composition produced. The script fixes the
+ * startup online/policy state, which effects fail, the transfer backfill's `skipped`, the
+ * forecast/gap failure counts, the daily checkpoint, and the interval/timer ticks to fire
+ * (each tick may override the online/policy state its calls see).
+ */
+export async function evaluateWarmupRun(script: unknown): Promise<unknown> {
+  const given = script as {
+    online: boolean;
+    policy: WarmupPolicy;
+    fail: string[];
+    backfillSkipped?: boolean;
+    forecastFailed?: number;
+    gapsFailed?: number;
+    checkpoint?: "fresh" | "stale" | "none" | "reject";
+    ticks?: { which: string; online?: boolean; policy?: WarmupPolicy }[];
+  };
+  const chains = [
+    "startup",
+    "viewsPrepare",
+    "viewsBackfill",
+    "views",
+    "prune",
+    "rates",
+    "inflation",
+    "fx",
+    "kinesis",
+    "portfolio",
+    "price",
+    "dailyPrice",
+    "quotes",
+    "forecast",
+    "gaps",
+  ];
+  const events = new Map<string, string[]>(chains.map((chain) => [chain, []]));
+  const trace = (chain: string, text: string) => {
+    const recorded = events.get(chain);
+    if (recorded) {
+      recorded.push(text);
+    } else {
+      events.set(chain, [text]);
+    }
+  };
+  const failing = new Set(given.fail);
+  const maybe = (name: string, run: () => Promise<unknown>) =>
+    failing.has(name) ? Promise.reject(new Error(`fixture: ${name}`)) : run();
+
+  // The scripted reachability/policy state a tick may override while it runs.
+  const current = { online: given.online, policy: given.policy };
+
+  const effects = {
+    hydrateResearchKeys: () =>
+      maybe("hydrate", () => Promise.resolve(3)) as Promise<number>,
+    createMaterializedViews: () => maybe("mvCreate", () => Promise.resolve({})),
+    ensureMaterializedViewIndexes: () =>
+      maybe("mvIndex", () => Promise.resolve({})),
+    backfillTransfersOnce: () =>
+      maybe("backfillTransfers", () =>
+        Promise.resolve({
+          skipped: given.backfillSkipped === true ? true : undefined,
+        }),
+      ) as Promise<{ skipped?: boolean }>,
+    refreshMaterializedViews: () =>
+      maybe("mvRefresh", () => Promise.resolve({})),
+    pruneOldImportBatches: () => maybe("prune", () => Promise.resolve({})),
+    isInternetReachable: () => Promise.resolve(current.online),
+    getNetworkPolicy: () => Promise.resolve(current.policy),
+    warmExchangeRateCache: () => maybe("warmRates", () => Promise.resolve({})),
+    clearExchangeRateCache: () => {
+      trace("fx", "clear-exchange-rates");
+    },
+    warmInflationCache: () => maybe("warmInflation", () => Promise.resolve({})),
+    clearInflationMemoryCache: () => {
+      trace("fx", "clear-inflation");
+    },
+    backfillPortfolioHistoricalRates: () =>
+      maybe("fxBackfill", () => Promise.resolve({})),
+    sanitizePersistedKinesisHistory: () =>
+      maybe("kinesis", () => Promise.resolve({})),
+    computeAndStoreSnapshots: () =>
+      maybe("snapshots", () => Promise.resolve({})),
+    warmInfoCaches: () => maybe("infoCaches", () => Promise.resolve({})),
+    backfillHistoricalAssetQuotes: () =>
+      maybe("priceBackfill", () => Promise.resolve({})),
+    refreshInvestmentPricesOnStartup: () =>
+      maybe("priceRefresh", () => Promise.resolve({})),
+    refreshActiveHoldingQuotes: () =>
+      maybe("quotesRefresh", () => Promise.resolve({})),
+    backfillHoldingGaps: () =>
+      maybe("gaps", () =>
+        Promise.resolve({ failed: given.gapsFailed ?? 0 }),
+      ) as Promise<{ failed: number }>,
+    refreshCashflowForecastMc: () =>
+      maybe("forecast", () =>
+        Promise.resolve({ failed: given.forecastFailed ?? 0 }),
+      ) as Promise<{ failed: number }>,
+  };
+
+  const timers = new Map<string, { ms: number; fire: () => void }>();
+  const scheduler = {
+    interval: (name: string, ms: number, tick: () => void) => {
+      trace("startup", `interval:${name}=${ms}`);
+      timers.set(name, { ms, fire: tick });
+      return {};
+    },
+    timeout: (name: string, ms: number, run: () => void) => {
+      trace("startup", `scheduled:${name}=${ms}`);
+      timers.set(name, { ms, fire: run });
+      return {};
+    },
+  };
+
+  // The real daily job over a fixture store, so the checkpoint semantics stay in the trace.
+  const jobChain = (key: string) =>
+    key.endsWith("price_refresh")
+      ? "dailyPrice"
+      : key.endsWith("cashflow_forecast")
+        ? "forecast"
+        : "gaps";
+  const store = {
+    get: (key: string) => {
+      trace(jobChain(key), `daily:get:${key}`);
+      if (given.checkpoint === "reject")
+        return Promise.reject(new Error("fixture: checkpoint"));
+      if (given.checkpoint === "fresh") return Promise.resolve(863_000_000);
+      if (given.checkpoint === "stale") return Promise.resolve(0);
+      return Promise.resolve(undefined);
+    },
+    set: (key: string, _at: number) => {
+      trace(jobChain(key), `daily:set:${key}`);
+      return Promise.resolve();
+    },
+  };
+  const dailyJobs = {
+    priceRefresh: (run: () => Promise<boolean>) =>
+      createDailyJob("price_refresh", run, { store, now: () => 864_000_000 }),
+    cashflowForecast: (run: () => Promise<boolean>) =>
+      createDailyJob("cashflow_forecast", run, {
+        store,
+        now: () => 864_000_000,
+      }),
+    holdingGaps: (run: () => Promise<boolean>) =>
+      createDailyJob("holding_gaps", run, { store, now: () => 864_000_000 }),
+  };
+
+  const drain = async () => {
+    for (let i = 0; i < 8; i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  const handle = await runWarmupPlan({
+    warmupStatus: {},
+    effects,
+    scheduler,
+    dailyJobs,
+    trace,
+  });
+  await Promise.all([
+    handle.settle.materializedViewsReady,
+    handle.settle.portfolioWarm,
+    handle.settle.exchangeRateWarm,
+    handle.settle.fxBackfill,
+  ]);
+  await drain();
+
+  for (const tick of given.ticks ?? []) {
+    const savedOnline = current.online;
+    const savedPolicy = current.policy;
+    if (tick.online !== undefined) current.online = tick.online;
+    if (tick.policy !== undefined) current.policy = tick.policy;
+    const timer = timers.get(tick.which);
+    if (timer) {
+      timer.fire();
+      await drain();
+    }
+    current.online = savedOnline;
+    current.policy = savedPolicy;
+  }
+
+  return Object.fromEntries(
+    chains.map((chain) => [chain, events.get(chain) ?? []]),
+  );
+}
+/**
+ * One recorded run of the startup import-batch retention sweep, answered by the real
+ * `pruneOldImportBatches` over a scratch copy of the migrated schema. The op names the
+ * epoch-ms instant the sweep runs at; the seed statements are executed with the foreign
+ * keys off (as the Swift test's harness seeds), the sweep runs through the backend's own
+ * connection pointed at the scratch file, and the answer is the surviving batch rows of
+ * both tables, by id.
+ */
+/**
+ * A Kysely executor over a scratch SQLite file, the `db` singleton's shape with the
+ * connection bound to the file instead of the global one (the sweep's only dependency
+ * on the singleton; `pruneOldImportBatches` takes it as its executor).
+ */
+function scratchExecutor(file: string): typeof db {
+  const sqlite = openDatabase(file);
+  // Statements decode their columns exactly as the backend's connection layer does
+  // (the row contracts read the driver shapes, dates and NUMERIC text included).
+  const prepared = new Map<
+    string,
+    {
+      stmt: ReturnType<DatabaseSync["prepare"]>;
+      plan: ReturnType<typeof planColumn>[] | null;
+    }
+  >();
+  const prepareLike = (text: string) => {
+    let cached = prepared.get(text);
+    if (cached) return cached;
+    const stmt = sqlite.prepare(text);
+    const columns = stmt.columns();
+    stmt.setReturnArrays(true);
+    let plan = columns.length > 0 ? columns.map((column) => planColumn(column.name, column.type)) : null;
+    if (plan?.some((column) => readsBigint(column.read))) {
+      stmt.setReadBigInts(true);
+      plan = plan.map((column) => ({ ...column, read: withBigIntInput(column.read) }));
+    }
+    cached = { stmt, plan };
+    prepared.set(text, cached);
+    return cached;
+  };
+  const connection = {
+    executeQuery(compiled: {
+      sql: string;
+      parameters: readonly SQLInputValue[];
+      query: { kind: string };
+    }): Promise<{ rows: unknown[]; numAffectedRows?: bigint }> {
+      const { stmt, plan } = prepareLike(compiled.sql);
+      // The connection layer's binding: booleans as 0/1, numbers as REAL, dates
+      // as canonical text. (The inflation upsert binds a boolean `is_latest`.)
+      const bound = toSqlParams([...compiled.parameters]);
+      // Rows whenever the statement has result columns, as the connection layer decides
+      // (a raw `sql` read such as hasFxNeutralColumn's pragma is not a SelectQueryNode).
+      if (plan) {
+        const raw = stmt.all(...bound) as unknown as unknown[][];
+        const rows = raw.map((values) => {
+          const row: Record<string, unknown> = {};
+          for (let c = 0; c < plan.length; c += 1) {
+            const column = plan[c] as { key: string; read: (value: unknown) => unknown };
+            row[column.key] = column.read(values[c]);
+          }
+          return row;
+        });
+        return Promise.resolve({ rows });
+      }
+      const info = stmt.run(...bound);
+      return Promise.resolve({
+        rows: [],
+        numAffectedRows: BigInt(info.changes),
+      });
+    },
+    streamQuery(): AsyncIterableIterator<{ rows: unknown[] }> {
+      throw new Error("Streaming is not supported; use a paged query");
+    },
+  };
+  const driver = {
+    init: () => Promise.resolve(),
+    acquireConnection: () => Promise.resolve(connection),
+    beginTransaction: () => {
+      sqlite.exec("BEGIN");
+      return Promise.resolve();
+    },
+    commitTransaction: () => {
+      sqlite.exec("COMMIT");
+      return Promise.resolve();
+    },
+    rollbackTransaction: () => {
+      sqlite.exec("ROLLBACK");
+      return Promise.resolve();
+    },
+    releaseConnection: () => Promise.resolve(),
+    destroy: () => Promise.resolve(),
+  };
+  return new KyselyConstructor({
+    dialect: {
+      createAdapter: () => new SqliteAdapter(),
+      createDriver: () => driver,
+      createIntrospector: (kysely: unknown) => new SqliteIntrospector(kysely),
+      createQueryCompiler: () => new SqliteQueryCompiler(),
+    },
+    // The same write plugin the `db` singleton runs: a value bound to a
+    // DECIMAL_TEXT column arrives as canonical text (the inflation upsert
+    // binds plain numbers, which the CHECK constraints refuse as they are).
+    plugins: [new VisionWritePlugin()],
+  }) as typeof db;
+}
+
+/**
+ * A `QueryRunner` over one scratch SQLite handle: the same statement decode the
+ * connection layer applies (planColumn, array mode, bigint readers), so the row
+ * contracts read the driver shapes.
+ */
+function scratchQueryRunner(sqlite: ReturnType<typeof openDatabase>): QueryRunner {
+  const prepared = new Map<
+    string,
+    {
+      stmt: ReturnType<typeof sqlite.prepare>;
+      plan: ReturnType<typeof planColumn>[] | null;
+    }
+  >();
+  const prepareLike = (text: string) => {
+    let cached = prepared.get(text);
+    if (cached) return cached;
+    const stmt = sqlite.prepare(text);
+    const columns = stmt.columns();
+    stmt.setReturnArrays(true);
+    let plan = columns.length > 0 ? columns.map((column) => planColumn(column.name, column.type)) : null;
+    if (plan?.some((column) => readsBigint(column.read))) {
+      stmt.setReadBigInts(true);
+      plan = plan.map((column) => ({ ...column, read: withBigIntInput(column.read) }));
+    }
+    cached = { stmt, plan };
+    prepared.set(text, cached);
+    return cached;
+  };
+  return {
+    query: (text, params) => {
+      const { stmt, plan } = prepareLike(text);
+      const bound = toSqlParams(params ?? []);
+      if (plan) {
+        const raw = stmt.all(...bound) as unknown as unknown[][];
+        const rows = raw.map((values) => {
+          const row: Record<string, unknown> = {};
+          for (let c = 0; c < plan.length; c += 1) {
+            const column = plan[c] as { key: string; read: (value: unknown) => unknown };
+            row[column.key] = column.read(values[c]);
+          }
+          return row;
+        });
+        return Promise.resolve({ rows, rowCount: rows.length });
+      }
+      const info = stmt.run(...bound);
+      return Promise.resolve({ rows: [], rowCount: Number(info.changes) });
+    },
+  };
+}
+
+/**
+ * One run of the Kinesis history sanitize sweep (`sanitizePersistedKinesisHistory`) over a
+ * scratch copy of the migrated schema, answered with the sweep's counts and the persisted
+ * series after it (the points the detector moved, written back with their source).
+ */
+export async function evaluateKinesisSanitize(op: unknown[]): Promise<unknown> {
+  const [name, seed] = op as [string, string[]];
+  if (name !== "sanitize")
+    throw new Error(`unknown kinesis sanitize operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const counts = await sanitizePersistedKinesisHistory(scratchExecutor(file));
+    const connection = openDatabase(file);
+    try {
+      const rows = connection
+        .prepare(
+          "SELECT investment_id, price_date, close_price, source FROM asset_price_history \
+           ORDER BY investment_id, price_date, id",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as {
+            investment_id: number;
+            price_date: string;
+            close_price: string | number;
+            source: string;
+          };
+          return [
+            typed.investment_id,
+            typed.price_date,
+            typed.close_price,
+            typed.source,
+          ];
+        });
+      return { counts, rows };
+    } finally {
+      connection.close();
+    }
+  });
+}
+
+export async function evaluateImportPrune(op: unknown[]): Promise<unknown> {
+  const [name, baseMs, seed] = op as [string, number, string[]];
+  if (name !== "prune")
+    throw new Error(`unknown import prune operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    await atInstantAsync(baseMs, () =>
+      pruneOldImportBatches(scratchExecutor(file)),
+    );
+    const read = (table: string) => {
+      const connection = openDatabase(file);
+      try {
+        return connection
+          .prepare(`SELECT id, status FROM ${table} ORDER BY id`)
+          .all()
+          .map((row) => [
+            (row as { id: number }).id,
+            (row as { status: string }).status,
+          ]);
+      } finally {
+        connection.close();
+      }
+    };
+    return {
+      import_batches: read("import_batches"),
+      portfolio_import_batches: read("portfolio_import_batches"),
+    };
+  });
+}
+
+/**
+ * One recorded call of the inflation parsing rules, answered by the real TypeScript of
+ * `services/belgianInflationService.ts`. A `month` line normalises any month-like input, a
+ * `dbMonth` line renders the database month key of a stored value, a `statbelMonth` line
+ * parses Statbel's "January 2024" strings, a `truthy` line answers the loose flag rule, a
+ * `normalize`/`statbel`/`eurostat` line normalises one provider payload, and a `filter` line
+ * applies the start/end month range.
+ */
+export function evaluateInflation(op: unknown[]): unknown {
+  const [name, ...args] = op;
+  switch (name) {
+    case "month":
+      return normalizeMonthInput(args[0]) ?? null;
+    case "dbMonth":
+      // A JSON corpus cannot hold the pg driver's Date, only text and epoch numbers.
+      return monthKeyFromDatabaseValue(args[0] as Date | string | null) ?? null;
+    case "statbelMonth":
+      return parseStatbelMonthString(args[0]) ?? null;
+    case "truthy":
+      return isTruthy(args[0]);
+    case "normalize":
+      return normalizeRatesFromPayload(args[0]);
+    case "statbel":
+      return normalizeRatesFromStatbelPayload(args[0]);
+    case "eurostat":
+      return normalizeRatesFromEurostatIndexPayload(args[0]);
+    case "filter": {
+      const [rates, start, end] = args as [
+        { month: string; monthly_rate: number }[],
+        string | null,
+        string | null,
+      ];
+      return filterRates(rates, start ?? undefined, end ?? undefined);
+    }
+  }
+  throw new Error(`unknown inflation operation: ${String(name)}`);
+}
+
+/**
+ * One scripted scenario of the Belgian inflation orchestration (`getInflationRates` and
+ * `warmInflationCache` of `services/belgianInflationService.ts`) over a scratch copy of the
+ * migrated schema. The fetch script maps each provider URL to a status/body pair, to a
+ * `"fail"` transport error, or to a one-shot `{ hold }` whose answer releases after every
+ * call ran (pinning the background refresh's single flight). Each call fixes the clock the
+ * memory-cache freshness rule reads and may switch the network policy (`"off"` and
+ * `"offline"` install the real guard with that policy). The answer is each call's
+ * `{ source, rates }`, the provider-health events in order, the fetch log (one entry per
+ * attempt, so the retries and the candidate-URL order read off it), and the persisted
+ * `belgian_inflation_rates` rows after the background refresh settled.
+ */
+export async function evaluateInflationRates(op: unknown[]): Promise<unknown> {
+  const [name, seed, givenFetches, givenCalls] = op as [
+    string,
+    string[],
+    Record<string, unknown>,
+    unknown[],
+  ];
+  if (name !== "rates")
+    throw new Error(`unknown inflation rates operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const executor = scratchExecutor(file);
+
+    const fetchLog: string[] = [];
+    const held: (() => void)[] = [];
+    const responses = new Map(
+      Object.entries(givenFetches).map(([url, script]) => [url, script]),
+    );
+    const originalFetch = globalThis.fetch;
+    const stubbed = (input: string | URL | Request): Promise<Response> => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      fetchLog.push(url);
+      const script = responses.get(url);
+      if (script === undefined)
+        return Promise.reject(new TypeError(`fetch failed: ${url}`));
+      if (script === "fail")
+        return Promise.reject(new TypeError(`fetch failed: ${url}`));
+      const typed = script as {
+        status?: number;
+        body?: string;
+        hold?: { status: number; body: string };
+      };
+      if (typed.hold) {
+        responses.delete(url);
+        const answer = typed.hold;
+        return new Promise((resolve) => {
+          held.push(() =>
+            resolve(new Response(answer.body, { status: answer.status })),
+          );
+        });
+      }
+      return Promise.resolve(
+        new Response(typed.body ?? "", { status: typed.status ?? 200 }),
+      );
+    };
+    globalThis.fetch = stubbed;
+    const health: unknown[][] = [];
+    const clock = { now: 0 };
+    const deps = {
+      executor,
+      now: () => clock.now,
+      recordProviderSuccess: (provider: string) => {
+        health.push([provider, "success", null]);
+      },
+      recordProviderError: (provider: string, error: unknown) => {
+        health.push([
+          provider,
+          "error",
+          error instanceof Error ? error.message : String(error),
+        ]);
+      },
+    };
+    try {
+      clearInflationMemoryCache();
+      const answers: unknown[] = [];
+      for (const given of givenCalls) {
+        const call = given as {
+          kind?: string;
+          options?: Record<string, unknown>;
+          allowExternal?: boolean;
+          nowMs: number;
+          policy?: string;
+        };
+        clock.now = call.nowMs;
+        const policy = call.policy;
+        if (policy === "off" || policy === "offline") {
+          installNetworkGuard(() =>
+            Promise.resolve(
+              policy === "offline"
+                ? { offlineMode: true }
+                : { networkInflation: false },
+            ),
+          );
+        } else {
+          __resetNetworkGuardForTests(originalFetch);
+        }
+        globalThis.fetch = stubbed;
+        if (call.kind === "warm") {
+          answers.push(
+            await warmInflationCache(
+              { allowExternal: call.allowExternal !== false },
+              deps,
+            ),
+          );
+        } else {
+          answers.push(await getInflationRates(call.options ?? {}, deps));
+        }
+      }
+      __resetNetworkGuardForTests(originalFetch);
+      globalThis.fetch = stubbed;
+      for (const release of held) release();
+      const background = inflationBackgroundRefresh();
+      if (background) await background;
+      for (let i = 0; i < 16; i += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      const connection = openDatabase(file);
+      try {
+        const rates = connection
+          .prepare(
+            "SELECT month_date, monthly_rate, source FROM belgian_inflation_rates ORDER BY month_date",
+          )
+          .all()
+          .map((row) => {
+            const typed = row as {
+              month_date: string;
+              monthly_rate: string | number;
+              source: string;
+            };
+            return [typed.month_date, typed.monthly_rate, typed.source];
+          });
+        return { calls: answers, health, fetchLog, rates };
+      } finally {
+        connection.close();
+      }
+    } finally {
+      __resetNetworkGuardForTests(originalFetch);
+      globalThis.fetch = originalFetch;
+      clearInflationMemoryCache();
+    }
+  });
+}
+
+/**
+ * One scripted scenario of the portfolio FX backfill (`backfillPortfolioHistoricalRates` of
+ * `services/currency/currencyConversionService.ts`) or of the rate fetcher's set-based
+ * resolver (`getUnindexedRatesToEurForDates`), over a scratch copy of the migrated schema.
+ * The fetch script maps the ECB feed URLs to status/body pairs or to a `"fail"` transport
+ * error; a missing entry fails the same way. A `backfill` call fixes the clock the fetch
+ * caches read (the `Date.now` the scenario patches) and may switch the network policy
+ * (`"off"` and `"offline"` install the real guard with that policy). The answer is each
+ * call's counts, the repair-flag events, the fetch log, the persisted `exchange_rates` rows
+ * and the stamped `portfolio_transactions` rows.
+ */
+export async function evaluateFxBackfill(op: unknown[]): Promise<unknown> {
+  const [name, seed, givenFetches, given] = op as [
+    string,
+    string[],
+    Record<string, unknown>,
+    unknown,
+  ];
+  if (name !== "backfill" && name !== "unindexed")
+    throw new Error(`unknown fx backfill operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const readConnection = openDatabase(file);
+    const executor = scratchExecutor(file);
+    const client = scratchQueryRunner(readConnection);
+
+    const fetchLog: string[] = [];
+    const stubbed = (input: string | URL | Request): Promise<Response> => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+      fetchLog.push(url);
+      const script = givenFetches[url];
+      if (script === undefined || script === "fail")
+        return Promise.reject(new TypeError(`fetch failed: ${url}`));
+      const typed = script as { status: number; body: string };
+      return Promise.resolve(new Response(typed.body, { status: typed.status }));
+    };
+    const originalFetch = globalThis.fetch;
+    const realDateNow = Date.now;
+    const clock = { now: 0 };
+    const flag = { value: null as unknown, events: [] as unknown[][] };
+    const deps = {
+      executor,
+      client,
+      getRepairFlag: () => {
+        flag.events.push(["get", flag.value]);
+        return Promise.resolve(flag.value);
+      },
+      setRepairFlag: () => {
+        flag.value = true;
+        flag.events.push(["set", true]);
+        return Promise.resolve(flag.value);
+      },
+    };
+    const policyOf = (policy: string | undefined) => {
+      if (policy === "off" || policy === "offline") {
+        installNetworkGuard(() =>
+          Promise.resolve(
+            policy === "offline"
+              ? { offlineMode: true }
+              : { networkExchangeRates: false },
+          ),
+        );
+      } else {
+        __resetNetworkGuardForTests(originalFetch);
+      }
+      globalThis.fetch = stubbed;
+    };
+    const readBack = () => {
+      const rates = readConnection
+        .prepare(
+          "SELECT currency_code, rate_date, rate_to_eur, is_latest FROM exchange_rates ORDER BY currency_code, rate_date",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as {
+            currency_code: string;
+            rate_date: string;
+            rate_to_eur: string | number;
+            is_latest: number;
+          };
+          return [
+            typed.currency_code,
+            typed.rate_date,
+            typed.rate_to_eur,
+            typed.is_latest,
+          ];
+        });
+      const stamps = readConnection
+        .prepare(
+          "SELECT id, fx_rate_to_eur FROM portfolio_transactions ORDER BY id",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as {
+            id: number;
+            fx_rate_to_eur: string | number | null;
+          };
+          return [typed.id, typed.fx_rate_to_eur];
+        });
+      return { rates, stamps };
+    };
+    try {
+      Date.now = () => clock.now;
+      clearHistoricalCache();
+      if (name === "unindexed") {
+        const givenUnindexed = given as {
+          datesByCurrency: [string, string[]][];
+          nowMs: number;
+          policy?: string;
+          save?: boolean;
+        };
+        clock.now = givenUnindexed.nowMs;
+        policyOf(givenUnindexed.policy);
+        const resolved = await getUnindexedRatesToEurForDates(
+          new Map(givenUnindexed.datesByCurrency),
+          { executor, saveFetchedHistoricalRates: givenUnindexed.save ?? true },
+        );
+        const { rates, stamps } = readBack();
+        return {
+          resolved: [...resolved.entries()],
+          fetchLog,
+          rates,
+          stamps,
+        };
+      }
+      const calls = given as { nowMs: number; policy?: string; flag?: boolean }[];
+      if (calls[0]?.flag === true) flag.value = true;
+      const answers: unknown[] = [];
+      for (const call of calls) {
+        clock.now = call.nowMs;
+        policyOf(call.policy);
+        answers.push(await backfillPortfolioHistoricalRates(deps));
+      }
+      const { rates, stamps } = readBack();
+      return { calls: answers, flag: flag.events, fetchLog, rates, stamps };
+    } finally {
+      Date.now = realDateNow;
+      __resetNetworkGuardForTests(originalFetch);
+      globalThis.fetch = originalFetch;
+      clearHistoricalCache();
+      readConnection.close();
+    }
+  });
+}
+
+/**
+ * One scripted scenario of the portfolio performance snapshots over a scratch copy of the
+ * migrated schema. The op names the epoch-ms instant the walk reads as today (its calendar day
+ * in the app zone ends the day list), the seed statements and the target currency. The answer
+ * is the computed snapshot rows `computeAndStoreSnapshots` returned, the persisted table rows
+ * after it (canonical NUMERIC text included), or the message of the first error the walk threw.
+ */
+export async function evaluateSnapshots(op: unknown[]): Promise<unknown> {
+  const [name, baseMs, seed, targetCurrency] = op as [
+    string,
+    number,
+    string[],
+    string | undefined,
+  ];
+  if (name !== "snapshots")
+    throw new Error(`unknown snapshots operation: ${name}`);
+  return withScratch(async (root) => {
+    const file = path.join(root, "vision.sqlite3");
+    await runMigrations(file, {
+      dir: repoPath("db/migrations"),
+      skipBackup: true,
+    });
+    const seedConnection = openDatabase(file);
+    try {
+      seedConnection.exec("PRAGMA foreign_keys = OFF");
+      for (const statement of seed) seedConnection.exec(statement);
+    } finally {
+      seedConnection.close();
+    }
+    const readConnection = openDatabase(file);
+    const client = scratchQueryRunner(readConnection);
+    const executor = scratchExecutor(file);
+    try {
+      const stored = await atInstantAsync(baseMs, () =>
+        computeAndStoreSnapshots(targetCurrency ?? "EUR", {
+          client,
+          executor,
+        }),
+      );
+      const table = readConnection
+        .prepare(
+          "SELECT snapshot_date, invested, value, value_fx_neutral, stocks_etfs_value, crypto_value, metals_value, cash_value, gain_loss, return_pct, inflation_adjusted_value, stocks_etfs_invested, crypto_invested, metals_invested, currency FROM portfolio_performance_snapshots ORDER BY snapshot_date, currency",
+        )
+        .all()
+        .map((row) => {
+          const typed = row as Record<string, string | number>;
+          return [
+            typed.snapshot_date,
+            typed.invested,
+            typed.value,
+            typed.value_fx_neutral,
+            typed.stocks_etfs_value,
+            typed.crypto_value,
+            typed.metals_value,
+            typed.cash_value,
+            typed.gain_loss,
+            typed.return_pct,
+            typed.inflation_adjusted_value,
+            typed.stocks_etfs_invested,
+            typed.crypto_invested,
+            typed.metals_invested,
+            typed.currency,
+          ];
+        });
+      return { stored, table };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
+      readConnection.close();
+    }
+  });
+}
+
+/**
+ * One scripted scenario of the background-startup helpers, answered by the real TypeScript
+ * (`startup/dailyJobs.ts`, `startup/prepareViews.ts`) over the same fake settings store and
+ * clock its unit tests use. A `daily` line drives the checkpoint through tick chains of clock
+ * advances and run outcomes (the fourth cell makes the checkpoint read fail), a
+ * `daily-overlap` line calls a second tick while the first run is still in flight, and a
+ * `prepare` line runs the given prepare/backfill outcome combination. The answer is the event
+ * trace (`get`, `get:reject`, `run`, `set:<epoch ms>`, `backfillFailed`, `readable`, `refresh`).
+ */
+export async function evaluateStartup(op: unknown[]): Promise<unknown> {
+  const [name, ...args] = op;
+  if (name === "daily" || name === "daily-overlap") {
+    const [completedAt, ticks, getFails] =
+      name === "daily"
+        ? (args as [unknown, [number, boolean | string][], boolean])
+        : [args[0], [] as [number, boolean | string][], false];
+    let clock = 86_400_000 * 10;
+    let stored: unknown = completedAt;
+    const events: string[] = [];
+    const results = ticks.map(([, result]) => result);
+    let runIndex = 0;
+    const store: DailyJobStore = {
+      get: () => {
+        if (getFails) {
+          events.push("get:reject");
+          return Promise.reject(new Error("database unavailable"));
+        }
+        events.push("get");
+        return Promise.resolve(stored);
+      },
+      set: (_key, value) => {
+        stored = value;
+        events.push(`set:${value}`);
+        return Promise.resolve();
+      },
+    };
+    if (name === "daily-overlap") {
+      let release: ((value: boolean) => void) | undefined;
+      const tick = createDailyJob(
+        "example",
+        () => {
+          events.push("run");
+          return new Promise<boolean>((resolve) => {
+            release = resolve;
+          });
+        },
+        { store, now: () => clock },
+      );
+      const first = tick();
+      await tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      release?.(true);
+      await first;
+    } else {
+      const tick = createDailyJob(
+        "example",
+        () => {
+          events.push("run");
+          const result = results[runIndex] ?? true;
+          runIndex += 1;
+          return result === "error"
+            ? Promise.reject(new Error("failed"))
+            : Promise.resolve(result !== false);
+        },
+        { store, now: () => clock },
+      );
+      for (const [advance] of ticks) {
+        clock += advance;
+        await tick();
+      }
+    }
+    return { events };
+  }
+  if (name === "prepare") {
+    const [prepare, backfill] = args as [string, string];
+    const events: string[] = [];
+    try {
+      await prepareViewsAfterBackfill({
+        prepare: () =>
+          prepare === "reject"
+            ? Promise.reject(new Error("prepare failed"))
+            : Promise.resolve({}),
+        backfill: () => {
+          if (backfill === "reject")
+            return Promise.reject(new Error("backfill failed"));
+          return Promise.resolve({ skipped: backfill === "skipped" });
+        },
+        refresh: () => {
+          events.push("refresh");
+          return Promise.resolve();
+        },
+        backfillFailed: () => events.push("backfillFailed"),
+        readable: () => events.push("readable"),
+      });
+      return { events };
+    } catch (error) {
+      return {
+        events,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+  throw new Error(`unknown startup operation: ${String(name)}`);
+}
+
 function evaluateDeductions(op: readonly unknown[]): unknown {
   const [name, ...args] = op;
   if (name !== "classify")
@@ -2143,6 +3449,78 @@ if (isEntrypoint(import.meta)) {
     check,
   );
   rerecord(
+    RATE_HISTORY,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateRateHistory(op) };
+    },
+    check,
+  );
+  rerecord(
+    WARMUP,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateWarmup(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    WARMUP_RUN,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateWarmupRun(op[1]) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    KINESIS_SANITIZE,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateKinesisSanitize(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    IMPORT_PRUNE,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateImportPrune(op) };
+    },
+    check,
+  );
+  rerecord(
+    INFLATION,
+    (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: evaluateInflation(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    INFLATION_RATES,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateInflationRates(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    FX_BACKFILL,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateFxBackfill(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    SNAPSHOTS,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateSnapshots(op) };
+    },
+    check,
+  );
+  rerecord(
     PLANNED,
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
@@ -2171,6 +3549,14 @@ if (isEntrypoint(import.meta)) {
     (text) => {
       const { op } = JSON.parse(text) as { op: unknown[] };
       return { op, r: evaluateCrossWorkspace(op) };
+    },
+    check,
+  );
+  await rerecordAsync(
+    STARTUP,
+    async (text) => {
+      const { op } = JSON.parse(text) as { op: unknown[] };
+      return { op, r: await evaluateStartup(op) };
     },
     check,
   );

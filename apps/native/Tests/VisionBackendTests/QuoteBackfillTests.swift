@@ -109,4 +109,63 @@ import VisionNativeCore
         let afterDelete = try await Self.eventually(database) { $0.isEmpty }
         #expect(afterDelete.isEmpty)
     }
+
+    /// The stored close days of one investment, sorted.
+    static func storedDates(_ database: BackendDatabase, _ investment: Int) async throws -> [String] {
+        try await database.run { session in
+            try QuoteBackfill.storedPriceDates(session, investment)
+        }
+    }
+
+    @Test func scheduledJobsHealGapsBackfillAndRefreshHoldings() async throws {
+        // 2026-01-24T12:00Z: today ends the open windows two days after the series' last close.
+        let nowMs = PriceHistory.noon("2026-01-24") + 12 * 3_600_000
+        let inv = "vision_numeric('10', 18, 6), 1, 'custom', '\(Self.historyURL)'"
+        let file = try ParityTests.migratedDatabase(seed: [
+            "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,"
+                + " price_provider, price_provider_history_url, created_at, updated_at) VALUES"
+                + " (1, 'Holding 1', 'H1', 'stock', 'EUR', \(inv), \(Self.stamp), \(Self.stamp)),"
+                + " (2, 'Holding 2', 'H2', 'stock', 'EUR', \(inv), \(Self.stamp), \(Self.stamp)),"
+                + " (3, 'Savings', NULL, 'savings', 'EUR', \(inv), \(Self.stamp), \(Self.stamp))",
+            "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units,"
+                + " created_at, updated_at) VALUES"
+                + " (1, 1, 'buy', '2026-01-01', '1000.0000', '10.00000000', \(Self.stamp), \(Self.stamp)),"
+                + " (2, 2, 'buy', '2026-01-01', '500.0000', '5.00000000', \(Self.stamp), \(Self.stamp)),"
+                + " (3, 3, 'buy', '2026-01-01', '100.0000', '1.00000000', \(Self.stamp), \(Self.stamp))",
+            // Investment 1: only a close from before any holding; investment 2: one interior
+            // close, so both windows are far sparser than the 9-day threshold.
+            "INSERT INTO asset_price_history (investment_id, price_date, close_price, source, fetched_at,"
+                + " updated_at) VALUES"
+                + " (1, '2025-12-01', vision_numeric('9.000000', 18, 6), 'custom', \(Self.stamp), \(Self.stamp)),"
+                + " (2, '2026-01-02', vision_numeric('9.500000', 18, 6), 'custom', \(Self.stamp), \(Self.stamp))",
+        ])
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let database = BackendDatabase(
+            path: file.path, time: ParityTests.recorderTime,
+            wall: { SQLTimestamps.Instant(ms: Int64(nowMs)) })
+        let service = PricesService(fetcher: HistoryFetcher())
+
+        // The gap walk: both windows trip the threshold (empty and one-close series), so both
+        // investments are force-fetched and densified. The savings holding is not priceable.
+        let gaps = try await QuoteBackfill.backfillHoldingGaps(
+            database: database, service: service, now: nowMs)
+        #expect(gaps == (checked: 2, needed: 2, filled: 2, failed: 0))
+        #expect(try await Self.storedDates(database, 3).isEmpty)
+
+        // The startup full backfill: both holdings re-fetched (their series still does not span
+        // the window start), and the close from before any holding pruned.
+        let backfill = try await QuoteBackfill.backfillHistoricalAssetQuotes(
+            database: database, service: service, now: nowMs)
+        #expect(backfill == (processed: 2, withHistory: 2, failed: 0))
+        let dates = try await Self.storedDates(database, 1)
+        #expect(dates == ["2026-01-05", "2026-01-12", "2026-01-20", "2026-01-21", "2026-01-22"])
+        let closes = try await Self.stored(database)
+        #expect(closes["2026-01-21"] == 12)
+
+        // The hourly refresh: both windows are open, so both holdings refresh the last week.
+        let refreshed = try await QuoteBackfill.refreshActiveHoldingQuotes(
+            database: database, service: service, now: nowMs)
+        #expect(refreshed == (refreshed: 2, failed: 0))
+        #expect(try await Self.storedDates(database, 2).count == 6)
+    }
 }

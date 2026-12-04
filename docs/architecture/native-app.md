@@ -1365,6 +1365,243 @@ so `AdminMonitoringTests` pins their math and shape instead — the 15-minute wi
 percentile `ceil(p/100*n)-1`, the `error_rate` rounding, the stable count-descending sort,
 and the manifest's `:param` paths in registration order.
 
+The background-startup helpers run in-process (`Startup/StartupJobs.swift`, opening P27):
+`createDailyJob` over `startup/dailyJobs.ts` and `prepareViewsAfterBackfill` over
+`startup/prepareViews.ts`, the two shared rules behind the warmup stack. The daily job
+persists its checkpoint in the settings store (an epoch-ms number under
+`daily_job_<name>`, the same key the TypeScript writes), coalesces missed periods into
+one run, and retries failed or incomplete work after an hour without advancing the
+checkpoint; the settings store and clock are injected, so the wiring follows with the
+warmup port. The preparation runs one refresh after both the view preparation and the
+first-launch backfill settle, where a rejected backfill still reports through
+`backfillFailed` and a backfill that rewrote the views' inputs forces the refresh even
+when the preparation failed, `readable` fires before it otherwise, and the preparation's
+error is rethrown last. The `startup` plan corpus (110 scenarios) pins every branch: the
+freshness-window and retry-gate boundaries, invalid checkpoints (strings, booleans,
+objects, null, negative, future), failed reads and runs, the overlap guard between a
+startup tick and a timer tick, and all six prepare/backfill outcome combinations,
+replayed by `StartupPlanParityTests`.
+
+The Belgian inflation parsing rules run in-process too (`Tax/BelgianInflation.swift`,
+the second P27 sub-phase): the month-input normalisation, the month-name table, the numeric
+leaf parser, the generic provider-row flattening (EN/NL/FR key sets with the percentage
+and decimal rate scales), the Statbel facts payload with its global-row CPI chain, the
+Eurostat JSON-stat index payload, the database month key of `month_date` and the range
+filter of `getInflationRates`. The fetch retries, the network-policy gate, the
+provider-health writes and the `belgian_inflation_rates` read/save stay with the warmup
+port; the inflation routes are not in the generated client and stay on Bun. A string the
+TypeScript would hand to `new Date` after the month forms fail is host-timezone-dependent
+there and reads as no month here; the SQLite `month_date` text never takes that path. The
+`inflation` plan corpus (284 scenarios: every month form and the falsy gate, the
+1900–2100 year range, the percentage boundary at 0.05, both rate scales, duplicate months,
+skipped CPI and index pairs, sparse and dense Eurostat series, and seeded mutations over
+shuffled provider keys) pins them, replayed by `InflationPlanParityTests`.
+
+The startup import-batch retention sweep runs in-process too
+(`Startup/ImportBatchPruning.swift`, the third P27 sub-phase): `pruneOldImportBatches` of
+`startup/warmup.ts` over both batch tables, the SQL compiled by its Kysely template
+verbatim — the thirty-day cutoff through `sub_interval(now(), '30 days')`, the terminal
+statuses, and the portfolio sweep's preserve predicates (the reconciliation journal's own
+link and its `sourceBindings` containment, the income and repair journals, transfers,
+adjustments, adjustment sources, Kinesis cash receipts, the native detail keys and the
+account-internal annotation route). A table's failed sweep is swallowed, as the TypeScript
+logs it and keeps warming; the warmup port owns when it ticks. The `import-prune` plan
+corpus (49 scenarios over scratch copies of the migrated schema: the cutoff boundary at the
+millisecond, every terminal and non-terminal status, each preservation link alone and in
+combination, plus seeded mutations) pins it, replayed by `ImportPruneParityTests` through
+the same migrations, seeds and fixed clock.
+
+The rate fetcher's historical half runs in-process too (the extension of
+`Areas/ExchangeRates.swift`, the fourth P27 sub-phase): `parseEcbHistoricalXml` splitting
+an ECB history document into per-day rate tables over the already-ported `parseEcbXml`,
+`normalizeDateInput` (a `Date` is the pg driver's shape and cannot arrive over JSON; the
+SQLite driver's text days are what this backend reads), `rateOnOrBeforeFromMap` with its
+calendar-day walk (JS `Date.UTC` rollover and year-0–99 carry included, and the NaN date
+throwing Bun's `Invalid Date` message), `buildHistoricalRateIndex` over stored
+`exchange_rates` rows (an unparseable rate throwing `DecimalError` as `toDecimal` does),
+and the `findRateOnOrBeforeInIndex` binary search. The 90-day/full feed fetches, their
+caches and the persistence statements stay with the warmup port. The
+`exchange-rates-history` plan corpus (192 scenarios: every quote and spacing shape,
+rate bounds, duplicate and nested day blocks, the lookback boundary, `Date.UTC` rollover
+including far-future dates, index normalisation and invalid rows, and the thrown-message
+paths, plus seeded mutations) pins them, replayed by `ExchangeRatesHistoryParityTests`.
+
+The price cache needs no new Swift either: its pure core (`normalizeHistoryPoints`,
+`filterPointsByRange`, `needsHistoryRefresh`, `countChangedPointPrices` and the numeric
+gates) is `PriceHistory.swift`, the TTL cache is `PriceMemoryCache`, and the
+`asset_price_history` read/upsert layer (`loadHistoricalPointsFromDatabase`,
+`loadLatestHistoricalPointByInvestmentIds`, `saveHistoricalPointsToDatabase` with its
+change-only upsert) is the `Areas/Prices.swift` extension, all wired into the price flows.
+The sub-phase's change is on the TypeScript side: `PROVIDERS.binance` in
+`priceProviderRegistry.ts` still labelled every non-EUR symbol USD, the bug Astra report 1
+finding 37 had already fixed in the Swift port (`binanceQuoteCurrency` there drops a
+symbol with no known fiat or dollar-stablecoin quote suffix). The registry now applies the
+same rule, and with it the `prices` plan corpus re-records byte-identically to its
+committed answers (one Binance scenario had been hand-set to the fixed answer at the
+time of that fix while the TypeScript still answered the old way, which is what made the
+corpus read as stale).
+
+The warmup scheduler's decision core runs in-process too (`Startup/WarmupScheduler.swift`,
+the sixth P27 sub-phase): the pure rules of `startup/warmup.ts` were extracted into
+`startup/warmupGates.ts` (its Express-bound imports keep the plan-parity recorder out of the
+warmup module, the same split the import-batch sweep took) and answer, per investment,
+whether a live-price provider is configured at all (manual never, custom with a URL, Yahoo
+with a symbol or id, Kinesis with an id or a configured asset name), whether a stored price is
+usable, which configured holdings the launch work refreshes immediately and which Kinesis
+holdings defer behind a usable stored price, and which resolved prices rewrite the
+investment (a missing, NaN or cached one does not); and, per scheduled tick, what the
+Settings network policy allows — the startup outbound gates with their logged skip reason,
+the twelve-hour exchange-rate/inflation tick's actions, the hourly quote tick's dispatch, the
+launch price dispatch, and the two daily jobs' due checks. The `warmup` plan corpus (331
+scenarios: every provider and policy shape, offline variants, duplicate-id and non-boolean
+switch edges, plus generated mutations) pins them, replayed by `WarmupPlanParityTests`. The
+warmup effects behind the gates — the fetches, cache clears and writes — and the boot
+wiring that schedules the intervals and the daily jobs are the app-side work that follows.
+
+The orchestration that owns those effects is ported too (`Startup/WarmupTasks.swift`, the
+seventh P27 sub-phase). On the TypeScript side the composition moved out of `warmup.ts`
+into `startup/warmupRun.ts` (`runWarmupPlan`): every outbound call an injected effect,
+every timer an injected scheduler, every daily job an injected factory over the real
+`createDailyJob`, with `warmup.ts` passing the real services so the Bun boot behaviour is
+unchanged. In Swift, `WarmupTasks.run` mirrors it over `WarmupEffects` (a closure per
+effect, wired to its service as that service's port lands), `WarmupScheduler` (the app's
+adapter starts the real repeating tasks; the interval ticks carry the in-flight guard) and
+`WarmupDailyJobs` (the real `DailyJob` over the settings store). The `warmup-run` plan corpus
+(44 scripted runs: online/offline, every policy shape, every effect's failure, the transfer
+backfill's rewrite and skip, the launch dispatch's three outcomes, every tick including the
+daily jobs' fresh/stale/absent/rejected checkpoints) pins it, replayed by
+`WarmupRunParityTests`. The trace is tagged per chain, so each chain's events answer in
+causal order and the corpus pins the orchestration itself — the kickoff order, the status
+settles, the catch-up sequencing — without pinning one runtime's cross-chain interleaving.
+
+The Kinesis history sanitize sweep — the warmup effect that repairs isolated spikes in the
+persisted series of every Kinesis investment — runs in-process too (the extension of
+`Prices/PriceProviders.swift`, the eighth P27 sub-phase): the sweep that `priceProviderService.ts`
+owned lives beside the spike detector in `services/prices/priceProviderRegistry.ts` now and takes
+an optional Kysely executor, as the `priceCache.ts` load and save do (the load runs its builder on
+that executor and validates the rows with `checkRows` itself, so the same statement, connection
+and validation run in production); the Swift side composes the already-ported
+`PricesArea.storedPoints`, `QuoteBackfill.sanitizeIsolatedSpikes`, `PriceHistory.changedPrices` and
+`PricesArea.storePoints`. The `kinesis-sanitize` plan corpus (14 scenarios over scratch migrated
+schemas: no or short series, clean series, isolated and double spikes, several investments,
+non-kinesis holdings ignored, the written-back source) pins it, replayed by
+`KinesisSanitizeParityTests`.
+
+The nightly MC refresh runs in-process too (the extension of
+`Forecast/CashflowForecastRoutes.swift`, the ninth P27 sub-phase): `getActiveUserIds`' distinct
+forecast users with `anonymous` always included, then `computeMonth` with the default knobs and
+`_forceCache` for each — the same cache write the routes read. Bun's three-way concurrency is a
+throughput cap, not a result, so the Swift loop runs the users in the statement's order with the
+same counts. The info caches (`warmInfoCaches` of `routes/info.ts`) do not port: they are TTL
+response caches in front of the Express routes, and the in-process backend has no response plane
+to cache — the same ADR-270 decision as the forecast payload memo; the figures themselves
+(`Areas/InfoFigures.swift`, `Areas/NetWorthSeries.swift`) are computed on demand.
+
+The Belgian inflation orchestration runs in-process too (`Tax/BelgianInflationService.swift`,
+the tenth P27 sub-phase): `getInflationRates`' decision layers — the memory-cache freshness
+rule with its full-set caching, the `belgian_inflation_rates` read (the compiled Kysely
+statement with its `ts_date` bounds) and its chunked upsert in one transaction
+(`vision_numeric` doing the write plugin's decimal canonicalisation), the Statbel and
+Eurostat fetches with the per-URL retries and the candidate-URL order, the provider-health
+writes (`recordProviderHealth`, the repository's upsert with its kind `inflation`), the
+db-only/force-refresh mode splits and the background refresh's single flight — plus
+`warmCache`, the warmup chain's `warmInflationCache`. Every outbound call is an injected
+collaborator (`Deps`), and the cache and refresh handle live in one `BelgianInflationState`,
+mirroring `InflationRunDeps` and the module globals of `belgianInflationService.ts`; on the
+TypeScript side the load takes its Kysely executor and validates with `checkRows` itself,
+the save takes its executor, and `getInflationRates`/`warmInflationCache` take the injected
+deps — the defaults are the production collaborators, so Bun's boot behaviour is unchanged.
+The warn throttle only shapes log output and does not port. The `inflation-rates` plan
+corpus (23 scenarios over scratch migrated schemas: the fresh and stale cache, the range
+bounds, every mode split, the blocked and offline policy, the transport failures, the HTTP
+error, the payloads that parse to nothing, the second candidate URL, the Eurostat fallback,
+the single flight over a held fetch, and the upsert of a fetched set over seeded rows) pins
+them, replayed by `InflationRatesParityTests`.
+
+The portfolio FX backfill runs in-process too (`Areas/FxBackfill.swift`, the eleventh P27
+sub-phase), with the rate fetcher's deferred fetch half: `backfillPortfolioHistoricalRates`
+(collecting the distinct non-EUR pairs, the one-time `repairHistoricalRatesFromFullHistory`
+against the full ECB history with its settings flag and `1e-9` tolerance, the missing-pair
+tier walk of `getRateToEurForDate` — exact stored row, 90-day feed, full history, prior stored
+row — with its persistence and unresolved accounting, the `stampTransactionFxRates` UPDATE
+with its provenance filters and on-or-before window), `getUnindexedRatesToEurForDates`'
+set-based resolver, and the memoised `fetchHistoricalFromEcb90d`/`FromEcbFull` feeds with the
+full history's idle eviction. Every outbound call is an injected collaborator (`Deps`), and the
+fetch caches live in one `FxHistoricalCache`, mirroring `FxBackfillDeps` and the rate
+fetcher's module globals; on the TypeScript side the reads take a `QueryRunner` client, the
+writes their Kysely executor, and `backfillPortfolioHistoricalRates` its deps — the defaults
+are the production collaborators, so Bun's boot behaviour is unchanged. The `fx-backfill`
+plan corpus (19 scenarios over scratch migrated schemas: the repair and its tolerance, the
+flag's single run, the 7-day lookback, the weekend on-or-before save, the provenance filters
+of the stamp, the unreachable feeds, the blocked and offline policy, and the set-based
+resolver's persistence) pins them, replayed by `FxBackfillParityTests`.
+
+The portfolio performance snapshots run in-process too (`Portfolio/SnapshotBuilder.swift` +
+`SnapshotWalk.swift` + `SnapshotStore.swift`, the twelfth P27 sub-phase): the daily walk of
+`computeDailySnapshots` — the seven compiled query result sets (unit investments, the
+three-way union of transactions and transfers with its sells-last-within-day ordering,
+non-unit investments, the price history, inflation, the latest and historical FX rates), the
+per-day transaction sort, the custody projection over sells and asset transfers/adjustments
+(including the consumed-lots FX-neutral stripping and the adjustment legs), the running
+invested/value/sleeve accumulators with the FX-neutral cost-weighted series, the non-unit
+fixed-income accrual, real-estate appreciation and `current_price` fallback, the inflation
+compounding, the spike sanitisation (`sanitizeIsolatedValueSpikes` over the extra fields,
+the sum fields and the parallel totals) and the post pass of `gain_loss`/`return_pct`/
+`inflation_adjusted_value` — plus `computeAndStoreSnapshots`' atomic replace: the delete and
+the 500-row batched upserts in one transaction, `vision_numeric` doing the write plugin's
+decimal canonicalisation. On the TypeScript side `computeDailySnapshots` takes a
+`SnapshotRunDeps` client, `computeAndStoreSnapshots` optional client/executor deps, and
+`getRowsForPortfolioMath` an optional client — the defaults are the production
+collaborators, so Bun's boot behaviour is unchanged. The `snapshots` plan corpus (16 scenarios
+over scratch migrated schemas: the empty database, the forward-filled price history, the
+buy/sell/buy round trip, the split and return of capital, the three sleeves, the USD stock
+with stored FX and FX history, the savings interest accrual, the bond and real-estate
+appreciation, the non-unit `current_price` fallback, the inflation across a month boundary,
+the spike sanitisation, the custody transfer, the oversell error, the asset adjustment, and
+the USD target currency) pins them, replayed by `SnapshotParityTests`.
+
+The quote backfill's scheduled entry points run in-process too (`Prices/QuoteBackfillJobs.swift`,
+the thirteenth P27 sub-phase): the all-investments holding-window loader
+(`getInvestmentsWithHoldingWindows`, the same projection the transaction-triggered half reads),
+the stored-date read (`getStoredPriceDates`), the pure gap decision
+(`holdingWindowsNeedBackfill` with the strict `YYYY-MM-DD` day arithmetic and the
+unparseable-boundary skip), and the three jobs over `forEachConcurrent`'s work queue at
+`BACKFILL_CONCURRENCY` — the startup full backfill (`backfillHistoricalAssetQuotes`, with the
+batched `cleanupStaleQuotes` DELETE over every walked investment's window bounds), the hourly
+open-position refresh (`refreshActiveHoldingQuotes`, the 7-day lookback) and the daily
+gap-filling backfill (`backfillHoldingGaps`, forced per-provider re-fetches, with the
+row-contract violation aborting the job where the TypeScript's `forEachConcurrent` rejects).
+The per-provider historical fetches they orchestrate were already ported and corpus-pinned as
+`PricesArea.historicalPoints` (the `prices` corpus), which the per-investment core calls; the
+`refreshInvestmentPricesOnStartup` live-price half's pieces are likewise ported
+(`PricesArea.livePricesDetailed`, `WarmupScheduler.splitStartupPriceRefresh`). The TypeScript
+side is untouched in this sub-phase: the jobs compose the pinned pieces over the caller's wall
+clock, and the service's `fetchHistoricalPrices` import keeps the plan-parity recorder out of
+`quoteBackfillService.ts` (the `priceProviderService.ts` split precedent), so a recorded corpus
+for the orchestration itself is the follow-up once that split lands;
+`QuoteBackfillTests.scheduledJobsHealGapsBackfillAndRefreshHoldings` exercises the three jobs
+end-to-end over a migrated database instead.
+
+The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
+the fourteenth P27 sub-phase): the real `WarmupEffects` — the materialized-view preparation
+(`createMaterializedViews`' fill-empty pass with its best-effort ANALYZE, the index ensure,
+the one-transaction refresh), the one-time transfer backfill behind its settings flag, the
+import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
+and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
+and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
+the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
+snapshots, the three quote-backfill jobs, the startup live-price refresh (`getAll` of the
+active holdings, the `splitStartupPriceRefresh` deferral, `persistRefreshedPrices`), and
+the nightly forecast recompute — plus the Task-backed scheduler, the three daily jobs over
+the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmupTasks`.
+The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
+response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
+backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
+The boot hookup is gated exactly once: `SupervisorConfiguration.inProcessWarmup` fires only
+for a launch that started no compiled backend process — the ADR-270 end state — and the
+app wires it to `startWarmup` over its in-process connection; while the compiled Bun
+backend is alive it keeps owning the warmup, as the handoff's exactly-once rule requires.
+
 The five upload routes run in-process (`Areas/ImportUploads.swift`): the plain statement
 import (`importCsv`), the column-mapped one (`importCsvCustom`), the SSE stream
 (`importCsvStream`), and the payee/category CSV imports (`importRecipients`,

@@ -182,13 +182,13 @@ enum QuoteBackfill {
 
     // MARK: - Orchestration
 
-    /// `backfillInvestmentQuotes(investment, holdingWindows)`: per window, the provider series
-    /// (`fetchHistoricalPrices`, not forced), spike-sanitized and re-saved over what the fetch
-    /// persisted. True when any window had points.
+    /// `backfillInvestmentQuotes(investment, holdingWindows, { force })`: per window, the
+    /// provider series (`fetchHistoricalPrices`, forced only by the gap walk), spike-sanitized
+    /// and re-saved over what the fetch persisted. True when any window had points.
     @discardableResult
     static func backfillInvestmentQuotes(
-        _ investment: PricesArea.Investment, _ windows: [HoldingWindow], now: Double,
-        database: BackendDatabase, service: PricesService
+        _ investment: PricesArea.Investment, _ windows: [HoldingWindow], force: Bool = false,
+        now: Double, database: BackendDatabase, service: PricesService
     ) async throws -> Bool {
         var hasHistory = false
         for window in windows {
@@ -197,7 +197,7 @@ enum QuoteBackfill {
             let toMs = window.toDate.map { PriceHistory.noon($0) + 12 * 3_600_000 - 1 } ?? now
             guard fromMs.isFinite else { continue }
             let raw = try await PricesArea.historicalPoints(
-                investment, from: fromMs, to: toMs.isFinite ? toMs : nil, dbOnly: false, force: false,
+                investment, from: fromMs, to: toMs.isFinite ? toMs : nil, dbOnly: false, force: force,
                 now: now, database: database, service: service)
             guard !raw.isEmpty else { continue }
             hasHistory = true
