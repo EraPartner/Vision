@@ -1,0 +1,116 @@
+{
+  "generatedBy": "scripts/native-migration-fixtures.ts",
+  "recordedAt": "2026-01-01T09:00:00.000Z",
+  "migrations": [
+    {
+      "version": 1,
+      "name": "0001_baseline",
+      "sha256": "765a5efeba4f6079d7393ea842b1e08fe7863e445408efdbc6b896f74f53b389",
+      "hasDown": false
+    },
+    {
+      "version": 2,
+      "name": "0002_index_foreign_keys",
+      "sha256": "a3958ed7cee70cfcfd075ec2e5fba51816ed513065e7640c545e32360e0cf90a",
+      "hasDown": true
+    },
+    {
+      "version": 3,
+      "name": "0003_exposure_classification_origin",
+      "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
+      "hasDown": true
+    }
+  ],
+  "fingerprints": {
+    "1": "1b1fa03199aa97e15ae26fd36baeb30e01fe9aa3af4739f308142fa0712992e1",
+    "2": "29ae370d563dca50dbe07abe7071c9cd9a220684464f24ff11a28c81581ceeee",
+    "3": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7"
+  },
+  "files": {
+    "1": {
+      "file": "ts-v1.sqlite3.deflate",
+      "bytes": 1490944,
+      "ledger": [
+        {
+          "version": 1,
+          "name": "0001_baseline",
+          "sha256": "765a5efeba4f6079d7393ea842b1e08fe7863e445408efdbc6b896f74f53b389",
+          "appliedAt": "2026-01-01T09:00:00.000Z"
+        }
+      ],
+      "userVersion": 1,
+      "fingerprint": "1b1fa03199aa97e15ae26fd36baeb30e01fe9aa3af4739f308142fa0712992e1",
+      "tableCount": 81
+    },
+    "3": {
+      "file": "ts-v3.sqlite3.deflate",
+      "bytes": 1548288,
+      "ledger": [
+        {
+          "version": 1,
+          "name": "0001_baseline",
+          "sha256": "765a5efeba4f6079d7393ea842b1e08fe7863e445408efdbc6b896f74f53b389",
+          "appliedAt": "2026-01-01T09:00:00.000Z"
+        },
+        {
+          "version": 2,
+          "name": "0002_index_foreign_keys",
+          "sha256": "a3958ed7cee70cfcfd075ec2e5fba51816ed513065e7640c545e32360e0cf90a",
+          "appliedAt": "2026-01-01T09:00:00.000Z"
+        },
+        {
+          "version": 3,
+          "name": "0003_exposure_classification_origin",
+          "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
+          "appliedAt": "2026-01-01T09:00:00.000Z"
+        }
+      ],
+      "userVersion": 3,
+      "fingerprint": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7",
+      "tableCount": 81
+    }
+  },
+  "revert": {
+    "revision": "0002_index_foreign_keys",
+    "ledger": [
+      {
+        "version": 1,
+        "name": "0001_baseline",
+        "sha256": "765a5efeba4f6079d7393ea842b1e08fe7863e445408efdbc6b896f74f53b389",
+        "appliedAt": "2026-01-01T09:00:00.000Z"
+      },
+      {
+        "version": 2,
+        "name": "0002_index_foreign_keys",
+        "sha256": "a3958ed7cee70cfcfd075ec2e5fba51816ed513065e7640c545e32360e0cf90a",
+        "appliedAt": "2026-01-01T09:00:00.000Z"
+      }
+    ],
+    "userVersion": 2,
+    "fingerprint": "29ae370d563dca50dbe07abe7071c9cd9a220684464f24ff11a28c81581ceeee",
+    "tableCount": 81
+  },
+  "failures": [
+    {
+      "label": "failing-sql",
+      "files": {
+        "0001_first.sql": "CREATE TABLE first_table (id INTEGER PRIMARY KEY);",
+        "0002_broken.sql": "CREATE TABLE second_table (x);\nSELECT * FROM missing_table;"
+      },
+      "message": "0002_broken failed: no such table: missing_table. Nothing was changed.",
+      "ledger": [],
+      "userVersion": 0,
+      "tableCount": 0
+    },
+    {
+      "label": "foreign-keys",
+      "files": {
+        "0001_parents.sql": "CREATE TABLE parents (id INTEGER PRIMARY KEY);\nCREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parents (id));\nINSERT INTO children VALUES (1, 9);"
+      },
+      "message": "Migrations left foreign key violations: children row 1 -> parents",
+      "ledger": [],
+      "userVersion": 0,
+      "tableCount": 0
+    }
+  ]
+}

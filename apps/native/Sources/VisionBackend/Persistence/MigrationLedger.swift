@@ -1,7 +1,7 @@
 import Foundation
 
-/// The migrations this build was written against (ADR-270 decision 3). The Bun backend applies
-/// migrations until the migrator moves; the Swift library only reads `vision_migrations` and
+/// The migrations this build was written against (ADR-270 decision 3). `MigrationRunner` applies
+/// the payload's `db/migrations` before the backend opens the file (ADR-272); the opener then
 /// refuses a file whose ledger is not exactly this list. A test checks the list against
 /// db/migrations, so adding a migration without updating the Swift backend fails CI.
 public enum MigrationLedger {
@@ -26,9 +26,9 @@ public enum MigrationLedger {
     ]
 
     public enum Mismatch: Error, Equatable, Sendable, CustomStringConvertible {
-        /// The file has no `vision_migrations` table: the Bun backend has not migrated it yet.
+        /// The file has no `vision_migrations` table: it has not been migrated yet.
         case noLedger
-        /// The ledger stops before this build's head: Bun has migrations left to apply.
+        /// The ledger stops before this build's head: migrations are left to apply.
         case behind(applied: String?, expected: String)
         /// The ledger lists a migration this build does not know: a newer Vision wrote it.
         case ahead(unknown: String)

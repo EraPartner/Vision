@@ -1907,6 +1907,16 @@ generated analysis SQL, generated forecast and projection calls, generated bank 
 sampled inputs of the shared helpers, each with what the TypeScript answered. `PortfolioImportPlanParityTests`, `AnalysisFormulaParityTests`, `BelgianTaxParityTests`,
 `AnalysisSQLRulesParityTests`, `ForecastParityTests`, `BankImportParityTests`, `PortfolioAdapterParityTests`, `WorkbookParityTests`, `PriceParityTests`, `MigrationRulesParityTests`, `ReportParityTests` and
 `FoundationParityTests` replay them.
+`MigrationRunner` (`VisionBackend/Persistence`, P29) runs the SQL around `MigrationRules`: the
+verified `VACUUM INTO` pre-migration copy with the newest three kept, then one `BEGIN IMMEDIATE`
+transaction with foreign keys off that creates the `vision_migrations` ledger, applies and records
+each pending migration, refuses foreign key violations and sets `user_version`; `revertLatest`
+runs the latest `.down.sql` the same way. `bun run native:migration-fixtures` records what the
+TypeScript runner leaves on disk into `apps/native/parity/migrations/` (files migrated to version 1
+and to the head, stored raw-DEFLATE compressed, with their ledgers, `user_version`, fingerprints,
+the revert and two failing runs); `MigrationRunnerTests` runs the Swift runner over them in both
+directions.
+
 `ForecastParityTests` compares the random draws exactly and the other numbers to nine digits,
 because `Math.log`, `Math.cos` and `Math.exp` need not round alike in every engine.
 

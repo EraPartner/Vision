@@ -9,8 +9,8 @@ public struct MigrationError: Error, Equatable, Sendable, CustomStringConvertibl
 
 /// The rules of `apps/node-backend/src/database/migrate.ts` that need no database: which files
 /// are migrations, what a ledger allows, what a run applies and backs up, how a pre-migration
-/// copy is named and which copies are removed, and the schema fingerprint. The Bun backend
-/// still applies migrations (ADR-270 decision 3); a Swift runner would run its SQL around these.
+/// copy is named and which copies are removed, and the schema fingerprint. `MigrationRunner`
+/// runs the SQL around these (P29, ADR-272).
 public enum MigrationRules {
     public static let ledgerTable = "vision_migrations"
     /// Pre-migration copies kept next to the database.
