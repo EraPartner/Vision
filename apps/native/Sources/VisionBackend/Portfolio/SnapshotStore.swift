@@ -44,8 +44,8 @@ extension SnapshotBuilder {
             ]
             if includeFxNeutral { columns.append("value_fx_neutral") }
 
-            /// The statement cells of one row: `snapshot_date`, the decimal columns (or the
-            /// plain ones when the column is not decimal), `currency`, and the stamp.
+            /// The statement cells of one row, in `columns` order: `snapshot_date`, then each
+            /// decimal column (or plain one when the column is not decimal) and `currency`.
             func cells(_ snap: Row) -> (cells: [String], arguments: [SQLValue]) {
                 var cells: [String] = []
                 var arguments: [SQLValue] = []
@@ -59,7 +59,13 @@ extension SnapshotBuilder {
                     snap.metalsInvested, snap.valueFxNeutral,
                 ]
                 for column in columns {
-                    guard column != "snapshot_date" && column != "currency" else { continue }
+                    guard column != "snapshot_date" else { continue }
+                    guard column != "currency" else {
+                        // In the column list's own position, not after the decimals.
+                        cells.append("?")
+                        arguments.append(.text(targetCurrency))
+                        continue
+                    }
                     let value = numeric[numericIndex]
                     numericIndex += 1
                     if let typmod = decimalColumns[column] {
@@ -69,8 +75,6 @@ extension SnapshotBuilder {
                     }
                     arguments.append(.text(SQLArguments.javaScriptText(value)))
                 }
-                cells.append("?")
-                arguments.append(.text(targetCurrency))
                 return (cells, arguments)
             }
 

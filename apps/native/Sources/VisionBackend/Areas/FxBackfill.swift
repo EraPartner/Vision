@@ -159,7 +159,7 @@ public enum FxBackfill {
                     SELECT er.currency_code, er.rate_date AS "rate_date::text" \
                     FROM exchange_rates er \
                     JOIN (SELECT w.value ->> 0 AS currency_code, ts_date(w.value ->> 1) AS rate_date \
-                    FROM json_each(?)) AS want \
+                    FROM json_each(?) AS w) AS want \
                     ON er.currency_code = want.currency_code AND er.rate_date = want.rate_date
                     """,
                     [.text(JSValue.array(wanted).jsonText)])
