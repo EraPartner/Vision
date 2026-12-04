@@ -58,7 +58,7 @@ public enum DatabaseToolOutcome: Sendable, Equatable {
 
 /// The packaged database tool's commands and output (`databaseToolCommand`,
 /// `parseDatabaseToolOutput`).
-public enum DatabaseTool {
+public enum DatabaseTool: Sendable {
     /// `verify <file>`: `integrity_check`, `foreign_key_check` and the migration ledger.
     case verify(String)
     /// `snapshot <source> <destination>`: a consistent copy (`VACUUM INTO`), verified.
