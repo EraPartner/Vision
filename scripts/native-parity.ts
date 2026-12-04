@@ -2866,6 +2866,180 @@ export const AREAS: Record<string, ParityArea> = {
       },
     ],
   },
+  // P29: the investment writes (`createInvestment`, `updateInvestment`, `deleteInvestment`),
+  // the last client operations on the investments router. The seed is the read area's plus a
+  // ticker preference, so the joined `show_in_ticker` and the RETURNING rows without it both
+  // show; investment 1 owns portfolio transactions (the delete cascades them).
+  investmentWrites: {
+    router: { module: "investments.ts", mountPath: "/api/investments" },
+    seed: [
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, notes, created_at, updated_at) VALUES
+        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,
+         1, 'manual', 'growth stock', '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'City Loft', NULL, 'real_estate', 'EUR', vision_numeric('250000', 18, 6), NULL,
+         1, 'manual', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'Old Fund', 'OLDF', 'etf', 'EUR', vision_numeric('42', 18, 6), NULL,
+         0, 'manual', 'closed', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO investment_ticker_prefs (investment_id, show_in_ticker, updated_at) VALUES
+        (3, 0, '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, note, created_at, updated_at) VALUES
+        (1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',
+         'initial buy', '${SEED_TIME}', '${SEED_TIME}')`,
+    ],
+    steps: [
+      investmentWriteRead("1"),
+      // Create: the happy paths and what the stored row reads back as.
+      investmentCreate({
+        name: "  Gold Bar  ",
+        symbol: " xau ",
+        asset_class: "metals",
+        currency: "usd",
+        current_price: "1999.1234567",
+        interest_rate: 0,
+        maturity_date: "2030-01-31T23:30:00Z",
+        notes: "vault",
+        price_provider: "yahoo",
+        price_provider_id: "GC=F",
+        price_provider_url: "https://example.com/price",
+      }),
+      investmentWriteRead("4"),
+      investmentWriteList(),
+      investmentCreate({ name: "Savings", asset_class: "savings" }),
+      investmentCreate({
+        name: "Bond A",
+        asset_class: "bond",
+        current_price: 0,
+        interest_rate: "",
+        cadastral_income: "1234.565",
+        municipality_tax_rate: "12.5",
+        location: "Ghent",
+        municipality: "",
+      }),
+      investmentCreate({ name: 42, asset_class: "etf", notes: 7, symbol: 5 }),
+      investmentCreate({
+        name: "Rounded",
+        asset_class: "crypto",
+        current_price: "0.0000004",
+        interest_rate: -0.00005,
+      }),
+      investmentWriteList("?active=false&limit=50"),
+      // Create: the required pair, the repository's own checks, the body schema.
+      investmentCreate({ asset_class: "stock" }),
+      investmentCreate({ name: "No class" }),
+      investmentCreate({ name: "", asset_class: "stock" }),
+      investmentCreate({ name: "   ", asset_class: "stock" }),
+      investmentCreate({ name: "Deriv", asset_class: "derivative" }),
+      investmentCreate({ name: "Arr", asset_class: ["stock"] }),
+      investmentCreate({ name: "Dup", symbol: "acme", asset_class: "stock" }),
+      investmentCreate({ name: "Dup2", symbol: " Oldf ", asset_class: "etf" }),
+      investmentCreate({ name: "Cur", asset_class: "stock", currency: "EURO" }),
+      investmentCreate({ name: "Cur", asset_class: "stock", currency: null }),
+      investmentCreate({ name: "Cur", asset_class: "stock", currency: "" }),
+      investmentCreate({ name: "Cur", asset_class: "stock", currency: 12 }),
+      investmentCreate({ name: "Neg", asset_class: "stock", current_price: -1 }),
+      investmentCreate({ name: "Txt", asset_class: "stock", current_price: "abc" }),
+      investmentCreate({ name: "Big", asset_class: "stock", current_price: 1e13 }),
+      investmentCreate({ name: "Rate", asset_class: "savings", interest_rate: 101 }),
+      investmentCreate({ name: "Inf", asset_class: "stock", current_price: "Infinity" }),
+      investmentCreate({ name: "Cad", asset_class: "real_estate", cadastral_income: -5 }),
+      investmentCreate({
+        name: "x".repeat(201),
+        symbol: "S".repeat(21),
+        asset_class: "stock",
+        location: "l".repeat(301),
+        current_price: "x",
+      }),
+      investmentCreate({
+        name: "Url",
+        asset_class: "stock",
+        price_provider_url: "http://127.0.0.1/x",
+      }),
+      investmentCreate({
+        name: "Url",
+        asset_class: "stock",
+        price_provider_latest_url: "ftp://example.com/x",
+      }),
+      investmentCreate({
+        name: "Url",
+        asset_class: "stock",
+        price_provider_history_url: "not a url",
+      }),
+      investmentCreate({
+        name: "Url",
+        asset_class: "stock",
+        price_provider_url: "https://user:pw@example.com/",
+      }),
+      investmentCreate({
+        name: "Url",
+        asset_class: "stock",
+        price_provider_url: "http://[::1]/x",
+      }),
+      investmentCreate({
+        name: "Url",
+        asset_class: "stock",
+        price_provider_url: "u".repeat(501),
+      }),
+      investmentCreate({ name: "Prov", asset_class: "stock", price_provider: "bogus" }),
+      investmentCreate({ name: "Date", asset_class: "bond", maturity_date: "2026-02-30" }),
+      investmentCreate({ name: "Date", asset_class: "bond", maturity_date: "nope" }),
+      investmentCreate([]),
+      investmentCreate({}),
+      investmentWriteList("?active=false&limit=50"),
+      // Update: the allow-list, the repository's checks and the ticker preference.
+      investmentUpdate("1", { name: "ACME Corporation", current_price: "151.25", notes: null }),
+      investmentUpdate("1", { asset_class: "etf" }),
+      investmentUpdate("1", { asset_class: "stock", notes: "same class" }),
+      investmentUpdate("1", { symbol: "" }),
+      investmentUpdate("1", { symbol: "  acme  " }),
+      investmentUpdate("2", { symbol: "oldf" }),
+      investmentUpdate("2", { symbol: 7 }),
+      investmentUpdate("1", { show_in_ticker: false }),
+      investmentUpdate("3", { show_in_ticker: true, notes: "reopened" }),
+      investmentUpdate("1", { show_in_ticker: "no" }),
+      investmentUpdate("1", { show_in_ticker: 5 }),
+      investmentUpdate("1", {}),
+      investmentUpdate("1", { unknown_column: 1, id: 99 }),
+      investmentUpdate("1", { is_active: false }),
+      investmentUpdate("1", { is_active: "maybe" }),
+      investmentUpdate("1", { price_updated_at: "2025-01-02T03:04:05Z" }),
+      investmentUpdate("1", { price_updated_at: "garbage" }),
+      investmentUpdate("1", { maturity_date: "2027-12-31" }),
+      investmentUpdate("1", { maturity_date: "bad" }),
+      investmentUpdate("1", { interest_rate: "3.14159", cadastral_income: null }),
+      investmentUpdate("1", { current_price: 1e12 + 1 }),
+      investmentUpdate("1", { price_provider: "kinesis", price_provider_id: "KAU_USD" }),
+      investmentUpdate("1", { price_provider: "nope" }),
+      investmentUpdate("1", { price_provider_url: "http://10.0.0.1/x" }),
+      investmentUpdate("1", { currency: "gbp" }),
+      investmentUpdate("1", { currency: "" }),
+      investmentUpdate("1", []),
+      investmentUpdate("999", { name: "Nobody" }),
+      investmentUpdate("999", { asset_class: "etf" }),
+      investmentUpdate("abc", { name: "x" }),
+      investmentUpdate("0", { name: "x" }),
+      investmentUpdate("1e3", { name: "x" }),
+      investmentWriteRead("1"),
+      investmentWriteRead("3"),
+      investmentWriteList("?active=false&limit=50"),
+      // Delete: 204, then gone; the transactions cascade.
+      investmentDelete("2"),
+      investmentWriteRead("2"),
+      investmentDelete("2"),
+      investmentDelete("abc"),
+      investmentDelete("0"),
+      investmentDelete("-1"),
+      investmentDelete("1"),
+      {
+        operationId: "getInvestmentTransactions",
+        method: "GET",
+        path: "/api/investments/1/transactions",
+      },
+      investmentWriteList("?active=false&limit=50"),
+    ],
+  },
   importCommit: {
     router: { module: "importRoutes.ts", mountPath: "/api/import" },
     seed: [
@@ -11222,6 +11396,224 @@ export const AREAS: Record<string, ParityArea> = {
   },
 };
 
+/** The model's accepted proposal of the analysisProposals corpus's first preview. */
+const PROPOSAL_VALID = JSON.stringify({
+  rationale: "Rename and widen the plan",
+  operations: [
+    { op: "replace", path: "/name", value: "Monthly spending edited" },
+    { op: "add", path: "/charts/-", value: { kind: "bar" } },
+    { op: "remove", path: "/parameters/currency" },
+  ],
+});
+
+// POST /api/analysis/saved/{id}/ai-proposal (generateAnalysisProposal): the route's body
+// schema, the saved-analysis lookup, the Ollama chat with `format: "json"` stubbed by URL,
+// the strict edit-proposal contract the model's JSON must meet, and the preview the
+// accepted proposal runs. Built on the analysisProposals seed (the same saved analysis).
+// Each step that reaches the model sets its own stub, so the answer never leaks from one
+// step into the next.
+AREAS.analysisProposalGenerate = {
+  router: { module: "analysis.ts", mountPath: "/api/analysis" },
+  env: { OLLAMA_URL: "http://127.0.0.1:11434" },
+  seed: requiredArea("analysisProposals").seed,
+  steps: [
+    // The body schema's own 400s, before the lookup or the model.
+    proposalGenerate({}),
+    proposalGenerate({ instruction: "" }),
+    proposalGenerate({ instruction: "   " }),
+    proposalGenerate({ instruction: "x".repeat(2001) }),
+    proposalGenerate({ instruction: ` ${"y".repeat(2000)} ` }, proposalChat(PROPOSAL_VALID)),
+    proposalGenerate({ instruction: 5 }),
+    proposalGenerate({ instruction: "Rename", model: 5 }),
+    proposalGenerate({ instruction: 5, model: false }),
+    proposalGenerate([]),
+    proposalGenerate(undefined),
+    // An unknown saved analysis is the service's 404, before the model is asked.
+    proposalGenerate({ instruction: "Rename" }, proposalChat(PROPOSAL_VALID), "missing-analysis"),
+    // The model: unreachable, an HTTP error with Ollama's detail, and a 200 with junk.
+    proposalGenerate({ instruction: "Rename" }, {}),
+    proposalGenerate(
+      { instruction: "Rename" },
+      {
+        "http://127.0.0.1:11434/api/chat": {
+          status: 404,
+          body: JSON.stringify({ error: "model 'nope' not found" }),
+        },
+      },
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      {
+        "http://127.0.0.1:11434/api/chat": {
+          status: 200,
+          body: JSON.stringify({ message: { role: "assistant" }, done: true }),
+        },
+      },
+    ),
+    proposalGenerate({ instruction: "Rename" }, proposalChat("not json")),
+    proposalGenerate({ instruction: "Rename" }, proposalChat("[1]")),
+    proposalGenerate({ instruction: "Rename" }, proposalChat("42")),
+    proposalGenerate({ instruction: "Rename" }, proposalChat("null")),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "", operations: [{ op: "replace", path: "/name", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "r".repeat(2001), operations: [{ op: "replace", path: "/name", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "é".repeat(1500), operations: [{ op: "replace", path: "/name", value: "Accented" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Nothing", operations: [] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({
+        rationale: "Too many",
+        operations: Array.from({ length: 31 }, () => ({ op: "replace", path: "/name", value: "x" })),
+      })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Thirty", operations: Array.from({ length: 30 }, (_, i) => ({ op: "replace", path: "/name", value: `n${i}` })) })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Bad op", operations: [{ op: "move", path: "/name", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Bad path", operations: [{ op: "replace", path: "/nope", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Prefix", operations: [{ op: "replace", path: "/names", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Newline", operations: [{ op: "replace", path: "/name/a\nb", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Separator", operations: [{ op: "replace", path: "/name\u2028", value: "x" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Extra key", operations: [{ op: "replace", path: "/name", value: "x", from: "/charts" }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Object ops", operations: { op: "replace", path: "/name", value: "x" } })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: 7, operations: [{ op: "replace", path: "/name", value: "x" }] })),
+    ),
+    // Accepted proposals: the preview's before and after. Extra top-level keys of the
+    // model's JSON are dropped (only rationale and operations are read), whitespace around
+    // the JSON is fine, and the model override, null and "" fall back as the service does.
+    proposalGenerate({ instruction: "  Rename and widen  " }, proposalChat(PROPOSAL_VALID)),
+    proposalGenerate(
+      { instruction: "Rename", model: "mistral:7b" },
+      proposalChat(` \n${JSON.stringify({ rationale: "Rename", operations: [{ op: "replace", path: "/name", value: "Renamed" }], schemaVersion: 9, extra: true })}\n `),
+    ),
+    proposalGenerate(
+      { instruction: "Rename", model: null },
+      proposalChat(JSON.stringify({ rationale: "Chart", operations: [{ op: "add", path: "/charts/0", value: { kind: "bar" } }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename", model: "" },
+      proposalChat(JSON.stringify({ rationale: "Remove", operations: [{ op: "remove", path: "/charts/0" }] })),
+    ),
+    // Within the contract, outside the analysis: the preview's own pointer failures. A
+    // proposal that leaves the definition unbuildable (no name, a visual querySpec without
+    // a plan) fails inside `__buildDefinition` with a ZodError dump or an engine TypeError
+    // text; the shared preview port does not reproduce those texts, so they are not pinned
+    // here (listed as a residual difference of the preview).
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Missing hop", operations: [{ op: "replace", path: "/parameters/nope/x", value: 1 }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Index", operations: [{ op: "replace", path: "/charts/7", value: 1 }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Forbidden", operations: [{ op: "add", path: "/parameters/__proto__", value: 1 }] })),
+    ),
+    proposalGenerate(
+      { instruction: "Rename" },
+      proposalChat(JSON.stringify({ rationale: "Query", operations: [{ op: "replace", path: "/querySpec/plan/limit", value: 10 }] })),
+    ),
+  ],
+};
+
+/** The Ollama `/api/chat` stub whose message carries `content`. */
+function proposalChat(content: string): Record<string, { status: number; body: string }> {
+  return {
+    "http://127.0.0.1:11434/api/chat": {
+      status: 200,
+      body: JSON.stringify({
+        model: "llama3.1:8b",
+        message: { role: "assistant", content },
+        done: true,
+      }),
+    },
+  };
+}
+
+/** `POST /api/analysis/saved/{id}/ai-proposal` with `body` (undefined: no body) and `fetch`. */
+function proposalGenerate(
+  body: unknown,
+  fetch?: Record<string, { status: number; body: string }>,
+  id = "afb08242-255a-420f-a383-b69d512d48cd",
+): ParityStep {
+  return {
+    operationId: "generateAnalysisProposal",
+    method: "POST",
+    path: `/api/analysis/saved/${id}/ai-proposal`,
+    ...(body === undefined ? {} : { body }),
+    ...(fetch === undefined ? {} : { fetch }),
+  };
+}
+
+/** An area the corpus defines, or a thrown error naming it. */
+function requiredArea(name: string): ParityArea {
+  const area = AREAS[name];
+  if (area === undefined) throw new Error(`the ${name} area is missing`);
+  return area;
+}
+
+/** `POST /api/investments` with `body`. */
+function investmentCreate(body: unknown): ParityStep {
+  return { operationId: "createInvestment", method: "POST", path: "/api/investments", body };
+}
+
+/** `PATCH /api/investments/{id}` with `body`. */
+function investmentUpdate(id: string, body: unknown): ParityStep {
+  return { operationId: "updateInvestment", method: "PATCH", path: `/api/investments/${id}`, body };
+}
+
+/** `DELETE /api/investments/{id}`. */
+function investmentDelete(id: string): ParityStep {
+  return { operationId: "deleteInvestment", method: "DELETE", path: `/api/investments/${id}` };
+}
+
+/** `GET /api/investments/{id}`, to read a write's stored state back. */
+function investmentWriteRead(id: string): ParityStep {
+  return { operationId: "getInvestment", method: "GET", path: `/api/investments/${id}` };
+}
+
+/** `GET /api/investments`, to read the list a write changed. */
+function investmentWriteList(query = ""): ParityStep {
+  return { operationId: "getInvestments", method: "GET", path: `/api/investments${query}` };
+}
+
 /** Steps as the corpus stores them: JSON round-tripped, so `-0` and dropped keys compare equal. */
 const asRecorded = (steps: ParityStep[]): ParityStep[] =>
   JSON.parse(JSON.stringify(steps)) as ParityStep[];
@@ -11649,6 +12041,171 @@ function mutationAreas(): Record<string, ParityArea> {
         method: "GET",
         path: "/api/investments/providers",
       });
+  }
+
+  // The investment writes (P29): mutants of every hand-written create and update body, the
+  // writes aimed at random ids (live, deleted, malformed), and a list and a single read after
+  // every few writes so a wrong stored row shows up as a difference.
+  const investmentWritesArea = AREAS.investmentWrites;
+  if (investmentWritesArea === undefined)
+    throw new Error("the investmentWrites area is missing");
+  const investmentWriteRandom = new Random(0x1e57);
+  const investmentWriteIds = [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "999",
+    "0",
+    "-1",
+    "abc",
+    "1e3",
+    "2.5",
+    "0003",
+    "2147483648",
+    "9007199254740993",
+  ];
+  const investmentWriteSteps: ParityStep[] = [];
+  let investmentWritesSinceRead = 0;
+  for (const step of mutatedSteps(
+    investmentWriteRandom,
+    investmentWritesArea.steps.filter(
+      (candidate) =>
+        candidate.operationId === "createInvestment" ||
+        candidate.operationId === "updateInvestment",
+    ),
+    5,
+  )) {
+    const retarget =
+      step.operationId === "updateInvestment" && investmentWriteRandom.chance(0.4);
+    investmentWriteSteps.push(
+      retarget
+        ? {
+            ...step,
+            path: `/api/investments/${investmentWriteRandom.pick(investmentWriteIds)}`,
+          }
+        : step,
+    );
+    investmentWritesSinceRead++;
+    if (investmentWriteRandom.chance(0.04))
+      investmentWriteSteps.push(
+        investmentDelete(investmentWriteRandom.pick(investmentWriteIds)),
+      );
+    if (investmentWritesSinceRead >= 4 || investmentWriteRandom.chance(0.15)) {
+      investmentWritesSinceRead = 0;
+      investmentWriteSteps.push(
+        investmentWriteRead(investmentWriteRandom.pick(investmentWriteIds)),
+      );
+      // The full list is the bulk of the corpus; one read point in three carries it.
+      if (investmentWriteRandom.chance(0.35))
+        investmentWriteSteps.push(
+          investmentWriteList(
+            investmentWriteRandom.chance(0.5)
+              ? "?active=false&limit=1000"
+              : randomQuery(investmentWriteRandom, [
+                  "asset_class",
+                  "active",
+                  "limit",
+                  "offset",
+                ]),
+          ),
+        );
+    }
+  }
+  investmentWriteSteps.push(investmentWriteList("?active=false&limit=1000"));
+
+  // generateAnalysisProposal: the request mutations of the area's own steps, then model
+  // answers drawn around the edit contract (rationale, operation count, op, path and the
+  // strict keys) and the upstream failures. Operation values stay ones the definition
+  // builds, so an accepted proposal never lands in the preview's unported build texts.
+  const proposalArea = requiredArea("analysisProposalGenerate");
+  const proposalRandom = new Random(0x9e0a);
+  const proposalSteps: ParityStep[] = mutatedSteps(proposalRandom, proposalArea.steps, 2);
+  const proposalOperation = (): unknown => {
+    if (proposalRandom.chance(0.03)) return proposalRandom.pick([null, "replace", 7, []]);
+    const kind = proposalRandom.int(6);
+    let operation: Record<string, unknown>;
+    if (kind === 0)
+      operation = {
+        op: "replace",
+        path: "/name",
+        value: proposalRandom.pick(["Renamed", "Monthly spending v2", "Net", "Ünïcode name", `N${proposalRandom.int(1000)}`]),
+      };
+    else if (kind === 1)
+      operation = { op: "add", path: "/charts/-", value: { kind: proposalRandom.pick(["bar", "line"]) } };
+    else if (kind === 2)
+      operation = {
+        op: proposalRandom.pick(["add", "replace", "remove"]),
+        path: "/charts/0",
+        value: { kind: proposalRandom.pick(["bar", "line"]) },
+      };
+    else if (kind === 3)
+      operation = { op: "replace", path: "/querySpec/plan/limit", value: 1 + proposalRandom.int(200) };
+    else if (kind === 4)
+      operation = {
+        op: proposalRandom.pick(["replace", "remove"]),
+        path: "/parameters/currency",
+        value: proposalRandom.pick(["EUR", "USD"]),
+      };
+    else
+      operation = {
+        op: proposalRandom.pick(["replace", "add", "remove"]),
+        path: proposalRandom.pick([
+          "/names", "/nope", "name", "", "/name\n", "/name/\u2029x", "/charts/9", "/charts/x",
+          "/parameters/nope/x", "/charts/__proto__", "/querySpec/constructor", "/Name",
+        ]),
+        value: "x",
+      };
+    if (proposalRandom.chance(0.06))
+      operation.op = proposalRandom.pick(["move", "", "ADD", 5, null]);
+    if (proposalRandom.chance(0.05)) delete operation.path;
+    if (proposalRandom.chance(0.05)) operation[proposalRandom.pick(["from", "Value", "op "])] = "/charts";
+    if (operation.op === "remove" && proposalRandom.chance(0.7)) delete operation.value;
+    return operation;
+  };
+  for (let i = 0; i < 170; i++) {
+    const roll = proposalRandom.int(100);
+    let fetch: Record<string, { status: number; body: string }>;
+    if (roll < 3) fetch = {};
+    else if (roll < 7)
+      fetch = {
+        "http://127.0.0.1:11434/api/chat": {
+          status: proposalRandom.pick([400, 404, 500, 503]),
+          body: JSON.stringify({ error: randomText(proposalRandom) }),
+        },
+      };
+    else if (roll < 11) fetch = proposalChat(randomText(proposalRandom));
+    else if (roll < 14) fetch = proposalChat(proposalRandom.pick(["null", "[]", "1", '"text"', "{}", "true"]));
+    else {
+      const candidate: Record<string, unknown> = {};
+      if (!proposalRandom.chance(0.03))
+        candidate.rationale = proposalRandom.chance(0.05)
+          ? proposalRandom.pick([7, null, ["why"], true])
+          : randomText(proposalRandom);
+      const countRoll = proposalRandom.int(100);
+      const count = countRoll < 4 ? 0 : countRoll < 7 ? 31 : countRoll < 9 ? 30 : 1 + proposalRandom.int(3);
+      if (!proposalRandom.chance(0.03))
+        candidate.operations = proposalRandom.chance(0.04)
+          ? proposalOperation()
+          : Array.from({ length: count }, proposalOperation);
+      if (proposalRandom.chance(0.1)) candidate[proposalRandom.pick(["schemaVersion", "baseVersion", "extra"])] = 2;
+      const text = JSON.stringify(proposalRandom.chance(0.04) ? [candidate] : candidate);
+      fetch = proposalChat(proposalRandom.chance(0.1) ? ` \n${text}\t` : text);
+    }
+    const body: Record<string, unknown> = {
+      instruction: proposalRandom.chance(0.85) ? "Edit the analysis" : randomText(proposalRandom),
+    };
+    if (proposalRandom.chance(0.3))
+      body.model = proposalRandom.pick(["mistral:7b", null, "", "llama3.1:8b"]);
+    proposalSteps.push(
+      proposalGenerate(
+        body,
+        fetch,
+        proposalRandom.chance(0.04) ? proposalRandom.pick(["missing-analysis", "%20", "AFB08242-255A-420F-A383-B69D512D48CD"]) : undefined,
+      ),
+    );
   }
 
   const settingRandom = new Random(0x5e77);
@@ -13216,6 +13773,11 @@ function mutationAreas(): Record<string, ParityArea> {
     "investments-mutations": {
       ...investmentsArea,
       steps: asRecorded(investmentSteps),
+    },
+    "analysisProposalGenerate-mutations": { ...proposalArea, steps: asRecorded(proposalSteps) },
+    "investmentWrites-mutations": {
+      ...investmentWritesArea,
+      steps: asRecorded(investmentWriteSteps),
     },
     "portfolio-transactions-mutations": {
       router: { module: "investments.ts", mountPath: "/api/investments" },

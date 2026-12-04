@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 tags:
   [
     architecture,
@@ -990,10 +990,17 @@ prototype properties refused, in-range array indices, `-` appending, `replace` n
 the key, `remove` on `-` taking the first element as `splice(NaN)` does), and build the
 definition the result would write — validated, with the version checks answering the
 409 `ANALYSIS_VERSION_CONFLICT` and a missing analysis the 404. The apply writes through
-the update route the saved writes port serves. `generateAnalysisProposal` calls the
-P25 Ollama upstream and stays on Bun. The `analysisProposals` corpus (12 steps over a
+the update route the saved writes port serves. The `analysisProposals` corpus (12 steps over a
 saved analysis the real create service seeded: the pointer errors, the schema
 rejections, the version conflicts and the applied version history) pins them.
+`generateAnalysisProposal` runs in-process too (P29, `registerGenerate`, registered once the AI
+stack exists): the route's body schema, the saved-analysis lookup, one Ollama chat with the
+tuner's window, the chat model's residency and `format: "json"`, the strict edit contract the
+model's JSON must meet, then the same preview. A failed call or an answer outside the contract is
+the 502 `BAD_GATEWAY` whose message the production handler masks. The
+`analysisProposalGenerate` corpus and its mutations pin it; a proposal that leaves the
+definition unbuildable fails inside the preview's `__buildDefinition` with texts the shared
+preview port does not reproduce, so those answers are not pinned.
 
 The monitor CRUD runs in-process too (`Areas/AnalysisMonitors.swift`, the fifth P23
 sub-phase): the list with the latest observation embedded as the LATERAL join's
@@ -1719,9 +1726,15 @@ investment is an empty breakdown, not a 404), the per-investment transactions an
 `ROW_NUMBER()`-limited bulk read over `json_each`-bound ids (`getInvestmentTransactions`,
 `getBulkPortfolioTransactions`, with `validateIntArray`'s accept set on the ids and the
 opt-in outer `LIMIT`), and the static provider list (`listInvestmentProviders`).
-`getInvestment` is deliberately not registered yet: its `/:id` template would capture the
-unported `GET /api/investments/exposure` and answer a 400 the TS router never sends, because
-its fixed route wins there. The two 60 s Bun response caches over these reads are not
+`getInvestment` is registered with the exposure reads (`Areas/Exposure.swift`). The writes
+follow (P29, `Areas/InvestmentWrites.swift`): `createInvestment` and `updateInvestment` run
+the loose body schema (the bounded numbers, the column widths, the currency), the
+no-DNS provider-URL check, the repository's name, asset-class and case-insensitive symbol
+rules, the create defaults through the write plugin's conversions, and the update's raw
+`SET` clauses (only the decimals via `vision_numeric` and `price_updated_at` via `vision_ts`
+are converted, so a CHECK refusal is a 500); the ticker preference upserts before the UPDATE,
+outside a transaction, as in TypeScript. `deleteInvestment` cascades through the foreign keys.
+The `investmentWrites` corpus and its mutations pin them. The two 60 s Bun response caches over these reads are not
 ported; Swift reads fresh, so a write is visible immediately. The mutated read queries of
 `investments-mutations` (205 steps) replay the same way; the `investments` corpus itself
 waits for the exposure reads, which need the portfolio summary core.

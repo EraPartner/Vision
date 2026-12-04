@@ -1,0 +1,2004 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, refresh_mode, parameters_json, charts_json, source_references_json, refresh_status, last_successful_run_id, last_error_json, created_at, updated_at) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 'analysis:72e220cd-b323-4143-8287-c4e1238b7174', 'Monthly spending', 'budgeting', 1, 'live', vision_jsonb('{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}}'), vision_jsonb('[{\"kind\":\"line\"}]'), vision_jsonb('[]'), 'never-run', NULL, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, created_at, state_json) VALUES\n('afb08242-255a-420f-a383-b69d512d48cd', 1, vision_jsonb('{\"name\":\"Monthly spending\",\"source\":{\"kind\":\"visual-plan\",\"joins\":[{\"type\":\"left\",\"pathId\":\"transactions.account\",\"datasetId\":\"accounts\"}],\"limit\":50,\"select\":[{\"id\":\"month\",\"source\":{\"kind\":\"field\",\"columnId\":\"month\",\"datasetId\":\"transactions\"}},{\"id\":\"currency\",\"source\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"}},{\"id\":\"sum_amount\",\"source\":{\"kind\":\"metric\",\"calculationId\":\"sum_amount\"}}],\"filters\":[{\"left\":{\"kind\":\"field\",\"columnId\":\"currency\",\"datasetId\":\"transactions\"},\"right\":{\"kind\":\"literal\",\"value\":\"EUR\"},\"operator\":\"eq\"}],\"groupBy\":[\"month\",\"currency\"],\"orderBy\":[{\"outputId\":\"sum_amount\",\"direction\":\"desc\"}],\"datasetId\":\"transactions\",\"planVersion\":1,\"generatedSql\":\"SELECT date_trunc(''month'', analysis_base.transaction_date) AS \\\"month\\\", analysis_base.currency AS \\\"currency\\\", dec_sum(amount) AS \\\"sum_amount\\\"\\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\\nWHERE analysis_base.currency = $1\\nGROUP BY date_trunc(''month'', analysis_base.transaction_date), analysis_base.currency\\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST\"},\"datasets\":[{\"id\":\"transactions\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"},{\"id\":\"accounts\",\"schemaVersion\":1,\"requiredColumns\":[],\"authorizationScope\":\"local-user-database\"}],\"reporting\":{\"dateToParameterId\":\"date_to\",\"currencyParameterId\":\"currency\",\"dateFromParameterId\":\"date_from\",\"timezoneParameterId\":\"timezone\"},\"workspace\":\"budgeting\",\"parameters\":[{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Reporting currency\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"USD\"},{\"id\":\"timezone\",\"type\":\"string\",\"label\":\"Reporting timezone\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"Europe/Brussels\"},{\"id\":\"date_from\",\"type\":\"date\",\"label\":\"From\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2000-01-01\"},{\"id\":\"date_to\",\"type\":\"date\",\"label\":\"To\",\"required\":true,\"sensitive\":false,\"defaultValue\":\"2026-05-31\"}],\"assumptions\":[],\"calculations\":[{\"id\":\"sum_amount\",\"kind\":\"metric\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"expression\":\"sum_amount\",\"resultType\":\"decimal\",\"dependencies\":[],\"metricVersion\":\"analysis-catalog-v1\",\"languageVersion\":\"analysis-sql-v1\"}],\"definitionId\":\"analysis:72e220cd-b323-4143-8287-c4e1238b7174\",\"presentations\":[],\"expectedResult\":{\"columns\":[{\"id\":\"month\",\"type\":\"date\",\"label\":\"Month\",\"nullable\":true},{\"id\":\"currency\",\"type\":\"currency\",\"label\":\"Currency\",\"nullable\":true},{\"id\":\"sum_amount\",\"type\":\"decimal\",\"unit\":{\"kind\":\"money\",\"currency\":\"EUR\"},\"label\":\"Net amount\",\"nullable\":false,\"calculationId\":\"sum_amount\",\"calculationVersion\":\"analysis-catalog-v1\"}]},\"contractVersion\":1,\"definitionVersion\":1}'), '2025-03-01T09:00:00.000000Z', vision_jsonb('{\"charts\":[{\"kind\":\"line\"}],\"parameters\":{\"currency\":\"USD\",\"formulaModel\":{\"formulas\":[],\"assumptions\":[],\"assumptionValues\":{}},\"scenarioModel\":{\"joins\":[],\"attachments\":[]}},\"refreshMode\":\"live\",\"sourceReferences\":[]}'))"
+  ],
+  "steps": [
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instruction: Invalid input: expected string, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instruction: AI edit instruction must contain 1 to 2000 characters"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "   "
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instruction: AI edit instruction must contain 1 to 2000 characters"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instruction: AI edit instruction must contain 1 to 2000 characters"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": " yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy "
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Rename and widen the plan\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"Monthly spending edited\\\"},{\\\"op\\\":\\\"add\\\",\\\"path\\\":\\\"/charts/-\\\",\\\"value\\\":{\\\"kind\\\":\\\"bar\\\"}},{\\\"op\\\":\\\"remove\\\",\\\"path\\\":\\\"/parameters/currency\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Rename and widen the plan",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "Monthly spending edited"
+              },
+              {
+                "op": "add",
+                "path": "/charts/-",
+                "value": {
+                  "kind": "bar"
+                }
+              },
+              {
+                "op": "remove",
+                "path": "/parameters/currency"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Monthly spending edited",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              },
+              {
+                "kind": "bar"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": 5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instruction: Invalid input: expected string, received number"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename",
+        "model": 5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "model: Invalid input: expected string, received number"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": 5,
+        "model": false
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "instruction: Invalid input: expected string, received number; model: Invalid input: expected string, received boolean"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": [],
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received array"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received undefined"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/missing-analysis/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Rename and widen the plan\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"Monthly spending edited\\\"},{\\\"op\\\":\\\"add\\\",\\\"path\\\":\\\"/charts/-\\\",\\\"value\\\":{\\\"kind\\\":\\\"bar\\\"}},{\\\"op\\\":\\\"remove\\\",\\\"path\\\":\\\"/parameters/currency\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Saved analysis not found"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {},
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 404,
+          "body": "{\"error\":\"model 'nope' not found\"}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"message\":{\"role\":\"assistant\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"not json\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"[1]\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"42\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"null\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"Accented\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "Accented"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Accented",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Nothing\\\",\\\"operations\\\":[]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Too many\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Thirty\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n0\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n1\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n2\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n3\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n4\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n5\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n6\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n7\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n8\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n9\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n10\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n11\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n12\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n13\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n14\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n15\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n16\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n17\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n18\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n19\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n20\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n21\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n22\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n23\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n24\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n25\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n26\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n27\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n28\\\"},{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"n29\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Thirty",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n0"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n1"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n2"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n3"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n4"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n5"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n6"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n7"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n8"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n9"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n10"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n11"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n12"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n13"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n14"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n15"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n16"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n17"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n18"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n19"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n20"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n21"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n22"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n23"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n24"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n25"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n26"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n27"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n28"
+              },
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "n29"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "n29",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Bad op\\\",\\\"operations\\\":[{\\\"op\\\":\\\"move\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Bad path\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/nope\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Prefix\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/names\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Newline\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name/a\\\\nb\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Separator\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name \\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Extra key\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\",\\\"from\\\":\\\"/charts\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Object ops\\\",\\\"operations\\\":{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"}}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":7,\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"x\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 502,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "BAD_GATEWAY",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "  Rename and widen  "
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Rename and widen the plan\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"Monthly spending edited\\\"},{\\\"op\\\":\\\"add\\\",\\\"path\\\":\\\"/charts/-\\\",\\\"value\\\":{\\\"kind\\\":\\\"bar\\\"}},{\\\"op\\\":\\\"remove\\\",\\\"path\\\":\\\"/parameters/currency\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Rename and widen the plan",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "Monthly spending edited"
+              },
+              {
+                "op": "add",
+                "path": "/charts/-",
+                "value": {
+                  "kind": "bar"
+                }
+              },
+              {
+                "op": "remove",
+                "path": "/parameters/currency"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Monthly spending edited",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              },
+              {
+                "kind": "bar"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename",
+        "model": "mistral:7b"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\" \\n{\\\"rationale\\\":\\\"Rename\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/name\\\",\\\"value\\\":\\\"Renamed\\\"}],\\\"schemaVersion\\\":9,\\\"extra\\\":true}\\n \"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Rename",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/name",
+                "value": "Renamed"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Renamed",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename",
+        "model": null
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Chart\\\",\\\"operations\\\":[{\\\"op\\\":\\\"add\\\",\\\"path\\\":\\\"/charts/0\\\",\\\"value\\\":{\\\"kind\\\":\\\"bar\\\"}}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Chart",
+            "operations": [
+              {
+                "op": "add",
+                "path": "/charts/0",
+                "value": {
+                  "kind": "bar"
+                }
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "bar"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename",
+        "model": ""
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Remove\\\",\\\"operations\\\":[{\\\"op\\\":\\\"remove\\\",\\\"path\\\":\\\"/charts/0\\\"}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Remove",
+            "operations": [
+              {
+                "op": "remove",
+                "path": "/charts/0"
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Missing hop\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/parameters/nope/x\\\",\\\"value\\\":1}]}\"},\"done\":true}"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Proposal path does not exist: /parameters/nope/x"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Index\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/charts/7\\\",\\\"value\\\":1}]}\"},\"done\":true}"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Proposal array index is invalid: /charts/7"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Forbidden\\\",\\\"operations\\\":[{\\\"op\\\":\\\"add\\\",\\\"path\\\":\\\"/parameters/__proto__\\\",\\\"value\\\":1}]}\"},\"done\":true}"
+        }
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_ANALYSIS_REQUEST",
+          "message": "Proposal path contains a forbidden property"
+        }
+      }
+    },
+    {
+      "operationId": "generateAnalysisProposal",
+      "method": "POST",
+      "path": "/api/analysis/saved/afb08242-255a-420f-a383-b69d512d48cd/ai-proposal",
+      "body": {
+        "instruction": "Rename"
+      },
+      "fetch": {
+        "http://127.0.0.1:11434/api/chat": {
+          "status": 200,
+          "body": "{\"model\":\"llama3.1:8b\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"rationale\\\":\\\"Query\\\",\\\"operations\\\":[{\\\"op\\\":\\\"replace\\\",\\\"path\\\":\\\"/querySpec/plan/limit\\\",\\\"value\\\":10}]}\"},\"done\":true}"
+        }
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "proposal": {
+            "schemaVersion": 1,
+            "savedAnalysisId": "afb08242-255a-420f-a383-b69d512d48cd",
+            "baseVersion": 1,
+            "rationale": "Query",
+            "operations": [
+              {
+                "op": "replace",
+                "path": "/querySpec/plan/limit",
+                "value": 10
+              }
+            ]
+          },
+          "before": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "after": {
+            "name": "Monthly spending",
+            "workspace": "budgeting",
+            "querySpec": {
+              "mode": "visual",
+              "plan": {
+                "datasetId": "transactions",
+                "fields": [
+                  "month",
+                  "currency"
+                ],
+                "measures": [
+                  "sum_amount"
+                ],
+                "groups": [
+                  "month",
+                  "currency"
+                ],
+                "joins": [
+                  "transactions.account"
+                ],
+                "filters": [
+                  {
+                    "fieldId": "currency",
+                    "operator": "eq",
+                    "value": "EUR"
+                  }
+                ],
+                "orderBy": [
+                  {
+                    "id": "sum_amount",
+                    "direction": "desc"
+                  }
+                ],
+                "limit": 10
+              }
+            },
+            "parameters": {
+              "currency": "USD",
+              "formulaModel": {
+                "formulas": [],
+                "assumptions": [],
+                "assumptionValues": {}
+              },
+              "scenarioModel": {
+                "joins": [],
+                "attachments": []
+              }
+            },
+            "charts": [
+              {
+                "kind": "line"
+              }
+            ],
+            "refreshMode": "live",
+            "sourceReferences": []
+          },
+          "baseVersion": 1
+        }
+      }
+    }
+  ]
+}

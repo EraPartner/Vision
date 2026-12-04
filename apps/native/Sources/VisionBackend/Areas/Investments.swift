@@ -83,12 +83,8 @@ struct PortfolioTxRow: Equatable, Sendable {
 /// `routes/investments.ts`, `services/investmentService.ts`, `repositories/investmentRepository.ts`
 /// and `portfolioTxRepo.reads.ts` for the read operations the app calls whose path cannot collide
 /// with an unported one: `getInvestments`, `getInvestmentSummary`, `getInvestmentTransactions`,
-/// `getBulkPortfolioTransactions` and `listInvestmentProviders`.
-///
-/// `getInvestment` (GET /api/investments/{id}) is deliberately NOT registered yet: its template
-/// would capture the unported `GET /api/investments/exposure` as an `id` and answer a 400 the
-/// TypeScript router never sends (its fixed `/exposure` route wins there). It lands together with
-/// the exposure reads, which need the portfolio summary core.
+/// `getBulkPortfolioTransactions` and `listInvestmentProviders`, plus the writes of
+/// `InvestmentWrites`. `getInvestment` is registered with the exposure reads (`Exposure.swift`).
 ///
 /// Bun keeps two 60 s in-memory response caches over these reads (`investmentsCache`,
 /// `bulkTxnCache`), cleared by every TypeScript write over the same tables. They are not ported:
@@ -114,6 +110,7 @@ enum InvestmentsArea {
             let options = try InvestmentsArea.bulkQuery(request)
             return try await database.run { session in try InvestmentsArea.bulk(session, options) }
         }
+        InvestmentWrites.register(&backend, database: database)
         backend.serve(OpenAPIOperations.ListInvestmentProviders.self) { _ in
             HandlerResult(data: .object([
                 "providers": .array(providers.map { provider in
@@ -395,8 +392,9 @@ enum InvestmentsArea {
     /// `mapInvestmentRow`: the four NUMERIC columns as `Number()` of the stored text (NULL stays
     /// NULL), both timestamps as the canonical text, `show_in_ticker` from the join, in the
     /// checked row schema's column order.
-    static func investmentJson(_ row: SQLRow) throws -> [String: JSONValue] {
-        [
+    /// `includeTicker` false is the bare `RETURNING *` row the writes map without the join.
+    static func investmentJson(_ row: SQLRow, includeTicker: Bool = true) throws -> [String: JSONValue] {
+        var json: [String: JSONValue] = [
             "id": .int(try row.integerId("id")),
             "name": .string(try row.text("name")),
             "symbol": try row.optionalText("symbol").map(JSONValue.string) ?? .null,
@@ -423,8 +421,9 @@ enum InvestmentsArea {
             "price_updated_at": try row.instantOrNil("price_updated_at").map { .string($0.text) } ?? .null,
             "created_at": .string(try row.instant("created_at").text),
             "updated_at": .string(try row.instant("updated_at").text),
-            "show_in_ticker": .bool(try row.bool("show_in_ticker")),
         ]
+        if includeTicker { json["show_in_ticker"] = .bool(try row.bool("show_in_ticker")) }
+        return json
     }
 }
 

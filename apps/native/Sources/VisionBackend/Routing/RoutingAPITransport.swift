@@ -35,6 +35,7 @@ public enum PortedOperations {
         "importCsv", "importCsvCustom", "importCsvStream", "importRecipients", "importCategories",
         "getInvestments", "getInvestmentSummary", "getInvestmentTransactions",
         "getBulkPortfolioTransactions", "listInvestmentProviders",
+        "createInvestment", "updateInvestment", "deleteInvestment", "generateAnalysisProposal",
         "createInvestmentTransaction", "updatePortfolioTransaction", "deletePortfolioTransaction",
         "bulkRetagPortfolioTransactions", "refreshInvestmentPrices", "getInvestmentPriceHistory",
         "getPortfolioExposure", "upsertPortfolioExposureSources", "getPortfolioExposureClassifications",
@@ -247,6 +248,7 @@ public struct InProcessBackend: Sendable {
         ResearchMappingsArea.register(&backend, stack: researchStack)
         let aiStack = AiChatStack(fetcher: fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher())
         AiModelsArea.register(&backend, stack: aiStack)
+        AnalysisProposals.registerGenerate(&backend, database: database, stack: aiStack)
         AiChatArea.register(
             &backend, database: database,
             service: AiChatService(database: database, stack: aiStack, research: researchStack))
