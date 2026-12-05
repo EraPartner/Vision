@@ -19,7 +19,19 @@ extension AggregationsArea {
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
         let (startDate, endDate) = dateRange(request, &issues)
         try queryIssues(issues)
+        let data = try recipientInsightsData(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)
+        return try envelope(session, data: .object(data), source: "live")
+    }
 
+    /// `computeRecipientInsights(options)` with options already parsed: the route's, or the
+    /// report fetcher's. The bounds are `YYYY-MM-DD` digits either way (the report's period
+    /// schema pins that shape), so they are safe to inline.
+    static func recipientInsightsData(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?
+    ) throws -> JSObject {
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
         let dateWhere = dateRangeClause(startDate, endDate)
@@ -190,7 +202,7 @@ extension AggregationsArea {
         data["topMerchants"] = .array(topMerchants.map { $0.json })
         data["monthOverMonth"] = .array(monthOverMonth.prefix(10).map { $0.json })
         tally.fields(&data)
-        return try envelope(session, data: .object(data), source: "live")
+        return data
     }
 
     /// `AND t.date >= ts_date(?) AND t.date <= ts_date(?)` for whichever bounds are set.

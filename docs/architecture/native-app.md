@@ -2,7 +2,7 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-03
+date: 2026-12-05
 updated: 2026-12-04
 tags:
   [
@@ -2961,6 +2961,18 @@ four-digit report year reads `GET /api/belgian-tax/overview`: the route now acce
 9999, and a year outside the storable 1900–2200 snapshot range gets the year-pinned live estimate the
 web report fallback computes ([[docs/api/belgian-tax|Belgian Tax API]]). The former source-context
 fallback (`__visionNativeTaxReportContext`) is gone. No report endpoint or fiscal formula changes.
+
+Since P29 the report documents are built in-process (`Areas/Reports.swift`, `Reports/ReportData.swift`):
+`generateNativeReportPDF` parses the `reportBodySchema` body (its period union, theme tokens, id lists and
+annual tax inputs, with zod's messages), admits two reports at once with eight waiting and answers a 503
+beyond that, then fetches only the sources the selected sections render. The financial sources reuse the
+monthly summary, recipient insights, bank balance and average-vs-current reads; the category breakdown,
+next month's planned outlook, the dividend and tax transaction reads, the report tax tables and the latest
+price time are ported for the reports. The period's bounds reach the aggregations unvalidated, as in
+TypeScript, so a reversed custom range yields empty sections instead of a 400. Dates without a zone are
+shown in the Mac's zone, as Bun showed them in its process zone. The `reports` corpus (32 steps) pins
+every type, period kind, section subset and body failure; a waiting report is not cancelled when its
+request is.
 
 File → Print is a separate current-page operation. `NativeTaxPrintSnapshot` freezes the already loaded
 Tax year, visible widgets, comparison year, disclosure state and deduction state. The inert presentation

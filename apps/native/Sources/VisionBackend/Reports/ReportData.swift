@@ -1,0 +1,961 @@
+import Foundation
+import VisionNativeCore
+
+/// The data fetchers of `services/reports` (`dataFetcher.ts`, `dataFetcherPortfolio.ts`,
+/// `dataFetcherTax.ts`): the JSON each report type's section renderers read. The sources the
+/// other routes already serve are read through their ported functions; the queries only the
+/// reports run are ported here.
+enum ReportData {
+    // MARK: - Shared
+
+    /// `periodToDateRange(period)`: the report's calendar bounds in the app zone.
+    static func dateRange(_ period: JSValue?, today: String) -> (startDate: String, endDate: String) {
+        let year = Int(today.prefix(4)) ?? 1970
+        switch period["kind"]?.stringValue {
+        case "ytd":  // lint:allow string-literal-compare the request period kinds
+            return ("\(year)-01-01", today)
+        case "rolling":  // lint:allow string-literal-compare the request period kinds
+            return (BelgianTaxArea.firstOfMonthYmd(today, -(Int(period["months"].n) - 1)), today)
+        case "custom":  // lint:allow string-literal-compare the request period kinds
+            return (period["from"].s, period["to"].s)
+        case "year":  // lint:allow string-literal-compare the request period kinds
+            let periodYear = JavaScriptNumber.text(period["year"].n)
+            return ("\(periodYear)-01-01", "\(periodYear)-12-31")
+        default:
+            return ("\(year - 1)-01-01", today)
+        }
+    }
+
+    /// The envelope value as the renderers read it.
+    static func jsValue(_ value: JSONValue) -> JSValue {
+        switch value {
+        case .null: return .null
+        case .bool(let flag): return .bool(flag)
+        // lint:allow double-money a JSON number the renderers read, not Money
+        case .int(let number): return .number(Double(number))
+        case .double(let number): return .number(number)
+        case .string(let text): return .string(text)
+        case .array(let items): return .array(items.map(jsValue))
+        case .object(let object):
+            var out = JSObject()
+            for (key, item) in object { out[key] = jsValue(item) }
+            return .object(out)
+        }
+    }
+
+    /// The `data` of an aggregation route's `{ data, meta }` envelope.
+    static func envelopeData(_ result: HandlerResult) -> JSValue {
+        guard case .object(let object) = result.data, let data = object["data"] else { return .null }
+        return jsValue(data)
+    }
+
+    /// A NUMERIC column's text (`dbNumeric`), whatever storage class SQLite kept it in.
+    static func numericText(_ row: SQLRow, _ column: String) throws -> String? {
+        switch try row.value(column) {
+        case .null: return nil
+        case .text(let text): return text
+        case .integer(let number): return String(number)
+        case .real(let number): return SQLArguments.javaScriptText(number)
+        default: return nil
+        }
+    }
+
+    /// `Number(text)`.
+    // lint:allow double-money `Number` of the driver's text, as the fetchers read it
+    static func number(_ text: String?) -> Double { text.map(JavaScriptNumber.fromString) ?? .nan }
+
+    /// `toNumber(addAll(values))`.
+    // lint:allow double-money the fetchers' JSON numbers, summed through the decimal type
+    static func addMoney(_ values: Double...) -> Double {
+        PortfolioSummaryResponse.addAll(values).toNumber
+    }
+
+    /// `(code || "EUR").toUpperCase().trim()`.
+    static func currencyKey(_ code: String?) -> String {
+        let text = JavaScriptWhitespace.trim((code ?? "").uppercased())
+        return text.isEmpty ? "EUR" : text
+    }
+
+    /// `loadCurrentRates()`: the latest stored rate to EUR per currency, EUR at 1.
+    // lint:allow double-money the rate table `convertWithRates` reads, as numbers
+    static func currentRates(_ session: BackendSession) throws -> [String: Double] {
+        var rates: [String: Double] = [:]
+        for (code, rate) in try AccountsArea.latestRatesToEur(session) { rates[code] = rate.toNumber }
+        return rates
+    }
+
+    /// `convertRowsToEur(rows, target)` without per-date rates: the amount itself in the
+    /// target currency, else through the latest rates; nil when either side has none.
+    // lint:allow double-money `convertRowsToEur`'s JavaScript doubles
+    static func convertAtCurrentRates(_ amount: Double, _ currency: String?, target: String, rates: [String: Double])
+        -> Double?
+    {
+        let from = currencyKey(currency)
+        let to = currencyKey(target)
+        if from == to { return amount }
+        func rate(_ code: String) -> Double? { code == "EUR" ? 1 : rates[code] }  // lint:allow string-literal-compare the fixed base currency of the rate table
+        guard let fromRate = rate(from), fromRate != 0, let toRate = rate(to), toRate != 0 else { return nil }
+        return (amount * fromRate) / toRate
+    }
+
+    // MARK: - Financial (`fetchFinancialData`)
+
+    /// The data sources each financial section renders from (`FINANCIAL_SECTION_SOURCES`).
+    static let financialSources: [String: [String]] = [
+        "executiveSummary": ["monthly", "filteredMonthly"],
+        "cashflowTrend": ["monthly"],
+        "categoryBreakdown": ["categories"],
+        "topRecipients": ["recipients"],
+        "bankBalances": ["banks"],
+        "rollingAverages": ["averages"],
+        "plannedOutlook": ["planned"],
+    ]
+
+    static func financial(
+        _ session: BackendSession, currency: String, period: JSValue?, sections: [String],  // lint:allow raw-currency the report's validated ISO code
+        excludedCategoryIds: [Int], excludedRecipientIds: [Int]
+    ) throws -> JSValue {
+        let (startDate, endDate) = dateRange(period, today: session.today())
+        let hasExclusions = !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
+        let needed = Set(sections.flatMap { financialSources[$0] ?? [] })
+        func want(_ source: String) -> Bool { needed.contains(source) }
+        func request(_ operationId: String) -> InProcessRequest {  // lint:allow raw-id an OpenAPI operationId, not an entity identifier
+            InProcessRequest(
+                operationId: operationId, method: .get, pathParameters: [:],
+                queryItems: [URLQueryItem(name: "currency", value: currency)], headers: [:], body: nil)
+        }
+
+        var data = JSObject()
+        data["monthly"] =
+            try want("monthly")
+            ? .object(
+                try AggregationsArea.monthlySummaryData(
+                    session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
+                    startDate: startDate, endDate: endDate, allTime: false
+                ).data) : .null
+        data["filteredMonthly"] =
+            try hasExclusions && want("filteredMonthly")
+            ? .object(
+                try AggregationsArea.monthlySummaryData(
+                    session, target: currency, excludedCategoryIds: excludedCategoryIds,
+                    excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate,
+                    allTime: false
+                ).data) : .null
+        data["categories"] =
+            try want("categories")
+            ? .object(
+                try categoryBreakdown(
+                    session, target: currency, startDate: startDate, endDate: endDate, excludedCategoryIds: [],
+                    excludedRecipientIds: [])) : .null
+        data["recipients"] =
+            try want("recipients")
+            ? .object(
+                try AggregationsArea.recipientInsightsData(
+                    session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
+                    startDate: startDate, endDate: endDate)) : .null
+        data["filteredCategories"] =
+            try hasExclusions && want("categories")
+            ? .object(
+                try categoryBreakdown(
+                    session, target: currency, startDate: startDate, endDate: endDate,
+                    excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)) : .null
+        data["filteredRecipients"] =
+            try hasExclusions && want("recipients")
+            ? .object(
+                try AggregationsArea.recipientInsightsData(
+                    session, target: currency, excludedCategoryIds: excludedCategoryIds,
+                    excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)) : .null
+        data["banks"] =
+            try want("banks")
+            ? envelopeData(try AggregationsArea.bankBalances(session, request: request("getBankBalances"))) : .null
+        data["averages"] =
+            try want("averages")
+            ? envelopeData(try AggregationsArea.averageVsCurrent(session, request: request("getAverageVsCurrent")))
+            : .null
+        data["planned"] = try want("planned") ? .object(try plannedNextMonth(session, target: currency)) : .null
+        data["exclusions"] = .object(
+            JSObject([
+                ("categoryIds", .array(excludedCategoryIds.map { .number(Double($0)) })),
+                ("recipientIds", .array(excludedRecipientIds.map { .number(Double($0)) })),
+            ]))
+        return .object(data)
+    }
+
+    /// `computeCategoryBreakdown` (`getCategoryBreakdown`'s live path): category totals in the
+    /// target currency, each (category, currency) sum converted at the latest rates. The
+    /// report always passes its period's bounds, so the materialized-view fast path and the
+    /// ancestor rollup, which only unfiltered or rollup calls take, are not ported.
+    static func categoryBreakdown(
+        _ session: BackendSession, target: String, startDate: String?, endDate: String?,  // lint:allow raw-currency the report's validated ISO code
+        excludedCategoryIds: [Int], excludedRecipientIds: [Int]
+    ) throws -> JSObject {
+        let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
+        let exclusion = AggregationsArea.ExclusionClauses.build(
+            excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
+        var dateClauses = ""
+        var arguments: [SQLValue] = []
+        if let startDate {
+            dateClauses += " AND t.date >= ts_date(?)"
+            arguments.append(.text(startDate))
+        }
+        if let endDate {
+            dateClauses += " AND t.date <= ts_date(?)"
+            arguments.append(.text(endDate))
+        }
+        let rows = try session.rows(
+            """
+            SELECT COALESCE(c.id, -1) AS category_id,
+                   COALESCE(c.path_name, 'UNCATEGORISED') AS name,
+                   dec_sum(t.amount) AS amount,
+                   count(*) AS cnt,
+                   t.currency
+            FROM transactions t
+            LEFT JOIN recipients r ON t.recipient_id = r.id
+            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
+            LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
+            WHERE t.is_active = true
+              \(includeTransfers ? "" : "AND t.is_transfer = false")
+              \(exclusion.whereClause) \(dateClauses)
+            GROUP BY COALESCE(c.id, -1),
+                     COALESCE(c.path_name, 'UNCATEGORISED'),
+                     t.currency
+            """, arguments)
+
+        let rates = try currentRates(session)
+        var tally = AggregationsArea.UnconvertedTally()
+        struct Total {
+            var id: Int?  // lint:allow raw-id a category id read back into JSON
+            var name: String
+            var count = 0
+            var total = DecimalJS.zero
+        }
+        // `Object.values` of the id-keyed map: integer keys ascending, then the "null" key.
+        var totals: [Int: Total] = [:]  // lint:allow raw-id category ids
+        var uncategorised: Total?
+        for row in rows {
+            let currency = try row.optionalText("currency")
+            let count = Int(try row.int64("cnt"))
+            let amount = (try? DecimalJS.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
+                tally.note(currency, count)
+                continue
+            }
+            let categoryId = try row.integerId("category_id")
+            let name = try row.text("name")
+            if categoryId == -1 {
+                var entry = uncategorised ?? Total(id: nil, name: name)
+                entry.count += count
+                entry.total = entry.total.plus(PortfolioSummaryResponse.decimal(eur))
+                uncategorised = entry
+            } else {
+                var entry = totals[categoryId] ?? Total(id: categoryId, name: name)
+                entry.count += count
+                entry.total = entry.total.plus(PortfolioSummaryResponse.decimal(eur))
+                totals[categoryId] = entry
+            }
+        }
+        var ordered = totals.keys.sorted().compactMap { totals[$0] }
+        if let uncategorised { ordered.append(uncategorised) }
+        let sorted = ReportFormat.sorted(ordered) { a, b in Double(b.count - a.count) }
+        var data = JSObject()
+        data["categories"] = .array(
+            sorted.map { entry in
+                .object(
+                    JSObject([
+                        ("id", entry.id.map { .number(Double($0)) } ?? .null),
+                        ("name", .string(entry.name)),
+                        ("count", .number(Double(entry.count))),
+                        ("total", .number(DecimalMoney.roundMoney(entry.total))),
+                    ]))
+            })
+        tally.fields(&data)
+        return data
+    }
+
+    /// `getPlannedExpensesNextMonth(target)`: next month's planned occurrences in the app zone,
+    /// recurring rows expanded into the month, each converted at the latest rates.
+    static func plannedNextMonth(_ session: BackendSession, target: String) throws -> JSObject {  // lint:allow raw-currency the report's validated ISO code
+        let todayYmd = session.today()
+        let startYmd = BelgianTaxArea.firstOfMonthYmd(todayYmd, 1)
+        let endYmd = BelgianTaxArea.firstOfMonthYmd(todayYmd, 2)
+        let lastDayYmd = try CalendarDays.adding(-1, to: endYmd)
+        let rows = try session.rows(
+            """
+            SELECT pt.*, COALESCE(pr.name, r.name) AS recipient_name,
+                   CASE
+                     WHEN c.id IS NOT NULL THEN c.path_name
+                     WHEN rc.id IS NOT NULL THEN rc.path_name
+                     WHEN pc.id IS NOT NULL THEN pc.path_name
+                     ELSE NULL
+                   END AS category_name
+            FROM planned_transactions pt
+            LEFT JOIN recipients r ON pt.recipient_id = r.id
+            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
+            LEFT JOIN categories c ON pt.category_id = c.id
+            LEFT JOIN categories rc ON r.default_category_id = rc.id
+            LEFT JOIN categories pc ON pr.default_category_id = pc.id
+            WHERE pt.is_active = true
+              AND pt.is_executed = false
+              AND (
+                (pt.is_recurring = true)
+                OR (pt.planned_date >= ? AND pt.planned_date < ?)
+              )
+            ORDER BY pt.planned_date ASC
+            """, [.text(startYmd), .text(endYmd)])
+
+        let rates = try currentRates(session)
+        var tally = AggregationsArea.UnconvertedTally()
+        struct Day {
+            var income = DecimalJS.zero
+            var expenses = DecimalJS.zero
+            var transactions: [JSValue] = []
+        }
+        var days: [String: Day] = [:]
+        var dayOrder: [String] = []
+        var occurrenceCount = 0
+        for row in rows {
+            let currency = try row.optionalText("currency")
+            let amount = (try? DecimalJS.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
+                tally.note(currency)
+                continue
+            }
+            let plannedDate = String(try row.text("planned_date").prefix(10))
+            let isRecurring = try row.optionalBool("is_recurring") ?? false
+            let pattern = try row.optionalText("recurrence_pattern")
+            let occurrences: [String]
+            if isRecurring, let pattern, !pattern.isEmpty {
+                occurrences = try expandRecurring(plannedDate, pattern, startYmd: startYmd, endYmd: endYmd)
+            } else {
+                occurrences = plannedDate >= startYmd && plannedDate < endYmd ? [plannedDate] : []
+            }
+            let transaction = JSValue.object(
+                JSObject([
+                    ("id", .number(Double(try row.integerId("id")))),
+                    ("recipient_name", (try row.optionalText("recipient_name")).map(JSValue.string) ?? .null),
+                    ("amount", .number(DecimalMoney.roundMoney(PortfolioSummaryResponse.decimal(eur)))),
+                    ("category_name", (try row.optionalText("category_name")).map(JSValue.string) ?? .null),
+                    ("is_recurring", .bool(isRecurring)),
+                    ("recurrence_pattern", pattern.map(JSValue.string) ?? .null),
+                ]))
+            for ymd in occurrences {
+                if days[ymd] == nil {
+                    days[ymd] = Day()
+                    dayOrder.append(ymd)
+                }
+                if eur >= 0 {
+                    days[ymd]?.income = days[ymd]?.income.plus(PortfolioSummaryResponse.decimal(eur)) ?? .zero
+                } else {
+                    days[ymd]?.expenses = days[ymd]?.expenses.plus(PortfolioSummaryResponse.decimal(eur)) ?? .zero
+                }
+                days[ymd]?.transactions.append(transaction)
+                occurrenceCount += 1
+            }
+        }
+        // `new Date(a.date) - new Date(b.date)`: every key is a real `YYYY-MM-DD` day.
+        let orderedDays = ReportFormat.sorted(dayOrder) { a, b in a < b ? -1 : a > b ? 1 : 0 }
+        let totalIncome = DecimalMoney.addAll(orderedDays.compactMap { days[$0]?.income })
+        let totalExpenses = DecimalMoney.addAll(orderedDays.compactMap { days[$0]?.expenses })
+        var data = JSObject()
+        data["month"] = .number(Double(Int(startYmd.dropFirst(5).prefix(2)) ?? 0))
+        data["year"] = .number(Double(Int(startYmd.prefix(4)) ?? 0))
+        data["period_start"] = .string(startYmd)
+        data["period_end"] = .string(lastDayYmd)
+        data["daily_data"] = .array(
+            orderedDays.compactMap { ymd in
+                guard let day = days[ymd] else { return nil }
+                return .object(
+                    JSObject([
+                        ("date", .string(ymd)),
+                        ("total_income", .number(day.income.toNumber)),
+                        ("total_expenses", .number(day.expenses.toNumber)),
+                        ("transactions", .array(day.transactions)),
+                    ]))
+            })
+        data["summary"] = .object(
+            JSObject([
+                ("total_income", .number(DecimalMoney.roundMoney(totalIncome))),
+                ("total_expenses", .number(DecimalMoney.roundMoney(totalExpenses))),
+                ("net_amount", .number(DecimalMoney.roundMoney(totalIncome.plus(totalExpenses)))),
+                ("transaction_count", .number(Double(occurrenceCount))),
+            ]))
+        tally.fields(&data)
+        return data
+    }
+
+    /// `expandRecurringOccurrences`: the occurrences in `[startYmd, endYmd)`, at most 120 steps
+    /// from the fast-forwarded anchor.
+    static func expandRecurring(_ plannedDate: String, _ pattern: String, startYmd: String, endYmd: String) throws
+        -> [String]
+    {
+        guard TransactionsArea.isYmdShape(plannedDate) else { return [] }
+        var current = try Recurrence.fastForward(plannedDate, pattern, startYmd)
+        var occurrences: [String] = []
+        for _ in 0..<120 {
+            if current >= endYmd { break }
+            if current >= startYmd { occurrences.append(current) }
+            guard let next = (try? Recurrence.nextOccurrenceYmd(current, pattern)) ?? nil, next > current else { break }
+            current = next
+        }
+        return occurrences
+    }
+
+    // MARK: - Portfolio (`fetchPortfolioData`)
+
+    static func portfolio(_ session: BackendSession, currency: String, period: JSValue?, sections: [String]) throws  // lint:allow raw-currency the report's validated ISO code
+        -> JSValue
+    {
+        let (startDate, endDate) = dateRange(period, today: session.today())
+        func needs(_ ids: String...) -> Bool { sections.isEmpty || ids.contains { sections.contains($0) } }
+
+        var snapshots: [JSObject]?
+        if needs("portfolioExecutiveSummary", "performanceTrend") {
+            snapshots = try portfolioSnapshots(session, startDate: startDate, endDate: endDate, currency: currency)
+        }
+        var breakdown: [JSObject]?
+        if needs("portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail") {
+            let live = try PortfolioSummaryResponse.build(session, target: currency)
+            breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { jsValue($0).objectValue }.map(normalizedBreakdown)
+        }
+        var dividends: JSObject?
+        if needs("portfolioExecutiveSummary", "dividendIncome") {
+            dividends = try self.dividends(session, target: currency, startDate: startDate, endDate: endDate)
+        }
+
+        var data = JSObject()
+        data["snapshots"] = snapshots.map { .array($0.map(JSValue.object)) } ?? .null
+        data["breakdown"] = breakdown.map { .array($0.map(JSValue.object)) } ?? .null
+        data["dividends"] = dividends.map(JSValue.object) ?? .null
+        data["performanceTrend"] = performanceTrend(snapshots)
+        data["executiveSummary"] = executiveSummary(breakdown, snapshots, dividends)
+        data["period"] = period ?? .null
+        data["currency"] = .string(currency)
+        return .object(data)
+    }
+
+    /// `getSnapshots(start, end, currency)`: the stored daily snapshots, the decimals as their
+    /// text (`dbNumeric`), the day as its calendar day.
+    static func portfolioSnapshots(_ session: BackendSession, startDate: String, endDate: String, currency: String)  // lint:allow raw-currency the report's validated ISO code
+        throws -> [JSObject]
+    {
+        let rows = try session.rows(
+            """
+            SELECT * FROM portfolio_performance_snapshots
+             WHERE currency = ? AND snapshot_date >= ? AND snapshot_date <= ?
+             ORDER BY snapshot_date ASC
+            """, [.text(currency), .text(startDate), .text(endDate)])
+        let columns = [
+            "invested", "value", "stocks_etfs_value", "crypto_value", "metals_value", "cash_value", "gain_loss",
+            "return_pct", "inflation_adjusted_value", "stocks_etfs_invested", "crypto_invested", "metals_invested",
+        ]
+        return try rows.map { row in
+            var snapshot = JSObject()
+            snapshot["snapshot_date"] = .string(String(try row.text("snapshot_date").prefix(10)))
+            for column in columns {
+                snapshot[column] = (try numericText(row, column)).map(JSValue.string) ?? .null
+            }
+            snapshot["currency"] = .string(try row.text("currency"))
+            if row.columns.indexes["value_fx_neutral"] != nil, let fxNeutral = try numericText(row, "value_fx_neutral") {
+                snapshot["value_fx_neutral"] = .string(fxNeutral)
+            }
+            return snapshot
+        }
+    }
+
+    /// `normalizeBreakdownRow`.
+    static func normalizedBreakdown(_ row: JSObject) -> JSObject {
+        var out = row
+        func orDefault(_ key: String, _ fallback: JSValue) {
+            if row[key] == nil || row[key] == .some(.null) { out[key] = fallback }
+        }
+        orDefault("assetClass", .string("other"))
+        orDefault("currentValue", .number(0))
+        orDefault("totalInvested", .number(0))
+        orDefault("gainLoss", .number(0))
+        orDefault("gainLossPercent", .number(0))
+        return out
+    }
+
+    /// `buildPerformanceTrendData`: the last snapshot of each calendar month.
+    static func performanceTrend(_ snapshots: [JSObject]?) -> JSValue {
+        guard let snapshots, !snapshots.isEmpty else { return .null }
+        var byMonth: [String: JSObject] = [:]
+        for snapshot in snapshots {
+            byMonth[String(JSValue.object(snapshot)["snapshot_date"].s.prefix(7))] = snapshot
+        }
+        let points: [JSValue] = byMonth.keys.sorted().compactMap { key in
+            guard let snapshot = byMonth[key] else { return nil }
+            let row = JSValue.object(snapshot)
+            let value = row["value"].n
+            let invested = row["invested"].n
+            return .object(
+                JSObject([
+                    ("year", .number(Double(Int(key.prefix(4)) ?? 0))),
+                    ("month", .number(Double(Int(key.dropFirst(5)) ?? 0))),
+                    ("value", .number(value)),
+                    ("invested", .number(invested)),
+                    ("inflationAdjustedValue", .number(row["inflation_adjusted_value"].n)),
+                    ("gainLoss", .number(value - invested)),
+                    ("returnPct", .number(row["return_pct"].n)),
+                ]))
+        }
+        return .object(JSObject([("points", .array(points)), ("tablePoints", .array(Array(points.suffix(12))))]))
+    }
+
+    /// `buildPortfolioExecutiveSummaryData`.
+    static func executiveSummary(_ breakdown: [JSObject]?, _ snapshots: [JSObject]?, _ dividends: JSObject?) -> JSValue {
+        let holdings = (breakdown ?? []).map(JSValue.object)
+        if holdings.isEmpty && (snapshots ?? []).isEmpty { return .null }
+        let latest = snapshots?.last.map(JSValue.object)
+        func sum(_ key: String) -> Double { PortfolioSummaryResponse.addAll(holdings.map { $0[key].n }).toNumber }
+        let totalValue = latest.map { $0["value"].n } ?? sum("currentValue")
+        let totalInvested = latest.map { $0["invested"].n } ?? sum("totalInvested")
+        let totalGainLoss =
+            latest != nil
+            ? PortfolioSummaryResponse.decimal(totalValue).minus(PortfolioSummaryResponse.decimal(totalInvested)).toNumber
+            : sum("gainLoss")
+        let returnPct =
+            latest.map { $0["return_pct"].n } ?? (totalInvested > 0 ? (totalGainLoss / totalInvested) * 100 : 0)
+        let dividendMonths = JSValue.object(dividends ?? JSObject())["byMonth"].items
+        let topHoldings = ReportFormat.sorted(holdings) { left, right in
+            Double(PortfolioSummaryResponse.decimal(right["currentValue"].n)
+                .compared(to: PortfolioSummaryResponse.decimal(left["currentValue"].n)))
+        }.prefix(5)
+        return .object(
+            JSObject([
+                ("totalValue", .number(totalValue)),
+                ("totalInvested", .number(totalInvested)),
+                ("totalGainLoss", .number(totalGainLoss)),
+                ("returnPct", .number(returnPct)),
+                ("inflationAdjustedValue", latest.map { .number($0["inflation_adjusted_value"].n) } ?? .null),
+                ("valuationDate", latest.map { .string($0["snapshot_date"].s) } ?? .null),
+                ("totalDividends", .number(PortfolioSummaryResponse.addAll(dividendMonths.map { $0["amount"].n }).toNumber)),
+                ("totalInKindIncome", dividends?["totalInKindIncome"] ?? .number(0)),
+                ("inKindIncomeCount", dividends?["inKindIncomeCount"] ?? .number(0)),
+                ("holdingsCount", .number(Double(holdings.count))),
+                ("topHoldings", .array(Array(topHoldings))),
+            ]))
+    }
+
+    /// `fetchDividends`: dividends in the period by month and by investment, converted at the
+    /// latest rates; dividends recognised in units total separately at their day's rate.
+    static func dividends(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
+        -> JSObject
+    {
+        let rows = try session.rows(
+            """
+            SELECT
+              pt.investment_id,
+              i.name AS investment_name,
+              i.symbol,
+              i.asset_class,
+              date_part('year', pt.date) AS year,
+              date_part('month', pt.date) AS month,
+              COALESCE(pt.amount, '0') AS amount,
+              COALESCE(pt.currency, i.currency, 'EUR') AS currency, pt.income_recognition_role,
+              to_char(pt.date,'YYYY-MM-DD') AS rate_date
+            FROM portfolio_transactions pt
+            JOIN investments i ON i.id = pt.investment_id
+            WHERE pt.type = 'dividend'
+              AND pt.date BETWEEN ? AND ?
+            ORDER BY year, month
+            LIMIT 100000
+            """, [.text(startDate), .text(endDate)])
+        let rates = try currentRates(session)
+        let inKind = try rows.filter { try $0.optionalText("income_recognition_role") == "included_in_units" }  // lint:allow string-literal-compare the stored income recognition role
+        var currencies: [String] = []
+        for code in try inKind.map({ try $0.text("currency") }) + [target] where !currencies.contains(code) {
+            currencies.append(code)
+        }
+        currencies.removeAll { $0 == "EUR" }  // lint:allow string-literal-compare the fixed base currency of the rate table
+        var index: [String: [(day: String, rate: Double)]] = [:]
+        if !inKind.isEmpty && !currencies.isEmpty {
+            index = try PricesArea.historicalRateIndex(session, currencies: currencies)
+        }
+
+        var byMonth: [String: (year: Double, month: Double, amount: Double)] = [:]
+        struct Investment {
+            var id: Int  // lint:allow raw-id an investment id read back into JSON
+            var name: String
+            var symbol: String?
+            var assetClass: String
+            var total: Double
+        }
+        var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
+        var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
+        var totalInKindIncome = DecimalJS.zero
+        var tally = AggregationsArea.UnconvertedTally()
+        for row in rows {
+            let currency = try row.text("currency")
+            let amount = number(try numericText(row, "amount"))
+            if try row.optionalText("income_recognition_role") == "included_in_units" {  // lint:allow string-literal-compare the stored income recognition role
+                let day = try row.text("rate_date")
+                var dateRates: [String: Double] = ["EUR": 1]
+                for code in currencies {
+                    if let rate = PricesArea.findRate(index, code, day) ?? rates[code] { dateRates[code] = rate }
+                }
+                if let converted = CrossWorkspaceArea.convertWithRates(amount, currency, target, dateRates) {
+                    totalInKindIncome = totalInKindIncome.plus(PortfolioSummaryResponse.decimal(converted))
+                } else {
+                    tally.note(currency)
+                }
+                continue
+            }
+            let converted =
+                currency != target ? CrossWorkspaceArea.convertWithRates(amount, currency, target, rates) : amount
+            guard let converted else {
+                tally.note(currency)
+                continue
+            }
+            let year = try row.double("year")
+            let month = try row.double("month")
+            let key = "\(JavaScriptNumber.text(year))-\(month < 10 ? "0" : "")\(JavaScriptNumber.text(month))"
+            byMonth[key] = (year, month, (byMonth[key]?.amount ?? 0) + converted)
+            let investmentId = try row.integerId("investment_id")
+            if investments[investmentId] == nil {
+                investmentOrder.append(investmentId)
+                investments[investmentId] = Investment(
+                    id: investmentId, name: try row.text("investment_name"), symbol: try row.optionalText("symbol"),
+                    assetClass: try row.text("asset_class"), total: 0)
+            }
+            investments[investmentId]?.total = addMoney(investments[investmentId]?.total ?? 0, converted)
+        }
+        let byInvestment = ReportFormat.sorted(investmentOrder.compactMap { investments[$0] }) { a, b in
+            Double(PortfolioSummaryResponse.decimal(b.total).compared(to: PortfolioSummaryResponse.decimal(a.total)))
+        }
+        var data = JSObject()
+        data["byMonth"] = .array(
+            byMonth.keys.sorted().compactMap { key in
+                guard let entry = byMonth[key] else { return nil }
+                return .object(
+                    JSObject([
+                        ("year", .number(entry.year)), ("month", .number(entry.month)), ("amount", .number(entry.amount)),
+                    ]))
+            })
+        data["byInvestment"] = .array(
+            byInvestment.map { investment in
+                .object(
+                    JSObject([
+                        ("investmentId", .number(Double(investment.id))),
+                        ("name", .string(investment.name)),
+                        ("symbol", investment.symbol.map(JSValue.string) ?? .null),
+                        ("assetClass", .string(investment.assetClass)),
+                        ("total", .number(investment.total)),
+                    ]))
+            })
+        data["totalInKindIncome"] = .number(totalInKindIncome.toNumber)
+        data["inKindIncomeCount"] = .number(Double(inKind.count))
+        data["unconvertedCount"] = .number(Double(tally.count))
+        data["unconvertedCurrencies"] = .array(
+            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+        return data
+    }
+
+    // MARK: - Tax (`fetchTaxData`)
+
+    /// `periodToTaxContext(period)`: the tax year whose tables apply, the bounds, and a note
+    /// when the period spans years.
+    static func taxContext(_ period: JSValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
+        let currentYear = Double(Int(today.prefix(4)) ?? 1970)
+        let current = JavaScriptNumber.text(currentYear)
+        switch period["kind"]?.stringValue {
+        case "ytd":  // lint:allow string-literal-compare the request period kinds
+            return (currentYear, "\(current)-01-01", today, nil)
+        case "year":  // lint:allow string-literal-compare the request period kinds
+            let year = JavaScriptNumber.text(period["year"].n)
+            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", nil)
+        case "rolling":  // lint:allow string-literal-compare the request period kinds
+            let months = period["months"].n
+            let startDate = BelgianTaxArea.firstOfMonthYmd(today, -(Int(months) - 1))
+            let startYear = Double(Int(startDate.prefix(4)) ?? 1970)
+            let note =
+                startYear != currentYear
+                ? "Rolling \(JavaScriptNumber.text(months))-month window spans \(JavaScriptNumber.text(startYear))–\(current); brackets use \(current) rates."
+                : nil
+            return (currentYear, startDate, today, note)
+        case "custom":  // lint:allow string-literal-compare the request period kinds
+            let from = period["from"].s
+            let to = period["to"].s
+            let fromYear = JavaScriptNumber.fromString(String(from.prefix(4)))
+            let toYear = JavaScriptNumber.fromString(String(to.prefix(4)))
+            let note =
+                fromYear != toYear
+                ? "Custom date range spans \(JavaScriptNumber.text(fromYear))–\(JavaScriptNumber.text(toYear)); brackets use \(JavaScriptNumber.text(fromYear)) rates."
+                : nil
+            return (fromYear, from, to, note)
+        default:
+            return (currentYear, "\(current)-01-01", "\(current)-12-31", nil)
+        }
+    }
+
+    /// `getTaxTable(year)` of `services/reports/belgianTaxTables.ts`: the year's reference
+    /// rates, or the latest year's marked as approximated.
+    static func taxTable(_ year: Double) -> JSValue {
+        func tob(_ rate: Double, _ cap: Double) -> JSValue {
+            .object(JSObject([("rate", .number(rate)), ("cap", .number(cap))]))
+        }
+        let tobDefault = JSValue.object(
+            JSObject([
+                ("bonds", tob(0.0012, 1300)), ("sharesAndOther", tob(0.0035, 1600)),
+                ("accumulatingFunds", tob(0.0132, 4000)), ("distributingFunds", tob(0.0012, 1300)),
+            ]))
+        func table(_ year: Double, cgtRate: Double, single: Double, married: Double) -> JSObject {
+            JSObject([
+                ("year", .number(year)), ("dividendExemption", .number(833)), ("dividendWHTRate", .number(0.30)),
+                ("capitalGainsTaxRate", .number(cgtRate)), ("capitalGainsTaxExemptionSingle", .number(single)),
+                ("capitalGainsTaxExemptionMarried", .number(married)), ("reyndersTaxRate", .number(0.30)),
+                ("reyndersBondThreshold", .number(0.10)), ("tob", tobDefault),
+            ])
+        }
+        switch year {
+        case 2024, 2025: return .object(table(year, cgtRate: 0, single: 0, married: 0))
+        case 2026: return .object(table(2026, cgtRate: 0.10, single: 10_000, married: 20_000))
+        default:
+            var latest = table(2026, cgtRate: 0.10, single: 10_000, married: 20_000)
+            latest["approximated"] = .bool(true)
+            latest["approximatedFrom"] = .number(2026)
+            return .object(latest)
+        }
+    }
+
+    static func tax(_ session: BackendSession, currency: String, period: JSValue?, body: JSObject) throws -> JSValue {  // lint:allow raw-currency the report's validated ISO code
+        let context = taxContext(period, today: session.today())
+        let txns = try taxTransactions(session, target: currency, startDate: context.startDate, endDate: context.endDate)
+        let taxProfile = body["taxProfile"]
+        let annualTaxApplies = period["kind"]?.stringValue == "year" && taxProfile["taxYear"]?.javaScriptNumber == context.taxYear  // lint:allow string-literal-compare the period kind of the request
+        var data = JSObject()
+        data["taxYear"] = .number(context.taxYear)
+        data["startDate"] = .string(context.startDate)
+        data["endDate"] = .string(context.endDate)
+        data["currency"] = .string(currency)
+        data["period"] = period ?? .null
+        data["periodNote"] = context.note.map(JSValue.string) ?? .null
+        data["taxTables"] = taxTable(context.taxYear)
+        for key in ["taxProfile", "precomputedPIT", "household", "precomputedHousehold"] {
+            if annualTaxApplies, let value = body[key] { data[key] = value }
+        }
+        for (key, value) in txns.entries { data[key] = value }
+        return .object(data)
+    }
+
+    /// `fetchTaxTransactions`: the period's taxes and fees by kind, month, asset class and
+    /// investment, each row converted at its day's rate (else the latest).
+    static func taxTransactions(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
+        -> JSObject
+    {
+        let rows = try session.rows(
+            """
+            SELECT
+              pt.id,
+              pt.investment_id,
+              i.name AS investment_name,
+              i.symbol,
+              i.asset_class,
+              pt.type,
+              pt.dividend_amount_convention, pt.income_recognition_role,
+              COALESCE(pt.amount, '0')  AS amount,
+              COALESCE(pt.taxes,  '0')  AS taxes,
+              COALESCE(pt.fees,   '0')  AS fees,
+              COALESCE(pt.currency, i.currency, 'EUR') AS currency,
+              to_char(pt.date, 'YYYY-MM-DD') AS rate_date,
+              date_part('year', pt.date) AS year,
+              date_part('month', pt.date) AS month
+            FROM portfolio_transactions pt
+            JOIN investments i ON i.id = pt.investment_id
+            WHERE pt.date BETWEEN ? AND ?
+              AND (dec_gt(pt.taxes, 0) OR dec_gt(pt.fees, 0) OR pt.type IN ('dividend', 'tax', 'fee'))
+            ORDER BY pt.date
+            LIMIT 100000
+            """, [.text(startDate), .text(endDate)])
+
+        let currentRates = try currentRates(session)
+        let toCur = currencyKey(target)
+        var relevant: [String] = []
+        for code in try rows.map({ currencyKey(try $0.text("currency")) }) + [toCur]
+        where code != "EUR" && !relevant.contains(code) {  // lint:allow string-literal-compare the fixed base currency of the rate table
+            relevant.append(code)
+        }
+        var index: [String: [(day: String, rate: Double)]] = [:]
+        if !relevant.isEmpty { index = try PricesArea.historicalRateIndex(session, currencies: relevant) }
+        func rateToEur(_ code: String, _ day: String) -> Double? {
+            if code == "EUR" { return 1 }  // lint:allow string-literal-compare the fixed base currency of the rate table
+            return PricesArea.findRate(index, code, day) ?? currentRates[code]
+        }
+
+        var tobTotal = 0.0, dividendWHTTotal = 0.0, sellTaxTotal = 0.0, otherTaxTotal = 0.0, feesTotal = 0.0
+        var dividendsReceived = 0.0, totalInKindIncome = 0.0, grossDividendBase = 0.0, netDividendResult = 0.0
+        var inKindIncomeCount = 0, unknownConventionCount = 0
+        struct Month { var year: Double; var month: Double; var tob = 0.0, wht = 0.0, sell = 0.0, other = 0.0, fees = 0.0 }
+        struct AssetClass { var assetClass: String; var taxes = 0.0, fees = 0.0 }
+        struct Investment {
+            var id: Int  // lint:allow raw-id an investment id read back into JSON
+            var name: String
+            var symbol: String?
+            var assetClass: String
+            var tob = 0.0, wht = 0.0, sell = 0.0, other = 0.0, fees = 0.0, total = 0.0
+        }
+        var months: [String: Month] = [:]
+        var monthOrder: [String] = []
+        var assetClasses: [String: AssetClass] = [:]
+        var assetClassOrder: [String] = []
+        var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
+        var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
+        var tally = AggregationsArea.UnconvertedTally()
+
+        for row in rows {
+            let cur = currencyKey(try row.text("currency"))
+            let day = try row.text("rate_date")
+            var rowRates: [String: Double] = ["EUR": 1]
+            if let fromRate = rateToEur(cur, day) { rowRates[cur] = fromRate }
+            if let toRate = rateToEur(toCur, day) { rowRates[toCur] = toRate }
+            func convert(_ column: String) throws -> Double? {
+                let value = number(try numericText(row, column))
+                return cur != toCur ? CrossWorkspaceArea.convertWithRates(value, cur, toCur, rowRates) : value
+            }
+            guard let taxes = try convert("taxes"), let fees = try convert("fees"), let amount = try convert("amount")
+            else {
+                tally.note(cur)
+                continue
+            }
+            var tobAmount = 0.0, whtAmount = 0.0, otherAmount = 0.0
+            let sellAmount = 0.0
+            switch try row.text("type") {
+            case "buy", "sell":  // lint:allow string-literal-compare the stored portfolio transaction types
+                tobAmount = taxes
+            case "dividend":  // lint:allow string-literal-compare the stored portfolio transaction types
+                if try row.optionalText("income_recognition_role") == "included_in_units" {  // lint:allow string-literal-compare the stored income recognition role
+                    totalInKindIncome = addMoney(totalInKindIncome, amount)
+                    inKindIncomeCount += 1
+                    otherAmount = taxes
+                    break
+                }
+                whtAmount = taxes
+                dividendsReceived = addMoney(dividendsReceived, amount)
+                switch try row.optionalText("dividend_amount_convention") {
+                case "gross":  // lint:allow string-literal-compare the stored dividend amount conventions
+                    grossDividendBase = addMoney(grossDividendBase, amount)
+                    netDividendResult = addMoney(netDividendResult, amount, -taxes)
+                case "net":  // lint:allow string-literal-compare the stored dividend amount conventions
+                    grossDividendBase = addMoney(grossDividendBase, amount, taxes)
+                    netDividendResult = addMoney(netDividendResult, amount)
+                default:
+                    unknownConventionCount += 1
+                }
+            case "tax":  // lint:allow string-literal-compare the stored portfolio transaction types
+                otherAmount = amount
+            default:
+                otherAmount = taxes
+            }
+            tobTotal = addMoney(tobTotal, tobAmount)
+            dividendWHTTotal = addMoney(dividendWHTTotal, whtAmount)
+            sellTaxTotal = addMoney(sellTaxTotal, sellAmount)
+            otherTaxTotal = addMoney(otherTaxTotal, otherAmount)
+            feesTotal = addMoney(feesTotal, fees)
+
+            let year = try row.double("year")
+            let month = try row.double("month")
+            let monthKey = "\(JavaScriptNumber.text(year))-\(month < 10 ? "0" : "")\(JavaScriptNumber.text(month))"
+            if months[monthKey] == nil {
+                monthOrder.append(monthKey)
+                months[monthKey] = Month(year: year, month: month)
+            }
+            months[monthKey]?.tob = addMoney(months[monthKey]?.tob ?? 0, tobAmount)
+            months[monthKey]?.wht = addMoney(months[monthKey]?.wht ?? 0, whtAmount)
+            months[monthKey]?.sell = addMoney(months[monthKey]?.sell ?? 0, sellAmount)
+            months[monthKey]?.other = addMoney(months[monthKey]?.other ?? 0, otherAmount)
+            months[monthKey]?.fees = addMoney(months[monthKey]?.fees ?? 0, fees)
+
+            let assetClass = try row.text("asset_class")
+            if assetClasses[assetClass] == nil {
+                assetClassOrder.append(assetClass)
+                assetClasses[assetClass] = AssetClass(assetClass: assetClass)
+            }
+            assetClasses[assetClass]?.taxes = addMoney(
+                assetClasses[assetClass]?.taxes ?? 0, tobAmount, whtAmount, sellAmount, otherAmount)
+            assetClasses[assetClass]?.fees = addMoney(assetClasses[assetClass]?.fees ?? 0, fees)
+
+            let investmentId = try row.integerId("investment_id")
+            if investments[investmentId] == nil {
+                investmentOrder.append(investmentId)
+                investments[investmentId] = Investment(
+                    id: investmentId, name: try row.text("investment_name"), symbol: try row.optionalText("symbol"),
+                    assetClass: assetClass)
+            }
+            if var investment = investments[investmentId] {
+                investment.tob = addMoney(investment.tob, tobAmount)
+                investment.wht = addMoney(investment.wht, whtAmount)
+                investment.sell = addMoney(investment.sell, sellAmount)
+                investment.other = addMoney(investment.other, otherAmount)
+                investment.fees = addMoney(investment.fees, fees)
+                investment.total = addMoney(investment.total, tobAmount, whtAmount, sellAmount, otherAmount, fees)
+                investments[investmentId] = investment
+            }
+        }
+
+        let sortedMonths = ReportFormat.sorted(monthOrder.compactMap { months[$0] }) { a, b in
+            a.year != b.year ? a.year - b.year : a.month - b.month
+        }
+        let sortedClasses = ReportFormat.sorted(assetClassOrder.compactMap { assetClasses[$0] }) { a, b in
+            Double(
+                PortfolioSummaryResponse.addAll([b.taxes, b.fees]).compared(
+                    to: PortfolioSummaryResponse.addAll([a.taxes, a.fees])))
+        }
+        let sortedInvestments = ReportFormat.sorted(investmentOrder.compactMap { investments[$0] }) { a, b in
+            Double(PortfolioSummaryResponse.decimal(b.total).compared(to: PortfolioSummaryResponse.decimal(a.total)))
+        }
+        var data = JSObject()
+        data["tobTotal"] = .number(tobTotal)
+        data["dividendWHTTotal"] = .number(dividendWHTTotal)
+        data["sellTaxTotal"] = .number(sellTaxTotal)
+        data["otherTaxTotal"] = .number(otherTaxTotal)
+        data["feesTotal"] = .number(feesTotal)
+        data["dividendsReceived"] = .number(dividendsReceived)
+        data["totalInKindIncome"] = .number(totalInKindIncome)
+        data["inKindIncomeCount"] = .number(Double(inKindIncomeCount))
+        data["grossDividendBase"] = unknownConventionCount > 0 ? .null : .number(grossDividendBase)
+        data["netDividendResult"] = unknownConventionCount > 0 ? .null : .number(netDividendResult)
+        data["unknownDividendConventionCount"] = .number(Double(unknownConventionCount))
+        data["byMonth"] = .array(
+            sortedMonths.map { m in
+                .object(
+                    JSObject([
+                        ("year", .number(m.year)), ("month", .number(m.month)), ("tob", .number(m.tob)),
+                        ("wht", .number(m.wht)), ("sell", .number(m.sell)), ("other", .number(m.other)),
+                        ("fees", .number(m.fees)),
+                    ]))
+            })
+        data["byAssetClass"] = .array(
+            sortedClasses.map { c in
+                .object(
+                    JSObject([("assetClass", .string(c.assetClass)), ("taxes", .number(c.taxes)), ("fees", .number(c.fees))]))
+            })
+        data["byInvestment"] = .array(
+            sortedInvestments.map { i in
+                .object(
+                    JSObject([
+                        ("investmentId", .number(Double(i.id))), ("name", .string(i.name)),
+                        ("symbol", i.symbol.map(JSValue.string) ?? .null), ("assetClass", .string(i.assetClass)),
+                        ("tob", .number(i.tob)), ("wht", .number(i.wht)), ("sell", .number(i.sell)),
+                        ("other", .number(i.other)), ("fees", .number(i.fees)), ("total", .number(i.total)),
+                    ]))
+            })
+        data["unconvertedCount"] = .number(Double(tally.count))
+        data["unconvertedCurrencies"] = .array(
+            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+        return data
+    }
+
+    /// `investmentRepository.getLatestPriceUpdatedAt()`: the newest provider price update of an
+    /// active investment, as an ISO instant; nil when there is none or the read fails.
+    static func pricesAsOf(_ session: BackendSession) -> String? {
+        guard
+            let row = (try? session.rows(
+                """
+                SELECT max(price_updated_at) AS latest FROM investments
+                 WHERE is_active = true AND price_provider IS NOT NULL AND price_provider <> 'manual'
+                """))?.first,
+            let text = (try? row.optionalText("latest")) ?? nil
+        else { return nil }
+        return SQLRow.isoMilliseconds(fromCanonical: text) ?? text
+    }
+}

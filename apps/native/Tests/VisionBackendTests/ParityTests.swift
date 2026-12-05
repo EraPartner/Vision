@@ -511,6 +511,10 @@ import VisionNativeCore
         try await Self.replay("portfolioImportProbe")
     }
 
+    @Test func reports() async throws {
+        try await Self.replay("reports")
+    }
+
     @Test func bankBalances() async throws {
         try await Self.replay("bank-balances")
     }
@@ -666,7 +670,7 @@ import VisionNativeCore
             "tags", "settings", "accounts", "recipients", "planned", "splits", "attachments", "categories",
             "transactions", "exchange-rates", "exchange-rates-empty", "importParsers", "importBatches",
             "importReview", "importCommit", "info", "importUploads", "investments", "investmentWrites",
-            "portfolioImportProbe", "bank-balances",
+            "portfolioImportProbe", "reports", "bank-balances",
             "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations",
             "categories-mutations", "recipients-mutations", "transactions-mutations", "planned-mutations",
             "importParsers-mutations", "importBatches-mutations", "importReview-mutations",

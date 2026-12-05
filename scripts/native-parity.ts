@@ -3057,6 +3057,127 @@ export const AREAS: Record<string, ParityArea> = {
       return portfolioProbeSteps();
     },
   },
+  // POST /api/reports/{financial|portfolio|tax} (routes/reports.ts): the body schema, the
+  // section selection, every data source of the three report types and the assembled
+  // document. The fixed clock pins the default rolling window, next month's planned
+  // outlook, the cover's generated time and the PDF filename.
+  reports: {
+    router: { module: "reports.ts", mountPath: "/api/reports" },
+    now: "2026-06-15T09:00:00.000Z",
+    seed: [
+      `INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES
+        ${RATE_ROW("USD", "0.9", "2026-06-01", 1)},
+        ${RATE_ROW("USD", "0.95", "2026-01-02", 0)},
+        ${RATE_ROW("USD", "0.92", "2025-09-01", 0)},
+        ${RATE_ROW("GBP", "1.15", "2026-06-01", 1)}`,
+      `INSERT INTO accounts (id, name, currency, type, created_at, updated_at, import_identity) VALUES
+        (1, 'Main', 'EUR', 'checking', '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-0000000000e1'),
+        (2, 'Travel', 'USD', 'savings', '${SEED_TIME}', '${SEED_TIME}', '00000000-0000-4000-8000-0000000000e2')`,
+      `INSERT INTO categories (id, general, detail, name, path_name, legacy_compatible, created_at, updated_at) VALUES
+        (21, 'FOOD', 'GROCERIES', 'GROCERIES', 'FOOD > GROCERIES', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (22, 'HOUSING', 'RENT', 'RENT', 'HOUSING > RENT', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (23, 'INCOME', 'SALARY', 'SALARY', 'INCOME > SALARY', 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (24, 'LEISURE', 'TRAVEL', 'TRAVEL', 'LEISURE > TRAVEL', 0, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO recipients (id, name, normalized_name, default_category_id, primary_recipient_id, is_active, created_at, updated_at) VALUES
+        (1, 'GROCER', 'GROCER', 21, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'LANDLORD', 'LANDLORD', 22, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'EMPLOYER', 'EMPLOYER', 23, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, 'GROCER NORTH', 'GROCER NORTH', NULL, 1, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, 'AIRLINE', 'AIRLINE', NULL, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, 'TOKYO SHOP', 'TOKYO SHOP', NULL, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (7, 'SAVINGS', 'SAVINGS', NULL, NULL, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (8, 'ATM', 'ATM', NULL, NULL, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO transactions (id, date, amount, currency, memo, recipient_id, account_id, category_id, is_transfer, is_active, created_at, updated_at) VALUES
+        (101, '2025-08-01', vision_numeric('3000', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (102, '2025-08-03', vision_numeric('-950', 18, 4), 'EUR', 'RENT', 2, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (103, '2025-08-09', vision_numeric('-82.40', 18, 4), 'EUR', 'GROCER', 1, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (104, '2025-12-20', vision_numeric('-45.15', 18, 4), 'EUR', 'GROCER NORTH', 4, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (105, '2026-01-02', vision_numeric('3100', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (106, '2026-01-04', vision_numeric('-950', 18, 4), 'EUR', 'RENT', 2, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (107, '2026-02-14', vision_numeric('-420', 18, 4), 'USD', 'FLIGHT', 5, 2, 24, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (108, '2026-03-11', vision_numeric('-12000', 18, 4), 'JPY', 'SOUVENIR', 6, 2, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (109, '2026-04-02', vision_numeric('-500', 18, 4), 'EUR', 'TO SAVINGS', 7, 1, NULL, 1, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (110, '2026-05-02', vision_numeric('3100', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (111, '2026-05-03', vision_numeric('-950', 18, 4), 'EUR', 'RENT', 2, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (112, '2026-05-18', vision_numeric('-61.35', 18, 4), 'EUR', 'GROCER', 1, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (113, '2026-06-02', vision_numeric('3100', 18, 4), 'EUR', 'SALARY', 3, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (114, '2026-06-03', vision_numeric('-950', 18, 4), 'EUR', 'RENT', 2, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (115, '2026-06-08', vision_numeric('-37.80', 18, 4), 'EUR', 'GROCER', 1, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (116, '2026-06-10', vision_numeric('-18.25', 18, 4), 'EUR', 'CASH', 8, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (117, '2026-06-11', vision_numeric('-99', 18, 4), 'EUR', 'VOIDED', 1, 1, NULL, 0, 0, '${SEED_TIME}', '${SEED_TIME}'),
+        (118, '2024-11-05', vision_numeric('-70', 18, 4), 'EUR', 'OLD GROCER', 1, 1, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO planned_transactions (id, planned_date, amount, currency, memo, recipient_id, category_id,
+         is_recurring, recurrence_pattern, is_executed, is_active, created_at, updated_at) VALUES
+        (1, '2026-01-03', vision_numeric('-950', 18, 4), 'EUR', 'Rent', 2, NULL, 1, 'monthly', 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, '2026-06-05', vision_numeric('-25', 18, 4), 'EUR', 'Weekly box', 1, NULL, 1, 'weekly', 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, '2026-07-20', vision_numeric('1200', 18, 4), 'EUR', 'Bonus', 3, NULL, 0, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (4, '2026-08-02', vision_numeric('-300', 18, 4), 'EUR', 'Later', NULL, 24, 0, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (5, '2026-02-10', vision_numeric('-15', 18, 4), 'USD', 'Streaming', NULL, 24, 1, 'monthly', 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (6, '2025-01-01', vision_numeric('-4', 18, 4), 'EUR', 'Stale daily', NULL, NULL, 1, 'every 10 days', 0, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (7, '2026-07-07', vision_numeric('-80', 18, 4), 'EUR', 'Done', NULL, NULL, 0, NULL, 1, 1, '${SEED_TIME}', '${SEED_TIME}'),
+        (8, '2026-07-09', vision_numeric('-1000', 18, 4), 'JPY', 'No rate', NULL, NULL, 0, NULL, 0, 1, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,
+         is_active, price_provider, price_updated_at, notes, created_at, updated_at) VALUES
+        (1, 'World ETF', 'IWDA', 'etf', 'EUR', vision_numeric('95.5', 18, 6), NULL,
+         1, 'yahoo', '2026-06-10T08:00:00.000000Z', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 'US Tech', 'USTK', 'stock', 'USD', vision_numeric('210', 18, 6), NULL,
+         1, 'yahoo', '2026-06-12T16:30:00.000000Z', NULL, '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 'Coin', 'CN', 'crypto', 'EUR', vision_numeric('31000', 18, 6), NULL,
+         1, 'manual', '2026-06-14T10:00:00.000000Z', NULL, '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,
+         fees, taxes, currency, dividend_amount_convention, income_recognition_role, created_at, updated_at) VALUES
+        (1, 1, 'buy', '2025-09-15', vision_numeric('4500', 18, 4), vision_numeric('50', 18, 8),
+         vision_numeric('90', 18, 6), vision_numeric('2.5', 18, 4), vision_numeric('5.85', 18, 4), 'EUR', 'unknown', 'standard',
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (2, 2, 'buy', '2025-10-01', vision_numeric('1800', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('180', 18, 6), vision_numeric('1', 18, 4), vision_numeric('6.3', 18, 4), 'USD', 'unknown', 'standard',
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (3, 3, 'buy', '2026-01-20', vision_numeric('3000', 18, 4), vision_numeric('0.1', 18, 8),
+         vision_numeric('30000', 18, 6), vision_numeric('4', 18, 4), vision_numeric('0', 18, 4), 'EUR', 'unknown', 'standard',
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (4, 1, 'dividend', '2025-12-15', vision_numeric('40', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('12', 18, 4), 'EUR', 'gross', 'standard', '${SEED_TIME}', '${SEED_TIME}'),
+        (5, 2, 'dividend', '2026-03-15', vision_numeric('8.5', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('1.5', 18, 4), 'USD', 'net', 'standard', '${SEED_TIME}', '${SEED_TIME}'),
+        (6, 1, 'dividend', '2026-05-15', vision_numeric('10', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'USD', 'unknown', 'included_in_units', '${SEED_TIME}', '${SEED_TIME}'),
+        (7, 2, 'tax', '2026-04-30', vision_numeric('3.2', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'USD', 'unknown', 'standard', '${SEED_TIME}', '${SEED_TIME}'),
+        (8, 1, 'fee', '2026-02-28', vision_numeric('0', 18, 4), NULL, NULL,
+         vision_numeric('7.5', 18, 4), vision_numeric('0', 18, 4), 'EUR', 'unknown', 'standard', '${SEED_TIME}', '${SEED_TIME}'),
+        (9, 1, 'sell', '2026-05-20', vision_numeric('960', 18, 4), vision_numeric('10', 18, 8),
+         vision_numeric('96', 18, 6), vision_numeric('1.25', 18, 4), vision_numeric('1.25', 18, 4), 'EUR', 'unknown', 'standard',
+         '${SEED_TIME}', '${SEED_TIME}'),
+        (10, 2, 'dividend', '2026-06-01', vision_numeric('5', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('0.75', 18, 4), 'GBP', 'unknown', 'standard', '${SEED_TIME}', '${SEED_TIME}'),
+        (11, 1, 'dividend', '2024-12-15', vision_numeric('30', 18, 4), NULL, NULL,
+         vision_numeric('0', 18, 4), vision_numeric('9', 18, 4), 'EUR', 'gross', 'standard', '${SEED_TIME}', '${SEED_TIME}')`,
+      `INSERT INTO portfolio_performance_snapshots (snapshot_date, currency, value, invested, gain_loss,
+         return_pct, stocks_etfs_value, crypto_value, cash_value, inflation_adjusted_value,
+         stocks_etfs_invested, crypto_invested, computed_at) VALUES
+        ('2025-04-30', 'EUR', vision_numeric('100', 18, 6), vision_numeric('100', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('0', 10, 4), vision_numeric('100', 18, 6), vision_numeric('0', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('100', 18, 6), vision_numeric('100', 18, 6), vision_numeric('0', 18, 6), '${SEED_TIME}'),
+        ('2025-10-31', 'EUR', vision_numeric('6350.4', 18, 6), vision_numeric('6170.95', 18, 6), vision_numeric('179.45', 18, 6),
+         vision_numeric('2.908', 10, 4), vision_numeric('6350.4', 18, 6), vision_numeric('0', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('6290.12', 18, 6), vision_numeric('6170.95', 18, 6), vision_numeric('0', 18, 6), '${SEED_TIME}'),
+        ('2026-01-15', 'EUR', vision_numeric('9500', 18, 6), vision_numeric('9174.95', 18, 6), vision_numeric('325.05', 18, 6),
+         vision_numeric('3.5428', 10, 4), vision_numeric('6600', 18, 6), vision_numeric('2900', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('9401.5', 18, 6), vision_numeric('6174.95', 18, 6), vision_numeric('3000', 18, 6), '${SEED_TIME}'),
+        ('2026-01-31', 'EUR', vision_numeric('9801.33', 18, 6), vision_numeric('9174.95', 18, 6), vision_numeric('626.38', 18, 6),
+         vision_numeric('6.827', 10, 4), vision_numeric('6701.33', 18, 6), vision_numeric('3100', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('9700', 18, 6), vision_numeric('6174.95', 18, 6), vision_numeric('3000', 18, 6), '${SEED_TIME}'),
+        ('2026-05-31', 'EUR', vision_numeric('10250.75', 18, 6), vision_numeric('8214.95', 18, 6), vision_numeric('2035.8', 18, 6),
+         vision_numeric('24.7817', 10, 4), vision_numeric('6950.75', 18, 6), vision_numeric('3300', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('10010', 18, 6), vision_numeric('5214.95', 18, 6), vision_numeric('3000', 18, 6), '${SEED_TIME}'),
+        ('2026-05-31', 'USD', vision_numeric('11389.72', 18, 6), vision_numeric('9127.72', 18, 6), vision_numeric('2262', 18, 6),
+         vision_numeric('24.7817', 10, 4), vision_numeric('7723.06', 18, 6), vision_numeric('3666.67', 18, 6), vision_numeric('0', 18, 6),
+         vision_numeric('11122.22', 18, 6), vision_numeric('5794.39', 18, 6), vision_numeric('3333.33', 18, 6), '${SEED_TIME}')`,
+    ],
+    get steps() {
+      return reportSteps();
+    },
+  },
   importCommit: {
     router: { module: "importRoutes.ts", mountPath: "/api/import" },
     seed: [
@@ -17549,4 +17670,124 @@ function portfolioProbeSteps(): ParityStep[] {
     }),
   ];
   return steps;
+}
+
+/** One `generateNativeReportPDF` request: `POST /api/reports/<type>` with a JSON body. */
+function reportStep(type: string, body?: unknown): ParityStep {
+  return {
+    operationId: "generateNativeReportPDF",
+    method: "POST",
+    path: `/api/reports/${type}`,
+    ...(body === undefined ? {} : { body }),
+  };
+}
+
+/**
+ * The reports area: every report type with its default sections and period, subsets,
+ * exclusions, the four period kinds, a theme, another currency, the annual tax inputs, and
+ * the body schema's failures.
+ */
+function reportSteps(): ParityStep[] {
+  const theme = {
+    primary: "158 62% 32%",
+    chart1: "12 80% 50.5%",
+    surface: "0 0% 100%",
+    mode: "dark",
+  };
+  return [
+    reportStep("financial", {}),
+    reportStep("financial", {
+      currency: "USD",
+      sections: ["executiveSummary", "categoryBreakdown", "topRecipients"],
+      excludedCategoryIds: [22],
+      excludedRecipientIds: [5],
+      theme,
+    }),
+    reportStep("financial", {
+      period: { kind: "ytd" },
+      sections: ["plannedOutlook", "bogus", "categoryBreakdown", "plannedOutlook"],
+    }),
+    reportStep("financial", {
+      period: { kind: "custom", from: "2026-06-30", to: "2026-01-01" },
+      sections: ["executiveSummary", "categoryBreakdown"],
+    }),
+    reportStep("financial", { period: { kind: "year", year: 2025 } }),
+    reportStep("financial", {
+      period: { kind: "rolling", months: 3 },
+      sections: ["cashflowTrend", "bankBalances", "rollingAverages"],
+      currency: "GBP",
+    }),
+    reportStep("financial", { sections: ["bogus", "constructor"] }),
+    reportStep("portfolio", {}),
+    reportStep("portfolio", {
+      period: { kind: "custom", from: "2026-01-01", to: "2026-06-30" },
+      sections: ["dividendIncome", "performanceTrend"],
+    }),
+    reportStep("portfolio", { currency: "USD", sections: ["portfolioExecutiveSummary", "topHoldings"] }),
+    reportStep("portfolio", {
+      period: { kind: "year", year: 2024 },
+      sections: ["portfolioAllocation", "assetClassDetail", "portfolioExecutiveSummary"],
+    }),
+    reportStep("tax", {}),
+    reportStep("tax", {
+      period: { kind: "year", year: 2026 },
+      taxProfile: { filingStatus: "single", region: "flanders", taxYear: 2026 },
+      precomputedPIT: {
+        taxableIncome: 42000,
+        totalTax: 13250.5,
+        brackets: [
+          { label: "0 - 16,320", rate: 0.25, taxableIncome: 16320, taxAmount: 4080 },
+          { label: "16,320 - 28,800", rate: 0.4, taxableIncome: 12480, taxAmount: 4992 },
+        ],
+      },
+      precomputedHousehold: {
+        assessmentMode: "joint",
+        legalBasis: "WIB 92 art. 126",
+        quotient: { applied: true, transfer: 1200, fromPartnerId: "A", toPartnerId: "B", benefit: 310.25 },
+        partners: [
+          { partnerId: "A", grossIncome: 52000, taxableIncome: 40800, totalPIT: 12000 },
+          { partnerId: "B", grossIncome: 8000, taxableIncome: 1200, totalPIT: 1250.5 },
+        ],
+      },
+    }),
+    reportStep("tax", {
+      period: { kind: "year", year: 2025 },
+      taxProfile: { taxYear: 2026 },
+      precomputedPIT: { totalTax: 1 },
+    }),
+    reportStep("tax", { period: { kind: "year", year: 2023 }, currency: "USD" }),
+    reportStep("tax", {
+      period: { kind: "custom", from: "2025-11-01", to: "2026-03-31" },
+      sections: ["taxMonthlyTrend", "feeBreakdown", "taxByAssetClass", "topInvestmentsByCost"],
+      theme: { mode: "light", accent: "200 50% 40%" },
+    }),
+    reportStep("other", {}),
+    reportStep("financial"),
+    reportStep("financial", []),
+    reportStep("financial", { period: "x" }),
+    reportStep("financial", { period: {} }),
+    reportStep("portfolio", { period: { kind: "rolling" } }),
+    reportStep("portfolio", { period: { kind: "rolling", months: 0 } }),
+    reportStep("portfolio", { period: { kind: "rolling", months: 1.5 } }),
+    reportStep("tax", { period: { kind: "custom", from: "x" } }),
+    reportStep("tax", { period: { kind: "year", year: "2026" } }),
+    reportStep("financial", {
+      currency: "eur",
+      sections: "x",
+      theme: { primary: "red", mode: "dim" },
+    }),
+    reportStep("financial", { excludedCategoryIds: [0, "a", 2147483648] }),
+    reportStep("tax", { taxProfile: { taxYear: 1.5 }, precomputedPIT: { brackets: [{ rate: "x" }] } }),
+    reportStep("tax", { precomputedHousehold: { assessmentMode: "x", partners: [] } }),
+    reportStep("tax", {
+      precomputedHousehold: {
+        assessmentMode: "joint",
+        partners: [
+          { partnerId: "A", grossIncome: 1, taxableIncome: 1, totalPIT: 1 },
+          { partnerId: "A", grossIncome: 1, taxableIncome: 1, totalPIT: 1 },
+        ],
+      },
+    }),
+    reportStep("tax", { household: {} }),
+  ];
 }

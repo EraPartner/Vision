@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-04
+date: 2026-12-05
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -459,6 +459,8 @@ The reconciliation planner is on main (#432).
       `getDeductionCandidates`
 - [ ] Saved charts: `getSavedCharts`, `createSavedChart`, `updateSavedChart`, `deleteSavedChart`
 - [ ] Cross-workspace: `computeRebalance`, `computeCommitmentAwareCash`
+- [x] Reports: `generateNativeReportPDF` (`POST /api/reports/{type}`; ported in P29,
+      `Areas/Reports.swift` and `Reports/ReportData.swift`, `reports` corpus)
 
 ### P22 Belgian tax
 

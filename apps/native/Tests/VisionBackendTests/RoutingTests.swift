@@ -29,8 +29,9 @@ import VisionNativeCore
             timeout: 30)
     }
 
-    /// The multipart and SSE uploads have no generated struct (`native-openapi.ts` writes JSON
-    /// bodies only); their hand-written operations in VisionNativeCore carry the id too.
+    /// The multipart and SSE uploads and the report download have no generated struct
+    /// (`native-openapi.ts` writes JSON bodies only); their hand-written operations in
+    /// VisionNativeCore carry the id too.
     static let handWrittenUploadIds: Set<String> = [
         AttachmentUploadRequest.operationId,
         NativeOnboardingImportRequest.operationId,
@@ -42,6 +43,16 @@ import VisionNativeCore
         PortfolioImportCsvStreamRequest.operationId,
         AIChatStreamRequest.operationId,
         AIUploadResearchDocumentRequest.operationId,
+        // The app posts every report type through one templated operation
+        // (`/api/reports/{type}`) where the spec names one operation per type.
+        NativeReportPDFOperation.operationId,
+    ]
+
+    /// Spec operations the app reaches through a hand-written operation of its own.
+    static let servedAs: [String: String] = [
+        "generateFinancialReport": NativeReportPDFOperation.operationId,
+        "generatePortfolioReport": NativeReportPDFOperation.operationId,
+        "generateTaxReport": NativeReportPDFOperation.operationId,
     ]
 
     @Test func liveHandlersAreExactlyThePortedList() {
@@ -89,8 +100,9 @@ import VisionNativeCore
             {
                 let id = line.dropFirst("      operationId: ".count).trimmingCharacters(in: .whitespaces)
                 let matched = backend.match(try Self.request(currentMethod, currentPath))?.0.operationId
+                let servingId = Self.servedAs[id] ?? id
                 #expect(
-                    matched == (PortedOperations.ids.contains(id) ? id : nil),
+                    matched == (PortedOperations.ids.contains(servingId) ? servingId : nil),
                     "\(currentMethod.rawValue) \(currentPath) (\(id)) matched \(matched ?? "Bun")")
                 checked += 1
             }
