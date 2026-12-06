@@ -17,7 +17,9 @@ nonisolated enum VisionFonts {
     ]
 
     /// The bundled faces that are usable by PostScript name, after registering the files once.
-    private nonisolated static let registered: Set<String> = {
+    private nonisolated static let registered: Set<String> = registeredFaces()
+
+    private nonisolated static func registeredFaces() -> Set<String> {
         var available = Set<String>()
         for name in bundledFaces {
             guard let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")

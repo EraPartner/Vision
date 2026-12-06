@@ -104,7 +104,7 @@ import VisionNativeCore
             try? await Task.sleep(for: .milliseconds(1))
             return nil
         }
-        await withThrowingTaskGroup(of: Task<ContextTuner.ModelProfile?, any Error>.self) { group in
+        try await withThrowingTaskGroup(of: Task<ContextTuner.ModelProfile?, any Error>.self) { group in
             for _ in 0..<20 {
                 group.addTask {
                     tuner.state.cachedProfile("m1", now: at, ttl: 60_000, load: load)
