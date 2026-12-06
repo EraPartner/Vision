@@ -74,7 +74,8 @@ import Testing
     @Test func preparedPayloadVerifies() throws {
         let harness = try Harness()
         let count = try RuntimePayload.verifyManifest(runtimeRoot: testRuntimeRoot, fileSystem: harness.fileSystem)
-        #expect(count >= 6)
+        // `vision-apple-ai` and two migrations: the Swift payload (ADR-272).
+        #expect(count == 3)
     }
 
     @Test func modifiedFileFailsChecksum() throws {
@@ -173,7 +174,7 @@ private let testMarkerPath = "\(testUserData)/native/\(RuntimeConstants.runtimeV
         let first = try RuntimePayload.verifyManifestOnLaunch(
             runtimeRoot: testRuntimeRoot, markerPath: testMarkerPath, fileSystem: harness.fileSystem)
         #expect(first.mode == .full)
-        #expect(first.entries >= 6)
+        #expect(first.entries == 3)
         let marker = try #require(harness.fileSystem.json(testMarkerPath))
         #expect(marker["version"] == .int(1))
         #expect(marker["runtimeRoot"] == .string(testRuntimeRoot))

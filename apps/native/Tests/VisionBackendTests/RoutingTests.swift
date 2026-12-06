@@ -43,6 +43,7 @@ import VisionNativeCore
         PortfolioImportCsvStreamRequest.operationId,
         AIChatStreamRequest.operationId,
         AIUploadResearchDocumentRequest.operationId,
+        PortfolioImportProbeRequest.operationId,
         // The app posts every report type through one templated operation
         // (`/api/reports/{type}`) where the spec names one operation per type.
         NativeReportPDFOperation.operationId,

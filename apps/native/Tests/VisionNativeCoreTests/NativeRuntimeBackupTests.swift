@@ -184,7 +184,8 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         let runtime = try NativeRuntime(
             layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000,
             inheritedEnvironment: ["PATH": "/usr/bin", "HOME": testHome], dependencies: harness.dependencies,
-            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } })
+            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } },
+            databaseFiles: harness.databaseFiles)
         _ = try await runtime.start()
         #expect(phases.withLock { $0 } == ["runtime_manifest_full"])
         try await runtime.stop()
@@ -192,7 +193,8 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         let again = try NativeRuntime(
             layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000,
             inheritedEnvironment: ["PATH": "/usr/bin", "HOME": testHome], dependencies: harness.dependencies,
-            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } })
+            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } },
+            databaseFiles: harness.databaseFiles)
         _ = try await again.start()
         #expect(phases.withLock { $0 } == ["runtime_manifest_full", "runtime_manifest_cached"])
     }
