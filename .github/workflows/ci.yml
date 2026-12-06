@@ -562,6 +562,40 @@ jobs:
         run: bun test scripts/native-tests
 
   # ─────────────────────────────────────────────────────────────────────────────
+  # Swift TSan — runs the package's unit tests under the ThreadSanitizer, the
+  # runtime backstop for races static Sendable checking cannot see, especially
+  # around the SQLite FFI and the Mutex-backed caches (ADR-274). A separate job
+  # because it is a distinct test configuration: `swift test --sanitize=thread`
+  # rebuilds the modules instrumented; the shipped release binary is untouched.
+  # AppKit UI tests are excluded (process-global key windows under TSan).
+  # ─────────────────────────────────────────────────────────────────────────────
+  swift-tsan:
+    name: Swift TSan (macOS)
+    needs: [changes]
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Test the Swift package under ThreadSanitizer
+        run: |
+          log="$RUNNER_TEMP/tsan.log"
+          swift test --package-path apps/native --sanitize=thread --skip VisionNativeUITests \
+            > "$log" 2>&1 || {
+            grep -E -A40 '(error|fatal error): |Data race|Swift testing: |✘|Fatal error' "$log" \
+              | grep -v -E 'warning: |^--$' | awk '!seen[$0]++' | head -400 || true
+            exit 1
+          }
+
+  # ─────────────────────────────────────────────────────────────────────────────
   # CI Complete — aggregates the full pipeline so branch protection has one
   # required status check. Release (release.yml) also requires this check to
   # have passed on the tagged commit instead of re-running the suite.
@@ -582,6 +616,7 @@ jobs:
         test-frontend,
         test-backend,
         swift,
+        swift-tsan,
       ]
     if: always()
     steps:
@@ -613,6 +648,7 @@ jobs:
           TEST_FRONTEND_RESULT: ${{ needs.test-frontend.result }}
           TEST_BACKEND_RESULT: ${{ needs.test-backend.result }}
           SWIFT_RESULT: ${{ needs.swift.result }}
+          SWIFT_TSAN_RESULT: ${{ needs.swift-tsan.result }}
         run: |
           set -euo pipefail
 
@@ -664,6 +700,8 @@ jobs:
           if [ "$SWIFT_CHANGED" = "true" ]; then
             echo "swift:          $SWIFT_RESULT"
             require swift "$SWIFT_RESULT"
+            echo "swift-tsan:     $SWIFT_TSAN_RESULT"
+            require swift-tsan "$SWIFT_TSAN_RESULT"
           fi
 
           # Documentation-only diff: the code tiers are intentionally skipped,
