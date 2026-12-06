@@ -96,7 +96,17 @@ extension AggregationsArea {
         let (startDate, endDate) = dateRange(request, &issues)
         let allTime = boolean(request, "all_time", default: false)
         try queryIssues(issues)
+        return try monthlySummaryData(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, allTime: allTime)
+    }
 
+    /// `computeMonthlySummary(options)` with options already parsed: the route's, or the
+    /// report fetcher's, which passes its period's bounds unvalidated.
+    static func monthlySummaryData(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?, allTime: Bool
+    ) throws -> (data: JSObject, source: String) {
         let todayYmd = session.today()
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let hasExplicitRange = startDate != nil || endDate != nil

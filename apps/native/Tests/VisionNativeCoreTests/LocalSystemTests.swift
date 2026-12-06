@@ -137,25 +137,6 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
     }
 }
 
-@Suite struct FoundationProcessSpawnerTests {
-    @Test(.timeLimit(.minutes(1))) func appendsOutputToAPrivateLogAndReportsExit() async throws {
-        let directory = try makeScratchDirectory()
-        defer { try? FileManager.default.removeItem(atPath: directory) }
-        let log = directory + "/child.log"
-        let exited = Latch()
-        let child = try FoundationProcessSpawner().spawn(
-            "/bin/sh", ["-c", "echo spawned; echo problem >&2"], cwd: directory, environment: childEnvironment,
-            logPath: log, onExit: { exited.open() })
-        #expect(child.pid > 1)
-        await exited.wait()
-        #expect(child.hasExited())
-        let text = try String(contentsOfFile: log, encoding: .utf8)
-        #expect(text.contains("spawned\n"))
-        #expect(text.contains("problem\n"))
-        #expect(posixMode(log) == 0o600)
-    }
-}
-
 @Suite struct LoopbackPortProbeTests {
     @Test func listeningLoopbackPortIsBusyAndFreeAfterClose() async throws {
         let descriptor = Darwin.socket(AF_INET, SOCK_STREAM, 0)

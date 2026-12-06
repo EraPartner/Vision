@@ -24,6 +24,17 @@ public struct RuntimeNames: Sendable, Equatable {
     }
 }
 
+/// The app process's environment, which the in-process backend's providers read their
+/// market-data keys from (ADR-272).
+public enum ProcessEnvironment {
+    /// Sets each non-nil value and unsets each nil one.
+    public static func export(_ values: [String: String?]) {
+        for (key, value) in values {
+            if let value { setenv(key, value, 1) } else { unsetenv(key) }
+        }
+    }
+}
+
 /// `runtime.env`: the market-data keys and explicit overrides the backend reads through
 /// `VISION_NATIVE_ENV_FILE`. Since ADR-263 it holds no database settings: the backend opens
 /// `VISION_DATABASE_PATH`, which the runtime passes itself.
@@ -71,6 +82,18 @@ public enum RuntimeEnvFile {
             filtered.append((key, value))
         }
         return filtered
+    }
+
+    /// The market-data keys the in-process backend reads from its process environment, as
+    /// `runtime.env` holds them: every key of `applicationEnvironmentKeys`, nil when absent or
+    /// empty (to unset), as the Bun child received them (ADR-272).
+    public static func applicationEnvironment(_ runtimeEnvironment: [String: String]) -> [String: String?] {
+        var values: [String: String?] = [:]
+        for key in RuntimeConstants.applicationEnvironmentKeys {
+            let value = runtimeEnvironment[key]
+            values[key] = .some(value.flatMap { $0.isEmpty ? nil : $0 })
+        }
+        return values
     }
 
     /// `importApplicationEnv`: replaces each imported key's line in place, appends new

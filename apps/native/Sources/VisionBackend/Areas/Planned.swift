@@ -1196,18 +1196,18 @@ enum PlannedArea {
                     looseSQL(account),
                     looseSQL(data["recipient_id"]),
                     decimalSQL(data["amount"]),
-                    looseSQL(memo),
-                    looseSQL(currency),
+                    textSQL(memo),
+                    textSQL(currency),
                     looseSQL(data["category_id"]),
-                    looseSQL(data["comment"]),
-                    looseSQL(truthy(data["url"] ?? .null) ? data["url"] : .null),
+                    textSQL(data["comment"]),
+                    textSQL(truthy(data["url"] ?? .null) ? data["url"] : .null),
                     booleanSQL(isRecurringFlag),
-                    looseSQL(recurrencePattern),
+                    textSQL(recurrencePattern),
                     looseSQL(orNull(data["recurrence_end_date"])),
                     looseSQL(coerced(data["max_occurrences"])),
                     looseSQL(coerced(data["reminder_days_before"])),
                     booleanSQL(isLoanFlag),
-                    looseSQL(orNull(data["loan_type"])),
+                    textSQL(orNull(data["loan_type"])),
                     decimalSQL(coerced(data["loan_principal"])),
                     decimalSQL(coerced(data["loan_annual_interest_rate"])),
                     looseSQL(coerced(data["loan_term_months"])),
@@ -1313,9 +1313,18 @@ enum PlannedArea {
             .contains(column)
         {
             if let text = value.stringValue { return .text(try time.dateInputText(text)) }
-            return try looseSQL(value)
+            return try textSQL(value)
         }
-        return try looseSQL(value)
+        return try textColumns.contains(column) ? textSQL(value) : looseSQL(value)
+    }
+
+    /// The updatable columns of TEXT affinity that bind the raw value.
+    static let textColumns: Set<String> = ["memo", "currency", "comment", "url", "recurrence_pattern", "loan_type"]
+
+    /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
+    /// it, so the stored text does not depend on the system SQLite version.
+    static func textSQL(_ value: JSValue?) throws -> SQLValue {
+        SQLiteRealText.textAffinity(try looseSQL(value))
     }
 
     /// `patchPlannedSchema`: the leaf checks in shape order, with transform coercions applied.

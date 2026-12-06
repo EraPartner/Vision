@@ -1,7 +1,7 @@
 ---
 title: Scripts Reference
 type: reference
-date: 2026-11-03
+date: 2026-12-06
 tags:
   [
     reference,
@@ -46,7 +46,13 @@ and `test:electron` scripts run `bun packaging/electron/build.ts` first and then
 `node packaging/electron/out/scripts/native-development.js` (compiled from `packaging/electron/scripts/native-development.ts`). The Electron package's own `start`,
 `prepare:*` and `dist*` scripts run `bun build.ts` first in the same way.
 
-`demo:reset-native` asks Electron's Vision Demo to restore its canonical seed at the next launch.
+`demo:reset-native` asks Electron's Vision Demo to restore its canonical seed at the next launch;
+`demo:reset-vision-native` asks the Swift Vision Native Demo to do the same.
+
+`native:copy-real`, `native:demo-sync` and `native:compare` run `scripts/native-data.ts`: they
+copy Vision's data into Vision Native, give both Demos the same data, and compare two apps'
+databases read-only (names and row keys only). Each is a dry run until it gets `--execute`. See
+[[docs/guides/native-macos-runtime#Comparing the TypeScript and Swift apps|the native runtime guide]].
 
 ## Root install scripts
 
@@ -54,6 +60,7 @@ and `test:electron` scripts run `bun packaging/electron/build.ts` first and then
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | `install.sh`        | Build the Electron Vision app and install it to `/Applications/Vision.app`                  |
 | `install-demo.sh`   | Build the Electron Vision Demo app with synthetic data                                      |
+| `install-native.sh` | Build the Swift Vision Native app (Demo by default, `VISION_NATIVE_VARIANT=standard` for real data; `--copy-real-data` copies Vision's data in) |
 
 ## Build and release inputs
 

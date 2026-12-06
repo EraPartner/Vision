@@ -5,7 +5,8 @@ import Foundation
 public protocol SnapshotRuntime: Sendable {
     /// `stop()`: the backend, the only writer of the database file.
     func stop() async throws
-    /// `start()` then `waitUntilReady({ detailed: true })`.
+    /// `start()` then `waitUntilReady({ detailed: true })`: in-process, the database is open
+    /// and migrated when it returns (ADR-272).
     func startBackendAndWait() async throws
 }
 
@@ -38,10 +39,9 @@ struct BackupSnapshotRuntime: SnapshotRuntime {
 }
 
 /// What the app does around a native backup, restore or update (`beginNativeMaintenance`
-/// and `endNativeMaintenance` with the health watchdog in `packaging/electron/main.ts`):
-/// `willBeginSnapshot` pauses the watchdog and tells the page that changes are briefly
-/// paused; `didEndSnapshot` restarts the watchdog and announces the backend again once it
-/// answers.
+/// and `endNativeMaintenance` in `packaging/electron/main.ts`, where they pause and restart
+/// Electron's health watchdog). The Swift app has no watchdog, because nothing runs out of
+/// process (ADR-272), and passes no hooks.
 public struct BackupMaintenanceHooks: Sendable {
     public var willBeginSnapshot: @Sendable () async -> Void
     public var didEndSnapshot: @Sendable () async -> Void

@@ -207,47 +207,6 @@ public struct FoundationProcessRunner: ProcessRunning {
     }
 }
 
-/// Starts PostgreSQL and the backend as children whose output is appended to a log file.
-public struct FoundationProcessSpawner: ProcessSpawning {
-    public init() {}
-
-    public func spawn(
-        _ executable: String,
-        _ arguments: [String],
-        cwd: String?,
-        environment: [String: String],
-        logPath: String,
-        onExit: @escaping @Sendable () -> Void
-    ) throws -> SpawnedChild {
-        let descriptor = Darwin.open(logPath, O_WRONLY | O_CREAT | O_APPEND, mode_t(0o600))
-        guard descriptor >= 0 else {
-            throw FileSystemError.failed(logPath, String(cString: strerror(errno)))
-        }
-        let log = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.environment = environment
-        if let cwd {
-            process.currentDirectoryURL = URL(fileURLWithPath: cwd, isDirectory: true)
-        }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = log
-        process.standardError = log
-        // Keeps the Process alive until it exits; cleared by the termination handler.
-        let retained = LockedValue<Process?>(process)
-        let exited = LockedValue(false)
-        process.terminationHandler = { _ in
-            exited.withLock { $0 = true }
-            retained.withLock { $0 = nil }
-            onExit()
-        }
-        defer { try? log.close() }
-        try process.run()
-        return SpawnedChild(pid: process.processIdentifier, hasExited: { exited.withLock { $0 } })
-    }
-}
-
 /// `kill(2)` based PID checks and signals.
 public struct DarwinProcessControl: ProcessControlling {
     public init() {}
@@ -610,7 +569,6 @@ extension RuntimeDependencies {
         RuntimeDependencies(
             fileSystem: LocalFileSystem(),
             runner: FoundationProcessRunner(),
-            spawner: FoundationProcessSpawner(),
             processes: DarwinProcessControl(),
             ports: LoopbackPortProbe(),
             http: URLSessionHTTPClient(),

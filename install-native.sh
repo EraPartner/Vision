@@ -2,10 +2,10 @@
 set -euo pipefail
 
 # Build Vision Native (apps/native/, ADR-204) in Release, stage its runtime payload
-# (the compiled backend with its SQLite migrations and database tool, the Apple Foundation
-# Models helper, the frontend build and the synthetic Demo seed database) into the app, and
-# install it to /Applications. Vision Native runs only on synthetic Demo data in its
-# own application-data directory.
+# (the SQLite migrations, the Apple Foundation Models helper and the synthetic Demo seed
+# database) into the app, and install it to /Applications. Since ADR-272 the payload ships
+# no Bun: the app runs its backend in-process. Building the Demo seed still uses Bun and the
+# TypeScript database tool, from a temporary Electron payload that is not installed.
 #
 # VISION_NATIVE_VARIANT picks the build (phase 1e):
 #   demo (default) -> /Applications/Vision Native Demo.app, data in
@@ -14,8 +14,9 @@ set -euo pipefail
 #                     ~/Library/Application Support/Vision Native
 #
 # VISION_NATIVE_SKIP_PAYLOAD=1 builds without a payload (the app then explains how to
-# provide one). The payload uses the same prepare scripts as install-demo.sh, so it holds
-# what Vision Demo packages: no Alembic and no Chrome Headless Shell.
+# provide one). The payload uses the same prepare script as install-demo.sh, with
+# VISION_NATIVE_PAYLOAD_KIND=swift: no Bun, no compiled backend, no Bun tools and no
+# frontend build.
 #
 # Options:
 #   --debug    build the Debug configuration. A Debug Demo starts in the native-only mode
@@ -23,15 +24,21 @@ set -euo pipefail
 #   --measure  implies --debug; after installing, runs the end-to-end smoke CI runs for the
 #              native-only and retained modes (and the Electron Vision Demo when it is
 #              installed) and prints their memory side by side. It quits the apps it starts.
+#   --copy-real-data
+#              standard variant only: after installing, copy Vision's database and attachments
+#              into Vision Native (`bun run native:copy-real -- --execute`). Vision is only
+#              read; Vision Native's previous data is kept as a `.previous-<hex>` generation.
 
 CONFIGURATION=Release
 MEASURE=0
+COPY_REAL_DATA=0
 for arg in "$@"; do
   case "$arg" in
     --debug) CONFIGURATION=Debug ;;
     --measure) CONFIGURATION=Debug; MEASURE=1 ;;
+    --copy-real-data) COPY_REAL_DATA=1 ;;
     *)
-      echo "ERROR: unknown option $arg (use --debug or --measure)."
+      echo "ERROR: unknown option $arg (use --debug, --measure or --copy-real-data)."
       exit 1
       ;;
   esac
@@ -67,6 +74,10 @@ if [ "$MEASURE" = "1" ] && { [ "$VARIANT" != "demo" ] || [ "${VISION_NATIVE_SKIP
   echo "ERROR: --measure needs the Demo variant with its payload."
   exit 1
 fi
+if [ "$COPY_REAL_DATA" = "1" ] && [ "$VARIANT" != "standard" ]; then
+  echo "ERROR: --copy-real-data needs VISION_NATIVE_VARIANT=standard."
+  exit 1
+fi
 
 # The documented Local.xcconfig line `VISION_NATIVE_TEAM_ID = <id>` must win over the
 # ad-hoc fallback below, which would otherwise override it on the command line.
@@ -100,12 +111,19 @@ else
   mkdir -p "$PAYLOAD_DIR"
   cd "$ELECTRON_DIR"
   bun build.ts
-  VISION_NATIVE_RUNTIME_DESTINATION="$PAYLOAD_DIR/native-runtime" \
+  VISION_NATIVE_PAYLOAD_KIND=swift VISION_NATIVE_RUNTIME_DESTINATION="$PAYLOAD_DIR/native-runtime" \
     node out/scripts/prepare-native-runtime.js
 
   echo "==> Building the synthetic Demo seed..."
-  VISION_NATIVE_PAYLOAD_ROOT="$PAYLOAD_DIR/native-runtime" \
+  # The seed builder migrates and loads the seed with the TypeScript database tool, which
+  # only the Electron payload ships; that payload is built in a temporary directory and
+  # removed. It holds the same db/migrations as the Swift payload.
+  SEED_PAYLOAD_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/vision-native-seed-payload.XXXXXX")"
+  VISION_NATIVE_PAYLOAD_KIND=electron VISION_NATIVE_RUNTIME_DESTINATION="$SEED_PAYLOAD_PARENT/native-runtime" \
+    node out/scripts/prepare-native-runtime.js
+  VISION_NATIVE_PAYLOAD_ROOT="$SEED_PAYLOAD_PARENT/native-runtime" \
     node out/scripts/build-demo-seed.js
+  rm -rf "$SEED_PAYLOAD_PARENT"
   rm -rf "$PAYLOAD_DIR/demo-seed"
   ditto "$ELECTRON_DIR/demo-seed" "$PAYLOAD_DIR/demo-seed"
   cd "$REPO_PATH"
@@ -158,18 +176,20 @@ APP_SRC="$(find_built_app \
 }
 
 if [ "$STAGE_PAYLOAD" = "1" ]; then
-  # The same files build-native-package.ts requires of the Electron payload, plus the seed.
-  for staged in runtime/manifest.json runtime/vision-backend runtime/db/migrations/0001_baseline.sql \
-    runtime/tools/db-file.js demo-seed/manifest.json demo-seed/vision-demo.sqlite3; do
+  # The Swift payload (ADR-272) and the seed.
+  for staged in runtime/manifest.json runtime/db/migrations/0001_baseline.sql \
+    demo-seed/manifest.json demo-seed/vision-demo.sqlite3; do
     if [ ! -f "$APP_SRC/Contents/Resources/$staged" ]; then
       echo "ERROR: the built app is missing Contents/Resources/$staged."
       exit 1
     fi
   done
-  if [ ! -x "$APP_SRC/Contents/Resources/runtime/vision-backend" ]; then
-    echo "ERROR: Contents/Resources/runtime/vision-backend is not executable."
-    exit 1
-  fi
+  for unwanted in runtime/vision-backend runtime/tools runtime/dist; do
+    if [ -e "$APP_SRC/Contents/Resources/$unwanted" ]; then
+      echo "ERROR: the built app ships Contents/Resources/$unwanted, which ADR-272 removed."
+      exit 1
+    fi
+  done
   if ! codesign --verify --strict "$APP_SRC"; then
     echo "ERROR: the built app's signature does not verify after staging the payload."
     exit 1
@@ -180,13 +200,26 @@ fi
 # the new bundle with ditto.
 install_app_bundle "$APP_SRC" "$APP_DEST"
 
+if [ "$COPY_REAL_DATA" = "1" ]; then
+  echo "==> Copying Vision's data into $APP_NAME..."
+  (cd "$REPO_PATH" && bun scripts/native-data.ts copy-real --execute)
+fi
+
 echo ""
 echo "  $APP_NAME installed successfully."
 echo "  Open it with:"
 echo "    open \"$APP_DEST\""
 echo ""
-echo "  It starts its own backend on a synthetic Demo SQLite database in"
+if [ "$VARIANT" = "demo" ]; then
+  echo "  It starts its own backend on a synthetic Demo SQLite database in"
+else
+  echo "  It runs its backend in-process on its own SQLite database in"
+fi
 echo "  ~/Library/Application Support/$APP_NAME/. Your Vision and Vision Demo data are untouched."
+if [ "$VARIANT" = "standard" ]; then
+  echo "  Copy (or refresh) your Vision data into it: bun run native:copy-real -- --execute"
+  echo "  Compare the two afterwards (read-only):    bun run native:compare -- --real"
+fi
 if [ "$VARIANT" = "demo" ]; then
   echo "  Reset its synthetic dataset with: bun run demo:reset-vision-native (then reopen it)."
 fi

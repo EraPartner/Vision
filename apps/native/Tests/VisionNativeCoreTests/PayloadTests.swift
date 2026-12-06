@@ -74,17 +74,18 @@ import Testing
     @Test func preparedPayloadVerifies() throws {
         let harness = try Harness()
         let count = try RuntimePayload.verifyManifest(runtimeRoot: testRuntimeRoot, fileSystem: harness.fileSystem)
-        #expect(count >= 6)
+        // `vision-apple-ai` and two migrations: the Swift payload (ADR-272).
+        #expect(count == 3)
     }
 
     @Test func modifiedFileFailsChecksum() throws {
         let harness = try Harness()
-        harness.fileSystem.addFile("\(testRuntimeRoot)/vision-backend", "tampered", mode: 0o755)
+        harness.fileSystem.addFile("\(testRuntimeRoot)/vision-apple-ai", "tampered", mode: 0o755)
         let error = #expect(throws: NativeRuntimeError.self) {
             try RuntimePayload.verifyManifest(runtimeRoot: testRuntimeRoot, fileSystem: harness.fileSystem)
         }
         #expect(error?.code == "NATIVE_RUNTIME_CORRUPT")
-        #expect(error?.message.contains("vision-backend") == true)
+        #expect(error?.message.contains("vision-apple-ai") == true)
     }
 
     @Test func unlistedFileIsRejected() throws {
@@ -130,32 +131,36 @@ import Testing
     }
 }
 
-@Suite struct PayloadToolDiscoveryTests {
-    @Test func discoveryVerifiesThePayloadAndFindsTheBackend() throws {
+@Suite struct PayloadVerificationTests {
+    @Test func verificationChecksTheManifestAndRunsNothing() throws {
         let harness = try Harness()
         var modes: [RuntimeVerificationMode] = []
-        let tools = try RuntimePayload.discoverTools(
+        try RuntimePayload.verify(
             runtimeRoot: testRuntimeRoot, markerPath: testMarkerPath, fileSystem: harness.fileSystem,
             verification: { modes.append($0) })
-        #expect(tools.compiledBackend == "\(testRuntimeRoot)/vision-backend")
         #expect(modes == [.full])
-        // Discovery runs nothing: the backend opens SQLite itself, no server tools to probe.
         #expect(harness.runner.calls.isEmpty)
     }
 
-    @Test func theBackendIsRequiredButNoAlembicBrowserOrDatabaseServerIs() throws {
+    /// ADR-272: the payload ships no Bun, compiled backend or database tool; it must ship the
+    /// migrations the in-process runner applies.
+    @Test func theMigrationsAreRequiredButNoBunBackendOrDatabaseServerIs() throws {
         let harness = try Harness()
-        // Today's payload has no Alembic runtime, no Chrome Headless Shell and no PostgreSQL.
-        for retired in ["vision-alembic", "chromium/runtime.json", "postgres/runtime.json"] {
+        for retired in [
+            "vision-backend", "tools/db-file.js", "vision-alembic", "chromium/runtime.json",
+            "postgres/runtime.json",
+        ] {
             #expect(harness.fileSystem.node("\(testRuntimeRoot)/\(retired)") == nil)
         }
-        try harness.fileSystem.remove("\(testRuntimeRoot)/vision-backend")
+        for migration in harness.fileSystem.paths(withPrefix: "\(testRuntimeRoot)/db/migrations/") {
+            try harness.fileSystem.remove(migration)
+        }
         harness.writeManifest()
         let error = #expect(throws: NativeRuntimeError.self) {
-            try RuntimePayload.discoverTools(
+            try RuntimePayload.verify(
                 runtimeRoot: testRuntimeRoot, markerPath: testMarkerPath, fileSystem: harness.fileSystem)
         }
-        #expect(error?.code == "BUN_NOT_FOUND")
+        #expect(error?.code == "NATIVE_RUNTIME_INVALID")
     }
 }
 
@@ -169,7 +174,7 @@ private let testMarkerPath = "\(testUserData)/native/\(RuntimeConstants.runtimeV
         let first = try RuntimePayload.verifyManifestOnLaunch(
             runtimeRoot: testRuntimeRoot, markerPath: testMarkerPath, fileSystem: harness.fileSystem)
         #expect(first.mode == .full)
-        #expect(first.entries >= 6)
+        #expect(first.entries == 3)
         let marker = try #require(harness.fileSystem.json(testMarkerPath))
         #expect(marker["version"] == .int(1))
         #expect(marker["runtimeRoot"] == .string(testRuntimeRoot))
@@ -188,7 +193,7 @@ private let testMarkerPath = "\(testUserData)/native/\(RuntimeConstants.runtimeV
         _ = try RuntimePayload.verifyManifestOnLaunch(
             runtimeRoot: testRuntimeRoot, markerPath: testMarkerPath, fileSystem: harness.fileSystem)
 
-        harness.fileSystem.addFile("\(testRuntimeRoot)/vision-backend", "a longer backend", mode: 0o755)
+        harness.fileSystem.addFile("\(testRuntimeRoot)/vision-apple-ai", "a longer helper", mode: 0o755)
         let resized = #expect(throws: NativeRuntimeError.self) {
             try RuntimePayload.verifyManifestOnLaunch(
                 runtimeRoot: testRuntimeRoot, markerPath: testMarkerPath, fileSystem: harness.fileSystem)

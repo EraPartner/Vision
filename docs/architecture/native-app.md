@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-03
-updated: 2026-12-03
+date: 2026-12-06
+updated: 2026-12-06
 tags:
   [
     architecture,
@@ -74,7 +74,7 @@ aliases: [vision native, native app, swift app]
 | `apps/native/openapi-operations.txt`               | The operationIds the Swift client is generated for                                                                                                                                                     |
 | `apps/native/i18n-keys.txt`                        | The `i18n/source` keys copied into the String Catalog                                                                                                                                                  |
 | `apps/native/Sources/VisionNativeCore/Runtime/`    | Runtime supervisor, backend lifecycle, SQLite database tool and switch, Demo seeding, seams                                                                                                            |
-| `apps/native/Sources/VisionNativeCore/Shell/`      | Shell logic without AppKit: menu model, window frame, appearance, raw-state store, notices, health watchdog                                                                                            |
+| `apps/native/Sources/VisionNativeCore/Shell/`      | Shell logic without AppKit: menu model, window frame, appearance, raw-state store, notices, settings sync                                                                                              |
 | `apps/native/Sources/VisionNativeCore/Backup/`     | Backup bundles, encryption, restore, the quiescent snapshot and `BackupService`                                                                                                                        |
 | `apps/native/Tests/VisionNativeCoreTests/`         | Swift Testing tests and fixtures (Electron backup bundle)                                                                                                                                              |
 | `apps/native/Tests/VisionNativeUITests/`           | String Catalog completeness (EN and NL) and SwiftUI layout tests                                                                                                                                       |
@@ -104,7 +104,7 @@ on Vision Demo running.
 | `RuntimeSupervisor`  | Actor. Single instance lock, payload, app port, Demo seeding, start, readiness and quit       |
 | `NativeRuntime`      | Actor. Backend process, PID records, database tool, database and attachment generation switch |
 | `NativeDemo`         | Seed manifest validation, seed activation, verification after start, finalize and rollback    |
-| `DatabaseTool`       | `tools/db-file.js` commands (`verify`, `snapshot`, `create`) and their JSON result line       |
+| `DatabaseTool`       | Database tool commands (`verify`, `snapshot`, `create`), run in-process by `DatabaseFile`     |
 | `DatabaseStatistics` | The SQLite file header (page size, `user_version`, library version) without the backend       |
 | `RuntimePayload`     | Payload location, `manifest.json` verification, the compiled backend                          |
 | `RuntimeFileSystem`  | Protocol seams for files, processes, signals, ports, HTTP, clock and randomness (tests)       |
@@ -120,7 +120,7 @@ files.
 
 ```text
 Vision Native/
-  settings.json             appPort (persisted random backend port), keepServicesOnQuit
+  settings.json             appPort (persisted port of the API base URL; nothing listens), keepServicesOnQuit (unused since ADR-272)
   vision-native.lock        single-instance lock (flock)
   demo-reset-request.json   optional request to restore the canonical seed on next launch
   logs/main.log             lifecycle log, rotated once at 2 MB
@@ -144,9 +144,13 @@ cloud AI keys) on the next layout check, and those keys never reach a child proc
 
 ### Payload discovery
 
-The payload (`vision-backend`, `vision-apple-ai`, `db/migrations`, `tools/db-file.js`,
-`tools/analysis-sandbox.js`, the built frontend and licences) is not committed. There is no
-database server, no Alembic runtime and no Chrome Headless Shell. The supervisor looks for it in
+The payload is not committed. Since [[docs/adr/272-swift-app-drops-bun|ADR-272]] it is the
+`swift` kind of `prepare-native-runtime.ts` (`VISION_NATIVE_PAYLOAD_KIND=swift`): `db/migrations`
+and, on macOS, `vision-apple-ai`. It ships no Bun, no compiled `vision-backend`, no `tools/` and no
+built frontend, and there is no database server, no Alembic runtime and no Chrome Headless Shell.
+`install-native.sh` builds the Demo seed from a temporary Electron-kind payload (the TypeScript
+database tool, the same migrations) that it does not install, and refuses an app bundle that
+still holds `runtime/vision-backend`, `runtime/tools` or `runtime/dist`. The supervisor looks for it in
 this order:
 
 1. `VISION_NATIVE_RUNTIME_DIR`, in Debug builds only: an absolute path to a prepared
@@ -163,16 +167,24 @@ unlisted, symlinked or special files; hashed in full once per installed payload,
 
 ### Database tool
 
-`NativeRuntime` runs `tools/db-file.js` through the packaged `vision-backend` executable with
-`BUN_BE_BUN=1`, so the tool uses the backend's own Bun and SQLite. The child gets the allowlisted
-environment plus `NODE_ENV=production`, `VISION_SKIP_DOTENV=1`, `VISION_RUNTIME_ROOT` and
-`VISION_DATABASE_PATH`. `verify <file>` runs `integrity_check`, `foreign_key_check` and reads the
-migration ledger; `snapshot <source> <destination>` writes a consistent copy with `VACUUM INTO`
-and verifies it; `create <file> [seed.sql]` makes a database at the packaged migration head. The
-last stdout line that is a JSON object with a boolean `ok` is the result: a report with the size,
-SHA-256, SQLite version, schema version, pending migrations and (for `verify`) row counts per
-table, or `{ ok: false, error }`, which becomes `DATABASE_VERIFY_FAILED`,
-`DATABASE_SNAPSHOT_FAILED` or `DATABASE_CREATE_FAILED` with the tool's own message.
+Since P29 (ADR-272) `NativeRuntime` runs the database tool in-process, off the actor:
+`DatabaseFile` in VisionBackend ports `apps/node-backend/scripts/db-file.ts` (Electron's
+`tools/db-file.js`) and is injected as `DatabaseFileOperations`, because VisionNativeCore cannot
+import VisionBackend. It reads the payload's `db/migrations`. `verify <file>` opens the file
+read-only and runs `integrity_check`, `foreign_key_check`, the migration plan (no newer or
+edited migration) and a schema comparison with a fresh in-memory install at the same version;
+`snapshot <source> <destination>` writes a consistent copy with `VACUUM INTO` and verifies it;
+`create <file> [seed.sql]` makes a database at the packaged migration head, runs the seed in one
+transaction that must leave the ledger and `foreign_key_check` alone, and leaves it in
+rollback-journal mode. A refused command removes its partial file. Every command returns a report
+with the size, SHA-256, SQLite version, schema version, pending migrations and row counts per
+table; a refusal becomes `DATABASE_VERIFY_FAILED`, `DATABASE_SNAPSHOT_FAILED` or
+`DATABASE_CREATE_FAILED` with the TypeScript tool's own message. `DatabaseFileTests` replays what
+the TypeScript tool recorded in `parity/migrations/ts-migrations.json` (`databaseFile`, written
+by `bun run native:migration-fixtures`): the same reports for the same files, every refusal
+message, and the cleanup of a refused `create`. A snapshot's and a created file's bytes are
+SQLite's own page output, which no Vision document pins; their reports, ledgers and schema
+fingerprints are compared instead of their SHA-256.
 
 ### Database generation switch
 
@@ -208,22 +220,23 @@ backend.
    marker, with a database file present, is kept. Otherwise the packaged database is activated as
    the next generation while the previous one is kept for rollback.
 5. When the database's header `user_version` is behind the payload's newest migration, log it:
-   the backend backs the database up before it migrates (ADR-242/263).
-6. Start the backend: spawn `vision-backend` with the allowlisted environment,
-   `VISION_DATABASE_PATH`, `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264)
-   and the loopback port. A backend `PORT_COLLISION` re-picks the app port once. A recorded
-   backend of ours that answers `/health` within three probes is reused; one that does not is
-   stopped and replaced (Electron fails here with `BACKEND_STALE_PID`). With a pending schema
-   upgrade the phase is `backingUpDatabase` and the splash shows `splash.backingUp`.
-7. After a seed switch, wait for `/health/detailed` to report a connected database, verify the
-   database again (the schema must not have moved backwards, and the stable tables keep the
-   seed's row counts) and finalize the switch. Any failure rolls the switch back.
-8. Poll `GET /health/detailed` (20 probes at 100 ms, then every 300 ms, about 3 minutes). A
-   backend that exits meanwhile fails the launch with its last "Failed to start application" error
-   and code; `PRE_MIGRATION_BACKUP_FAILED` is shown with the localized
-   `app.preMigrationBackupFailed` text. Then `ShellController` opens the raw-state store, installs
-   the SwiftUI shell and starts the health watchdog; no page is loaded. A timeout copies the tail
-   of `backend.log`, without colour codes, into `main.log`.
+   the start backs the database up before it migrates (ADR-242/263). The phase is then
+   `backingUpDatabase` and the splash shows `splash.backingUp`.
+6. Start the backend in-process (`NativeRuntime.start`, ADR-272). A Bun backend that an older
+   version recorded and that still runs the payload's `vision-backend` is stopped first; a PID
+   whose `ps -o command=` shows another program is never signalled. The migration runner then
+   applies the pending migrations (a verified pre-migration copy first for a database that holds
+   data), the market-data keys of `runtime.env` are exported, and the in-process connection opens
+   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). A failed
+   pre-migration copy shows the localized `app.preMigrationBackupFailed` text.
+7. After a seed switch, verify the database again (the schema must not have moved backwards, and
+   the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
+   switch back.
+8. Start the background work the Bun entry point started after it listened, once per process
+   (warmup, analysis monitor scheduler, resume of recoverable AI investigations), and wait until
+   the materialized views have settled. Then `ShellController` opens the raw-state store and
+   installs the SwiftUI shell; no page is loaded. The API base URL keeps `http://localhost:<appPort>`
+   so the origin is stable, but nothing listens on it.
 
 ### Stop sequence
 
@@ -233,22 +246,21 @@ the launch, which ends a running database tool. The runtime then refuses to spaw
 to begin a database switch, and a staging generation without a persisted switch plan is removed.
 A persisted plan is rolled back on the next launch. Tools run with `Foundation.Process` get
 `SIGTERM` on timeout or cancellation, then `SIGKILL` after 2 seconds, and their output is read for
-at most 2 more seconds after exit. When `keepServicesOnQuit` is on (the database setting first,
-then the `settings.json` mirror), the backend keeps running. Otherwise it gets `SIGTERM` and,
-after 10 seconds, `SIGKILL`. Vision Native signals a recorded PID only when `ps -o command=` shows
-its own `vision-backend`, removes stale records, and treats PIDs of 1 or less as untrusted. A
-backend left running by `keepServicesOnQuit` is reused by the next launch when it answers
-`/health`.
+at most 2 more seconds after exit. The in-process connection closes with the app: no service
+outlives it, so `keepServicesOnQuit` has nothing to keep and Settings hides its toggle
+(ADR-272). A legacy Bun backend gets `SIGTERM` and, after 10 seconds, `SIGKILL`; Vision Native
+signals a recorded PID only when `ps -o command=` shows its own `vision-backend`, removes stale
+records, and treats PIDs of 1 or less as untrusted.
 
 Before the shutdown the shell runs the quit-time backup (see
 [[docs/architecture/native-app#Backup and restore|Backup and restore]]); the 45-second limit covers
-the backup and the shutdown. Not ported: the Bun source mode.
-`BackendHealthWatchdog` only reports a lost backend as a notice; it does not restart it.
+the backup and the shutdown. There is no health watchdog: nothing runs out of process to lose
+(ADR-272).
 
 ### Developer override
 
 In Debug builds only, `VISION_NATIVE_BACKEND_URL` skips supervision and loads an already running
-backend. The URL must be absolute `http` or `https` with a loopback host (`localhost`,
+backend; it is the only case in which the app sends requests over HTTP. The URL must be absolute `http` or `https` with a loopback host (`localhost`,
 `127.0.0.1` or `::1`). Any other value, and the variable in a Release build, is ignored with a
 logged reason. `BackendHealth.status` then checks `GET <base>/health` before the shell starts.
 
@@ -345,8 +357,8 @@ Native.
 with the app name: `app.running` when the shell is first revealed, the quit notices
 (`backup.done` or `backup.failed`, then `app.stopped`). Permission is asked on the first launch
 notice. Quit-time notices post only when permission was already granted, so quitting never waits
-on the prompt. A backend that stops answering `/health` is shown in the app as the
-`app.backendLost` notice by `BackendHealthWatchdog`, not as a system notification.
+on the prompt. The Swift app has no `app.backendLost` notice: its backend runs in the app
+process (ADR-272).
 
 ### Runtime checks on a Mac
 
@@ -461,8 +473,8 @@ the previous one is removed. Rollback is safe to repeat at every rename boundary
 journal, a non-object runtime marker or an ambiguous switch fails the launch closed. A bundle
 backup stops the backend writer. The database snapshot and the attachment copy run inside that
 interval (`QuiescentSnapshot`). The backend then restarts to detailed readiness, also after a
-failed capture. Around the capture the shell stops its health watchdog and starts it again
-afterwards, so the deliberate stop is not reported as a lost backend. A restore is refused while a
+failed capture. The maintenance hooks around the capture are empty in the Swift app, which has
+no health watchdog to pause (ADR-272). A restore is refused while a
 backup runs, and quit waits for a running backup or restore. A backend that survives `SIGKILL`
 fails the stop. The Swift app has no update installer (see "In-app updater"), so the
 update-installer changes do not apply. The runtime manifest is already verified off the main thread with streamed hashes.
@@ -580,8 +592,12 @@ conflict errors are not retried. The transport is a protocol; the app uses an ep
 
 The app's transport is `RoutingAPITransport` (VisionBackend, [[docs/adr/270-swift-backend-in-process|ADR-270]]).
 It runs the operations listed in `PortedOperations.ids` in-process through their Swift handlers and
-sends every other request, and every event stream, to the Bun backend through the ephemeral
-`URLSession`. The API inspector and the data-session fence sit above it, so both see in-process calls
+sends any other request to its fallback. Since [[docs/adr/272-swift-app-drops-bun|ADR-272]] every
+operation the app calls is ported and the fallback is `UnavailableAPITransport`, which answers as
+no backend; only a Debug build pointed at another backend (`VISION_NATIVE_BACKEND_URL`) falls back
+to the ephemeral `URLSession`. The settings calls (`APISettingsTransport`) take the same in-process
+path. The paragraphs below record the port's order, when unported operations still went to Bun.
+The API inspector and the data-session fence sit above it, so both see in-process calls
 too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and
 `createTag` (`updateTag` and `deleteTag` are not in the generated client and stay on Bun) and the
 settings area's `getSettings`, `getSetting`, `saveSetting` and `saveSettings` (`DELETE
@@ -717,9 +733,9 @@ settings value schemas with it. A body with invalid UTF-8 or a lone surrogate es
 known difference: JavaScript keeps a lone surrogate, Swift reads U+FFFD.
 
 `BackendDatabase` is one actor over one writer connection, opened lazily after the runtime
-resumes it: Bun applies pending migrations at boot, and the ledger check refuses the file until then.
-`NativeRuntime` suspends it whenever it stops Bun (snapshot, restore, database switch, quit), so no
-second writer holds the file. A debug build pointed at another backend has no database file, and
+resumes it: the in-process migration runner applies pending migrations at start, and the ledger
+check refuses the file until then. `NativeRuntime` suspends it whenever the file must be idle
+(migration, snapshot, restore, database switch, quit), so no second writer holds the file. A debug build pointed at another backend has no database file, and
 its ported operations go to that backend. Bun keeps no cache over `tags` or `user_settings`; the
 2-second filtered transaction count cache joins `tags` but the TypeScript tag writes do not clear it
 either. Bun's latest-rate and historical-rate-index caches compare `externalWriteVersion()` (the
@@ -990,10 +1006,17 @@ prototype properties refused, in-range array indices, `-` appending, `replace` n
 the key, `remove` on `-` taking the first element as `splice(NaN)` does), and build the
 definition the result would write — validated, with the version checks answering the
 409 `ANALYSIS_VERSION_CONFLICT` and a missing analysis the 404. The apply writes through
-the update route the saved writes port serves. `generateAnalysisProposal` calls the
-P25 Ollama upstream and stays on Bun. The `analysisProposals` corpus (12 steps over a
+the update route the saved writes port serves. The `analysisProposals` corpus (12 steps over a
 saved analysis the real create service seeded: the pointer errors, the schema
 rejections, the version conflicts and the applied version history) pins them.
+`generateAnalysisProposal` runs in-process too (P29, `registerGenerate`, registered once the AI
+stack exists): the route's body schema, the saved-analysis lookup, one Ollama chat with the
+tuner's window, the chat model's residency and `format: "json"`, the strict edit contract the
+model's JSON must meet, then the same preview. A failed call or an answer outside the contract is
+the 502 `BAD_GATEWAY` whose message the production handler masks. The
+`analysisProposalGenerate` corpus and its mutations pin it; a proposal that leaves the
+definition unbuildable fails inside the preview's `__buildDefinition` with texts the shared
+preview port does not reproduce, so those answers are not pinned.
 
 The monitor CRUD runs in-process too (`Areas/AnalysisMonitors.swift`, the fifth P23
 sub-phase): the list with the latest observation embedded as the LATERAL join's
@@ -1597,10 +1620,10 @@ the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmup
 The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
 response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
 backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
-The boot hookup is gated exactly once: `SupervisorConfiguration.inProcessWarmup` fires only
-for a launch that started no compiled backend process — the ADR-270 end state — and the
-app wires it to `startWarmup` over its in-process connection; while the compiled Bun
-backend is alive it keeps owning the warmup, as the handoff's exactly-once rule requires.
+The boot hookup runs once per process: since ADR-272 no launch starts a compiled backend, and
+`SupervisorConfiguration.inProcessWarmup` starts `startWarmup` over the in-process connection,
+the analysis monitor scheduler and the resume of recoverable AI investigations, then waits for
+the materialized views to settle.
 
 P28 closes the port's optimisation and type-strength ledger (ADR-270 phase 6e). The one
 TypeScript optimisation the port had silently dropped is now ported: the 400-entry
@@ -1719,12 +1742,29 @@ investment is an empty breakdown, not a 404), the per-investment transactions an
 `ROW_NUMBER()`-limited bulk read over `json_each`-bound ids (`getInvestmentTransactions`,
 `getBulkPortfolioTransactions`, with `validateIntArray`'s accept set on the ids and the
 opt-in outer `LIMIT`), and the static provider list (`listInvestmentProviders`).
-`getInvestment` is deliberately not registered yet: its `/:id` template would capture the
-unported `GET /api/investments/exposure` and answer a 400 the TS router never sends, because
-its fixed route wins there. The two 60 s Bun response caches over these reads are not
+`getInvestment` is registered with the exposure reads (`Areas/Exposure.swift`). The writes
+follow (P29, `Areas/InvestmentWrites.swift`): `createInvestment` and `updateInvestment` run
+the loose body schema (the bounded numbers, the column widths, the currency), the
+no-DNS provider-URL check, the repository's name, asset-class and case-insensitive symbol
+rules, the create defaults through the write plugin's conversions, and the update's raw
+`SET` clauses (only the decimals via `vision_numeric` and `price_updated_at` via `vision_ts`
+are converted, so a CHECK refusal is a 500); the ticker preference upserts before the UPDATE,
+outside a transaction, as in TypeScript. `deleteInvestment` cascades through the foreign keys.
+The `investmentWrites` corpus and its mutations pin them. The two 60 s Bun response caches over these reads are not
 ported; Swift reads fresh, so a write is visible immediately. The mutated read queries of
 `investments-mutations` (205 steps) replay the same way; the `investments` corpus itself
 waits for the exposure reads, which need the portfolio summary core.
+
+The read-only statement probe runs in-process too (P29, `Areas/PortfolioImportProbe.swift`):
+`probePortfolioImport` (`POST /api/portfolio/import/probe`) reads the file through the portfolio
+upload boundary, checks its `separator`, `encoding` and `skipRows` fields, detects a maintained
+statement by its header signature (IBKR, Kinesis, Nexo, Nexo Pro and Saxo, with the account
+identities a Kinesis or Saxo file carries; a workbook only as a Saxo export), and previews the
+first 16 KiB as `parseCsvText` does. `CSVParse` gained csv-parse's `record_delimiter` list and
+`bom` options for it. SheetJS is not ported: a legacy XLS file and an XLSX workbook with a
+`Deposit` or `Withdrawal` sheet are never detected, where TypeScript can detect the IBKR funding
+workbook (which the Swift import cannot read either). The `portfolioImportProbe` corpus (63
+steps) pins the rest.
 
 The price routes run in-process (`Areas/Prices.swift`, with the pure `VisionBackend/Prices`
 core): `POST /refresh-prices` walks the same live-price chain (`refreshPrices` ->
@@ -1894,6 +1934,16 @@ generated analysis SQL, generated forecast and projection calls, generated bank 
 sampled inputs of the shared helpers, each with what the TypeScript answered. `PortfolioImportPlanParityTests`, `AnalysisFormulaParityTests`, `BelgianTaxParityTests`,
 `AnalysisSQLRulesParityTests`, `ForecastParityTests`, `BankImportParityTests`, `PortfolioAdapterParityTests`, `WorkbookParityTests`, `PriceParityTests`, `MigrationRulesParityTests`, `ReportParityTests` and
 `FoundationParityTests` replay them.
+`MigrationRunner` (`VisionBackend/Persistence`, P29) runs the SQL around `MigrationRules`: the
+verified `VACUUM INTO` pre-migration copy with the newest three kept, then one `BEGIN IMMEDIATE`
+transaction with foreign keys off that creates the `vision_migrations` ledger, applies and records
+each pending migration, refuses foreign key violations and sets `user_version`; `revertLatest`
+runs the latest `.down.sql` the same way. `bun run native:migration-fixtures` records what the
+TypeScript runner leaves on disk into `apps/native/parity/migrations/` (files migrated to version 1
+and to the head, stored raw-DEFLATE compressed, with their ledgers, `user_version`, fingerprints,
+the revert and two failing runs); `MigrationRunnerTests` runs the Swift runner over them in both
+directions.
+
 `ForecastParityTests` compares the random draws exactly and the other numbers to nine digits,
 because `Math.log`, `Math.cos` and `Math.exp` need not round alike in every engine.
 
@@ -2663,8 +2713,10 @@ the complete library before editing, queues writes, reports storage failures and
 portable version/state format. Limits remain 20 layouts, five series, 20 indicators, periods
 1..500, 250,000 UTF-8 bytes on save and the source UTF-16 read bound. Shared URLs use the same
 versioned base64url state and 20,000-character cap; a valid share is consumed through the existing
-route update. Copy Share encodes the current structural state, resolves the backend origin
-and copies the resulting URL to the clipboard, with a visible success or failure notice. No
+route update. Copy Share encodes the current structural state, appends the route to
+`vision://open` (`vision-demo://open` in the Demo, `NativeDeepLink`, ADR-272; the app registers
+the scheme in project.yml and opens such a link through the Go menu's navigation path) and copies
+the resulting link to the clipboard, with a visible success or failure notice. No
 financial data or simulation result is persisted.
 
 `ResearchForecastScreens` coordinates `ResearchForecastModel`.
@@ -2919,6 +2971,18 @@ four-digit report year reads `GET /api/belgian-tax/overview`: the route now acce
 9999, and a year outside the storable 1900–2200 snapshot range gets the year-pinned live estimate the
 web report fallback computes ([[docs/api/belgian-tax|Belgian Tax API]]). The former source-context
 fallback (`__visionNativeTaxReportContext`) is gone. No report endpoint or fiscal formula changes.
+
+Since P29 the report documents are built in-process (`Areas/Reports.swift`, `Reports/ReportData.swift`):
+`generateNativeReportPDF` parses the `reportBodySchema` body (its period union, theme tokens, id lists and
+annual tax inputs, with zod's messages), admits two reports at once with eight waiting and answers a 503
+beyond that, then fetches only the sources the selected sections render. The financial sources reuse the
+monthly summary, recipient insights, bank balance and average-vs-current reads; the category breakdown,
+next month's planned outlook, the dividend and tax transaction reads, the report tax tables and the latest
+price time are ported for the reports. The period's bounds reach the aggregations unvalidated, as in
+TypeScript, so a reversed custom range yields empty sections instead of a 400. Dates without a zone are
+shown in the Mac's zone, as Bun showed them in its process zone. The `reports` corpus (32 steps) pins
+every type, period kind, section subset and body failure; a waiting report is not cancelled when its
+request is.
 
 File → Print is a separate current-page operation. `NativeTaxPrintSnapshot` freezes the already loaded
 Tax year, visible widgets, comparison year, disclosure state and deduction state. The inert presentation

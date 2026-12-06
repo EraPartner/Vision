@@ -16,8 +16,8 @@ enum AppRuntime {
     /// the `VISION_NATIVE_VARIANT` build setting writes.
     static let variant = NativeVariant.fromInfoPlist(
         Bundle.main.object(forInfoDictionaryKey: NativeVariant.infoPlistKey))
-    /// The in-process Swift backend's connection (ADR-270); the runtime suspends it while
-    /// the Bun backend is stopped and resumes it on the live database file.
+    /// The in-process Swift backend's connection (ADR-270, ADR-272); the runtime suspends it
+    /// while the database file is busy (migration, backup, restore) and resumes it afterwards.
     static let backendDatabase = BackendDatabase()
     /// The warmup's `warmupStatus` record (P27), owned app-side as `main.ts` owns it; the
     /// health route of the in-process end state will read it.
@@ -26,12 +26,22 @@ enum AppRuntime {
     static let supervisor = RuntimeSupervisor.live(
         allowPayloadOverride: AppRuntime.isDebugBuild, variant: AppRuntime.variant,
         databaseHolder: AppRuntime.backendDatabase,
-        // The ported warmup (P27). The supervisor starts it only for a launch that runs no
-        // compiled backend process (the ADR-270 end state) — while Bun is alive it owns the
-        // warmup, so the background work runs exactly once.
+        // The database tool's verify, snapshot and create, in-process (P29).
+        databaseFiles: DatabaseFile.Operations(),
+        // The background work the Bun entry point started after it listened (ADR-272): the
+        // ported warmup (P27), the analysis monitor scheduler and the resume of recoverable
+        // AI investigations. The launch waits only for the materialized views to settle.
         inProcessWarmup: { @Sendable in
-            _ = await WarmupAdapters.startWarmup(
-                database: AppRuntime.backendDatabase, status: AppRuntime.warmupStatus)
+            let database = AppRuntime.backendDatabase
+            let status = AppRuntime.warmupStatus
+            _ = Task.detached(priority: .utility) {
+                _ = await WarmupAdapters.startWarmup(database: database, status: status)
+            }
+            BootJobs.startAnalysisMonitorScheduler(database: database)
+            _ = Task.detached(priority: .utility) {
+                await BootJobs.resumeRecoverableInvestigations(database: database)
+            }
+            await WarmupAdapters.materializedViewsSettled(status)
         })
     /// The Vision version the bundled runtime payload was prepared from (`appVersion` in its
     /// manifest), which Electron reports as `app.getVersion()`: the About section, the update
@@ -94,8 +104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// Finder's CSV files go to the import card; a share link (`NativeDeepLink`) opens its route.
     func application(_ application: NSApplication, open urls: [URL]) {
-        shell.openFiles(urls)
+        shell.openFiles(urls.filter(\.isFileURL))
+        for url in urls where !url.isFileURL {
+            shell.openDeepLink(url)
+        }
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {

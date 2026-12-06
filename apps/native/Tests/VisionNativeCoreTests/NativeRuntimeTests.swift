@@ -4,7 +4,7 @@ import Testing
 @testable import VisionNativeCore
 
 @Suite struct NativeRuntimeLifecycleTests {
-    @Test func firstStartCreatesThePrivateLayoutAndSpawnsTheBackend() async throws {
+    @Test func firstStartCreatesTheLayoutAndMigratesInProcess() async throws {
         let harness = try Harness()
         let runtime = try harness.makeRuntime()
         let result = try await runtime.start()
@@ -12,30 +12,59 @@ import Testing
         #expect(try harness.fileSystem.mode(harness.layout.databaseDirectory) == 0o700)
         #expect(try harness.fileSystem.mode(harness.layout.env) == 0o600)
         #expect(harness.fileSystem.text(harness.layout.env) == RuntimeEnvFile.header)
+        #expect(result == BackendStartResult(database: harness.layout.database, appliedMigrations: ["0001", "0002", "0003"]))
+        #expect(harness.toolCommands == [["migrate", harness.layout.database]])
+        #expect(sqliteUserVersion(try harness.fileSystem.readFile(harness.layout.database)) == Harness.packagedSchemaVersion)
 
-        let spawns = harness.spawner.spawns
-        #expect(spawns.count == 1)
-        let backend = try #require(spawns.first)
-        #expect(backend.executable == "\(testRuntimeRoot)/vision-backend")
-        #expect(backend.cwd == testRuntimeRoot)
-        #expect(backend.environment["PORT"] == "41000")
-        #expect(backend.environment["SERVER_HOST"] == "127.0.0.1")
-        #expect(backend.environment["HOME"] == testHome)
-        #expect(backend.environment["VISION_DATABASE_PATH"] == harness.layout.database)
-        #expect(backend.environment["APP_TIMEZONE"] != nil)
-        #expect(backend.environment["DATABASE_URL"] == nil)
-        #expect(backend.logPath == harness.layout.backendLog)
-        #expect(result == .started(pid: backend.pid, port: 41_000, database: harness.layout.database))
-        let backendRecord = try #require(harness.fileSystem.json(harness.layout.pid))
-        #expect(backendRecord["command"] == .string("vision-backend"))
-        #expect(backendRecord["port"] == .int(41_000))
+        // ADR-272: no backend process (no PID record) and no HTTP.
+        #expect(!harness.fileSystem.exists(harness.layout.pid))
+        #expect(harness.http.requests.isEmpty)
 
         let state = try #require(harness.fileSystem.json(harness.layout.state))
         #expect(state["activeRuntime"] == .string("native"))
         #expect(state["runtimeId"] == .string("vision_native"))
-        // The backend creates and migrates the database itself; the shell runs no tool first.
-        #expect(harness.toolCommands.isEmpty)
         #expect(harness.fileSystem.paths(withPrefix: "/tmp/").isEmpty)
+    }
+
+    @Test func anOlderDatabaseIsCopiedBeforeItIsMigrated() async throws {
+        let harness = try Harness()
+        let old = harness.installDatabase(userVersion: 1)
+        let result = try await harness.makeRuntime().start()
+        #expect(result.appliedMigrations == ["0002", "0003"])
+        let copy = "\(harness.layout.databaseDirectory)/pre-migration-backups/vision-v1-to-v3.sqlite3"
+        #expect(try harness.fileSystem.readFile(copy) == old)
+
+        let again = try await harness.makeRuntime().start()
+        #expect(again.appliedMigrations.isEmpty)
+    }
+
+    @Test func aFailedMigrationCarriesItsOwnCode() async throws {
+        let harness = try Harness()
+        harness.installDatabase(userVersion: 1)
+        harness.migrationFailureCode = "PRE_MIGRATION_BACKUP_FAILED"
+        harness.failTool("migrate", "Vision could not back up the database before migrating it: disk full")
+        let error = await #expect(throws: NativeRuntimeError.self) { try await harness.makeRuntime().start() }
+        #expect(
+            error
+                == NativeRuntimeError(
+                    "PRE_MIGRATION_BACKUP_FAILED", "Vision could not back up the database before migrating it: disk full"))
+    }
+
+    @Test func runtimeEnvMarketDataKeysAreExportedAtStart() async throws {
+        let harness = try Harness()
+        harness.fileSystem.addFile(
+            harness.layout.env, RuntimeEnvFile.header + "TWELVE_DATA_API_KEY=abc\nFRED_API_KEY=\nOTHER=x\n", mode: 0o600)
+        let exported = LockedValue<[[String: String?]]>([])
+        let runtime = try NativeRuntime(
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            dependencies: harness.dependencies, databaseFiles: harness.databaseFiles,
+            exportEnvironment: { values in exported.withLock { $0.append(values) } })
+        _ = try await runtime.start()
+        let values = try #require(exported.withLock { $0 }.first)
+        #expect(Set(values.keys) == Set(RuntimeConstants.applicationEnvironmentKeys))
+        #expect(values["TWELVE_DATA_API_KEY"] == .some("abc"))
+        #expect(values["FRED_API_KEY"] == .some(nil))
+        #expect(values["FINNHUB_API_KEY"] == .some(nil))
     }
 
     @Test func runtimeEnvLosesTheRetiredDatabaseServerSettings() async throws {
@@ -51,42 +80,16 @@ import Testing
         #expect(try harness.fileSystem.mode(harness.layout.env) == 0o600)
     }
 
-    @Test func occupiedBackendPortIsReportedForRepicking() async throws {
-        let harness = try Harness()
-        harness.ports.occupy(41_000)
-        let error = await #expect(throws: NativeRuntimeError.self) { try await harness.makeRuntime().start() }
-        #expect(error?.code == "PORT_COLLISION")
-        #expect(harness.spawner.spawns.isEmpty)
-    }
-
-    @Test func healthyRecordedBackendIsReused() async throws {
-        let harness = try Harness()
-        let first = try await harness.makeRuntime().start()
-        guard case .started(let pid, _, _) = first else {
-            Issue.record("expected a started backend")
-            return
-        }
-        let second = try await harness.makeRuntime().start()
-        #expect(second == .alreadyRunning(pid: pid, port: 41_000))
-        #expect(harness.spawner.spawns.filter { $0.executable.hasSuffix("vision-backend") }.count == 1)
-    }
-
-    @Test func unhealthyRecordedBackendIsStoppedAndReplaced() async throws {
+    @Test func aLegacyBunBackendIsStoppedBeforeTheMigration() async throws {
         let harness = try Harness()
         harness.processes.add(778)
         harness.fileSystem.addFile(harness.layout.pid, #"{"pid":778,"port":41000}"#)
-        harness.http.handler = { _ in HTTPResponse(status: 503) }
-        let result = try await harness.makeRuntime().start()
-        guard case .started(let pid, let port, _) = result else {
-            Issue.record("expected a fresh backend, got \(result)")
-            return
-        }
-        #expect(pid != 778)
-        #expect(port == 41_000)
+        _ = try await harness.makeRuntime().start()
         #expect(harness.processes.sentSignals.map { $0.0 } == [778])
         #expect(harness.processes.sentSignals.map { $0.1 } == [SIGTERM])
         #expect(!harness.processes.exists(778))
-        #expect(harness.fileSystem.json(harness.layout.pid)?["pid"] == .int(Int(pid)))
+        #expect(!harness.fileSystem.exists(harness.layout.pid))
+        #expect(harness.toolCommands == [["migrate", harness.layout.database]])
     }
 
     @Test func runtimeEnvThatIsNotARegularFileIsRefused() async throws {
@@ -114,6 +117,8 @@ import Testing
         #expect(stopError?.code == "BACKEND_PID_OWNERSHIP_MISMATCH")
         #expect(harness.processes.sentSignals.isEmpty)
         #expect(harness.fileSystem.exists(harness.layout.pid))
+        // Nothing migrates while another process may hold the file.
+        #expect(harness.toolCommands.isEmpty)
     }
 
     @Test func stalePIDRecordIsRemoved() async throws {
@@ -158,13 +163,6 @@ import Testing
         #expect(harness.fileSystem.exists(harness.layout.pid))
     }
 
-    @Test func cooperativeBackendOnlyGetsTerm() async throws {
-        let harness = try Harness()
-        _ = try await harness.makeRuntime().start()
-        try await harness.makeRuntime().stopBackend()
-        #expect(harness.processes.sentSignals.map { $0.1 } == [SIGTERM])
-    }
-
     @Test func stopWithoutABackendIsANoOp() async throws {
         let harness = try Harness()
         try await harness.makeRuntime().stop()
@@ -172,70 +170,20 @@ import Testing
         #expect(harness.processes.sentSignals.isEmpty)
     }
 
-    @Test func detailedReadinessWaitsForTheDatabase() async throws {
+    @Test func aPayloadWithoutMigrationsIsRefused() async throws {
         let harness = try Harness()
-        let probes = LockedValue(0)
-        harness.http.handler = { _ in
-            let count = probes.withLock { (value: inout Int) -> Int in
-                value += 1
-                return value
-            }
-            let connected = count >= 3
-            return HTTPResponse(status: 200, body: Data(#"{"database":{"connected":\#(connected)}}"#.utf8))
+        for path in harness.fileSystem.paths(withPrefix: "\(testRuntimeRoot)/db/migrations/") {
+            try harness.fileSystem.remove(path)
         }
-        let runtime = try harness.makeRuntime()
-        _ = try await runtime.waitUntilReady(attempts: 5, intervalMilliseconds: 10, detailed: true)
-        #expect(probes.withLock { $0 } == 3)
-    }
-
-    @Test func readinessTimesOut() async throws {
-        let harness = try Harness()
-        harness.http.handler = { _ in HTTPResponse(status: 503) }
-        let error = await #expect(throws: NativeRuntimeError.self) {
-            try await harness.makeRuntime().waitUntilReady(attempts: 3, intervalMilliseconds: 10)
-        }
-        #expect(error?.code == "BACKEND_NOT_READY")
-    }
-
-    @Test func aBackendThatExitsDuringStartupReportsItsOwnError() async throws {
-        let harness = try Harness()
-        let runtime = try harness.makeRuntime()
-        let idle = await runtime.backendStartupFailure()
-        #expect(idle == nil)
-        _ = try await runtime.start()
-        let running = await runtime.backendStartupFailure()
-        #expect(running == nil)
-
-        let backend = try #require(harness.spawner.spawns.last)
-        harness.fileSystem.addFile(
-            harness.layout.backendLog,
-            "2026-10-19T18:45:42.512Z [ERROR] Failed to start application {\"error\":\"migration 0004 failed\"}\n")
-        harness.spawner.markExited(backend.pid)
-        let failure = await runtime.backendStartupFailure()
-        #expect(failure == BackendStartupFailure(message: "migration 0004 failed"))
-
-        harness.fileSystem.addFile(
-            harness.layout.backendLog,
-            "[ERROR] Failed to start application {\"error\":\"disk full\",\"code\":\"PRE_MIGRATION_BACKUP_FAILED\"}\n")
-        let backup = await runtime.backendStartupFailure()
-        #expect(backup == BackendStartupFailure(message: "disk full", code: "PRE_MIGRATION_BACKUP_FAILED"))
-
-        harness.fileSystem.addFile(harness.layout.backendLog, "no structured error\n")
-        let generic = await runtime.backendStartupFailure()
-        #expect(generic == BackendStartupFailure(message: "The Vision backend stopped during startup."))
-    }
-
-    @Test func backendLogTailDropsColourCodes() async throws {
-        let harness = try Harness()
-        harness.fileSystem.addFile(harness.layout.backendLog, "boot\n\u{1B}[31mred error\u{1B}[0m\n")
-        let tail = try await harness.makeRuntime().backendLogTail()
-        #expect(tail.contains("red error"))
-        #expect(!tail.contains("\u{1B}"))
+        harness.writeManifest()
+        let error = await #expect(throws: NativeRuntimeError.self) { try await harness.makeRuntime().start() }
+        #expect(error?.code == "NATIVE_RUNTIME_INVALID")
+        #expect(harness.toolCommands.isEmpty)
     }
 }
 
 @Suite struct NativeRuntimeDatabaseToolTests {
-    @Test func verifyRunsThePackagedToolThroughTheBackendExecutable() async throws {
+    @Test func verifyRunsTheToolInProcessOverThePayloadMigrations() async throws {
         let harness = try Harness()
         let data = harness.installDatabase()
         let report = try await harness.makeRuntime().verifyDatabaseFile(harness.layout.database)
@@ -244,13 +192,9 @@ import Testing
         #expect(report.schemaVersion == Harness.packagedSchemaVersion)
         #expect(report.pendingMigrations == 0)
         #expect(report.tableCounts == harness.tableCounts)
-
-        let call = try #require(harness.runner.calls(named: "vision-backend").last)
-        #expect(call.arguments == ["\(testRuntimeRoot)/tools/db-file.js", "verify", harness.layout.database])
-        #expect(call.options.cwd == testRuntimeRoot)
-        #expect(call.options.environment["BUN_BE_BUN"] == "1")
-        #expect(call.options.environment["VISION_SKIP_DOTENV"] == "1")
-        #expect(call.options.environment["VISION_DATABASE_PATH"] == harness.layout.database)
+        #expect(harness.toolCommands == [["verify", harness.layout.database]])
+        // No process runs for it: no Bun, no `tools/db-file.js`.
+        #expect(harness.runner.calls.isEmpty)
     }
 
     @Test func aToolFailureCarriesTheToolsOwnError() async throws {
@@ -265,12 +209,33 @@ import Testing
 
     @Test func aMissingToolIsReportedAsAnInstallationProblem() async throws {
         let harness = try Harness()
-        try harness.fileSystem.remove("\(testRuntimeRoot)/tools/db-file.js")
-        harness.writeManifest()
+        harness.installDatabase()
+        let runtime = try NativeRuntime(
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            dependencies: harness.dependencies)
         let error = await #expect(throws: NativeRuntimeError.self) {
-            try await harness.makeRuntime().verifyDatabaseFile(harness.layout.database)
+            try await runtime.verifyDatabaseFile(harness.layout.database)
         }
         #expect(error?.code == "DATABASE_TOOL_MISSING")
+        let startError = await #expect(throws: NativeRuntimeError.self) { try await runtime.start() }
+        #expect(startError?.code == "DATABASE_TOOL_MISSING")
+    }
+
+    @Test func anUnexpectedErrorIsWrappedUnderTheCommandsCode() async throws {
+        struct Broken: DatabaseFileOperations {
+            func run(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {
+                throw NativeRuntimeError("IO", "permission denied")
+            }
+            func migrate(databaseFile: String, migrationsDirectory: String) throws -> [String] { [] }
+        }
+        let harness = try Harness()
+        let runtime = try NativeRuntime(
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            dependencies: harness.dependencies, databaseFiles: Broken())
+        let error = await #expect(throws: NativeRuntimeError.self) {
+            try await runtime.createDatabaseFile("/tmp/x.sqlite3")
+        }
+        #expect(error == NativeRuntimeError("DATABASE_CREATE_FAILED", "Vision's database tool failed: permission denied"))
     }
 
     @Test func snapshotLandsAtItsFinalNameOnlyOnceVerified() async throws {

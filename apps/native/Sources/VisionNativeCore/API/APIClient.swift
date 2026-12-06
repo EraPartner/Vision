@@ -47,6 +47,20 @@ public protocol APITransport: Sendable {
     func send(_ request: APIRequest) async throws -> APIResponse
 }
 
+/// The fallback behind the in-process backend once no Bun backend runs (ADR-272): a request
+/// no ported operation serves, or one sent before the database is open, finds no backend.
+public struct UnavailableAPITransport: APITransport, APIStreamTransport {
+    public init() {}
+
+    public func send(_ request: APIRequest) async throws -> APIResponse {
+        throw APIError.backendUnavailable
+    }
+
+    public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
+        throw APIError.backendUnavailable
+    }
+}
+
 public struct URLSessionAPITransport: APITransport {
     let session: URLSession
 

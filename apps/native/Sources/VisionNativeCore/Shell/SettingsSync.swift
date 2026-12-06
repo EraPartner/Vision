@@ -6,36 +6,31 @@ public protocol SettingsTransport: Sendable {
     func put(_ url: URL, body: Data) async throws -> HTTPResponse
 }
 
-public struct URLSessionSettingsTransport: SettingsTransport {
-    private let session: URLSession
+/// The settings calls through the app's API transport, which answers them in-process
+/// (ADR-272); nothing listens on the URL's origin.
+public struct APISettingsTransport: SettingsTransport {
+    private let transport: any APITransport
     private let timeout: TimeInterval
 
-    public init(session: URLSession = URLSession(configuration: .ephemeral), timeout: TimeInterval = 5) {
-        self.session = session
+    public init(transport: any APITransport, timeout: TimeInterval = 5) {
+        self.transport = transport
         self.timeout = timeout
     }
 
-    private func send(_ request: URLRequest) async throws -> HTTPResponse {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return HTTPResponse(status: http.statusCode, body: data)
+    private func send(_ method: HTTPMethod, _ url: URL, body: Data?) async throws -> HTTPResponse {
+        let response = try await transport.send(
+            APIRequest(
+                method: method, url: url, headers: ["Content-Type": "application/json"], body: body,
+                timeout: timeout))
+        return HTTPResponse(status: response.status, body: response.body)
     }
 
     public func get(_ url: URL) async throws -> HTTPResponse {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = timeout
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return try await send(request)
+        try await send(.get, url, body: nil)
     }
 
     public func put(_ url: URL, body: Data) async throws -> HTTPResponse {
-        var request = URLRequest(url: url)
-        request.httpMethod = "PUT"
-        request.timeoutInterval = timeout
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        return try await send(request)
+        try await send(.put, url, body: body)
     }
 }
 

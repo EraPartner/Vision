@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-03
+date: 2026-12-06
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -404,10 +404,11 @@ The pure cores for these are already on main (`BankImport`, `Workbook`, from #43
 
 - [x] Investments: `getInvestments`, `createInvestment`, `updateInvestment`, `deleteInvestment`,
       `getInvestment`, `getInvestmentSummary`
-      (the reads except `getInvestment` are ported in `Areas/Investments.swift` with the corpus
-      `investments-mutations`; `getInvestment` waits for the exposure reads — its `/:id` route
-      template would capture the unported `/api/investments/exposure` until the portfolio
-      summary core lands and those routes come with it)
+      (the reads are ported in `Areas/Investments.swift` with the corpus
+      `investments-mutations`; `getInvestment` landed with the exposure reads in
+      `Areas/Exposure.swift`. The three writes were ticked here before they were ported; they
+      landed in P29, `Areas/InvestmentWrites.swift`, with the `investmentWrites` (84 steps) and
+      `investmentWrites-mutations` (484 steps, seed `0x1e57`) corpora)
 - [x] Portfolio transactions: `getInvestmentTransactions`, `createInvestmentTransaction`,
       `updatePortfolioTransaction`, `deletePortfolioTransaction`, `getBulkPortfolioTransactions`,
       `bulkRetagPortfolioTransactions`
@@ -434,6 +435,9 @@ The reconciliation planner is on main (#432).
       `commitPortfolioImportBatch`
 - [ ] Reconciliation: `previewPortfolioImportReconciliation`, `commitReviewedPortfolioImports`
 - [ ] Uploads: `portfolioImportCsvCustom`, `portfolioImportCsvStream` (hand-written)
+- [x] Probe: `probePortfolioImport` (hand-written; ported in P29,
+      `Areas/PortfolioImportProbe.swift`, `portfolioImportProbe` corpus; no SheetJS, so no XLS
+      or IBKR funding-workbook detection)
 
 ### P19 Portfolio-dependent figures
 
@@ -455,6 +459,8 @@ The reconciliation planner is on main (#432).
       `getDeductionCandidates`
 - [ ] Saved charts: `getSavedCharts`, `createSavedChart`, `updateSavedChart`, `deleteSavedChart`
 - [ ] Cross-workspace: `computeRebalance`, `computeCommitmentAwareCash`
+- [x] Reports: `generateNativeReportPDF` (`POST /api/reports/{type}`; ported in P29,
+      `Areas/Reports.swift` and `Reports/ReportData.swift`, `reports` corpus)
 
 ### P22 Belgian tax
 
@@ -502,7 +508,12 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `analysisSavedWrites` corpus. The definition contract validation covers the corpus's
       issue classes; the definition-level superRefines (duplicates/references) and the
       scenario schema's structural issues stay with the full contract port)
-- [ ] AI proposals: `generateAnalysisProposal` (needs the P25 Ollama upstream)
+- [x] AI proposals: `generateAnalysisProposal` (ported in P29, `Areas/AnalysisProposals.swift`
+      `registerGenerate`, over the P25 Ollama client with `format: "json"`; the
+      `analysisProposalGenerate` (40 steps) and `analysisProposalGenerate-mutations` (248 steps,
+      seed `0x9e0a`) corpora. A proposal that leaves the definition unbuildable fails in the
+      preview's `__buildDefinition` with a ZodError dump or an engine TypeError text that the
+      shared preview port does not reproduce; those answers are not pinned)
 - [x] AI proposals: `previewAnalysisProposal`, `applyAnalysisProposal` (P23,
       `Areas/AnalysisProposals.swift`; the `analysisProposals` corpus over a saved analysis the
       real create service seeded: the pointer walk, the version checks and the schema rejections)
@@ -702,10 +713,9 @@ checkpoint store, and `WarmupAdapters.startWarmup`, the one-call `runWarmupTasks
 recorded non-ports are documented no-ops (`warmInfoCaches`, the ADR-270 response-plane
 decision; `clearExchangeRateCache`, the rate cache the Swift backend keeps none of), and the
 broker-split snapshot wrapper remains the follow-up below. The boot hookup runs the warmup
-exactly once: `SupervisorConfiguration.inProcessWarmup` fires only for a launch that started
-no compiled backend process (the ADR-270 end state), and the app wires it to `startWarmup`
-over its in-process connection; while the compiled Bun backend is alive it keeps owning the
-warmup. P27 is done.
+exactly once: `SupervisorConfiguration.inProcessWarmup` fires once per process, and the app
+wires it to `startWarmup` over its in-process connection. Since P29 (ADR-272) no launch starts a
+compiled backend, so the Swift app always owns the warmup. P27 is done.
 
 Thirteenth sub-phase done: the quote backfill entry points are in Swift
 (`Prices/QuoteBackfillJobs.swift` — `backfillHistoricalAssetQuotes`,
@@ -859,9 +869,15 @@ port; the inflation routes are not in the generated client and stay on Bun.
 
 ### P29 Switch (ADR-270 phase 6f and the last step of decision 6)
 
-- [ ] Migrator in Swift (applies `db/migrations`, the same ledger and checksums).
-- [ ] Backups and restore, the backup transport and `tools/db-file.js` behaviour (packaging/AGENTS.md).
-- [ ] A new ADR that drops Bun from the Swift app's payload. Electron keeps the TS backend.
+- [x] Migrator in Swift (applies `db/migrations`, the same ledger and checksums).
+      `Persistence/MigrationRunner.swift` (fc9a43c); the ledger and schema it leaves equal what the
+      TypeScript runner leaves on the same files (`parity/migrations/ts-migrations.json`).
+- [x] Backups and restore, the backup transport and `tools/db-file.js` behaviour (packaging/AGENTS.md).
+      `Persistence/DatabaseFile.swift` (2028209, 83c5e77): verify, snapshot and create in-process,
+      replayed against the TypeScript tool's recorded reports and refusals.
+- [x] A new ADR that drops Bun from the Swift app's payload. Electron keeps the TS backend.
+      [[docs/adr/272-swift-app-drops-bun|ADR-272]]: no Bun, no loopback HTTP, `vision://` share
+      links, the `swift` payload kind; the TypeScript backend and Electron are deprecated.
 - [ ] Tor runs the Swift app on the Swift backend on his Mac and signs it off.
 
 ## 8. Phase P10 in detail: planned payments

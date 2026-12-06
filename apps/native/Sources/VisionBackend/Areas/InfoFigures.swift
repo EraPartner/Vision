@@ -151,7 +151,21 @@ enum InfoFiguresArea {
             }
             metricsJSON = .object(snapshotMetrics)
         }
-        let breakdown: [JSONValue] = live.summaries.map { summary in
+        return HandlerResult(data: .object([
+            "currency": .string(target),
+            "start_date": .string(startDate),
+            "end_date": .string(endDate),
+            "snapshots": .array(series),
+            "metrics": metricsJSON,
+            "heatmap": heatmapJSON,
+            "breakdownSummary": .array(breakdownSummary(live)),
+            "totals": .object(live.totals),
+        ]))
+    }
+
+    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary.
+    static func breakdownSummary(_ live: PortfolioSummaryResponse.Result) -> [JSONValue] {
+        live.summaries.map { summary in
             let s = summary.json
             return .object([
                 "id": .int(summary.id),
@@ -169,16 +183,6 @@ enum InfoFiguresArea {
                 "usedFallbackRate": .bool(summary.usedFallbackRate),
             ])
         }
-        return HandlerResult(data: .object([
-            "currency": .string(target),
-            "start_date": .string(startDate),
-            "end_date": .string(endDate),
-            "snapshots": .array(series),
-            "metrics": metricsJSON,
-            "heatmap": heatmapJSON,
-            "breakdownSummary": .array(breakdown),
-            "totals": .object(live.totals),
-        ]))
     }
 
     /// `mapPortfolioPerformanceSnapshot`.

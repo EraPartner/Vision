@@ -29,6 +29,23 @@ extension SQLiteConnection {
             if args[0].isNull || args[1].isNull || escape.isNull { return .null }
             return A.bool(try SQLText.ilike(textOf(args[0]), textOf(args[1]), escape: textOf(escape)))
         }
+        // `CAST(x AS TEXT)` with a double rendered as SQLite 3.53 renders it (`SQLiteRealText`).
+        try defineFunction("vision_real_text", argumentCount: 1) { args in
+            switch args[0] {
+            case .real(let number):
+                if let text = SQLiteRealText.render(number) { return .text(text) }
+                return .text(number < 0 ? "-Inf" : "Inf")
+            case .integer(let number): return .text(String(number))
+            case .blob(let bytes): return .text(String(decoding: bytes, as: UTF8.self))
+            case .null, .text: return args[0]
+            }
+        }
+        // A double as `quote()` and `json_object` write it in SQLite 3.53 (`SQLiteRealText.literal`);
+        // any other value unchanged.
+        try defineFunction("vision_real_literal", argumentCount: 1) { args in
+            if case .real(let number) = args[0], let text = SQLiteRealText.literal(number) { return .text(text) }
+            return args[0]
+        }
         // `X REGEXP Y` calls regexp(Y, X).
         try defineFunction("regexp", argumentCount: 2) { args in
             if args[0].isNull || args[1].isNull { return .null }

@@ -421,7 +421,7 @@ struct OllamaClient: Sendable {
     /// The chat body `chat` and `chatStream` share, in the TypeScript key order.
     private func chatBody(
         model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
-        keepAlive: KeepAlive?, stream: Bool
+        keepAlive: KeepAlive?, stream: Bool, format: String? = nil
     ) -> JSValue {
         var body = JSObject()
         body["model"] = .string(model)
@@ -430,6 +430,8 @@ struct OllamaClient: Sendable {
         if let tools, !tools.isEmpty { body["tools"] = .array(tools) }
         if let options { body["options"] = .object(options) }
         if let keepAlive { body["keep_alive"] = keepAlive.json }
+        // `if (format) body.format = format`.
+        if let format, !format.isEmpty { body["format"] = .string(format) }
         return .object(body)
     }
 
@@ -459,14 +461,16 @@ struct OllamaClient: Sendable {
     /// `chat`: one non-streaming `/api/chat` completion.
     func chat(
         model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
-        keepAlive: KeepAlive?
+        keepAlive: KeepAlive?, format: String? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
             throw OllamaError("chat requires a non-empty messages array", code: "INVALID_INPUT")
         }
         let data = try await request(
             "POST", "/api/chat",
-            body: chatBody(model: model, messages: messages, tools: tools, options: options, keepAlive: keepAlive, stream: false),
+            body: chatBody(
+                model: model, messages: messages, tools: tools, options: options, keepAlive: keepAlive, stream: false,
+                format: format),
             timeoutMs: AiSettings.requestTimeoutMs)
         return chatResult(model, data?.objectValue)
     }

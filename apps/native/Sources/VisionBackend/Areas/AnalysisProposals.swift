@@ -4,8 +4,8 @@ import VisionNativeCore
 /// `previewAnalysisProposal` and `applyAnalysisProposal` of
 /// `services/aiAnalysisProposalService.ts`: the RFC 6902-like edit a local model
 /// proposes, previewed against the saved analysis's editable shape and applied through
-/// the update the saved writes port serves. `generateAnalysisProposal` calls the P25
-/// Ollama upstream and stays on Bun.
+/// the update the saved writes port serves. `generateAnalysisProposal` asks the local model
+/// for the proposal (`registerGenerate`, once the AI stack exists) and previews it.
 ///
 /// The proposal schema is `aiAnalysisEditProposalSchema` of `@vision/types/aiResearch`:
 /// a strict object whose operations name `/name`, `/parameters`, `/charts` or
@@ -303,7 +303,11 @@ enum AnalysisProposals {
     /// `previewAnalysisProposal`: the saved analysis, the operations applied, and the
     /// definition the result builds (validated, not stored).
     static func preview(_ session: BackendSession, body: JSValue) throws -> HandlerResult {
-        let proposal = try parse(body)
+        try preview(session, try parse(body))
+    }
+
+    /// The preview of an already parsed proposal.
+    static func preview(_ session: BackendSession, _ proposal: Proposal) throws -> HandlerResult {
         let (saved, after) = try checked(session, proposal)
         guard case .object(let beforeKeys) = editable(saved) else {
             throw SavedAnalysesArea.analysisError(404, "Saved analysis not found")
@@ -364,5 +368,160 @@ enum AnalysisProposals {
         for (key, value) in afterKeys.entries { update[key] = value }
         update["expectedVersion"] = .number(Double(saved.version))
         return try SavedAnalysesArea.update(session, id: proposal.savedAnalysisId, body: .object(update))
+    }
+}
+
+// MARK: - POST /saved/:id/ai-proposal
+
+extension AnalysisProposals {
+    /// `generateAnalysisProposal` behind `POST /api/analysis/saved/:id/ai-proposal`: the
+    /// route's body schema, the saved analysis, the local model's JSON answer held to the
+    /// strict edit contract, then the preview. The local model is an upstream: a failed call
+    /// or an answer outside the contract is the 502 the production handler masks.
+    static func registerGenerate(
+        _ backend: inout InProcessBackend, database: BackendDatabase, stack: AiChatStack
+    ) {
+        backend.serve(OpenAPIOperations.GenerateAnalysisProposal.self) { request in
+            let id = request.pathParameters["id"] ?? ""
+            let (instruction, model) = try generateBody(try RequestBody.parseJavaScript(request.body))
+            do {
+                let current = try await database.run { session -> EditableSnapshot in
+                    guard let saved = try SavedAnalysesArea.savedRow(session, id: id) else {
+                        throw SavedAnalysesArea.analysisError(404, "Saved analysis not found")
+                    }
+                    return EditableSnapshot(version: saved.version, editable: editable(saved))
+                }
+                let content = try await askModel(
+                    stack, instruction: instruction, current: current.editable, model: model)
+                let proposal = try contractProposal(content, savedAnalysisId: id, baseVersion: current.version)
+                return try await database.run { session in try preview(session, proposal) }
+            } catch {
+                throw AnalysisExecutionArea.inputError(error)
+            }
+        }
+    }
+
+    /// The saved analysis as the model is shown it, and the version the proposal is based on.
+    struct EditableSnapshot: Sendable {
+        let version: Int
+        let editable: JSValue
+    }
+
+    /// `aiProposalBodySchema`: the trimmed 1–2000 character instruction and the nullish
+    /// model, every issue joined as `parseInput` joins them.
+    static func generateBody(_ body: JSValue?) throws -> (instruction: String, model: String?) {
+        guard case .object(let fields)? = body else {
+            throw BackendHTTPError.validation(
+                "Invalid input: expected object, received \(body?.zodTypeName ?? "undefined")")
+        }
+        var issues: [String] = []
+        var instruction = ""
+        if case .string(let text)? = fields["instruction"] {
+            instruction = JavaScriptWhitespace.trim(text)
+            if !(1...2000).contains(instruction.utf16.count) {
+                issues.append("instruction: AI edit instruction must contain 1 to 2000 characters")
+            }
+        } else {
+            issues.append(
+                "instruction: Invalid input: expected string, received "
+                    + (fields["instruction"]?.zodTypeName ?? "undefined"))
+        }
+        var model: String?
+        switch fields["model"] {
+        case nil, .null?: model = nil
+        case .string(let text)?: model = text
+        case let other?: issues.append("model: Invalid input: expected string, received \(other.zodTypeName)")
+        }
+        if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
+        return (instruction, model)
+    }
+
+    /// The masked 502 of an `UpstreamError` under the production error handler.
+    static let upstreamFailure = BackendHTTPError(
+        status: 502, code: "BAD_GATEWAY", message: "An internal server error occurred. Please try again later.")
+
+    /// The fixed system prompt of `generateAnalysisProposal`.
+    static let proposalSystemPrompt =
+        "Return only JSON with rationale and operations. Operations are RFC 6902-like add, replace, or remove "
+        + "edits. Allowed paths start with /name, /parameters, /charts, or /querySpec. Preserve fields not named "
+        + "by the user. Never calculate financial values; edit formulas or query scope for Vision to execute."
+
+    /// The model call: `model || defaultModel`, the tuner's window, the chat model's
+    /// residency (none for the Apple model) and `format: "json"`; any failure is the 502.
+    static func askModel(
+        _ stack: AiChatStack, instruction: String, current: JSValue, model: String?
+    ) async throws -> String {
+        let messages: [JSValue] = [
+            .object(JSObject([("role", .string("system")), ("content", .string(proposalSystemPrompt))])),
+            .object(JSObject([
+                ("role", .string("user")),
+                ("content", .string(JSValue.object(JSObject([
+                    ("instruction", .string(instruction)), ("current", current),
+                ])).jsonText)),
+            ])),
+        ]
+        let activeModel = model.flatMap { $0.isEmpty ? nil : $0 } ?? AiSettings.defaultModel
+        let choice = await stack.tuner.choose(activeModel, .array(messages), nil)
+        let keepAlive = activeModel == AppleFoundationModel.name
+            ? nil
+            : (await stack.tuner.residencyFor(activeModel)).active
+        do {
+            let response = try await stack.client.chat(
+                model: activeModel, messages: messages, tools: nil,
+                options: JSObject([("num_ctx", .int(choice.numCtx))]), keepAlive: keepAlive, format: "json")
+            return response.content
+        } catch {
+            throw upstreamFailure
+        }
+    }
+
+    /// `JSON.parse(content)` and `aiAnalysisEditProposalSchema.safeParse` of the proposal
+    /// the service assembles from it (`candidate?.rationale`, `candidate?.operations`): the
+    /// parsed proposal in the schema's key order, or the 502.
+    static func contractProposal(
+        _ content: String,
+        savedAnalysisId: String,  // lint:allow raw-id the TypeScript contract's own saved-analysis id spelling
+        baseVersion: Int
+    ) throws -> Proposal {
+        guard let candidate = JSValue.parse(content) else { throw upstreamFailure }
+        let fields = candidate.objectValue
+        guard baseVersion > 0, !savedAnalysisId.isEmpty,
+            case .string(let rationale)? = fields?["rationale"], (1...2000).contains(rationale.utf16.count),
+            case .array(let rawOperations)? = fields?["operations"], (1...30).contains(rawOperations.count)
+        else { throw upstreamFailure }
+        var operations: [Operation] = []
+        var echoed: [JSValue] = []
+        for raw in rawOperations {
+            guard case .object(let entry) = raw,
+                entry.keys.allSatisfy({ ["op", "path", "value"].contains($0) }),
+                case .string(let name)? = entry["op"], ["add", "replace", "remove"].contains(name),
+                case .string(let path)? = entry["path"], isContractPath(path)
+            else { throw upstreamFailure }
+            operations.append(Operation(name: name, path: path, value: entry["value"]))
+            var echo = JSObject([("op", .string(name)), ("path", .string(path))])
+            if let value = entry["value"] { echo["value"] = value }
+            echoed.append(.object(echo))
+        }
+        let proposal = JSValue.object(JSObject([
+            ("schemaVersion", .number(1)), ("savedAnalysisId", .string(savedAnalysisId)),
+            ("baseVersion", .number(Double(baseVersion))), ("rationale", .string(rationale)),
+            ("operations", .array(echoed)),
+        ]))
+        return Proposal(
+            savedAnalysisId: savedAnalysisId, baseVersion: baseVersion, operations: operations,
+            echo: proposal.envelopeValue)
+    }
+
+    /// `/^\/(name|parameters|charts|querySpec)(\/.*)?$/` exactly: a root alone, or a root,
+    /// a slash and a tail without a line terminator (`.` matches none of them).
+    static func isContractPath(_ path: String) -> Bool {
+        for root in ["name", "parameters", "charts", "querySpec"] {
+            if path == "/" + root { return true }  // lint:allow string-literal-compare the contract regex's root alternatives
+            let head = "/" + root + "/"
+            if path.hasPrefix(head) {
+                return !path.unicodeScalars.contains { ["\n", "\r", "\u{2028}", "\u{2029}"].contains($0) }
+            }
+        }
+        return false
     }
 }

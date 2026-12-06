@@ -226,9 +226,9 @@ public actor BackupService {
 
     private static let maintenanceConflict = "A native backup, restore or update is already in progress"
 
-    /// `withBackupSnapshot` in `main.ts`: the app pauses its watchdog and tells the page,
-    /// the capture runs inside `QuiescentSnapshot`, and the app resumes afterwards, also
-    /// when the capture or the restart failed.
+    /// `withBackupSnapshot` in `main.ts`: the maintenance hooks run, the capture runs inside
+    /// `QuiescentSnapshot`, and the closing hook runs afterwards, also when the capture or
+    /// the restart failed.
     private func withBackupSnapshot<T: Sendable>(
         _ runtime: any BackupRuntime, _ capture: @Sendable () async throws -> T
     ) async throws -> T {

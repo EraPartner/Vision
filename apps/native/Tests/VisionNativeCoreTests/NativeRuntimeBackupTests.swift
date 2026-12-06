@@ -150,22 +150,27 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         harness.installDatabase()
         harness.fileSystem.addFile(restoreSource, sqliteDatabase(userVersion: 3, body: "restored"))
         let runtime = try harness.makeRuntime()
-        let staged = Latch()
-        let release = Latch()
-        harness.runner.gate = { call in
-            guard call.name == "vision-backend" else { return }
-            staged.open()
-            await release.wait()
+        let staged = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        harness.toolGate = { command in
+            guard command.first == "verify" else { return }
+            staged.signal()
+            release.wait()
         }
         let activation = Task {
             try await runtime.activateRestoredDatabase(restoreSource, expectedSchemaVersion: nil, expectedSha256: nil)
         }
-        await staged.wait()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                staged.wait()
+                done.resume()
+            }
+        }
         #expect(generations(harness, "restore").count == 1)
         await runtime.beginShutdown()
         await runtime.discardStagingRestore()
         #expect(generations(harness, "restore").isEmpty)
-        release.open()
+        release.signal()
         let error = await #expect(throws: (any Error).self) { try await activation.value }
         #expect(error != nil)
         #expect(harness.fileSystem.json(harness.layout.state)?["pendingDatabaseSwitch"] == nil)
@@ -179,7 +184,8 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         let runtime = try NativeRuntime(
             layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000,
             inheritedEnvironment: ["PATH": "/usr/bin", "HOME": testHome], dependencies: harness.dependencies,
-            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } })
+            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } },
+            databaseFiles: harness.databaseFiles)
         _ = try await runtime.start()
         #expect(phases.withLock { $0 } == ["runtime_manifest_full"])
         try await runtime.stop()
@@ -187,7 +193,8 @@ private func generations(_ harness: Harness, _ kind: String) -> [String] {
         let again = try NativeRuntime(
             layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000,
             inheritedEnvironment: ["PATH": "/usr/bin", "HOME": testHome], dependencies: harness.dependencies,
-            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } })
+            recordBootPhase: { phase, _ in phases.withLock { $0.append(phase) } },
+            databaseFiles: harness.databaseFiles)
         _ = try await again.start()
         #expect(phases.withLock { $0 } == ["runtime_manifest_full", "runtime_manifest_cached"])
     }
@@ -394,7 +401,7 @@ private struct AttachmentRuntime {
             let error = await #expect(throws: NativeRuntimeError.self) { try await runtime.start() }
             #expect(error?.code == "DATABASE_SWITCH_UNSAFE")
         }
-        #expect(harness.spawner.spawns.isEmpty)
+        #expect(harness.toolCommands.filter { $0.first == "migrate" }.isEmpty)
         #expect(!harness.fileSystem.exists(harness.layout.database))
         #expect(harness.fileSystem.json(harness.layout.state)?["pendingDatabaseSwitch"] != nil)
     }
@@ -408,7 +415,7 @@ private struct AttachmentRuntime {
         try writeMarker(harness, .object(["activeRuntime": .string("native"), "pendingDatabaseSwitch": legacy]))
         _ = try await harness.makeRuntime().start()
         #expect(harness.fileSystem.json(harness.layout.state)?["pendingDatabaseSwitch"] == legacy)
-        #expect(harness.spawner.spawns.count == 1)
+        #expect(harness.toolCommands.filter { $0.first == "migrate" }.count == 1)
     }
 
     @Test func aMalformedAttachmentJournalFailsClosed() async throws {
@@ -431,7 +438,7 @@ private struct AttachmentRuntime {
         }
         let error = await #expect(throws: NativeRuntimeError.self) { try await runtime.ensureDatabaseReady() }
         #expect(error?.code == "INVALID_RESTORE_JOURNAL")
-        #expect(harness.spawner.spawns.isEmpty)
+        #expect(harness.toolCommands.filter { $0.first == "migrate" }.isEmpty)
     }
 
     @Test func aMarkerThatIsNotAnObjectIsRejected() async throws {

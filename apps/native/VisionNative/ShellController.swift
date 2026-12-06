@@ -23,11 +23,9 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var palette: LaunchPalette
     private let launchModel: LaunchModel
     private let menuController = MenuController()
-    private let settingsTransport: URLSessionSettingsTransport
+    private let settingsTransport: APISettingsTransport
     private var settingsWriter: SettingsWriter
     private let backupService: BackupService
-    /// Lets the backup service reach this controller around a backup snapshot; set after `init`.
-    private let backupMaintenance: BackupMaintenanceRelay
     /// The typed API client of native screens (`client.ts`).
     private lazy var apiClient = makeAPIClient()
     private var dataSession = NativeDataSession()
@@ -62,11 +60,8 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// The backend base URL native requests use; `nil` until the runtime is ready.
     private(set) var appURL: URL?
     private var hasMadeShellModel = false
-    private var healthWatchdogTask: Task<Void, Never>?
     /// One request log for the app's lifetime, across graph rebuilds, as the web's module store.
     private let apiInspector = NativeAPIInspectorModel()
-    private let backendNoticeSource = UUID()
-    private var backendNoticeID: UUID?
     /// Cold CSV, new-transaction and menu intents, retained across graph rebuilds so committed
     /// history and unconsumed intents survive (ADR-210, ADR-211).
     private let nativeIntents = NativeShellIntentCoordinator()
@@ -94,11 +89,20 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var lastSettingsDisplayBuiltIn: Bool?
     private var lastSettingsSystemIsDark: Bool?
 
+    /// Every operation the app calls runs in-process (ADR-272). Only a debug build pointed at
+    /// another backend (`VISION_NATIVE_BACKEND_URL`) sends its requests over HTTP.
+    private static func routingTransport() -> RoutingAPITransport {
+        let backend = InProcessBackend.live(database: AppRuntime.backendDatabase)
+        if ShellResolver.developerOverrideURL != nil {
+            let http = URLSessionAPITransport()
+            return RoutingAPITransport(backend: backend, fallback: http, streamFallback: http)
+        }
+        let none = UnavailableAPITransport()
+        return RoutingAPITransport(backend: backend, fallback: none, streamFallback: none)
+    }
+
     private func makeAPIClient(session: NativeDataSession? = nil, timeout: TimeInterval = 30) -> APIClient {
-        // Ported operations run in-process (ADR-270); the rest go to Bun over loopback HTTP.
-        let http = URLSessionAPITransport()
-        let transport = RoutingAPITransport(
-            backend: .live(database: AppRuntime.backendDatabase), fallback: http, streamFallback: http)
+        let transport = Self.routingTransport()
         let inspected = NativeAPIInspectorTransport(base: transport, inspector: apiInspector)
         let fenced = NativeSessionAPITransport(base: inspected, streamBase: transport, session: session ?? dataSession)
         return APIClient(
@@ -229,14 +233,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             version: AppRuntime.visionVersion
                 ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             appName: Self.appName)
-        nativeSettings.loadKeepServices = { [weak self] in
-            guard let self else { throw APIError.backendUnavailable }
-            return await self.loadServicesSettings()
-        }
-        nativeSettings.saveKeepServices = { [weak self] keep in
-            guard let self else { throw APIError.backendUnavailable }
-            try await self.saveServicesSettings(keepServicesOnQuit: keep)
-        }
+        // No keep-services callbacks: the Swift app runs no services to keep after quit
+        // (ADR-272), so Settings hides the toggle.
         nativeSettings.clearRecurringLocalState = { [weak self] in
             _ = try? await self?.writeNativeLocalValue(nil, key: .recurringDismissals, generation: settingsGeneration)
         }
@@ -327,18 +325,8 @@ final class ShellController: NSObject, NSWindowDelegate {
                 write: { [weak self] data in
                     await self?.writeChartLayouts(data, generation: settingsGeneration) ?? false
                 }))
-        researchCharts.shareOrigin = { [weak self] in
-            guard let url = self?.appURL, var origin = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                origin.scheme != nil, origin.host != nil
-            else { throw APIError.backendUnavailable }
-            origin.path = ""
-            origin.query = nil
-            origin.fragment = nil
-            origin.user = nil
-            origin.password = nil
-            guard let value = origin.string else { throw APIError.backendUnavailable }
-            return value
-        }
+        // A share link opens the app itself (`NativeDeepLink`): nothing serves a page (ADR-272).
+        researchCharts.shareOrigin = { NativeDeepLink.origin(scheme: AppRuntime.variant.urlScheme) }
         researchCharts.copyText = { value in
             NSPasteboard.general.clearContents()
             guard NSPasteboard.general.setString(value, forType: .string) else {
@@ -1063,7 +1051,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             requested: settings["nativeLanguage"], preferredLanguages: Locale.preferredLanguages)
         let strings = ShellStrings.load(language: language, directory: ShellController.localeDirectory)
         let palette = LaunchAppearance.palette(theme: LaunchAppearance.theme(fromSettings: settings))
-        let transport = URLSessionSettingsTransport()
+        let transport = APISettingsTransport(transport: ShellController.routingTransport())
         initialSettings = settings
         currentPageZoom = PageZoom.persisted(settings[PageZoom.settingsKey])
         self.strings = strings
@@ -1072,8 +1060,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         settingsTransport = transport
         settingsWriter = SettingsWriter(transport: transport)
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let maintenanceRelay = BackupMaintenanceRelay()
-        backupMaintenance = maintenanceRelay
         backupService = BackupService(
             context: BackupContext(
                 environment: ProcessInfo.processInfo.environment,
@@ -1088,12 +1074,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             passphraseStoreFactory: { [service = AppRuntime.variant.backupPassphraseService] account in
                 KeychainPassphraseStore(account: account, service: service)
             },
-            logger: OSLogRuntimeLog(logger: AppRuntime.shellLogger),
-            maintenance: BackupMaintenanceHooks(
-                willBeginSnapshot: { await maintenanceRelay.owner?.backupSnapshotWillBegin() },
-                didEndSnapshot: { await maintenanceRelay.owner?.backupSnapshotDidEnd() }))
+            logger: OSLogRuntimeLog(logger: AppRuntime.shellLogger))
         super.init()
-        backupMaintenance.owner = self
         launchModel.onRetry = { [weak self] in self?.launch() }
         launchModel.onOpenLogs = { [weak self] in _ = try? self?.openLogs() }
     }
@@ -1144,7 +1126,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         launchModel.state = state
         switch state {
         case .checking, .unavailable:
-            stopHealthWatchdog()
             showLaunchView()
         case .ready(let url):
             appURL = url
@@ -1179,7 +1160,6 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// the backup sees it) and then runs the quit-time backup when it is enabled; the shutdown
     /// task awaits both before the runtime stops, within the 45-second quit timeout.
     func prepareForQuit() async {
-        stopHealthWatchdog()
         frameSaveTask?.cancel()
         await saveFrame()
         await shellModel.nativeSettings?.flush()
@@ -1196,9 +1176,8 @@ final class ShellController: NSObject, NSWindowDelegate {
         case nil: break
         }
         // `await nativeMaintenanceDone`: a running backup or restore finishes before the
-        // services stop; its end may have restarted the watchdog.
+        // services stop.
         await backupService.waitForMaintenance()
-        stopHealthWatchdog()
     }
 
     /// Quit while a native screen holds unsaved changes shows the Leave this page? alert
@@ -1315,7 +1294,6 @@ final class ShellController: NSObject, NSWindowDelegate {
             self.announceRunning = true
             self.nativeDocumentReady()
             self.logger.log("[shell] document ready")
-            self.startHealthWatchdog(url)
         }
     }
 
@@ -1576,6 +1554,18 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// A share link (`vision://open/research/charts?chart=…`) opens its route through the Go
+    /// menu's intent path, so a screen's unsaved-changes guard can hold it. Any other link is
+    /// ignored.
+    func openDeepLink(_ url: URL) {
+        guard let route = NativeDeepLink.route(from: url, scheme: AppRuntime.variant.urlScheme) else {
+            logger.warning("[shell] ignored a link the app does not handle")
+            return
+        }
+        showWindow()
+        _ = shellModel.acceptNativeMenuAction(.navigate(route.string))
+    }
+
     private nonisolated static func readCSV(_ url: URL) async -> Data? {
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard
@@ -1772,50 +1762,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// `startHealthWatchdog`: a lost backend is announced once and its recovery clears the
-    /// notice.
-    private func startHealthWatchdog(_ url: URL) {
-        stopHealthWatchdog()
-        healthWatchdogTask = Task { [weak self] in
-            var watchdog = BackendHealthWatchdog()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: BackendHealthWatchdog.interval)
-                guard !Task.isCancelled else { return }
-                let status = try? await BackendHealth.status(
-                    baseURL: url, timeout: BackendHealthWatchdog.probeTimeout)
-                guard !Task.isCancelled, let self, self.appURL == url else { return }
-                switch watchdog.record(healthy: BackendHealthWatchdog.isHealthy(status: status)) {
-                case .lost:
-                    self.backendNoticeID = self.shellModel.notices.publish(
-                        .init(id: 0, kind: .warning, key: "app.backendLost"), source: self.backendNoticeSource,
-                        lifetime: 30, replacementKey: .backendHealth)
-                case .restored:
-                    if let id = self.backendNoticeID { self.shellModel.notices.dismiss(id) }
-                    self.backendNoticeID = nil
-                case nil:
-                    break
-                }
-            }
-        }
-    }
-
-    private func stopHealthWatchdog() {
-        healthWatchdogTask?.cancel()
-        healthWatchdogTask = nil
-    }
-
-    /// `withBackupSnapshot` in main.ts, before the capture: the watchdog pauses, because the
-    /// backend stops on purpose.
-    fileprivate func backupSnapshotWillBegin() {
-        stopHealthWatchdog()
-    }
-
-    /// After the capture, also a failed one: the watchdog restarts.
-    fileprivate func backupSnapshotDidEnd() async {
-        guard let url = appURL else { return }
-        startHealthWatchdog(url)
-    }
-
     /// Applies a zoom step to the native screens and keeps it for the next launch.
     private func applyPageZoom(_ zoom: Double) {
         currentPageZoom = zoom
@@ -1903,15 +1849,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         return AccentColor.hex(
             red: Double(color.redComponent), green: Double(color.greenComponent), blue: Double(color.blueComponent),
             alpha: Double(color.alphaComponent))
-    }
-
-    func saveServicesSettings(keepServicesOnQuit: Bool) async throws {
-        let supervisor = self.supervisor
-        try await ServicesSettings.save(
-            keepServicesOnQuit: keepServicesOnQuit, baseURL: appURL, writer: settingsWriter,
-            mirror: { keep in
-                try await supervisor.updateSettings { $0["keepServicesOnQuit"] = .bool(keep) }
-            })
     }
 
     func saveBackupSettings(_ settings: BackupSettingsValue) async throws {
@@ -2181,18 +2118,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         await backupService.setPassphrase(passphrase)
     }
 
-    func loadServicesSettings() async -> Bool {
-        let supervisor = self.supervisor
-        return await ServicesSettings.load(
-            baseURL: appURL, transport: settingsTransport, writer: settingsWriter,
-            mirror: { keep in
-                _ = try? await supervisor.updateSettings { $0["keepServicesOnQuit"] = .bool(keep) }
-            },
-            fallback: {
-                AppSettings.keepServicesFromSettings(await supervisor.currentSettings())
-            })
-    }
-
     func openLogs() throws -> String {
         let path = supervisor.logsDirectory
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
@@ -2239,13 +2164,6 @@ extension NSColor {
         let rgb = color.rgb
         return NSColor(srgbRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: alpha)
     }
-}
-
-/// A weak path from the backup service's maintenance hooks to the controller, which does
-/// not exist yet when the service is created in `ShellController.init`.
-@MainActor
-private final class BackupMaintenanceRelay {
-    weak var owner: ShellController?
 }
 
 /// A warning dialog with Cancel as the default button (`defaultId: 1, cancelId: 1`).

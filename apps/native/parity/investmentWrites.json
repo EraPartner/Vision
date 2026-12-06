@@ -1,0 +1,2931 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, interest_rate,\n         is_active, price_provider, notes, created_at, updated_at) VALUES\n        (1, 'ACME Corp', 'ACME', 'stock', 'EUR', vision_numeric('150.50', 18, 6), NULL,\n         1, 'manual', 'growth stock', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'City Loft', NULL, 'real_estate', 'EUR', vision_numeric('250000', 18, 6), NULL,\n         1, 'manual', NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'Old Fund', 'OLDF', 'etf', 'EUR', vision_numeric('42', 18, 6), NULL,\n         0, 'manual', 'closed', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO investment_ticker_prefs (investment_id, show_in_ticker, updated_at) VALUES\n        (3, 0, '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,\n         fees, taxes, currency, note, created_at, updated_at) VALUES\n        (1, 1, 'buy', '2024-01-10', vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8),\n         vision_numeric('100', 18, 6), vision_numeric('1.5', 18, 4), vision_numeric('0', 18, 4), 'EUR',\n         'initial buy', '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "steps": [
+    {
+      "operationId": "getInvestment",
+      "method": "GET",
+      "path": "/api/investments/1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corp",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 150.5,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "growth stock",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2025-03-01T09:00:00.000Z",
+          "show_in_ticker": true
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "  Gold Bar  ",
+        "symbol": " xau ",
+        "asset_class": "metals",
+        "currency": "usd",
+        "current_price": "1999.1234567",
+        "interest_rate": 0,
+        "maturity_date": "2030-01-31T23:30:00Z",
+        "notes": "vault",
+        "price_provider": "yahoo",
+        "price_provider_id": "GC=F",
+        "price_provider_url": "https://example.com/price"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 4,
+          "name": "Gold Bar",
+          "symbol": "XAU",
+          "asset_class": "metals",
+          "currency": "USD",
+          "current_price": 1999.123457,
+          "interest_rate": null,
+          "maturity_date": "2030-01-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "vault",
+          "is_active": true,
+          "price_provider": "yahoo",
+          "price_provider_id": "GC=F",
+          "price_provider_url": "https://example.com/price",
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2026-12-04T12:12:52.753Z",
+          "updated_at": "2026-12-04T12:12:52.753Z"
+        }
+      }
+    },
+    {
+      "operationId": "getInvestment",
+      "method": "GET",
+      "path": "/api/investments/4",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 4,
+          "name": "Gold Bar",
+          "symbol": "XAU",
+          "asset_class": "metals",
+          "currency": "USD",
+          "current_price": 1999.123457,
+          "interest_rate": null,
+          "maturity_date": "2030-01-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "vault",
+          "is_active": true,
+          "price_provider": "yahoo",
+          "price_provider_id": "GC=F",
+          "price_provider_url": "https://example.com/price",
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2026-12-04T12:12:52.753Z",
+          "updated_at": "2026-12-04T12:12:52.753Z",
+          "show_in_ticker": true
+        }
+      }
+    },
+    {
+      "operationId": "getInvestments",
+      "method": "GET",
+      "path": "/api/investments",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 1,
+              "name": "ACME Corp",
+              "symbol": "ACME",
+              "asset_class": "stock",
+              "currency": "EUR",
+              "current_price": 150.5,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "growth stock",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 2,
+              "name": "City Loft",
+              "symbol": null,
+              "asset_class": "real_estate",
+              "currency": "EUR",
+              "current_price": 250000,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 4,
+              "name": "Gold Bar",
+              "symbol": "XAU",
+              "asset_class": "metals",
+              "currency": "USD",
+              "current_price": 1999.123457,
+              "interest_rate": null,
+              "maturity_date": "2030-01-31",
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "vault",
+              "is_active": true,
+              "price_provider": "yahoo",
+              "price_provider_id": "GC=F",
+              "price_provider_url": "https://example.com/price",
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.753Z",
+              "updated_at": "2026-12-04T12:12:52.753Z",
+              "show_in_ticker": true
+            }
+          ],
+          "total": 3,
+          "limit": 200,
+          "offset": 0,
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Savings",
+        "asset_class": "savings"
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 5,
+          "name": "Savings",
+          "symbol": null,
+          "asset_class": "savings",
+          "currency": "EUR",
+          "current_price": null,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": null,
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2026-12-04T12:12:52.786Z",
+          "updated_at": "2026-12-04T12:12:52.786Z"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Bond A",
+        "asset_class": "bond",
+        "current_price": 0,
+        "interest_rate": "",
+        "cadastral_income": "1234.565",
+        "municipality_tax_rate": "12.5",
+        "location": "Ghent",
+        "municipality": ""
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 6,
+          "name": "Bond A",
+          "symbol": null,
+          "asset_class": "bond",
+          "currency": "EUR",
+          "current_price": null,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": "Ghent",
+          "municipality": null,
+          "cadastral_income": 1234.57,
+          "municipality_tax_rate": 12.5,
+          "notes": null,
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2026-12-04T12:12:52.793Z",
+          "updated_at": "2026-12-04T12:12:52.793Z"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": 42,
+        "asset_class": "etf",
+        "notes": 7,
+        "symbol": 5
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 7,
+          "name": "42.0",
+          "symbol": "5.0",
+          "asset_class": "etf",
+          "currency": "EUR",
+          "current_price": null,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "7.0",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2026-12-04T12:12:52.801Z",
+          "updated_at": "2026-12-04T12:12:52.801Z"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Rounded",
+        "asset_class": "crypto",
+        "current_price": "0.0000004",
+        "interest_rate": -0.00005
+      },
+      "status": 201,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 8,
+          "name": "Rounded",
+          "symbol": null,
+          "asset_class": "crypto",
+          "currency": "EUR",
+          "current_price": 0,
+          "interest_rate": -0.0001,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": null,
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2026-12-04T12:12:52.810Z",
+          "updated_at": "2026-12-04T12:12:52.810Z"
+        }
+      }
+    },
+    {
+      "operationId": "getInvestments",
+      "method": "GET",
+      "path": "/api/investments?active=false&limit=50",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 7,
+              "name": "42.0",
+              "symbol": "5.0",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "7.0",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.801Z",
+              "updated_at": "2026-12-04T12:12:52.801Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 1,
+              "name": "ACME Corp",
+              "symbol": "ACME",
+              "asset_class": "stock",
+              "currency": "EUR",
+              "current_price": 150.5,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "growth stock",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 6,
+              "name": "Bond A",
+              "symbol": null,
+              "asset_class": "bond",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": "Ghent",
+              "municipality": null,
+              "cadastral_income": 1234.57,
+              "municipality_tax_rate": 12.5,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.793Z",
+              "updated_at": "2026-12-04T12:12:52.793Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 2,
+              "name": "City Loft",
+              "symbol": null,
+              "asset_class": "real_estate",
+              "currency": "EUR",
+              "current_price": 250000,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 4,
+              "name": "Gold Bar",
+              "symbol": "XAU",
+              "asset_class": "metals",
+              "currency": "USD",
+              "current_price": 1999.123457,
+              "interest_rate": null,
+              "maturity_date": "2030-01-31",
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "vault",
+              "is_active": true,
+              "price_provider": "yahoo",
+              "price_provider_id": "GC=F",
+              "price_provider_url": "https://example.com/price",
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.753Z",
+              "updated_at": "2026-12-04T12:12:52.753Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 3,
+              "name": "Old Fund",
+              "symbol": "OLDF",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": 42,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "closed",
+              "is_active": false,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": false
+            },
+            {
+              "id": 8,
+              "name": "Rounded",
+              "symbol": null,
+              "asset_class": "crypto",
+              "currency": "EUR",
+              "current_price": 0,
+              "interest_rate": -0.0001,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.810Z",
+              "updated_at": "2026-12-04T12:12:52.810Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 5,
+              "name": "Savings",
+              "symbol": null,
+              "asset_class": "savings",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.786Z",
+              "updated_at": "2026-12-04T12:12:52.786Z",
+              "show_in_ticker": true
+            }
+          ],
+          "total": 8,
+          "limit": 50,
+          "offset": 0,
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "asset_class": "stock"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name and asset_class are required"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "No class"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name and asset_class are required"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "",
+        "asset_class": "stock"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name and asset_class are required"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "   ",
+        "asset_class": "stock"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name is required"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Deriv",
+        "asset_class": "derivative"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unsupported asset_class: derivative"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Arr",
+        "asset_class": [
+          "stock"
+        ]
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Unsupported asset_class: stock"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Dup",
+        "symbol": "acme",
+        "asset_class": "stock"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol must be unique"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Dup2",
+        "symbol": " Oldf ",
+        "asset_class": "etf"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol must be unique"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Cur",
+        "asset_class": "stock",
+        "currency": "EURO"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: currency must be a 3-letter ISO code"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Cur",
+        "asset_class": "stock",
+        "currency": null
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: currency must be a 3-letter ISO code"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Cur",
+        "asset_class": "stock",
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: currency must be a 3-letter ISO code"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Cur",
+        "asset_class": "stock",
+        "currency": 12
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: currency must be a 3-letter ISO code"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Neg",
+        "asset_class": "stock",
+        "current_price": -1
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "current_price: current_price must be between 0 and 1000000000000"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Txt",
+        "asset_class": "stock",
+        "current_price": "abc"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "current_price: current_price must be a finite number"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Big",
+        "asset_class": "stock",
+        "current_price": 10000000000000
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "current_price: current_price must be between 0 and 1000000000000"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Rate",
+        "asset_class": "savings",
+        "interest_rate": 101
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "interest_rate: interest_rate must be between -100 and 100"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Inf",
+        "asset_class": "stock",
+        "current_price": "Infinity"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "current_price: current_price must be a finite number"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Cad",
+        "asset_class": "real_estate",
+        "cadastral_income": -5
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "cadastral_income: cadastral_income must be between 0 and 1000000000000"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "symbol": "SSSSSSSSSSSSSSSSSSSSS",
+        "asset_class": "stock",
+        "location": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+        "current_price": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "current_price: current_price must be a finite number; name: name must be at most 200 characters; symbol: symbol must be at most 20 characters; location: location must be at most 300 characters"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Url",
+        "asset_class": "stock",
+        "price_provider_url": "http://127.0.0.1/x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid price_provider_url: Blocked private/loopback address: 127.0.0.1"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Url",
+        "asset_class": "stock",
+        "price_provider_latest_url": "ftp://example.com/x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid price_provider_latest_url: Blocked URL scheme \"ftp:\" — only http and https are allowed"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Url",
+        "asset_class": "stock",
+        "price_provider_history_url": "not a url"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid price_provider_history_url: Invalid URL: not a url"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Url",
+        "asset_class": "stock",
+        "price_provider_url": "https://user:pw@example.com/"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid price_provider_url: URLs with embedded credentials are blocked"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Url",
+        "asset_class": "stock",
+        "price_provider_url": "http://[::1]/x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid price_provider_url: Blocked private/loopback address: [::1]"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Url",
+        "asset_class": "stock",
+        "price_provider_url": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "price_provider_url: price_provider_url must be at most 500 characters"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Prov",
+        "asset_class": "stock",
+        "price_provider": "bogus"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Date",
+        "asset_class": "bond",
+        "maturity_date": "2026-02-30"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {
+        "name": "Date",
+        "asset_class": "bond",
+        "maturity_date": "nope"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": [],
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received array"
+        }
+      }
+    },
+    {
+      "operationId": "createInvestment",
+      "method": "POST",
+      "path": "/api/investments",
+      "body": {},
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "name and asset_class are required"
+        }
+      }
+    },
+    {
+      "operationId": "getInvestments",
+      "method": "GET",
+      "path": "/api/investments?active=false&limit=50",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 7,
+              "name": "42.0",
+              "symbol": "5.0",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "7.0",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.801Z",
+              "updated_at": "2026-12-04T12:12:52.801Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 1,
+              "name": "ACME Corp",
+              "symbol": "ACME",
+              "asset_class": "stock",
+              "currency": "EUR",
+              "current_price": 150.5,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "growth stock",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 6,
+              "name": "Bond A",
+              "symbol": null,
+              "asset_class": "bond",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": "Ghent",
+              "municipality": null,
+              "cadastral_income": 1234.57,
+              "municipality_tax_rate": 12.5,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.793Z",
+              "updated_at": "2026-12-04T12:12:52.793Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 2,
+              "name": "City Loft",
+              "symbol": null,
+              "asset_class": "real_estate",
+              "currency": "EUR",
+              "current_price": 250000,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 4,
+              "name": "Gold Bar",
+              "symbol": "XAU",
+              "asset_class": "metals",
+              "currency": "USD",
+              "current_price": 1999.123457,
+              "interest_rate": null,
+              "maturity_date": "2030-01-31",
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "vault",
+              "is_active": true,
+              "price_provider": "yahoo",
+              "price_provider_id": "GC=F",
+              "price_provider_url": "https://example.com/price",
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.753Z",
+              "updated_at": "2026-12-04T12:12:52.753Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 3,
+              "name": "Old Fund",
+              "symbol": "OLDF",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": 42,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "closed",
+              "is_active": false,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2025-03-01T09:00:00.000Z",
+              "show_in_ticker": false
+            },
+            {
+              "id": 8,
+              "name": "Rounded",
+              "symbol": null,
+              "asset_class": "crypto",
+              "currency": "EUR",
+              "current_price": 0,
+              "interest_rate": -0.0001,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.810Z",
+              "updated_at": "2026-12-04T12:12:52.810Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 5,
+              "name": "Savings",
+              "symbol": null,
+              "asset_class": "savings",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.786Z",
+              "updated_at": "2026-12-04T12:12:52.786Z",
+              "show_in_ticker": true
+            }
+          ],
+          "total": 8,
+          "limit": 50,
+          "offset": 0,
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "name": "ACME Corporation",
+        "current_price": "151.25",
+        "notes": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": null,
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:52.971Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "asset_class": "etf"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "asset_class cannot be changed"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "asset_class": "stock",
+        "notes": "same class"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:52.990Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "symbol": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol is required"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "symbol": "  acme  "
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.002Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/2",
+      "body": {
+        "symbol": "oldf"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "symbol must be unique"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/2",
+      "body": {
+        "symbol": 7
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 2,
+          "name": "City Loft",
+          "symbol": "7.0",
+          "asset_class": "real_estate",
+          "currency": "EUR",
+          "current_price": 250000,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": null,
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.012Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "show_in_ticker": false
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.002Z",
+          "show_in_ticker": false
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/3",
+      "body": {
+        "show_in_ticker": true,
+        "notes": "reopened"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 3,
+          "name": "Old Fund",
+          "symbol": "OLDF",
+          "asset_class": "etf",
+          "currency": "EUR",
+          "current_price": 42,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "reopened",
+          "is_active": false,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.027Z",
+          "show_in_ticker": true
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "show_in_ticker": "no"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.002Z",
+          "show_in_ticker": false
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "show_in_ticker": 5
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {},
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.002Z",
+          "show_in_ticker": false
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "unknown_column": 1,
+        "id": 99
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": true,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.002Z",
+          "show_in_ticker": false
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "is_active": false
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.075Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "is_active": "maybe"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "price_updated_at": "2025-01-02T03:04:05Z"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": "2025-01-02T03:04:05.000Z",
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.086Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "price_updated_at": "garbage"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "maturity_date": "2027-12-31"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": null,
+          "maturity_date": "2027-12-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": "2025-01-02T03:04:05.000Z",
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.102Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "maturity_date": "bad"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "interest_rate": "3.14159",
+        "cadastral_income": null
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": 3.1416,
+          "maturity_date": "2027-12-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": "2025-01-02T03:04:05.000Z",
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.119Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "current_price": 1000000000001
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "current_price: current_price must be between 0 and 1000000000000"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "price_provider": "kinesis",
+        "price_provider_id": "KAU_USD"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "EUR",
+          "current_price": 151.25,
+          "interest_rate": 3.1416,
+          "maturity_date": "2027-12-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "kinesis",
+          "price_provider_id": "KAU_USD",
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": "2025-01-02T03:04:05.000Z",
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.133Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "price_provider": "nope"
+      },
+      "status": 500,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "price_provider_url": "http://10.0.0.1/x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid price_provider_url: Blocked private/loopback address: 10.0.0.1"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "currency": "gbp"
+      },
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "GBP",
+          "current_price": 151.25,
+          "interest_rate": 3.1416,
+          "maturity_date": "2027-12-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "kinesis",
+          "price_provider_id": "KAU_USD",
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": "2025-01-02T03:04:05.000Z",
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.153Z"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": {
+        "currency": ""
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "currency: currency must be a 3-letter ISO code"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1",
+      "body": [],
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Invalid input: expected object, received array"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/999",
+      "body": {
+        "name": "Nobody"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investment not found"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/999",
+      "body": {
+        "asset_class": "etf"
+      },
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investment not found"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/abc",
+      "body": {
+        "name": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id: must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/0",
+      "body": {
+        "name": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id: must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "updateInvestment",
+      "method": "PATCH",
+      "path": "/api/investments/1e3",
+      "body": {
+        "name": "x"
+      },
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id: must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "getInvestment",
+      "method": "GET",
+      "path": "/api/investments/1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 1,
+          "name": "ACME Corporation",
+          "symbol": "ACME",
+          "asset_class": "stock",
+          "currency": "GBP",
+          "current_price": 151.25,
+          "interest_rate": 3.1416,
+          "maturity_date": "2027-12-31",
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "same class",
+          "is_active": false,
+          "price_provider": "kinesis",
+          "price_provider_id": "KAU_USD",
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": "2025-01-02T03:04:05.000Z",
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.153Z",
+          "show_in_ticker": false
+        }
+      }
+    },
+    {
+      "operationId": "getInvestment",
+      "method": "GET",
+      "path": "/api/investments/3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "id": 3,
+          "name": "Old Fund",
+          "symbol": "OLDF",
+          "asset_class": "etf",
+          "currency": "EUR",
+          "current_price": 42,
+          "interest_rate": null,
+          "maturity_date": null,
+          "location": null,
+          "municipality": null,
+          "cadastral_income": null,
+          "municipality_tax_rate": null,
+          "notes": "reopened",
+          "is_active": false,
+          "price_provider": "manual",
+          "price_provider_id": null,
+          "price_provider_url": null,
+          "price_provider_latest_url": null,
+          "price_provider_latest_path": null,
+          "price_provider_history_url": null,
+          "price_provider_history_path": null,
+          "price_provider_history_ts_path": null,
+          "price_provider_history_price_path": null,
+          "price_updated_at": null,
+          "created_at": "2025-03-01T09:00:00.000Z",
+          "updated_at": "2026-12-04T12:12:53.027Z",
+          "show_in_ticker": true
+        }
+      }
+    },
+    {
+      "operationId": "getInvestments",
+      "method": "GET",
+      "path": "/api/investments?active=false&limit=50",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 7,
+              "name": "42.0",
+              "symbol": "5.0",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "7.0",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.801Z",
+              "updated_at": "2026-12-04T12:12:52.801Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 1,
+              "name": "ACME Corporation",
+              "symbol": "ACME",
+              "asset_class": "stock",
+              "currency": "GBP",
+              "current_price": 151.25,
+              "interest_rate": 3.1416,
+              "maturity_date": "2027-12-31",
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "same class",
+              "is_active": false,
+              "price_provider": "kinesis",
+              "price_provider_id": "KAU_USD",
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": "2025-01-02T03:04:05.000Z",
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-04T12:12:53.153Z",
+              "show_in_ticker": false
+            },
+            {
+              "id": 6,
+              "name": "Bond A",
+              "symbol": null,
+              "asset_class": "bond",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": "Ghent",
+              "municipality": null,
+              "cadastral_income": 1234.57,
+              "municipality_tax_rate": 12.5,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.793Z",
+              "updated_at": "2026-12-04T12:12:52.793Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 2,
+              "name": "City Loft",
+              "symbol": "7.0",
+              "asset_class": "real_estate",
+              "currency": "EUR",
+              "current_price": 250000,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-04T12:12:53.012Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 4,
+              "name": "Gold Bar",
+              "symbol": "XAU",
+              "asset_class": "metals",
+              "currency": "USD",
+              "current_price": 1999.123457,
+              "interest_rate": null,
+              "maturity_date": "2030-01-31",
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "vault",
+              "is_active": true,
+              "price_provider": "yahoo",
+              "price_provider_id": "GC=F",
+              "price_provider_url": "https://example.com/price",
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.753Z",
+              "updated_at": "2026-12-04T12:12:52.753Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 3,
+              "name": "Old Fund",
+              "symbol": "OLDF",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": 42,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "reopened",
+              "is_active": false,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-04T12:12:53.027Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 8,
+              "name": "Rounded",
+              "symbol": null,
+              "asset_class": "crypto",
+              "currency": "EUR",
+              "current_price": 0,
+              "interest_rate": -0.0001,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.810Z",
+              "updated_at": "2026-12-04T12:12:52.810Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 5,
+              "name": "Savings",
+              "symbol": null,
+              "asset_class": "savings",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.786Z",
+              "updated_at": "2026-12-04T12:12:52.786Z",
+              "show_in_ticker": true
+            }
+          ],
+          "total": 8,
+          "limit": 50,
+          "offset": 0,
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "deleteInvestment",
+      "method": "DELETE",
+      "path": "/api/investments/2",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "getInvestment",
+      "method": "GET",
+      "path": "/api/investments/2",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investment not found"
+        }
+      }
+    },
+    {
+      "operationId": "deleteInvestment",
+      "method": "DELETE",
+      "path": "/api/investments/2",
+      "status": 404,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investment not found"
+        }
+      }
+    },
+    {
+      "operationId": "deleteInvestment",
+      "method": "DELETE",
+      "path": "/api/investments/abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id: must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "deleteInvestment",
+      "method": "DELETE",
+      "path": "/api/investments/0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id: must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "deleteInvestment",
+      "method": "DELETE",
+      "path": "/api/investments/-1",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "id: must be a positive integer"
+        }
+      }
+    },
+    {
+      "operationId": "deleteInvestment",
+      "method": "DELETE",
+      "path": "/api/investments/1",
+      "status": 204,
+      "response": {}
+    },
+    {
+      "operationId": "getInvestmentTransactions",
+      "method": "GET",
+      "path": "/api/investments/1/transactions",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [],
+          "total": 0,
+          "limit": 200,
+          "offset": 0,
+          "links": []
+        }
+      }
+    },
+    {
+      "operationId": "getInvestments",
+      "method": "GET",
+      "path": "/api/investments?active=false&limit=50",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": 7,
+              "name": "42.0",
+              "symbol": "5.0",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "7.0",
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.801Z",
+              "updated_at": "2026-12-04T12:12:52.801Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 6,
+              "name": "Bond A",
+              "symbol": null,
+              "asset_class": "bond",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": "Ghent",
+              "municipality": null,
+              "cadastral_income": 1234.57,
+              "municipality_tax_rate": 12.5,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.793Z",
+              "updated_at": "2026-12-04T12:12:52.793Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 4,
+              "name": "Gold Bar",
+              "symbol": "XAU",
+              "asset_class": "metals",
+              "currency": "USD",
+              "current_price": 1999.123457,
+              "interest_rate": null,
+              "maturity_date": "2030-01-31",
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "vault",
+              "is_active": true,
+              "price_provider": "yahoo",
+              "price_provider_id": "GC=F",
+              "price_provider_url": "https://example.com/price",
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.753Z",
+              "updated_at": "2026-12-04T12:12:52.753Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 3,
+              "name": "Old Fund",
+              "symbol": "OLDF",
+              "asset_class": "etf",
+              "currency": "EUR",
+              "current_price": 42,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": "reopened",
+              "is_active": false,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2025-03-01T09:00:00.000Z",
+              "updated_at": "2026-12-04T12:12:53.027Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 8,
+              "name": "Rounded",
+              "symbol": null,
+              "asset_class": "crypto",
+              "currency": "EUR",
+              "current_price": 0,
+              "interest_rate": -0.0001,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.810Z",
+              "updated_at": "2026-12-04T12:12:52.810Z",
+              "show_in_ticker": true
+            },
+            {
+              "id": 5,
+              "name": "Savings",
+              "symbol": null,
+              "asset_class": "savings",
+              "currency": "EUR",
+              "current_price": null,
+              "interest_rate": null,
+              "maturity_date": null,
+              "location": null,
+              "municipality": null,
+              "cadastral_income": null,
+              "municipality_tax_rate": null,
+              "notes": null,
+              "is_active": true,
+              "price_provider": "manual",
+              "price_provider_id": null,
+              "price_provider_url": null,
+              "price_provider_latest_url": null,
+              "price_provider_latest_path": null,
+              "price_provider_history_url": null,
+              "price_provider_history_path": null,
+              "price_provider_history_ts_path": null,
+              "price_provider_history_price_path": null,
+              "price_updated_at": null,
+              "created_at": "2026-12-04T12:12:52.786Z",
+              "updated_at": "2026-12-04T12:12:52.786Z",
+              "show_in_ticker": true
+            }
+          ],
+          "total": 6,
+          "limit": 50,
+          "offset": 0,
+          "links": []
+        }
+      }
+    }
+  ]
+}
