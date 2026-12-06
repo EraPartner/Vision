@@ -11,6 +11,9 @@
  *   demo-sync --from seed|electron|native [--execute]
  *       Give Vision Demo and Vision Native Demo the same data: both restore their packaged
  *       synthetic seed on next launch (seed), or one Demo's data is copied into the other.
+ *   demo-reset [--execute]
+ *       Vision Native Demo restores its packaged synthetic seed on its next launch
+ *       (`demo:reset-vision-native`, beside Electron's `demo:reset-native`).
  *   compare --real|--demo [--ignore <table>[,<table>…]]
  *       Snapshot both databases into a private temporary directory and compare them table by
  *       table and row by row. Prints table, column and row-key names only, never values.
@@ -476,7 +479,7 @@ export async function compareApps(
 
 function usage(): never {
   throw new Error(
-    "usage: native-data.ts copy-real [--execute] | demo-sync --from seed|electron|native [--execute] | compare --real|--demo [--ignore <tables>]",
+    "usage: native-data.ts copy-real [--execute] | demo-reset [--execute] | demo-sync --from seed|electron|native [--execute] | compare --real|--demo [--ignore <tables>]",
   );
 }
 
@@ -505,6 +508,20 @@ async function main(argv: string[]): Promise<number> {
     }
     const result = await copyAppData(plan);
     report(result, plan.to);
+    return 0;
+  }
+
+  if (command === "demo-reset") {
+    if (!execute) {
+      console.log(
+        "Dry run. Add --execute to make Vision Native Demo restore its seed on next launch.",
+      );
+      return 0;
+    }
+    requestDemoReset(dataPaths(APPS.nativeDemo, home));
+    console.log(
+      "Requested. Quit and reopen Vision Native Demo to restore the canonical synthetic dataset.",
+    );
     return 0;
   }
 

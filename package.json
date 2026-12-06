@@ -70,6 +70,7 @@
     "native:copy-real": "bun scripts/native-data.ts copy-real",
     "native:demo-sync": "bun scripts/native-data.ts demo-sync",
     "native:compare": "bun scripts/native-data.ts compare",
+    "demo:reset-vision-native": "bun scripts/native-data.ts demo-reset --execute",
     "demo:reset-native": "bun packaging/electron/build.ts && node packaging/electron/out/scripts/native-demo-cli.js reset --execute",
     "version:bump": "bun scripts/version-bump.ts",
     "generate:types": "openapi-typescript openapi.yaml -o apps/frontend/src/types/generated.ts",
