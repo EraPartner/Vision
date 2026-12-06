@@ -51,6 +51,19 @@ private struct VisionTooltipBubble: View {
     }
 }
 
+/// The reusable panel's root: the bubble under the request's locale, or nothing before the
+/// first tooltip.
+private struct VisionTooltipRoot: View {
+    let request: VisionTooltipRequest?
+
+    var body: some View {
+        if let request {
+            VisionTooltipBubble(text: request.text, edge: request.edge, theme: request.theme)
+                .environment(\.locale, request.locale)
+        }
+    }
+}
+
 /// One pending or shown tooltip.
 private struct VisionTooltipRequest {
     let text: Text
@@ -82,7 +95,7 @@ final class VisionTooltipPresenter {
     private var panel: NSPanel?
     /// One panel and hosting view, made on the first tooltip and reused by every later one:
     /// building a window and a SwiftUI host per tooltip cost more than the bubble itself.
-    private var reusable: (panel: NSPanel, hosting: NSHostingView<AnyView>)?
+    private var reusable: (panel: NSPanel, hosting: NSHostingView<VisionTooltipRoot>)?
     // lint:allow explicit-any opaque AppKit event monitor token
     private var monitor: Any?
     private var lastClosed: ContinuousClock.Instant?
@@ -128,11 +141,8 @@ final class VisionTooltipPresenter {
 
     private func presentPending() {
         guard let request = pending, let anchor = request.anchor.view, let window = anchor.window else { return }
-        let bubble = AnyView(
-            VisionTooltipBubble(text: request.text, edge: request.edge, theme: request.theme)
-                .environment(\.locale, request.locale))
         let (panel, hosting) = reusablePanel()
-        hosting.rootView = bubble
+        hosting.rootView = VisionTooltipRoot(request: request)
         let size = hosting.fittingSize
         let anchorRect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let screen = window.screen?.visibleFrame ?? anchorRect
@@ -150,9 +160,9 @@ final class VisionTooltipPresenter {
         }
     }
 
-    private func reusablePanel() -> (NSPanel, NSHostingView<AnyView>) {
+    private func reusablePanel() -> (NSPanel, NSHostingView<VisionTooltipRoot>) {
         if let reusable { return reusable }
-        let hosting = NSHostingView(rootView: AnyView(EmptyView()))
+        let hosting = NSHostingView(rootView: VisionTooltipRoot(request: nil))
         let panel = NSPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
