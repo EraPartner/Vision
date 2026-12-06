@@ -125,16 +125,47 @@ public final class SQLiteConnection {
         let columns: SQLColumns
     }
 
-    private var statements: [String: CachedStatement] = [:]
-    private var statementOrder: [String] = []
+    /// One entry of the LRU list of `prepared`: its SQL and its neighbours. A class so a
+    /// move updates the links in place; `statements` holds the nodes by SQL.
+    private final class StatementNode {
+        let sql: String
+        var cached: CachedStatement
+        var previous: StatementNode?
+        var next: StatementNode?
+
+        init(sql: String, cached: CachedStatement) {
+            self.sql = sql
+            self.cached = cached
+        }
+    }
+
+    private var statements: [String: StatementNode] = [:]
+    /// The LRU list: `statementHead` is the most recently used, `statementTail` the least.
+    private var statementHead: StatementNode?
+    private var statementTail: StatementNode?
+
+    private func insertAtHead(_ node: StatementNode) {
+        node.previous = nil
+        node.next = statementHead
+        statementHead?.previous = node
+        statementHead = node
+        if statementTail == nil { statementTail = node }
+    }
+
+    private func unlink(_ node: StatementNode) {
+        node.previous?.next = node.next
+        node.next?.previous = node.previous
+        if statementHead === node { statementHead = node.next }
+        if statementTail === node { statementTail = node.previous }
+    }
 
     /// `prepare` of connection.ts: the LRU of compiled statements. A hit refreshes its
     /// position; an insert past the limit finalizes the least recently used statement.
     private func prepared(_ sql: String) throws -> CachedStatement {
-        if let cached = statements[sql] {
-            if let index = statementOrder.firstIndex(of: sql) { statementOrder.remove(at: index) }
-            statementOrder.append(sql)
-            return cached
+        if let node = statements[sql] {
+            unlink(node)
+            insertAtHead(node)
+            return node.cached
         }
         var statement: OpaquePointer?
         let prepared = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
@@ -147,13 +178,13 @@ public final class SQLiteConnection {
         let cached = CachedStatement(
             statement: statement,
             columns: SQLColumns((0..<count).map { String(cString: sqlite3_column_name(statement, $0)) }))
-        statements[sql] = cached
-        statementOrder.append(sql)
-        if statementOrder.count > Self.statementCacheLimit, let oldest = statementOrder.first {
-            statementOrder.removeFirst()
-            if let evicted = statements.removeValue(forKey: oldest) {
-                sqlite3_finalize(evicted.statement)
-            }
+        let node = StatementNode(sql: sql, cached: cached)
+        statements[sql] = node
+        insertAtHead(node)
+        if statements.count > Self.statementCacheLimit, let oldest = statementTail {
+            unlink(oldest)
+            statements.removeValue(forKey: oldest.sql)
+            sqlite3_finalize(oldest.cached.statement)
         }
         return cached
     }
@@ -161,10 +192,10 @@ public final class SQLiteConnection {
     /// `resetSchemaCaches`'s statement half: the compiled statements drop with the
     /// connection, at close, as TypeScript's clear-at-shutdown does.
     private func clearStatementCache() {
-        for key in statementOrder {
-            if let cached = statements.removeValue(forKey: key) { sqlite3_finalize(cached.statement) }
-        }
-        statementOrder = []
+        for node in statements.values { sqlite3_finalize(node.cached.statement) }
+        statements = [:]
+        statementHead = nil
+        statementTail = nil
     }
 
     /// Runs one or more statements that take no arguments.
