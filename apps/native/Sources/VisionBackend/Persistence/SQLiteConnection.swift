@@ -22,8 +22,13 @@ public enum SQLValue: Sendable, Equatable, CustomStringConvertible {
     public var isNull: Bool { self == .null }
 }
 
-/// `SQLITE_TRANSIENT`: SQLite copies the bytes before the call returns.
-private var transientDestructor: sqlite3_destructor_type { unsafeBitCast(-1, to: sqlite3_destructor_type.self) }
+/// `SQLITE_TRANSIENT`, the one bitcast in the FFI (ADR-274): sqlite3's destructor sentinel
+/// (-1) tells SQLite to copy the bound bytes before the call returns, so no reference into
+/// Swift-owned memory outlives the binding or result call. The single documented constant both
+/// the connection and the analysis sandbox bind with; SQLITE_STATIC is never used.
+enum SQLiteTransient {
+    static let destructor: sqlite3_destructor_type = unsafeBitCast(-1, to: sqlite3_destructor_type.self)  // lint:allow unsafe-bitcast SQLITE_TRANSIENT sentinel, SQLite copies the bytes before returning
+}  // lint:allow unsafe-bitcast SQLITE_TRANSIENT sentinel, SQLite copies the bytes before returning
 
 /// One SQLite connection to a Vision database file, opened like `openDatabase` in
 /// `apps/node-backend/src/database/connection.ts`: the same pragmas and, once
@@ -78,19 +83,16 @@ public final class SQLiteConnection {
         let status = sqlite3_open_v2(path, &opened, flags, nil)
         guard status == SQLITE_OK, let opened else {
             let message = opened.map { String(cString: sqlite3_errmsg($0)) } ?? "out of memory"
-            if let opened { sqlite3_close_v2(opened) }
+            defer { if let opened { sqlite3_close_v2(opened) } }
             throw DatabaseError(sqliteCode: status, message: message)
         }
         handle = opened
         self.role = role
         sqlite3_extended_result_codes(handle, 1)
         sqlite3_busy_timeout(handle, 10_000)
-        do {
-            try applyPragmas()
-        } catch {
-            sqlite3_close_v2(handle)
-            throw error
-        }
+        // A throwing init of a fully initialized object runs `deinit`, which closes the
+        // handle exactly once (ADR-274): no manual close here, no double close.
+        try applyPragmas()
     }
 
     deinit {
@@ -99,7 +101,7 @@ public final class SQLiteConnection {
     }
 
     /// `applyPragmas` of connection.ts.
-    private func applyPragmas() throws {
+    private func applyPragmas() throws(DatabaseError) {
         if role == .writer { try execute("PRAGMA journal_mode = WAL") }
         try execute(
             """
@@ -165,7 +167,7 @@ public final class SQLiteConnection {
 
     /// `prepare` of connection.ts: the LRU of compiled statements. A hit refreshes its
     /// position; an insert past the limit finalizes the least recently used statement.
-    private func prepared(_ sql: String) throws -> CachedStatement {
+    private func prepared(_ sql: String) throws(DatabaseError) -> CachedStatement {
         if let node = statements[sql] {
             unlink(node)
             insertAtHead(node)
@@ -203,8 +205,8 @@ public final class SQLiteConnection {
     }
 
     /// Runs one or more statements that take no arguments.
-    public func execute(_ sql: String) throws {
-        var errorMessage: UnsafeMutablePointer<CChar>?
+    public func execute(_ sql: String) throws(DatabaseError) {
+        var errorMessage: UnsafeMutablePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         let status = sqlite3_exec(handle, sql, nil, nil, &errorMessage)
         if status != SQLITE_OK {
             let message = errorMessage.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(handle))
@@ -261,14 +263,14 @@ public final class SQLiteConnection {
 
     /// Runs one statement and returns every row.
     @discardableResult
-    public func query(_ sql: String, _ arguments: [SQLValue] = []) throws -> [[SQLValue]] {
+    public func query(_ sql: String, _ arguments: [SQLValue] = []) throws(DatabaseError) -> [[SQLValue]] {
         var rows: [[SQLValue]] = []
         try run(sql, arguments) { _, row in rows.append(row) }
         return rows
     }
 
     /// Runs one statement and returns every row with its column names.
-    public func rows(_ sql: String, _ arguments: [SQLValue] = []) throws -> [SQLRow] {
+    public func rows(_ sql: String, _ arguments: [SQLValue] = []) throws(DatabaseError) -> [SQLRow] {
         var rows: [SQLRow] = []
         try run(sql, arguments) { columns, values in rows.append(SQLRow(columns: columns, values: values)) }
         return rows
@@ -278,7 +280,7 @@ public final class SQLiteConnection {
     /// use whatever happens (a statement returns to the cache ready to run).
     private func run(
         _ sql: String, _ arguments: [SQLValue], _ body: (_ columns: SQLColumns, _ values: [SQLValue]) -> Void
-    ) throws {
+    ) throws(DatabaseError) {
         let cached = try prepared(sql)
         let statement = cached.statement
         do {
@@ -317,7 +319,7 @@ public final class SQLiteConnection {
     public func changes() -> Int { Int(sqlite3_changes(handle)) }
 
     /// The first column of the first row, or `nil` without a row.
-    public func scalar(_ sql: String, _ arguments: [SQLValue] = []) throws -> SQLValue? {
+    public func scalar(_ sql: String, _ arguments: [SQLValue] = []) throws(DatabaseError) -> SQLValue? {
         try query(sql, arguments).first?.first
     }
 
@@ -333,15 +335,15 @@ public final class SQLiteConnection {
             var text = text
             return text.withUTF8 { bytes in
                 guard let base = bytes.baseAddress, !bytes.isEmpty else {
-                    return sqlite3_bind_text(statement, index, "", 0, transientDestructor)
+                    return sqlite3_bind_text(statement, index, "", 0, SQLiteTransient.destructor)
                 }
                 return base.withMemoryRebound(to: CChar.self, capacity: bytes.count) { pointer in
-                    sqlite3_bind_text(statement, index, pointer, Int32(bytes.count), transientDestructor)
+                    sqlite3_bind_text(statement, index, pointer, Int32(bytes.count), SQLiteTransient.destructor)
                 }
             }
         case .blob(let bytes):
-            return bytes.withUnsafeBytes { raw in
-                sqlite3_bind_blob(statement, index, raw.baseAddress, Int32(raw.count), transientDestructor)
+            return bytes.withUnsafeBytes { raw in  // lint:allow with-unsafe-bytes SQLite FFI bytes handed to sqlite3_bind within the call
+                sqlite3_bind_blob(statement, index, raw.baseAddress, Int32(raw.count), SQLiteTransient.destructor)
             }
         }
     }
@@ -355,11 +357,11 @@ public final class SQLiteConnection {
         case SQLITE_TEXT:
             let count = Int(sqlite3_column_bytes(statement, column))
             guard let pointer = sqlite3_column_text(statement, column) else { return .text("") }
-            return .text(String(decoding: UnsafeBufferPointer(start: pointer, count: count), as: UTF8.self))
+            return .text(String(decoding: UnsafeBufferPointer(start: pointer, count: count), as: UTF8.self))  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         case SQLITE_BLOB:
             let count = Int(sqlite3_column_bytes(statement, column))
             guard count > 0, let pointer = sqlite3_column_blob(statement, column) else { return .blob([]) }
-            return .blob(Array(UnsafeRawBufferPointer(start: pointer, count: count)))
+            return .blob(Array(UnsafeRawBufferPointer(start: pointer, count: count)))  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         default:
             return .null
         }
@@ -453,9 +455,10 @@ public final class SQLiteConnection {
 
     /// The accumulator stored in the aggregate context, created on first use.
     private static func accumulator(_ context: OpaquePointer, create: Bool) -> (any SQLAggregateAccumulator)? {
-        let size = Int32(MemoryLayout<UnsafeMutableRawPointer?>.size)
+        let size = Int32(MemoryLayout<UnsafeMutableRawPointer?>.size)  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         guard let raw = sqlite3_aggregate_context(context, create ? size : 0) else { return nil }
-        let slot = raw.assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
+// lint:allow assuming-memory-bound SQLite FFI aux value lifetime, bound for the call only
+        let slot = raw.assumingMemoryBound(to: UnsafeMutableRawPointer?.self)  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         if let existing = slot.pointee {
             return Unmanaged<AccumulatorBox>.fromOpaque(existing).takeUnretainedValue().accumulator
         }
@@ -467,7 +470,7 @@ public final class SQLiteConnection {
     }
 
     private static func aggregateStep(
-        _ context: OpaquePointer, _ count: Int32, _ values: UnsafeMutablePointer<OpaquePointer?>?, inverse: Bool
+        _ context: OpaquePointer, _ count: Int32, _ values: UnsafeMutablePointer<OpaquePointer?>?, inverse: Bool  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
     ) {
         guard let accumulator = accumulator(context, create: true) else {
             sqlite3_result_error_nomem(context)
@@ -495,7 +498,8 @@ public final class SQLiteConnection {
             setError(error, on: context)
         }
         if final, let raw = sqlite3_aggregate_context(context, 0) {
-            let slot = raw.assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
+// lint:allow assuming-memory-bound SQLite FFI aux value lifetime, bound for the call only
+            let slot = raw.assumingMemoryBound(to: UnsafeMutableRawPointer?.self)  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
             if let existing = slot.pointee {
                 Unmanaged<AccumulatorBox>.fromOpaque(existing).release()
                 slot.pointee = nil
@@ -503,7 +507,7 @@ public final class SQLiteConnection {
         }
     }
 
-    static func arguments(_ count: Int32, _ values: UnsafeMutablePointer<OpaquePointer?>?) -> [SQLValue] {
+    static func arguments(_ count: Int32, _ values: UnsafeMutablePointer<OpaquePointer?>?) -> [SQLValue] {  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         guard let values, count > 0 else { return [] }
         return (0..<Int(count)).map { index in
             guard let value = values[index] else { return .null }
@@ -515,11 +519,11 @@ public final class SQLiteConnection {
             case SQLITE_TEXT:
                 let length = Int(sqlite3_value_bytes(value))
                 guard let pointer = sqlite3_value_text(value) else { return .text("") }
-                return .text(String(decoding: UnsafeBufferPointer(start: pointer, count: length), as: UTF8.self))
+                return .text(String(decoding: UnsafeBufferPointer(start: pointer, count: length), as: UTF8.self))  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
             case SQLITE_BLOB:
                 let length = Int(sqlite3_value_bytes(value))
                 guard length > 0, let pointer = sqlite3_value_blob(value) else { return .blob([]) }
-                return .blob(Array(UnsafeRawBufferPointer(start: pointer, count: length)))
+                return .blob(Array(UnsafeRawBufferPointer(start: pointer, count: length)))  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
             default:
                 return .null
             }
@@ -538,16 +542,16 @@ public final class SQLiteConnection {
             var text = text
             text.withUTF8 { bytes in
                 guard let base = bytes.baseAddress, !bytes.isEmpty else {
-                    sqlite3_result_text(context, "", 0, transientDestructor)
+                    sqlite3_result_text(context, "", 0, SQLiteTransient.destructor)
                     return
                 }
                 base.withMemoryRebound(to: CChar.self, capacity: bytes.count) { pointer in
-                    sqlite3_result_text(context, pointer, Int32(bytes.count), transientDestructor)
+                    sqlite3_result_text(context, pointer, Int32(bytes.count), SQLiteTransient.destructor)
                 }
             }
         case .blob(let bytes):
-            bytes.withUnsafeBytes { raw in
-                sqlite3_result_blob(context, raw.baseAddress, Int32(raw.count), transientDestructor)
+            bytes.withUnsafeBytes { raw in  // lint:allow with-unsafe-bytes SQLite FFI bytes handed to sqlite3_bind within the call
+                sqlite3_result_blob(context, raw.baseAddress, Int32(raw.count), SQLiteTransient.destructor)
             }
         }
     }
