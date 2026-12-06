@@ -189,7 +189,7 @@
                     pages.rectForPage($0).insetBy(dx: -0.5, dy: -0.5).contains(bounds)
                 }
                 #expect(containing.count == 1, "Logical row split across paper: \(id), \(bounds)")
-                result[id] = try #require(containing.first)
+                result[id] = containing.first
             }
             let headers = all.filter { $0.identifier?.rawValue == prefix + ".header" }
             for page in Set(result.values) {

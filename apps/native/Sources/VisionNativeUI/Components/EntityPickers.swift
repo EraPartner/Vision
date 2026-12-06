@@ -180,7 +180,7 @@ struct PickerList: View {
 
 /// cmdk's active-item rules: the arrow keys step without wrapping (cmdk's `loop` is off), and a
 /// list change keeps the active row while it is still listed, else activates the first.
-enum PickerActiveRow {
+nonisolated enum PickerActiveRow {
     static func moved(_ activeRow: String?, by delta: Int, in ids: [String]) -> String? {
         guard !ids.isEmpty else { return nil }
         guard let current = activeRow.flatMap({ ids.firstIndex(of: $0) }) else {
