@@ -217,30 +217,29 @@ public struct RecipientsView: View {
             LocalDataColumn(
                 key: PayeeColumns.name, title: strings.t("recipientsPage.col.recipient"), width: 260, minWidth: 200,
                 flexible: true
-            ) { payee in AnyView(nameCell(payee)) },
+            ) { payee in nameCell(payee) },
             LocalDataColumn(
                 key: PayeeColumns.account, title: strings.t("recipientsPage.col.account"), width: 200, minWidth: 120
-            ) { payee in AnyView(accountCell(payee)) },
+            ) { payee in accountCell(payee) },
             LocalDataColumn(
                 key: PayeeColumns.category, title: strings.t("recipientsPage.col.category"), width: 200, minWidth: 160
-            ) { payee in AnyView(categoryCell(payee)) },
+            ) { payee in categoryCell(payee) },
             LocalDataColumn(
                 key: PayeeColumns.notes, title: strings.t("recipientsPage.col.notes"), width: 220, minWidth: 120
-            ) { payee in AnyView(notesCell(payee)) },
+            ) { payee in notesCell(payee) },
             LocalDataColumn(
                 key: PayeeColumns.status, title: strings.t("recipientsPage.col.status"), width: 110, minWidth: 90
             ) { payee in
-                AnyView(
-                    VisionBadge(
-                        text: strings.t(
-                            payee.isActive ? "recipientsPage.statusActive" : "recipientsPage.statusInactive"),
-                        tone: .muted, small: true))
+                VisionBadge(
+                    text: strings.t(
+                        payee.isActive ? "recipientsPage.statusActive" : "recipientsPage.statusInactive"),
+                    tone: .muted, small: true)
             },
             LocalDataColumn(
                 key: "actions", title: "", width: 72, minWidth: 72, alignment: .trailing,
                 plainHeader: strings.t("table.edit")
             ) { payee in
-                AnyView(actionsCell(payee))
+                actionsCell(payee)
             },
         ]
     }

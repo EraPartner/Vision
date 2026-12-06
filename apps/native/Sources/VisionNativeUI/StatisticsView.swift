@@ -697,9 +697,8 @@ public struct StatisticsView: View {
         LocalDataColumn(
             key: "rank", title: "#", width: 56, minWidth: 40, sortable: false
         ) { row in
-            AnyView(
-                Text(String(ranks[row.id] ?? 0)).fontWeight(.medium).foregroundStyle(theme.secondaryLabel)
-                    .monospacedDigit())
+            Text(String(ranks[row.id] ?? 0)).fontWeight(.medium).foregroundStyle(theme.secondaryLabel)
+                .monospacedDigit()
         }
     }
     private var recipientOverview: some View {
@@ -839,18 +838,16 @@ public struct StatisticsView: View {
                 minWidth: 90, flexible: key == "name", alignment: key == "name" ? .leading : .trailing
             ) { row in
                 if key == "totalSpend" || key == "avgAmount" {
-                    return AnyView(
-                        MoneyText(
-                            amount: key == "totalSpend" ? row.totalSpend : row.avgAmount,
-                            currency: currency, settings: settings, signed: false, colored: false))
+                    MoneyText(
+                        amount: key == "totalSpend" ? row.totalSpend : row.avgAmount,
+                        currency: currency, settings: settings, signed: false, colored: false)
+                } else if key == "firstSeen" || key == "lastSeen" {
+                    Text(
+                        VisionFormat.appDate(
+                            key == "firstSeen" ? row.firstSeen : row.lastSeen, format: settings.dateFormat))
+                } else {
+                    Text(row.rawValue(key).string ?? "")
                 }
-                if key == "firstSeen" || key == "lastSeen" {
-                    return AnyView(
-                        Text(
-                            VisionFormat.appDate(
-                                key == "firstSeen" ? row.firstSeen : row.lastSeen, format: settings.dateFormat)))
-                }
-                return AnyView(Text(row.rawValue(key).string ?? ""))
             }
         }
     }

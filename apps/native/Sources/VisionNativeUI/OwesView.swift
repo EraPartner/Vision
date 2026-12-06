@@ -447,33 +447,31 @@ struct OwesRecentTransactions: View {
     private var columns: [LocalDataColumn<OwesRecentRow>] {
         [
             LocalDataColumn(key: "date", title: strings.t("txPage.col.date"), width: 120, minWidth: 100) { row in
-                AnyView(
-                    Text(row.date.isEmpty ? "—" : VisionFormat.appDate(row.date, format: settings.dateFormat))
-                        .monospacedDigit())
+                Text(row.date.isEmpty ? "—" : VisionFormat.appDate(row.date, format: settings.dateFormat))
+                    .monospacedDigit()
             },
             LocalDataColumn(
                 key: "description", title: strings.t("txPage.field.description"), width: 180, minWidth: 180,
                 flexible: true
             ) { row in
-                AnyView(
-                    Button(row.description) {
-                        model.openTransaction(row.id, label: row.description)
-                    }
-                    .buttonStyle(.visionLink)
-                    .lineLimit(1))
+                Button(row.description) {
+                    model.openTransaction(row.id, label: row.description)
+                }
+                .buttonStyle(.visionLink)
+                .lineLimit(1)
             },
             LocalDataColumn(key: "category", title: strings.t("txPage.col.category"), width: 180, minWidth: 180) { row in
-                AnyView(Text(row.category).lineLimit(1))
+                Text(row.category).lineLimit(1)
             },
             LocalDataColumn(
                 key: "amount", title: strings.t("txPage.col.amount"), width: 120, minWidth: 100, alignment: .trailing
             ) { row in
-                AnyView(MoneyText(amount: row.amount, currency: row.currency, settings: settings))
+                MoneyText(amount: row.amount, currency: row.currency, settings: settings)
             },
             LocalDataColumn(
                 key: "bankAccount", title: strings.t("txPage.field.bankAccount"), width: 160, minWidth: 160
             ) { row in
-                AnyView(Text(row.bankAccount).lineLimit(1))
+                Text(row.bankAccount).lineLimit(1)
             },
         ]
     }

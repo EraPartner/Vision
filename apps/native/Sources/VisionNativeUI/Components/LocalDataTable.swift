@@ -20,6 +20,22 @@ struct LocalDataColumn<Row>: Identifiable {
     var sortable = true
     let cell: (Row) -> AnyView
 
+    init<Cell: View>(
+        key: String, title: String, width: CGFloat, minWidth: CGFloat, flexible: Bool = false,
+        alignment: Alignment = .leading, plainHeader: String? = nil, sortable: Bool = true,
+        @ViewBuilder cell: @escaping (Row) -> Cell
+    ) {
+        self.key = key
+        self.title = title
+        self.width = width
+        self.minWidth = minWidth
+        self.flexible = flexible
+        self.alignment = alignment
+        self.plainHeader = plainHeader
+        self.sortable = sortable
+        self.cell = { row in AnyView(cell(row)) } // lint:allow any-view the table's single type-erasure point
+    }
+
     var id: String { key }
     /// Titled columns sort, filter and resize.
     var isTitled: Bool { !title.isEmpty }

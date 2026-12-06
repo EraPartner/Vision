@@ -53,6 +53,9 @@ swift test --package-path apps/native
 
 `bun run native:test-generators` also runs the Swift ban-list lint (`scripts/native-lint.ts`, ratchet in
 `apps/native/lint-baseline.txt`); annotate a justified exception with `// lint:allow <rule> <reason>`.
+The `any-view` ratchet rule keeps `AnyView` out of the UI: `LocalDataColumn` takes a typed
+`@ViewBuilder` cell and erases once inside the table's storage, so the only baseline hits are the
+dynamic shadow-layer folds and the tooltip's reusable `NSHostingView<AnyView>` panel.
 
 ## Install
 

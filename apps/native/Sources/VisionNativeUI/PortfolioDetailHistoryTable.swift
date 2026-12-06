@@ -54,39 +54,37 @@ struct PortfolioDetailHistoryTable: View {
             LocalDataColumn(
                 key: "type", title: strings.t("addPortTxn.type"), width: 170, minWidth: 130,
                 cell: { transaction in
-                    AnyView(
-                        VStack(alignment: .leading, spacing: 5) {
-                            VisionBadge(
-                                text: label(transaction.type.rawValue),
-                                tone: transaction.type == .fee || transaction.type == .tax ? .muted : .primary)
-                            Text(VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)).font(
-                                .caption
-                            ).foregroundStyle(theme.secondaryLabel)
-                        })
+                    VStack(alignment: .leading, spacing: 5) {
+                        VisionBadge(
+                            text: label(transaction.type.rawValue),
+                            tone: transaction.type == .fee || transaction.type == .tax ? .muted : .primary)
+                        Text(VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)).font(
+                            .caption
+                        ).foregroundStyle(theme.secondaryLabel)
+                    }
                 }),
             LocalDataColumn(
                 key: "note", title: strings.t("addPortTxn.note"), width: 260, minWidth: 180, flexible: true,
                 cell: { transaction in
-                    AnyView(
-                        VStack(alignment: .leading, spacing: 5) {
-                            if let units = transaction.units {
-                                let price = transaction.pricePerUnit ?? (units != 0 ? transaction.amount / units : 0)
-                                Text(
-                                    strings.t(
-                                        "invDetail.unitsAt",
-                                        [
-                                            "units": VisionFormat.decimal(
-                                                units, fractionDigits: 4, locale: shell.settings.numberFormat.locale),
-                                            "price": money(price, currency: transaction.currency),
-                                        ])
-                                ).font(.caption).monospacedDigit()
-                            }
-                            if let note = transaction.note { Text(note).font(.callout).textSelection(.enabled) }
-                            if transaction.incomeRecognitionRole == .includedInUnits {
-                                Text(strings.t("portfolio.inKindIncome")).font(.caption).foregroundStyle(
-                                    theme.secondaryLabel)
-                            }
-                        })
+                    VStack(alignment: .leading, spacing: 5) {
+                        if let units = transaction.units {
+                            let price = transaction.pricePerUnit ?? (units != 0 ? transaction.amount / units : 0)
+                            Text(
+                                strings.t(
+                                    "invDetail.unitsAt",
+                                    [
+                                        "units": VisionFormat.decimal(
+                                            units, fractionDigits: 4, locale: shell.settings.numberFormat.locale),
+                                        "price": money(price, currency: transaction.currency),
+                                    ])
+                            ).font(.caption).monospacedDigit()
+                        }
+                        if let note = transaction.note { Text(note).font(.callout).textSelection(.enabled) }
+                        if transaction.incomeRecognitionRole == .includedInUnits {
+                            Text(strings.t("portfolio.inKindIncome")).font(.caption).foregroundStyle(
+                                theme.secondaryLabel)
+                        }
+                    }
                 }),
             LocalDataColumn(
                 key: "amount", title: strings.t("form.addTransaction.amount"), width: 180, minWidth: 150,
@@ -94,52 +92,50 @@ struct PortfolioDetailHistoryTable: View {
                 cell: { transaction in
                     let debit = [.buy, .fee, .tax].contains(transaction.type)
                     let amount = debit ? -abs(transaction.amount) : abs(transaction.amount)
-                    return AnyView(
-                        VStack(alignment: .trailing, spacing: 5) {
-                            Text(money(amount, currency: transaction.currency, signed: true)).monospacedDigit()
-                                .foregroundStyle(
-                                    transaction.incomeRecognitionRole == .includedInUnits
-                                        ? theme.secondaryLabel : debit ? theme.loss : theme.gain)
-                            if let fees = transaction.fees, fees > 0 {
-                                Text(
-                                    strings.t("invDetail.fee", ["amount": money(fees, currency: transaction.currency)])
-                                ).font(.caption).foregroundStyle(theme.secondaryLabel)
-                            }
-                            if let taxes = transaction.taxes, taxes > 0 {
-                                Text(
-                                    strings.t("invDetail.tax", ["amount": money(taxes, currency: transaction.currency)])
-                                ).font(.caption).foregroundStyle(theme.secondaryLabel)
-                            }
-                        })
+                    VStack(alignment: .trailing, spacing: 5) {
+                        Text(money(amount, currency: transaction.currency, signed: true)).monospacedDigit()
+                            .foregroundStyle(
+                                transaction.incomeRecognitionRole == .includedInUnits
+                                    ? theme.secondaryLabel : debit ? theme.loss : theme.gain)
+                        if let fees = transaction.fees, fees > 0 {
+                            Text(
+                                strings.t("invDetail.fee", ["amount": money(fees, currency: transaction.currency)])
+                            ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                        }
+                        if let taxes = transaction.taxes, taxes > 0 {
+                            Text(
+                                strings.t("invDetail.tax", ["amount": money(taxes, currency: transaction.currency)])
+                            ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                        }
+                    }
                 }),
             LocalDataColumn(
                 key: "actions", title: "", width: 76, minWidth: 76,
                 cell: { transaction in
-                    AnyView(
-                        HStack {
-                            if holding.isActive, let investment = model.investment(id: holding.id) {
-                                Button {
-                                    editing.beginEditTransaction(investment: investment, transaction: transaction)
-                                } label: {
-                                    Image(systemName: "pencil")
-                                }.buttonStyle(.vision(.ghost, size: .iconSm))
-                                    .accessibilityLabel(
-                                        strings.t("aria.editTransaction") + ": " + label(transaction.type.rawValue) + " · "
-                                            + VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)
-                                    )
-                                    .disabled(!model.historyComplete || model.historyLoading)
-                                Button(role: .destructive) {
-                                    editing.confirmDeleteTransaction(transaction: transaction)
-                                } label: {
-                                    Image(systemName: "trash")
-                                }
-                                .buttonStyle(.vision(.ghost, size: .iconSm)).accessibilityLabel(
-                                    strings.t("aria.deleteTransaction") + ": " + label(transaction.type.rawValue) + " · "
+                    HStack {
+                        if holding.isActive, let investment = model.investment(id: holding.id) {
+                            Button {
+                                editing.beginEditTransaction(investment: investment, transaction: transaction)
+                            } label: {
+                                Image(systemName: "pencil")
+                            }.buttonStyle(.vision(.ghost, size: .iconSm))
+                                .accessibilityLabel(
+                                    strings.t("aria.editTransaction") + ": " + label(transaction.type.rawValue) + " · "
                                         + VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)
                                 )
                                 .disabled(!model.historyComplete || model.historyLoading)
+                            Button(role: .destructive) {
+                                editing.confirmDeleteTransaction(transaction: transaction)
+                            } label: {
+                                Image(systemName: "trash")
                             }
-                        })
+                            .buttonStyle(.vision(.ghost, size: .iconSm)).accessibilityLabel(
+                                strings.t("aria.deleteTransaction") + ": " + label(transaction.type.rawValue) + " · "
+                                    + VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)
+                            )
+                            .disabled(!model.historyComplete || model.historyLoading)
+                        }
+                    }
                 }),
         ]
     }
