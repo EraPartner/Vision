@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createDatabase } from "../../apps/node-backend/scripts/db-file.ts";
 import { openDatabase } from "../../apps/node-backend/src/database/connection.ts";
+import { runMigrations } from "../../apps/node-backend/src/database/migrate.ts";
 import {
   APPS,
   compareDatabases,
@@ -19,10 +19,14 @@ function home(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "native-data-test-"));
 }
 
-/** A migrated Vision database with one account, as each app keeps it. */
+/**
+ * A migrated Vision database in WAL mode with one account, as each app keeps
+ * it. Not createDatabase: leaving WAL needs exclusive access, which the macOS
+ * runner refused while the migration connection still held the file.
+ */
 async function vision(file: string, accountName = "Checking"): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  await createDatabase(file);
+  await runMigrations(file, { skipBackup: true });
   const db = openDatabase(file, "writer");
   try {
     db.prepare(
