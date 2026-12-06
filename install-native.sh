@@ -24,15 +24,21 @@ set -euo pipefail
 #   --measure  implies --debug; after installing, runs the end-to-end smoke CI runs for the
 #              native-only and retained modes (and the Electron Vision Demo when it is
 #              installed) and prints their memory side by side. It quits the apps it starts.
+#   --copy-real-data
+#              standard variant only: after installing, copy Vision's database and attachments
+#              into Vision Native (`bun run native:copy-real -- --execute`). Vision is only
+#              read; Vision Native's previous data is kept as a `.previous-<hex>` generation.
 
 CONFIGURATION=Release
 MEASURE=0
+COPY_REAL_DATA=0
 for arg in "$@"; do
   case "$arg" in
     --debug) CONFIGURATION=Debug ;;
     --measure) CONFIGURATION=Debug; MEASURE=1 ;;
+    --copy-real-data) COPY_REAL_DATA=1 ;;
     *)
-      echo "ERROR: unknown option $arg (use --debug or --measure)."
+      echo "ERROR: unknown option $arg (use --debug, --measure or --copy-real-data)."
       exit 1
       ;;
   esac
@@ -66,6 +72,10 @@ echo "    Repo: $REPO_PATH"
 echo "    Variant: $VARIANT ($APP_NAME), $CONFIGURATION"
 if [ "$MEASURE" = "1" ] && { [ "$VARIANT" != "demo" ] || [ "${VISION_NATIVE_SKIP_PAYLOAD:-}" = "1" ]; }; then
   echo "ERROR: --measure needs the Demo variant with its payload."
+  exit 1
+fi
+if [ "$COPY_REAL_DATA" = "1" ] && [ "$VARIANT" != "standard" ]; then
+  echo "ERROR: --copy-real-data needs VISION_NATIVE_VARIANT=standard."
   exit 1
 fi
 
@@ -190,13 +200,26 @@ fi
 # the new bundle with ditto.
 install_app_bundle "$APP_SRC" "$APP_DEST"
 
+if [ "$COPY_REAL_DATA" = "1" ]; then
+  echo "==> Copying Vision's data into $APP_NAME..."
+  (cd "$REPO_PATH" && bun scripts/native-data.ts copy-real --execute)
+fi
+
 echo ""
 echo "  $APP_NAME installed successfully."
 echo "  Open it with:"
 echo "    open \"$APP_DEST\""
 echo ""
-echo "  It starts its own backend on a synthetic Demo SQLite database in"
+if [ "$VARIANT" = "demo" ]; then
+  echo "  It starts its own backend on a synthetic Demo SQLite database in"
+else
+  echo "  It runs its backend in-process on its own SQLite database in"
+fi
 echo "  ~/Library/Application Support/$APP_NAME/. Your Vision and Vision Demo data are untouched."
+if [ "$VARIANT" = "standard" ]; then
+  echo "  Copy (or refresh) your Vision data into it: bun run native:copy-real -- --execute"
+  echo "  Compare the two afterwards (read-only):    bun run native:compare -- --real"
+fi
 if [ "$VARIANT" = "demo" ]; then
   echo "  Reset its synthetic dataset with: bun run demo:reset-vision-native (then reopen it)."
 fi

@@ -4,6 +4,7 @@
   "ignoreBinaries": [
     "caffeinate",
     "mkfifo",
+    "pgrep",
     "build.ts"
   ],
   "ignoreIssues": {

@@ -8,7 +8,7 @@ tags:
 description: Build, operate, diagnose, back up, and restore Vision's bundled native macOS runtime and its SQLite database.
 aliases: [native Vision, macOS runtime]
 related_code:
-  ["packaging/electron/runtime/native.ts", "packaging/electron/main.ts"]
+  ["packaging/electron/runtime/native.ts", "packaging/electron/main.ts", "scripts/native-data.ts"]
 ---
 
 # Native macOS Runtime Guide
@@ -130,6 +130,40 @@ Reset only the isolated Demo data with:
 ```bash
 bun run demo:reset-native
 ```
+
+## Comparing the TypeScript and Swift apps
+
+While the Electron apps (`Vision`, `Vision Demo`) and the Swift apps (`Vision Native`,
+`Vision Native Demo`, see [[docs/adr/272-swift-app-drops-bun|ADR-272]]) run side by side, each
+keeps its own data folder. `scripts/native-data.ts` copies data between them and compares it.
+Every command is a dry run until it gets `--execute`; `compare` only reads.
+
+```bash
+VISION_NATIVE_VARIANT=standard ./install-native.sh --copy-real-data   # install Vision Native.app, then copy
+bun run native:copy-real -- --execute                    # copy or refresh Vision -> Vision Native
+bun run native:demo-sync -- --from seed --execute        # both Demos restore their seed on next launch
+bun run native:demo-sync -- --from electron --execute    # Vision Demo's data -> Vision Native Demo
+bun run native:demo-sync -- --from native --execute      # Vision Native Demo's data -> Vision Demo
+bun run native:compare -- --real                         # Vision vs Vision Native
+bun run native:compare -- --demo --ignore user_settings  # the two Demos
+```
+
+- A copy takes a verified `VACUUM INTO` snapshot of the source database, which is safe while the
+  source app runs, and copies its `attachments/`. The source is only read. The destination must be
+  quit and have no unfinished database or attachment switch; its current `database/` and
+  `attachments/` are kept as `.previous-<hex>` siblings. A Demo destination loses a pending
+  reset request, which would otherwise restore the seed over the copy. Settings, Keychain keys
+  and `runtime.env` are not copied.
+- On its next launch the destination applies any pending migration after its verified
+  pre-migration copy. A source at a newer schema than the destination app's migrations is not
+  supported: build both apps from one commit.
+- `--from seed` warns when the two installed Demos package different seeds.
+- `compare` snapshots both databases into a private temporary directory, compares every table
+  by primary key (or rowid) with each value's type and exact text, and deletes the snapshots. It
+  prints table, column and row-key names only, never values, and exits 2 when anything differs.
+  Tables the backend writes on its own (`user_settings`) or that record when a migration ran
+  (`vision_migrations.applied_at`, when each app migrated its own copy) can differ without a
+  data difference; `--ignore` skips tables.
 
 ## Lifecycle and diagnostics
 
