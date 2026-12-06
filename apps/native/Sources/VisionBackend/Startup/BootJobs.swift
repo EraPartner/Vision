@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The two boot duties of the Bun entry point (`apps/node-backend/src/main.ts` `start()`)
 /// that sit outside `runWarmupTasks` (P29, ADR-272): the analysis monitor scheduler and the

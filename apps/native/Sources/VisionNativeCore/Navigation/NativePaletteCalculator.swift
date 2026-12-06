@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The command palette's inline answers (`lib/commandPalette.ts` and
 /// `lib/nativePaletteAnswer.ts`) without a web document: locale-aware arithmetic and

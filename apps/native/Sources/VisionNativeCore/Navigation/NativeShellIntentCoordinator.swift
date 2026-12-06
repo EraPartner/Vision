@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Session-owned native actions, independent of any one settings/model graph. The SDK
 /// must opt in explicitly and keep this same object for an ordinary graph rebuild.

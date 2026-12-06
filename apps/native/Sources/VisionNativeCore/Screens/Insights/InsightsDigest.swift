@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 public struct StatisticsDigest: Decodable, Equatable, Sendable {

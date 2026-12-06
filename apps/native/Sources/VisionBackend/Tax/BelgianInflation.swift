@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The parsing rules of `services/belgianInflationService.ts`: month-input normalisation, the
 /// month-name table, the numeric leaf parser, the generic provider-row flattening (EN/NL/FR

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum PortfolioWriteValue: Encodable, Equatable, Sendable {
     case null

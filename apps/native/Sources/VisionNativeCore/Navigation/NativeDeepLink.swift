@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `<scheme>://open<route>`: the link Chart Builder copies to share a chart, which opens the
 /// app at that route. The Electron app shared `http://localhost:<port>/…`, a page its backend

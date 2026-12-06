@@ -1,5 +1,5 @@
 import CryptoKit
-import Foundation
+public import Foundation
 
 /// scrypt (RFC 7914) as Node's `crypto.scryptSync` computes it: PBKDF2-HMAC-SHA256 with one
 /// iteration around ROMix over BlockMix with Salsa20/8.

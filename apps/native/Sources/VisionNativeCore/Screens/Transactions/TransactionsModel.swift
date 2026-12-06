@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The inline row editor (`VirtualDataTable`'s editing row): the Date and Amount editors.

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The analysis import and export file formats: a scenario CSV or a Vision workbook.
 public enum AnalysisInterchangeFormat: String, CaseIterable, Sendable {

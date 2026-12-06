@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Specializes the OpenAPI operation's untyped aggregation data without changing its
 /// endpoint or the API client's envelope, authorization, retry, or error behavior.

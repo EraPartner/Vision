@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The migrations this build was written against (ADR-270 decision 3). `MigrationRunner` applies
 /// the payload's `db/migrations` before the backend opens the file (ADR-272); the opener then

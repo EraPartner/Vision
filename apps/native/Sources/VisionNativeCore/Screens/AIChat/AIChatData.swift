@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum AIChatMode: String, Sendable { case chat, investigation }
 public enum AIChatStreamStatus: String, Sendable {

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 extension Decimal {
     /// An exact decimal from a source literal, such as `Decimal.literal("0.005")`.

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Facts about Vision's SQLite database file that the app can read without the backend or
 /// the bundled Bun (ADR-263), ported from `packaging/electron/runtime/database-stats.ts`:

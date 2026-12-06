@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A JSON value with JavaScript-like field reads, used for the persisted runtime files
 /// (`runtime-state.json`, PID records, manifests, `settings.json`) that the Electron

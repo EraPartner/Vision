@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A row field as `VirtualDataTable` reads it for search, column filters and sort: the raw
 /// value under the column's key, not the rendered cell.

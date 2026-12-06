@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The state of the Import & export page (`ImportPage` with `TransactionImportCard` and

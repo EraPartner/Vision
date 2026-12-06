@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// `UpdateMode` (packaging/electron/updater.ts): `native` installs the packaged app from the

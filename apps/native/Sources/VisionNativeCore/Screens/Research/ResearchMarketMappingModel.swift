@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Confirmation state is bound to a single instrument. Closing keeps the same-context draft.

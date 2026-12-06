@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A route of the web app's router: a path and its query, as `pathname + search`.
 public struct NativeRoute: Equatable, Sendable {

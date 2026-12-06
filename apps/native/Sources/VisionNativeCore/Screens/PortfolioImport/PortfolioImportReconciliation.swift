@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The reviewed-session contract of ADR-236 and ADR-239: a statement scope, optional per-statement
 /// policies and the owner's per-row answers. The server rebuilds the plan at commit time, so the

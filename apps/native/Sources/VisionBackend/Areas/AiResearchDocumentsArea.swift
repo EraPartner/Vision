@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// `POST /api/ai-research/documents` (operationId `createAiResearchDocument`): the multipart

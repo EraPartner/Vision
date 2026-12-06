@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The `kind` of a research presentation request. A kind this client does not know is rejected.
 public enum ResearchPresentationKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {

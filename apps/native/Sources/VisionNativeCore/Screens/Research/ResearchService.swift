@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol ResearchService: Sendable {
     func researchSearch(query: String) async throws -> ResearchSnapshot<ResearchSearchData>

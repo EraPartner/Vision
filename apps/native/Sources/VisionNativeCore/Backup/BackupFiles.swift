@@ -1,5 +1,5 @@
 import Darwin
-import Foundation
+public import Foundation
 import Security
 
 /// A backup or restore failure with the message Electron's `Error` carries. The bridge

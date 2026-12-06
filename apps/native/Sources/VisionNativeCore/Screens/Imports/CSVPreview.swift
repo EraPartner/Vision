@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `useCsvPreview`: the header row and up to five data rows of a CSV, parsed on the Mac from
 /// the first `peekBytes` of the file (the file never goes to the backend for this preview).

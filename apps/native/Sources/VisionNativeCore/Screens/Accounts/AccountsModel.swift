@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Which accounts screen is on screen: the hub or one account's detail.

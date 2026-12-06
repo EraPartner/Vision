@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The admin API calls of `/admin`, `/admin/providers` and `/admin/endpoints`

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The API calls of `/recipients` (apps/frontend/src/lib/api/recipients.ts), so tests can
 /// use a fake. The method names say "payee" so they do not clash with the recipient calls

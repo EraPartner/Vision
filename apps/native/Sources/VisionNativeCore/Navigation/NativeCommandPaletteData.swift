@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum NativeCommandPaletteAction: Equatable, Sendable {
     case navigate(NativeRoute)

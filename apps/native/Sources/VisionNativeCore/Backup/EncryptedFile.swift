@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The encrypted format of `packaging/electron/backup/encrypted-file.ts`:
 ///

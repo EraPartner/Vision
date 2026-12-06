@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol PortfolioTaxService: Sendable {
     func portfolioTaxDashboard(year: Int, currency: CurrencyCode) async throws -> PortfolioTaxDashboard

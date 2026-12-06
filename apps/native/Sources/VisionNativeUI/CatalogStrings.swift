@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// The web app's `t()` over the generated string tables (`Resources/Strings/<language>.json`,

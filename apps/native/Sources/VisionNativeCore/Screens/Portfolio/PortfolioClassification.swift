@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// A holding of the Classify holdings sheet with its direct classification (ADR-267).

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A menu or dock action the native shell performs (Electron's `ElectronMenuAction`).
 public struct MenuAction: Hashable, Sendable {

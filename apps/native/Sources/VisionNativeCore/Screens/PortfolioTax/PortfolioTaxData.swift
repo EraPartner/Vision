@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The server runs the existing portfolio-tax TypeScript estimators. Native code only
 /// displays their results; settings values retain Decimal precision independently of CAS tokens.

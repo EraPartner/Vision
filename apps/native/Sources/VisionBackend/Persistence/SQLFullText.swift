@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 // to_tsvector('simple'), websearch_to_tsquery('simple'), `@@` and ts_rank_cd (fts.ts).

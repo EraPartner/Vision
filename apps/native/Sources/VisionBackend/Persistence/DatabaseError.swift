@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import SQLite3
 
 /// A database failure as the PostgreSQL error Vision's services already handle: a port of

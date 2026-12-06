@@ -1,5 +1,5 @@
 import CryptoKit
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// The database-file operations of `apps/node-backend/scripts/db-file.ts` (the payload's

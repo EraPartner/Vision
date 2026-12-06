@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The portfolio performance snapshots of `services/portfolio/snapshotBuilder.ts`
 /// (`computeDailySnapshots` and `computeAndStoreSnapshots`): the day walk from the first data

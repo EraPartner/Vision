@@ -1,5 +1,5 @@
 import Darwin
-import Foundation
+public import Foundation
 import Synchronization
 
 /// Hands freed heap pages back to the system. A burst of decoded API answers, chart series and

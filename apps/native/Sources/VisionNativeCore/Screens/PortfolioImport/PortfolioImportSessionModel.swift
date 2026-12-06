@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Where one statement of the session stands.

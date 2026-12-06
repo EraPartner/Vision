@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct NativeTaxPrintLocalState: Equatable, Sendable {
     public var comparisonYear: Int?

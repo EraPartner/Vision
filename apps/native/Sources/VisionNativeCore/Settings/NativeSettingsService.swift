@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Raw values and opaque compare-and-swap baselines are deliberately separate from display defaults.
 public struct NativeSettingsRecord: Codable, Equatable, Sendable {

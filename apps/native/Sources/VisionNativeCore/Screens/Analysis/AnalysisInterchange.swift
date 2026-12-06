@@ -1,5 +1,5 @@
 import CryptoKit
-import Foundation
+public import Foundation
 
 /// Failure of a value-only Analysis import or export; the message is shown to the person as is.
 public struct AnalysisInterchangeError: Error, LocalizedError, Equatable, Sendable {

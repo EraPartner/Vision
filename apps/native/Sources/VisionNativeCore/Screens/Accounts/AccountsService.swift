@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The API calls of `/accounts` and `/accounts/:id` (apps/frontend/src/lib/api/accounts.ts,
 /// transactions.ts, plannedTransactions.ts and portfolio.ts), so tests can use a fake.

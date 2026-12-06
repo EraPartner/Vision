@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The routes of `/accounts` and `/accounts/:id` (apps/frontend/src/pages/AccountsPage.tsx and
 /// AccountDetailPage.tsx). The hub reads no query parameters, so the retired

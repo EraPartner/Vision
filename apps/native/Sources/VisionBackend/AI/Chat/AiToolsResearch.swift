@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// The research tools of `services/aiChat/tools/research.ts`: the bounded public market and

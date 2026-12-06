@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// `LinkTransactionDialog` (Mark {name} as paid): the filters, the debounced candidate

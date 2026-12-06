@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct AIResearchDocument: Codable, Equatable, Sendable, Identifiable {
     public let raw: TaxValue

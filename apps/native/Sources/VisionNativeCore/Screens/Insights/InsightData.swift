@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Financial aggregates decode directly into Decimal, before any chart converts them to
 /// coordinates. The TypeScript aggregation service remains the source of every total.

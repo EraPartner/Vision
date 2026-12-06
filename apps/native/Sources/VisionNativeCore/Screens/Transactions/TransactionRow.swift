@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The localized fallbacks a row shows for a missing category or payee (`TableTransaction`'s
 /// `t("txPage.field.uncategorized")` and `t("txPage.field.unknown")`).

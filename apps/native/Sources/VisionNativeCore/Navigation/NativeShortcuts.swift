@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// What a key press on a native screen does.
 public enum ShortcutOutcome: Equatable, Sendable {

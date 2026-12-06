@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The web shell's glass look for the native shell: `.glass-chrome` of the sidebar rail and
 /// the active menu button (apps/frontend/src/index.css, components/ui/sidebar.tsx), from

@@ -233,7 +233,7 @@ export function generateNavigation(
 
   return [
     generatedHeader(SOURCE, COMMAND),
-    "import Foundation",
+    "public import Foundation",
     "",
     "/// `NAV_SECTIONS`, `ADMIN_SECTION` and `FOOTER_NAV_ITEMS` of apps/frontend/src/lib/navigation.ts.",
     "public enum NavigationRegistry {",

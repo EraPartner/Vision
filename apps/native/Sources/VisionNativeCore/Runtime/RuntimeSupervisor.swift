@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The supervisor's lifecycle, for logs and tests.
 public enum RuntimePhase: Sendable, Equatable {

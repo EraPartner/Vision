@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct TaxDeductionSuggestion: Decodable, Equatable, Sendable, Identifiable {
     public let id: String

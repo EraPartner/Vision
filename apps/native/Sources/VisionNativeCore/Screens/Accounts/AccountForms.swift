@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The option lists of the Add / Edit account sheet (AddAccountDialog.tsx).
 public enum AccountOptions {

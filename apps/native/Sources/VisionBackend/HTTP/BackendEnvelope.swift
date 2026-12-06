@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// An error the TypeScript backend raises as an `AppError` subclass

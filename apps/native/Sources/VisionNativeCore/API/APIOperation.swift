@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// An HTTP method of an OpenAPI operation.
 public enum HTTPMethod: String, Sendable, CaseIterable {

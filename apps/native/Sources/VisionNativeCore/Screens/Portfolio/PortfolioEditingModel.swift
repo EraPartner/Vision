@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 public enum PortfolioEditingPresentation: String, Sendable { case investment, transaction }

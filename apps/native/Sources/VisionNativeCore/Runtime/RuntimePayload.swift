@@ -1,5 +1,5 @@
 import CryptoKit
-import Foundation
+public import Foundation
 
 /// Where the runtime payload (the migrations and the Apple Foundation Models helper; no Bun
 /// since ADR-272) and the synthetic Demo seed were found.

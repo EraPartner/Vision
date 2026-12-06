@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Coordinates year-scoped reads and structural settings edits. Monetary results remain server-owned.

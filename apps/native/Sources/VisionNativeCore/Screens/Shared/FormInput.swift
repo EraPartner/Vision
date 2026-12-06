@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The web app's number-field parsing and formatting (apps/frontend/src/utils/currency.ts
 /// and lib/decimal.ts) in the four app number formats.

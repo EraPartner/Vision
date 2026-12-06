@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The route of the Planned page and its one URL parameter.
 public enum PlannedPaymentsRoute {

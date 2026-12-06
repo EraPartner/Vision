@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// PostgreSQL jsonb text semantics for SQLite: a port of
 /// `apps/node-backend/src/database/sqlite/jsonb.ts` (ADR-263, ADR-270).

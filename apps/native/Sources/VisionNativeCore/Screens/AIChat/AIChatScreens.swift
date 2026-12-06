@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Both workflows remain mounted through mode changes; only a real route exit retires page reads.

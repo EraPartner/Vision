@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol AnalysisMonitorsService: Sendable {
     func monitorRules(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorRule>

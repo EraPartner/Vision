@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// An editable row of the inspector's Details (`InfoEditableField`).

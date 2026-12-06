@@ -1,5 +1,5 @@
 import Darwin
-import Foundation
+public import Foundation
 
 /// A bundle opened for restore (`OpenedBundle`). `cleanup()` removes its temporary directory.
 public struct OpenedBundle: Sendable {

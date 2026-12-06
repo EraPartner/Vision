@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Instant-apply settings live for the application lifetime. Closing the sheet does not cancel persistence.

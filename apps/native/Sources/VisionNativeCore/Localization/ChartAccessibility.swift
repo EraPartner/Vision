@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Spoken one-line data summaries for charts, the native counterpart of the web's
 /// `components/charts/chartAria.ts`. The web puts them on each chart's `role="img"` label;

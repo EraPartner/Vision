@@ -1,5 +1,5 @@
 import CryptoKit
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// `routes/importRoutes.ts`'s upload half: the multipart CSV endpoints the client writes by

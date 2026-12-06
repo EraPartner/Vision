@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Localized shell strings from the same `i18n/source/<lang>.json` the Electron shell ships
 /// (as `packaging/electron/i18n`); the app bundle carries copies in `Resources/i18n/`.

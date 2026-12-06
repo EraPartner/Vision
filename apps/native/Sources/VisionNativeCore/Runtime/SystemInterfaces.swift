@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 // Seams for everything the runtime does to the operating system. The live
 // implementations are in LocalSystem.swift; tests inject fakes, as

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The planned-payment API calls of `/planned` (apps/frontend/src/lib/api/planned.ts and the

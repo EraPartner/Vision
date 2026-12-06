@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The investigation request enums are the generated ones; the response-only vocabularies below
 /// (packages/types/src/aiResearch.ts, contracts/researchAi.ts) have no generated model.

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The person whose detail `/owes` shows (`selectedRecipient`).

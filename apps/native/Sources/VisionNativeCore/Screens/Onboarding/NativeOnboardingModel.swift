@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 @MainActor @Observable public final class NativeOnboardingModel {

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A provider's answer to a GET: the status and the body bytes.
 public struct ProviderResponse: Sendable, Equatable {

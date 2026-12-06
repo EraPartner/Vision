@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// The portfolio FX backfill of `services/currency/currencyConversionService.ts`

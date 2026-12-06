@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// `assertNetworkAllowed(source)` of apps/node-backend/src/lib/networkPolicy.ts (ADR-271) in

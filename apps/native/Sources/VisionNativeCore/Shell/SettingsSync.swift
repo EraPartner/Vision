@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// GET and PUT against the backend's settings API.
 public protocol SettingsTransport: Sendable {

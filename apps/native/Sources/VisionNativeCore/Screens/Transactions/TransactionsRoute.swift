@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The routes of `/transactions` and `/owes` and the query parameters of `/transactions`
 /// (apps/frontend/src/pages/TransactionsPage.tsx).

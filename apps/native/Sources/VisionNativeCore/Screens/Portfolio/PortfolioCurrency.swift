@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The reporting currency of the portfolio, tax and import screens as a validated code.
 /// `NativeAppSettings.defaultCurrency` is stored text (the settings page does not change its

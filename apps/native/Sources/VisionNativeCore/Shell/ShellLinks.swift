@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The fixed external links (`REPOSITORY_URL`, `DOCUMENTATION_URL` in packaging/electron/main.ts).
 public enum ShellLinks {

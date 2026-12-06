@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol NetWorthService: Sendable {
     func netWorth(currency: CurrencyCode, limit: Int?, offset: Int?) async throws -> OpenAPI.NetWorthResponse

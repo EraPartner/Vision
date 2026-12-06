@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// The orchestration of `services/belgianInflationService.ts` around the already-ported

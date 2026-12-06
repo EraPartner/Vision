@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// What the detail column shows for the current route.

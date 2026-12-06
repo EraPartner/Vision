@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// A column sort of the table data editor (`TableSort`).

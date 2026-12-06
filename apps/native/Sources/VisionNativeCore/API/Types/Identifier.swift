@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The phantom type that makes one entity's identifier a distinct Swift type, so an
 /// `AccountID` can never be passed where a `TransactionID` is expected. Conforming tags

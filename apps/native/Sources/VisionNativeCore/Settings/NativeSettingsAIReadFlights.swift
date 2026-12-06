@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Only pending, typed AI-status requests are shared. Completed values live in source-scoped model receipts.
 public actor NativeSettingsAIReadFlights {

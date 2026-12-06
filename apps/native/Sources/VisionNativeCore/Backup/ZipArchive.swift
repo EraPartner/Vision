@@ -1,5 +1,5 @@
 import Compression
-import Foundation
+public import Foundation
 
 /// CRC-32 (IEEE 802.3, reflected 0xEDB88320) as zip stores it.
 public struct CRC32: Sendable {

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The five asset pages under `/portfolio/:segment` (StocksPage, CryptoPage, MetalsPage,
 /// RealEstatePage, SavingsPage). The raw value is the route segment.

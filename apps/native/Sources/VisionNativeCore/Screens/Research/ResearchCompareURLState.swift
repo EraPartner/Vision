@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The compare page tab (`useTabParam(["performance", "fundamentals"])`).
 public enum ResearchCompareTab: String, CaseIterable, Sendable {

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The lookup details tab (`useTabParam(["fundamentals", "analyst", "news"])`).

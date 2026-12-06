@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Report presentation only. The backend overview selects and computes every fiscal figure.
 public enum NativeTaxReportContext {

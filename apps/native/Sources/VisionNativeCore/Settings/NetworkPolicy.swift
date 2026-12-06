@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// `priceRefresh` in `app_settings` (Settings › Privacy, ADR-271): how often holdings' prices are

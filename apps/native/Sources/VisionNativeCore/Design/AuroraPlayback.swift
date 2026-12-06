@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// What the aurora layers should be doing (`resolveAuroraMode`, shaderAuroraMode.ts).

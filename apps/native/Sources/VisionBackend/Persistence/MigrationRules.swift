@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A refusal of the migration runner, with the message `migrate.ts` gives (`MigrationError`).
 public struct MigrationError: Error, Equatable, Sendable, CustomStringConvertible {

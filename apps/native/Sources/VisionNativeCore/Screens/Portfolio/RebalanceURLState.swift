@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct RebalanceDraftRow: Equatable, Sendable {
     public var sleeve: String

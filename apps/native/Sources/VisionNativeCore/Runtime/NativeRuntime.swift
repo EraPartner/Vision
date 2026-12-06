@@ -1,5 +1,5 @@
 import Darwin
-import Foundation
+public import Foundation
 
 /// How an in-process backend start ended (ADR-272): the database it opened and the
 /// migrations it applied first.

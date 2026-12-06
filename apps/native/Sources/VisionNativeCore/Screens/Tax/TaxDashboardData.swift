@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Server-owned monetary data: never reconstruct tax estimates from input fields in Swift.
 public struct TaxDashboardData: Decodable, Sendable {

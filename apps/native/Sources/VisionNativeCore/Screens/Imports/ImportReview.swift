@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The calls of the Review import page (apps/frontend/src/lib/api/imports.ts,

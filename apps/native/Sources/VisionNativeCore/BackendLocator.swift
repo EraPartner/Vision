@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// What to do with the `VISION_NATIVE_BACKEND_URL` developer override.
 public enum BackendOverride: Equatable, Sendable {

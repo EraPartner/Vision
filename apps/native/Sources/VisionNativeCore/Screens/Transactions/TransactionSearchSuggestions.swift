@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The search field's suggestion dropdown (`TransactionSearchSuggestions`): quick filters that
 /// merge URL parameters into the filter set, and the four sub-forms (Amount equals, Amount

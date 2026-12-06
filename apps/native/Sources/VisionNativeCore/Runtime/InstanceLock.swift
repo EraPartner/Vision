@@ -1,5 +1,5 @@
 import Darwin
-import Foundation
+public import Foundation
 
 /// `Darwin.flock` resolves to the `struct flock` initializer in Swift, so bind the
 /// syscall by symbol name instead.

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The currency the analysis, AI, report and research screens fall back to when no valid
 /// currency is configured: the web app's `EUR` default (`DEFAULT_CURRENCY`).

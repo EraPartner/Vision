@@ -1,6 +1,6 @@
 import CryptoKit
 import Darwin
-import Foundation
+public import Foundation
 import Security
 
 /// A value guarded by a lock, for state shared with Foundation callbacks.

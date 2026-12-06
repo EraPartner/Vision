@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol AIInvestigationService: Sendable {
     func investigationCreate(_ input: TaxValue) async throws -> AIInvestigation

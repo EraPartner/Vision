@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// The slice of the settings store `createDailyJob` reads and writes, the same shape as

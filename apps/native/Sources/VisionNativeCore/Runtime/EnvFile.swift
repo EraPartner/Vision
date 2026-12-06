@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The runtime id (`normalizeRuntimeId`).
 public struct RuntimeNames: Sendable, Equatable {

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// The mutable `warmupStatus` record `main.ts` owns: a tri-state flag per warm task

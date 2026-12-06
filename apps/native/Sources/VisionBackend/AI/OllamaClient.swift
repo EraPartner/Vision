@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// An Ollama client failure, as `OllamaError` of `integrations/ollama/client.ts`: the message
 /// the routes and the health answer carry, plus the machine-readable `status` and `code`.

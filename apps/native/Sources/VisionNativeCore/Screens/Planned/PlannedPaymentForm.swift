@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The Direction control: it owns the sign of the stored amount (money out is negative).

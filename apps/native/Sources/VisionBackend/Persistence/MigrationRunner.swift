@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The migration runner of `apps/node-backend/src/database/migrate.ts` over a real database
 /// file (P29, ADR-272): the SQL around the rules of `MigrationRules`.

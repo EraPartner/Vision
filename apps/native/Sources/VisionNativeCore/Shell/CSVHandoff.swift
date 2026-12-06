@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Finder "open with" and dock drops of a CSV (`forwardCsvOpen` in packaging/electron/main.ts):
 /// the shell reads the file and hands its contents to the import page as `app:csv-opened`,

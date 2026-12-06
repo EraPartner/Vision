@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A gradient stop of a glass recipe: a theme colour at an alpha, `hsl(var(--glass-x) / alpha) location`.
 public struct GlassStop: Equatable, Sendable {

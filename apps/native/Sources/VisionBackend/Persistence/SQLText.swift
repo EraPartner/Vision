@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// Text functions with PostgreSQL semantics for Vision's C-locale database: a port of

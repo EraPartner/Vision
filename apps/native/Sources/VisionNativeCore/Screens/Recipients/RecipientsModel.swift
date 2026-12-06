@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The inline edit of one payee row: the name and notes inputs.

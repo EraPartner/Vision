@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `NavSectionId` in apps/frontend/src/lib/navigation.ts.
 public enum NavSectionID: String, CaseIterable, Sendable {

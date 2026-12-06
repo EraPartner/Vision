@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// A summary tile of the overview (`OverviewCard`).

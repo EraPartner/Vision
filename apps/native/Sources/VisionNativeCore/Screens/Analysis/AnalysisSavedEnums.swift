@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `SavedAnalysis.refreshMode`. The decoder of a saved analysis rejects `.unknown`, as it always rejected other values.
 public enum AnalysisRefreshMode: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {

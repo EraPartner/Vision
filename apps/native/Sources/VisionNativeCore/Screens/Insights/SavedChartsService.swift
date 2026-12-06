@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol SavedChartsService: Sendable {
     func savedCharts() async throws -> [OpenAPI.SavedChart]

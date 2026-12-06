@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `SplashThemeColors`: the active theme's HSL component strings ("158 64% 52%").
 public struct SplashTheme: Equatable, Sendable {

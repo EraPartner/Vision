@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Existing desktop host contracts. Picker cancellation is nil; missing receipts are not success.
 @MainActor public protocol NativeSettingsDesktopService {

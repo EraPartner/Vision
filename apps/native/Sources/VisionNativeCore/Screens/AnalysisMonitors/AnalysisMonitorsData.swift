@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum AnalysisMonitorKind: String, Codable, CaseIterable, Sendable {
     case threshold = "analysis-threshold"

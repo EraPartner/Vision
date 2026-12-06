@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum PortfolioTaxETFStructure: String, CaseIterable, Codable, Sendable {
     case accumulating, distributing

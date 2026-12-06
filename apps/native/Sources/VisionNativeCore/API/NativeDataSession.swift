@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 private struct NativeDataAdmission: Sendable {
     let mutationID: UUID?

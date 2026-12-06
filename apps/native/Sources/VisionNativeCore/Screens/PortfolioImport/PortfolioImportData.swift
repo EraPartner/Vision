@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum PortfolioImportFailure: Error, LocalizedError, Equatable, Sendable {
     case unverified(String)

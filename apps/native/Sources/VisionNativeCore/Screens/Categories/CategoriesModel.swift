@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The Add / Edit category dialog (`CategoryNodeDialog`): Name, Parent category and

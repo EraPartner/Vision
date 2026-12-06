@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Dates and timestamps with PostgreSQL semantics: a port of
 /// `apps/node-backend/src/database/sqlite/timestamps.ts` (ADR-263, ADR-270).

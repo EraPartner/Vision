@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The calls of the export card and the Setup and reference cards (apps/frontend/src/lib/api

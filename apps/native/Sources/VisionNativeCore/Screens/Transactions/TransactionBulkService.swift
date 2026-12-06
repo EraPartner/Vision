@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The bulk bar's calls, the Add transaction sheet's payee creation and transfer link
 /// (apps/frontend/src/lib/api/transactions.ts and recipients.ts), so tests can use a fake.

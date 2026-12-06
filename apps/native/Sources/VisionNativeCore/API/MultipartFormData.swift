@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A `multipart/form-data` body, the `FormData` the web app posts for its CSV uploads
 /// (`postMultipartImport` and `importCSVWithProgress` in apps/frontend/src/lib/api): text

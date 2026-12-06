@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `APPLE_FOUNDATION_MODEL` in packages/types/src/aiChat.ts (ADR-246): the on-device model has no
 /// residency or memory fit.

@@ -275,7 +275,7 @@ export function generateTokens(sources: TokenSources): string {
 
   const lines: string[] = [
     generatedHeader(SOURCE, COMMAND),
-    "import Foundation",
+    "public import Foundation",
     "",
   ];
   lines.push("/// `ThemeVariant` in apps/frontend/src/styles/themes.ts.");

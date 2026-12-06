@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct StatisticsQuery: Equatable, Sendable {
     public let currency: CurrencyCode

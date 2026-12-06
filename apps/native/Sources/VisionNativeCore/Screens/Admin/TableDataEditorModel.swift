@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The state of `/admin/db/:table` (`TableDataEditorPage`, ADR-101): the table's schema, the

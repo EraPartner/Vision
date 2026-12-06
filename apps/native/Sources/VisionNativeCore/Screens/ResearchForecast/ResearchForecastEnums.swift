@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Where the forecast's expected return comes from (`forwardBlend` is zero for `historical`).
 public enum ResearchForecastReturnSource: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {

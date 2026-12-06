@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Money rounding of `@vision/shared-utils/money`.

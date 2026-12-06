@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A validated router location which preserves the original query spelling. `NativeRoute`
 /// remains the decoded screen input; reserializing it must not rewrite saved deep links.

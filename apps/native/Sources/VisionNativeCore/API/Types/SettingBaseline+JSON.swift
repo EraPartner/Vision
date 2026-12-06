@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The concurrency baseline of a setting (`{ exists: false }` or `{ exists: true, value }`) as the
 /// JSON the settings screens keep between a read and the save that carries it back.

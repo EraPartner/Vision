@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 extension SQLiteConnection {
     /// Full-text search and nextval of functions.ts.

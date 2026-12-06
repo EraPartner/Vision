@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol PortfolioImportService: Sendable {
     func importProbe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe

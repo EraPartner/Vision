@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// App-lifetime streams and conversation cache; page navigation never cancels a turn.
@@ -10,7 +10,7 @@ import Observation
     /// Membership changes independently from token text, so history does not observe token batches.
     public private(set) var messageAdditions: [AiConversationID: [AIChatMessage]] = [:]
     public var didInvalidate: (@MainActor (AiConversationID) async -> Void)?
-    public var didError: (@MainActor (Error) -> Void)?
+    public var didError: (@MainActor (any Error) -> Void)?
     @ObservationIgnored private let service: any AIChatService
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var tasks: [AiConversationID: Task<AIChatComplete, Error>] = [:]

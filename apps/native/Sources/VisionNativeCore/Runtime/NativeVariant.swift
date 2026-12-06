@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The two builds of one Vision Native target (phase 1e). "Vision Native Demo" is the
 /// synthetic-data variant visual review and agents use; "Vision Native" is the standard

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The native shell's private per-device state: what the web app kept in the browser's
 /// `localStorage` (and a little `sessionStorage`), now a JSON file in the runtime directory

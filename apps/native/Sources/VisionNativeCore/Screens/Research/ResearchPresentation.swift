@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A rejected research presentation input; the message is shown to the person as is.
 public struct ResearchPresentationError: Error, LocalizedError, Equatable, Sendable {

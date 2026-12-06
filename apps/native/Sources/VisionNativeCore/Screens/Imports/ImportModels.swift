@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import UniformTypeIdentifiers
 
 /// A bank-import batch as the review route, the import stream and the preview name it: a

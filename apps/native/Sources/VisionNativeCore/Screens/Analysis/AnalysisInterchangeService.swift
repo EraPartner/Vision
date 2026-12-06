@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol AnalysisInterchangeService: Sendable {
     func analysisImport(file: AnalysisInterchangeFile, format: AnalysisInterchangeFormat) async throws -> AnalysisAttachment

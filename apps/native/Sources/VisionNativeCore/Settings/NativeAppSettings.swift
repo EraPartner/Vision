@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `APP_DATE_FORMATS` in apps/frontend/src/stores/settingsStore.ts.
 public enum AppDateFormat: String, CaseIterable, Sendable {

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The runtime operations backup and restore drive (`NativeBackupRuntime` in
 /// `packaging/electron/backup/restore.ts` and `NativeRestoreRuntime` in

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `lib/calculations/recurrence.ts`: the planned-payment pattern grammar and its steppers.
 /// The grammar lives in `parseStep`; `nextOccurrenceYmd` is the string-space stepper

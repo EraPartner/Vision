@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// What the Add transaction sheet records (`TransactionKind` of addTransactionForm.ts): the

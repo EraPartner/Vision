@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A SQL function argument of the wrong kind (`intArg`/`textArg` in functions.ts), which
 /// carries no SQLSTATE.

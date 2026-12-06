@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The runtime half a consistent backup capture drives (`SnapshotRuntime` in
 /// `packaging/electron/backup/quiescent-snapshot.ts`).

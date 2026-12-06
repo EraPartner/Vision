@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A bulk dialog of the bulk actions bar.
 public enum TransactionBulkDialog: Equatable, Sendable {

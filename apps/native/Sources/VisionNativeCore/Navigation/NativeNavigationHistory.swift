@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Opt-in in-memory route authority. The mounted renderer stays authoritative unless a
 /// shell explicitly receives this value; no storage, financial logic or SDK switch-over lives here.

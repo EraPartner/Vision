@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Everything `ExchangeRatesPage` renders from a loaded result, as text.
 public struct ExchangeRatesPresentation: Equatable, Sendable {

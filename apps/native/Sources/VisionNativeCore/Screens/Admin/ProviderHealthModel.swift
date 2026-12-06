@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// One provider row of `/admin/providers` (`ProviderRow`), as text.

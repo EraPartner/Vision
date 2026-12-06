@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The keys of the settings store (`PUT /api/settings/{key}`): the keys of `SETTING_SCHEMAS` and
 /// `SETTING_DEFAULTS` in apps/node-backend/src/routes/settings.ts, which rejects any other key on
