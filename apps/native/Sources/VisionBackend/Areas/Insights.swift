@@ -8,18 +8,20 @@ import VisionNativeCore
 /// `cashForecastInsightService.ts` (the month-end distillation of the Monte-Carlo
 /// forecast, `CashflowForecast`).
 ///
-/// The detectors' short-TTL in-process caches do not port: a corpus replay freezes the
-/// clock, so the caches would never expire anyway, and the corpus keeps its writes ahead
-/// of the first digest call so a fresh recompute and a cached read answer the same. The
+/// The detectors' short-TTL in-process caches port as the response caches of ADR-273: a
+/// corpus replay freezes the clock, so the entries never expire there and the corpus keeps
+/// its writes ahead of the first digest call, so a fresh recompute answers the same. The
 /// count endpoint's background refresh does port (below), because its state machine is
 /// observable through the response.
 enum InsightsArea {
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetInsightsDigest.self) { request in
             try await database.run { session in
                 // The route's intentional graceful degradation: any failure answers the
                 // empty digest, so the Statistics page stays usable.
-                do { return try InsightsArea.digest(session) }
+                do { return try InsightsArea.digest(session, caches: caches) }
                 catch {
                     // The route's `logger.error("Error building insights digest; ...")`.
                     print("\u{2718} insights digest degraded: \(String(describing: error))")
@@ -32,7 +34,9 @@ enum InsightsArea {
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
             let body = try InsightsArea.dismissalInput(try RequestBody.parseJavaScript(request.body))
-            return try await database.run { session in try InsightsArea.dismiss(session, body: body) }
+            return try await database.run { session in
+                try InsightsArea.dismiss(session, body: body, caches: caches)
+            }
         }
     }
 
@@ -51,15 +55,15 @@ enum InsightsArea {
 
     /// `getInsightsDigest`: the three detectors over the shared dismissal list, with the
     /// digest's count saved to the state row.
-    static func digest(_ session: BackendSession) throws -> HandlerResult {
+    static func digest(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> HandlerResult {
         let state = try countState(session)
         let version = state.map { (try? $0.int64("dirty_version")) ?? 0 } ?? 0
         let dismissals = try listDismissals(session)
         let subscriptionRecords = subscriptionDismissRecords(dismissals)
         let outlierRecords = outlierDismissRecords(dismissals)
 
-        let creep = try detectSubscriptionCreep(session, records: subscriptionRecords)
-        let outliers = try detectCategoryOutliers(session, records: outlierRecords)
+        let creep = try detectSubscriptionCreep(session, records: subscriptionRecords, caches: caches)
+        let outliers = try detectCategoryOutliers(session, records: outlierRecords, caches: caches)
         let cashForecast = try cashForecastInsight(session)
 
         var digest = JSObject()
@@ -195,20 +199,20 @@ enum InsightsArea {
     /// `detectSubscriptionCreep`: the recurring-pattern detector with the creep
     /// diff/filter on top.
     static func detectSubscriptionCreep(
-        _ session: BackendSession, records: [(recipient: Int64, isNew: Bool)]
+        _ session: BackendSession, records: [(recipient: Int64, isNew: Bool)], caches: BackendResponseCaches? = nil
     ) throws -> SubscriptionCreep {
-        let patterns = try recurringPatterns(session)
+        let patterns = try recurringPatterns(session, caches: caches)
         return buildSubscriptionCreep(patterns, records: records)
     }
 
     /// The recurring-pattern detector's patterns (the port in `Areas/Info.swift`), as the
     /// JavaScript values the route answers — the JSON text the handler's `res.json` writes,
     /// parsed back, the same round-trip the TypeScript service makes over the route's answer.
-    static func recurringPatterns(_ session: BackendSession) throws -> [JSValue] {
+    static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [JSValue] {
         let request = InProcessRequest(
             operationId: "getRecurringPatterns", method: .get,
             pathParameters: [:], queryItems: [], headers: [:], body: nil)
-        let result = try InfoArea.detectRecurringPatterns(session, request: request)
+        let result = try InfoArea.detectRecurringPatterns(session, request: request, caches: caches)
         guard let data = try? JSONEncoder().encode(result.data),
             case .object(let fields)? = JSValue.parse(data),
             case .array(let patterns)? = fields["patterns"]
@@ -377,7 +381,17 @@ enum InsightsArea {
     }
 
     /// `getRawFindings`'s query, bounded to the last seven months of expenses.
-    static func rawOutlierFindings(_ session: BackendSession) throws -> [OutlierFinding] {
+    static func rawOutlierFindings(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [OutlierFinding] {
+        if let caches {
+            return try caches.outlierFindings.resolve(
+                key: "findings", ttlMs: 180_000, nowMs: session.currentInstant().ms, stamp: nil) {
+                try rawOutlierFindingsUncached(session)
+            }
+        }
+        return try rawOutlierFindingsUncached(session)
+    }
+
+    private static func rawOutlierFindingsUncached(_ session: BackendSession) throws -> [OutlierFinding] {
         let rows = try session.rows(
             """
             select "t"."date", "t"."amount", "t"."category_id", "c"."path_name" as "category_name"
@@ -400,9 +414,10 @@ enum InsightsArea {
 
     /// `detectCategoryOutliers`.
     static func detectCategoryOutliers(
-        _ session: BackendSession, records: [(category: Int64, monthKey: String, dismissedMs: Double, deviation: Double)]
+        _ session: BackendSession, records: [(category: Int64, monthKey: String, dismissedMs: Double, deviation: Double)],
+        caches: BackendResponseCaches? = nil
     ) throws -> [OutlierFinding] {
-        let raw = try rawOutlierFindings(session)
+        let raw = try rawOutlierFindings(session, caches: caches)
         return filterDismissedFindings(raw, records: records, nowMs: CashflowForecast.nowMs(session))
     }
 
@@ -559,7 +574,7 @@ enum InsightsArea {
 
     /// `dismissInsight`: the route (`PUT /insight-dismissals`).
     static func dismiss(
-        _ session: BackendSession, body: OpenAPI.InsightDismissalRequest
+        _ session: BackendSession, body: OpenAPI.InsightDismissalRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         switch body {
         case .subscriptionNewOrSubscriptionPriceChange(let variant):
@@ -573,7 +588,7 @@ enum InsightsArea {
         case .categoryOutlier(let variant):
             let categoryId = variant.categoryId.rawValue
             let monthKey = variant.monthKey
-            let findings = try detectCategoryOutliers(session, records: [])
+            let findings = try detectCategoryOutliers(session, records: [], caches: caches)
             guard let finding = findings.first(where: { $0.categoryId == categoryId && $0.monthKey == monthKey })
             else {
                 throw BackendHTTPError.notFound("Category outlier is no longer active")

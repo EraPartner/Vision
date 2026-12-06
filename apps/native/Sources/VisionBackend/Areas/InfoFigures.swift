@@ -5,20 +5,28 @@ import VisionNativeCore
 /// `netWorth.ts`: the live portfolio summary, the stored performance series with its metrics
 /// and heatmap (`services/info/performanceHelpers.ts`, `calculations/portfolioMath.ts`), the
 /// net-worth series (`repositories/infoRepositoryNetWorth.ts`) and the net worth per account
-/// (`services/info/netWorthByAccount.ts`). The Bun response caches only reuse an answer the
-/// same data gives again, so every request computes here.
+/// (`services/info/netWorthByAccount.ts`). The Bun response caches port as the response caches
+/// of ADR-273: a hit needs its TTL unexpired and the write stamp unchanged.
 enum InfoFiguresArea {
     static func number(_ value: Double) -> JSONValue { InfoArea.number(value) }
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetPortfolioSummary.self) { request in
-            try await database.run { session in try InfoFiguresArea.portfolioSummary(session, request: request) }
+            try await database.run { session in
+                try InfoFiguresArea.portfolioSummary(session, request: request, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetPortfolioPerformance.self) { request in
-            try await database.run { session in try InfoFiguresArea.performance(session, request: request) }
+            try await database.run { session in
+                try InfoFiguresArea.performance(session, request: request, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetNetWorth.self) { request in
-            try await database.run { session in try InfoFiguresArea.netWorth(session, request: request) }
+            try await database.run { session in
+                try InfoFiguresArea.netWorth(session, request: request, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetNetWorthByAccount.self) { request in
             try await database.run { session in try InfoFiguresArea.netWorthByAccount(session, request: request) }
@@ -46,16 +54,24 @@ enum InfoFiguresArea {
 
     // MARK: - GET /portfolio-summary
 
-    static func portfolioSummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func portfolioSummary(
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let target = try targetCurrency(request)
         let active = try single(request, "active") ?? "true"
         guard active == "true" || active == "false" else {  // lint:allow string-literal-compare the zod enum values of the route
             throw BackendHTTPError.validation("Invalid option: expected one of \"true\"|\"false\"")
         }
         let all = active == "false"  // lint:allow string-literal-compare the zod enum values of the route
-        let summary = try PortfolioSummaryResponse.build(
-            session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all)
-        return HandlerResult(data: .object(summary.json))
+        let build = { () throws -> JSObject in
+            try PortfolioSummaryResponse.build(
+                session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all).json
+        }
+        guard let caches else { return HandlerResult(data: .object(try build())) }
+        let data = try caches.portfolioSummary.resolve(
+            key: all ? "all:\(target)" : target, ttlMs: 60_000,
+            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+        return HandlerResult(data: .object(data))
     }
 
     // MARK: - GET /portfolio-performance
@@ -89,7 +105,9 @@ enum InfoFiguresArea {
         var returnPct: Double = 0
     }
 
-    static func performance(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func performance(
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let target = try targetCurrency(request)
         let raw = try single(request, "period")
         if let raw, !raw.isEmpty, !performancePeriods.contains(raw) {
@@ -97,70 +115,76 @@ enum InfoFiguresArea {
         }
         let period = (raw?.isEmpty ?? true) ? "all" : raw ?? "all"
         let startDate = "2000-01-01"
-        let endDate = session.today()
-        let rows = try session.rows(
-            """
-            SELECT * FROM portfolio_performance_snapshots
-             WHERE currency = ? AND snapshot_date >= ? AND snapshot_date <= ?
-             ORDER BY snapshot_date ASC
-            """,
-            [.text(target), .text(startDate), .text(endDate)])
-        var snapshots: [PerformanceSnapshot] = []
-        for row in rows {
-            var snapshot = PerformanceSnapshot(
-                date: String(try row.text("snapshot_date").prefix(10)),
-                invested: try row.optionalText("invested"), value: try row.optionalText("value"),
-                stocksEtfsValue: try row.optionalText("stocks_etfs_value"),
-                cryptoValue: try row.optionalText("crypto_value"),
-                metalsValue: try row.optionalText("metals_value"),
-                inflationAdjustedValue: try row.optionalText("inflation_adjusted_value"),
-                stocksEtfsInvested: try row.optionalText("stocks_etfs_invested"),
-                cryptoInvested: try row.optionalText("crypto_invested"),
-                metalsInvested: try row.optionalText("metals_invested"),
-                valueFxNeutral: try row.optionalText("value_fx_neutral"))
-            let value = PortfolioSummaryResponse.decimal(snapshot.value)
-            let invested = PortfolioSummaryResponse.decimal(snapshot.invested)
-            let gainLoss = value.minus(invested)
-            snapshot.gainLoss = gainLoss.toNumber
-            snapshot.returnPct = invested.gt(.zero)
-                ? ((try? gainLoss.dividedBy(invested))?.times(DecimalJS(100)).toNumber ?? 0) : 0
-            snapshots.append(snapshot)
-        }
-
-        let snapshotMetrics = metrics(snapshots)
-        let heatmapJSON = heatmap(snapshots)
-        var filtered = snapshots
-        if let days = periodOffsets.first(where: { $0.0 == period })?.1 {
-            let cutoff = SQLTimestamps.formatDate(
-                try SQLTimestamps.addDays(try SQLTimestamps.parseDate(session.today()), -days))
-            filtered = snapshots.filter { $0.date >= cutoff }
-        }
-        let series: [JSONValue] = filtered.enumerated().map { index, snapshot in
-            var row = mapSnapshot(snapshot)
-            row["is_provisional"] = .bool(index == filtered.count - 1)
-            return .object(row)
-        }
-
-        let live = try PortfolioSummaryResponse.build(session, target: target)
-        var metricsJSON: JSONValue = .null
-        if var snapshotMetrics {
-            for key in ["totalPortfolioValue", "totalInvested", "totalGainLoss", "totalReturnPct"] {
-                guard let value = live.totals[key] else { continue }
-                let field = key == "totalPortfolioValue" ? "currentValue" : key  // lint:allow string-literal-compare the totals field the metrics rename
-                snapshotMetrics[field] = value
+        let build = { () throws -> HandlerResult in
+            let endDate = session.today()
+            let rows = try session.rows(
+                """
+                SELECT * FROM portfolio_performance_snapshots
+                 WHERE currency = ? AND snapshot_date >= ? AND snapshot_date <= ?
+                 ORDER BY snapshot_date ASC
+                """,
+                [.text(target), .text(startDate), .text(endDate)])
+            var snapshots: [PerformanceSnapshot] = []
+            for row in rows {
+                var snapshot = PerformanceSnapshot(
+                    date: String(try row.text("snapshot_date").prefix(10)),
+                    invested: try row.optionalText("invested"), value: try row.optionalText("value"),
+                    stocksEtfsValue: try row.optionalText("stocks_etfs_value"),
+                    cryptoValue: try row.optionalText("crypto_value"),
+                    metalsValue: try row.optionalText("metals_value"),
+                    inflationAdjustedValue: try row.optionalText("inflation_adjusted_value"),
+                    stocksEtfsInvested: try row.optionalText("stocks_etfs_invested"),
+                    cryptoInvested: try row.optionalText("crypto_invested"),
+                    metalsInvested: try row.optionalText("metals_invested"),
+                    valueFxNeutral: try row.optionalText("value_fx_neutral"))
+                let value = PortfolioSummaryResponse.decimal(snapshot.value)
+                let invested = PortfolioSummaryResponse.decimal(snapshot.invested)
+                let gainLoss = value.minus(invested)
+                snapshot.gainLoss = gainLoss.toNumber
+                snapshot.returnPct = invested.gt(.zero)
+                    ? ((try? gainLoss.dividedBy(invested))?.times(DecimalJS(100)).toNumber ?? 0) : 0
+                snapshots.append(snapshot)
             }
-            metricsJSON = .object(snapshotMetrics)
+
+            let snapshotMetrics = metrics(snapshots)
+            let heatmapJSON = heatmap(snapshots)
+            var filtered = snapshots
+            if let days = periodOffsets.first(where: { $0.0 == period })?.1 {
+                let cutoff = SQLTimestamps.formatDate(
+                    try SQLTimestamps.addDays(try SQLTimestamps.parseDate(session.today()), -days))
+                filtered = snapshots.filter { $0.date >= cutoff }
+            }
+            let series: [JSONValue] = filtered.enumerated().map { index, snapshot in
+                var row = mapSnapshot(snapshot)
+                row["is_provisional"] = .bool(index == filtered.count - 1)
+                return .object(row)
+            }
+
+            let live = try PortfolioSummaryResponse.build(session, target: target)
+            var metricsJSON: JSONValue = .null
+            if var snapshotMetrics {
+                for key in ["totalPortfolioValue", "totalInvested", "totalGainLoss", "totalReturnPct"] {
+                    guard let value = live.totals[key] else { continue }
+                    let field = key == "totalPortfolioValue" ? "currentValue" : key  // lint:allow string-literal-compare the totals field the metrics rename
+                    snapshotMetrics[field] = value
+                }
+                metricsJSON = .object(snapshotMetrics)
+            }
+            return HandlerResult(data: .object([
+                "currency": .string(target),
+                "start_date": .string(startDate),
+                "end_date": .string(endDate),
+                "snapshots": .array(series),
+                "metrics": metricsJSON,
+                "heatmap": heatmapJSON,
+                "breakdownSummary": .array(breakdownSummary(live)),
+                "totals": .object(live.totals),
+            ]))
         }
-        return HandlerResult(data: .object([
-            "currency": .string(target),
-            "start_date": .string(startDate),
-            "end_date": .string(endDate),
-            "snapshots": .array(series),
-            "metrics": metricsJSON,
-            "heatmap": heatmapJSON,
-            "breakdownSummary": .array(breakdownSummary(live)),
-            "totals": .object(live.totals),
-        ]))
+        guard let caches else { return try build() }
+        return try caches.performance.resolve(
+            key: "\(target):\(period)", ttlMs: 300_000,
+            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
     /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary.
@@ -307,13 +331,25 @@ enum InfoFiguresArea {
 
     // MARK: - GET /net-worth
 
-    static func netWorth(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func netWorth(
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let target = try targetCurrency(request)
         let page = PageParams.optional(
             limit: request.query("limit"), offset: request.query("offset"), maxLimit: 5000, defaultLimit: 50)
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
-        let live = try? PortfolioSummaryResponse.build(session, target: target)
-        var data = try NetWorthSeries.build(session, target: target, liveInvestments: live?.totalPortfolioValue)
+        let build = { () throws -> JSObject in
+            let live = try? PortfolioSummaryResponse.build(session, target: target)
+            return try NetWorthSeries.build(session, target: target, liveInvestments: live?.totalPortfolioValue)
+        }
+        let data: JSObject
+        if let caches {
+            data = try caches.netWorth.resolve(
+                key: target, ttlMs: 300_000,
+                nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
+        } else {
+            data = try build()
+        }
         guard let page else { return HandlerResult(data: .object(data)) }
         let all = data["snapshots"]?.arrayValue ?? []
         let limit = page.limit.intValue
@@ -324,11 +360,12 @@ enum InfoFiguresArea {
         if start < end {
             for i in start..<end { slice.append(all[all.count - 1 - i]) }
         }
-        data["snapshots"] = .array(slice)
-        data["snapshotsTotal"] = .int(all.count)
-        data["snapshotsLimit"] = page.limit.json
-        data["snapshotsOffset"] = page.offset.json
-        return HandlerResult(data: .object(data))
+        var paged = data
+        paged["snapshots"] = .array(slice)
+        paged["snapshotsTotal"] = .int(all.count)
+        paged["snapshotsLimit"] = page.limit.json
+        paged["snapshotsOffset"] = page.offset.json
+        return HandlerResult(data: .object(paged))
     }
 
     // MARK: - GET /net-worth/by-account

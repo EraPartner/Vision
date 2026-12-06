@@ -384,7 +384,9 @@ extension CashflowForecast {
 
     /// `computeCashflowForecast`'s payload plus its envelope source: a cache read answers
     /// "cache", a computation "live".
-    static func computeMonth(_ session: BackendSession, options: MonthOptions) throws -> (payload: JSObject, source: String) {
+    static func computeMonth(
+        _ session: BackendSession, options: MonthOptions, caches: BackendResponseCaches? = nil
+    ) throws -> (payload: JSObject, source: String) {
         let today = session.today()
         let (all, future, todayDay, daysInMonth, yyyymm) = currentMonthDates(today)
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -420,6 +422,20 @@ extension CashflowForecast {
         let effectiveFuture = effectiveTodayDay == 0 ? all : future
 
         let accuracy = try latestAccuracy(session, userId: options.userId)
+        // The payload memo (`payloadMemo` of forecast/index.ts, ADR-273): the key covers every
+        // loaded input, so a write that changes the forecast misses it. The memo skips only the
+        // simulation; the database cache write below still runs on a hit, as it does in Bun.
+        let memoKey = [
+            options.userId, hash, yyyymm, String(todayDay), String(options.mcPaths),
+            options.mcPercentiles.map(String.init).joined(separator: ","), String(options.includeBacktest),
+            inputs.history.map { "\($0.date):\($0.net)" }.joined(separator: ","),
+            inputs.currentActual.map { "\($0.date):\($0.net)" }.joined(separator: ","),
+            inputs.scheduledActual.map { "\($0.date):\($0.net)" }.joined(separator: ","),
+            inputs.plannedCurrent.map { "\($0.date):\($0.net)" }.joined(separator: ","),
+            String(inputs.unconvertedCount), inputs.unconvertedCurrencies.sorted().joined(separator: ","),
+            accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ","),
+        ].joined(separator: "|")
+        let simulate = { () throws -> JSObject in
         let engine = try runEngineOptions(
             history: inputs.history, currentActual: inputs.currentActual,
             scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
@@ -444,19 +460,28 @@ extension CashflowForecast {
             diagnostics = built
         }
 
-        var payload = JSObject()
-        payload["month"] = .string(yyyymm)
-        payload["currency"] = .string(options.targetCurrency)
-        payload["days_in_month"] = .number(Double(daysInMonth))
-        payload["current_day"] = .number(Double(todayDay))
-        payload["actual"] = actualJson(engine.actualDaily)
-        payload["scheduled_actual"] = .array(engine.scheduled.map(dailyNetJson))
-        payload["planned"] = .array(engine.planned.map(dailyNetJson))
-        payload["methods"] = .array(engine.methods.map(methodJson))
-        payload["diagnostics"] = diagnostics.map { .object($0) } ?? .null
-        payload["history_months"] = .number(Double(options.historyMonths))
-        payload["include_planned"] = .bool(options.includePlanned)
-        tally.fields(&payload)
+        var built = JSObject()
+        built["month"] = .string(yyyymm)
+        built["currency"] = .string(options.targetCurrency)
+        built["days_in_month"] = .number(Double(daysInMonth))
+        built["current_day"] = .number(Double(todayDay))
+        built["actual"] = actualJson(engine.actualDaily)
+        built["scheduled_actual"] = .array(engine.scheduled.map(dailyNetJson))
+        built["planned"] = .array(engine.planned.map(dailyNetJson))
+        built["methods"] = .array(engine.methods.map(methodJson))
+        built["diagnostics"] = diagnostics.map { .object($0) } ?? .null
+        built["history_months"] = .number(Double(options.historyMonths))
+        built["include_planned"] = .bool(options.includePlanned)
+        tally.fields(&built)
+        return built
+        }
+        var payload: JSObject
+        if let caches {
+            payload = try caches.forecastPayload.resolve(
+                key: memoKey, ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulate)
+        } else {
+            payload = try simulate()
+        }
 
         if isDefaultMcParams(options.mcPaths, options.mcPercentiles) {
             try writeCache(

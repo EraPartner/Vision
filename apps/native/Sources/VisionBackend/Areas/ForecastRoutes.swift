@@ -10,9 +10,13 @@ import VisionNativeCore
 /// `meta.source` the service answered (`live` or `cache`; the accuracy route reads the
 /// database and answers `db`).
 enum ForecastRoutesArea {
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetCashflowForecastMethods.self) { request in
-            try await database.run { session in try ForecastRoutesArea.methods(session, request: request) }
+            try await database.run { session in
+                try ForecastRoutesArea.methods(session, request: request, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetCashflowForecastRolling.self) { request in
             try await database.run { session in try ForecastRoutesArea.rolling(session, request: request) }
@@ -23,14 +27,16 @@ enum ForecastRoutesArea {
     }
 
     /// `forecastMethodsQuery`.
-    static func methods(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func methods(
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         var issues: [String] = []
         let options = try monthOptions(request, issues: &issues, includeBacktestDefault: true)
         let includeBreakdown = AggregationsArea.boolean(request, "include_breakdown", default: false)
         try AggregationsArea.queryIssues(issues)
         var month = options
         month.includeBreakdown = includeBreakdown
-        let (payload, source) = try CashflowForecast.computeMonth(session, options: month)
+        let (payload, source) = try CashflowForecast.computeMonth(session, options: month, caches: caches)
         return try AggregationsArea.envelope(session, data: .object(payload), source: source)
     }
 

@@ -114,6 +114,12 @@ public final class BackendSession {
     /// `new Date()`: the wall clock in milliseconds.
     func currentInstant() -> SQLTimestamps.Instant { clock.wall() }
 
+    /// The write stamp of the response caches (ADR-273): this connection's identity and the
+    /// row count its statements have changed.
+    func changeStamp() -> BackendChangeStamp {
+        BackendChangeStamp(connection: ObjectIdentifier(connection), changes: connection.totalChanges)
+    }
+
     private func statement<T>(_ body: () throws -> T) rethrows -> T {
         let inTransaction = clock.transactionStart != nil
         if !inTransaction { clock.statementStart = currentInstant() }

@@ -86,14 +86,19 @@ struct PortfolioTxRow: Equatable, Sendable {
 /// `getBulkPortfolioTransactions` and `listInvestmentProviders`, plus the writes of
 /// `InvestmentWrites`. `getInvestment` is registered with the exposure reads (`Exposure.swift`).
 ///
-/// Bun keeps two 60 s in-memory response caches over these reads (`investmentsCache`,
-/// `bulkTxnCache`), cleared by every TypeScript write over the same tables. They are not ported:
-/// Swift reads fresh (ADR-270 decision 4), like the TS list count cache before them.
+/// Bun's two 60 s in-memory response caches over these reads (`investmentsCache`,
+/// `bulkTxnCache`) port as the response caches of ADR-273: the TTL and the single-flight hold,
+/// and every write through the backend's single connection (the change stamp) replaces the
+/// TypeScript mutation funnels' synchronous clears.
 enum InvestmentsArea {
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetInvestments.self) { request in
             let options = try InvestmentsArea.listQuery(request)
-            return try await database.run { session in try InvestmentsArea.list(session, options) }
+            return try await database.run { session in
+                try InvestmentsArea.list(session, options, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetInvestmentSummary.self) { request in
             let id = try InvestmentsArea.pathId(request)
@@ -108,7 +113,9 @@ enum InvestmentsArea {
         }
         backend.serve(OpenAPIOperations.GetBulkPortfolioTransactions.self) { request in
             let options = try InvestmentsArea.bulkQuery(request)
-            return try await database.run { session in try InvestmentsArea.bulk(session, options) }
+            return try await database.run { session in
+                try InvestmentsArea.bulk(session, options, caches: caches)
+            }
         }
         InvestmentWrites.register(&backend, database: database)
         backend.serve(OpenAPIOperations.ListInvestmentProviders.self) { _ in
@@ -252,7 +259,24 @@ enum InvestmentsArea {
 
     /// `investmentRepository.getAllWithCount` over the ticker-preference join: the window count,
     /// `ORDER BY i.name`, the same bound arguments.
-    static func list(_ session: BackendSession, _ options: ListOptions) throws -> HandlerResult {
+    /// The Bun response cache over the default list request (`investmentsCache`, 60 s): a
+    /// limit of at least 500, every asset class, inactive included, the first page.
+    static func list(
+        _ session: BackendSession, _ options: ListOptions, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
+        if let caches, options.limit.intValue >= 500, options.assetClass == nil, !options.active,
+            options.offset.intValue == 0
+        {
+            return try caches.investmentsList.resolve(
+                key: "default", ttlMs: 60_000,
+                nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
+                try listUncached(session, options)
+            }
+        }
+        return try listUncached(session, options)
+    }
+
+    private static func listUncached(_ session: BackendSession, _ options: ListOptions) throws -> HandlerResult {
         var filters = ""
         var arguments: [SQLValue] = []
         if options.active {
@@ -342,7 +366,23 @@ enum InvestmentsArea {
     /// ids, the `rn <= per_investment_limit` CTE, then the joined replay ordered and paged
     /// (SQLite has no OFFSET without LIMIT, so "no limit" is `LIMIT -1`), plus the separate
     /// full count of the same filter.
-    static func bulk(_ session: BackendSession, _ options: BulkOptions) throws -> HandlerResult {
+    /// The Bun response cache over one composed bulk key (`bulkTxnCache`, 60 s).
+    static func bulk(
+        _ session: BackendSession, _ options: BulkOptions, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
+        if let caches {
+            let key = "\(options.investmentIds.map { String($0.rawValue) }.joined(separator: ",")):\(options.type ?? "")"
+                + ":\(options.perInvestmentLimit):\(options.limit.map(String.init) ?? ""):\(options.offset)"
+            return try caches.bulkTransactions.resolve(
+                key: key, ttlMs: 60_000,
+                nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
+                try bulkUncached(session, options)
+            }
+        }
+        return try bulkUncached(session, options)
+    }
+
+    private static func bulkUncached(_ session: BackendSession, _ options: BulkOptions) throws -> HandlerResult {
         let idsJSON = "[" + options.investmentIds.map { String($0.rawValue) }.joined(separator: ",") + "]"
         var typeClause = ""
         var typeArguments: [SQLValue] = []
