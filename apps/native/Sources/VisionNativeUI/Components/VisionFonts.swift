@@ -6,7 +6,7 @@ import VisionNativeCore
 /// the system font). The bundled TrueType files (the web's latin subsets, OFL-1.1) are
 /// registered for this process on first use; without one, text falls back to the web stack's
 /// next face.
-enum VisionFonts {
+nonisolated enum VisionFonts {
     static let displayName = "Fraunces-SemiBold"
 
     /// Every bundled face in `Resources/Fonts`: Fraunces 400/600/700 and Inter 400, 400 italic,

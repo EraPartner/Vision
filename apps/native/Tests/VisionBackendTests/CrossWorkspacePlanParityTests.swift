@@ -13,7 +13,7 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func failure(_ error: Error) -> JSValue {
+    private static func failure(_ error: any Error) -> JSValue {
         if let thrown = error as? CashEstimateUnavailable { return .string(thrown.message) }
         return .string("\(error)")
     }

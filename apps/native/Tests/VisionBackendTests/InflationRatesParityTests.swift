@@ -31,7 +31,7 @@ import Testing
         private struct Inner {
             var answers: [String: ScriptedAnswer] = [:]
             var log: [String] = []
-            var held: [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, Error>)] = []
+            var held: [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, any Error>)] = []
             /// Set by `releaseHeld`: a background refresh that reaches its held fetch only
             /// after the release (its Task was scheduled late) answers at once instead of
             /// waiting for a release that already happened.
@@ -77,7 +77,7 @@ import Testing
 
         /// `hold` answers released, after the scenario's calls ran.
         func releaseHeld() {
-            let held = lock.withLock { inner -> [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, Error>)] in
+            let held = lock.withLock { inner -> [(status: Int, body: String, continuation: CheckedContinuation<ProviderResponse, any Error>)] in
                 let held = inner.held
                 inner.held = []
                 inner.released = true

@@ -171,7 +171,7 @@ struct AIChatResidencyTests {
 /// at once and leaves the queue, so a tick always reaches a live loop.
 private actor SleepGate {
     private(set) var requested: [Duration] = []
-    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
     func sleep(_ duration: Duration) async throws {
         requested.append(duration)
         let id = UUID()

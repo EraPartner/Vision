@@ -84,7 +84,7 @@ import Testing
         do {
             _ = try db.scalar("SELECT vision_raise('23514', 'some_check', 'it ' || 'failed')")
             Issue.record("vision_raise returned")
-        } catch let error as DatabaseError {
+        } catch let error {
             #expect(error.code == "23514")
             #expect(error.constraint == "some_check")
             #expect(error.message == "it failed")
@@ -92,7 +92,7 @@ import Testing
         do {
             _ = try db.scalar("SELECT vision_raise('bad', '', NULL)")
             Issue.record("vision_raise returned")
-        } catch let error as DatabaseError {
+        } catch let error {
             #expect(error.code == "P0001")
             #expect(error.constraint == nil)
             #expect(error.message.isEmpty)

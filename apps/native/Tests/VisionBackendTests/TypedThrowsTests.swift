@@ -18,7 +18,7 @@ import VisionNativeCore
         do {
             try connection.execute("SELECT * FROM table_that_does_not_exist")
             Issue.record("a missing table must throw")
-        } catch let error as DatabaseError {
+        } catch let error {
             #expect(error.code == "42P01")
             #expect(error.sqliteCode != nil)
             #expect(error.description.contains("42P01"))
@@ -45,7 +45,7 @@ import VisionNativeCore
         do {
             _ = try connection.query("INSERT INTO t (id) VALUES (1), (1)", [])
             Issue.record("the duplicate insert must throw")
-        } catch let error as DatabaseError {
+        } catch let error {
             #expect(error.code == "23505")
         }
         _ = try connection.query("INSERT INTO t (id) VALUES (2)")
@@ -67,7 +67,7 @@ import VisionNativeCore
         do {
             try connection.execute("INSERT INTO t (id) VALUES (1)")
             Issue.record("the guarded insert must throw")
-        } catch let error as DatabaseError {
+        } catch let error {
             #expect(error.code == "23514")
             #expect(error.constraint == "t_check")
             #expect(error.message == "custom check message")

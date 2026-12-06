@@ -14,7 +14,7 @@ import Testing
     private struct UnknownOperation: Error { let name: String }
 
     /// The thrown message the recorder stores as the answer.
-    private static func failure(_ error: Error) -> JSValue {
+    private static func failure(_ error: any Error) -> JSValue {
         if let thrown = error as? CalendarDaysError { return .string(thrown.message) }
         if let thrown = error as? BackendHTTPError { return .string(thrown.message) }
         return .string("\(error)")

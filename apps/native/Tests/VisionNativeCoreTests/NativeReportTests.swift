@@ -7,7 +7,7 @@ actor ReportTestService: NativeReportService {
     private(set) var requests: [NativeReportRequest] = []
     var failure: APIError?
     private var hold = false
-    private var release: CheckedContinuation<NativeReportFile, Error>?
+    private var release: CheckedContinuation<NativeReportFile, any Error>?
     private var observers: [CheckedContinuation<Void, Never>] = []
     init(failure: APIError? = nil, hold: Bool = false) {
         self.failure = failure

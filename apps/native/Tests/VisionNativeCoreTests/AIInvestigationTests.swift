@@ -257,7 +257,7 @@ private actor InvestigationFixtureService: AIInvestigationService {
     private var pauseKind: String?
     private var continuations: [CheckedContinuation<Void, Never>] = []
     private var pausedGets = 0
-    private var getWaiters: [UUID: (count: Int, continuation: CheckedContinuation<Void, Error>)] = [:]
+    private var getWaiters: [UUID: (count: Int, continuation: CheckedContinuation<Void, any Error>)] = [:]
     private var paused = false
     private var failCreate = false
     func pause(_ kind: String) { pauseKind = kind }

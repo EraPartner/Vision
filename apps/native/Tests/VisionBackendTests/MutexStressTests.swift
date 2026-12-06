@@ -47,7 +47,7 @@ import VisionNativeCore
     /// RegexCache (through `regexpMatch`): concurrent lookups of many patterns all match.
     @Test func regexCacheServesConcurrentCompiles() async throws {
         let patterns = (0..<20).map { "prefix\(String(repeating: "a", count: $0 % 5))suffix" }
-        try await withThrowingTaskGroup(of: Void.self) { group in
+        await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<10 {
                 group.addTask {
                     for pattern in patterns {
@@ -61,7 +61,7 @@ import VisionNativeCore
     /// QueryCache (through `tsMatch`): concurrent parses of many queries all match.
     @Test func queryCacheServesConcurrentParses() async throws {
         let queries = (0..<20).map { "\"needle\(String(repeating: "x", count: $0 % 4))\"" }
-        try await withThrowingTaskGroup(of: Void.self) { group in
+        await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<10 {
                 group.addTask {
                     for query in queries {
@@ -104,7 +104,7 @@ import VisionNativeCore
             try? await Task.sleep(for: .milliseconds(1))
             return nil
         }
-        try await withThrowingTaskGroup(of: Task<ContextTuner.ModelProfile?, Error>.self) { group in
+        await withThrowingTaskGroup(of: Task<ContextTuner.ModelProfile?, any Error>.self) { group in
             for _ in 0..<20 {
                 group.addTask {
                     tuner.state.cachedProfile("m1", now: at, ttl: 60_000, load: load)

@@ -145,7 +145,7 @@ import Testing
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
             let got: JSValue
-            do { got = try await Self.evaluate(op) } catch let failure as UnknownOperation {
+            do { got = try await Self.evaluate(op) } catch is UnknownOperation {
                 throw PlanFixture.Malformed(what: String(line))
             }
             let want = PlanFixture.canonical(recorded["r"] ?? .null)
