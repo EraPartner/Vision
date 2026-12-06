@@ -19,7 +19,7 @@ struct NativeShellOverlayHost: View {
 
     /// The dialog geometry of an overlay. Settings is `DashboardSettingsDialog`'s `max-w-4xl`,
     /// `h-[82vh]`, `p-0 gap-0`; the others size and pad themselves.
-    static func metrics(for kind: NativeShellOverlayKind?) -> VisionDialogMetrics {
+    nonisolated static func metrics(for kind: NativeShellOverlayKind?) -> VisionDialogMetrics {
         switch kind {
         case .some(.settings):
             return VisionDialogMetrics(

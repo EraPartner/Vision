@@ -112,7 +112,7 @@ public struct VisionDialogAction: View {
 
 /// How a dialog sizes itself; the defaults are `DialogContent` (dialog.tsx): `max-w-lg`,
 /// `max-h-[90vh]`, `p-6`, `gap-5`.
-public struct VisionDialogMetrics: Equatable, Sendable {
+nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
     public enum Height: Equatable, Sendable {
         /// The content's height, capped at `Overlay.dialogMaxHeightFraction` of the window with the
         /// content scrolling inside (`max-h-[90vh] overflow-y-auto`).

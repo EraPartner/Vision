@@ -3,7 +3,7 @@ import VisionNativeCore
 
 /// Display filtering only. Group commands operate on the currently displayed
 /// categories, while all unrelated and unknown exclusion IDs remain intact.
-enum NativeSettingsInsightsQuery {
+nonisolated enum NativeSettingsInsightsQuery {
     struct CategoryGroup: Identifiable, Equatable {
         let name: String
         let items: [OpenAPI.CategoryNode]
