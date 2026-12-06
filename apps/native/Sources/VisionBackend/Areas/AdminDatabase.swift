@@ -624,6 +624,8 @@ extension AdminDatabaseArea {
         if storage?.kind == .boolean {
             return "(CASE \(col) WHEN 1 THEN 'true' WHEN 0 THEN 'false' END)"
         }
+        // A REAL column's text as SQLite 3.53 renders it, not as the system SQLite does.
+        if storage?.kind == .real { return "vision_real_text(\(col))" }
         return "CAST(\(col) AS TEXT)"
     }
 

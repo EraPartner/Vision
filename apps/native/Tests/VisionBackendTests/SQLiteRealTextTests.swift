@@ -196,6 +196,26 @@ import Testing
         }
     }
 
+    /// The admin browser's text filter on a REAL column: `vision_real_text` renders the stored
+    /// double as SQLite 3.53's `CAST(x AS TEXT)` does.
+    @Test func realTextFunctionMatchesTheRecordersCast() throws {
+        let connection = try SQLiteConnection(path: ":memory:")
+        try connection.registerTextFunctions()
+        try connection.execute("CREATE TABLE t (v REAL)")
+        let cases: [(SQLValue, SQLValue)] = [
+            (.real(9_007_199_254_740_992), .text("9007199254740992.0")),
+            (.real(1.0 / 3), .text("0.33333333333333332")),
+            (.real(0.25), .text("0.25")),
+            (.real(.infinity), .text("Inf")),
+            (.null, .null),
+        ]
+        for (stored, text) in cases {
+            try connection.execute("DELETE FROM t")
+            _ = try connection.query("INSERT INTO t VALUES (?)", [stored])
+            #expect(try connection.scalar("SELECT vision_real_text(v) FROM t") == text, "\(stored)")
+        }
+    }
+
     @Test func refusesNonFiniteValues() {
         #expect(SQLiteRealText.render(.nan) == nil)
         #expect(SQLiteRealText.render(.infinity) == nil)

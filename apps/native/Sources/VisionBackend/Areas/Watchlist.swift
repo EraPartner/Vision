@@ -331,9 +331,11 @@ enum WatchlistArea {
         return HandlerResult(status: 201, data: .object(item.json))
     }
 
-    /// A JS value bound as `toSqlParam` binds it.
+    /// A JS value bound as `toSqlParam` binds it. Every column bound this way has TEXT
+    /// affinity, so a double binds the text SQLite 3.53 stores for it, whatever the system
+    /// SQLite renders.
     static func sqlValue(_ value: JSValue) throws -> SQLValue {
-        try PlannedArea.looseSQL(value)
+        SQLiteRealText.textAffinity(try PlannedArea.looseSQL(value))
     }
 
     /// `decimalParam` of the repositories: a number binds as its decimal text, anything
