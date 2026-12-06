@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// `DashboardSettingsDialog` (features/settings/DashboardSettingsDialog.tsx) as the content of an
 /// in-window glass dialog: `flex h-[82vh] w-full max-w-4xl p-0 gap-0`, a `md:w-64` rail on

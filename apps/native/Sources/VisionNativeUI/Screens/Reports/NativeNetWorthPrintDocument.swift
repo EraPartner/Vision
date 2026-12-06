@@ -1,8 +1,7 @@
 import AppKit
-import Charts
-import SwiftUI
+public import Charts
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// Immutable section blocks for the native paginator; no page loaders, scrolling,
 /// interactive chart bindings, table load-more callbacks, or live model references.

@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// `/import/:batchId/review` (apps/frontend/src/pages/ImportReviewPage.tsx) in SwiftUI: the
 /// badge legend, the accounts the batch writes to, one disclosure per payee group with its

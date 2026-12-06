@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// `/admin/db/:table` (apps/frontend/src/pages/admin/TableDataEditorPage.tsx, ADR-101) in
 /// SwiftUI: a fixed-width grid in a horizontal scroll view (a 3rem action column and 11rem

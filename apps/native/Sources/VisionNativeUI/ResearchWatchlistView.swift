@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 public struct ResearchWatchlistView: View {
     let model: ResearchWatchlistModel

@@ -2,7 +2,7 @@ import SwiftUI
 import VisionNativeCore
 
 /// lib/motion.ts and tokens.css curves and durations.
-enum VisionMotion {
+nonisolated enum VisionMotion {
     /// `easings.outExpo` / `--ease-out-expo`.
     static func outExpo(_ duration: Double) -> Animation { .visionCurve(DesignTokens.Ease.outExpo, duration: duration) }
     /// `--ease-glide`.

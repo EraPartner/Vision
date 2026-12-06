@@ -1,4 +1,4 @@
-import AppKit
+public import AppKit
 import SwiftUI
 
 /// Hosted in an `NSHostingView` (not a SwiftUI scene), `NavigationSplitView` ignores its

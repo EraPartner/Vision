@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// `/import` (apps/frontend/src/pages/ImportPage.tsx) in SwiftUI: the page header, the commit
 /// receipt, the bank import card with its dropzone, bank source, custom CSV setup, detected

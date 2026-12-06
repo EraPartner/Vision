@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 public struct ResearchMarketLookupView: View {
     @Bindable var model: ResearchMarketLookupModel

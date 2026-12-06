@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 public struct AnalysisResultView: View {
     let model: AnalysisWorkspaceModel

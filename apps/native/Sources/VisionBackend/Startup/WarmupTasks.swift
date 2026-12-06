@@ -349,7 +349,7 @@ public enum WarmupTasks {
         // once; every part of it must settle fulfilled.
         @Sendable func runStartupPriceWork() async -> Bool {
             event("price", "price-work")
-            let results = await withTaskGroup(of: (Int, (any Error)?).self) { group -> [(Iany nt, Error?)] in
+            let results = await withTaskGroup(of: (Int, (any Error)?).self) { group -> [(Int, (any Error)?)] in
                 group.addTask {
                     do {
                         try await effects.backfillHistoricalAssetQuotes()

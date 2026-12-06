@@ -1,7 +1,6 @@
-import SwiftUI
+public import SwiftUI
 import UniformTypeIdentifiers
 public import VisionNativeCore
-public import SwiftUICore
 
 public struct AnalysisInterchangeView: View {
     let model: AnalysisWorkspaceModel

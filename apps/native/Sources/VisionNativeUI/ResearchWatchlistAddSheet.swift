@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// Shared by the Watchlist search path and the Market Lookup prefilled path.
 public struct ResearchWatchlistAddSheet: View {

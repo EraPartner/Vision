@@ -355,11 +355,11 @@ private struct PivotMatrixEntry: Identifiable, Sendable {
     let depth: Int
     let id: String
 }
-private struct PivotLevelKey: Hashable, Sendable {
+private nonisolated struct PivotLevelKey: Hashable, Sendable {
     let row: Int
     let column: Int
 }
-private struct PivotCellKey: Hashable, Sendable {
+private nonisolated struct PivotCellKey: Hashable, Sendable {
     let row: String
     let column: String
 }

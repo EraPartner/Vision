@@ -1,6 +1,5 @@
-import SwiftUI
+public import SwiftUI
 public import VisionNativeCore
-public import SwiftUICore
 
 /// `/planned` (apps/frontend/src/pages/PlannedPaymentsPage.tsx, ADR-183) in SwiftUI: the
 /// header with View, More actions and Add payment, the Next 7 days strip with Estimated
