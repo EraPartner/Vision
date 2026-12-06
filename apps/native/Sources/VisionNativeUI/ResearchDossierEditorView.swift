@@ -8,7 +8,7 @@ struct ResearchDossierEditorView: View {
     private var strings: any Localizing { shell.strings }
     private var heading: String {
         let title = model.draft?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return title.isEmpty ? strings.t("dossiers.new") : title
+        return title.isEmpty ? strings.t(.dossiersNew) : title
     }
     var body: some View {
         ResearchCard {
@@ -19,7 +19,7 @@ struct ResearchDossierEditorView: View {
                     if let detail = model.detail, model.selectedId != nil {
                         Text(
                             strings.t("dossiers.workspace." + detail.workspace.rawValue) + " · "
-                                + strings.t("dossiers.version", ["version": String(detail.version)])
+                                + strings.t(.dossiersVersion, ["version": String(detail.version)])
                         )
                         .foregroundStyle(theme.secondaryLabel)
                     }
@@ -27,34 +27,34 @@ struct ResearchDossierEditorView: View {
                 Spacer()
                 if model.selectedId != nil {
                     Menu {
-                        Button(strings.t("dossiers.exportOne"), systemImage: "arrow.down.doc") {
+                        Button(strings.t(.dossiersExportOne), systemImage: "arrow.down.doc") {
                             Task { await model.exportOne() }
                         }
                         Divider()
-                        Button(strings.t("dossiers.delete"), systemImage: "trash", role: .destructive) {
+                        Button(strings.t(.dossiersDelete), systemImage: "trash", role: .destructive) {
                             model.requestDelete()
                         }.disabled(model.busy)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
                     .menuStyle(.button).buttonStyle(.vision(.outline, size: .icon)).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel(strings.t("dossiers.editorMenu"))
+                    .accessibilityLabel(strings.t(.dossiersEditorMenu))
                 }
-                Button(strings.t("dossiers.save"), systemImage: "square.and.arrow.down") { Task { await model.save() } }
+                Button(strings.t(.dossiersSave), systemImage: "square.and.arrow.down") { Task { await model.save() } }
                     .buttonStyle(.visionPrimary).disabled(model.busy)
             }
             HStack(alignment: .top, spacing: 16) {
-                ResearchDossierField(label: strings.t("dossiers.field.title")) {
+                ResearchDossierField(label: strings.t(.dossiersFieldTitle)) {
                     TextField("", text: text(\.title)).textFieldStyle(.vision).accessibilityLabel(
-                        strings.t("dossiers.field.title")
+                        strings.t(.dossiersFieldTitle)
                     )
                 }
-                ResearchDossierField(label: strings.t("dossiers.field.workspace")) {
+                ResearchDossierField(label: strings.t(.dossiersFieldWorkspace)) {
                     VisionSelect(
                         selection: choice(\.workspace, fallback: .research),
                         options: ResearchDossierContent.workspaces.map {
                             VisionSelectOption(value: $0, title: strings.t("dossiers.workspace." + $0.rawValue))
-                        }, accessibilityLabel: strings.t("dossiers.field.workspace"), expands: true)
+                        }, accessibilityLabel: strings.t(.dossiersFieldWorkspace), expands: true)
                 }
             }
             area("dossiers.field.question", \.question)
@@ -64,7 +64,7 @@ struct ResearchDossierEditorView: View {
                 lines("dossiers.field.openQuestions", \.openQuestions, .openQuestions)
             }
             area("dossiers.field.conclusion", \.conclusion, height: 120)
-            ResearchDossierField(label: strings.t("dossiers.field.reviewDate")) {
+            ResearchDossierField(label: strings.t(.dossiersFieldReviewDate)) {
                 VisionDateField(
                     day: PlannedDay(ymd: model.draft?.reviewDate, calendar: .current), placeholder: "",
                     allowClear: true,

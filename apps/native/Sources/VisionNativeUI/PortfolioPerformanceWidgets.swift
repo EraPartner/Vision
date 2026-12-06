@@ -36,23 +36,23 @@ struct PortfolioPerformanceWidgets: View {
             ) { derive(data) }
             if model.widgets.isVisible("valueChart"), data.snapshots.count > 1 {
                 PortfolioCard(
-                    title: shell.strings.t("performance.valueOverTime"),
-                    description: shell.strings.t("performance.chartDesc", ["period": period])
+                    title: shell.strings.t(.performanceValueOverTime),
+                    description: shell.strings.t(.performanceChartDesc, ["period": period])
                 ) {
                     PortfolioSeriesChart(
-                        series: derived.value, title: shell.strings.t("performance.valueOverTime"),
+                        series: derived.value, title: shell.strings.t(.performanceValueOverTime),
                         currency: data.currency, shell: shell, area: true, dayTicks: dayTicks, colors: colors,
                         primary: "value")
                     if derived.hasFxNeutral {
                         HStack {
                             Toggle(
-                                shell.strings.t("performance.fxNeutral"),
+                                shell.strings.t(.performanceFxNeutral),
                                 isOn: Binding(
                                     get: { model.showFxNeutral },
                                     set: { shell.replaceQuery("fx_neutral", with: $0 ? "true" : nil) })
                             ).toggleStyle(.visionSwitch)
                             PortfolioInlineDisclosure(
-                                label: "ⓘ", explanation: shell.strings.t("performance.fxNeutralDesc"))
+                                label: "ⓘ", explanation: shell.strings.t(.performanceFxNeutralDesc))
                         }
                     }
                 }
@@ -61,22 +61,22 @@ struct PortfolioPerformanceWidgets: View {
                 broker.currency == data.currency, !broker.series.isEmpty, broker.dates.count > 1
             {
                 PortfolioCard(
-                    title: shell.strings.t("performance.byBrokerTitle"),
-                    description: shell.strings.t("performance.byBrokerDescription")
+                    title: shell.strings.t(.performanceByBrokerTitle),
+                    description: shell.strings.t(.performanceByBrokerDescription)
                 ) {
                     PortfolioSeriesChart(
                         series: derived.broker,
-                        title: shell.strings.t("performance.byBrokerTitle"), currency: data.currency, shell: shell,
+                        title: shell.strings.t(.performanceByBrokerTitle), currency: data.currency, shell: shell,
                         area: true, dayTicks: dayTicks)
                 }
             }
             if model.widgets.isVisible("relativeChart"), data.snapshots.count > 1 {
                 PortfolioCard(
-                    title: shell.strings.t("performance.relativeTitle"),
-                    description: shell.strings.t("performance.relativeDesc", ["period": period])
+                    title: shell.strings.t(.performanceRelativeTitle),
+                    description: shell.strings.t(.performanceRelativeDesc, ["period": period])
                 ) {
                     PortfolioSeriesChart(
-                        series: derived.relative, title: shell.strings.t("performance.relativeTitle"),
+                        series: derived.relative, title: shell.strings.t(.performanceRelativeTitle),
                         currency: data.currency, shell: shell, percent: true, area: true, dayTicks: dayTicks, colors: colors,
                         primary: "value")
                 }
@@ -152,7 +152,7 @@ struct PortfolioPerformanceWidgets: View {
             InsightChartSeries(
                 id: entry.accountKey,
                 label: entry.assignment == .unassigned
-                    ? shell.strings.t("portfolio.brokerFilter.unassigned") : entry.accountName,
+                    ? shell.strings.t(.portfolioBrokerFilterUnassigned) : entry.accountName,
                 points: broker.rows.filter {
                     $0.accountKey == entry.accountKey && $0.date >= data.startDate && $0.date <= data.endDate
                 }
@@ -201,7 +201,7 @@ struct PortfolioBreakdownView: View {
                         Text("(" + signedPercent(invested > 0 ? gain / invested * 100 : 0) + ")").monospacedDigit()
                     }
                     .font(.footnote).foregroundStyle(gain >= 0 ? theme.gain : theme.loss)
-                    Text(shell.strings.t("portfolio.invested", ["amount": money(invested)]))
+                    Text(shell.strings.t(.portfolioInvested, ["amount": money(invested)]))
                         .font(.caption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
                 }
                 .visionCard(padding: 16)
@@ -209,8 +209,8 @@ struct PortfolioBreakdownView: View {
         }
         if !data.heatmap.years.isEmpty {
             PortfolioCard(
-                title: shell.strings.t("performance.monthlyHeatmap"),
-                description: shell.strings.t("performance.heatmapDesc"), large: true
+                title: shell.strings.t(.performanceMonthlyHeatmap),
+                description: shell.strings.t(.performanceHeatmapDesc), large: true
             ) {
                 let monthNames = (1...12).map { monthLabel($0) }
                 // `<table className="w-full">`: the year column is `w-16`, the months and the
@@ -221,9 +221,9 @@ struct PortfolioBreakdownView: View {
                         fixedColumns: [0]
                     ) {
                         Group {
-                            Text(shell.strings.t("performance.year")).frame(width: 48, alignment: .leading)
+                            Text(shell.strings.t(.performanceYear)).frame(width: 48, alignment: .leading)
                             ForEach(1...12, id: \.self) { month in Text(monthNames[month - 1]).frame(minWidth: 48) }
-                            Text(shell.strings.t("performance.ytd")).frame(minWidth: 56)
+                            Text(shell.strings.t(.performanceYtd)).frame(minWidth: 56)
                         }
                         .font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 8)
                         ForEach(data.heatmap.years, id: \.self) { year in
@@ -235,7 +235,7 @@ struct PortfolioBreakdownView: View {
                                     let cellText = cell.map { signedPercent($0, digits: 2) }
                                     heatCell(cell, text: cellText)
                                         .accessibilityLabel("\(monthNames[index]) \(year)")
-                                        .accessibilityValue(cellText ?? shell.strings.t("common.noData2"))
+                                        .accessibilityValue(cellText ?? shell.strings.t(.commonNoData2))
                                 }
                                 let yearly = yearReturn(months)
                                 heatCell(yearly, text: yearly.map { signedPercent($0, digits: 2) })
@@ -245,7 +245,7 @@ struct PortfolioBreakdownView: View {
                     .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in max(length, 760) }
                 }
                 HStack(spacing: 4) {
-                    Text(shell.strings.t("performance.loss"))
+                    Text(shell.strings.t(.performanceLoss))
                     ForEach([-3, -2, -1, 0, 1, 2, 3], id: \.self) { value in
                         Rectangle().fill(
                             value == 0
@@ -254,7 +254,7 @@ struct PortfolioBreakdownView: View {
                         )
                         .frame(width: 25, height: 16).clipShape(RoundedRectangle(cornerRadius: 3))
                     }
-                    Text(shell.strings.t("performance.gain"))
+                    Text(shell.strings.t(.performanceGain))
                 }.font(.caption).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity)
             }
         }
@@ -290,8 +290,8 @@ struct PortfolioBreakdownView: View {
                             .caption)
                         if let fx = row.fxGain, row.currency != data.currency {
                             PortfolioInlineDisclosure(
-                                label: shell.strings.t("portfolio.fxShort") + " " + money(fx, signed: true),
-                                explanation: shell.strings.t("portfolio.fxEffect")
+                                label: shell.strings.t(.portfolioFxShort) + " " + money(fx, signed: true),
+                                explanation: shell.strings.t(.portfolioFxEffect)
                             )
                             .font(.caption).foregroundStyle(theme.secondaryLabel)
                         }
@@ -319,7 +319,7 @@ struct PortfolioBreakdownView: View {
             .padding(.horizontal, 4)
             .background(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous))
             .padding(.vertical, 4)
-            .help(text ?? shell.strings.t("common.noData2"))
+            .help(text ?? shell.strings.t(.commonNoData2))
     }
     private func yearReturn(_ months: [Decimal?]) -> Decimal? {
         let known = months.compactMap { $0 }

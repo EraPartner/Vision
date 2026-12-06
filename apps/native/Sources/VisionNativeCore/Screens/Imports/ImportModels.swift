@@ -491,7 +491,7 @@ public enum ImportBatchStatus {
 extension OpenAPI.ImportBatch {
     /// The source file name, or `importHistory.batchFallback`.
     public func title(_ strings: any Localizing) -> String {
-        sourceFilename ?? strings.t("importHistory.batchFallback", ["id": id.rawValue])
+        sourceFilename ?? strings.t(.importHistoryBatchFallback, ["id": id.rawValue])
     }
 
     /// The batch id as a number (BIGINT arrives as a string).

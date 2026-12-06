@@ -166,7 +166,7 @@ public enum APIErrorMessage {
         switch error {
         case .client(let failure):
             if failure.code == .rateLimited, let seconds = retryAfter(failure.details) {
-                return strings.t("apiError.rateLimitedIn", ["seconds": String(seconds)])
+                return strings.t(.apiErrorRateLimitedIn, ["seconds": String(seconds)])
             }
             let neverPassThrough: Set<APIErrorCode> = [
                 .rateLimited, .internalServerError, .badGateway, .serviceUnavailable,
@@ -177,22 +177,22 @@ public enum APIErrorMessage {
             }
             return strings.t(key(for: failure.code) ?? (failure.status >= 500 ? "apiError.server" : "apiError.unknown"))
         case .contract:
-            return strings.t("apiError.server")
+            return strings.t(.apiErrorServer)
         case .timedOut:
-            return strings.t("apiError.timeout")
+            return strings.t(.apiErrorTimeout)
         case .network(let message):
             // The retry-exhaustion sentinel of `apiRequest`.
             if let range = message.range(of: "^Server returned (\\d{3})$", options: .regularExpression),
                 let status = Int(message[range].suffix(3))
             {
-                if status == 429 { return strings.t("apiError.rateLimited") }
+                if status == 429 { return strings.t(.apiErrorRateLimited) }
                 return strings.t(status >= 500 ? "apiError.server" : "apiError.unknown")
             }
-            return strings.t("apiError.network")
+            return strings.t(.apiErrorNetwork)
         case .backendUnavailable:
-            return strings.t("apiError.network")
+            return strings.t(.apiErrorNetwork)
         case .invalidRequest:
-            return strings.t("apiError.unknown")
+            return strings.t(.apiErrorUnknown)
         }
     }
 

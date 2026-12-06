@@ -53,18 +53,18 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
 
         cards = [
             SummaryCard(
-                id: "stored", symbol: "cylinder.split.1x2", title: strings.t("exchangeRates.storedRates"),
+                id: "stored", symbol: "cylinder.split.1x2", title: strings.t(.exchangeRatesStoredRates),
                 value: VisionFormat.integer(data.totalRates, locale: locale),
-                subtext: strings.t("exchangeRates.storedRatesDesc")),
+                subtext: strings.t(.exchangeRatesStoredRatesDesc)),
             SummaryCard(
-                id: "latest", symbol: "arrow.clockwise", title: strings.t("exchangeRates.latestFetch"),
+                id: "latest", symbol: "arrow.clockwise", title: strings.t(.exchangeRatesLatestFetch),
                 value: formattedRateDate,
-                subtext: formattedFetchedAt.map { strings.t("exchangeRates.fetchedAt", ["date": $0]) }
-                    ?? strings.t("exchangeRates.noDataFetched")),
+                subtext: formattedFetchedAt.map { strings.t(.exchangeRatesFetchedAt, ["date": $0]) }
+                    ?? strings.t(.exchangeRatesNoDataFetched)),
         ]
         columns = [
-            strings.t("exchangeRates.col.currency"), strings.t("exchangeRates.col.unitToEur"),
-            strings.t("exchangeRates.col.eurToUnit"), strings.t("exchangeRates.col.hundredInEur"),
+            strings.t(.exchangeRatesColCurrency), strings.t(.exchangeRatesColUnitToEur),
+            strings.t(.exchangeRatesColEurToUnit), strings.t(.exchangeRatesColHundredInEur),
         ]
 
         func row(_ currency: CurrencyCode, _ rate: Decimal) -> Row {
@@ -77,11 +77,11 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
         }
 
         if live.isEmpty {
-            content = .empty(title: strings.t("exchangeRates.latestEcbRates"), message: strings.t("exchangeRates.noRates"))
+            content = .empty(title: strings.t(.exchangeRatesLatestEcbRates), message: strings.t(.exchangeRatesNoRates))
         } else {
             content = .table(
                 Table(
-                    title: strings.t("exchangeRates.latestEcbRates"),
+                    title: strings.t(.exchangeRatesLatestEcbRates),
                     description: strings.t(
                         "exchangeRates.latestEcbDesc",
                         ["count": String(live.count), "date": formattedRateDate, "fetchedAt": formattedFetchedAt ?? ""]),

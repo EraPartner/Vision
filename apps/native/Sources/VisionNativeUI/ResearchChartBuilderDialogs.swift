@@ -10,25 +10,25 @@ struct ResearchChartBuilderSaveSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("research.builder.saveAsTitle"),
-                description: strings.t("research.builder.saveAsDescription"), closeLabel: strings.t("common.close"),
+                title: strings.t(.researchBuilderSaveAsTitle),
+                description: strings.t(.researchBuilderSaveAsDescription), closeLabel: strings.t(.commonClose),
                 onClose: { model.isSaveDialogPresented = false })
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("research.builder.layoutName")).font(.body.weight(.medium))
+                Text(strings.t(.researchBuilderLayoutName)).font(.body.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 TextField("", text: Binding(get: { model.layoutName }, set: { model.layoutName = Self.limit($0) }))
                     .textFieldStyle(.vision).focused($focused).disabled(model.isStorageAction)
-                    .accessibilityLabel(strings.t("research.builder.layoutName"))
+                    .accessibilityLabel(strings.t(.researchBuilderLayoutName))
                     .onSubmit { Task { await model.saveAs() } }
             }
             if !model.isStorageLoaded && model.storageStatus == .failed {
-                Button(strings.t("common.retry")) { Task { await model.retryStorageLoad() } }
+                Button(strings.t(.commonRetry)) { Task { await model.retryStorageLoad() } }
                     .buttonStyle(.visionOutline)
             }
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { model.isSaveDialogPresented = false }
+                Button(strings.t(.commonCancel)) { model.isSaveDialogPresented = false }
                     .buttonStyle(.visionOutline)
-                Button(strings.t("research.builder.saveLayout")) { Task { await model.saveAs() } }.buttonStyle(.visionPrimary
+                Button(strings.t(.researchBuilderSaveLayout)) { Task { await model.saveAs() } }.buttonStyle(.visionPrimary
                 ).disabled(
                     model.layoutName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isStorageAction
                         || !model.isStorageLoaded)
@@ -61,7 +61,7 @@ struct ResearchChartBuilderNoticeView: View {
             ActionToast(
                 notice: model.notice, strings: shell.strings,
                 actionTitle: model.notice?.key == "research.builder.layoutDeleted" && model.canUndoDelete
-                    ? shell.strings.t("common.undo") : nil,
+                    ? shell.strings.t(.commonUndo) : nil,
                 duration: model.notice?.key == "research.builder.layoutDeleted" ? .seconds(8) : .seconds(4),
                 action: {
                     let noticeId = model.notice?.id

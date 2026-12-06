@@ -240,8 +240,8 @@ public final class OwesModel {
     public func personSubtitle(_ item: OpenAPI.SplitOwed) -> String {
         let count = strings.t(
             item.splitCount == 1 ? "owesPage.split" : "owesPage.splits", ["n": String(item.splitCount)])
-        let paid = strings.t("owesPage.paid", ["amount": money(item.totalPaid)])
-        let total = strings.t("owesPage.totalLabel", ["amount": money(item.totalOwed)])
+        let paid = strings.t(.owesPagePaid, ["amount": money(item.totalPaid)])
+        let total = strings.t(.owesPageTotalLabel, ["amount": money(item.totalOwed)])
         return "\(count) · \(paid) · \(total)"
     }
 
@@ -336,7 +336,7 @@ public final class OwesModel {
         let parts = [split.transactionRecipientName, split.transactionMemo].compactMap { part in
             part.flatMap { $0.isEmpty ? nil : $0 }
         }
-        return parts.isEmpty ? strings.t("owesPage.transaction") : parts.joined(separator: " - ")
+        return parts.isEmpty ? strings.t(.owesPageTransaction) : parts.joined(separator: " - ")
     }
 
     /// The split's date in the app format.
@@ -347,7 +347,7 @@ public final class OwesModel {
     /// `owesPage.original` with the note.
     public func originalText(_ split: OpenAPI.SplitOwedDetail) -> String {
         let absolute = split.transactionAmount < 0 ? -split.transactionAmount : split.transactionAmount
-        var text = strings.t("owesPage.original", ["amount": money(absolute, currency: currency(of: split))])
+        var text = strings.t(.owesPageOriginal, ["amount": money(absolute, currency: currency(of: split))])
         if let note = split.note, !note.isEmpty { text += " · \(note)" }
         return text
     }
@@ -447,15 +447,15 @@ public final class OwesModel {
             let description = strings.t(
                 "owesPage.settleAll.confirmDescription", ["count": String(count), "amount": money(amount)])
             return (
-                strings.t("owesPage.settleAll.confirmTitle"),
+                strings.t(.owesPageSettleAllConfirmTitle),
                 unconvertedCount > 0
                     ? "\(description) \(strings.tc("owesPage.fxUnavailable", unconvertedCount))" : description,
-                strings.t("owesPage.settleAll.confirmAction")
+                strings.t(.owesPageSettleAllConfirmAction)
             )
         case .deleteSplit:
             return (
-                strings.t("owesPage.deleteSplitConfirmTitle"), strings.t("owesPage.deleteSplitConfirmDescription"),
-                strings.t("common.delete")
+                strings.t(.owesPageDeleteSplitConfirmTitle), strings.t(.owesPageDeleteSplitConfirmDescription),
+                strings.t(.commonDelete)
             )
         case nil:
             return nil
@@ -623,8 +623,8 @@ public final class OwesModel {
 
     /// The loaded rows as the table shows them.
     public var recentAllRows: [OwesRecentRow] {
-        let transaction = strings.t("owesPage.transaction")
-        let uncategorized = strings.t("txPage.field.uncategorized")
+        let transaction = strings.t(.owesPageTransaction)
+        let uncategorized = strings.t(.txPageFieldUncategorized)
         return recent.map { item in
             OwesRecentRow(
                 id: item.id, date: item.transactionDate.description,

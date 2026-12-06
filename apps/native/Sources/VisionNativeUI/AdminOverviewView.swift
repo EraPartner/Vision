@@ -18,7 +18,7 @@ public struct AdminOverviewView: View {
 
     public var body: some View {
         AdminPage {
-            AdminPageHeader(title: strings.t("admin.overview.title"), subtitle: strings.t("admin.overview.description"))
+            AdminPageHeader(title: strings.t(.adminOverviewTitle), subtitle: strings.t(.adminOverviewDescription))
             tiles
         }
         .task { await model.appear() }
@@ -45,7 +45,7 @@ public struct AdminOverviewView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(strings.t("admin.overview.title")))
+            .accessibilityLabel(Text(strings.t(.adminOverviewTitle)))
             .accessibilityAddTraits(.updatesFrequently)
         } else {
             LazyVGrid(columns: grid, spacing: 16) {

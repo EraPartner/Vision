@@ -12,14 +12,14 @@ extension TaxProfileSheet {
                 residenceRow(row.index)
             }
             HStack {
-                Button(strings.t("tax.profile.addResidence")) {
+                Button(strings.t(.taxProfileAddResidence)) {
                     model.edit {
                         $0.addResidence()
                         $0.set(["home", "mortgageRegion"], nil)
                     }
                 }
                 if !residences.isEmpty {
-                    Button(strings.t("common.reset")) {
+                    Button(strings.t(.commonReset)) {
                         model.edit {
                             $0.set(["home", "additionalResidences"], .array([]))
                             $0.set(["home", "mortgageRegion"], nil)
@@ -49,7 +49,7 @@ extension TaxProfileSheet {
                         path: ["home", "woonbonusChildrenAtLoanStart"], integer: true, optional: true, bounds: 0...1000,
                         optionalBadge: true)
                 }
-                Text(strings.t("tax.profile.section.ownHome.note")).font(.footnote).foregroundStyle(
+                Text(strings.t(.taxProfileSectionOwnHomeNote)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
             }
         }
@@ -59,7 +59,7 @@ extension TaxProfileSheet {
         return VStack(alignment: .leading, spacing: 10) {
             field("tax.profile.field.residenceLabel") {
                 TextField(
-                    strings.t("tax.profile.field.residenceLabel"),
+                    strings.t(.taxProfileFieldResidenceLabel),
                     text: Binding(
                         get: { draft.get(path + ["label"])?.stringValue ?? "" },
                         set: { value in
@@ -114,7 +114,7 @@ extension TaxProfileSheet {
                 }
             }
             number("tax.profile.field.communalSurcharge", path: ["communalSurchargePercent"])
-            Text(strings.t("tax.profile.communalSurchargePct")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxProfileCommunalSurchargePct)).font(.footnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 }

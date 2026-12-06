@@ -184,7 +184,7 @@ public final class PlannedLinkModel: Identifiable {
     public static func title(_ transaction: OpenAPI.Transaction, strings: any Localizing) -> String {
         if let memo = transaction.memo, !memo.isEmpty { return memo }
         if let payee = transaction.recipientName, !payee.isEmpty { return payee }
-        return strings.t("plannedPage.link.txFallback", ["id": String(transaction.id.rawValue)])
+        return strings.t(.plannedPageLinkTxFallback, ["id": String(transaction.id.rawValue)])
     }
 
     /// "payee · date" of the non-empty parts.

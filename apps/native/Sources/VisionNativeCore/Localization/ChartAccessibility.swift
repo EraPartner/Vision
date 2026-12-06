@@ -20,7 +20,7 @@ public enum ChartAccessibility {
             categoryCount == 1 ? "chart.aria.seriesOne" : "chart.aria.seriesOther",
             ["kind": strings.t(kind.key), "count": String(categoryCount)])
         guard !named.isEmpty else { return base }
-        return base + strings.t("chart.aria.series", ["names": named.joined(separator: ", ")])
+        return base + strings.t(.chartAriaSeries, ["names": named.joined(separator: ", ")])
     }
 
     /// `summarizeProportionChart`: pie and donut charts, naming the first six segments.
@@ -31,9 +31,9 @@ public enum ChartAccessibility {
             names.count == 1 ? "chart.aria.segmentOne" : "chart.aria.segmentOther",
             ["kind": strings.t(kind.key), "count": String(names.count)])
         if !shown.isEmpty {
-            out += strings.t("chart.aria.segmentNames", ["names": shown.joined(separator: ", ")])
+            out += strings.t(.chartAriaSegmentNames, ["names": shown.joined(separator: ", ")])
             if named.count > shown.count {
-                out += strings.t("chart.aria.andMore", ["count": String(named.count - shown.count)])
+                out += strings.t(.chartAriaAndMore, ["count": String(named.count - shown.count)])
             }
         }
         return out
@@ -42,7 +42,7 @@ public enum ChartAccessibility {
     /// `summarizeSparkline`: the point count and the value range, rounded to two decimals.
     public static func sparkline(_ strings: any Localizing, values: [Double]) -> String {
         let finite = values.filter(\.isFinite)
-        guard let min = finite.min(), let max = finite.max() else { return strings.t("chart.aria.sparklineEmpty") }
+        guard let min = finite.min(), let max = finite.max() else { return strings.t(.chartAriaSparklineEmpty) }
         return strings.t(
             finite.count == 1 ? "chart.aria.sparklineOne" : "chart.aria.sparklineOther",
             ["count": String(finite.count), "min": number(min), "max": number(max)])

@@ -755,6 +755,10 @@ public final class AccountsModel {
     func t(_ key: String, _ variables: [String: String] = [:]) -> String {
         strings.t(key, variables)
     }
+
+    func t(_ key: NativeTextKey, _ variables: [String: String] = [:]) -> String {
+        strings.t(key, variables)
+    }
 }
 
 /// A dialog's own refusal (`throw new Error(t(...))`): its text is the toast's description.

@@ -60,14 +60,14 @@ struct PortfolioInvestmentForm: View {
     private var header: some View {
         VisionDialogHeader(
             title: isEditing
-                ? strings.t("invEdit.title")
+                ? strings.t(.invEditTitle)
                 : (typeSelection
-                    ? strings.t("addInv.chooseType")
+                    ? strings.t(.addInvChooseType)
                     : strings.t(
                         "addInv.assetTitle",
                         ["assetClass": strings.t("portfolio.assetClass." + (draft?.assetClass?.rawValue ?? ""))])),
-            description: typeSelection ? strings.t("addInv.chooseTypeDesc") : nil,
-            closeLabel: strings.t("common.close"), onClose: { model.dismissEditor() }
+            description: typeSelection ? strings.t(.addInvChooseTypeDesc) : nil,
+            closeLabel: strings.t(.commonClose), onClose: { model.dismissEditor() }
         )
         .keyboardShortcut(.cancelAction)
     }
@@ -117,11 +117,11 @@ struct PortfolioInvestmentForm: View {
             Divider()
             HStack(spacing: 8) {
                 if !isEditing && !typeSelection && (draft?.allowedAssetClasses.count ?? 0) > 1 {
-                    Button(strings.t("addInv.back")) { model.investmentDraft?.isChoosingType = true }.buttonStyle(.visionOutline)
+                    Button(strings.t(.addInvBack)) { model.investmentDraft?.isChoosingType = true }.buttonStyle(.visionOutline)
                 }
                 Spacer(minLength: 0)
                 if model.isSaving { ProgressView().controlSize(.small) }
-                Button(strings.t("common.cancel")) { model.cancelEditor() }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonCancel)) { model.cancelEditor() }.buttonStyle(.visionOutline)
                 if !typeSelection {
                     Button(strings.t(isEditing ? "common.save" : "addInv.create")) { save() }
                         .buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction)
@@ -141,7 +141,7 @@ struct PortfolioInvestmentForm: View {
             VisionSelect(
                 selection: currencySelection,
                 options: currencies.map { VisionSelectOption(value: $0, title: $0.rawValue) },
-                accessibilityLabel: strings.t("addInv.label.currency"), expands: true)
+                accessibilityLabel: strings.t(.addInvLabelCurrency), expands: true)
         }
         if !isEditing {
             if fixedIncome {
@@ -168,7 +168,7 @@ struct PortfolioInvestmentForm: View {
                 fieldLabel("addInv.label.notes")
                 TextEditor(text: text(\.notes, field: "notes")).focused($focused, equals: Self.notesField)
                     .visionTextEditor(isFocused: focused == Self.notesField)
-                    .accessibilityLabel(strings.t("addInv.label.notes"))
+                    .accessibilityLabel(strings.t(.addInvLabelNotes))
             }.id("notes")
         }
     }
@@ -198,7 +198,7 @@ struct PortfolioInvestmentForm: View {
         ).font(.footnote).foregroundStyle(theme.secondaryLabel)
         if draft?.addInitialPurchase == true {
             if unitBased {
-                Text(strings.t("addInv.initial.unitHelp")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.addInvInitialUnitHelp)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             dateField("addInv.label.date", \.initialDate, "initialDate", allowClear: false)
             field(
@@ -217,7 +217,7 @@ struct PortfolioInvestmentForm: View {
                         .background(
                             theme.secondaryLabel.opacity(0.06),
                             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous))
-                        .accessibilityLabel(strings.t("addInv.label.pricePerUnit"))
+                        .accessibilityLabel(strings.t(.addInvLabelPricePerUnit))
                         .accessibilityValue(computedPricePerUnit ?? "—")
                         .textSelection(.enabled)
                 }

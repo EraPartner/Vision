@@ -26,13 +26,13 @@ struct PlannedLinkSheet: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    TextField(strings.t("plannedPage.link.searchPlaceholder"), text: $link.search)
+                    TextField(strings.t(.plannedPageLinkSearchPlaceholder), text: $link.search)
                         .textFieldStyle(.vision)
-                        .accessibilityLabel(strings.t("plannedPage.link.searchPlaceholder"))
+                        .accessibilityLabel(strings.t(.plannedPageLinkSearchPlaceholder))
                     filters
                     candidates
                     if let selected = link.selectedTransaction {
-                        Text(strings.t("plannedPage.link.recordedOn", ["date": recordedDate(selected)]))
+                        Text(strings.t(.plannedPageLinkRecordedOn, ["date": recordedDate(selected)]))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .accessibilityAddTraits(.updatesFrequently)
@@ -58,8 +58,8 @@ struct PlannedLinkSheet: View {
 
     private var header: some View {
         VisionDialogHeader(
-            title: strings.t("plannedPage.link.title", ["name": link.payment.name]), description: description,
-            closeLabel: strings.t("common.close"), onClose: { model.dismissLinkDialog() })
+            title: strings.t(.plannedPageLinkTitle, ["name": link.payment.name]), description: description,
+            closeLabel: strings.t(.commonClose), onClose: { model.dismissLinkDialog() })
         .padding(.horizontal, 24)
         .padding(.top, 24)
         .padding(.bottom, 4)
@@ -67,7 +67,7 @@ struct PlannedLinkSheet: View {
 
     /// The intro, then "Due on {date}." when the payment has a due date.
     private var description: String {
-        let intro = strings.t("plannedPage.link.intro")
+        let intro = strings.t(.plannedPageLinkIntro)
         guard !link.payment.dueDate.isEmpty else { return intro }
         let due = strings.t(
             "plannedPage.link.dueOn",
@@ -79,7 +79,7 @@ struct PlannedLinkSheet: View {
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("plannedPage.link.filters").uppercased())
+            Text(strings.t(.plannedPageLinkFilters).uppercased())
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
@@ -87,34 +87,34 @@ struct PlannedLinkSheet: View {
                 labeled("importPage.startDate") {
                     VisionDateField(
                         day: link.day(link.filters.startDate, calendar: calendar),
-                        placeholder: strings.t("plannedPage.link.pickDate"), allowClear: true,
-                        clearLabel: strings.t("common.clear"), settings: settings, strings: strings, calendar: calendar
+                        placeholder: strings.t(.plannedPageLinkPickDate), allowClear: true,
+                        clearLabel: strings.t(.commonClear), settings: settings, strings: strings, calendar: calendar
                     ) { day in link.setStartDate(day) }
                 }
                 labeled("importPage.endDate") {
                     VisionDateField(
                         day: link.day(link.filters.endDate, calendar: calendar),
-                        placeholder: strings.t("plannedPage.link.pickDate"), allowClear: true,
-                        clearLabel: strings.t("common.clear"), settings: settings, strings: strings, calendar: calendar
+                        placeholder: strings.t(.plannedPageLinkPickDate), allowClear: true,
+                        clearLabel: strings.t(.commonClear), settings: settings, strings: strings, calendar: calendar
                     ) { day in link.setEndDate(day) }
                 }
             }
             HStack(alignment: .top, spacing: 12) {
                 labeled("importPage.bankAccount") {
                     TextField(
-                        strings.t("importPage.bankAccount"),
+                        strings.t(.importPageBankAccount),
                         text: Binding(get: { link.filters.bankAccount }, set: { link.setBankAccount($0) })
                     )
                     .textFieldStyle(.vision)
                 }
                 labeled("recipientsPage.col.recipient") {
                     TextField(
-                        strings.t("recipientsPage.search"),
+                        strings.t(.recipientsPageSearch),
                         text: Binding(get: { link.filters.recipientName }, set: { link.setRecipientName($0) })
                     )
                     .textFieldStyle(.vision)
                     if link.includesLinked {
-                        Text(strings.t("plannedPage.link.includesLinked"))
+                        Text(strings.t(.plannedPageLinkIncludesLinked))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize(horizontal: false, vertical: true)
@@ -123,14 +123,14 @@ struct PlannedLinkSheet: View {
             }
             HStack(spacing: 20) {
                 Toggle(
-                    strings.t("plannedPage.link.uncategorised"),
+                    strings.t(.plannedPageLinkUncategorised),
                     isOn: Binding(get: { link.filters.uncategorised }, set: { link.setUncategorised($0) }))
                 Toggle(
-                    strings.t("plannedPage.link.activeOnly"),
+                    strings.t(.plannedPageLinkActiveOnly),
                     isOn: Binding(get: { link.filters.active }, set: { link.setActiveOnly($0) }))
                 HStack(spacing: 6) {
                     Toggle(
-                        strings.t("plannedPage.link.matchAmount"),
+                        strings.t(.plannedPageLinkMatchAmount),
                         isOn: Binding(get: { link.filters.matchAmount }, set: { link.setMatchAmount($0) }))
                     TextField(
                         "", text: Binding(get: { link.toleranceInput }, set: { link.setToleranceInput($0) })
@@ -140,7 +140,7 @@ struct PlannedLinkSheet: View {
                     .multilineTextAlignment(.trailing)
                     .focused($toleranceFocused)
                     .disabled(!link.filters.matchAmount)
-                    .accessibilityLabel(strings.t("importPage.toleranceAriaLabel"))
+                    .accessibilityLabel(strings.t(.importPageToleranceAriaLabel))
                     .onSubmit { link.commitTolerance() }
                     .onChange(of: toleranceFocused) { _, focused in
                         if !focused { link.commitTolerance() }
@@ -161,7 +161,7 @@ struct PlannedLinkSheet: View {
 
     private var candidates: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("plannedPage.link.candidates").uppercased())
+            Text(strings.t(.plannedPageLinkCandidates).uppercased())
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
@@ -185,7 +185,7 @@ struct PlannedLinkSheet: View {
                 }
                 .listStyle(.bordered)
                 .frame(height: min(256, CGFloat(rows.count) * 46 + 8))
-                .accessibilityLabel(strings.t("plannedPage.link.candidates"))
+                .accessibilityLabel(strings.t(.plannedPageLinkCandidates))
             }
         }
     }
@@ -241,7 +241,7 @@ struct PlannedLinkSheet: View {
 
     private var footer: some View {
         VisionDialogFooter {
-            Button(strings.t("common.cancel")) {
+            Button(strings.t(.commonCancel)) {
                 model.dismissLinkDialog()
             }
             .buttonStyle(.visionOutline)
@@ -253,7 +253,7 @@ struct PlannedLinkSheet: View {
                     if link.isExecuting {
                         ProgressView().controlSize(.small)
                     }
-                    Text(strings.t("plannedPage.link.linkAndExecute"))
+                    Text(strings.t(.plannedPageLinkLinkAndExecute))
                 }
             }
             .buttonStyle(.visionPrimary)

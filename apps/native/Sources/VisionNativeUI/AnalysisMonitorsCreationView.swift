@@ -11,31 +11,31 @@ struct AnalysisMonitorsCreationView: View {
     var body: some View {
         AdminCard(padding: 24) {
             VStack(alignment: .leading, spacing: 14) {
-                Text(strings.t("monitors.newRule")).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
+                Text(strings.t(.monitorsNewRule)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                 VisionSegmentedControl(
                     selection: Binding(get: { draft.kind }, set: { model.chooseKind($0) }),
                     values: AnalysisMonitorKind.allCases, title: { strings.t($0.labelKey) },
-                    label: strings.t("monitors.kind"), vertical: true)
+                    label: strings.t(.monitorsKind), vertical: true)
                 if draft.kind == .threshold { analysisTarget } else { dossierTarget }
                 if model.hasNewTarget {
                     if draft.kind == .threshold {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(strings.t("monitors.field")).font(.caption)
+                            Text(strings.t(.monitorsField)).font(.caption)
                             VisionSelect(
                                 selection: text(\.fieldId),
                                 options: fieldOptions,
-                                accessibilityLabel: strings.t("monitors.field"), expands: true)
+                                accessibilityLabel: strings.t(.monitorsField), expands: true)
                             condition
                         }
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(strings.t("monitors.ruleTitle")).font(.caption)
-                        TextField(strings.t("monitors.ruleTitle"), text: text(\.title)).textFieldStyle(.vision)
+                        Text(strings.t(.monitorsRuleTitle)).font(.caption)
+                        TextField(strings.t(.monitorsRuleTitle), text: text(\.title)).textFieldStyle(.vision)
                             .focused($focus, equals: .title)
                     }
-                    Text(strings.t("monitors.baselineHint")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.monitorsBaselineHint)).font(.caption).foregroundStyle(theme.secondaryLabel)
                     AnalysisMonitorsScheduleView(draft: draft, strings: strings, update: model.updateNew, focus: $focus)
-                    Button(strings.t("monitors.create"), systemImage: "plus") { Task { await model.create() } }
+                    Button(strings.t(.monitorsCreate), systemImage: "plus") { Task { await model.create() } }
                         .buttonStyle(.visionPrimary)
                 }
             }
@@ -47,7 +47,7 @@ struct AnalysisMonitorsCreationView: View {
         }
     }
     private var fieldOptions: [VisionSelectOption<String>] {
-        var options = [VisionSelectOption(value: "", title: strings.t("monitors.selectField"))]
+        var options = [VisionSelectOption(value: "", title: strings.t(.monitorsSelectField))]
         for column in model.newColumns { options.append(VisionSelectOption(value: column, title: column)) }
         return options
     }
@@ -59,48 +59,48 @@ struct AnalysisMonitorsCreationView: View {
     }
     private var analysisTarget: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("monitors.analysis")).font(.caption)
+            Text(strings.t(.monitorsAnalysis)).font(.caption)
             VisionSelect(
                 selection: Binding(get: { draft.savedAnalysisId }, set: { value in model.chooseAnalysis(value) }),
-                entries: analysisEntries, placeholder: strings.t("monitors.selectAnalysis"),
-                accessibilityLabel: strings.t("monitors.analysis"), expands: true
+                entries: analysisEntries, placeholder: strings.t(.monitorsSelectAnalysis),
+                accessibilityLabel: strings.t(.monitorsAnalysis), expands: true
             ).disabled(model.eligibleAnalyses.isEmpty)
-            if model.analysesLoading && model.analyses.isEmpty { ProgressView(strings.t("monitors.targetsLoading")) }
+            if model.analysesLoading && model.analyses.isEmpty { ProgressView(strings.t(.monitorsTargetsLoading)) }
             if model.analysesError != nil {
                 AnalysisMonitorsRetry(
-                    message: strings.t("monitors.targetsFailed"), loading: model.analysesLoading, strings: strings
+                    message: strings.t(.monitorsTargetsFailed), loading: model.analysesLoading, strings: strings
                 ) { await model.loadAnalyses() }
             } else if !model.analysesLoading && model.eligibleAnalyses.isEmpty {
                 // `<Alert>`: the notice and its button in a tinted inset row.
                 HStack(spacing: 8) {
-                    Text(strings.t("monitors.noEligibleAnalyses")).font(.callout)
+                    Text(strings.t(.monitorsNoEligibleAnalyses)).font(.callout)
                     Spacer(minLength: 0)
-                    Button(strings.t("monitors.openAnalysis")) { shell.navigate(to: "/analysis") }
+                    Button(strings.t(.monitorsOpenAnalysis)) { shell.navigate(to: "/analysis") }
                         .buttonStyle(.vision(.outline, size: .sm))
                 }
                 .visionInsetPanel(padding: 12, cornerRadius: DesignTokens.Radius.control, bordered: true)
             }
-            DisclosureGroup(strings.t("monitors.howAlertsWork")) {
-                Text(strings.t("monitors.analysisHint")).font(.caption).foregroundStyle(theme.secondaryLabel).padding(.top, 4)
+            DisclosureGroup(strings.t(.monitorsHowAlertsWork)) {
+                Text(strings.t(.monitorsAnalysisHint)).font(.caption).foregroundStyle(theme.secondaryLabel).padding(.top, 4)
             }
         }
     }
     private var dossierTarget: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("monitors.dossier")).font(.caption)
+            Text(strings.t(.monitorsDossier)).font(.caption)
             VisionSelect(
                 selection: Binding(
                     get: { draft.dossierId }, set: { value in model.updateNew { $0.dossierId = value } }),
-                entries: dossierEntries, placeholder: strings.t("monitors.selectDossier"),
-                accessibilityLabel: strings.t("monitors.dossier"), expands: true)
-            if model.dossiersLoading && model.dossiers == nil { ProgressView(strings.t("monitors.targetsLoading")) }
+                entries: dossierEntries, placeholder: strings.t(.monitorsSelectDossier),
+                accessibilityLabel: strings.t(.monitorsDossier), expands: true)
+            if model.dossiersLoading && model.dossiers == nil { ProgressView(strings.t(.monitorsTargetsLoading)) }
             if model.dossiersError != nil {
                 AnalysisMonitorsRetry(
-                    message: strings.t("monitors.targetsFailed"), loading: model.dossiersLoading, strings: strings
+                    message: strings.t(.monitorsTargetsFailed), loading: model.dossiersLoading, strings: strings
                 ) { await model.loadDossiers() }
             } else if !model.dossiersLoading && model.dossiers?.total == 0 {
-                Text(strings.t("monitors.noDossiers")).font(.callout)
-                Button(strings.t("monitors.openDossiers")) { shell.navigate(to: "/research/dossiers") }
+                Text(strings.t(.monitorsNoDossiers)).font(.callout)
+                Button(strings.t(.monitorsOpenDossiers)) { shell.navigate(to: "/research/dossiers") }
                     .buttonStyle(.visionOutline)
             }
             if let page = model.dossiers, page.total > 500 || model.dossierOffset > 0 {
@@ -115,10 +115,10 @@ struct AnalysisMonitorsCreationView: View {
             VisionSegmentedControl(
                 selection: Binding(get: { draft.operator }, set: { value in model.updateNew { $0.operator = value } }),
                 values: AnalysisMonitorOperator.allCases, title: { strings.t("monitors." + $0.rawValue) },
-                label: strings.t("monitors.operator"))
+                label: strings.t(.monitorsOperator))
             VStack(alignment: .leading, spacing: 4) {
-                Text(strings.t("monitors.threshold")).font(.caption)
-                TextField(strings.t("monitors.threshold"), text: text(\.threshold)).textFieldStyle(.vision)
+                Text(strings.t(.monitorsThreshold)).font(.caption)
+                TextField(strings.t(.monitorsThreshold), text: text(\.threshold)).textFieldStyle(.vision)
                     .focused($focus, equals: .threshold)
             }
         }

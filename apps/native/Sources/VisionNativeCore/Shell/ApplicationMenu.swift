@@ -141,11 +141,11 @@ public enum ApplicationMenu {
     ]
 
     public static func build(appName: String, strings: ShellStrings) -> [MenuEntry] {
-        let t = { (key: String) in strings.t(key) }
+        let t = { (key: NativeTextKey) in strings.t(key) }
         let app: [MenuEntry] = [
             .item(MenuItemModel("About \(appName)", .about)),
             .separator,
-            .item(MenuItemModel(t("menu.settings"), .action(.openSettings), KeyEquivalent(","))),
+            .item(MenuItemModel(t(.menuSettings), .action(.openSettings), KeyEquivalent(","))),
             .separator,
             .submenu(title: "Services", role: .services, entries: []),
             .separator,
@@ -156,10 +156,10 @@ public enum ApplicationMenu {
             .item(MenuItemModel("Quit \(appName)", .quit, KeyEquivalent("q"))),
         ]
         let file: [MenuEntry] = [
-            .item(MenuItemModel(t("menu.newTransaction"), .action(.newTransaction), KeyEquivalent("n"))),
+            .item(MenuItemModel(t(.menuNewTransaction), .action(.newTransaction), KeyEquivalent("n"))),
             .item(
                 MenuItemModel(
-                    t("menu.importCsv"), .action(.navigate("/import")), KeyEquivalent("i", [.command, .shift]))),
+                    t(.menuImportCsv), .action(.navigate("/import")), KeyEquivalent("i", [.command, .shift]))),
             .separator,
             .item(MenuItemModel("Print…", .print, KeyEquivalent("p"))),
             .separator,
@@ -180,9 +180,9 @@ public enum ApplicationMenu {
         let view: [MenuEntry] = [
             .item(
                 MenuItemModel(
-                    t("menu.toggleSidebar"), .action(.toggleSidebar), KeyEquivalent("s", [.command, .control]))
+                    t(.menuToggleSidebar), .action(.toggleSidebar), KeyEquivalent("s", [.command, .control]))
             ),
-            .submenu(title: t("menu.appearance"), role: .plain, entries: appearance),
+            .submenu(title: t(.menuAppearance), role: .plain, entries: appearance),
             .separator,
             .item(MenuItemModel("Reload", .reload, KeyEquivalent("r"))),
             .separator,
@@ -204,17 +204,17 @@ public enum ApplicationMenu {
             .item(MenuItemModel("Bring All to Front", .bringAllToFront)),
         ]
         let help: [MenuEntry] = [
-            .item(MenuItemModel(t("menu.keyboardShortcuts"), .action(.openShortcuts))),
+            .item(MenuItemModel(t(.menuKeyboardShortcuts), .action(.openShortcuts))),
             .separator,
-            .item(MenuItemModel(t("menu.sourceCode"), .openExternal(ShellLinks.repository))),
-            .item(MenuItemModel(t("menu.documentation"), .openExternal(ShellLinks.documentation))),
+            .item(MenuItemModel(t(.menuSourceCode), .openExternal(ShellLinks.repository))),
+            .item(MenuItemModel(t(.menuDocumentation), .openExternal(ShellLinks.documentation))),
         ]
         return [
             .submenu(title: appName, role: .plain, entries: app),
-            .submenu(title: t("menu.file"), role: .plain, entries: file),
-            .submenu(title: t("menu.edit"), role: .plain, entries: edit),
-            .submenu(title: t("menu.view"), role: .plain, entries: view),
-            .submenu(title: t("menu.go"), role: .plain, entries: go),
+            .submenu(title: t(.menuFile), role: .plain, entries: file),
+            .submenu(title: t(.menuEdit), role: .plain, entries: edit),
+            .submenu(title: t(.menuView), role: .plain, entries: view),
+            .submenu(title: t(.menuGo), role: .plain, entries: go),
             .submenu(title: "Window", role: .window, entries: window),
             .submenu(title: "Help", role: .help, entries: help),
         ]
@@ -223,8 +223,8 @@ public enum ApplicationMenu {
     /// `setupDockMenu`.
     public static func dock(strings: ShellStrings) -> [MenuEntry] {
         [
-            .item(MenuItemModel(strings.t("menu.newTransaction"), .action(.newTransaction))),
-            .item(MenuItemModel(strings.t("nav.home"), .action(.navigate("/")))),
+            .item(MenuItemModel(strings.t(.menuNewTransaction), .action(.newTransaction))),
+            .item(MenuItemModel(strings.t(.navHome), .action(.navigate("/")))),
         ]
     }
 

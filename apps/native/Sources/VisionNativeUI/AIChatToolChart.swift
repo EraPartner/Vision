@@ -23,7 +23,7 @@ struct AIChatToolChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if noData {
-                Text(strings.t("aiChat.noChartData")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.aiChatNoChartData)).font(.caption).foregroundStyle(theme.secondaryLabel)
             } else if presentation.renderAs == .pie {
                 pie
             } else {
@@ -95,7 +95,7 @@ struct AIChatToolChart: View {
                     }
                 }
             }.frame(height: 224).focusable().focused($focused).onKeyPress(phases: .down, action: move)
-            .accessibilityLabel(strings.t("aiChat.toolResult"))
+            .accessibilityLabel(strings.t(.aiChatToolResult))
             .chartAccessibilitySummary { strings in
                 ChartAccessibility.series(
                     strings, kind: presentation.renderAs == .bar ? .bar : .line,
@@ -177,7 +177,7 @@ struct AIChatToolChart: View {
                 }
             }
         }.frame(height: 224).focusable().focused($focused).onKeyPress(phases: .down, action: move)
-            .accessibilityLabel(strings.t("aiChat.toolResult"))
+            .accessibilityLabel(strings.t(.aiChatToolResult))
             // The web draws only the positive slices (`data.filter((d) => d.value > 0)`).
             .chartAccessibilitySummary { strings in
                 ChartAccessibility.proportion(

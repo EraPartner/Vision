@@ -34,10 +34,10 @@ public struct ExchangeRatesView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(strings.t("exchangeRates.title"))
+                Text(strings.t(.exchangeRatesTitle))
                     .font(.visionLargeTitle)
                     .accessibilityAddTraits(.isHeader)
-                Text(strings.t("exchangeRates.subtitle"))
+                Text(strings.t(.exchangeRatesSubtitle))
                     .font(.body)
                     .foregroundStyle(theme.secondaryLabel)
             }
@@ -52,7 +52,7 @@ public struct ExchangeRatesView: View {
             Task { await model.refresh() }
         } label: {
             Label {
-                Text(strings.t("exchangeRates.refresh"))
+                Text(strings.t(.exchangeRatesRefresh))
             } icon: {
                 Image(systemName: "arrow.clockwise")
                     .symbolEffect(.rotate, options: .repeat(.continuous), isActive: model.isRefreshing)
@@ -96,7 +96,7 @@ public struct ExchangeRatesView: View {
             placeholder(width: nil, height: 288)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(strings.t("exchangeRates.title")))
+        .accessibilityLabel(Text(strings.t(.exchangeRatesTitle)))
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -115,12 +115,12 @@ public struct ExchangeRatesView: View {
                     .font(.title)
                     .foregroundStyle(theme.destructive)
                     .accessibilityHidden(true)
-                Text(strings.t("common.error"))
+                Text(strings.t(.commonError))
                     .font(.headline)
-                Text(strings.t("exchangeRates.failedToLoad"))
+                Text(strings.t(.exchangeRatesFailedToLoad))
                     .foregroundStyle(theme.secondaryLabel)
                     .multilineTextAlignment(.center)
-                Button(strings.t("common.retry")) {
+                Button(strings.t(.commonRetry)) {
                     Task { await model.retry() }
                 }
                 .buttonStyle(.visionOutline)

@@ -11,21 +11,21 @@ public struct NativeNotFoundView: View {
                 .background(theme.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous))
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
-                Text(shell.strings.t("notFound.title")).font(.visionLargeTitle).monospacedDigit()
+                Text(shell.strings.t(.notFoundTitle)).font(.visionLargeTitle).monospacedDigit()
                     .accessibilityAddTraits(.isHeader)
-                Text(shell.strings.t("notFound.heading")).font(Font.visionTitle3)
+                Text(shell.strings.t(.notFoundHeading)).font(Font.visionTitle3)
                     .foregroundStyle(theme.secondaryLabel)
             }
-            Text(shell.strings.t("notFound.description")).foregroundStyle(theme.secondaryLabel)
+            Text(shell.strings.t(.notFoundDescription)).foregroundStyle(theme.secondaryLabel)
             Button {
                 shell.navigate(to: "/")
             } label: {
-                Label(shell.strings.t("notFound.backHome"), systemImage: "arrow.left")
+                Label(shell.strings.t(.notFoundBackHome), systemImage: "arrow.left")
             }.buttonStyle(.visionPrimary)
             HStack(spacing: 12) {
-                Button(shell.strings.t("nav.transactions")) { shell.navigate(to: "/transactions") }
+                Button(shell.strings.t(.navTransactions)) { shell.navigate(to: "/transactions") }
                 Text("·").accessibilityHidden(true)
-                Button(shell.strings.t("nav.importExport")) { shell.navigate(to: "/import") }
+                Button(shell.strings.t(.navImportExport)) { shell.navigate(to: "/import") }
             }.buttonStyle(.plain).font(.callout).foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isLink)
         }.multilineTextAlignment(.center).frame(maxWidth: 448).padding(32)

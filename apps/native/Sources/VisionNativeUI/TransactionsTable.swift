@@ -74,7 +74,7 @@ struct TransactionsTableCard: View {
                 if model.isFetchingMore {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(strings.t("table.loadingMore"))
+                        Text(strings.t(.tableLoadingMore))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                     }
@@ -108,12 +108,12 @@ struct TransactionsTableCard: View {
                     .foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
                 TextField(
-                    strings.t("txPage.searchPlaceholder"),
+                    strings.t(.txPageSearchPlaceholder),
                     text: Binding(get: { model.searchText }, set: { model.searchText = $0 })
                 )
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
-                .accessibilityLabel(strings.t("txPage.searchPlaceholder"))
+                .accessibilityLabel(strings.t(.txPageSearchPlaceholder))
                 .onExitCommand { suggestionsOpen = false }
                 .onSubmit { suggestionsOpen = false }
                 if !model.searchText.isEmpty {
@@ -124,8 +124,8 @@ struct TransactionsTableCard: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(theme.tertiaryLabel)
-                    .visionTooltip(strings.t("aria.clearSearch"))
-                    .accessibilityLabel(strings.t("aria.clearSearch"))
+                    .visionTooltip(strings.t(.ariaClearSearch))
+                    .accessibilityLabel(strings.t(.ariaClearSearch))
                 }
             }
             // The web search input: full width, `h-9`, `border-input/70` on `bg-background/80`.
@@ -157,7 +157,7 @@ struct TransactionsTableCard: View {
                     Task { await model.clearAll() }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(strings.t("table.clearAll"))
+                        Text(strings.t(.tableClearAll))
                         if model.columnFilters.count > 0 {
                             VisionBadge(text: String(model.columnFilters.count), tone: .primary, small: true)
                         }
@@ -201,8 +201,8 @@ struct TransactionsTableCard: View {
                             .imageScale(.small)
                     }
                     .buttonStyle(.borderless)
-                    .visionTooltip(strings.t("aria.clearNamedFilter", ["name": name]))
-                    .accessibilityLabel(strings.t("aria.clearNamedFilter", ["name": name]))
+                    .visionTooltip(strings.t(.ariaClearNamedFilter, ["name": name]))
+                    .accessibilityLabel(strings.t(.ariaClearNamedFilter, ["name": name]))
                 }
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(theme.primary)
@@ -271,7 +271,7 @@ struct TransactionsTableCard: View {
             selectAllBox
                 .frame(width: Self.selectWidth, alignment: .leading)
             if isCompact {
-                Text(strings.t("txPage.col.recipient"))
+                Text(strings.t(.txPageColRecipient))
                     .font(.callout.weight(.medium))
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.vertical, 11)
@@ -285,7 +285,7 @@ struct TransactionsTableCard: View {
                         minWidth: isFlexible(column) ? width(column, fitted: fitted) : nil,
                         maxWidth: isFlexible(column) ? .infinity : nil, alignment: .leading)
             }
-            Text(strings.t("table.edit"))
+            Text(strings.t(.tableEdit))
                 .font(.callout.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .frame(width: Self.editWidth, alignment: .center)
@@ -307,7 +307,7 @@ struct TransactionsTableCard: View {
                 .foregroundStyle(all || some ? theme.primary : theme.tertiaryLabel)
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(strings.t("aria.selectAll"))
+        .accessibilityLabel(strings.t(.ariaSelectAll))
         .accessibilityValue(Text(verbatim: all ? "1" : some ? "mixed" : "0"))
     }
 
@@ -362,7 +362,7 @@ struct TransactionsTableCard: View {
     private func filterButton(_ column: TransactionColumn, title: String, hovered: Bool) -> some View {
         let key = column.rawValue
         let hasFilter = !model.columnFilters.value(for: key).isEmpty
-        let label = strings.t("aria.filterColumn", ["header": title])
+        let label = strings.t(.ariaFilterColumn, ["header": title])
         return Button {
             openFilter = key
         } label: {
@@ -448,21 +448,21 @@ struct TransactionsTableCard: View {
     private var emptyState: some View {
         switch model.emptyState {
         case .noFilterResults:
-            VisionEmptyState(symbol: "line.3.horizontal.decrease", title: strings.t("table.noFilterResults")) {
+            VisionEmptyState(symbol: "line.3.horizontal.decrease", title: strings.t(.tableNoFilterResults)) {
                 EmptyView()
             }
         case .noSearchResults:
             VisionEmptyState(
-                symbol: "magnifyingglass", title: strings.t("txPage.empty"),
-                description: strings.t("txPage.emptySearch")
+                symbol: "magnifyingglass", title: strings.t(.txPageEmpty),
+                description: strings.t(.txPageEmptySearch)
             ) {
                 EmptyView()
             }
         case .noTransactions:
             VisionEmptyState(
-                symbol: "tray", title: strings.t("txPage.empty"), description: strings.t("transactions.noTransactions")
+                symbol: "tray", title: strings.t(.txPageEmpty), description: strings.t(.transactionsNoTransactions)
             ) {
-                Button(strings.t("txPage.importLink")) {
+                Button(strings.t(.txPageImportLink)) {
                     shell.navigate(to: "/import")
                 }
                 .buttonStyle(.visionOutline)
@@ -608,7 +608,7 @@ struct TransactionRowView: View, Equatable {
                 .foregroundStyle(checked ? theme.primary : theme.tertiaryLabel)
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel("\(strings.t("aria.selectTransaction")): \(label)")
+        .accessibilityLabel("\(strings.t(.ariaSelectTransaction)): \(label)")
         .accessibilityValue(Text(verbatim: checked ? "1" : "0"))
     }
 
@@ -645,7 +645,7 @@ struct TransactionRowView: View, Equatable {
     private func dateCell(_ dateText: String) -> some View {
         if isEditing {
             VisionDateField(
-                day: model.rowEditor?.day, placeholder: strings.t("txPage.col.date"), settings: settings,
+                day: model.rowEditor?.day, placeholder: strings.t(.txPageColDate), settings: settings,
                 strings: strings, calendar: model.calendar
             ) { day in
                 model.rowEditor?.day = day
@@ -690,7 +690,7 @@ struct TransactionRowView: View, Equatable {
             let uncategorised = row.isUncategorised(labels)
             HStack(spacing: 6) {
                 TransactionCategoryDot(category: row.category(labels), uncategorised: uncategorised)
-                Text(uncategorised ? strings.t("txPage.needsCategory") : row.category(labels))
+                Text(uncategorised ? strings.t(.txPageNeedsCategory) : row.category(labels))
                     .lineLimit(1)
                     .foregroundStyle(uncategorised ? theme.secondaryLabel : theme.foreground)
             }
@@ -725,8 +725,8 @@ struct TransactionRowView: View, Equatable {
             .overlay(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
                     .strokeBorder(invalid ? theme.destructive : Color.clear, lineWidth: 1))
-            .accessibilityLabel(strings.t("txPage.col.amount"))
-            .accessibilityValue(Text(verbatim: invalid ? strings.t("addTxn.invalidAmount") : ""))
+            .accessibilityLabel(strings.t(.txPageColAmount))
+            .accessibilityValue(Text(verbatim: invalid ? strings.t(.addTxnInvalidAmount) : ""))
             .onSubmit { Task { await model.saveEditing() } }
             .onExitCommand { model.cancelEditing() }
         } else {
@@ -740,7 +740,7 @@ struct TransactionRowView: View, Equatable {
         Button {
             Task { await model.toggleActive(row) }
         } label: {
-            Text(row.isActive ? strings.t("txPage.statusActive") : strings.t("txPage.statusInactive"))
+            Text(row.isActive ? strings.t(.txPageStatusActive) : strings.t(.txPageStatusInactive))
                 .font(.footnote.weight(.medium))
         }
         .buttonStyle(.visionOutline)
@@ -762,7 +762,7 @@ struct TransactionRowView: View, Equatable {
             .foregroundStyle(theme.secondaryLabel)
             if isEditing {
                 VisionDateField(
-                    day: model.rowEditor?.day, placeholder: strings.t("txPage.col.date"), settings: settings,
+                    day: model.rowEditor?.day, placeholder: strings.t(.txPageColDate), settings: settings,
                     strings: strings, calendar: model.calendar
                 ) { day in
                     model.rowEditor?.day = day
@@ -780,7 +780,7 @@ struct TransactionRowView: View, Equatable {
                     .strikethrough(!row.isActive)
                 HStack(spacing: 6) {
                     TransactionCategoryDot(category: row.category(labels), uncategorised: uncategorised)
-                    Text(uncategorised ? strings.t("txPage.needsCategory") : row.category(labels))
+                    Text(uncategorised ? strings.t(.txPageNeedsCategory) : row.category(labels))
                         .lineLimit(1)
                 }
                 if let memo = row.memo, !memo.isEmpty {
@@ -806,8 +806,8 @@ struct TransactionRowView: View, Equatable {
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.primary)
                 .disabled(model.rowEditor?.amountInvalid(format: settings.numberFormat) ?? false)
-                .visionTooltip("\(strings.t("aria.save")): \(label)")
-                .accessibilityLabel("\(strings.t("aria.save")): \(label)")
+                .visionTooltip("\(strings.t(.ariaSave)): \(label)")
+                .accessibilityLabel("\(strings.t(.ariaSave)): \(label)")
                 Button {
                     model.cancelEditing()
                 } label: {
@@ -815,8 +815,8 @@ struct TransactionRowView: View, Equatable {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip("\(strings.t("aria.cancel")): \(label)")
-                .accessibilityLabel("\(strings.t("aria.cancel")): \(label)")
+                .visionTooltip("\(strings.t(.ariaCancel)): \(label)")
+                .accessibilityLabel("\(strings.t(.ariaCancel)): \(label)")
             }
         } else {
             Button {
@@ -826,8 +826,8 @@ struct TransactionRowView: View, Equatable {
             }
             .buttonStyle(.vision(.ghost, size: .iconXs))
             .foregroundStyle(theme.tertiaryLabel)
-            .visionTooltip("\(strings.t("aria.edit")): \(label)")
-            .accessibilityLabel("\(strings.t("aria.edit")): \(label)")
+            .visionTooltip("\(strings.t(.ariaEdit)): \(label)")
+            .accessibilityLabel("\(strings.t(.ariaEdit)): \(label)")
         }
     }
 
@@ -839,30 +839,30 @@ struct TransactionRowView: View, Equatable {
         Button {
             model.select(row.id)
         } label: {
-            Label(strings.t("contextMenu.info"), systemImage: "info.circle")
+            Label(strings.t(.contextMenuInfo), systemImage: "info.circle")
         }
         Button {
             model.toggleQuickLook(row.id)
         } label: {
-            Label(strings.t("contextMenu.quickLook"), systemImage: "eye")
+            Label(strings.t(.contextMenuQuickLook), systemImage: "eye")
         }
         Button {
             model.startEditing(row)
         } label: {
-            Label(strings.t("contextMenu.editInline"), systemImage: "pencil")
+            Label(strings.t(.contextMenuEditInline), systemImage: "pencil")
         }
         if TransactionsModel.splitIsNative {
             Button {
                 model.requestSplit(row)
             } label: {
-                Label(strings.t("splitDialog.buttonTitle"), systemImage: "person.2")
+                Label(strings.t(.splitDialogButtonTitle), systemImage: "person.2")
             }
         }
         if row.canDuplicate {
             Button {
                 Task { await model.duplicate(row) }
             } label: {
-                Label(strings.t("contextMenu.duplicate"), systemImage: "plus.square.on.square")
+                Label(strings.t(.contextMenuDuplicate), systemImage: "plus.square.on.square")
             }
         }
         if row.recipientId != nil {
@@ -870,7 +870,7 @@ struct TransactionRowView: View, Equatable {
                 model.showAllFrom(row)
             } label: {
                 Label(
-                    strings.t("contextMenu.showAllFromRecipient", ["name": row.recipient(labels)]),
+                    strings.t(.contextMenuShowAllFromRecipient, ["name": row.recipient(labels)]),
                     systemImage: "line.3.horizontal.decrease")
             }
         }
@@ -878,7 +878,7 @@ struct TransactionRowView: View, Equatable {
             Task { await model.toggleActive(row) }
         } label: {
             Label(
-                row.isActive ? strings.t("contextMenu.markInactive") : strings.t("contextMenu.markActive"),
+                row.isActive ? strings.t(.contextMenuMarkInactive) : strings.t(.contextMenuMarkActive),
                 systemImage: row.isActive ? "eye.slash" : "eye")
         }
         .disabled(model.updatesInFlight > 0)
@@ -886,7 +886,7 @@ struct TransactionRowView: View, Equatable {
         Button(role: .destructive) {
             model.requestDelete(row)
         } label: {
-            Label(strings.t("contextMenu.delete"), systemImage: "trash")
+            Label(strings.t(.contextMenuDelete), systemImage: "trash")
         }
     }
 }

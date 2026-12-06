@@ -17,8 +17,8 @@ struct PortfolioTaxAdjustmentsSheet: View {
                 VisionDialogHeader(
                     title: strings.t(
                         "tax.manualAdjustmentsTitle", ["year": model.adjustmentYear.map(String.init) ?? "—"]),
-                    description: strings.t("tax.manualAdjustmentsDesc"),
-                    closeLabel: strings.t("common.close"), onClose: { model.closeAdjustments() }
+                    description: strings.t(.taxManualAdjustmentsDesc),
+                    closeLabel: strings.t(.commonClose), onClose: { model.closeAdjustments() }
                 )
                 .keyboardShortcut(.cancelAction)
                 HStack(alignment: .top, spacing: 24) {
@@ -55,8 +55,8 @@ struct PortfolioTaxAdjustmentsSheet: View {
             Divider()
             VisionDialogFooter {
                 if model.isSavingAdjustments { ProgressView().controlSize(.small) }
-                Button(strings.t("common.cancel")) { model.closeAdjustments() }.buttonStyle(.visionOutline)
-                Button(strings.t("tax.manualAdjustmentsSave")) { save() }
+                Button(strings.t(.commonCancel)) { model.closeAdjustments() }.buttonStyle(.visionOutline)
+                Button(strings.t(.taxManualAdjustmentsSave)) { save() }
                     .buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 24).padding(.vertical, 16)
@@ -81,7 +81,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
             }
             if row.showsETFStructure || row.showsReynders {
                 DisclosureGroup(
-                    strings.t("tax.treatmentOptions"), isExpanded: binding(row.id, \.treatmentExpanded, default: false)
+                    strings.t(.taxTreatmentOptions), isExpanded: binding(row.id, \.treatmentExpanded, default: false)
                 ) {
                     VStack(alignment: .leading, spacing: 14) {
                         if row.showsETFStructure {
@@ -93,10 +93,10 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                 options: PortfolioTaxETFStructure.allCases.map { value in
                                     VisionSelectOption(
                                         value: value, title: strings.t("tax.etfStructure." + value.rawValue))
-                                }, accessibilityLabel: strings.t("tax.etfStructure") + ": " + row.name,
+                                }, accessibilityLabel: strings.t(.taxEtfStructure) + ": " + row.name,
                                 expands: true
                             ).frame(maxWidth: 320, alignment: .leading)
-                            Text(strings.t("tax.etfStructure.desc")).font(.footnote).foregroundStyle(
+                            Text(strings.t(.taxEtfStructureDesc)).font(.footnote).foregroundStyle(
                                 theme.secondaryLabel)
                         }
                         if row.showsReynders {
@@ -106,28 +106,28 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                 options: PortfolioTaxReyndersChoice.allCases.map { value in
                                     VisionSelectOption(
                                         value: value, title: strings.t("tax.subjectToReynders." + value.rawValue))
-                                }, accessibilityLabel: strings.t("tax.subjectToReynders") + ": " + row.name,
+                                }, accessibilityLabel: strings.t(.taxSubjectToReynders) + ": " + row.name,
                                 expands: true
                             ).frame(maxWidth: 320, alignment: .leading)
-                            Text(strings.t("tax.subjectToReynders.desc")).font(.footnote).foregroundStyle(
+                            Text(strings.t(.taxSubjectToReyndersDesc)).font(.footnote).foregroundStyle(
                                 theme.secondaryLabel)
                             if row.reyndersResolved {
                                 VStack(alignment: .leading, spacing: 6) {
                                     fieldLabel("tax.reyndersInterestPortion")
                                     TextField("100", text: binding(row.id, \.interestPortion, default: ""))
                                         .textFieldStyle(.vision).focused($interestFocused, equals: row.id)
-                                        .accessibilityLabel(strings.t("tax.reyndersInterestPortion") + ": " + row.name)
+                                        .accessibilityLabel(strings.t(.taxReyndersInterestPortion) + ": " + row.name)
                                     if row.hasInvalidInterestPortion {
-                                        Text(strings.t("addInv.error.numberInvalid") + " (0–100)")
+                                        Text(strings.t(.addInvErrorNumberInvalid) + " (0–100)")
                                             .font(.footnote).foregroundStyle(theme.destructive)
                                     }
-                                    Text(strings.t("tax.reyndersInterestPortion.desc")).font(.footnote).foregroundStyle(
+                                    Text(strings.t(.taxReyndersInterestPortionDesc)).font(.footnote).foregroundStyle(
                                         theme.secondaryLabel)
                                 }
                             }
                         }
                     }.padding(.top, 12)
-                }.accessibilityLabel(strings.t("tax.treatmentOptions") + ": " + row.name)
+                }.accessibilityLabel(strings.t(.taxTreatmentOptions) + ": " + row.name)
             }
         }
         .accessibilityElement(children: .contain)

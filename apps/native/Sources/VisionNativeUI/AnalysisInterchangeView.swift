@@ -23,14 +23,14 @@ public struct AnalysisInterchangeView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if model.displayedResult != nil && !model.canExport {
-                Text(strings.t("analysis.exportNeedsRun")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisExportNeedsRun)).foregroundStyle(theme.secondaryLabel)
             }
             HStack {
-                Button(strings.t("analysis.ext.workbook.export"), systemImage: "tablecells") {
+                Button(strings.t(.analysisExtWorkbookExport), systemImage: "tablecells") {
                     Task { await model.export(format: .xlsx) }
                 }
                 .disabled(!model.canExport)
-                Button(strings.t("analysis.ext.workbook.import"), systemImage: "square.and.arrow.up") {
+                Button(strings.t(.analysisExtWorkbookImport), systemImage: "square.and.arrow.up") {
                     openPicker(workbook: true)
                 }
                 .fileImporter(
@@ -39,11 +39,11 @@ public struct AnalysisInterchangeView: View {
                 ) {
                     selected($0, format: .xlsx)
                 }
-                Button(strings.t("analysis.exportCsv"), systemImage: "square.and.arrow.down") {
+                Button(strings.t(.analysisExportCsv), systemImage: "square.and.arrow.down") {
                     Task { await model.export(format: .csv) }
                 }
                 .disabled(!model.canExport)
-                Button(strings.t("analysis.attachScenarioCsv"), systemImage: "paperclip") {
+                Button(strings.t(.analysisAttachScenarioCsv), systemImage: "paperclip") {
                     openPicker(workbook: false)
                 }
                 .fileImporter(
@@ -53,8 +53,8 @@ public struct AnalysisInterchangeView: View {
                 }
                 if model.isInterchangeBusy { ProgressView().controlSize(.small) }
             }.buttonStyle(.visionOutline).controlSize(.small).disabled(model.isInterchangeBusy)
-            Text(strings.t("analysis.ext.workbook.scope")).font(.caption).foregroundStyle(theme.secondaryLabel)
-            Text(strings.t("analysis.csvSafety")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisExtWorkbookScope)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisCsvSafety)).font(.caption).foregroundStyle(theme.secondaryLabel)
             if let error = localError ?? model.interchangeError {
                 Text(verbatim: error).foregroundStyle(theme.destructive).textSelection(.enabled)
             }
@@ -63,7 +63,7 @@ public struct AnalysisInterchangeView: View {
     }
     private func openPicker(workbook: Bool) {
         guard (model.scenarioModel["attachments"]?.arrayValue?.count ?? 0) < 5 else {
-            localError = strings.t("analysis.ext.workbook.limit")
+            localError = strings.t(.analysisExtWorkbookLimit)
             return
         }
         localError = nil
@@ -77,7 +77,7 @@ public struct AnalysisInterchangeView: View {
             do {
                 let data = try await Task.detached { try Data(contentsOf: url, options: .mappedIfSafe) }.value
                 guard data.count <= (format == .csv ? 1_000_000 : 10_000_000) else {
-                    localError = strings.t("analysis.ext.workbook.limit")
+                    localError = strings.t(.analysisExtWorkbookLimit)
                     return
                 }
                 localError = nil
@@ -94,7 +94,7 @@ public struct AnalysisInterchangeView: View {
             ?? ""
         return AnalysisPanel {
             HStack(alignment: .top) {
-                Text("\(attachment.fileName) · \(attachment.rows.count) \(strings.t("analysis.rows"))").font(.headline)
+                Text("\(attachment.fileName) · \(attachment.rows.count) \(strings.t(.analysisRows))").font(.headline)
                 Spacer()
                 Button(role: .destructive) {
                     model.removeAttachment(id: attachment.id)
@@ -102,10 +102,10 @@ public struct AnalysisInterchangeView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
-                .accessibilityLabel(strings.t("analysis.removeScenario"))
+                .accessibilityLabel(strings.t(.analysisRemoveScenario))
             }
             DisclosureGroup(
-                strings.t("analysis.ext.workbook.preview"),
+                strings.t(.analysisExtWorkbookPreview),
                 isExpanded: Binding(
                     get: { previews.contains(attachment.id) },
                     set: {
@@ -134,7 +134,7 @@ public struct AnalysisInterchangeView: View {
                     options: attachment.columns.map { VisionSelectOption(value: $0.id, title: $0.label) },
                     set: { joinColumns[attachment.id + ":input"] = $0 })
             }
-            Text(strings.t("analysis.interchange.matchHint")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisInterchangeMatchHint)).font(.caption).foregroundStyle(theme.secondaryLabel)
             Button(strings.t(joined != nil ? "analysis.updateScenarioJoin" : "analysis.addScenarioJoin")) {
                 var joins = model.scenarioModel["joins"]?.arrayValue ?? []
                 joins.removeAll { $0["inputId"] == .string(attachment.id) }

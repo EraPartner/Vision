@@ -12,9 +12,9 @@ struct ResearchChartBuilderSearchView: View {
     private var count: Int { model.tickerResults.count + model.macroResults.count }
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        TextField(strings.t("research.builder.addSeries"), text: $model.searchText).textFieldStyle(.vision)
+        TextField(strings.t(.researchBuilderAddSeries), text: $model.searchText).textFieldStyle(.vision)
             .focused($focused)
-            .accessibilityLabel(strings.t("research.builder.addSeries"))
+            .accessibilityLabel(strings.t(.researchBuilderAddSeries))
             .onKeyPress(.downArrow) { move(1) }.onKeyPress(.upArrow) { move(-1) }
             .onKeyPress(.return) {
                 guard model.isSearchOpen, count > 0, selected >= 0 else { return .ignored }

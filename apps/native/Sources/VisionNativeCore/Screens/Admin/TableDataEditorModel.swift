@@ -173,7 +173,7 @@ public final class TableDataEditorModel {
     /// no page has loaded.
     public func errorState(strings: any Localizing) -> AdminErrorState? {
         guard let error = rowsError ?? (page == nil ? schemaError : nil) else { return nil }
-        return AdminErrorState(error: error, fallbackTitle: strings.t("dbEditor.loadError"), strings: strings)
+        return AdminErrorState(error: error, fallbackTitle: strings.t(.dbEditorLoadError), strings: strings)
     }
 
     // MARK: Columns and rows
@@ -536,7 +536,7 @@ public final class TableDataEditorModel {
             let result = try await service.mutateTable(table, changes: sent, dryRun: false)
             notice = notices.make(
                 .success, "dbEditor.commitSuccess",
-                detail: "\(result.applied ?? 0) \(strings.t("dbEditor.statementsApplied"))")
+                detail: "\(result.applied ?? 0) \(strings.t(.dbEditorStatementsApplied))")
             isCommitting = false
             isReviewPresented = false
             resetPending()

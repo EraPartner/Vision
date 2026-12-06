@@ -30,12 +30,12 @@ struct PortfolioTaxSummaryView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t("tax.totalCosts")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+            Text(strings.t(.taxTotalCosts)).font(.caption).foregroundStyle(theme.tertiaryLabel)
             RollingNumber(
                 value: money(data.totals.totalTaxesAndFees), decimalSeparator: separator, display: .largeTitle
             )
             .monospacedDigit().foregroundStyle(theme.loss)
-            Text(strings.t("tax.combinedTaxesAndFeesYear", ["year": String(data.year)]))
+            Text(strings.t(.taxCombinedTaxesAndFeesYear, ["year": String(data.year)]))
                 .font(.footnote).foregroundStyle(theme.secondaryLabel)
         }
         .accessibilityElement(children: .combine)
@@ -49,31 +49,31 @@ struct PortfolioTaxSummaryView: View {
         ) {
             metric(
                 "tax.totalTaxesPaid", amount: data.totals.totalTaxes,
-                detail: strings.t("tax.acrossAllInvestmentsYear", ["year": String(data.year)]), color: theme.loss)
+                detail: strings.t(.taxAcrossAllInvestmentsYear, ["year": String(data.year)]), color: theme.loss)
             metric(
                 "tax.totalFeesPaid", amount: data.totals.totalFees,
-                detail: strings.t("tax.brokerAndMgmtFeesYear", ["year": String(data.year)]), color: theme.loss)
+                detail: strings.t(.taxBrokerAndMgmtFeesYear, ["year": String(data.year)]), color: theme.loss)
             effectiveRate
             metric(
                 "tax.totalWithPIT", amount: data.totals.portfolioTaxesPlusPIT,
-                detail: strings.t("tax.totalWithPITDesc"), color: theme.primary)
+                detail: strings.t(.taxTotalWithPITDesc), color: theme.primary)
             metric(
                 "tax.manualAdjustments", amount: data.totals.totalManualCosts,
-                detail: strings.t("tax.manualAdjustmentsDescShort"), color: theme.foreground)
+                detail: strings.t(.taxManualAdjustmentsDescShort), color: theme.foreground)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var effectiveRate: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t("tax.effectiveTaxRate")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+            Text(strings.t(.taxEffectiveTaxRate)).font(.caption).foregroundStyle(theme.tertiaryLabel)
             Text(
                 VisionFormat.percent(
                     data.totals.effectiveTaxRate, digits: 1, locale: shell.settings.numberFormat.locale)
             )
             .font(Font.visionTitle3).monospacedDigit()
             .foregroundStyle(data.totals.effectiveTaxRate > 25 ? theme.loss : theme.foreground)
-            Text(strings.t("tax.onRealizedGains")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxOnRealizedGains)).font(.footnote).foregroundStyle(theme.secondaryLabel)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -102,16 +102,16 @@ struct PortfolioTaxCostTypesView: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        TaxCard(title: strings.t("tax.widget.taxTypes"), description: strings.t("tax.taxTypesDesc")) {
+        TaxCard(title: strings.t(.taxWidgetTaxTypes), description: strings.t(.taxTaxTypesDesc)) {
             if !data.taxBreakdown.isEmpty { breakdown("tax.taxes", rows: data.taxBreakdown) }
             if !data.feeBreakdown.isEmpty { breakdown("tax.fees", rows: data.feeBreakdown) }
             Divider()
-            Text(strings.t("tax.gainsContext")).font(.headline)
+            Text(strings.t(.taxGainsContext)).font(.headline)
             TaxMoneyRow(
-                title: strings.t("portfolio.realizedGains"), amount: data.totals.totalRealizedGain,
+                title: strings.t(.portfolioRealizedGains), amount: data.totals.totalRealizedGain,
                 shell: shell, signed: true, tone: data.totals.totalRealizedGain >= 0 ? theme.gain : theme.loss)
             TaxMoneyRow(
-                title: strings.t("portfolio.unrealizedGains"), amount: data.totals.totalUnrealizedGain,
+                title: strings.t(.portfolioUnrealizedGains), amount: data.totals.totalUnrealizedGain,
                 shell: shell, signed: true, tone: data.totals.totalUnrealizedGain >= 0 ? theme.gain : theme.loss)
         }
     }
@@ -131,23 +131,23 @@ struct PortfolioTaxRecordedManualView: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         TaxCard(
-            title: shell.strings.t("tax.recordedVsManual"), description: shell.strings.t("tax.recordedVsManualDesc")
+            title: shell.strings.t(.taxRecordedVsManual), description: shell.strings.t(.taxRecordedVsManualDesc)
         ) {
             TaxMoneyRow(
-                title: shell.strings.t("tax.recordedTaxes"), amount: data.totals.totalRecordedTaxes,
+                title: shell.strings.t(.taxRecordedTaxes), amount: data.totals.totalRecordedTaxes,
                 shell: shell, tone: theme.loss)
             TaxMoneyRow(
-                title: shell.strings.t("tax.recordedFees"), amount: data.totals.totalRecordedFees,
+                title: shell.strings.t(.taxRecordedFees), amount: data.totals.totalRecordedFees,
                 shell: shell, tone: theme.loss)
             TaxMoneyRow(
-                title: shell.strings.t("tax.manualTaxAdjustments"), amount: data.totals.totalManualTaxes,
+                title: shell.strings.t(.taxManualTaxAdjustments), amount: data.totals.totalManualTaxes,
                 shell: shell, tone: theme.secondaryLabel)
             TaxMoneyRow(
-                title: shell.strings.t("tax.manualFeeAdjustments"), amount: data.totals.totalManualFees,
+                title: shell.strings.t(.taxManualFeeAdjustments), amount: data.totals.totalManualFees,
                 shell: shell, tone: theme.secondaryLabel)
             Divider()
             TaxMoneyRow(
-                title: shell.strings.t("tax.totalCosts"), amount: data.totals.totalTaxesAndFees,
+                title: shell.strings.t(.taxTotalCosts), amount: data.totals.totalTaxesAndFees,
                 shell: shell, strong: true, tone: theme.primary)
         }
     }
@@ -158,17 +158,17 @@ struct PortfolioTaxBudgetView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     var body: some View {
-        TaxCard(title: shell.strings.t("tax.budgetTitle"), description: shell.strings.t("tax.portfolioBudgetLikeDesc"))
+        TaxCard(title: shell.strings.t(.taxBudgetTitle), description: shell.strings.t(.taxPortfolioBudgetLikeDesc))
         {
             TaxMoneyRow(
-                title: shell.strings.t("tax.card.totalPIT"), amount: data.totals.totalPIT,
+                title: shell.strings.t(.taxCardTotalPIT), amount: data.totals.totalPIT,
                 shell: shell, tone: theme.loss)
             TaxMoneyRow(
-                title: shell.strings.t("tax.totalTaxesPaid"), amount: data.totals.totalTaxes,
+                title: shell.strings.t(.taxTotalTaxesPaid), amount: data.totals.totalTaxes,
                 shell: shell, tone: theme.loss)
             Divider()
             TaxMoneyRow(
-                title: shell.strings.t("tax.totalWithPIT"), amount: data.totals.portfolioTaxesPlusPIT,
+                title: shell.strings.t(.taxTotalWithPIT), amount: data.totals.portfolioTaxesPlusPIT,
                 shell: shell, strong: true, tone: theme.primary)
         }
     }
@@ -180,26 +180,26 @@ struct PortfolioTaxProfileInputsView: View {
     let shell: NativeShellModel
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        TaxCard(title: strings.t("tax.profile.currentInputs"), description: strings.t("tax.portfolioProfileInputsDesc"))
+        TaxCard(title: strings.t(.taxProfileCurrentInputs), description: strings.t(.taxPortfolioProfileInputsDesc))
         {
-            LabeledContent(strings.t("tax.profile.field.employmentType")) {
+            LabeledContent(strings.t(.taxProfileFieldEmploymentType)) {
                 VisionBadge(text: strings.t("tax.profile.employment." + inputs.employmentType + ".label"))
             }
             TaxMoneyRow(
-                title: strings.t("tax.profile.field.grossAnnualIncome"), amount: inputs.grossAnnualIncome, shell: shell)
+                title: strings.t(.taxProfileFieldGrossAnnualIncome), amount: inputs.grossAnnualIncome, shell: shell)
             TaxMoneyRow(
-                title: strings.t("tax.profile.field.otherTaxableIncome"), amount: inputs.otherTaxableIncome,
+                title: strings.t(.taxProfileFieldOtherTaxableIncome), amount: inputs.otherTaxableIncome,
                 shell: shell)
             TaxMoneyRow(
-                title: strings.t("tax.profile.field.personalExemption"),
+                title: strings.t(.taxProfileFieldPersonalExemption),
                 amount: overview.calculation.personalExemptionAmount, shell: shell)
             LabeledContent(
-                strings.t("tax.profile.field.dependents"),
+                strings.t(.taxProfileFieldDependents),
                 value:
-                    "\(inputs.dependentChildren) \(strings.t("tax.profile.field.children")) / \(inputs.dependentOtherPersons) \(strings.t("tax.profile.field.others"))"
+                    "\(inputs.dependentChildren) \(strings.t(.taxProfileFieldChildren)) / \(inputs.dependentOtherPersons) \(strings.t(.taxProfileFieldOthers))"
             )
             LabeledContent(
-                strings.t("tax.profile.field.disabilityExemptions"),
+                strings.t(.taxProfileFieldDisabilityExemptions),
                 value:
                     strings.t(inputs.isDisabled || inputs.isSpouseDisabled ? "common.applied" : "common.none"))
         }
@@ -213,7 +213,7 @@ struct PortfolioTaxInvestmentBreakdownView: View {
     private var strings: any Localizing { shell.strings }
     var body: some View {
         TaxCard(
-            title: strings.t("tax.widget.investmentBreakdown"), description: strings.t("tax.investmentBreakdownDesc")
+            title: strings.t(.taxWidgetInvestmentBreakdown), description: strings.t(.taxInvestmentBreakdownDesc)
         ) {
             ForEach(data.investmentBreakdown, id: \.id) { investment in
                 HStack(alignment: .top, spacing: 20) {
@@ -226,14 +226,14 @@ struct PortfolioTaxInvestmentBreakdownView: View {
                             VisionBadge(text: strings.t("portfolio.assetClass." + investment.assetClass.rawValue))
                         }
                         Text(
-                            strings.t("tax.taxes") + ": " + money(investment.recordedTaxes) + " + "
+                            strings.t(.taxTaxes) + ": " + money(investment.recordedTaxes) + " + "
                                 + money(investment.manualTaxes))
                         Text(
-                            strings.t("tax.fees") + ": " + money(investment.recordedFees) + " + "
+                            strings.t(.taxFees) + ": " + money(investment.recordedFees) + " + "
                                 + money(investment.manualFees))
                         if investment.realizedGain != 0 {
                             Text(
-                                strings.t("tax.realized") + ": "
+                                strings.t(.taxRealized) + ": "
                                     + MoneyText.text(
                                         investment.realizedGain,
                                         currency: data.currency, settings: shell.settings, signed: true)
@@ -244,7 +244,7 @@ struct PortfolioTaxInvestmentBreakdownView: View {
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(money(investment.total)).font(.headline).monospacedDigit().foregroundStyle(theme.loss)
-                        Text(strings.t("tax.totalCosts")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                        Text(strings.t(.taxTotalCosts)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                     }
                 }.padding(.vertical, 8).accessibilityElement(children: .combine)
                 if investment.id != data.investmentBreakdown.last?.id { Divider() }
@@ -262,23 +262,23 @@ struct PortfolioTaxRulesView: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        TaxCard(title: strings.t("tax.widget.belgianRules"), description: strings.t("tax.belgianRulesDesc")) {
+        TaxCard(title: strings.t(.taxWidgetBelgianRules), description: strings.t(.taxBelgianRulesDesc)) {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 200), alignment: .leading)], alignment: .leading, spacing: 20
             ) {
                 dividendMetric(
                     "tax.dividendIncomeTracked", value: data.dividend.totalDividendIncome,
-                    detail: strings.t("tax.fromDividendTransactions"), tone: theme.foreground)
+                    detail: strings.t(.taxFromDividendTransactions), tone: theme.foreground)
                 dividendMetric(
                     "tax.dividendWhtPaid", value: data.dividend.grossDividendWht,
-                    detail: strings.t("tax.witheldAtSource"), tone: theme.loss)
+                    detail: strings.t(.taxWitheldAtSource), tone: theme.loss)
                 dividendMetric(
                     "tax.dividendWhtReclaim", value: data.dividend.dividendWhtReclaim,
-                    detail: strings.t("tax.firstExemptBelgianDividends") + " (" + money(data.dividend.dividendExemption)
+                    detail: strings.t(.taxFirstExemptBelgianDividends) + " (" + money(data.dividend.dividendExemption)
                         + ")", tone: theme.gain)
                 dividendMetric(
                     "tax.dividendWhtNetCost", value: data.dividend.dividendWhtNetCost,
-                    detail: strings.t("tax.afterReclaim"), tone: theme.loss)
+                    detail: strings.t(.taxAfterReclaim), tone: theme.loss)
             }
             if data.dividend.unknownDividendConventionCount > 0 {
                 Label(
@@ -289,10 +289,10 @@ struct PortfolioTaxRulesView: View {
             }
             Divider()
             estimate(
-                "tax.tobRecorded", badge: strings.t("tax.transactionTax"), description: "tax.tobTrackedFromBuyTaxes",
+                "tax.tobRecorded", badge: strings.t(.taxTransactionTax), description: "tax.tobTrackedFromBuyTaxes",
                 amount: data.estimates.tobRecorded)
             estimate(
-                "tax.tobAutoEstimate", badge: strings.t("tax.estimated"), description: "tax.tobAutoEstimateDesc",
+                "tax.tobAutoEstimate", badge: strings.t(.taxEstimated), description: "tax.tobAutoEstimateDesc",
                 amount: data.estimates.tobAutoEstimate)
             if data.estimates.tacrEstimate > 0 {
                 estimate(
@@ -318,7 +318,7 @@ struct PortfolioTaxRulesView: View {
     private func dividendMetric(_ title: String, value: Decimal?, detail: String, tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.t(title)).font(.caption).foregroundStyle(theme.secondaryLabel)
-            Text(value.map(money) ?? strings.t("tax.incomplete")).font(.title3).monospacedDigit()
+            Text(value.map(money) ?? strings.t(.taxIncomplete)).font(.title3).monospacedDigit()
                 .foregroundStyle(value == nil ? theme.secondaryLabel : tone)
             Text(detail).font(.footnote).foregroundStyle(theme.secondaryLabel)
         }.accessibilityElement(children: .combine)

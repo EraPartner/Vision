@@ -20,8 +20,8 @@ struct PortfolioPriceRefreshToast: View {
             if let notice, !model.usesExternalPriceNotices {
                 let title =
                     notice.error != nil
-                    ? shell.strings.t("portfolio.refreshPricesFailedTitle")
-                    : shell.strings.t("portfolio.refreshedPrices", ["n": String(notice.result?.total ?? 0)])
+                    ? shell.strings.t(.portfolioRefreshPricesFailedTitle)
+                    : shell.strings.t(.portfolioRefreshedPrices, ["n": String(notice.result?.total ?? 0)])
                 let detail = description(notice)
                 VStack(alignment: .leading, spacing: 2) {
                     Label(title, systemImage: symbol(notice))
@@ -59,7 +59,7 @@ struct PortfolioPriceRefreshToast: View {
 
     private func description(_ notice: RefreshNotice) -> String? {
         if let error = notice.error {
-            return notice.offline ? shell.strings.t("portfolio.refreshPricesOffline") : error
+            return notice.offline ? shell.strings.t(.portfolioRefreshPricesOffline) : error
         }
         guard let result = notice.result, result.staleCount > 0 else { return nil }
         return shell.strings.t(

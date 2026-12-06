@@ -22,7 +22,7 @@ public struct NativeShortcutsHelpView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: shell.strings.t("shortcuts.title"), closeLabel: shell.strings.t("common.close"),
+                title: shell.strings.t(.shortcutsTitle), closeLabel: shell.strings.t(.commonClose),
                 onClose: onClose)
             .keyboardShortcut(.cancelAction)
             ScrollView {
@@ -37,8 +37,8 @@ public struct NativeShortcutsHelpView: View {
                     shortcut("shortcuts.importCsv", ["⇧", "⌘", "I"])
                     shortcut("aria.toggleSidebar", ["⌃", "⌘", "S"])
                     shortcut("shortcuts.goToSection", ["⌘", "1", "–", "9"])
-                    Text(shell.strings.t("shortcuts.chartScrub")).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                    Text(shell.strings.t("shortcuts.rowMenu")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(shell.strings.t(.shortcutsChartScrub)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(shell.strings.t(.shortcutsRowMenu)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 }.padding(.trailing, 8)
             }
         }.visionDialogPadding().visionDialogFrame(width: 448, height: 660).foregroundStyle(theme.foreground)

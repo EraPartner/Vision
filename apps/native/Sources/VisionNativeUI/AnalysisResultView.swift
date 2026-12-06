@@ -25,22 +25,22 @@ public struct AnalysisResultView: View {
                 AnalysisPanel {
                     HStack(spacing: 8) {
                         Image(systemName: "cylinder").foregroundStyle(theme.secondaryLabel).accessibilityHidden(true)
-                        Text(strings.t("analysis.workflow.present")).font(.visionCardTitle).focusable().focused(
+                        Text(strings.t(.analysisWorkflowPresent)).font(.visionCardTitle).focusable().focused(
                             $headingFocused
                         )
                         .accessibilityAddTraits(.isHeader)
                         VisionBadge(text: String(result.window.returnedRows), tone: .secondary).monospacedDigit()
                     }
-                    Text(strings.t("analysis.resultsHelp")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisResultsHelp)).font(.callout).foregroundStyle(theme.secondaryLabel)
                     if model.queryOutdated || model.transformationsOutdated {
-                        Text(strings.t("analysis.resultsOutdated")).foregroundStyle(theme.warning)
+                        Text(strings.t(.analysisResultsOutdated)).foregroundStyle(theme.warning)
                     }
                     if let errors = result.formulaErrors, !errors.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(strings.t("analysis.formulaErrorsNotice"))
+                            Text(strings.t(.analysisFormulaErrorsNotice))
                             ForEach(Array(errors.enumerated()), id: \.offset) { _, error in
                                 Text(
-                                    "\(AnalysisPresentation.rawText(error["formulaId"]))\(error["rowIndex"]?.decimalValue.map { " (" + strings.t("analysis.formulaErrorRow", ["row": NSDecimalNumber(decimal: $0 + 1).stringValue]) + ")" } ?? ""): \(AnalysisPresentation.rawText(error["message"]))"
+                                    "\(AnalysisPresentation.rawText(error["formulaId"]))\(error["rowIndex"]?.decimalValue.map { " (" + strings.t(.analysisFormulaErrorRow, ["row": NSDecimalNumber(decimal: $0 + 1).stringValue]) + ")" } ?? ""): \(AnalysisPresentation.rawText(error["message"]))"
                                 )
                                 .font(.caption).textSelection(.enabled)
                             }
@@ -49,7 +49,7 @@ public struct AnalysisResultView: View {
                     VisionSegmentedControl(
                         selection: $tab, values: ["table", "chart", "pivot"],
                         title: { strings.t(Self.tabKey($0)) },
-                        label: strings.t("analysis.resultViews"))
+                        label: strings.t(.analysisResultViews))
                     if tab == "table" {
                         AnalysisResultTable(
                             result: result, datasets: model.datasets, shell: shell,
@@ -64,18 +64,18 @@ public struct AnalysisResultView: View {
                             )
                             .font(.caption).foregroundStyle(theme.secondaryLabel)
                             Spacer()
-                            Button(strings.t("analysis.previous")) {
+                            Button(strings.t(.analysisPrevious)) {
                                 Task { _ = await model.run(offset: max(0, model.offset - model.plan.limit)) }
                             }
                             .disabled(model.offset == 0 || model.activeRequest != nil)
-                            Button(strings.t("analysis.next")) {
+                            Button(strings.t(.analysisNext)) {
                                 Task { _ = await model.run(offset: model.offset + model.plan.limit) }
                             }
                             .disabled(
                                 result.window.kind != .page || result.window.hasMore != true
                                     || model.activeRequest != nil)
                         }.buttonStyle(.visionOutline).controlSize(.small)
-                        DisclosureGroup(strings.t("analysis.generatedSql"), isExpanded: $sqlExpanded) {
+                        DisclosureGroup(strings.t(.analysisGeneratedSql), isExpanded: $sqlExpanded) {
                             AnalysisCodeText(text: result.generatedSql).padding(.top, 8)
                         }
                     }
@@ -91,7 +91,7 @@ public struct AnalysisResultView: View {
                         .font(.caption).foregroundStyle(theme.secondaryLabel)
                     }
                     if let provenance = result.provenance?.objectValue {
-                        DisclosureGroup(strings.t("analysis.ext.financial.provenance"), isExpanded: $provenanceExpanded)
+                        DisclosureGroup(strings.t(.analysisExtFinancialProvenance), isExpanded: $provenanceExpanded)
                         {
                             ForEach(provenance.keys.sorted(), id: \.self) { key in
                                 HStack(alignment: .top) {
@@ -111,13 +111,13 @@ public struct AnalysisResultView: View {
                         if model.mode == .visual, let dataset = model.dataset {
                             AnalysisResultPivot(model: model, dataset: dataset, shell: shell)
                         } else {
-                            Text(strings.t("analysis.pivotHelp")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.analysisPivotHelp)).foregroundStyle(theme.secondaryLabel)
                         }
                     }
                 }.id("analysis-present")
             }
             if let drill = model.drillResult {
-                AnalysisPanel(title: strings.t("analysis.sourceRows")) {
+                AnalysisPanel(title: strings.t(.analysisSourceRows)) {
                     AnalysisResultTable(result: drill, datasets: model.datasets, shell: shell)
                 }
             }

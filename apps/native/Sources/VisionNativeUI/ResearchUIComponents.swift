@@ -42,9 +42,9 @@ struct ResearchUnavailableView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "icloud.slash").accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(shell.strings.t("research.unavailable")).font(.callout.weight(.medium))
+                Text(shell.strings.t(.researchUnavailable)).font(.callout.weight(.medium))
                 if let provider {
-                    Text(shell.strings.t("research.unavailableProvider", ["provider": provider])).font(.caption)
+                    Text(shell.strings.t(.researchUnavailableProvider, ["provider": provider])).font(.caption)
                 }
             }
         }.foregroundStyle(theme.warning).padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -232,10 +232,10 @@ struct ResearchNewsCard: View {
     var body: some View {
         ResearchCard {
             HStack {
-                Text(shell.strings.t("newsFeed.title")).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
+                Text(shell.strings.t(.newsFeedTitle)).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !articles.isEmpty {
-                    Text(shell.strings.t("newsFeed.articles", ["n": String(min(6, articles.count))])).font(.caption)
+                    Text(shell.strings.t(.newsFeedArticles, ["n": String(min(6, articles.count))])).font(.caption)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -254,7 +254,7 @@ struct ResearchNewsCard: View {
                                 }
                             }
                         }
-                    }.accessibilityElement(children: .ignore).accessibilityLabel(shell.strings.t("common.loading"))
+                    }.accessibilityElement(children: .ignore).accessibilityLabel(shell.strings.t(.commonLoading))
                 } else {
                     state(error == nil ? "newsFeed.noNews" : "newsFeed.unableToLoad", symbol: "newspaper")
                 }

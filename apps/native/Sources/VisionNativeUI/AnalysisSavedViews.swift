@@ -18,30 +18,30 @@ struct AnalysisReusableView: View {
     }
 
     var body: some View {
-        AnalysisPanel(title: strings.t("analysis.saveTitle"), description: strings.t("analysis.saveHelp")) {
+        AnalysisPanel(title: strings.t(.analysisSaveTitle), description: strings.t(.analysisSaveHelp)) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("analysis.namePlaceholder")).font(.callout)
-                TextField(strings.t("analysis.namePlaceholder"), text: text(\.name)).textFieldStyle(.vision)
+                Text(strings.t(.analysisNamePlaceholder)).font(.callout)
+                TextField(strings.t(.analysisNamePlaceholder), text: text(\.name)).textFieldStyle(.vision)
                 if nameMissing {
-                    Text(strings.t("analysis.nameRequired")).font(.footnote).foregroundStyle(theme.destructive)
+                    Text(strings.t(.analysisNameRequired)).font(.footnote).foregroundStyle(theme.destructive)
                 }
             }
-            DisclosureGroup(strings.t("analysis.sourcesLabel"), isExpanded: $sourcesOpen) {
+            DisclosureGroup(strings.t(.analysisSourcesLabel), isExpanded: $sourcesOpen) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.t("analysis.sourcesPlaceholder")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisSourcesPlaceholder)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     TextEditor(text: text(\.sourceReferences)).visionTextEditor(minHeight: 100)
-                        .accessibilityLabel(strings.t("analysis.sourcesLabel"))
+                        .accessibilityLabel(strings.t(.analysisSourcesLabel))
                 }.padding(.top, 8)
             }
-            DisclosureGroup(strings.t("analysis.runPreferences"), isExpanded: $preferencesOpen) {
+            DisclosureGroup(strings.t(.analysisRunPreferences), isExpanded: $preferencesOpen) {
                 preferences.padding(.top, 12)
             }
-            DisclosureGroup(strings.t("analysis.filesAndScenarios"), isExpanded: $filesOpen) {
+            DisclosureGroup(strings.t(.analysisFilesAndScenarios), isExpanded: $filesOpen) {
                 VStack(alignment: .leading, spacing: 10) {
                     if model.displayedResult != nil
                         && (!model.exportInputsKnown || model.queryOutdated || model.transformationsOutdated)
                     {
-                        Text(strings.t("analysis.exportNeedsRun")).font(.footnote).foregroundStyle(theme.warning)
+                        Text(strings.t(.analysisExportNeedsRun)).font(.footnote).foregroundStyle(theme.warning)
                     }
                     AnalysisInterchangeView(model: model, shell: shell)
                 }.padding(.top, 12)
@@ -59,7 +59,7 @@ struct AnalysisReusableView: View {
                 .disabled(model.displayedResult == nil || model.isSaving || model.savedAction)
             if let saved = model.selectedSaved {
                 versions(saved)
-                DisclosureGroup(strings.t("analysis.aiEditProposal"), isExpanded: $proposalOpen) {
+                DisclosureGroup(strings.t(.analysisAiEditProposal), isExpanded: $proposalOpen) {
                     proposal.padding(.top, 12)
                 }
             }
@@ -71,20 +71,20 @@ struct AnalysisReusableView: View {
     private var preferences: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t("analysis.reportingCurrency")).font(.callout)
+                Text(strings.t(.analysisReportingCurrency)).font(.callout)
                 TextField(model.effectivePreferences.currency.rawValue, text: normalized(\.runCurrency, limit: 3))
-                    .textFieldStyle(.vision).accessibilityLabel(strings.t("analysis.reportingCurrency"))
+                    .textFieldStyle(.vision).accessibilityLabel(strings.t(.analysisReportingCurrency))
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t("analysis.benchmark")).font(.callout)
+                Text(strings.t(.analysisBenchmark)).font(.callout)
                 TextField(
-                    model.effectivePreferences.benchmark ?? strings.t("analysis.none"),
+                    model.effectivePreferences.benchmark ?? strings.t(.analysisNone),
                     text: normalized(\.runBenchmark, limit: 32)
                 )
                 .textFieldStyle(.vision).disabled(model.runWithoutBenchmark)
-                .accessibilityLabel(strings.t("analysis.benchmark"))
+                .accessibilityLabel(strings.t(.analysisBenchmark))
                 Toggle(
-                    strings.t("analysis.noBenchmarkForRun"),
+                    strings.t(.analysisNoBenchmarkForRun),
                     isOn: Binding(
                         get: { model.runWithoutBenchmark }, set: { model.runWithoutBenchmark = $0 })
                 ).toggleStyle(.visionCheckbox)
@@ -92,24 +92,24 @@ struct AnalysisReusableView: View {
             VisionSegmentedControl(
                 selection: text(\.runAnswerDepth),
                 options: [
-                    VisionSegmentOption(value: "", title: strings.t("analysis.useDefault")),
-                    VisionSegmentOption(value: "quick", title: strings.t("aiResearch.quick")),
-                    VisionSegmentOption(value: "detailed", title: strings.t("aiResearch.detailed")),
-                ], label: strings.t("analysis.answerDepth"))
+                    VisionSegmentOption(value: "", title: strings.t(.analysisUseDefault)),
+                    VisionSegmentOption(value: "quick", title: strings.t(.aiResearchQuick)),
+                    VisionSegmentOption(value: "detailed", title: strings.t(.aiResearchDetailed)),
+                ], label: strings.t(.analysisAnswerDepth))
             VisionSegmentedControl(
                 selection: text(\.runLanguage),
                 options: [
-                    VisionSegmentOption(value: "", title: strings.t("analysis.useDefault")),
-                    VisionSegmentOption(value: "en", title: strings.t("settings.general.lang.en")),
-                    VisionSegmentOption(value: "nl", title: strings.t("settings.general.lang.nl")),
-                ], label: strings.t("analysis.language"))
-            Text(strings.t("analysis.preferencePrecedence")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    VisionSegmentOption(value: "", title: strings.t(.analysisUseDefault)),
+                    VisionSegmentOption(value: "en", title: strings.t(.settingsGeneralLangEn)),
+                    VisionSegmentOption(value: "nl", title: strings.t(.settingsGeneralLangNl)),
+                ], label: strings.t(.analysisLanguage))
+            Text(strings.t(.analysisPreferencePrecedence)).font(.footnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 
     private func versions(_ saved: AnalysisSaved) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t("analysis.version", ["version": String(saved.version)])).font(.footnote).foregroundStyle(
+            Text(strings.t(.analysisVersion, ["version": String(saved.version)])).font(.footnote).foregroundStyle(
                 theme.secondaryLabel)
             Button(strings.t(model.versionsLoading ? "common.loading" : "analysis.versionHistory")) {
                 Task { await model.loadVersions() }
@@ -117,10 +117,10 @@ struct AnalysisReusableView: View {
             if let versions = model.versions {
                 let earlier = versions.map(\.version).filter { $0 != saved.version }
                 if earlier.isEmpty {
-                    Text(strings.t("analysis.noEarlierVersions")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisNoEarlierVersions)).font(.callout).foregroundStyle(theme.secondaryLabel)
                 }
                 ForEach(earlier, id: \.self) { version in
-                    Button(strings.t("analysis.restoreVersion", ["version": String(version)])) {
+                    Button(strings.t(.analysisRestoreVersion, ["version": String(version)])) {
                         Task { await model.restoreVersion(version) }
                     }.buttonStyle(.visionGhost).controlSize(.small).disabled(model.savedAction || model.isSaving)
                 }
@@ -130,9 +130,9 @@ struct AnalysisReusableView: View {
 
     private var proposal: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t("analysis.aiEditProposalPlaceholder")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisAiEditProposalPlaceholder)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             TextEditor(text: text(\.proposalJson)).font(.caption.monospaced()).visionTextEditor(minHeight: 150)
-                .accessibilityLabel(strings.t("analysis.aiEditProposalPlaceholder"))
+                .accessibilityLabel(strings.t(.analysisAiEditProposalPlaceholder))
             ViewThatFits(in: .horizontal) {
                 HStack { proposalButtons }
                 VStack(alignment: .leading) { proposalButtons }
@@ -143,14 +143,14 @@ struct AnalysisReusableView: View {
         }
     }
     @ViewBuilder private var proposalButtons: some View {
-        Button(strings.t("analysis.generateProposal")) {
+        Button(strings.t(.analysisGenerateProposal)) {
             Task { await model.generateProposal(instruction: model.proposalJson, model: nil) }
         }.buttonStyle(.visionPrimary).disabled(
             model.isProposalLoading || model.proposalJson.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        Button(strings.t("analysis.revalidateProposal")) { Task { await model.previewProposal() } }.buttonStyle(.visionOutline
+        Button(strings.t(.analysisRevalidateProposal)) { Task { await model.previewProposal() } }.buttonStyle(.visionOutline
         ).disabled(model.isProposalLoading)
         if model.proposalPreview != nil {
-            Button(strings.t("analysis.applyProposal")) { Task { await model.applyProposal() } }
+            Button(strings.t(.analysisApplyProposal)) { Task { await model.applyProposal() } }
                 .buttonStyle(.visionOutline).disabled(model.savedAction || model.isSaving)
         }
     }
@@ -182,16 +182,16 @@ struct AnalysisSavedLibraryView: View {
         self.onSelect = onSelect
     }
     var body: some View {
-        AnalysisPanel(title: strings.t("analysis.savedTitle")) {
+        AnalysisPanel(title: strings.t(.analysisSavedTitle)) {
             if let error = model.savedError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await model.loadSavedList() } }
+                Button(strings.t(.commonRetry)) { Task { await model.loadSavedList() } }
                     .buttonStyle(.visionOutline)
             }
             if model.isSavedLoading && model.saved.isEmpty {
                 ProgressView().frame(maxWidth: .infinity).padding(20)
             } else if model.saved.isEmpty {
-                Text(strings.t("analysis.noneSaved")).font(.callout).foregroundStyle(theme.secondaryLabel).padding(
+                Text(strings.t(.analysisNoneSaved)).font(.callout).foregroundStyle(theme.secondaryLabel).padding(
                     .vertical, 18)
             } else {
                 ForEach(model.saved) { saved in
@@ -210,18 +210,18 @@ struct AnalysisSavedLibraryView: View {
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel(saved.name)
                         Menu {
-                            Button(strings.t("analysis.refresh"), systemImage: "play") {
+                            Button(strings.t(.analysisRefresh), systemImage: "play") {
                                 Task { await model.runSaved(id: saved.id) }
                             }
                             Divider()
-                            Button(strings.t("analysis.delete"), systemImage: "trash", role: .destructive) {
+                            Button(strings.t(.analysisDelete), systemImage: "trash", role: .destructive) {
                                 deletion = saved
                             }
                         } label: {
                             Image(systemName: "ellipsis")
                         }
                         .menuIndicator(.hidden)
-                        .accessibilityLabel(strings.t("analysis.rowMenu", ["name": saved.name]))
+                        .accessibilityLabel(strings.t(.analysisRowMenu, ["name": saved.name]))
                         .disabled(model.savedAction || model.isSaving)
                     }.padding(10)
                         .background(
@@ -234,11 +234,11 @@ struct AnalysisSavedLibraryView: View {
             }
         }
         .visionAlert(
-            title: strings.t("analysis.deleteConfirmTitle"),
-            message: { strings.t("analysis.deleteConfirm", ["name": $0.name]) }, item: $deletion
+            title: strings.t(.analysisDeleteConfirmTitle),
+            message: { strings.t(.analysisDeleteConfirm, ["name": $0.name]) }, item: $deletion
         ) { saved in
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { deletion = nil }
-            VisionDialogAction(strings.t("common.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { deletion = nil }
+            VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 deletion = nil
                 Task { await model.deleteSaved(id: saved.id) }
             }

@@ -15,7 +15,7 @@ public struct ResearchWatchlistAddSheet: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("addWatchlist.title"), closeLabel: strings.t("common.close"),
+                title: strings.t(.addWatchlistTitle), closeLabel: strings.t(.commonClose),
                 onClose: { model.close() }
             )
             .keyboardShortcut(.cancelAction).disabled(model.isSubmitting)
@@ -34,7 +34,7 @@ public struct ResearchWatchlistAddSheet: View {
                                                 .strokeBorder(theme.border, lineWidth: 1))
                                 }
                                 Spacer()
-                                Button(strings.t("addWatchlist.change")) { model.changeAsset() }
+                                Button(strings.t(.addWatchlistChange)) { model.changeAsset() }
                                     .buttonStyle(.vision(.ghost, size: .sm))
                             }
                             if let price = model.quote?.price, price > 0 {
@@ -57,25 +57,25 @@ public struct ResearchWatchlistAddSheet: View {
                             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous))
                         HStack(alignment: .top, spacing: 16) {
                             VStack(alignment: .leading, spacing: 8) {
-                                fieldLabel(strings.t("addWatchlist.assetClass"))
+                                fieldLabel(strings.t(.addWatchlistAssetClass))
                                 VisionSelect(
                                     selection: field(\.assetClass),
                                     options: ["stock", "etf", "crypto", "metals"].map {
                                         VisionSelectOption(value: $0, title: strings.t("addWatchlist." + $0))
-                                    }, accessibilityLabel: strings.t("addWatchlist.assetClass"), expands: true)
+                                    }, accessibilityLabel: strings.t(.addWatchlistAssetClass), expands: true)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .leading, spacing: 8) {
-                                fieldLabel(strings.t("addWatchlist.currency"))
+                                fieldLabel(strings.t(.addWatchlistCurrency))
                                 VisionSelect(
                                     selection: field(\.currency),
                                     options: currencyChoices.map { VisionSelectOption(value: $0, title: $0) },
-                                    accessibilityLabel: strings.t("addWatchlist.currency"), expands: true)
+                                    accessibilityLabel: strings.t(.addWatchlistCurrency), expands: true)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            fieldLabel(strings.t("addWatchlist.targetPrice"))
+                            fieldLabel(strings.t(.addWatchlistTargetPrice))
                             TextField(placeholder, text: field(\.targetPrice)).textFieldStyle(.vision)
-                                .accessibilityLabel(strings.t("addWatchlist.targetPrice"))
+                                .accessibilityLabel(strings.t(.addWatchlistTargetPrice))
                                 .focused($targetFocused).onSubmit { Task { await model.submit() } }
                             if let preview = model.preview {
                                 Text(
@@ -90,18 +90,18 @@ public struct ResearchWatchlistAddSheet: View {
                                 .font(.caption).foregroundStyle(theme.secondaryLabel)
                             }
                             if model.validationFailed {
-                                Text(strings.t("addWatchlist.invalidTarget")).font(.caption).foregroundStyle(
+                                Text(strings.t(.addWatchlistInvalidTarget)).font(.caption).foregroundStyle(
                                     theme.destructive)
                             }
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            fieldLabel(strings.t("addWatchlist.notesOptional"))
-                            TextField(strings.t("addWatchlist.notesPlaceholder"), text: field(\.notes), axis: .vertical)
+                            fieldLabel(strings.t(.addWatchlistNotesOptional))
+                            TextField(strings.t(.addWatchlistNotesPlaceholder), text: field(\.notes), axis: .vertical)
                                 .lineLimit(2...5).textFieldStyle(.vision)
-                                .accessibilityLabel(strings.t("addWatchlist.notesOptional"))
+                                .accessibilityLabel(strings.t(.addWatchlistNotesOptional))
                         }
                         if model.error != nil {
-                            Text(strings.t("addWatchlist.failed")).foregroundStyle(theme.destructive).font(.callout)
+                            Text(strings.t(.addWatchlistFailed)).foregroundStyle(theme.destructive).font(.callout)
                             if let error = model.error {
                                 Text(error).font(.caption).foregroundStyle(theme.secondaryLabel)
                             }
@@ -109,24 +109,24 @@ public struct ResearchWatchlistAddSheet: View {
                     }.padding(.horizontal, 1).disabled(model.isSubmitting)
                 }
                 VisionDialogFooter {
-                    Button(strings.t("common.cancel")) { model.close() }.buttonStyle(.visionOutline)
+                    Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                         .disabled(model.isSubmitting)
                     Button {
                         Task { await model.submit() }
                     } label: {
                         if model.isSubmitting { ProgressView().controlSize(.small) }
-                        Text(strings.t("addWatchlist.submit"))
+                        Text(strings.t(.addWatchlistSubmit))
                     }.buttonStyle(.visionPrimary)
                         .disabled(model.draft.targetPrice.isEmpty || model.isSubmitting || model.hasUncertainCreate)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    fieldLabel(strings.t("addWatchlist.searchLabel"))
+                    fieldLabel(strings.t(.addWatchlistSearchLabel))
                     ResearchSymbolSearchView(
                         text: Binding(get: { model.query }, set: { value in model.updateSearch(value) }),
                         items: model.searchResults,
                         isOpen: model.query.count >= 2, isFetching: model.isSearching,
-                        placeholder: strings.t("addWatchlist.searchPlaceholder"), autoFocus: true,
+                        placeholder: strings.t(.addWatchlistSearchPlaceholder), autoFocus: true,
                         onEscape: model.close, shell: shell,
                         onSelect: model.select)
                     Spacer(minLength: 200)
@@ -145,7 +145,7 @@ public struct ResearchWatchlistAddSheet: View {
         return standard.contains(model.draft.currency) ? standard : standard + [model.draft.currency]
     }
     private var placeholder: String {
-        guard let price = model.quote?.price, price > 0 else { return strings.t("addWatchlist.targetPlaceholder") }
+        guard let price = model.quote?.price, price > 0 else { return strings.t(.addWatchlistTargetPlaceholder) }
         let rounded = NSDecimalNumber(decimal: price).rounding(
             accordingToBehavior:
                 NSDecimalNumberHandler(

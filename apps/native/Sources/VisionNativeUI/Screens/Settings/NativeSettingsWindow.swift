@@ -94,10 +94,10 @@ public struct NativeSettingsWindow: View {
                     }
                 }.padding(.horizontal, 12).padding(.top, Layout.railTopInset)
                 Spacer()
-                Text(strings.t("settings.autosaveHint")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.settingsAutosaveHint)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                     .padding(18)
             }.frame(width: Layout.railWidth).background(theme.foreground.opacity(0.025))
-                .accessibilityElement(children: .contain).accessibilityLabel(strings.t("settings.title"))
+                .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.settingsTitle))
             NativeSettingsHairline(vertical: true)
             VStack(spacing: 0) {
                 HStack {
@@ -105,7 +105,7 @@ public struct NativeSettingsWindow: View {
                         .lineLimit(1).accessibilityAddTraits(.isHeader)
                     Spacer()
                     // The web DialogContent close control, shared with every native dialog.
-                    VisionDialogCloseButton(label: strings.t("common.close"), action: onClose)
+                    VisionDialogCloseButton(label: strings.t(.commonClose), action: onClose)
                         .keyboardShortcut(.cancelAction)
                 }.padding(.horizontal, DesignTokens.Overlay.dialogPadding)
                     .frame(height: Layout.headerHeight)
@@ -113,7 +113,7 @@ public struct NativeSettingsWindow: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         if model.isLoading && !model.isLoaded {
-                            ProgressView().accessibilityLabel(strings.t("common.loading"))
+                            ProgressView().accessibilityLabel(strings.t(.commonLoading))
                         }
                         if let error = model.loadError {
                             Text(strings.t(error)).font(.callout).foregroundStyle(theme.destructive)
@@ -126,7 +126,7 @@ public struct NativeSettingsWindow: View {
         // The glass dialog supplies the panel (`max-w-4xl`, `h-[82vh]`) and its material.
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(theme.foreground)
-            .accessibilityElement(children: .contain).accessibilityLabel(strings.t("settings.title"))
+            .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.settingsTitle))
             .onChange(of: section) { _, next in selected = NativeSettingsWindowSection(rawValue: next) ?? .general }
     }
     private func select(_ item: NativeSettingsWindowSection) {

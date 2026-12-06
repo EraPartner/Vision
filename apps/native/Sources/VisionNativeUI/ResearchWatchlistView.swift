@@ -15,20 +15,20 @@ public struct ResearchWatchlistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(
-                    title: strings.t("watchlist.title"), subtitle: strings.t("watchlist.subtitle"), symbol: "scope"
+                    title: strings.t(.watchlistTitle), subtitle: strings.t(.watchlistSubtitle), symbol: "scope"
                 ) {
                     addButton
                 }
                 if model.quotesUnavailable, !(model.page?.items.isEmpty ?? true) {
-                    Label(strings.t("watchlist.quotesOffline"), systemImage: "wifi.slash")
+                    Label(strings.t(.watchlistQuotesOffline), systemImage: "wifi.slash")
                         .font(.callout).foregroundStyle(theme.warning)
                 }
                 if model.error != nil {
                     ResearchCard {
                         HStack {
-                            Text(strings.t("common.loadFailedRetry")).foregroundStyle(theme.destructive)
+                            Text(strings.t(.commonLoadFailedRetry)).foregroundStyle(theme.destructive)
                             Spacer()
-                            Button(strings.t("common.retry")) { Task { await model.load(force: true) } }
+                            Button(strings.t(.commonRetry)) { Task { await model.load(force: true) } }
                                 .buttonStyle(.vision(.outline, size: .sm)).disabled(model.isLoading)
                         }
                     }
@@ -38,7 +38,7 @@ public struct ResearchWatchlistView: View {
                 } else if let page = model.page {
                     if page.items.isEmpty {
                         ResearchCard {
-                            let lines = strings.t("watchlist.empty").components(separatedBy: "\n")
+                            let lines = strings.t(.watchlistEmpty).components(separatedBy: "\n")
                             VisionEmptyState(
                                 symbol: "scope", title: lines.first ?? "",
                                 description: lines.dropFirst().joined(separator: "\n")
@@ -59,7 +59,7 @@ public struct ResearchWatchlistView: View {
         .visionDialog(
             isPresented: Binding(get: { model.add.isPresented }, set: { if !$0 { model.add.close() } }),
             metrics: VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0),
-            accessibilityTitle: strings.t("addWatchlist.title")
+            accessibilityTitle: strings.t(.addWatchlistTitle)
         ) {
             ResearchWatchlistAddSheet(model: model.add, shell: shell)
         }
@@ -72,14 +72,14 @@ public struct ResearchWatchlistView: View {
         // The buttons decide: `deleteConfirmed()` reads `deletingItem`, so a dismissal must not
         // clear it before the confirming task runs.
         .visionConfirmationDialog(
-            title: strings.t("watchlist.removeTitle"),
+            title: strings.t(.watchlistRemoveTitle),
             message: { item in
-                strings.t("watchlist.removeDesc", ["name": ResearchWatchlistUI.name(item)])
+                strings.t(.watchlistRemoveDesc, ["name": ResearchWatchlistUI.name(item)])
             },
             item: Binding(get: { model.deletingItem }, set: { _ in })
         ) { _ in
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.deletingItem = nil }
-            VisionDialogAction(strings.t("watchlist.removeConfirm"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingItem = nil }
+            VisionDialogAction(strings.t(.watchlistRemoveConfirm), role: .destructive) {
                 Task { await model.deleteConfirmed() }
             }
         }
@@ -98,7 +98,7 @@ public struct ResearchWatchlistView: View {
         }
     }
     private var addButton: some View {
-        Button(strings.t("watchlist.addButton"), systemImage: "plus") {
+        Button(strings.t(.watchlistAddButton), systemImage: "plus") {
             model.add.begin(numberFormat: shell.settings.numberFormat)
         }.buttonStyle(.visionPrimary)
     }
@@ -136,17 +136,17 @@ private struct ResearchWatchlistRow: View {
                     Image(systemName: "chart.xyaxis.line")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm)).accessibilityLabel(
-                    strings.t("watchlist.openChart") + ": " + ResearchWatchlistUI.name(item)
+                    strings.t(.watchlistOpenChart) + ": " + ResearchWatchlistUI.name(item)
                 )
-                .visionTooltip(strings.t("watchlist.openChart"))
+                .visionTooltip(strings.t(.watchlistOpenChart))
                 Menu {
-                    Button(strings.t("watchlist.openChart"), systemImage: "chart.xyaxis.line") {
+                    Button(strings.t(.watchlistOpenChart), systemImage: "chart.xyaxis.line") {
                         Task { await model.openChart(id: item.id) }
                     }
-                    Button(strings.t("watchlist.openLookup"), systemImage: "magnifyingglass", action: lookup).disabled(
+                    Button(strings.t(.watchlistOpenLookup), systemImage: "magnifyingglass", action: lookup).disabled(
                         item.symbol?.isEmpty ?? true)
                     Divider()
-                    Button(strings.t("aria.removeFromWatchlist"), systemImage: "trash", role: .destructive) {
+                    Button(strings.t(.ariaRemoveFromWatchlist), systemImage: "trash", role: .destructive) {
                         model.deletingItem = item
                     }
                     .disabled(model.isMutating)
@@ -155,7 +155,7 @@ private struct ResearchWatchlistRow: View {
                 }
                 .menuIndicator(.hidden)
                 .menuStyle(.borderlessButton).fixedSize()
-                .accessibilityLabel(strings.t("watchlist.rowMenu", ["name": ResearchWatchlistUI.name(item)]))
+                .accessibilityLabel(strings.t(.watchlistRowMenu, ["name": ResearchWatchlistUI.name(item)]))
             }.padding(.top, 4)
         }.padding(18).background(metric?.isAtOrBelowTarget == true ? theme.success.opacity(0.06) : .clear)
     }
@@ -192,24 +192,24 @@ private struct ResearchWatchlistRow: View {
             if let price = item.symbol.flatMap({ model.quotes[$0]?.price }) {
                 Text(ResearchWatchlistUI.money(price, currency: item.currency, shell: shell)).monospacedDigit()
             } else {
-                Text(strings.t("watchlist.quoteUnavailable")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.watchlistQuoteUnavailable)).font(.callout).foregroundStyle(theme.secondaryLabel)
             }
             Text(
-                strings.t("watchlist.targetPrice") + " "
+                strings.t(.watchlistTargetPrice) + " "
                     + ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)
             )
             .font(.footnote).monospacedDigit()
             if metric?.isAtOrBelowTarget == true {
-                Label(strings.t("watchlist.atTargetShort"), systemImage: "checkmark").font(.caption2.weight(.medium))
+                Label(strings.t(.watchlistAtTargetShort), systemImage: "checkmark").font(.caption2.weight(.medium))
                     .foregroundStyle(theme.success).padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Capsule().fill(theme.success.opacity(0.15)))
                     .overlay(Capsule().strokeBorder(theme.success.opacity(0.3), lineWidth: 1))
-                    .visionTooltip(strings.t("watchlist.atTarget"))
+                    .visionTooltip(strings.t(.watchlistAtTarget))
             } else if let percent = metric?.absoluteDistancePercent, let signed = metric?.distancePercent, signed > 0 {
                 DeltaPill(
                     signed,
                     label: ResearchWatchlistUI.percent(percent, digits: 1, shell: shell) + " "
-                        + strings.t("watchlist.aboveTarget"), invert: true)
+                        + strings.t(.watchlistAboveTarget), invert: true)
             }
         }.fixedSize(horizontal: false, vertical: true)
     }

@@ -70,7 +70,7 @@ struct NativeSidebarRail: View {
                 .padding(.vertical, 2)
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(model.strings.t("nav.primary"))
+            .accessibilityLabel(model.strings.t(.navPrimary))
             footer
         }
         .frame(width: Self.width)
@@ -97,12 +97,12 @@ struct NativeSidebarRail: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(model.strings.t("aria.toggleSidebar"))
-            .accessibilityLabel(model.strings.t("aria.toggleSidebar"))
+            .help(model.strings.t(.ariaToggleSidebar))
+            .accessibilityLabel(model.strings.t(.ariaToggleSidebar))
             if model.commandPalette != nil {
                 railButton(
-                    symbol: "magnifyingglass", label: model.strings.t("commandPalette.openLabel"),
-                    tooltip: model.strings.t("commandPalette.openLabel") + " · ⌘K", isActive: false
+                    symbol: "magnifyingglass", label: model.strings.t(.commandPaletteOpenLabel),
+                    tooltip: model.strings.t(.commandPaletteOpenLabel) + " · ⌘K", isActive: false
                 ) {
                     model.openPalette()
                 }
@@ -142,7 +142,7 @@ struct NativeSidebarRail: View {
             let updateReady = model.updates?.isUpdateReady ?? false
             railButton(
                 symbol: NavigationRegistry.settingsSymbol, label: settings, tooltip: settings + " · ⌘,",
-                isActive: false, badgeLabel: updateReady ? model.strings.t("layout.updateReady") : "",
+                isActive: false, badgeLabel: updateReady ? model.strings.t(.layoutUpdateReady) : "",
                 dot: updateReady
             ) {
                 model.openSettings()

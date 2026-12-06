@@ -297,12 +297,12 @@ public final class ImportsModel {
         guard selection == .auto, file != nil, let detection else { return nil }
         switch detection {
         case .detected(let source):
-            return strings.t("importPage.detect.found", ["name": sourceLabel(source)])
+            return strings.t(.importPageDetectFound, ["name": sourceLabel(source)])
         case .ambiguous(let candidates):
             return strings.t(
                 "importPage.detect.ambiguous", ["names": candidates.map(sourceLabel).joined(separator: ", ")])
         case .none:
-            return strings.t("importPage.detect.none")
+            return strings.t(.importPageDetectNone)
         }
     }
 
@@ -388,13 +388,13 @@ public final class ImportsModel {
     /// The rows of the Saved setup (`summaryRows`).
     public func summaryRows(_ strings: any Localizing) -> [(label: String, value: String)] {
         [
-            (strings.t("importPage.dateCol"), config.dateColumn),
-            (strings.t("importPage.recipientCol"), config.recipientColumn),
-            (strings.t("importPage.amountCol"), config.amountColumn),
-            (strings.t("importPage.memoCol"), config.memoColumn.isEmpty ? "—" : config.memoColumn),
-            (strings.t("importPage.separator"), config.separator),
-            (strings.t("importPage.dateFormat"), config.dateFormat),
-            (strings.t("importPage.numberFormat.label"), strings.t(CSVFormatOptions.numberFormatKey(config.numberFormat))),
+            (strings.t(.importPageDateCol), config.dateColumn),
+            (strings.t(.importPageRecipientCol), config.recipientColumn),
+            (strings.t(.importPageAmountCol), config.amountColumn),
+            (strings.t(.importPageMemoCol), config.memoColumn.isEmpty ? "—" : config.memoColumn),
+            (strings.t(.importPageSeparator), config.separator),
+            (strings.t(.importPageDateFormat), config.dateFormat),
+            (strings.t(.importPageNumberFormatLabel), strings.t(CSVFormatOptions.numberFormatKey(config.numberFormat))),
         ]
     }
 
@@ -817,7 +817,7 @@ public final class ImportsModel {
         guard let batch = pendingRollback else { return }
         pendingRollback = nil
         guard batch.numericId != nil else {
-            post(.error, "importHistory.rollbackFailed", detail: strings.t("apiError.unknown"))
+            post(.error, "importHistory.rollbackFailed", detail: strings.t(.apiErrorUnknown))
             return
         }
         rollingBack.insert(batch.id)
@@ -873,7 +873,7 @@ public enum ImportErrorText {
     public static func text(_ error: any Error, strings: any Localizing) -> String {
         if let failure = error as? ImportStreamFailure {
             return APIErrorMessage.isAuthored(failure.detail)
-                ? failure.detail.trimmingCharacters(in: .whitespacesAndNewlines) : strings.t("apiError.unknown")
+                ? failure.detail.trimmingCharacters(in: .whitespacesAndNewlines) : strings.t(.apiErrorUnknown)
         }
         return APIErrorMessage.text(APIError.wrapping(error), strings: strings)
     }

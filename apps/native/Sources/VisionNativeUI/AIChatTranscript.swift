@@ -28,14 +28,14 @@ struct AIChatTranscript: View {
                         && !model.composerDisabled
                     {
                         VisionEmptyState(
-                            symbol: "bubble.left.and.bubble.right", title: strings.t("aiChat.emptyTitle"),
-                            description: strings.t("aiChat.emptyState")
+                            symbol: "bubble.left.and.bubble.right", title: strings.t(.aiChatEmptyTitle),
+                            description: strings.t(.aiChatEmptyState)
                         ) {
                             Button {
-                                Task { await model.digest(prompt: strings.t("aiChat.insightsDigestPrompt")) }
+                                Task { await model.digest(prompt: strings.t(.aiChatInsightsDigestPrompt)) }
                             } label: {
                                 Label {
-                                    Text(strings.t("aiChat.insightsDigestButton"))
+                                    Text(strings.t(.aiChatInsightsDigestButton))
                                 } icon: {
                                     Image(systemName: "sparkles").foregroundStyle(theme.primary)
                                 }
@@ -60,7 +60,7 @@ struct AIChatTranscript: View {
                             .font(.footnote).foregroundStyle(theme.secondaryLabel)
                             Spacer()
                             if snapshot.lastRequest != nil && !model.composerDisabled {
-                                Button(strings.t("common.retry")) { Task { await model.retryLastTurn() } }.buttonStyle(.visionOutline)
+                                Button(strings.t(.commonRetry)) { Task { await model.retryLastTurn() } }.buttonStyle(.visionOutline)
                             }
                         }.padding(.horizontal, 12).padding(.vertical, 8)
                             .background(theme.muted, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
@@ -71,7 +71,7 @@ struct AIChatTranscript: View {
                             AIChatAvatar(role: .assistant)
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text(strings.t("aiChat.thinking")).foregroundStyle(theme.secondaryLabel)
+                                Text(strings.t(.aiChatThinking)).foregroundStyle(theme.secondaryLabel)
                             }.padding(.horizontal, 16).padding(.vertical, 10)
                                 .background(theme.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                                 .overlay(
@@ -105,7 +105,7 @@ struct AIChatTranscript: View {
                 if let key { AccessibilityNotification.Announcement(strings.t(key)).post() }
             }
             .onChange(of: thinking) { _, value in
-                if value && isVisible { AccessibilityNotification.Announcement(strings.t("aiChat.thinking")).post() }
+                if value && isVisible { AccessibilityNotification.Announcement(strings.t(.aiChatThinking)).post() }
             }
             .onChange(of: model.selectedID) { _, _ in
                 pinned = true
@@ -120,7 +120,7 @@ struct AIChatTranscript: View {
             .onChange(of: isVisible) { _, visible in if visible { follow(proxy) } }
             .onAppear { follow(proxy) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel(strings.t("aiChat.mode.chat"))
+            .accessibilityLabel(strings.t(.aiChatModeChat))
     }
     private func follow(_ proxy: ScrollViewProxy) {
         guard isVisible && pinned else { return }
@@ -156,12 +156,12 @@ struct AIChatBubble: View {
             HStack(alignment: .top, spacing: 12) {
                 AIChatAvatar(role: .tool)
                 VStack(alignment: .leading, spacing: 10) {
-                    Label(message.toolName ?? shell.strings.t("aiChat.toolResult"), systemImage: "wrench")
+                    Label(message.toolName ?? shell.strings.t(.aiChatToolResult), systemImage: "wrench")
                         .font(.footnote.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                     if let result = message.toolResult {
                         AIChatToolResultCard(result: result, presentation: message.toolPresentation, shell: shell)
                     } else {
-                        Text(shell.strings.t("aiChat.noDataReturned")).font(.footnote).foregroundStyle(
+                        Text(shell.strings.t(.aiChatNoDataReturned)).font(.footnote).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading)

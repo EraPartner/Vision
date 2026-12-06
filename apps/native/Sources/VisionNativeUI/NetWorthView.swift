@@ -25,27 +25,27 @@ public struct NetWorthView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(
-                    title: strings.t("networth.title"), subtitle: "",
+                    title: strings.t(.networthTitle), subtitle: "",
                     symbol: VisionPageSymbol.of("/portfolio/net-worth", fallback: "wallet.pass"))
                 {}
                 if model.isLoading || model.currency != currency {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
                 } else if let error = model.error {
                     AdminCard {
-                        Text(strings.t("networth.unableToLoad")).font(.headline)
+                        Text(strings.t(.networthUnableToLoad)).font(.headline)
                         Text(error).foregroundStyle(theme.destructive)
-                        Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                        Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                             .buttonStyle(.visionOutline)
                     }
                 } else if let data = model.data, data.current.currency == currency {
                     if model.snapshots.isEmpty {
                         AdminCard {
                             VisionEmptyState(
-                                symbol: "chart.xyaxis.line", title: strings.t("networth.emptyTitle"),
-                                description: strings.t("networth.emptyDescription")
+                                symbol: "chart.xyaxis.line", title: strings.t(.networthEmptyTitle),
+                                description: strings.t(.networthEmptyDescription)
                             ) { refreshButton }
                             if !model.isOnline {
-                                Text(strings.t("portfolio.refreshPricesOffline")).foregroundStyle(theme.secondaryLabel)
+                                Text(strings.t(.portfolioRefreshPricesOffline)).foregroundStyle(theme.secondaryLabel)
                             }
                         }
                     } else {
@@ -89,16 +89,16 @@ public struct NetWorthView: View {
             Task { await model.refreshPrices(route: shell.route) }
         } label: {
             if model.isRefreshingPrices { ProgressView().controlSize(.small) }
-            Label(strings.t("portfolio.refreshPrices"), systemImage: "arrow.clockwise")
+            Label(strings.t(.portfolioRefreshPrices), systemImage: "arrow.clockwise")
         }.buttonStyle(.visionOutline).disabled(!model.isOnline || model.isRefreshingPrices)
-            .visionTooltip(model.isOnline ? strings.t("portfolio.refreshPrices") : strings.t("portfolio.refreshPricesOffline"))
+            .visionTooltip(model.isOnline ? strings.t(.portfolioRefreshPrices) : strings.t(.portfolioRefreshPricesOffline))
     }
     @ViewBuilder private var stalePrices: some View {
         if model.stalePriceCount > 0 {
             AdminCard {
                 HStack {
                     Label(
-                        strings.t("portfolio.stalePricesBanner", ["n": String(model.stalePriceCount)]),
+                        strings.t(.portfolioStalePricesBanner, ["n": String(model.stalePriceCount)]),
                         systemImage: "exclamationmark.triangle"
                     )
                     .foregroundStyle(theme.warning)
@@ -106,7 +106,7 @@ public struct NetWorthView: View {
                     refreshButton
                 }
                 if !model.isOnline {
-                    Text(strings.t("portfolio.refreshPricesOffline")).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioRefreshPricesOffline)).foregroundStyle(theme.secondaryLabel)
                 }
             }
         }
@@ -122,7 +122,7 @@ public struct NetWorthView: View {
     }
     private func identity(_ data: OpenAPI.NetWorthResponse) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t("networth.title").uppercased())
+            Text(strings.t(.networthTitle).uppercased())
                 .font(.caption2.weight(.medium)).tracking(1.3)
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             // The same hero figure as Home: `<RollingNumber parts={fmtParts(...)}>` with the small
@@ -139,12 +139,12 @@ public struct NetWorthView: View {
                     .foregroundStyle(tone(data.monthlyChange))
                 Text("(" + signedPercent(data.monthlyChangePercent) + ")")
                     .foregroundStyle(tone(data.monthlyChange))
-                Text(strings.t("networth.thisMonth")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.networthThisMonth)).foregroundStyle(theme.secondaryLabel)
             }.font(.callout)
             if let stamp = model.priceFreshness {
                 Text(
                     stamp.isEmpty
-                        ? strings.t("networth.investmentPricesNotFetched")
+                        ? strings.t(.networthInvestmentPricesNotFetched)
                         : strings.t(
                             "networth.investmentPricesAsOf",
                             [
@@ -156,9 +156,9 @@ public struct NetWorthView: View {
             }
             if !data.unconvertedCurrencies.isEmpty {
                 // Balances in a currency without a stored rate are left out (ADR-216).
-                Text(strings.t("accounts.totalIncomplete")).font(.footnote).foregroundStyle(theme.warning)
+                Text(strings.t(.accountsTotalIncomplete)).font(.footnote).foregroundStyle(theme.warning)
             }
-            Text(strings.t("networth.sinceStart")).font(.caption.weight(.medium)).foregroundStyle(theme.tertiaryLabel)
+            Text(strings.t(.networthSinceStart)).font(.caption.weight(.medium)).foregroundStyle(theme.tertiaryLabel)
                 .padding(.top, 8)
             if let change = model.allTimeChange {
                 HStack {
@@ -183,8 +183,8 @@ public struct NetWorthView: View {
             valueBar("networth.assets", value: assets, scale: scale, color: theme.gain)
             if assets > Decimal.literal("0.005") {
                 Text(
-                    strings.t("networth.liquid") + " " + money(data.current.liquid) + " · "
-                        + strings.t("networth.investments") + " " + money(data.current.investments)
+                    strings.t(.networthLiquid) + " " + money(data.current.liquid) + " · "
+                        + strings.t(.networthInvestments) + " " + money(data.current.investments)
                 )
                 .font(.caption).foregroundStyle(theme.tertiaryLabel)
             }
@@ -217,7 +217,7 @@ public struct NetWorthView: View {
         let threshold = Decimal.literal("0.005")
         var details: [String] = []
         if row.accountId == nil {
-            details.append(strings.t("networth.byAccount.unassignedHint"))
+            details.append(strings.t(.networthByAccountUnassignedHint))
         } else if let type = row.type {
             // An account type the catalog lacks shows the raw type, not the key.
             let key = "accounts.type." + type
@@ -225,11 +225,11 @@ public struct NetWorthView: View {
             details.append(label == key ? type : label)
         }
         if abs(row.cash) > threshold, abs(row.holdings) > threshold {
-            details.append(strings.t("networth.byAccount.cash") + " " + money(row.cash))
-            details.append(strings.t("networth.byAccount.holdings") + " " + money(row.holdings))
+            details.append(strings.t(.networthByAccountCash) + " " + money(row.cash))
+            details.append(strings.t(.networthByAccountHoldings) + " " + money(row.holdings))
         }
         return insetRow {
-            Text(row.label ?? strings.t("networth.byAccount.unassigned"))
+            Text(row.label ?? strings.t(.networthByAccountUnassigned))
                 .lineLimit(1)
             if !details.isEmpty {
                 Text(details.joined(separator: " · "))
@@ -239,7 +239,7 @@ public struct NetWorthView: View {
             }
         } trailing: {
             if row.accountId == nil {
-                Button(strings.t("networth.byAccount.assign")) { shell.navigate(to: "/portfolio") }
+                Button(strings.t(.networthByAccountAssign)) { shell.navigate(to: "/portfolio") }
                     .buttonStyle(.visionLink)
                     .font(.footnote)
             }
@@ -267,8 +267,8 @@ public struct NetWorthView: View {
     }
     @ViewBuilder private func accounts(_ data: OpenAPI.NetWorthResponse) -> some View {
         AdminCard(padding: VisionPageLayout.padding) {
-            Text(strings.t("networth.byAccount.title")).font(Font.visionTitle3)
-            Text(strings.t("networth.byAccount.description")).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.networthByAccountTitle)).font(Font.visionTitle3)
+            Text(strings.t(.networthByAccountDescription)).foregroundStyle(theme.secondaryLabel)
             if let rows = model.accountRows, let total = model.accountsTotal {
                 let difference = NetWorthAccountRow.cents(total - data.current.netWorth)
                 let matches = abs(difference) < Decimal.literal("0.005")
@@ -276,7 +276,7 @@ public struct NetWorthView: View {
                 // `divide-border/50` hairlines; the displayed total is its last row.
                 VStack(spacing: 0) {
                     if rows.isEmpty {
-                        insetRow { Text(strings.t("networth.byAccount.none")) } trailing: { EmptyView() }
+                        insetRow { Text(strings.t(.networthByAccountNone)) } trailing: { EmptyView() }
                         Rectangle().fill(theme.border.opacity(0.5)).frame(height: 1)
                     }
                     ForEach(rows) { row in
@@ -284,10 +284,10 @@ public struct NetWorthView: View {
                         Rectangle().fill(theme.border.opacity(0.5)).frame(height: 1)
                     }
                     insetRow {
-                        Text(strings.t("networth.byAccount.displayedTotal")).fontWeight(.medium)
+                        Text(strings.t(.networthByAccountDisplayedTotal)).fontWeight(.medium)
                         Text(
                             matches
-                                ? strings.t("networth.byAccount.matches")
+                                ? strings.t(.networthByAccountMatches)
                                 : strings.t(difference > 0 ? "networth.byAccount.above" : "networth.byAccount.below")
                                     + " " + money(abs(difference))
                         )
@@ -306,11 +306,11 @@ public struct NetWorthView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
                         .strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
                 if abs(difference) >= Decimal.literal("0.005") {
-                    Text(strings.t("networth.byAccount.differenceHint")).font(.footnote).foregroundStyle(
+                    Text(strings.t(.networthByAccountDifferenceHint)).font(.footnote).foregroundStyle(
                         theme.secondaryLabel)
                 }
             } else if model.accountsError != nil {
-                Text(strings.t("networth.byAccount.unavailable")).foregroundStyle(theme.warning)
+                Text(strings.t(.networthByAccountUnavailable)).foregroundStyle(theme.warning)
             } else {
                 ProgressView()
             }
@@ -320,8 +320,8 @@ public struct NetWorthView: View {
         AdminCard(padding: VisionPageLayout.padding) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t("networth.overTime")).font(Font.visionTitle3)
-                    Text(strings.t("networth.chartDesc")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.networthOverTime)).font(Font.visionTitle3)
+                    Text(strings.t(.networthChartDesc)).font(.callout).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
                 VisionSegmentedControl(
@@ -337,10 +337,10 @@ public struct NetWorthView: View {
                     size: .sm, compact: true
                 )
                 .fixedSize()
-                .accessibilityLabel(strings.t("networth.overTime"))
+                .accessibilityLabel(strings.t(.networthOverTime))
             }
             InsightTimelineChart(
-                series: series, currency: currency, settings: settings, title: strings.t("networth.overTime"),
+                series: series, currency: currency, settings: settings, title: strings.t(.networthOverTime),
                 areas: true, stackedAreas: false, rangeComparison: true, height: 380,
                 customColors: [
                     "netWorth": theme.primary, "liquid": Color(token: theme.palette.chart2),
@@ -374,7 +374,7 @@ public struct NetWorthView: View {
             // `VirtualDataTable` is always a `Card` on the web.
             AdminCard(padding: 0) {
                 LocalDataTable(
-                    title: strings.t("networth.dailyBreakdown"), subtitle: "", columns: columns, rows: model.tableRows,
+                    title: strings.t(.networthDailyBreakdown), subtitle: "", columns: columns, rows: model.tableRows,
                     totalCount: model.tableSnapshots.count,
                     query: Binding(get: { model.tableQuery }, set: { model.tableQuery = $0 }),
                     filterValues: model.tableFilterValues, strings: strings, serverTotal: model.tableTotal,
@@ -389,7 +389,7 @@ public struct NetWorthView: View {
             }
             if let error = model.tableError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) {
+                Button(strings.t(.commonRetry)) {
                     Task {
                         if model.tableSnapshots.isEmpty { await reload(force: true) } else { await model.loadMore() }
                     }

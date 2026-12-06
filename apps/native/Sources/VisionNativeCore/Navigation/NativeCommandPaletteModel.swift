@@ -158,7 +158,7 @@ import Observation
                 [
                     .init(
                         id: "ticker", title: symbol, symbol: "chart.xyaxis.line",
-                        hint: quote == nil ? strings.t("commandPalette.lookingUp") : nil,
+                        hint: quote == nil ? strings.t(.commandPaletteLookingUp) : nil,
                         action: .navigate(
                             .init(.marketLookup, query: [.init(name: "symbol", value: symbol)])),
                         quote: quote)
@@ -172,7 +172,7 @@ import Observation
                     .init(
                         id: "answer", title: answer.text,
                         symbol: answer.kind == .fx ? "arrow.left.arrow.right" : "plus.forwardslash.minus",
-                        hint: strings.t("commandPalette.copyHint"), action: .copy(answer.text))
+                        hint: strings.t(.commandPaletteCopyHint), action: .copy(answer.text))
                 ]
             ) { _ in "result \(query)" }
         }
@@ -182,7 +182,7 @@ import Observation
                 [
                     .init(
                         id: "transaction-search",
-                        title: strings.t("commandPalette.searchTransactions", ["q": trimmedQuery]),
+                        title: strings.t(.commandPaletteSearchTransactions, ["q": trimmedQuery]),
                         symbol: "list.bullet.rectangle.portrait", hint: nil,
                         action: .navigate(
                             .init(.transactions, query: [.init(name: "search", value: trimmedQuery)])))
@@ -226,27 +226,27 @@ import Observation
         }
         let actions: [NativeCommandPaletteEntry] = [
             .init(
-                id: "new", title: strings.t("shortcuts.newTransaction"), symbol: "plus", hint: "N",
+                id: "new", title: strings.t(.shortcutsNewTransaction), symbol: "plus", hint: "N",
                 action: .newTransaction),
-            .init(id: "light", title: strings.t("layout.light"), symbol: "sun.max", hint: nil, action: .theme("light")),
-            .init(id: "dark", title: strings.t("layout.dark"), symbol: "moon", hint: nil, action: .theme("dark")),
+            .init(id: "light", title: strings.t(.layoutLight), symbol: "sun.max", hint: nil, action: .theme("light")),
+            .init(id: "dark", title: strings.t(.layoutDark), symbol: "moon", hint: nil, action: .theme("dark")),
             .init(
-                id: "system", title: strings.t("layout.system"), symbol: "desktopcomputer", hint: nil,
+                id: "system", title: strings.t(.layoutSystem), symbol: "desktopcomputer", hint: nil,
                 action: .theme("system")),
             .init(
-                id: "schedule", title: strings.t("layout.schedule"), symbol: "clock", hint: nil,
+                id: "schedule", title: strings.t(.layoutSchedule), symbol: "clock", hint: nil,
                 action: .theme("schedule")),
             .init(
-                id: "settings", title: strings.t("layout.settings"), symbol: "gearshape", hint: "⌘,", action: .settings),
+                id: "settings", title: strings.t(.layoutSettings), symbol: "gearshape", hint: "⌘,", action: .settings),
             .init(
-                id: "shortcuts", title: strings.t("shortcuts.title"), symbol: "keyboard", hint: "?", action: .shortcuts),
+                id: "shortcuts", title: strings.t(.shortcutsTitle), symbol: "keyboard", hint: "?", action: .shortcuts),
         ]
         let rankedActions = ranked(actions, value: { $0.title })
         if !rankedActions.isEmpty {
             filtered.append(
                 (
                     .init(
-                        id: "actions", title: strings.t("commandPalette.actions"), entries: rankedActions.map(\.entry)),
+                        id: "actions", title: strings.t(.commandPaletteActions), entries: rankedActions.map(\.entry)),
                     rankedActions[0].score, filtered.count
                 ))
         }

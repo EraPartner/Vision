@@ -12,11 +12,11 @@ struct TransactionBulkBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(strings.t("txPage.bulk.nSelected", ["n": String(model.bulkCount)]))
+            Text(strings.t(.txPageBulkNSelected, ["n": String(model.bulkCount)]))
                 .font(.callout.weight(.medium))
                 .accessibilityAddTraits(.updatesFrequently)
             if model.canSelectAllMatching {
-                Button(strings.t("txPage.bulk.selectAllMatching", ["n": String(model.total)])) {
+                Button(strings.t(.txPageBulkSelectAllMatching, ["n": String(model.total)])) {
                     model.selectAllMatching()
                 }
                 .buttonStyle(.visionOutline)
@@ -24,79 +24,79 @@ struct TransactionBulkBar: View {
                 .disabled(model.bulkBusy)
             }
             actionsMenu
-            Button(strings.t("common.clearSelection")) {
+            Button(strings.t(.commonClearSelection)) {
                 model.clearBulkSelection()
             }
             .buttonStyle(.vision(.ghost, size: .sm))
             .disabled(model.bulkBusy)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("txPage.bulk.menuLabel"))
+        .accessibilityLabel(strings.t(.txPageBulkMenuLabel))
     }
 
     private var actionsMenu: some View {
         Menu {
-            Section(strings.t("txPage.bulk.menuLabel")) {
+            Section(strings.t(.txPageBulkMenuLabel)) {
                 if model.transferPair != nil {
                     Button {
                         model.requestMarkTransfer()
                     } label: {
-                        Label(strings.t("txPage.bulk.markTransfer"), systemImage: "arrow.left.arrow.right")
+                        Label(strings.t(.txPageBulkMarkTransfer), systemImage: "arrow.left.arrow.right")
                     }
                 }
                 if model.bulkIdsOnly {
-                    Text(strings.t("txPage.bulk.tagSelectionHint"))
+                    Text(strings.t(.txPageBulkTagSelectionHint))
                 }
                 Button {
                     model.openBulkDialog(.tag)
                 } label: {
-                    Label(strings.t("txPage.bulk.tag"), systemImage: "tag")
+                    Label(strings.t(.txPageBulkTag), systemImage: "tag")
                 }
                 .disabled(model.bulkIdsOnly)
                 Button {
                     model.openBulkDialog(.split)
                 } label: {
-                    Label(strings.t("txPage.bulk.split"), systemImage: "person.2")
+                    Label(strings.t(.txPageBulkSplit), systemImage: "person.2")
                 }
                 .disabled(model.bulkIdsOnly)
                 Button {
                     model.openBulkDialog(.recategorize)
                 } label: {
-                    Label(strings.t("txPage.bulk.recategorize"), systemImage: "folder")
+                    Label(strings.t(.txPageBulkRecategorize), systemImage: "folder")
                 }
                 Button {
                     model.openBulkDialog(.recipient)
                 } label: {
-                    Label(strings.t("txPage.bulk.reassignRecipient"), systemImage: "person.crop.circle")
+                    Label(strings.t(.txPageBulkReassignRecipient), systemImage: "person.crop.circle")
                 }
                 Button {
                     Task { await model.requestBulkSetActive(true) }
                 } label: {
-                    Label(strings.t("txPage.bulk.activate"), systemImage: "eye")
+                    Label(strings.t(.txPageBulkActivate), systemImage: "eye")
                 }
                 Button {
                     Task { await model.requestBulkSetActive(false) }
                 } label: {
-                    Label(strings.t("txPage.bulk.deactivate"), systemImage: "eye.slash")
+                    Label(strings.t(.txPageBulkDeactivate), systemImage: "eye.slash")
                 }
                 Button {
                     model.openBulkDialog(.export)
                 } label: {
-                    Label(strings.t("txPage.bulk.export"), systemImage: "square.and.arrow.down")
+                    Label(strings.t(.txPageBulkExport), systemImage: "square.and.arrow.down")
                 }
             }
             Divider()
             Button(role: .destructive) {
                 model.requestBulkDelete()
             } label: {
-                Label(strings.t("txPage.bulk.delete"), systemImage: "trash")
+                Label(strings.t(.txPageBulkDelete), systemImage: "trash")
             }
         } label: {
             HStack(spacing: 4) {
                 if model.bulkBusy {
                     ProgressView().controlSize(.mini)
                 }
-                Text(strings.t("txPage.bulk.actions"))
+                Text(strings.t(.txPageBulkActions))
             }
         }
         .menuStyle(.button)
@@ -104,7 +104,7 @@ struct TransactionBulkBar: View {
         .controlSize(.small)
         .fixedSize()
         .disabled(model.bulkBusy)
-        .accessibilityLabel(strings.t("txPage.bulk.actions"))
+        .accessibilityLabel(strings.t(.txPageBulkActions))
     }
 }
 
@@ -145,7 +145,7 @@ struct TransactionBulkPresentations: ViewModifier {
                 message: model.bulkConfirmationText()?.message,
                 isPresented: Binding(get: { model.bulkConfirmation != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelBulkConfirmation() }
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelBulkConfirmation() }
                 VisionDialogAction(model.bulkConfirmationText()?.action ?? "", role: confirmRole) {
                     Task { await model.confirmBulk() }
                 }
@@ -169,11 +169,11 @@ struct TransactionBulkDialogView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: title, description: description, closeLabel: strings.t("common.close"),
+                title: title, description: description, closeLabel: strings.t(.commonClose),
                 onClose: { if !model.bulkBusy { cancel() } })
             form
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { cancel() }
+                Button(strings.t(.commonCancel)) { cancel() }
                     .buttonStyle(.visionOutline)
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.bulkBusy)
@@ -191,21 +191,21 @@ struct TransactionBulkDialogView: View {
 
     private var title: String {
         switch dialog {
-        case .recategorize: return strings.t("txPage.bulk.recategorizeTitle", ["n": count])
-        case .recipient: return strings.t("txPage.bulk.reassignRecipientTitle", ["n": count])
-        case .export: return strings.t("txPage.bulk.exportTitle", ["n": count])
-        case .tag: return strings.t("txPage.bulk.tagTitle", ["n": count])
-        case .split: return strings.t("txPage.bulk.splitTitle", ["n": count])
+        case .recategorize: return strings.t(.txPageBulkRecategorizeTitle, ["n": count])
+        case .recipient: return strings.t(.txPageBulkReassignRecipientTitle, ["n": count])
+        case .export: return strings.t(.txPageBulkExportTitle, ["n": count])
+        case .tag: return strings.t(.txPageBulkTagTitle, ["n": count])
+        case .split: return strings.t(.txPageBulkSplitTitle, ["n": count])
         }
     }
 
     private var description: String {
         switch dialog {
-        case .recategorize: return strings.t("txPage.bulk.recategorizeDesc")
-        case .recipient: return strings.t("txPage.bulk.reassignRecipientDesc")
-        case .export: return strings.t("txPage.bulk.exportDesc")
-        case .tag: return strings.t("txPage.bulk.tagDesc")
-        case .split: return strings.t("txPage.bulk.splitDesc")
+        case .recategorize: return strings.t(.txPageBulkRecategorizeDesc)
+        case .recipient: return strings.t(.txPageBulkReassignRecipientDesc)
+        case .export: return strings.t(.txPageBulkExportDesc)
+        case .tag: return strings.t(.txPageBulkTagDesc)
+        case .split: return strings.t(.txPageBulkSplitDesc)
         }
     }
 
@@ -253,11 +253,11 @@ struct TransactionBulkDialogView: View {
             VisionSegmentedControl(
                 selection: Binding(get: { drafts.exportFormat }, set: { model.setBulkExportFormat($0) }),
                 options: [
-                    VisionSegmentOption(value: ExportFormat.csv, title: strings.t("txPage.bulk.exportFormatCsv")),
-                    VisionSegmentOption(value: ExportFormat.json, title: strings.t("txPage.bulk.exportFormatJson")),
+                    VisionSegmentOption(value: ExportFormat.csv, title: strings.t(.txPageBulkExportFormatCsv)),
+                    VisionSegmentOption(value: ExportFormat.json, title: strings.t(.txPageBulkExportFormatJson)),
                 ]
             )
-            .accessibilityLabel(strings.t("txPage.bulk.exportFormat"))
+            .accessibilityLabel(strings.t(.txPageBulkExportFormat))
         case .tag:
             labeled("txPage.bulk.tagAdd") {
                 TagMultiSelect(pickers: model.pickers, selected: drafts.tagsToAdd, strings: strings) { slugs in
@@ -282,7 +282,7 @@ struct TransactionBulkDialogView: View {
                         VisionSegmentOption(value: mode, title: strings.t(mode.labelKey))
                     }
                 )
-                .accessibilityLabel(strings.t("splitDialog.splitType"))
+                .accessibilityLabel(strings.t(.splitDialogSplitType))
                 Text(strings.t(drafts.splitMode.hintKey))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)

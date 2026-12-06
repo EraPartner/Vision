@@ -21,7 +21,7 @@ struct NativeSettingsBehaviorCategoryPicker: View {
     private var choices: [Choice] {
         var items: [Choice] = []
         if search.isEmpty || "__none__".contains(search.lowercased()) {
-            items.append(.init(id: "none", categoryID: nil, title: strings.t("combobox.category.none")))
+            items.append(.init(id: "none", categoryID: nil, title: strings.t(.comboboxCategoryNone)))
         }
         items += NativeSettingsBehaviorCategoryQuery.matching(categories, search: search).map {
             .init(id: String($0.id.rawValue), categoryID: $0.id, title: $0.path.joined(separator: " / "))
@@ -31,17 +31,17 @@ struct NativeSettingsBehaviorCategoryPicker: View {
     var body: some View {
         PickerButton(
             label: NativeSettingsBehaviorCategoryQuery.label(value, categories: categories),
-            placeholder: strings.t("combobox.category.placeholder"), disabled: disabled, isOpen: $isOpen
+            placeholder: strings.t(.comboboxCategoryPlaceholder), disabled: disabled, isOpen: $isOpen
         ) {
             VStack(alignment: .leading, spacing: 6) {
-                TextField(strings.t("combobox.category.search"), text: $search).textFieldStyle(.vision)
+                TextField(strings.t(.comboboxCategorySearch), text: $search).textFieldStyle(.vision)
                     .focused($searchFocused).onSubmit {
                         if choices.indices.contains(activeIndex) { pick(choices[activeIndex]) }
                     }
                     .onKeyPress(.downArrow) { move(1) }.onKeyPress(.upArrow) { move(-1) }
                     .onExitCommand { isOpen = false }
                 if choices.isEmpty {
-                    Text(strings.t("combobox.category.empty")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.comboboxCategoryEmpty)).font(.callout).foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: .infinity).padding(12)
                 } else {
                     ScrollViewReader { proxy in

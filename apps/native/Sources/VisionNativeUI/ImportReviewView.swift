@@ -49,12 +49,12 @@ public struct ImportReviewView: View {
         }
         // `useConfirmDialog`, destructive. The buttons decide; the binding only reads.
         .visionAlert(
-            title: strings.t("importReview.discard.title"),
-            message: strings.t("importReview.discard.desc", ["n": String(model.totalRows)]),
+            title: strings.t(.importReviewDiscardTitle),
+            message: strings.t(.importReviewDiscardDesc, ["n": String(model.totalRows)]),
             isPresented: Binding(get: { model.isDiscardConfirmationPresented }, set: { _ in })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelDiscard() }
-            VisionDialogAction(strings.t("importReview.discard.confirm"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDiscard() }
+            VisionDialogAction(strings.t(.importReviewDiscardConfirm), role: .destructive) {
                 Task { await model.confirmDiscard(strings: strings) }
             }
         }
@@ -78,7 +78,7 @@ public struct ImportReviewView: View {
         Button {
             model.goBack()
         } label: {
-            Label(strings.t("importReview.back"), systemImage: "chevron.left")
+            Label(strings.t(.importReviewBack), systemImage: "chevron.left")
         }
         .buttonStyle(.vision(.ghost, size: .sm))
     }
@@ -91,14 +91,14 @@ public struct ImportReviewView: View {
                 .font(.title)
                 .foregroundStyle(theme.destructive)
                 .accessibilityHidden(true)
-            Text(strings.t("common.error"))
+            Text(strings.t(.commonError))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
                 .font(.callout)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
-            Button(strings.t("common.retry")) {
+            Button(strings.t(.commonRetry)) {
                 Task { await model.retry() }
             }
             .buttonStyle(.visionOutline)
@@ -108,7 +108,7 @@ public struct ImportReviewView: View {
         .padding(.vertical, 48)
         .accessibilityElement(children: .contain)
         .task(id: message) {
-            AccessibilityNotification.Announcement("\(strings.t("common.error")). \(message)").post()
+            AccessibilityNotification.Announcement("\(strings.t(.commonError)). \(message)").post()
         }
     }
 
@@ -117,8 +117,8 @@ public struct ImportReviewView: View {
         VStack(alignment: .leading, spacing: 8) {
             backButton
             VisionPageHeader(
-                title: strings.t("importReview.title"),
-                subtitle: strings.t("importReview.subtitle", ["n": String(preview.totalRows)]),
+                title: strings.t(.importReviewTitle),
+                subtitle: strings.t(.importReviewSubtitle, ["n": String(preview.totalRows)]),
                 symbol: NavigationRegistry.matchItem(path: ImportRoutes.path)?.symbol ?? "square.and.arrow.down")
         }
         legend(preview)
@@ -132,7 +132,7 @@ public struct ImportReviewView: View {
     private func legend(_ preview: ImportPreview) -> some View {
         AdminCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(strings.t("importReview.legend.title"))
+                Text(strings.t(.importReviewLegendTitle))
                     .font(Font.visionTitle3)
                     .accessibilityAddTraits(.isHeader)
                     .padding(24)
@@ -156,7 +156,7 @@ public struct ImportReviewView: View {
                 // `importReview.alreadyImported.summary`: a status line under the list.
                 if preview.alreadyImportedCount > 0 {
                     Divider().opacity(0.5)
-                    Text(strings.t("importReview.alreadyImported.summary", ["n": String(preview.alreadyImportedCount)]))
+                    Text(strings.t(.importReviewAlreadyImportedSummary, ["n": String(preview.alreadyImportedCount)]))
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 24)
@@ -166,7 +166,7 @@ public struct ImportReviewView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("importReview.legend.title"))
+        .accessibilityLabel(strings.t(.importReviewLegendTitle))
     }
 
     // MARK: Accounts
@@ -178,10 +178,10 @@ public struct ImportReviewView: View {
             AdminCard(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(strings.t("importReview.accounts.title"))
+                        Text(strings.t(.importReviewAccountsTitle))
                             .font(Font.visionTitle3)
                             .accessibilityAddTraits(.isHeader)
-                        Text(strings.t("importReview.accounts.desc"))
+                        Text(strings.t(.importReviewAccountsDesc))
                             .font(.body)
                             .foregroundStyle(theme.secondaryLabel)
                     }
@@ -189,10 +189,10 @@ public struct ImportReviewView: View {
                     ForEach(entries) { entry in
                         Divider().opacity(0.5)
                         FlowLayout(spacing: 8) {
-                            Text(strings.t("importReview.accounts.line", ["n": String(entry.count)]))
+                            Text(strings.t(.importReviewAccountsLine, ["n": String(entry.count)]))
                                 .foregroundStyle(theme.secondaryLabel)
                             if entry.isUnspecified {
-                                Text(strings.t("importReview.accounts.unspecified"))
+                                Text(strings.t(.importReviewAccountsUnspecified))
                                     .italic()
                                     .foregroundStyle(theme.secondaryLabel)
                             } else {
@@ -200,7 +200,7 @@ public struct ImportReviewView: View {
                                     .fontWeight(.medium)
                             }
                             if entry.isNew {
-                                VisionBadge(text: strings.t("importReview.accounts.newBadge"), tone: .success)
+                                VisionBadge(text: strings.t(.importReviewAccountsNewBadge), tone: .success)
                             }
                         }
                         .padding(.horizontal, 24)
@@ -244,10 +244,10 @@ public struct ImportReviewView: View {
         AdminCard(padding: 0) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t("importReview.groups.title"))
+                    Text(strings.t(.importReviewGroupsTitle))
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
-                    Text(strings.t("importReview.groups.desc"))
+                    Text(strings.t(.importReviewGroupsDesc))
                         .font(.body)
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -278,16 +278,16 @@ public struct ImportReviewView: View {
     private func footer(_ preview: ImportPreview) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("importReview.readyHint"))
+                Text(strings.t(.importReviewReadyHint))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                 if model.isSavingEdits {
-                    Text(strings.t("importReview.savingEdits")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.importReviewSavingEdits)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 }
                 if model.hasEditErrors {
                     HStack(spacing: 8) {
-                        Text(strings.t("importReview.editsFailed")).font(.footnote).foregroundStyle(theme.destructive)
-                        Button(strings.t("importReview.reviewSavedEdits")) {
+                        Text(strings.t(.importReviewEditsFailed)).font(.footnote).foregroundStyle(theme.destructive)
+                        Button(strings.t(.importReviewReviewSavedEdits)) {
                             Task { await model.reviewSavedEdits() }
                         }
                         .buttonStyle(.visionOutline).controlSize(.small).disabled(model.isBusy)
@@ -306,10 +306,10 @@ public struct ImportReviewView: View {
                 if model.isCommitting {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(strings.t("importReview.committing"))
+                        Text(strings.t(.importReviewCommitting))
                     }
                 } else {
-                    Text(strings.t("importReview.approve", ["n": String(preview.approvableRows)]))
+                    Text(strings.t(.importReviewApprove, ["n": String(preview.approvableRows)]))
                 }
             }
             .buttonStyle(.visionPrimary)
@@ -385,7 +385,7 @@ struct ImportReviewGroupView: View {
                             .fontWeight(.medium)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        Text(strings.t("importReview.rowCount", ["n": String(group.rowCount)]))
+                        Text(strings.t(.importReviewRowCount, ["n": String(group.rowCount)]))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize()
@@ -395,7 +395,7 @@ struct ImportReviewGroupView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isHeader)
-                .accessibilityValue(Text(strings.t("importReview.rowCount", ["n": String(group.rowCount)])))
+                .accessibilityValue(Text(strings.t(.importReviewRowCount, ["n": String(group.rowCount)])))
                 if state.isSaving {
                     ProgressView()
                         .controlSize(.mini)
@@ -403,7 +403,7 @@ struct ImportReviewGroupView: View {
                 }
                 ImportReviewPayeePicker(
                     pickers: model.pickers, value: state.recipientId, fallbackLabel: state.recipientName,
-                    accessibilityName: strings.t("importReview.recipientPickerLabel", ["name": heading]),
+                    accessibilityName: strings.t(.importReviewRecipientPickerLabel, ["name": heading]),
                     disabled: state.recipientSaving, strings: strings
                 ) { id, name in
                     Task { await model.setRecipient(id, name: name, for: group, strings: strings) }
@@ -419,7 +419,7 @@ struct ImportReviewGroupView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let pattern = group.matchedPatternText, !pattern.isEmpty {
                 HStack(spacing: 4) {
-                    Text(verbatim: "\(strings.t("importReview.pattern")):")
+                    Text(verbatim: "\(strings.t(.importReviewPattern)):")
                     Text(verbatim: pattern).font(.footnote.monospaced())
                 }
                 .font(.footnote)
@@ -428,7 +428,7 @@ struct ImportReviewGroupView: View {
                 .truncationMode(.tail)
             }
             FlowLayout(spacing: 12) {
-                Text(strings.t("importReview.category"))
+                Text(strings.t(.importReviewCategory))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                 // A group whose rows resolve to different categories shows none, as the web does.
@@ -443,13 +443,13 @@ struct ImportReviewGroupView: View {
                     Task { await model.setCategory(id, label: label, for: group, strings: strings) }
                 }
                 .frame(width: 260)
-                .accessibilityLabel(strings.t("importReview.category"))
+                .accessibilityLabel(strings.t(.importReviewCategory))
                 if mixed {
-                    Text(strings.t("importReview.mixedCategories")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.importReviewMixedCategories)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 }
                 if state.recipientId != nil {
                     Toggle(
-                        strings.t("importReview.persistDefault"),
+                        strings.t(.importReviewPersistDefault),
                         isOn: Binding(
                             get: { model.state(for: group).persistAsDefault },
                             set: { model.setPersistDefault($0, for: group) })
@@ -482,7 +482,7 @@ struct ImportReviewGroupView: View {
                     .layoutPriority(-1)
             }
             if row.isAlreadyImported {
-                VisionBadge(text: strings.t("importReview.alreadyImported.badge"), tone: .secondary)
+                VisionBadge(text: strings.t(.importReviewAlreadyImportedBadge), tone: .secondary)
                     .fixedSize()
             }
             Spacer(minLength: 8)
@@ -520,11 +520,11 @@ struct ImportReviewPayeePicker: View {
     var body: some View {
         PickerButton(
             label: value == nil ? nil : (pickers.recipientName(value) ?? fallbackLabel),
-            placeholder: strings.t("combobox.recipient.placeholder"), disabled: disabled, isOpen: $isOpen
+            placeholder: strings.t(.comboboxRecipientPlaceholder), disabled: disabled, isOpen: $isOpen
         ) {
             PickerList(
-                search: $search, searchPlaceholder: strings.t("combobox.recipient.search"),
-                emptyText: strings.t("combobox.recipient.empty"), options: options
+                search: $search, searchPlaceholder: strings.t(.comboboxRecipientSearch),
+                emptyText: strings.t(.comboboxRecipientEmpty), options: options
             )
             .task(id: search) {
                 try? await Task.sleep(for: PickerDataModel.searchDebounce)
@@ -538,7 +538,7 @@ struct ImportReviewPayeePicker: View {
 
     private var options: [PickerOption] {
         var options = [
-            PickerOption(id: "none", title: strings.t("combobox.recipient.none"), isSelected: value == nil, isNone: true) {
+            PickerOption(id: "none", title: strings.t(.comboboxRecipientNone), isSelected: value == nil, isNone: true) {
                 pick(nil, nil)
             }
         ]

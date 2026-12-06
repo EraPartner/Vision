@@ -37,26 +37,26 @@ public struct HomeView: View {
                 }
                 VisionPageHeader(title: greeting, subtitle: todayLong, symbol: "square.grid.2x2") {
                     VisionMenu {
-                        Button(strings.t("home.customize"), systemImage: "square.grid.2x2") { customize = true }
+                        Button(strings.t(.homeCustomize), systemImage: "square.grid.2x2") { customize = true }
                     } label: {
                         Image(systemName: "ellipsis")
                     }
                     .visionMoreActionsMenu()
-                    .accessibilityLabel(strings.t("home.menu"))
+                    .accessibilityLabel(strings.t(.homeMenu))
                     Button {
                         shell.transactions.requestAdd()
                     } label: {
-                        Label(strings.t("form.addTransaction.title"), systemImage: "plus")
+                        Label(strings.t(.formAddTransactionTitle), systemImage: "plus")
                     }
                     .buttonStyle(.visionPrimary)
                 }
                 if model.isLoading {
-                    PageCardsSkeleton(loadingLabel: strings.t("common.loading"))
+                    PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if model.isFullPageError {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(model.errors["settings"] ?? model.errors["monthly"] ?? "").foregroundStyle(
                             theme.destructive)
-                        Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                        Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                             .buttonStyle(.visionOutline)
                     }
                 } else {
@@ -83,14 +83,14 @@ public struct HomeView: View {
         .onDisappear { shell.removeLeaveGuard(id: InsightsRoutes.home) }
         .visionDialog(
             isPresented: $customize, metrics: VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0),
-            accessibilityTitle: strings.t("widgets.title")
+            accessibilityTitle: strings.t(.widgetsTitle)
         ) {
             HomeWidgetsSheet(model: model, strings: strings)
         }
         // `SheetContent side="right" w-full sm:max-w-2xl`: the sheet pads its own scroll area.
         .visionSideSheet(
             isPresented: $diagnostics, metrics: .sideSheet(maxWidth: 672),
-            accessibilityTitle: strings.t("cashflow.diagnostics.title")
+            accessibilityTitle: strings.t(.cashflowDiagnosticsTitle)
         ) {
             HomeForecastDiagnostics(model: model, settings: settings, strings: strings)
         }
@@ -138,7 +138,7 @@ public struct HomeView: View {
     }
     private func heroReadout(_ pace: HomeSpendingPace) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("home.spentSoFar", ["month": monthName]).uppercased())
+            Text(strings.t(.homeSpentSoFar, ["month": monthName]).uppercased())
                 .font(.caption2.weight(.medium)).tracking(1.3)
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             MoneyText(
@@ -151,9 +151,9 @@ public struct HomeView: View {
                     .font(.footnote).foregroundStyle(theme.warning)
             }
             HStack(alignment: .top, spacing: 12) {
-                heroFigure(strings.t("home.incomeSoFar"), amount: pace.income, colored: true)
-                heroFigure(strings.t("home.plannedIn"), amount: model.plannedIncoming, colored: true)
-                heroFigure(strings.t("home.plannedOut"), amount: model.plannedOutgoing, colored: false)
+                heroFigure(strings.t(.homeIncomeSoFar), amount: pace.income, colored: true)
+                heroFigure(strings.t(.homePlannedIn), amount: model.plannedIncoming, colored: true)
+                heroFigure(strings.t(.homePlannedOut), amount: model.plannedOutgoing, colored: false)
             }.padding(.top, 8)
         }
     }
@@ -172,11 +172,11 @@ public struct HomeView: View {
             HomePaceChart(pace: pace)
                 .frame(height: 144)
                 .accessibilityElement()
-                .accessibilityLabel(strings.t("home.chart.aria"))
+                .accessibilityLabel(strings.t(.homeChartAria))
             HStack(spacing: 16) {
                 HStack(spacing: 6) {
                     Capsule().fill(theme.primary).frame(width: 16, height: 2)
-                    Text(strings.t("home.chart.thisMonth"))
+                    Text(strings.t(.homeChartThisMonth))
                 }
                 HStack(spacing: 6) {
                     Path { path in
@@ -185,7 +185,7 @@ public struct HomeView: View {
                     }
                     .stroke(Color(token: theme.palette.mutedForeground), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                     .frame(width: 16, height: 1)
-                    Text(strings.t("home.chart.typical"))
+                    Text(strings.t(.homeChartTypical))
                 }
             }
             .font(.caption)
@@ -204,12 +204,12 @@ public struct HomeView: View {
         return format.string(from: Date())
     }
     private func paceDescription(_ pace: HomeSpendingPace) -> String {
-        if pace.current_month.total_spending <= 0 { return strings.t("home.pace.nothingYet") }
+        if pace.current_month.total_spending <= 0 { return strings.t(.homePaceNothingYet) }
         let projected = pace.comparison.projected_monthly_total
         let typical = pace.comparison.avg_monthly_spending
         let variables = ["projected": money(projected), "diff": money(abs(projected - typical))]
         if pace.past_6_months.months_counted == 0 || typical <= 0 {
-            return strings.t("home.pace.noHistory", variables)
+            return strings.t(.homePaceNoHistory, variables)
         }
         let difference = projected - typical
         let key =
@@ -224,10 +224,10 @@ public struct HomeView: View {
         let key: (Int) -> String = { String(format: "%02d", $0) }
         var series = [
             InsightChartSeries(
-                id: "spending", label: strings.t("home.chart.thisMonth"),
+                id: "spending", label: strings.t(.homeChartThisMonth),
                 points: points.map { InsightChartPoint(key: key(Int($0.key) ?? 0), value: $0.value) }),
             InsightChartSeries(
-                id: "typical", label: strings.t("home.chart.typical"),
+                id: "typical", label: strings.t(.homeChartTypical),
                 points: (0...days).map {
                     InsightChartPoint(
                         key: key($0),
@@ -237,7 +237,7 @@ public struct HomeView: View {
         if elapsed < days, let last = points.last, pace.comparison.projected_monthly_total > 0 {
             series.append(
                 InsightChartSeries(
-                    id: "projected", label: strings.t("dashboard.cashFlowComparison"),
+                    id: "projected", label: strings.t(.dashboardCashFlowComparison),
                     points: [
                         InsightChartPoint(key: key(elapsed), value: last.value),
                         InsightChartPoint(key: key(days), value: pace.comparison.projected_monthly_total),
@@ -292,7 +292,7 @@ public struct HomeView: View {
     }
     private var categoryPie: some View {
         card(
-            "categoryPie.title", subtitle: strings.t("categoryPie.desc"), exclusion: "categoryPie",
+            "categoryPie.title", subtitle: strings.t(.categoryPieDesc), exclusion: "categoryPie",
             fillsHeight: true
         ) {
             HomeCategoryChart(
@@ -309,7 +309,7 @@ public struct HomeView: View {
                     if model.needsCategory > 0 {
                         routeRow(
                             strings.tc("home.attention.needsCategory", model.needsCategory),
-                            route: "/transactions?uncategorised=true", trailing: strings.t("home.attention.review"),
+                            route: "/transactions?uncategorised=true", trailing: strings.t(.homeAttentionReview),
                             symbol: "tag")
                     }
                     if model.matchCount > 0 {
@@ -317,7 +317,7 @@ public struct HomeView: View {
                         routeRow(
                             strings.tc("home.attention.looksPaid", model.matchCount),
                             route: "/planned", subtitle: model.matchPayees.isEmpty ? nil : model.matchPayees.joined(separator: ", "),
-                            trailing: strings.t("home.attention.confirm"), symbol: "doc.text")
+                            trailing: strings.t(.homeAttentionConfirm), symbol: "doc.text")
                     }
                     ForEach(model.staleAccounts) { account in
                         if model.needsCategory > 0 || model.matchCount > 0 || account.id != model.staleAccounts.first?.id {
@@ -332,7 +332,7 @@ public struct HomeView: View {
                                         "date": VisionFormat.appDate(
                                             account.last_transaction, format: settings.dateFormat),
                                     ]),
-                                route: "/import", trailing: strings.t("home.attention.import"),
+                                route: "/import", trailing: strings.t(.homeAttentionImport),
                                 symbol: "square.and.arrow.down")
                             Button {
                                 Task { await model.dismissInactivity(account) }
@@ -341,7 +341,7 @@ public struct HomeView: View {
                             }
                             .buttonStyle(.vision(.ghost, size: .iconXs))
                             .padding(.trailing, 12)
-                            .accessibilityLabel(strings.t("home.attention.dismissInactivity", ["name": account.name]))
+                            .accessibilityLabel(strings.t(.homeAttentionDismissInactivity, ["name": account.name]))
                         }
                     }
                 }
@@ -353,11 +353,11 @@ public struct HomeView: View {
                         .strokeBorder(theme.border.opacity(0.6)))
             }
             if model.needsCategory == 0 && model.matchCount == 0 && model.staleAccounts.isEmpty {
-                Label(strings.t("home.attention.none"), systemImage: "checkmark.circle").foregroundStyle(
+                Label(strings.t(.homeAttentionNone), systemImage: "checkmark.circle").foregroundStyle(
                     theme.secondaryLabel)
             }
             if !model.dismissedAccounts.isEmpty {
-                Button(strings.t("home.attention.restoreDismissed")) {
+                Button(strings.t(.homeAttentionRestoreDismissed)) {
                     Task { await model.restoreInactivity() }
                 }.buttonStyle(.visionLink)
             }
@@ -373,7 +373,7 @@ public struct HomeView: View {
                 netWorthChange(change: worth.monthlyChange, percent: worth.monthlyChangePercent)
                     .font(.footnote).monospacedDigit()
                 if !(worth.unconvertedCurrencies ?? []).isEmpty {
-                    Text(strings.t("accounts.totalIncomplete")).font(.footnote).foregroundStyle(theme.warning)
+                    Text(strings.t(.accountsTotalIncomplete)).font(.footnote).foregroundStyle(theme.warning)
                 }
                 VStack(spacing: 10) {
                     netWorthBar(
@@ -386,8 +386,8 @@ public struct HomeView: View {
             } else if model.errors["netWorth"] != nil {
                 widgetFailure("netWorth")
             } else {
-                Text(strings.t("home.netWorth.empty")).font(.callout).foregroundStyle(theme.secondaryLabel)
-                Button(strings.t("home.accounts.title")) { navigate("/accounts") }.buttonStyle(.visionLink)
+                Text(strings.t(.homeNetWorthEmpty)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Button(strings.t(.homeAccountsTitle)) { navigate("/accounts") }.buttonStyle(.visionLink)
             }
         }
     }
@@ -398,7 +398,7 @@ public struct HomeView: View {
         let amount = MoneyText.styled(
             MoneyText.text(change, currency: currency, settings: settings, signed: true),
             decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first, color: tone)
-        var rest = " " + strings.t("home.netWorth.change")
+        var rest = " " + strings.t(.homeNetWorthChange)
         if percent != 0 {
             let digits = VisionFormat.decimal(percent, fractionDigits: 1, locale: Locale(identifier: "en_US_POSIX"))
             rest += " (" + (change > 0 ? "+" : "") + digits + "%)"
@@ -431,7 +431,7 @@ public struct HomeView: View {
         card("home.upcoming.title", action: ("home.upcoming.all", "/planned")) {
             InsightsInsetList {
                 if model.upcomingRows.isEmpty {
-                    HomeInsetRow(title: strings.t("home.upcoming.none"), settings: settings) {
+                    HomeInsetRow(title: strings.t(.homeUpcomingNone), settings: settings) {
                         HomeInsetGlyph(symbol: "calendar.badge.clock")
                     }
                 }
@@ -449,7 +449,7 @@ public struct HomeView: View {
     private var accounts: some View {
         card("home.accounts.title", action: ("home.accounts.showAll", "/accounts")) {
             if model.accounts.isEmpty {
-                Text(strings.t("home.accounts.none")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.homeAccountsNone)).foregroundStyle(theme.secondaryLabel)
             }
             ForEach(model.sortedAccounts.prefix(6), id: \.id) { account in
                 routeRow(
@@ -479,15 +479,15 @@ public struct HomeView: View {
         // as the web `NetSummaryCard` does; only the figure, date and dot follow the pointer.
         let latestNet = months.last.map { $0.total_income - abs($0.total_spending) } ?? 0
         return card("dashboard.statCards", hero: latestNet >= 0 ? .gain : .loss) {
-            Text(strings.t("dashboard.stat.lastMonthNet")).font(.body.weight(.medium)).foregroundStyle(
+            Text(strings.t(.dashboardStatLastMonthNet)).font(.body.weight(.medium)).foregroundStyle(
                 theme.secondaryLabel)
             MoneyText(amount: net, currency: currency, settings: settings, rolling: rollsFigures).font(
                 .visionLargeTitle)
-            Text(selected?.id ?? strings.t("dashboard.stat.mostRecentMonth")).foregroundStyle(
+            Text(selected?.id ?? strings.t(.dashboardStatMostRecentMonth)).foregroundStyle(
                 theme.secondaryLabel)
             if let latest = months.last, latest.total_income > 0 {
                 LabeledContent(
-                    strings.t("dashboard.stat.savingsRate"),
+                    strings.t(.dashboardStatSavingsRate),
                     value:
                         VisionFormat.decimal(
                             100 * (latest.total_income - abs(latest.total_spending)) / latest.total_income,
@@ -499,30 +499,30 @@ public struct HomeView: View {
             InsightTimelineChart(
                 series: [
                     InsightChartSeries(
-                        id: "net", label: strings.t("dashboard.stat.lastMonthNet"),
+                        id: "net", label: strings.t(.dashboardStatLastMonthNet),
                         points: months.map {
                             InsightChartPoint(key: $0.id, value: $0.total_income - abs($0.total_spending))
                         })
                 ],
                 currency: currency, settings: settings,
-                title: strings.t("dashboard.stat.netTrend", ["n": String(months.count)]),
+                title: strings.t(.dashboardStatNetTrend, ["n": String(months.count)]),
                 areas: true, stackedAreas: false, height: 80,
                 customColors: ["net": latestNet >= 0 ? theme.gain : theme.loss], sparkline: true,
                 selection: netSelection, rangeStart: netRange)
             routeRow(
-                strings.t("dashboard.stat.lastMonthIncome"),
+                strings.t(.dashboardStatLastMonthIncome),
                 route: InsightsRoutes.drill(
-                    month: months.last, type: "income", label: strings.t("dashboard.stat.lastMonthIncome")
+                    month: months.last, type: "income", label: strings.t(.dashboardStatLastMonthIncome)
                 ).string,
                 trailing: money(months.last?.total_income ?? 0))
             routeRow(
-                strings.t("dashboard.stat.lastMonthSpending"),
+                strings.t(.dashboardStatLastMonthSpending),
                 route: InsightsRoutes.drill(
-                    month: months.last, type: "expense", label: strings.t("dashboard.stat.lastMonthSpending")
+                    month: months.last, type: "expense", label: strings.t(.dashboardStatLastMonthSpending)
                 ).string,
                 trailing: money(abs(months.last?.total_spending ?? 0)))
             routeRow(
-                strings.t("dashboard.stat.totalTransactions"), route: "/transactions",
+                strings.t(.dashboardStatTotalTransactions), route: "/transactions",
                 trailing: String(model.transactionCount))
         }
     }
@@ -530,9 +530,9 @@ public struct HomeView: View {
         card("bankWidget.title", titleFont: .visionCardTitle) {
             if let balances = model.balances {
                 LabeledContent(
-                    strings.t("bankWidget.netPosition"), value: money(balances.total_net_position))
+                    strings.t(.bankWidgetNetPosition), value: money(balances.total_net_position))
                 if balances.unconvertedCount > 0 {
-                    Text(strings.t("accounts.totalIncomplete")).font(.footnote).foregroundStyle(theme.warning)
+                    Text(strings.t(.accountsTotalIncomplete)).font(.footnote).foregroundStyle(theme.warning)
                 }
                 ForEach(
                     model.accounts.filter {
@@ -565,7 +565,7 @@ public struct HomeView: View {
                             points: balances.total_history.map {
                                 InsightChartPoint(key: $0.date, value: values[$0.date] ?? 0)
                             })
-                    }, currency: currency, settings: settings, title: strings.t("bankWidget.balanceHistory"),
+                    }, currency: currency, settings: settings, title: strings.t(.bankWidgetBalanceHistory),
                     areas: true, rangeComparison: true, legend: .bottomCenter, yAxis: .full,
                     selection: Binding(get: { model.chartSelection }, set: { model.chartSelection = $0 }),
                     rangeStart: Binding(get: { model.chartRangeStart }, set: { model.chartRangeStart = $0 }))
@@ -576,7 +576,7 @@ public struct HomeView: View {
     }
     private var monthlyTrends: some View {
         card(
-            "monthlyTrends.title", subtitle: strings.t("monthlyTrends.desc"), exclusion: "monthlyTrends",
+            "monthlyTrends.title", subtitle: strings.t(.monthlyTrendsDesc), exclusion: "monthlyTrends",
             fillsHeight: true
         ) {
             let months = Array((model.monthlyData(for: "monthlyTrends")?.orderedMonths ?? []).suffix(6))
@@ -584,23 +584,23 @@ public struct HomeView: View {
                 InsightTimelineChart(
                     series: [
                         InsightChartSeries(
-                            id: "income", label: strings.t("monthlyTrends.income"),
+                            id: "income", label: strings.t(.monthlyTrendsIncome),
                             points: months.map { InsightChartPoint(key: $0.id, value: $0.total_income) }),
                         InsightChartSeries(
-                            id: "spending", label: strings.t("monthlyTrends.spending"),
+                            id: "spending", label: strings.t(.monthlyTrendsSpending),
                             points: months.map { InsightChartPoint(key: $0.id, value: abs($0.total_spending)) }),
-                    ], currency: currency, settings: settings, title: strings.t("monthlyTrends.title"),
+                    ], currency: currency, settings: settings, title: strings.t(.monthlyTrendsTitle),
                     bars: true, yAxis: .lengthAware, xLabels: .appMonthYear,
                     selection: selection, rangeStart: rangeStart)
             }
             // `mt-6 grid grid-cols-2 gap-3`: the totals as two tinted tiles.
             HStack(spacing: 12) {
                 HomeTotalTile(
-                    label: strings.t("monthlyTrends.totalIncome"),
+                    label: strings.t(.monthlyTrendsTotalIncome),
                     amount: months.reduce(0) { $0 + $1.total_income }, currency: currency, settings: settings,
                     tint: theme.gain)
                 HomeTotalTile(
-                    label: strings.t("monthlyTrends.totalSpending"),
+                    label: strings.t(.monthlyTrendsTotalSpending),
                     amount: months.reduce(0) { $0 + abs($1.total_spending) }, currency: currency,
                     settings: settings, tint: theme.loss)
             }.padding(.top, 8)
@@ -610,7 +610,7 @@ public struct HomeView: View {
         let rows = model.recentRows()
         return card(
             "dashboard.recentTransactions",
-            subtitle: strings.t("dashboard.recentTransactionsSubtitle", ["n": String(rows.count)]),
+            subtitle: strings.t(.dashboardRecentTransactionsSubtitle, ["n": String(rows.count)]),
             action: ("home.recent.seeAll", "/transactions"), exclusion: "recentTransactions"
         ) {
             InsightsInsetList {
@@ -621,17 +621,17 @@ public struct HomeView: View {
                     }
                     .padding(12)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(strings.t("common.loading"))
+                    .accessibilityLabel(strings.t(.commonLoading))
                 } else if rows.isEmpty {
-                    HomeInsetRow(title: strings.t("dashboard.recentTransactions.empty"), settings: settings) {
+                    HomeInsetRow(title: strings.t(.dashboardRecentTransactionsEmpty), settings: settings) {
                         HomeInsetGlyph(symbol: "receipt")
                     }
                 }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     if index > 0 { InsightsInsetDivider() }
-                    let category = row.categoryName ?? strings.t("txPage.field.uncategorized")
+                    let category = row.categoryName ?? strings.t(.txPageFieldUncategorized)
                     HomeInsetRow(
-                        title: row.recipientName ?? strings.t("txPage.field.unknown"),
+                        title: row.recipientName ?? strings.t(.txPageFieldUnknown),
                         subtitle: [VisionFormat.appDate(row.transactionDate, format: settings.dateFormat), category]
                             .joined(separator: " \u{00B7} "),
                         amount: (row.amount, row.currency ?? currency), settings: settings, chevron: true,
@@ -648,33 +648,33 @@ public struct HomeView: View {
             VisionSegmentedControl(
                 selection: forecastMode,
                 options: [
-                    VisionSegmentOption(value: InsightForecastOptions.Mode.month, title: strings.t("cashflow.modeMonth")),
+                    VisionSegmentOption(value: InsightForecastOptions.Mode.month, title: strings.t(.cashflowModeMonth)),
                     VisionSegmentOption(
-                        value: InsightForecastOptions.Mode.rolling, title: strings.t("cashflow.modeRolling")),
+                        value: InsightForecastOptions.Mode.rolling, title: strings.t(.cashflowModeRolling)),
                 ], size: .sm
-            ).accessibilityLabel(strings.t("cashflow.forecastTitle")).fixedSize()
+            ).accessibilityLabel(strings.t(.cashflowForecastTitle)).fixedSize()
             if model.forecastOptions.mode == .rolling {
                 HStack(spacing: 12) {
-                    Text(strings.t("cashflow.rollingWindow")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.cashflowRollingWindow)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     VisionSegmentedControl(
                         selection: rollingDays, values: [30, 60, 90, 180],
-                        title: { strings.t("cashflow.windowDays", ["days": String($0)]) }, size: .sm
+                        title: { strings.t(.cashflowWindowDays, ["days": String($0)]) }, size: .sm
                     ).fixedSize()
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(strings.t("cashflow.rollingWindow"))
+                .accessibilityLabel(strings.t(.cashflowRollingWindow))
             }
             HStack(spacing: 16) {
                 VisionSegmentedControl(
                     selection: Binding(
                         get: { model.cumulativeForecast }, set: { model.cumulativeForecast = $0 }),
                     options: [
-                        VisionSegmentOption(value: true, title: strings.t("cashflow.cumulative")),
-                        VisionSegmentOption(value: false, title: strings.t("cashflow.dailyNet")),
+                        VisionSegmentOption(value: true, title: strings.t(.cashflowCumulative)),
+                        VisionSegmentOption(value: false, title: strings.t(.cashflowDailyNet)),
                     ], size: .sm
-                ).accessibilityLabel(strings.t("cashflow.cumulative")).fixedSize()
+                ).accessibilityLabel(strings.t(.cashflowCumulative)).fixedSize()
                 Toggle(
-                    strings.t("cashflow.withPlanned"),
+                    strings.t(.cashflowWithPlanned),
                     isOn: Binding(
                         get: { model.forecastOptions.includePlanned },
                         set: {
@@ -687,7 +687,7 @@ public struct HomeView: View {
                 Button {
                     diagnostics = true
                 } label: {
-                    Label(strings.t("cashflow.diagnostics"), systemImage: "testtube.2")
+                    Label(strings.t(.cashflowDiagnostics), systemImage: "testtube.2")
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
             }
@@ -701,20 +701,20 @@ public struct HomeView: View {
                 InsightTimelineChart(
                     series: forecast.series(
                         cumulative: model.cumulativeForecast, visible: model.visibleMethods,
-                        actualLabel: strings.t("cashflow.actualThisMonth")),
+                        actualLabel: strings.t(.cashflowActualThisMonth)),
                     currency: forecast.currency, settings: settings,
-                    title: strings.t("dashboard.cashFlowComparison"), rangeComparison: true,
+                    title: strings.t(.dashboardCashFlowComparison), rangeComparison: true,
                     legend: .hidden, yAxis: .full,
                     xLabels: model.forecastOptions.mode == .rolling ? .dayMonth : .dayOfMonth, zeroLine: true,
                     selection: Binding(get: { model.chartSelection }, set: { model.chartSelection = $0 }),
                     rangeStart: Binding(get: { model.chartRangeStart }, set: { model.chartRangeStart = $0 }))
-                DisclosureGroup(strings.t("cashflow.compareMethods")) {
-                    Text(strings.t("cashflow.compareMethodsHelp")).foregroundStyle(theme.secondaryLabel)
+                DisclosureGroup(strings.t(.cashflowCompareMethods)) {
+                    Text(strings.t(.cashflowCompareMethodsHelp)).foregroundStyle(theme.secondaryLabel)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))]) {
                         // The web's fixed "This month" chip marks the actual line; it never toggles.
                         HStack(spacing: 6) {
                             Circle().fill(theme.foreground).frame(width: 8, height: 8)
-                            Text(strings.t("cashflow.thisMonth"))
+                            Text(strings.t(.cashflowThisMonth))
                         }
                         .font(.footnote)
                         .padding(.horizontal, 8).padding(.vertical, 4)
@@ -730,7 +730,7 @@ public struct HomeView: View {
                                 HStack(spacing: 6) {
                                     Text(method.label)
                                     if method.error != nil {
-                                        Text(strings.t("cashflow.methodError"))
+                                        Text(strings.t(.cashflowMethodError))
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(theme.destructive)
                                             .padding(.horizontal, 5).padding(.vertical, 1)
@@ -743,7 +743,7 @@ public struct HomeView: View {
                 }
             } else if let error = model.forecastError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await model.loadForecast() } }
+                Button(strings.t(.commonRetry)) { Task { await model.loadForecast() } }
                     .buttonStyle(.visionOutline)
             }
         }
@@ -752,7 +752,7 @@ public struct HomeView: View {
     /// rolling window.
     private var forecastSubtitle: String {
         if model.forecastOptions.mode == .rolling {
-            return strings.t("cashflow.rollingDesc", ["n": String(model.forecastOptions.rollingDays)])
+            return strings.t(.cashflowRollingDesc, ["n": String(model.forecastOptions.rollingDays)])
         }
         let month = model.forecast?.month ?? String(VisionFormat.appDate(Date(), format: .isoDate).prefix(7))
         return strings.t(
@@ -781,7 +781,7 @@ public struct HomeView: View {
     private func widgetFailure(_ key: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = model.errors[key] { Text(error).foregroundStyle(theme.destructive) }
-            Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+            Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
         }
     }
     private var greeting: String {
@@ -795,12 +795,12 @@ public struct HomeView: View {
         let day = date.description
         let today = Date()
         if day == VisionFormat.appDate(today, format: .isoDate) {
-            return strings.t("home.upcoming.today")
+            return strings.t(.homeUpcomingToday)
         }
         if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today),
             day == VisionFormat.appDate(tomorrow, format: .isoDate)
         {
-            return strings.t("home.upcoming.tomorrow")
+            return strings.t(.homeUpcomingTomorrow)
         }
         return VisionFormat.appDate(day, format: settings.dateFormat)
     }
@@ -956,8 +956,8 @@ private struct HomeWidgetsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("widgets.title"), description: strings.t("widgets.description"),
-                closeLabel: strings.t("common.close"), onClose: { dismiss() })
+                title: strings.t(.widgetsTitle), description: strings.t(.widgetsDescription),
+                closeLabel: strings.t(.commonClose), onClose: { dismiss() })
             .keyboardShortcut(.cancelAction)
             ScrollView {
                 VStack(spacing: 0) {
@@ -997,20 +997,20 @@ private struct HomeWidgetsSheet: View {
             .frame(height: listHeight > 0 ? min(listHeight, maxListHeight) : nil)
             if let error = model.widgetError {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(strings.t("settings.saveFailed")).foregroundStyle(theme.destructive)
+                    Text(strings.t(.settingsSaveFailed)).foregroundStyle(theme.destructive)
                     Text(error).font(.caption).foregroundStyle(theme.secondaryLabel)
                 }
             }
             HStack(spacing: 8) {
-                Button(strings.t("widgets.showAll")) { Task { await model.allWidgets(visible: true) } }
+                Button(strings.t(.widgetsShowAll)) { Task { await model.allWidgets(visible: true) } }
                     .buttonStyle(.visionOutline)
-                Button(strings.t("widgets.hideAll")) { Task { await model.allWidgets(visible: false) } }
+                Button(strings.t(.widgetsHideAll)) { Task { await model.allWidgets(visible: false) } }
                     .buttonStyle(.visionOutline)
                 Spacer(minLength: 8)
                 Button {
                     Task { await model.resetWidgets() }
                 } label: {
-                    Label(strings.t("widgets.reset"), systemImage: "arrow.counterclockwise")
+                    Label(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise")
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
             }
@@ -1044,7 +1044,7 @@ struct HomeIncomeSpendingBar: View {
         let spendingShare = 100 - incomeShare
         let fraction = CGFloat(NSDecimalNumber(decimal: incomeShare / 100).doubleValue)
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t("dashboard.stat.incomeVsSpending")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.dashboardStatIncomeVsSpending)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             GeometryReader { geometry in
                 HStack(spacing: 0) {
                     Rectangle().fill(theme.gain).frame(width: geometry.size.width * fraction)
@@ -1058,8 +1058,8 @@ struct HomeIncomeSpendingBar: View {
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel(
                 [
-                    "\(strings.t("dashboard.stat.income")): \(amount(income)) (\(percent(incomeShare)))",
-                    "\(strings.t("dashboard.stat.spending")): \(amount(spending)) (\(percent(spendingShare)))",
+                    "\(strings.t(.dashboardStatIncome)): \(amount(income)) (\(percent(incomeShare)))",
+                    "\(strings.t(.dashboardStatSpending)): \(amount(spending)) (\(percent(spendingShare)))",
                 ].joined(separator: "; "))
         }
     }

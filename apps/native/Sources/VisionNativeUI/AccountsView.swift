@@ -25,11 +25,11 @@ public struct AccountsView: View {
 
     public var body: some View {
         AdminPage {
-            VisionPageHeader(title: strings.t("accounts.title"), subtitle: strings.t("accounts.subtitle"), symbol: Self.symbol) {
+            VisionPageHeader(title: strings.t(.accountsTitle), subtitle: strings.t(.accountsSubtitle), symbol: Self.symbol) {
                 Button {
                     model.openCreate()
                 } label: {
-                    Label(strings.t("accounts.addTitle"), systemImage: "plus")
+                    Label(strings.t(.accountsAddTitle), systemImage: "plus")
                 }
                 .buttonStyle(.visionPrimary)
             }
@@ -56,7 +56,7 @@ public struct AccountsView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(strings.t("common.loading"))
+            .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.accountsError {
             AccountsErrorCard(
                 message: APIErrorMessage.text(error, strings: strings), strings: strings
@@ -66,13 +66,13 @@ public struct AccountsView: View {
         } else if (model.accounts ?? []).isEmpty {
             AdminCard {
                 VisionEmptyState(
-                    symbol: Self.symbol, title: strings.t("accounts.emptyTitle"),
-                    description: strings.t("accounts.emptyDescription")
+                    symbol: Self.symbol, title: strings.t(.accountsEmptyTitle),
+                    description: strings.t(.accountsEmptyDescription)
                 ) {
                     Button {
                         model.openCreate()
                     } label: {
-                        Label(strings.t("accounts.addTitle"), systemImage: "plus")
+                        Label(strings.t(.accountsAddTitle), systemImage: "plus")
                     }
                     .buttonStyle(.visionPrimary)
                 }
@@ -118,13 +118,13 @@ public struct AccountsView: View {
         AdminCard(padding: VisionPageLayout.padding) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(strings.t("accounts.netCash"))
+                    Text(strings.t(.accountsNetCash))
                         .font(.headline)
-                    Text(strings.t("accounts.netCashHint"))
+                    Text(strings.t(.accountsNetCashHint))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                     if case .amount(let total) = model.netCash, total.incomplete {
-                        Label(strings.t("accounts.totalIncomplete"), systemImage: "exclamationmark.triangle")
+                        Label(strings.t(.accountsTotalIncomplete), systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(theme.warning)
                     }
@@ -137,16 +137,16 @@ public struct AccountsView: View {
                         colored: false, display: .title1)
                 case .pending:
                     SkeletonBar(width: 128, height: 32)
-                        .accessibilityLabel(strings.t("common.loading"))
+                        .accessibilityLabel(strings.t(.commonLoading))
                 case .unavailable:
-                    Text(strings.t("accounts.group.subtotalUnavailable"))
+                    Text(strings.t(.accountsGroupSubtotalUnavailable))
                         .font(.footnote)
                         .foregroundStyle(theme.warning)
                 }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("accounts.netCash"))
+        .accessibilityLabel(strings.t(.accountsNetCash))
     }
 
     private func archivedSection(_ group: AccountGroup) -> some View {
@@ -160,13 +160,13 @@ public struct AccountsView: View {
                             .imageScale(.small)
                             .rotationEffect(.degrees(model.archivedOpen ? 90 : 0))
                             .accessibilityHidden(true)
-                        Text(verbatim: "\(strings.t("accounts.group.archived")) (\(group.accounts.count))")
+                        Text(verbatim: "\(strings.t(.accountsGroupArchived)) (\(group.accounts.count))")
                             .font(.headline)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(strings.t("accounts.group.archived"))
+                .accessibilityLabel(strings.t(.accountsGroupArchived))
                 .accessibilityValue(Text(verbatim: String(group.accounts.count)))
                 Spacer()
                 AccountSubtotalText(subtotal: model.subtotal(group), currency: model.displayCurrency, strings: strings, settings: settings)
@@ -189,20 +189,20 @@ struct AccountSubtotalText: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(strings.t("accounts.group.subtotal"))
+            Text(strings.t(.accountsGroupSubtotal))
                 .foregroundStyle(theme.secondaryLabel)
             switch subtotal {
             case .pending:
-                Text(strings.t("accounts.group.subtotalPending"))
+                Text(strings.t(.accountsGroupSubtotalPending))
                     .foregroundStyle(theme.secondaryLabel)
             case .unavailable:
-                Text(strings.t("accounts.group.subtotalUnavailable"))
+                Text(strings.t(.accountsGroupSubtotalUnavailable))
                     .foregroundStyle(theme.warning)
             case .amount(let total):
                 MoneyText(amount: total.amount, currency: currency, settings: settings, signed: false, colored: false)
                     .fontWeight(.medium)
                 if total.incomplete {
-                    Text(strings.t("accounts.group.subtotalIncomplete"))
+                    Text(strings.t(.accountsGroupSubtotalIncomplete))
                         .foregroundStyle(theme.warning)
                 }
             }
@@ -272,10 +272,10 @@ struct AccountHubRow: View {
                 .font(VisionFonts.font(DesignTokens.Typography.body, relativeTo: .body))
                 .lineLimit(1)
             if !account.isActive {
-                VisionBadge(text: strings.t("accounts.archived"), tone: .outline, small: true)
+                VisionBadge(text: strings.t(.accountsArchived), tone: .outline, small: true)
             }
             if !account.inNetWorth {
-                VisionBadge(text: strings.t("accounts.notInNetWorth"), tone: .outline, small: true)
+                VisionBadge(text: strings.t(.accountsNotInNetWorth), tone: .outline, small: true)
             }
         }
     }
@@ -295,7 +295,7 @@ struct AccountHubRow: View {
         if isPortfolio {
             if !holdingsOnly, let balance = account.computedBalance {
                 HStack(spacing: 4) {
-                    Text(strings.t("accounts.portfolio.cash"))
+                    Text(strings.t(.accountsPortfolioCash))
                     MoneyText(amount: balance, currency: account.currency, settings: settings, signed: false, colored: false)
                     if let provenance = model.provenance(account) {
                         Text(verbatim: "· \(provenance)")
@@ -312,13 +312,13 @@ struct AccountHubRow: View {
                 .lineLimit(1)
         }
         if !isPortfolio && account.balanceIncomplete == true {
-            Text(strings.t("accounts.balanceIncomplete"))
+            Text(strings.t(.accountsBalanceIncomplete))
                 .font(Self.footnote)
                 .foregroundStyle(theme.warning)
             ForEach(model.excludedParts(account), id: \.currency) { part in
                 HStack(spacing: 4) {
                     MoneyText(amount: part.balance, currency: part.currency, settings: settings, signed: false, colored: false)
-                    Text(strings.t("accounts.balanceExcluded"))
+                    Text(strings.t(.accountsBalanceExcluded))
                 }
                 .font(Self.footnote)
                 .foregroundStyle(theme.warning)
@@ -337,11 +337,11 @@ struct AccountHubRow: View {
                         colored: false
                     )
                     .font(.body.weight(.medium))
-                    Text(strings.t("accounts.portfolio.holdings"))
+                    Text(strings.t(.accountsPortfolioHoldings))
                         .font(.caption)
                         .foregroundStyle(theme.tertiaryLabel)
                     HStack(spacing: 4) {
-                        Text(strings.t("accounts.portfolio.pnl"))
+                        Text(strings.t(.accountsPortfolioPnl))
                         MoneyText.styled(
                             MoneyText.text(
                                 metrics.gainLoss, currency: model.displayCurrency, settings: settings, signed: true),
@@ -361,7 +361,7 @@ struct AccountHubRow: View {
         } else if let balance = account.computedBalance {
             MoneyText(amount: balance, currency: account.currency, settings: settings, signed: false, colored: false)
                 .font(.body.weight(.medium))
-                .visionTooltip(strings.t("accounts.balanceTooltip"))
+                .visionTooltip(strings.t(.accountsBalanceTooltip))
         }
     }
 
@@ -376,20 +376,20 @@ struct AccountHubRow: View {
             Button {
                 model.openDetail(account)
             } label: {
-                Label(strings.t("accounts.viewDetails"), systemImage: "sidebar.right")
+                Label(strings.t(.accountsViewDetails), systemImage: "sidebar.right")
             }
             if AccountKinds.canViewTransactions(account) {
                 Button {
                     model.openTransactions(account)
                 } label: {
-                    Label(strings.t("accounts.openTransactions"), systemImage: "list.bullet.rectangle")
+                    Label(strings.t(.accountsOpenTransactions), systemImage: "list.bullet.rectangle")
                 }
             }
             if model.canReconcile(account) {
                 Button {
                     model.openReconcile(account)
                 } label: {
-                    Label(strings.t("accounts.reconcile.open"), systemImage: "scalemass")
+                    Label(strings.t(.accountsReconcileOpen), systemImage: "scalemass")
                 }
             }
         } label: {
@@ -400,8 +400,8 @@ struct AccountHubRow: View {
         .buttonStyle(.vision(.ghost, size: .iconSm))
         .menuIndicator(.hidden)
         .fixedSize()
-        .visionTooltip(strings.t("accounts.rowMenu", ["name": label]))
-        .accessibilityLabel(strings.t("accounts.rowMenu", ["name": label]))
+        .visionTooltip(strings.t(.accountsRowMenu, ["name": label]))
+        .accessibilityLabel(strings.t(.accountsRowMenu, ["name": label]))
     }
 }
 
@@ -419,7 +419,7 @@ struct AccountDriftChip: View {
         }
         .buttonStyle(.plain)
         .visionTooltip(strings.t(drift.tooltipKey))
-        .accessibilityLabel(strings.t("accounts.reconcile.open"))
+        .accessibilityLabel(strings.t(.accountsReconcileOpen))
         .accessibilityValue(drift.label)
     }
 }
@@ -441,7 +441,7 @@ struct AccountsErrorCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let retry {
-                    Button(strings.t("common.retry"), action: retry)
+                    Button(strings.t(.commonRetry), action: retry)
                         .buttonStyle(.visionOutline)
                         .controlSize(.small)
                 }

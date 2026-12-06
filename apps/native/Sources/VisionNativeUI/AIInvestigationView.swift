@@ -17,7 +17,7 @@ struct AIInvestigationView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(strings.t("aiResearch.title")).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
+            Text(strings.t(.aiResearchTitle)).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
             question
             Divider()
             settings
@@ -48,7 +48,7 @@ struct AIInvestigationView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { starters }
                     VStack(alignment: .leading, spacing: 8) { starters }
-                }.accessibilityLabel(strings.t("aiResearch.questionIdeas"))
+                }.accessibilityLabel(strings.t(.aiResearchQuestionIdeas))
             }
         }
     }
@@ -80,14 +80,14 @@ struct AIInvestigationView: View {
                         values: [AIInvestigationDepth.quick, .detailed],
                         title: { strings.t($0 == .quick ? "aiResearch.quick" : "aiResearch.detailed") }
                     )
-                    .visionAccessibilityLabel(strings.t("aiResearch.depth"))
+                    .visionAccessibilityLabel(strings.t(.aiResearchDepth))
                 }
                 VisionSegmentedControl(
                     selection: field(\.researchMode),
                     values: [AIResearchMode.localOnly, .publicProviders, .publicWeb],
                     title: { strings.t(Self.researchModeKey($0)) }
                 )
-                .visionAccessibilityLabel(strings.t("aiResearch.researchMode"))
+                .visionAccessibilityLabel(strings.t(.aiResearchResearchMode))
             }.padding(.top, 12)
         } label: {
             // `flex flex-wrap items-baseline gap-x-2`: title and summary share one line.
@@ -98,7 +98,7 @@ struct AIInvestigationView: View {
         }
     }
     private var configureTitle: some View {
-        Text(strings.t("aiResearch.configure")).font(.callout.weight(.medium))
+        Text(strings.t(.aiResearchConfigure)).font(.callout.weight(.medium))
     }
     private var configureSummary: some View {
         Text(settingsSummary).font(.footnote).foregroundStyle(theme.secondaryLabel)
@@ -108,13 +108,13 @@ struct AIInvestigationView: View {
             input(
                 "aiResearch.publicWebQuery", placeholder: "aiResearch.publicWebQueryPlaceholder",
                 text: field(\.publicWebQuery))
-            Text(strings.t("aiResearch.publicWebQueryHelp")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiResearchPublicWebQueryHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
         }
         if model.researchMode == .publicProviders {
             input(
                 "aiResearch.publicSymbols", placeholder: "aiResearch.publicSymbolsPlaceholder",
                 text: field(\.publicSymbols))
-            Text(strings.t("aiResearch.publicSymbolsHelp")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiResearchPublicSymbolsHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
         }
     }
     /// The lifecycle row (`flex flex-wrap items-center gap-2`): the buttons, then the state note
@@ -133,8 +133,8 @@ struct AIInvestigationView: View {
     }
     private var lifecycleNote: some View {
         Text(
-            model.job.map { strings.t("aiResearch.jobState", ["state": $0.state.rawValue]) }
-                ?? strings.t("aiResearch.localDefault")
+            model.job.map { strings.t(.aiResearchJobState, ["state": $0.state.rawValue]) }
+                ?? strings.t(.aiResearchLocalDefault)
         )
         .font(.footnote).foregroundStyle(theme.secondaryLabel)
     }
@@ -144,30 +144,30 @@ struct AIInvestigationView: View {
         } label: {
             HStack(spacing: 8) {
                 if model.busy { ProgressView().controlSize(.small) }
-                Text(strings.t("aiResearch.run"))
+                Text(strings.t(.aiResearchRun))
             }
         }.buttonStyle(.visionPrimary).disabled(model.runDisabled)
         if let job = model.job {
             if ![.completed, .failed, .cancelled, .partial].contains(job.state) {
-                Button(strings.t("aiResearch.cancel")) { Task { await model.cancel() } }
+                Button(strings.t(.aiResearchCancel)) { Task { await model.cancel() } }
                     .buttonStyle(.visionOutline)
             }
             if [.partial, .failed].contains(job.state) {
-                Button(strings.t("aiResearch.resume")) { Task { await model.resume() } }
+                Button(strings.t(.aiResearchResume)) { Task { await model.resume() } }
                     .buttonStyle(.visionOutline)
             }
-            Button(strings.t("aiResearch.deleteInvestigation"), role: .destructive) { Task { await model.deleteJob() } }
+            Button(strings.t(.aiResearchDeleteInvestigation), role: .destructive) { Task { await model.deleteJob() } }
                 .buttonStyle(.visionOutline)
         }
     }
     private var clarification: some View {
         ResearchCard {
-            Text(model.job?.plan?["ambiguity"]?["question"]?.stringValue ?? strings.t("aiResearch.clarificationNeeded"))
+            Text(model.job?.plan?["ambiguity"]?["question"]?.stringValue ?? strings.t(.aiResearchClarificationNeeded))
                 .font(.callout).foregroundStyle(theme.warning)
             HStack(spacing: 10) {
-                TextField(strings.t("aiResearch.clarificationPlaceholder"), text: field(\.clarification))
-                    .textFieldStyle(.vision).accessibilityLabel(strings.t("aiResearch.clarificationNeeded"))
-                Button(strings.t("aiResearch.resume")) { Task { await model.resume() } }
+                TextField(strings.t(.aiResearchClarificationPlaceholder), text: field(\.clarification))
+                    .textFieldStyle(.vision).accessibilityLabel(strings.t(.aiResearchClarificationNeeded))
+                Button(strings.t(.aiResearchResume)) { Task { await model.resume() } }
                     .buttonStyle(.visionPrimary).disabled(!model.canClarify)
             }
         }

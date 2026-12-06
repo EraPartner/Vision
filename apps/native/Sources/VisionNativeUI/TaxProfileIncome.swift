@@ -6,15 +6,15 @@ extension TaxProfileSheet {
         VStack(alignment: .leading, spacing: 18) {
             intro("income")
             partnerPicker
-            Text(strings.t("tax.household.activities.title", ["partner": label(model.partner)])).font(.headline)
+            Text(strings.t(.taxHouseholdActivitiesTitle, ["partner": label(model.partner)])).font(.headline)
             let activities = draft.get(partnerPath + ["activities"])?.arrayValue ?? []
             ForEach(TaxProfileRow.rows(activities)) { row in
                 activityRow(row.index, row.value, removable: model.partner == .b || activities.count > 1)
             }
-            Button(strings.t("tax.household.activity.add")) { model.edit { $0.addActivity(partner: model.partner) } }
+            Button(strings.t(.taxHouseholdActivityAdd)) { model.edit { $0.addActivity(partner: model.partner) } }
                 .buttonStyle(.visionOutline)
             Divider()
-            Text(strings.t("tax.profile.section.professionalExpenses.title")).font(.headline)
+            Text(strings.t(.taxProfileSectionProfessionalExpensesTitle)).font(.headline)
             ForEach(draft.expenseCategories(model.partner), id: \.self) { category in
                 expenseChoice(category)
             }
@@ -35,7 +35,7 @@ extension TaxProfileSheet {
         let kind = TaxActivityKind(activity["kind"]) ?? .employee
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(strings.t("tax.household.activity.kindLabel", ["n": String(index + 1)]))
+                Text(strings.t(.taxHouseholdActivityKindLabel, ["n": String(index + 1)]))
                     .foregroundStyle(theme.foreground)
                 VisionSelect(
                     selection: Binding(
@@ -47,7 +47,7 @@ extension TaxProfileSheet {
                         VisionSelectOption(
                             value: kind, title: strings.t("tax.household.activity.kind.\(kind.rawValue)"))
                     },
-                    accessibilityLabel: strings.t("tax.household.activity.kindLabel", ["n": String(index + 1)]))
+                    accessibilityLabel: strings.t(.taxHouseholdActivityKindLabel, ["n": String(index + 1)]))
                 if removable {
                     Button {
                         model.edit { $0.removeActivity(partner: model.partner, index: index) }
@@ -55,7 +55,7 @@ extension TaxProfileSheet {
                         Image(systemName: "trash")
                     }
                     .buttonStyle(.vision(.ghost, size: .iconSm))
-                    .accessibilityLabel(strings.t("tax.household.activity.remove", ["n": String(index + 1)]))
+                    .accessibilityLabel(strings.t(.taxHouseholdActivityRemove, ["n": String(index + 1)]))
                 }
             }
             Text(strings.t("tax.household.activity.kind.\(kind.rawValue).desc")).font(.footnote).foregroundStyle(
@@ -66,7 +66,7 @@ extension TaxProfileSheet {
                     values: ["other", "statutory_from_legal_age", "survivor_or_transition"],
                     prefix: "tax.household.activity.pensionKind.",
                     labels: ["": "tax.household.activity.pensionKind.none"])
-                Text(strings.t("tax.household.activity.pensionKind.desc")).font(.footnote).foregroundStyle(
+                Text(strings.t(.taxHouseholdActivityPensionKindDesc)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
                 if let pensionKind = activity["pensionKind"]?.stringValue {
                     Text(strings.t("tax.household.activity.pensionKind.\(pensionKind).desc")).font(.footnote)
@@ -100,10 +100,10 @@ extension TaxProfileSheet {
                         }
                     }),
                 options: [
-                    VisionSegmentOption(value: "lump_sum", title: strings.t("tax.profile.profExp.lump.label")),
-                    VisionSegmentOption(value: "actual", title: strings.t("tax.profile.profExp.actual.label")),
+                    VisionSegmentOption(value: "lump_sum", title: strings.t(.taxProfileProfExpLumpLabel)),
+                    VisionSegmentOption(value: "actual", title: strings.t(.taxProfileProfExpActualLabel)),
                 ]
-            ).accessibilityLabel(strings.t("tax.profile.section.professionalExpenses.title"))
+            ).accessibilityLabel(strings.t(.taxProfileSectionProfessionalExpensesTitle))
             Text(strings.t(method == "actual" ? "tax.profile.profExp.actual.desc" : "tax.profile.profExp.lump.desc"))
                 .font(.footnote).foregroundStyle(theme.secondaryLabel)
             if method == "actual" {

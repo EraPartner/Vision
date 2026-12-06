@@ -26,7 +26,7 @@ struct InsightRankedChart: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if rows.isEmpty { Text(strings.t("table.noData")).foregroundStyle(theme.secondaryLabel) }
+            if rows.isEmpty { Text(strings.t(.tableNoData)).foregroundStyle(theme.secondaryLabel) }
             // The web TopRecipientsChart: names in a fixed left gutter, one palette colour per
             // bar (`--chart-1…8`). Drawn as rows rather than a Swift Charts y axis, whose
             // labels sat half a band above their bars.
@@ -64,7 +64,7 @@ struct InsightRankedChart: View {
             .onChange(of: selection) { _, value in onSelectionChange(value) }
             .accessibilityValue(
                 ChartAccessibility.series(
-                    strings, kind: .bar, categoryCount: rows.count, seriesLabels: [strings.t("statsPage.spending")]))
+                    strings, kind: .bar, categoryCount: rows.count, seriesLabels: [strings.t(.statsPageSpending)]))
             if !rows.isEmpty { valueAxis(domainMax: domainMax) }
         }
     }
@@ -121,7 +121,7 @@ struct InsightRankedChart: View {
                 title: row.name,
                 items: [
                     ChartTooltipItem(
-                        id: row.id, label: strings.t("statsPage.spending"),
+                        id: row.id, label: strings.t(.statsPageSpending),
                         value: VisionFormat.currency(
                             row.total, code: currency, locale: settings.numberFormat.locale,
                             fractionDigits: settings.showDecimalPlaces),
@@ -197,7 +197,7 @@ struct StatisticsCategoryDonut: View {
                     outerRadius: .ratio(DonutHoverMotion.outer(hovered: row.id == selected, reduceMotion: reduceMotion)),
                     angularInset: 2
                 )
-                .foregroundStyle(by: .value(strings.t("categories.title"), row.name))
+                .foregroundStyle(by: .value(strings.t(.categoriesTitle), row.name))
                 .accessibilityLabel(row.name)
                 .accessibilityValue(MoneyText.text(row.total, currency: currency, settings: settings, signed: false))
             }

@@ -6,17 +6,17 @@ struct ResearchCompareStatisticsView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     var body: some View {
-        ResearchCard(title: shell.strings.t("research.compare.metrics")) {
-            Text(shell.strings.t("research.compare.historyHint")).font(.callout).foregroundStyle(theme.secondaryLabel)
+        ResearchCard(title: shell.strings.t(.researchCompareMetrics)) {
+            Text(shell.strings.t(.researchCompareHistoryHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
             TaxTableViewport(isPrinting: false) {
                 Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 14) {
                     GridRow {
                         // `<Table>` is `w-full`: the symbol column takes the spare width.
-                        Text(shell.strings.t("research.compare.symbol"))
+                        Text(shell.strings.t(.researchCompareSymbol))
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(shell.strings.t("research.compare.return")).gridColumnAlignment(.trailing)
-                        Text(shell.strings.t("research.compare.volatility")).gridColumnAlignment(.trailing)
-                        Text(shell.strings.t("research.compare.maxDrawdown")).gridColumnAlignment(.trailing)
+                        Text(shell.strings.t(.researchCompareReturn)).gridColumnAlignment(.trailing)
+                        Text(shell.strings.t(.researchCompareVolatility)).gridColumnAlignment(.trailing)
+                        Text(shell.strings.t(.researchCompareMaxDrawdown)).gridColumnAlignment(.trailing)
                     }.font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                     ForEach(Array(model.state.symbols.enumerated()), id: \.element) { index, symbol in
                         let stats = model.presentation?.stats.first { $0.symbol == symbol }
@@ -60,8 +60,8 @@ struct ResearchCompareCorrelationView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     var body: some View {
-        ResearchCard(title: shell.strings.t("research.compare.correlation")) {
-            Text(shell.strings.t("research.compare.correlationHint")).font(.callout).foregroundStyle(
+        ResearchCard(title: shell.strings.t(.researchCompareCorrelation)) {
+            Text(shell.strings.t(.researchCompareCorrelationHint)).font(.callout).foregroundStyle(
                 theme.secondaryLabel)
             if model.isLoading || model.isPreparing && model.presentation == nil {
                 ProgressView().frame(maxWidth: .infinity).frame(height: 160)
@@ -106,8 +106,8 @@ struct ResearchCompareFundamentalsView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     var body: some View {
-        ResearchCard(title: shell.strings.t("research.compare.tabFundamentals")) {
-            Text(shell.strings.t("research.compare.fundamentalsHint")).font(.callout).foregroundStyle(
+        ResearchCard(title: shell.strings.t(.researchCompareTabFundamentals)) {
+            Text(shell.strings.t(.researchCompareFundamentalsHint)).font(.callout).foregroundStyle(
                 theme.secondaryLabel)
             if model.fundamentalsLoading {
                 ProgressView().frame(maxWidth: .infinity).frame(height: 190)
@@ -115,8 +115,8 @@ struct ResearchCompareFundamentalsView: View {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 14) {
                         GridRow {
-                            Text(shell.strings.t("research.compare.symbol"))
-                            Text(shell.strings.t("research.scorecard.health"))
+                            Text(shell.strings.t(.researchCompareSymbol))
+                            Text(shell.strings.t(.researchScorecardHealth))
                             ForEach(ResearchCompareMetric.all) { metric in
                                 Button {
                                     shell.replace(with: model.toggleSort(metric.id).string)
@@ -146,7 +146,7 @@ struct ResearchCompareFundamentalsView: View {
                                 VStack(alignment: .leading, spacing: 5) {
                                     ResearchCompareSymbolLabel(symbol: symbol, index: index)
                                     if unavailable {
-                                        Text(shell.strings.t("research.unavailable")).font(.caption).foregroundStyle(
+                                        Text(shell.strings.t(.researchUnavailable)).font(.caption).foregroundStyle(
                                             theme.warning)
                                     } else {
                                         ResearchProvenanceBadge(meta: snapshot?.meta, shell: shell)

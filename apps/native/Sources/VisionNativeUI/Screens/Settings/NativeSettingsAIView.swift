@@ -9,9 +9,9 @@ struct NativeSettingsAIView: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        NativeSettingsSection(title: strings.t("settings.section.ai")) {
-            NativeSettingsGroup(title: strings.t("settings.aiChat.section")) {
-                NativeSettingsRow(title: strings.t("settings.aiChat.status"), stacked: true) {
+        NativeSettingsSection(title: strings.t(.settingsSectionAi)) {
+            NativeSettingsGroup(title: strings.t(.settingsAiChatSection)) {
+                NativeSettingsRow(title: strings.t(.settingsAiChatStatus), stacked: true) {
                     VStack(alignment: .leading, spacing: 5) {
                         Label(
                             strings.t(model.statusLabelKey),
@@ -32,8 +32,8 @@ struct NativeSettingsAIView: View {
                 }
                 Divider()
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.aiChat.defaultModel"),
-                    description: strings.t("settings.aiChat.defaultModelHint"),
+                    title: strings.t(.settingsAiChatDefaultModel),
+                    description: strings.t(.settingsAiChatDefaultModelHint),
                     value: Binding(
                         get: { model.selectedLocalModel }, set: { settings.setAppValue("aiDefaultModel", .string($0)) }),
                     options: localOptions
@@ -41,8 +41,8 @@ struct NativeSettingsAIView: View {
                 // AIChatSettingsSection `fitLine`: memory advisor line under the model select.
                 if let fit = model.fitVariables {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(strings.t("settings.aiChat.modelFit", fit))
-                        Text(strings.t("settings.aiChat.modelFitTip"))
+                        Text(strings.t(.settingsAiChatModelFit, fit))
+                        Text(strings.t(.settingsAiChatModelFitTip))
                     }
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,14 +51,14 @@ struct NativeSettingsAIView: View {
             }
             preferences
             NativeSettingsGroup(
-                title: strings.t("settings.research.section"), description: strings.t("settings.research.hint")
+                title: strings.t(.settingsResearchSection), description: strings.t(.settingsResearchHint)
             ) {
                 ForEach(Array((model.providerStatuses?.items ?? []).enumerated()), id: \.element.id) { index, status in
                     if index > 0 { Divider() }
                     provider(status)
                 }
                 if model.isLoadingProviders {
-                    NativeSettingsRow(title: strings.t("settings.research.loading")) { ProgressView() }
+                    NativeSettingsRow(title: strings.t(.settingsResearchLoading)) { ProgressView() }
                 }
             }
         }
@@ -70,12 +70,12 @@ struct NativeSettingsAIView: View {
     }
     private var preferences: some View {
         NativeSettingsGroup(
-            title: strings.t("settings.analysisPreferences.title"),
-            description: strings.t("settings.analysisPreferences.description")
+            title: strings.t(.settingsAnalysisPreferencesTitle),
+            description: strings.t(.settingsAnalysisPreferencesDescription)
         ) {
             NativeSettingsSelectRow(
-                title: strings.t("settings.analysisPreferences.answerDepth"),
-                description: strings.t("settings.analysisPreferences.answerDepthHint"),
+                title: strings.t(.settingsAnalysisPreferencesAnswerDepth),
+                description: strings.t(.settingsAnalysisPreferencesAnswerDepthHint),
                 value: Binding(
                     get: { model.selectedAnswerDepth },
                     set: { settings.setAppValue("aiAnswerDepth", $0 == "product-default" ? nil : .string($0)) }),
@@ -87,13 +87,13 @@ struct NativeSettingsAIView: View {
                 })
             Divider()
             NativeSettingsRow(
-                title: strings.t("settings.analysisPreferences.benchmark"),
-                description: strings.t("settings.analysisPreferences.benchmarkHint"), stacked: true
+                title: strings.t(.settingsAnalysisPreferencesBenchmark),
+                description: strings.t(.settingsAnalysisPreferencesBenchmarkHint), stacked: true
             ) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         TextField(
-                            strings.t("settings.analysisPreferences.benchmarkPlaceholder"),
+                            strings.t(.settingsAnalysisPreferencesBenchmarkPlaceholder),
                             text: Binding(get: { model.benchmarkDraft }, set: { model.updateBenchmarkDraft($0) })
                         )
                         .textFieldStyle(.vision).focused($benchmarkFocused)
@@ -102,12 +102,12 @@ struct NativeSettingsAIView: View {
                                 model.commitBenchmark { settings.setAppValue("analysisBenchmark", $0) }
                             }
                         }
-                        Button(strings.t("settings.analysisPreferences.clear")) {
+                        Button(strings.t(.settingsAnalysisPreferencesClear)) {
                             model.clearBenchmark { settings.setAppValue("analysisBenchmark", $0) }
                         }.buttonStyle(.visionOutline)
                     }
                     if model.benchmarkError {
-                        Text(strings.t("settings.analysisPreferences.invalidBenchmark")).foregroundStyle(
+                        Text(strings.t(.settingsAnalysisPreferencesInvalidBenchmark)).foregroundStyle(
                             theme.destructive
                         ).font(.caption)
                     }
@@ -134,16 +134,16 @@ struct NativeSettingsAIView: View {
                 }
                 HStack {
                     SecureField(
-                        strings.t("settings.research.placeholder"),
+                        strings.t(.settingsResearchPlaceholder),
                         text: Binding(
                             get: { model.keyInput(status.provider) }, set: { model.setKeyInput(status.provider, $0) })
                     )
                     .textFieldStyle(.vision).font(.body.monospaced()).accessibilityLabel(status.label)
-                    Button(strings.t("settings.research.save")) {
+                    Button(strings.t(.settingsResearchSave)) {
                         Task { await model.saveProviderKey(status.provider) }
                     }.buttonStyle(.visionOutline).disabled(!model.canSaveKey(status.provider))
                     if status.source == .settings {
-                        Button(strings.t("settings.research.clear")) {
+                        Button(strings.t(.settingsResearchClear)) {
                             Task { await model.clearProviderKey(status.provider) }
                         }.buttonStyle(NativeSettingsGhostButtonStyle()).disabled(!model.canClearKey(status.provider))
                     }

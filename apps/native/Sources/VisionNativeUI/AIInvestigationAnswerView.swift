@@ -30,7 +30,7 @@ struct AIInvestigationAnswerView: View {
                 annotation("aiResearch.missing", lines: answer.missingInformation, warning: true)
             }
             if let id = answer.analysisReference?["id"]?.stringValue {
-                Button(strings.t("aiResearch.openAnalysis")) {
+                Button(strings.t(.aiResearchOpenAnalysis)) {
                     shell.navigate(
                         to: NativeRoute(.analysisWorkspace, query: [.init(name: "savedAnalysis", value: id)]).string)
                 }.buttonStyle(.visionOutline).controlSize(.small)

@@ -29,8 +29,8 @@ struct AnalysisResultPivot: View {
                 ForEach(["rows", "columns", "values"], id: \.self) { axis in axisEditor(axis) }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("analysis.ext.pivot.filtersHelp")).font(.caption).foregroundStyle(theme.secondaryLabel)
-                Text(strings.t("analysis.ext.pivot.filterField")).font(.callout.weight(.medium))
+                Text(strings.t(.analysisExtPivotFiltersHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisExtPivotFilterField)).font(.callout.weight(.medium))
                 VisionSelect(
                     selection: Binding(
                         get: { "" },
@@ -40,7 +40,7 @@ struct AnalysisResultPivot: View {
                             }
                         }),
                     options: filterFieldOptions,
-                    accessibilityLabel: strings.t("analysis.ext.pivot.filterField"), expands: true)
+                    accessibilityLabel: strings.t(.analysisExtPivotFilterField), expands: true)
                 ForEach(Array(config.filters.enumerated()), id: \.offset) { index, filter in
                     HStack {
                         TextField(
@@ -56,7 +56,7 @@ struct AnalysisResultPivot: View {
                                         dataset.fields.first { $0.id == filter.fieldId }?.type == "boolean"
                                         ? .bool(text == "true") : .string(text)
                                 }))
-                        Button(strings.t("analysis.ext.remove")) { model.pivotConfig.filters.remove(at: index) }
+                        Button(strings.t(.analysisExtRemove)) { model.pivotConfig.filters.remove(at: index) }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     }
                 }
@@ -66,12 +66,12 @@ struct AnalysisResultPivot: View {
                     hasRun = true
                     Task { await model.runPivot() }
                 }.buttonStyle(.visionPrimary).disabled(model.isPivotLoading || config.values.isEmpty)
-                Toggle(strings.t("analysis.ext.pivot.share"), isOn: $percentages).toggleStyle(.visionSwitch)
+                Toggle(strings.t(.analysisExtPivotShare), isOn: $percentages).toggleStyle(.visionSwitch)
             }
             if let error = model.pivotError {
                 VStack(alignment: .leading) {
-                    Text(strings.t("analysis.ext.pivot.failed"))
-                    DisclosureGroup(strings.t("analysis.ext.pivot.errorDetails"), isExpanded: $errorDetails) {
+                    Text(strings.t(.analysisExtPivotFailed))
+                    DisclosureGroup(strings.t(.analysisExtPivotErrorDetails), isExpanded: $errorDetails) {
                         Text(verbatim: error).textSelection(.enabled).padding(.top, 8)
                     }
                 }.foregroundStyle(theme.destructive)
@@ -92,9 +92,9 @@ struct AnalysisResultPivot: View {
                     )
                     .foregroundStyle(theme.warning)
                 }
-                Text(strings.t("analysis.ext.pivot.complete", ["rows": String(result.coverage.rows)]))
+                Text(strings.t(.analysisExtPivotComplete, ["rows": String(result.coverage.rows)]))
                     .font(.caption).foregroundStyle(theme.secondaryLabel)
-                if presentation.rows.isEmpty { Text(strings.t("analysis.ext.pivot.empty")) } else { matrix }
+                if presentation.rows.isEmpty { Text(strings.t(.analysisExtPivotEmpty)) } else { matrix }
             }
         }.onChange(of: config) {
             choosing = nil
@@ -125,36 +125,36 @@ struct AnalysisResultPivot: View {
                         Image(systemName: "chevron.up")
                     }
                     .disabled(index == 0).accessibilityLabel(
-                        strings.t("analysis.ext.pivot.moveUp", ["field": fieldLabel(id)]))
+                        strings.t(.analysisExtPivotMoveUp, ["field": fieldLabel(id)]))
                     Button {
                         move(axis, index, 1)
                     } label: {
                         Image(systemName: "chevron.down")
                     }
                     .disabled(index + 1 == ids(axis).count).accessibilityLabel(
-                        strings.t("analysis.ext.pivot.moveDown", ["field": fieldLabel(id)]))
+                        strings.t(.analysisExtPivotMoveDown, ["field": fieldLabel(id)]))
                     Button {
                         set(axis, ids(axis).filter { $0 != id })
                     } label: {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityLabel(strings.t("analysis.ext.pivot.removeField", ["field": fieldLabel(id)]))
+                    .accessibilityLabel(strings.t(.analysisExtPivotRemoveField, ["field": fieldLabel(id)]))
                 }.buttonStyle(.vision(.ghost, size: .iconXs)).font(.caption)
             }
-            Button(strings.t("analysis.ext.pivot.addField")) {
+            Button(strings.t(.analysisExtPivotAddField)) {
                 choosing = choosing == axis ? nil : axis
                 search = ""
                 searchFocused = choosing != nil
             }.buttonStyle(.visionOutline).controlSize(.small).focused($addFocus, equals: axis)
             if choosing == axis {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(strings.t("analysis.ext.pivot.searchFields"), text: $search).textFieldStyle(.vision)
+                    TextField(strings.t(.analysisExtPivotSearchFields), text: $search).textFieldStyle(.vision)
                         .focused($searchFocused)
                     let fields = (axis == "values" ? dataset.measures : dataset.fields).filter {
                         !ids(axis).contains($0.id)
                             && (search.isEmpty || ($0.label ?? $0.id).localizedCaseInsensitiveContains(search))
                     }
-                    if fields.isEmpty { Text(strings.t("analysis.ext.pivot.noFields")).font(.caption) }
+                    if fields.isEmpty { Text(strings.t(.analysisExtPivotNoFields)).font(.caption) }
                     ScrollView {
                         LazyVStack(alignment: .leading) {
                             ForEach(fields) { field in
@@ -274,7 +274,7 @@ struct AnalysisResultPivot: View {
                     }
                     if !config.columns.isEmpty {
                         ForEach(config.values, id: \.self) {
-                            Text("\(strings.t("analysis.ext.pivot.total")) · \(fieldLabel($0))")
+                            Text("\(strings.t(.analysisExtPivotTotal)) · \(fieldLabel($0))")
                         }
                     }
                 }.fontWeight(.medium)
@@ -291,7 +291,7 @@ struct AnalysisResultPivot: View {
                                 }
                                 Text(
                                     verbatim: entry.depth == 0 && id == config.rows.first
-                                        ? strings.t("analysis.ext.pivot.total")
+                                        ? strings.t(.analysisExtPivotTotal)
                                         : AnalysisPresentation.rawText(entry.row[id]))
                             }
                         }
@@ -304,7 +304,7 @@ struct AnalysisResultPivot: View {
                                     let values = Dictionary(
                                         uniqueKeysWithValues: source.groups.map { ($0, cell[$0] ?? .null) })
                                     Task { await model.drill(row: values, groups: source.groups) }
-                                }.buttonStyle(.plain).disabled(cell == nil).visionTooltip(strings.t("analysis.ext.pivot.drill"))
+                                }.buttonStyle(.plain).disabled(cell == nil).visionTooltip(strings.t(.analysisExtPivotDrill))
                             }
                         }
                         if !config.columns.isEmpty {

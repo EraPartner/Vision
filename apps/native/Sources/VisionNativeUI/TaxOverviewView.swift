@@ -31,8 +31,8 @@ public struct TaxOverviewView: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 header
                 if let error = screens.routeLoadError ?? screens.overview.error ?? screens.dashboard.error {
-                    Text(strings.t("tax.page.loadError", ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                    Text(strings.t(.taxPageLoadError, ["msg": error])).foregroundStyle(theme.destructive)
+                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if screens.overview.isLoading || screens.dashboard.isLoading || overview == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
@@ -42,7 +42,7 @@ public struct TaxOverviewView: View {
                 if let failure = screens.actions.computeFailure {
                     // YearActionsMenu's toast: the title, then the server's reason.
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(strings.t("tax.yearActions.computeFailed", ["year": String(failure.year)]))
+                        Text(strings.t(.taxYearActionsComputeFailed, ["year": String(failure.year)]))
                         Text(failure.detail).font(.footnote)
                     }
                     .foregroundStyle(theme.destructive)
@@ -93,7 +93,7 @@ public struct TaxOverviewView: View {
     }
     private var header: some View {
         VisionPageHeader(
-            title: strings.t("tax.page.title"),
+            title: strings.t(.taxPageTitle),
             subtitle: strings.t(
                 "tax.page.subtitle",
                 ["year": String(overview?.year ?? requestedYear ?? Calendar.current.component(.year, from: Date()))]),
@@ -122,10 +122,10 @@ public struct TaxOverviewView: View {
     }
     @ViewBuilder private func yearActionButtons(_ overview: OpenAPI.BelgianTaxOverview) -> some View {
         if TaxYearPresentation.metadata(overview)["filing"]?.objectValue == nil {
-            Button(strings.t("tax.yearActions.markFiled"), systemImage: "lock") { filing = true }
+            Button(strings.t(.taxYearActionsMarkFiled), systemImage: "lock") { filing = true }
                 .buttonStyle(.visionOutline).disabled(screens.actions.isSaving)
         }
-        Button(strings.t("tax.yearActions.exportCsv"), systemImage: "arrow.down.document") {
+        Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
             Task { await screens.exportYearCsv() }
         }
         .buttonStyle(.visionOutline).disabled(screens.actions.isSaving || screens.isExporting)
@@ -135,10 +135,10 @@ public struct TaxOverviewView: View {
         let filed = meta["filing"]?.objectValue != nil
         let frozen = overview.calculationSource == .frozen
         return Menu {
-            Button(strings.t("tax.menu.exportPdf"), systemImage: "arrow.down.document") { shell.openTaxReport() }
-            Button(strings.t("tax.menu.customize"), systemImage: "square.grid.2x2") { customize = true }
+            Button(strings.t(.taxMenuExportPdf), systemImage: "arrow.down.document") { shell.openTaxReport() }
+            Button(strings.t(.taxMenuCustomize), systemImage: "square.grid.2x2") { customize = true }
             Divider()
-            Text(strings.t("tax.yearActions.menuLabel", ["year": String(overview.year)]))
+            Text(strings.t(.taxYearActionsMenuLabel, ["year": String(overview.year)]))
             if !filed {
                 Button(
                     strings.t(frozen ? "tax.yearActions.unfreeze" : "tax.yearActions.freeze"), systemImage: "snowflake"
@@ -146,21 +146,21 @@ public struct TaxOverviewView: View {
                     Task { await perform(frozen ? .unfreeze : .freeze) }
                 }
             } else {
-                Button(strings.t("tax.yearActions.unmarkFiled"), systemImage: "lock.open") {
+                Button(strings.t(.taxYearActionsUnmarkFiled), systemImage: "lock.open") {
                     Task { await perform(.unfile) }
                 }
             }
             Divider()
-            Button(strings.t("tax.yearActions.viewHistory"), systemImage: "clock.arrow.circlepath") { history = true }
+            Button(strings.t(.taxYearActionsViewHistory), systemImage: "clock.arrow.circlepath") { history = true }
                 .disabled(!overview.hasSnapshot && !filed && !frozen)
-            Button(strings.t("tax.yearActions.exportCsv"), systemImage: "arrow.down.document") {
+            Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
                 Task { await screens.exportYearCsv() }
             }
         } label: {
             Image(systemName: "ellipsis")
         }
         .visionMoreActionsMenu()
-        .accessibilityLabel(strings.t("tax.menu.label")).disabled(screens.actions.isSaving)
+        .accessibilityLabel(strings.t(.taxMenuLabel)).disabled(screens.actions.isSaving)
     }
     @ViewBuilder private func content(_ overview: OpenAPI.BelgianTaxOverview) -> some View {
         TaxMastheadView(overview: overview, actions: screens.actions, shell: shell)
@@ -170,7 +170,7 @@ public struct TaxOverviewView: View {
         disclaimer(overview)
         // `tax.fxUnavailable`: amounts without a stored rate are left out, not converted 1:1 (#308).
         if let currencies = data?.unconvertedCurrencies, !currencies.isEmpty {
-            Text(strings.t("tax.fxUnavailable", ["currencies": currencies.map(\.rawValue).joined(separator: ", ")]))
+            Text(strings.t(.taxFxUnavailable, ["currencies": currencies.map(\.rawValue).joined(separator: ", ")]))
                 .font(.footnote)
                 .foregroundStyle(theme.warning)
                 .fixedSize(horizontal: false, vertical: true)
@@ -179,10 +179,10 @@ public struct TaxOverviewView: View {
             if data.isEmpty {
                 TaxCard {
                     VisionEmptyState(
-                        symbol: "person.crop.circle.badge.plus", title: strings.t("tax.noProfile.title"),
-                        description: strings.t("tax.noProfile.desc")
+                        symbol: "person.crop.circle.badge.plus", title: strings.t(.taxNoProfileTitle),
+                        description: strings.t(.taxNoProfileDesc)
                     ) {
-                        Button(strings.t("tax.profile.setup")) { openLiveProfile(overview) }.buttonStyle(.visionPrimary)
+                        Button(strings.t(.taxProfileSetup)) { openLiveProfile(overview) }.buttonStyle(.visionPrimary)
                     }
                 }
             } else {
@@ -240,9 +240,9 @@ public struct TaxOverviewView: View {
     }
     private func disclaimer(_ overview: OpenAPI.BelgianTaxOverview) -> some View {
         // TaxDisclaimerBanner: an info `Alert`, with the household engine notes as bullets.
-        VisionCallout(title: strings.t("tax.belgianRulesDesc")) {
+        VisionCallout(title: strings.t(.taxBelgianRulesDesc)) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("tax.disclaimerTitle") + ": " + strings.t("tax.disclaimerText"))
+                Text(strings.t(.taxDisclaimerTitle) + ": " + strings.t(.taxDisclaimerText))
                     .fixedSize(horizontal: false, vertical: true)
                 let notes = householdNotes(overview)
                 if !notes.isEmpty { VisionBulletList(items: notes) }
@@ -252,7 +252,7 @@ public struct TaxOverviewView: View {
     /// `householdNotes`: the unreadable-household line, then one line per issue code.
     private func householdNotes(_ overview: OpenAPI.BelgianTaxOverview) -> [String] {
         var notes: [String] = []
-        if overview.storedValueInvalid { notes.append(strings.t("tax.household.storedUnreadable")) }
+        if overview.storedValueInvalid { notes.append(strings.t(.taxHouseholdStoredUnreadable)) }
         if !overview.isHistorical {
             notes += uniqueIssues(overview).map {
                 strings.t("tax.household.issue.severity." + $0.severity.rawValue) + ": "
@@ -277,10 +277,10 @@ public struct TaxOverviewView: View {
             onApply: { try await screens.applyDeduction($0) })
     }
     private var automation: some View {
-        TaxCard(title: strings.t("tax.automation.title"), small: true) {
-            Text(strings.t("tax.automation.automatic") + ": " + strings.t("tax.automation.automaticDesc"))
-            Text(strings.t("tax.automation.manualLabel") + ": " + strings.t("tax.automation.manualDesc"))
-            Text(strings.t("tax.automation.investmentLabel") + ": " + strings.t("tax.automation.investmentDesc"))
+        TaxCard(title: strings.t(.taxAutomationTitle), small: true) {
+            Text(strings.t(.taxAutomationAutomatic) + ": " + strings.t(.taxAutomationAutomaticDesc))
+            Text(strings.t(.taxAutomationManualLabel) + ": " + strings.t(.taxAutomationManualDesc))
+            Text(strings.t(.taxAutomationInvestmentLabel) + ": " + strings.t(.taxAutomationInvestmentDesc))
         }
     }
     private func openProfile(_ overview: OpenAPI.BelgianTaxOverview, step: TaxProfileStep = .household) {

@@ -102,7 +102,7 @@ public enum NativeSettingsDesktopError {
             ("\\b(ENOSPC|EDQUOT)\\b", "electronError.diskFull"), ("(?i)^workDir not set$", "electronError.notReady"),
             ("(?i)^Unauthorized sender", "electronError.unknown"),
         ]
-        if value.isEmpty { return strings.t("electronError.unknown") }
+        if value.isEmpty { return strings.t(.electronErrorUnknown) }
         for (pattern, key) in patterns where value.range(of: pattern, options: .regularExpression) != nil {
             return strings.t(key)
         }
@@ -126,9 +126,9 @@ public enum NativeSettingsBackupNotice {
     public static func duration(_ notice: ScreenNotice) -> Duration { .seconds(lifetime(notice)) }
     public static func detail(_ notice: ScreenNotice, strings: any Localizing) -> String? {
         switch notice.key {
-        case "settings.backup.success": return strings.t("settings.backup.successDesc", notice.variables)
-        case "settings.restore.success": return strings.t("settings.restore.successDesc", notice.variables)
-        case "settings.backup.passphrase.reminderTitle": return strings.t("settings.backup.passphrase.reminderDesc")
+        case "settings.backup.success": return strings.t(.settingsBackupSuccessDesc, notice.variables)
+        case "settings.restore.success": return strings.t(.settingsRestoreSuccessDesc, notice.variables)
+        case "settings.backup.passphrase.reminderTitle": return strings.t(.settingsBackupPassphraseReminderDesc)
         case "settings.restore.schemaMismatch": return notice.detail
         default: return notice.detail.map { NativeSettingsDesktopError.message($0, strings: strings) }
         }

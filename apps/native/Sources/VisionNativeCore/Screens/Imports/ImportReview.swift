@@ -693,8 +693,8 @@ public final class ImportReviewModel {
     /// name, else `importReview.unresolved`.
     public func heading(for group: ImportPreviewGroup, strings: any Localizing) -> String {
         let name = state(for: group).recipientName ?? group.recipientName
-        if group.isNew && name == nil { return strings.t("importReview.newRecipient") }
-        return name ?? strings.t("importReview.unresolved")
+        if group.isNew && name == nil { return strings.t(.importReviewNewRecipient) }
+        return name ?? strings.t(.importReviewUnresolved)
     }
 
     public func isExpanded(_ group: ImportPreviewGroup) -> Bool {
@@ -834,7 +834,7 @@ public final class ImportReviewModel {
         do {
             // Queued edits land first; a failed one must be reviewed before committing.
             await editTail?.value
-            guard editFailures.isEmpty else { throw APIError.invalidRequest(strings.t("importReview.editsFailed")) }
+            guard editFailures.isEmpty else { throw APIError.invalidRequest(strings.t(.importReviewEditsFailed)) }
             let result = try await service.commitImportBatch(batchId: batchId)
             toasts.post(
                 .success, "importReview.toast.success",

@@ -20,8 +20,8 @@ public struct ResearchMarketsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VisionPageHeader(
-                    title: shell.strings.t("research.markets.title"),
-                    subtitle: shell.strings.t("research.markets.subtitle"),
+                    title: shell.strings.t(.researchMarketsTitle),
+                    subtitle: shell.strings.t(.researchMarketsSubtitle),
                     symbol: "globe")
                 filters
                 ForEach(Array(model.groups.enumerated()), id: \.offset) { _, group in
@@ -32,7 +32,7 @@ public struct ResearchMarketsView: View {
                         }
                         if group.entries.isEmpty {
                             ResearchCard {
-                                VisionEmptyState(symbol: "globe", title: shell.strings.t("research.markets.empty")) {}
+                                VisionEmptyState(symbol: "globe", title: shell.strings.t(.researchMarketsEmpty)) {}
                                     .padding(.vertical, 24)
                             }
                         } else {
@@ -84,14 +84,14 @@ public struct ResearchMarketsView: View {
                     value: ResearchMarketRegion(rawValue: option.id) ?? .worldwide,
                     title: shell.strings.t(option.labelKey))
             }
-        ).accessibilityLabel(shell.strings.t("research.markets.regions"))
+        ).accessibilityLabel(shell.strings.t(.researchMarketsRegions))
     }
     private var sector: some View {
         VisionSelect(
             selection: Binding(get: { model.sector }, set: { model.sector = $0 }),
             options: ResearchMarketCatalog.sectorOptions.map {
                 VisionSelectOption(value: $0.id, title: shell.strings.t($0.labelKey))
-            }, accessibilityLabel: shell.strings.t("research.markets.sectors"), expands: true
+            }, accessibilityLabel: shell.strings.t(.researchMarketsSectors), expands: true
         ).frame(width: 220)
     }
     private func tile(_ entry: ResearchMarketEntry) -> some View {
@@ -140,7 +140,7 @@ public struct ResearchMarketsView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(
                         held ? Color(token: theme.palette.accent).opacity(0.7) : theme.border.opacity(0.4)))
         }.buttonStyle(.plain)
-            .accessibilityLabel(entry.label + (held ? ", " + shell.strings.t("research.markets.held") : ""))
+            .accessibilityLabel(entry.label + (held ? ", " + shell.strings.t(.researchMarketsHeld) : ""))
             .accessibilityValue(
                 percent.map { VisionFormat.percent($0, digits: 2, locale: shell.settings.numberFormat.locale) } ?? "—")
     }

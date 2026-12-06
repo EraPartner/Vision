@@ -9,12 +9,12 @@ struct ResearchDossierEvidenceListView: View {
         ResearchCard {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(shell.strings.t("dossiers.evidence")).font(.researchCardTitle)
+                    Text(shell.strings.t(.dossiersEvidence)).font(.researchCardTitle)
                         .accessibilityAddTraits(.isHeader)
-                    Text(shell.strings.t("dossiers.evidenceHint")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(shell.strings.t(.dossiersEvidenceHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
-                Button(shell.strings.t("dossiers.addEvidence"), systemImage: "plus") { model.addEvidence() }
+                Button(shell.strings.t(.dossiersAddEvidence), systemImage: "plus") { model.addEvidence() }
                     .buttonStyle(.vision(.outline, size: .sm)).disabled((model.draft?.evidence.count ?? 0) >= 30)
             }
             ForEach(Array((model.draft?.evidence ?? []).enumerated()), id: \.element.id) { index, item in
@@ -37,41 +37,41 @@ struct ResearchDossierEvidenceView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(
-                    strings.t("dossiers.evidenceNumber", ["number": String(index + 1)]) + " · "
+                    strings.t(.dossiersEvidenceNumber, ["number": String(index + 1)]) + " · "
                         + strings.t("dossiers.origin." + (item?.origin ?? .user).rawValue)
                 )
                 .font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(strings.t("dossiers.removeEvidence"), systemImage: "trash", role: .destructive) {
+                Button(strings.t(.dossiersRemoveEvidence), systemImage: "trash", role: .destructive) {
                     model.removeEvidence(evidenceId)
                 }.buttonStyle(.vision(.ghost, size: .sm))
             }
             HStack(alignment: .top, spacing: 16) {
-                ResearchDossierField(label: strings.t("dossiers.field.origin")) {
+                ResearchDossierField(label: strings.t(.dossiersFieldOrigin)) {
                     VisionSegmentedControl(
                         selection: choice(\.origin, fallback: .user), values: ResearchDossierOrigin.allCases,
                         title: { strings.t("dossiers.origin." + $0.rawValue) }
-                    ).accessibilityLabel(strings.t("dossiers.field.origin"))
+                    ).accessibilityLabel(strings.t(.dossiersFieldOrigin))
                 }
-                ResearchDossierField(label: strings.t("dossiers.field.stance")) {
+                ResearchDossierField(label: strings.t(.dossiersFieldStance)) {
                     VisionSegmentedControl(
                         selection: choice(\.stance, fallback: .context), values: ResearchDossierStance.allCases,
                         title: { strings.t("dossiers.stance." + $0.rawValue) }
-                    ).accessibilityLabel(strings.t("dossiers.field.stance"))
+                    ).accessibilityLabel(strings.t(.dossiersFieldStance))
                 }
             }
             area("dossiers.field.claim", \.claim)
-            ResearchDossierField(label: strings.t("dossiers.field.document")) {
+            ResearchDossierField(label: strings.t(.dossiersFieldDocument)) {
                 VisionSelect(
                     selection: Binding(
                         get: { item?.source.documentId },
                         set: { model.updateSourceDocument(evidenceId: evidenceId, documentId: $0) }),
-                    options: documentOptions, accessibilityLabel: strings.t("dossiers.field.document"), expands: true)
+                    options: documentOptions, accessibilityLabel: strings.t(.dossiersFieldDocument), expands: true)
                 if model.pickerErrors["documents"] != nil {
-                    Text(strings.t("dossiers.documentsError")).font(.caption).foregroundStyle(theme.destructive)
+                    Text(strings.t(.dossiersDocumentsError)).font(.caption).foregroundStyle(theme.destructive)
                 }
                 if let id = item?.source.documentId, !model.documents.contains(where: { $0.id == id }) {
-                    Text(strings.t("dossiers.documentUnavailable")).font(.caption).foregroundStyle(theme.warning)
+                    Text(strings.t(.dossiersDocumentUnavailable)).font(.caption).foregroundStyle(theme.warning)
                 }
             }
             HStack(alignment: .top, spacing: 16) {
@@ -79,7 +79,7 @@ struct ResearchDossierEvidenceView: View {
                 sourceText("dossiers.field.sourceReference", \.source.reference)
             }
             HStack(alignment: .top, spacing: 16) {
-                ResearchDossierField(label: strings.t("dossiers.field.sourceDate")) {
+                ResearchDossierField(label: strings.t(.dossiersFieldSourceDate)) {
                     VisionDateField(
                         day: PlannedDay(ymd: item?.source.sourceDate, calendar: .current), placeholder: "",
                         allowClear: true,
@@ -88,9 +88,9 @@ struct ResearchDossierEvidenceView: View {
                         mutate { $0.source.sourceDate = day?.ymd }
                     }.submitScope()
                 }
-                ResearchDossierField(label: strings.t("dossiers.field.accessedAt")) {
+                ResearchDossierField(label: strings.t(.dossiersFieldAccessedAt)) {
                     ResearchDossierAccessedAtField(
-                        value: item?.source.accessedAt, label: strings.t("dossiers.field.accessedAt"), shell: shell
+                        value: item?.source.accessedAt, label: strings.t(.dossiersFieldAccessedAt), shell: shell
                     ) {
                         model.setAccessedAt(evidenceId: evidenceId, localValue: $0)
                     }.submitScope()
@@ -112,14 +112,14 @@ struct ResearchDossierEvidenceView: View {
         }.accessibilityElement(children: .contain)
     }
     private var documentOptions: [VisionSelectOption<ResearchDocumentID?>] {
-        var options = [VisionSelectOption<ResearchDocumentID?>(value: nil, title: strings.t("dossiers.noDocument"))]
+        var options = [VisionSelectOption<ResearchDocumentID?>(value: nil, title: strings.t(.dossiersNoDocument))]
         if let id = item?.source.documentId, !model.readyDocuments.contains(where: { $0.id == id }) {
             // Keep the stored pin visible without treating an unready document as selectable.
             options.append(
                 VisionSelectOption<ResearchDocumentID?>(
                     value: Optional(id),
                     title: model.documents.first(where: { $0.id == id })?.title
-                        ?? strings.t("dossiers.documentUnavailable"), isDisabled: true))
+                        ?? strings.t(.dossiersDocumentUnavailable), isDisabled: true))
         }
         options += model.readyDocuments.map { VisionSelectOption<ResearchDocumentID?>(value: Optional($0.id), title: $0.title) }
         return options
@@ -183,7 +183,7 @@ struct ResearchDossierAccessedAtField: View {
                     Image(systemName: "xmark.circle")
                 }
                 .buttonStyle(.plain).foregroundStyle(theme.secondaryLabel).accessibilityLabel(
-                    shell.strings.t("common.clear"))
+                    shell.strings.t(.commonClear))
             }
         }
     }

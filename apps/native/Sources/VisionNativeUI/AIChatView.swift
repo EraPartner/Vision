@@ -18,14 +18,14 @@ public struct AIChatView: View {
     private var isChat: Bool { model.mode == .chat }
     private var statusLoading: Bool { model.isLoadingStatus && model.status == nil }
     private var conversationTitle: String {
-        guard let title = model.detail?.conversation.title, !title.isEmpty else { return strings.t("aiChat.mode.chat") }
+        guard let title = model.detail?.conversation.title, !title.isEmpty else { return strings.t(.aiChatModeChat) }
         return title
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionPageHeader(
-                title: strings.t("aiChat.title"),
+                title: strings.t(.aiChatTitle),
                 subtitle: strings.t(isChat ? "aiChat.mode.chatHint" : "aiChat.mode.investigationHint"),
                 symbol: VisionPageSymbol.of("/ai-chat", fallback: "sparkles")
             ) {
@@ -35,7 +35,7 @@ public struct AIChatView: View {
                     values: [AIChatMode.chat, AIChatMode.investigation],
                     title: { strings.t($0 == .chat ? "aiChat.mode.chat" : "aiChat.mode.investigation") }
                 )
-                .visionAccessibilityLabel(strings.t("aiChat.mode.label")).fixedSize()
+                .visionAccessibilityLabel(strings.t(.aiChatModeLabel)).fixedSize()
             }
             HStack(alignment: .top, spacing: isChat && width >= 768 ? 16 : 0) {
                 // Only the active tab is mounted: a hidden Investigation (or Chat) view must not
@@ -65,7 +65,7 @@ public struct AIChatView: View {
             // `SheetContent side="left" className="w-72 p-0"` with an sr-only header; Escape and the scrim close it (the web X would sit over the new-chat button).
             .visionSideSheet(
                 isPresented: $conversationsOpen, metrics: .sideSheet(maxWidth: 288, edge: .leading),
-                accessibilityTitle: strings.t("aiChat.conversations")
+                accessibilityTitle: strings.t(.aiChatConversations)
             ) {
                 AIChatConversationRail(model: model, shell: shell, didSelect: { conversationsOpen = false })
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -84,7 +84,7 @@ public struct AIChatView: View {
                     } label: {
                         Image(systemName: "sidebar.left")
                     }
-                    .buttonStyle(.vision(.ghost, size: .icon)).accessibilityLabel(strings.t("aiChat.conversations"))
+                    .buttonStyle(.vision(.ghost, size: .icon)).accessibilityLabel(strings.t(.aiChatConversations))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(conversationTitle)
@@ -130,10 +130,10 @@ struct AIChatStatusBanner: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(strings.t("aiChat.banner.unreachable"), systemImage: "info.circle").font(.callout.weight(.semibold))
-            Text(strings.t("aiChat.banner.hint")).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Label(strings.t(.aiChatBannerUnreachable), systemImage: "info.circle").font(.callout.weight(.semibold))
+            Text(strings.t(.aiChatBannerHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
             if shownURL != nil || shownHint != nil {
-                DisclosureGroup(strings.t("aiChat.banner.connectionDetails"), isExpanded: $detailsOpen) {
+                DisclosureGroup(strings.t(.aiChatBannerConnectionDetails), isExpanded: $detailsOpen) {
                     VStack(alignment: .leading, spacing: 5) {
                         if let shownURL { Text(shownURL).textSelection(.enabled) }
                         if let hint = shownHint { Text(hint) }
@@ -141,12 +141,12 @@ struct AIChatStatusBanner: View {
                 }
             }
             HStack {
-                Button(strings.t("aiChat.banner.retry"), systemImage: "arrow.clockwise") {
+                Button(strings.t(.aiChatBannerRetry), systemImage: "arrow.clockwise") {
                     Task { await model.retryStatus() }
                 }
                 .buttonStyle(.visionOutline)
                 Link(destination: URL.literal("https://ollama.com/download")) {
-                    Label(strings.t("aiChat.banner.setup"), systemImage: "arrow.up.right.square")
+                    Label(strings.t(.aiChatBannerSetup), systemImage: "arrow.up.right.square")
                 }
             }.font(.callout)
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)

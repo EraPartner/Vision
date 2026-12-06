@@ -14,7 +14,7 @@ struct AIChatConversationRail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(strings.t("aiChat.conversations")).font(.headline).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.aiChatConversations)).font(.headline).foregroundStyle(theme.secondaryLabel)
                 Spacer()
                 Button {
                     Task {
@@ -24,7 +24,7 @@ struct AIChatConversationRail: View {
                     Image(systemName: "plus")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm)).disabled(model.isCreating)
-                .accessibilityLabel(strings.t("aiChat.newConversation"))
+                .accessibilityLabel(strings.t(.aiChatNewConversation))
             }.padding(.horizontal, 16).padding(.vertical, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -36,7 +36,7 @@ struct AIChatConversationRail: View {
                     } else if model.conversations.isEmpty {
                         VStack(spacing: 10) {
                             Image(systemName: "bubble.left").font(.title2)
-                            Text(strings.t("aiChat.noConversations")).font(.callout).multilineTextAlignment(.center)
+                            Text(strings.t(.aiChatNoConversations)).font(.callout).multilineTextAlignment(.center)
                         }.foregroundStyle(theme.secondaryLabel).padding(.vertical, 30).frame(maxWidth: .infinity)
                     }
                     ForEach(model.conversations) { conversation in
@@ -49,7 +49,7 @@ struct AIChatConversationRail: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "bubble.left").font(.caption)
                                         .foregroundStyle(active ? theme.primary : theme.secondaryLabel)
-                                    Text(conversation.title.isEmpty ? strings.t("aiChat.untitled") : conversation.title)
+                                    Text(conversation.title.isEmpty ? strings.t(.aiChatUntitled) : conversation.title)
                                         .font(.callout).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                         .foregroundStyle(active ? theme.foreground : theme.secondaryLabel)
                                     if model.streamingIDs.contains(conversation.id) {
@@ -57,17 +57,17 @@ struct AIChatConversationRail: View {
                                             .phaseAnimator([false, true]) { view, phase in
                                                 view.opacity(reducedMotion || phase ? 1 : 0.35)
                                             }
-                                            .accessibilityLabel(strings.t("aiChat.streamingIndicator"))
+                                            .accessibilityLabel(strings.t(.aiChatStreamingIndicator))
                                     }
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityAddTraits(
                                 model.selectedID == conversation.id ? [.isSelected] : [])
                             Menu {
-                                Button(strings.t("aiChat.rename"), systemImage: "pencil") {
+                                Button(strings.t(.aiChatRename), systemImage: "pencil") {
                                     renameTarget = conversation
                                 }
                                 Divider()
-                                Button(strings.t("aiChat.delete"), systemImage: "trash", role: .destructive) {
+                                Button(strings.t(.aiChatDelete), systemImage: "trash", role: .destructive) {
                                     deleteTarget = conversation
                                 }
                             } label: {
@@ -75,7 +75,7 @@ struct AIChatConversationRail: View {
                             }
                             .menuIndicator(.hidden)
                             .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(
-                                strings.t("aiChat.conversationActions"))
+                                strings.t(.aiChatConversationActions))
                         }.padding(.horizontal, 10).padding(.vertical, 9)
                             .background(
                                 model.selectedID == conversation.id ? theme.primary.opacity(0.12) : .clear,
@@ -99,12 +99,12 @@ struct AIChatConversationRail: View {
                 AIChatRenameSheet(model: model, conversation: target, shell: shell)
             }
             .visionConfirmationDialog(
-                title: strings.t("aiChat.deleteTitle"),
-                message: strings.t("aiChat.deleteConfirm"),
+                title: strings.t(.aiChatDeleteTitle),
+                message: strings.t(.aiChatDeleteConfirm),
                 isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { deleteTarget = nil }
-                VisionDialogAction(strings.t("aiChat.delete"), role: .destructive) {
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { deleteTarget = nil }
+                VisionDialogAction(strings.t(.aiChatDelete), role: .destructive) {
                     guard let target = deleteTarget else { return }
                     deleteTarget = nil
                     Task { _ = await model.delete(id: target.id) }
@@ -131,19 +131,19 @@ private struct AIChatRenameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("aiChat.renameTitle"), closeLabel: strings.t("common.close"), onClose: { dismiss() })
+                title: strings.t(.aiChatRenameTitle), closeLabel: strings.t(.commonClose), onClose: { dismiss() })
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("aiChat.renameLabel")).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
+                Text(strings.t(.aiChatRenameLabel)).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
                 TextField(
-                    strings.t("aiChat.renameLabel"),
+                    strings.t(.aiChatRenameLabel),
                     text: Binding(get: { title }, set: { title = AIChatTextLimit.prefix($0, utf16: 120) })
                 )
                 .textFieldStyle(.vision).focused($focused).onSubmit(save)
             }
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(strings.t(.commonCancel)) { dismiss() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(.visionOutline)
-                Button(strings.t("common.save"), action: save).buttonStyle(.visionPrimary)
+                Button(strings.t(.commonSave), action: save).buttonStyle(.visionPrimary)
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isRenaming)
             }
         }.visionDialogPadding().frame(width: 448).onAppear { focused = true }

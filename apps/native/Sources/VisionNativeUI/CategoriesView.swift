@@ -25,7 +25,7 @@ public struct CategoriesView: View {
     public var body: some View {
         AdminPage {
             VisionPageHeader(
-                title: strings.t("categories.title"), subtitle: model.nodes == nil ? "" : model.subtitle,
+                title: strings.t(.categoriesTitle), subtitle: model.nodes == nil ? "" : model.subtitle,
                 symbol: Self.symbol
             ) {
                 if model.nodes != nil && model.error == nil {
@@ -33,7 +33,7 @@ public struct CategoriesView: View {
                     Button {
                         model.openCreate()
                     } label: {
-                        Label(strings.t("form.addCategory.title"), systemImage: "plus")
+                        Label(strings.t(.formAddCategoryTitle), systemImage: "plus")
                     }
                     .buttonStyle(.visionPrimary)
                 }
@@ -60,7 +60,7 @@ public struct CategoriesView: View {
         let allExpanded = tree.allExpanded(model.expanded)
         return Menu {
             Toggle(
-                strings.t("common.includeInactive"),
+                strings.t(.commonIncludeInactive),
                 isOn: Binding(get: { model.showAll }, set: { model.setShowAll($0) }))
             Divider()
             Button {
@@ -72,10 +72,10 @@ public struct CategoriesView: View {
             }
             .disabled(tree.branchIds.isEmpty)
         } label: {
-            Label(strings.t("txPage.view.menu"), systemImage: "slider.horizontal.3")
+            Label(strings.t(.txPageViewMenu), systemImage: "slider.horizontal.3")
         }
         .visionViewMenu()
-        .accessibilityLabel(strings.t("txPage.view.menu"))
+        .accessibilityLabel(strings.t(.txPageViewMenu))
     }
 
     @ViewBuilder
@@ -90,10 +90,10 @@ public struct CategoriesView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(strings.t("common.loading"))
+            .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.error {
             AccountsErrorCard(
-                message: strings.t("categoriesPage.error", ["msg": APIErrorMessage.text(error, strings: strings)]),
+                message: strings.t(.categoriesPageError, ["msg": APIErrorMessage.text(error, strings: strings)]),
                 strings: strings
             ) {
                 Task { await model.retry() }
@@ -102,7 +102,7 @@ public struct CategoriesView: View {
             let rows = model.rows
             AdminCard(padding: 0) {
                 if rows.isEmpty {
-                    VisionEmptyState(symbol: Self.symbol, title: strings.t("categoriesPage.empty")) { EmptyView() }
+                    VisionEmptyState(symbol: Self.symbol, title: strings.t(.categoriesPageEmpty)) { EmptyView() }
                 } else {
                     let tree = model.tree
                     let expanded = model.expanded
@@ -174,7 +174,7 @@ struct CategoryTreeRowView: View {
                 VisionBadge(text: String(tree.subtreeCount(node.id)), tone: .secondary, small: true)
             }
             if !node.isActive {
-                VisionBadge(text: strings.t("categoriesPage.statusInactive"), tone: .muted, small: true)
+                VisionBadge(text: strings.t(.categoriesPageStatusInactive), tone: .muted, small: true)
             }
             if let description = node.description, !description.isEmpty {
                 Text(description)
@@ -205,12 +205,12 @@ struct CategoryTreeRowView: View {
             Button {
                 model.openEdit(node)
             } label: {
-                Label(strings.t("common.edit"), systemImage: "pencil")
+                Label(strings.t(.commonEdit), systemImage: "pencil")
             }
             Button {
                 model.openMerge(node)
             } label: {
-                Label(strings.t("categoriesPage.mergeTitle"), systemImage: "arrow.triangle.merge")
+                Label(strings.t(.categoriesPageMergeTitle), systemImage: "arrow.triangle.merge")
             }
             .disabled(!tree.canMerge(node))
             Button {
@@ -226,10 +226,10 @@ struct CategoryTreeRowView: View {
                 model.requestDelete(node)
             } label: {
                 Label {
-                    Text(strings.t("common.delete"))
+                    Text(strings.t(.commonDelete))
                     if row.isBranch {
                         // The web helper line: `type-footnote text-label-secondary`.
-                        Text(strings.t("categoriesPage.deleteChildrenFirst"))
+                        Text(strings.t(.categoriesPageDeleteChildrenFirst))
                             .font(.footnote).foregroundStyle(theme.secondaryLabel)
                     }
                 } icon: {
@@ -244,8 +244,8 @@ struct CategoryTreeRowView: View {
         .buttonStyle(.vision(.ghost, size: .iconSm))
         .menuIndicator(.hidden)
         .fixedSize()
-        .visionTooltip(strings.t("categoriesPage.rowMenu", ["name": label]))
-        .accessibilityLabel(strings.t("categoriesPage.rowMenu", ["name": label]))
+        .visionTooltip(strings.t(.categoriesPageRowMenu, ["name": label]))
+        .accessibilityLabel(strings.t(.categoriesPageRowMenu, ["name": label]))
     }
 }
 
@@ -293,7 +293,7 @@ struct CategoryDialogs: ViewModifier {
                 message: shownDeleteCopy?.message,
                 isPresented: Binding(get: { model.pendingDelete != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelDelete() }
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(shownDeleteCopy?.action ?? "", role: .destructive) {
                     Task { await model.confirmDelete() }
                 }
@@ -334,40 +334,40 @@ struct CategoryNodeSheet: View {
 
     var body: some View {
         if let form = model.form {
-            AccountDialogFrame(title: strings.t(form.titleKey), closeLabel: strings.t("common.close"), width: 448) {
-                AccountField(label: strings.t("categoriesPage.nodeName")) {
+            AccountDialogFrame(title: strings.t(form.titleKey), closeLabel: strings.t(.commonClose), width: 448) {
+                AccountField(label: strings.t(.categoriesPageNodeName)) {
                     TextField(
                         "", text: Binding(get: { model.form?.name ?? "" }, set: { model.form?.setName($0) })
                     )
                     .textFieldStyle(.vision)
                     .focused($nameFocused)
                     .onSubmit(submit)
-                    .accessibilityLabel(strings.t("categoriesPage.nodeName"))
+                    .accessibilityLabel(strings.t(.categoriesPageNodeName))
                     if form.showsNameError {
-                        Text(strings.t("validation.required"))
+                        Text(strings.t(.validationRequired))
                             .font(.footnote)
                             .foregroundStyle(theme.destructive)
                     }
                 }
-                AccountField(label: strings.t("categoriesPage.parent")) {
+                AccountField(label: strings.t(.categoriesPageParent)) {
                     VisionSelect(
                         selection: Binding(
                             get: { ParentChoice(model.form?.parentId) },
                             set: { model.form?.parentId = $0.parentId }),
                         options: parentOptions,
-                        accessibilityLabel: strings.t("categoriesPage.parent"), expands: true)
+                        accessibilityLabel: strings.t(.categoriesPageParent), expands: true)
                 }
-                AccountField(label: strings.t("addCat.descriptionOptional")) {
+                AccountField(label: strings.t(.addCatDescriptionOptional)) {
                     TextEditor(
                         text: Binding(get: { model.form?.description ?? "" }, set: { model.form?.setDescription($0) })
                     )
                     .visionTextEditor(minHeight: 64)
                     .frame(maxHeight: 120)
-                    .accessibilityLabel(strings.t("addCat.descriptionOptional"))
+                    .accessibilityLabel(strings.t(.addCatDescriptionOptional))
                 }
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeForm() }
+                Button(strings.t(.commonCancel)) { model.closeForm() }
                     .keyboardShortcut(.cancelAction)
                 Button(action: submit) {
                     HStack(spacing: 6) {
@@ -400,7 +400,7 @@ struct CategoryNodeSheet: View {
     }
 
     private var parentOptions: [VisionSelectOption<ParentChoice>] {
-        var options = [VisionSelectOption(value: ParentChoice.root, title: strings.t("categoriesPage.root"))]
+        var options = [VisionSelectOption(value: ParentChoice.root, title: strings.t(.categoriesPageRoot))]
         for node in model.parentOptions {
             options.append(VisionSelectOption(value: ParentChoice.node(node.id), title: CategoryTree.pathLabel(node)))
         }
@@ -423,13 +423,13 @@ struct CategoryMergeSheet: View {
     var body: some View {
         if let draft = model.merge {
             AccountDialogFrame(
-                title: strings.t("categoriesPage.mergeTitle"), description: strings.t("categoriesPage.mergeDescription"),
-                closeLabel: strings.t("common.close"),
+                title: strings.t(.categoriesPageMergeTitle), description: strings.t(.categoriesPageMergeDescription),
+                closeLabel: strings.t(.commonClose),
                 width: 448
             ) {
                 AdminCard(padding: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(strings.t("categoriesPage.mergeSourceLabel"))
+                        Text(strings.t(.categoriesPageMergeSourceLabel))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                         Text(CategoryTree.pathLabel(draft.source))
@@ -437,13 +437,13 @@ struct CategoryMergeSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                AccountField(label: strings.t("categoriesPage.mergeTarget")) {
+                AccountField(label: strings.t(.categoriesPageMergeTarget)) {
                     VisionSelect(
                         selection: Binding<CategoryID?>(get: { model.merge?.targetId }, set: { model.merge?.targetId = $0 }),
                         entries: model.mergeTargets.map {
                             VisionSelectEntry.option(VisionSelectOption(value: $0.id, title: CategoryTree.pathLabel($0)))
                         },
-                        placeholder: "—", accessibilityLabel: strings.t("categoriesPage.mergeTarget"), expands: true)
+                        placeholder: "—", accessibilityLabel: strings.t(.categoriesPageMergeTarget), expands: true)
                 }
                 if let summary = model.mergeSummary {
                     Text(summary)
@@ -453,14 +453,14 @@ struct CategoryMergeSheet: View {
                 }
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeMerge() }
+                Button(strings.t(.commonCancel)) { model.closeMerge() }
                     .keyboardShortcut(.cancelAction)
                 Button {
                     Task { await model.confirmMerge() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.isMerging { ProgressView().controlSize(.small) }
-                        Text(strings.t("categoriesPage.mergeConfirm"))
+                        Text(strings.t(.categoriesPageMergeConfirm))
                     }
                 }
                 .buttonStyle(.visionPrimary)

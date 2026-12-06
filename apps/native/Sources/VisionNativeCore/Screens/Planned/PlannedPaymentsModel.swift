@@ -514,7 +514,7 @@ public final class PlannedPaymentsModel {
     /// Track: creates a recurring planned payment from the pattern (no sheet), then refreshes
     /// the patterns and the planned list.
     public func track(_ pattern: PlannedRecurringPattern, strings: any Localizing) async {
-        let memo = strings.t("recurring.autoDetectedMemo", ["name": pattern.recipientName])
+        let memo = strings.t(.recurringAutoDetectedMemo, ["name": pattern.recipientName])
         do {
             _ = try await editing.trackPlannedPayment(pattern.trackBody(memo: memo))
             post(.success, "recurring.toast.created", ["name": pattern.recipientName])
@@ -679,7 +679,7 @@ public final class PlannedHistoryModel {
         public func title(_ strings: any Localizing) -> String {
             if let memo, !memo.isEmpty { return memo }
             if let recipientName, !recipientName.isEmpty { return recipientName }
-            return strings.t("plannedPage.link.txFallback", ["id": String(transactionId.rawValue)])
+            return strings.t(.plannedPageLinkTxFallback, ["id": String(transactionId.rawValue)])
         }
 
         /// "payee · category · date" of the non-empty parts.

@@ -593,7 +593,7 @@ struct HomeCategoryChart: View {
     var body: some View {
         VStack(spacing: 12) {
             if slices.isEmpty {
-                Text(strings.t("categoryPie.noData")).foregroundStyle(theme.secondaryLabel).frame(
+                Text(strings.t(.categoryPieNoData)).foregroundStyle(theme.secondaryLabel).frame(
                     height: 240)
             } else {
                 Chart(slices) { slice in
@@ -602,7 +602,7 @@ struct HomeCategoryChart: View {
                         outerRadius: .ratio(DonutHoverMotion.outer(hovered: selectedId == slice.id, reduceMotion: reduceMotion)),
                         angularInset: 2
                     )
-                    .foregroundStyle(by: .value(strings.t("categories.title"), slice.name))
+                    .foregroundStyle(by: .value(strings.t(.categoriesTitle), slice.name))
                     .accessibilityLabel(slice.name).accessibilityValue(String(slice.count))
                 }
                 .chartAngleSelection(value: $selectedCount)

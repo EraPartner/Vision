@@ -294,7 +294,7 @@ public final class RecipientsModel {
         // Read observable inputs even on a cache hit so consumers keep their dependencies.
         let rows = rows ?? []
         let filters = columnFilters
-        let none = strings.t("recipientsPage.none")
+        let none = strings.t(.recipientsPageNone)
         if let cached = shownRowsCache, cached.none == none { return cached.rows }
         let interval = NativePerformance.begin("Recipients.presentation")
         defer { NativePerformance.end("Recipients.presentation", interval) }
@@ -306,7 +306,7 @@ public final class RecipientsModel {
 
     /// A column filter's value list: the distinct raw values of the loaded rows.
     public func filterValues(_ key: String) -> [String] {
-        let none = strings.t("recipientsPage.none")
+        let none = strings.t(.recipientsPageNone)
         return LocalTableQuery.uniqueValues(rows ?? [], key: key) { payee, key in
             PayeeColumns.value(payee, key: key, none: none)
         }
@@ -409,7 +409,7 @@ public final class RecipientsModel {
 
     /// The default category badge's text.
     public func categoryText(_ payee: OpenAPI.Recipient) -> String {
-        PayeeColumns.categoryLabel(payee.defaultCategoryName) ?? strings.t("recipientsPage.none")
+        PayeeColumns.categoryLabel(payee.defaultCategoryName) ?? strings.t(.recipientsPageNone)
     }
 
     /// Double-click or the row menu's Edit: inline edit of that row.
@@ -502,9 +502,9 @@ public final class RecipientsModel {
     public func deleteText() -> (title: String, message: String, action: String)? {
         guard let payee = pendingDelete else { return nil }
         return (
-            strings.t("recipientsPage.delete.title"),
-            strings.t("recipientsPage.delete.desc", ["name": payee.name]),
-            strings.t("recipientsPage.delete.confirm")
+            strings.t(.recipientsPageDeleteTitle),
+            strings.t(.recipientsPageDeleteDesc, ["name": payee.name]),
+            strings.t(.recipientsPageDeleteConfirm)
         )
     }
 
@@ -782,8 +782,8 @@ public final class RecipientsModel {
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return nil }
         switch pendingAction.action {
-        case .undoStatus: return strings.t("common.undo")
-        case .createRule: return strings.t("recipients.createRule")
+        case .undoStatus: return strings.t(.commonUndo)
+        case .createRule: return strings.t(.recipientsCreateRule)
         }
     }
 

@@ -58,7 +58,7 @@ struct ResearchMarketFundamentalsView: View {
         if snapshot?.meta.source == "unavailable" || snapshot?.data == nil {
             ResearchUnavailableView(provider: snapshot?.meta.provider, shell: shell)
         } else if snapshot?.data?.fundamentals == .null {
-            Text(strings.t("research.fundamentals.none")).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
+            Text(strings.t(.researchFundamentalsNone)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
         } else if let data = snapshot?.data {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
@@ -68,7 +68,7 @@ struct ResearchMarketFundamentalsView: View {
                     Spacer()
                     ResearchProvenanceBadge(meta: snapshot?.meta, shell: shell)
                 }
-                Text(strings.t("research.scorecard.title")).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(strings.t(.researchScorecardTitle)).font(.headline).accessibilityAddTraits(.isHeader)
                 ResearchMarketScorecardView(
                     scorecard: data.scorecard, currency: data.fundamentals["currency"]?.stringValue, shell: shell)
                 ForEach(groups, id: \.key) { group in
@@ -105,7 +105,7 @@ struct ResearchMarketFundamentalsView: View {
                 }
             }
         } else {
-            Text(strings.t("research.fundamentals.none")).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
+            Text(strings.t(.researchFundamentalsNone)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
         }
     }
     private func format(_ value: Decimal, as format: String, currency: String) -> String {
@@ -129,12 +129,12 @@ struct ResearchMarketScorecardView: View {
         // severity count pills, then the worst-first concerns as an inset `List` of `ListRow`s.
         VStack(alignment: .leading, spacing: 12) {
             if scorecard.evaluated == 0 {
-                Text(strings.t("research.scorecard.noData")).font(Self.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchScorecardNoData)).font(Self.callout).foregroundStyle(theme.secondaryLabel)
                     .padding(.vertical, 8)
             } else {
                 HStack(spacing: 12) {
                     VisionBadge(text: gradeText, tone: gradeTone)
-                    Text(strings.t("research.scorecard.evaluated", ["count": String(scorecard.evaluated)]))
+                    Text(strings.t(.researchScorecardEvaluated, ["count": String(scorecard.evaluated)]))
                         .font(Self.footnote).foregroundStyle(theme.secondaryLabel)
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
@@ -149,7 +149,7 @@ struct ResearchMarketScorecardView: View {
                 }
                 let concerns = scorecard.flags.filter { $0.severity != "ok" }
                 if concerns.isEmpty {
-                    Label(strings.t("research.scorecard.allClear"), systemImage: "checkmark.circle")
+                    Label(strings.t(.researchScorecardAllClear), systemImage: "checkmark.circle")
                         .font(Self.callout).foregroundStyle(theme.success)
                 } else {
                     InsightsInsetList {
@@ -195,7 +195,7 @@ struct ResearchMarketScorecardView: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(flagValue(flag)).monospacedDigit().foregroundStyle(theme.foreground)
-                Text(strings.t("research.scorecard.benchmark", ["value": localizedBenchmark(flag.benchmark)]))
+                Text(strings.t(.researchScorecardBenchmark, ["value": localizedBenchmark(flag.benchmark)]))
                     .foregroundStyle(theme.secondaryLabel)
             }
             .font(Self.footnote)
@@ -284,7 +284,7 @@ struct ResearchMarketAnalystView: View {
                     target("targetHigh", data.targetHigh)
                 }
                 if !data.recentActions.isEmpty {
-                    Text(strings.t("market.recentActions")).font(.headline)
+                    Text(strings.t(.marketRecentActions)).font(.headline)
                     ForEach(Array(data.recentActions.enumerated()), id: \.offset) { _, action in
                         HStack {
                             Image(
@@ -317,7 +317,7 @@ struct ResearchMarketAnalystView: View {
                 }
             }
         } else {
-            Text(strings.t("research.analyst.none")).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
+            Text(strings.t(.researchAnalystNone)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
         }
     }
     @ViewBuilder private func target(_ key: String, _ value: Decimal?) -> some View {
@@ -398,7 +398,7 @@ struct ResearchMarketNewsView: View {
                 }
             }
         } else {
-            Text(shell.strings.t("market.noNews")).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
+            Text(shell.strings.t(.marketNoNews)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 20)
         }
     }
 }

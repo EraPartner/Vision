@@ -47,7 +47,7 @@ public struct NativeOnboardingView: View {
         .frame(width: 672, height: 650)
         .background(theme.background)
         .environment(\.nativeNoticeCenter, shell.notices)
-        .accessibilityLabel(strings.t("onboarding.wizard.title"))
+        .accessibilityLabel(strings.t(.onboardingWizardTitle))
         .disabled(model.isCompleting)
         .onAppear { model.strings = strings }
         .onChange(of: shell.settings.language) { _, _ in model.strings = strings }
@@ -77,7 +77,7 @@ public struct NativeOnboardingView: View {
                     Text(verbatim: "Vision").font(.visionDisplayHeadline)
                 }
                 Spacer()
-                VisionDialogCloseButton(label: strings.t("aria.close")) {
+                VisionDialogCloseButton(label: strings.t(.ariaClose)) {
                     Task { await model.finish() }
                 }
                 .keyboardShortcut(.cancelAction)
@@ -132,11 +132,11 @@ public struct NativeOnboardingView: View {
                 Button(action: model.back) {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.left").accessibilityHidden(true)
-                        Text(strings.t("onboarding.back"))
+                        Text(strings.t(.onboardingBack))
                     }
                 }.buttonStyle(NativeSettingsGhostButtonStyle())
             } else {
-                Button(strings.t("onboarding.skipSetup")) { Task { await model.finish() } }
+                Button(strings.t(.onboardingSkipSetup)) { Task { await model.finish() } }
                     .buttonStyle(NativeSettingsGhostButtonStyle())
             }
             Spacer()
@@ -184,9 +184,9 @@ public struct NativeOnboardingView: View {
             .accessibilityHidden(true)
             // The web `Badge variant="secondary"` row.
             HStack(spacing: 8) {
-                welcomeBadge(strings.t("onboarding.importCSV"), symbol: "square.and.arrow.up")
-                welcomeBadge(strings.t("onboarding.step.categories.label"), symbol: "tag")
-                welcomeBadge(strings.t("onboarding.analytics"), symbol: "chart.bar")
+                welcomeBadge(strings.t(.onboardingImportCSV), symbol: "square.and.arrow.up")
+                welcomeBadge(strings.t(.onboardingStepCategoriesLabel), symbol: "tag")
+                welcomeBadge(strings.t(.onboardingAnalytics), symbol: "chart.bar")
             }
             NativeOnboardingRestoreView(onboarding: model, shell: shell)
         }.frame(maxWidth: .infinity)
@@ -284,20 +284,20 @@ public struct NativeOnboardingView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("onboarding.backup.hint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingBackupHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 Button {
                     Task { await model.finish(settingsSection: "backup") }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "folder").accessibilityHidden(true)
-                        Text(strings.t("onboarding.backup.openSettings"))
+                        Text(strings.t(.onboardingBackupOpenSettings))
                     }
                 }
                 .buttonStyle(.visionPrimary)
             }
             HStack(spacing: 12) {
                 Rectangle().fill(theme.border).frame(height: 1).accessibilityHidden(true)
-                Text(strings.t("onboarding.restore.orTitle")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingRestoreOrTitle)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     .fixedSize()
                 Rectangle().fill(theme.border).frame(height: 1).accessibilityHidden(true)
             }

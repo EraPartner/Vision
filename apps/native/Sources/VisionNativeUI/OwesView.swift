@@ -57,7 +57,7 @@ public struct OwesView: View {
             message: model.confirmationText()?.message,
             isPresented: Binding(get: { model.confirmation != nil }, set: { _ in })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelConfirmation() }
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelConfirmation() }
             VisionDialogAction(model.confirmationText()?.action ?? "", role: confirmRole) {
                 Task { await model.confirm() }
             }
@@ -73,7 +73,7 @@ public struct OwesView: View {
 
     @ViewBuilder
     private var summary: some View {
-        VisionPageHeader(title: strings.t("owesPage.title"), subtitle: strings.t("owesPage.subtitle"), symbol: symbol)
+        VisionPageHeader(title: strings.t(.owesPageTitle), subtitle: strings.t(.owesPageSubtitle), symbol: symbol)
         if model.isLoadingSummary {
             AdminCard {
                 VStack(alignment: .leading, spacing: 10) {
@@ -84,7 +84,7 @@ public struct OwesView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(strings.t("common.loading"))
+            .accessibilityLabel(strings.t(.commonLoading))
         } else {
             if model.summaryError != nil {
                 OwesErrorCard(strings: strings) { Task { await model.loadSummary(force: true) } }
@@ -93,7 +93,7 @@ public struct OwesView: View {
                 AdminCard(padding: VisionPageLayout.padding) {
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(strings.t("owesPage.totalOutstanding"))
+                            Text(strings.t(.owesPageTotalOutstanding))
                                 .font(.footnote)
                                 .foregroundStyle(theme.secondaryLabel)
                             Text(model.peopleLabel())
@@ -117,8 +117,8 @@ public struct OwesView: View {
             if items.isEmpty && model.summaryError == nil {
                 AdminCard {
                     VisionEmptyState(
-                        symbol: "person.2", title: strings.t("owesPage.noDebts"),
-                        description: strings.t("owesPage.splitToTrack")
+                        symbol: "person.2", title: strings.t(.owesPageNoDebts),
+                        description: strings.t(.owesPageSplitToTrack)
                     ) {
                         EmptyView()
                     }
@@ -156,7 +156,7 @@ public struct OwesView: View {
                             .progressViewStyle(.vision(height: Self.progressHeight))
                             .frame(width: Self.progressWidth)
                             .accessibilityLabel(
-                                strings.t("owesPage.repaymentProgress", ["recipient": item.recipientName]))
+                                strings.t(.owesPageRepaymentProgress, ["recipient": item.recipientName]))
                     }
                 }
                 MoneyText(
@@ -198,9 +198,9 @@ struct OwesErrorCard: View {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(theme.destructive)
                     .accessibilityHidden(true)
-                Text(strings.t("common.loadFailedRetry"))
+                Text(strings.t(.commonLoadFailedRetry))
                 Spacer()
-                Button(strings.t("common.retry"), action: retry)
+                Button(strings.t(.commonRetry), action: retry)
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
@@ -229,11 +229,11 @@ struct OwesPersonDetail: View {
             Button {
                 model.back()
             } label: {
-                Label(strings.t("common.back"), systemImage: "chevron.left")
+                Label(strings.t(.commonBack), systemImage: "chevron.left")
             }
             .buttonStyle(.vision(.ghost, size: .sm))
             VisionPageHeader(
-                title: person.name, subtitle: strings.t("owesPage.outstandingSplits"), symbol: Self.symbol
+                title: person.name, subtitle: strings.t(.owesPageOutstandingSplits), symbol: Self.symbol
             ) {
                 HStack(spacing: 8) {
                     Menu {
@@ -249,8 +249,8 @@ struct OwesPersonDetail: View {
                         Image(systemName: "ellipsis")
                     }
                     .visionMoreActionsMenu()
-                    .visionTooltip(strings.t("owesPage.menu"))
-                    .accessibilityLabel(strings.t("owesPage.menu"))
+                    .visionTooltip(strings.t(.owesPageMenu))
+                    .accessibilityLabel(strings.t(.owesPageMenu))
                     Button(strings.t(model.isSettlingAll ? "owesPage.settleAll.loading" : "owesPage.settleAll.button")) {
                         model.requestSettleAll()
                     }
@@ -276,14 +276,14 @@ struct OwesPersonDetail: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(strings.t("common.loading"))
+            .accessibilityLabel(strings.t(.commonLoading))
         } else {
             if model.splitsError != nil {
                 OwesErrorCard(strings: strings) { Task { await model.loadSplits(force: true) } }
             }
             if items.isEmpty {
                 AdminCard {
-                    VisionEmptyState(symbol: "checkmark", title: strings.t("owesPage.allSettled")) {
+                    VisionEmptyState(symbol: "checkmark", title: strings.t(.owesPageAllSettled)) {
                         EmptyView()
                     }
                 }
@@ -333,7 +333,7 @@ struct OwesPersonDetail: View {
                     ProgressView(value: OwesModel.progress(paid: split.amountPaid, of: split.amount))
                         .progressViewStyle(.vision(height: OwesView.progressHeight))
                         .frame(width: OwesView.progressWidth)
-                        .accessibilityLabel(strings.t("owesPage.repaymentProgress", ["recipient": person.name]))
+                        .accessibilityLabel(strings.t(.owesPageRepaymentProgress, ["recipient": person.name]))
                     Text(
                         verbatim: "\(model.money(split.amountPaid, currency: currency)) / \(model.money(split.amount, currency: currency))"
                     )
@@ -348,10 +348,10 @@ struct OwesPersonDetail: View {
             Button {
                 model.openPayment(split)
             } label: {
-                Label(strings.t("owesPage.recordPayment"), systemImage: "banknote")
+                Label(strings.t(.owesPageRecordPayment), systemImage: "banknote")
             }
             .buttonStyle(.vision(.outline, size: .sm))
-            .accessibilityLabel("\(strings.t("owesPage.recordPayment")): \(context)")
+            .accessibilityLabel("\(strings.t(.owesPageRecordPayment)): \(context)")
             splitMenu(split, context: context)
         }
         .padding(.leading, 16)
@@ -365,14 +365,14 @@ struct OwesPersonDetail: View {
             Button {
                 Task { await model.settle(split.id) }
             } label: {
-                Label(strings.t("owesPage.markSettled"), systemImage: "checkmark")
+                Label(strings.t(.owesPageMarkSettled), systemImage: "checkmark")
             }
             .disabled(model.settlePending)
             Divider()
             Button(role: .destructive) {
                 model.requestDeleteSplit(split.id)
             } label: {
-                Label(strings.t("owesPage.deleteSplit"), systemImage: "trash")
+                Label(strings.t(.owesPageDeleteSplit), systemImage: "trash")
             }
             .disabled(model.deletePending)
         } label: {
@@ -382,7 +382,7 @@ struct OwesPersonDetail: View {
         .buttonStyle(.vision(.ghost, size: .iconSm))
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel(strings.t("owesPage.rowMenu", ["name": context]))
+        .accessibilityLabel(strings.t(.owesPageRowMenu, ["name": context]))
     }
 }
 
@@ -412,10 +412,10 @@ struct OwesRecentTransactions: View {
             } else if model.recent.isEmpty {
                 AdminCard {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(strings.t("owesPage.recentTransactionsTitle"))
+                        Text(strings.t(.owesPageRecentTransactionsTitle))
                             .font(Font.visionTitle3)
                             .accessibilityAddTraits(.isHeader)
-                        VisionEmptyState(symbol: OwesPersonDetail.symbol, title: strings.t("owesPage.noRecentTransactions")) {
+                        VisionEmptyState(symbol: OwesPersonDetail.symbol, title: strings.t(.owesPageNoRecentTransactions)) {
                             EmptyView()
                         }
                     }
@@ -423,15 +423,15 @@ struct OwesRecentTransactions: View {
             } else {
                 AdminCard(padding: 0) {
                     LocalDataTable(
-                        title: strings.t("owesPage.recentTransactionsTitle"),
-                        subtitle: strings.t("owesPage.recentTransactionsSubtitle", ["name": person.name]),
+                        title: strings.t(.owesPageRecentTransactionsTitle),
+                        subtitle: strings.t(.owesPageRecentTransactionsSubtitle, ["name": person.name]),
                         columns: columns, rows: model.recentRows, totalCount: model.recent.count,
                         query: Binding(get: { model.recentQuery }, set: { model.recentQuery = $0 }),
                         filterValues: { key in model.recentFilterValues(key) }, strings: strings,
                         serverTotal: model.recentTotal, isFetchingMore: model.isFetchingMoreRecent,
                         hasMore: model.recentHasMore
                     ) {
-                        Text(strings.t("owesPage.noRecentTransactions"))
+                        Text(strings.t(.owesPageNoRecentTransactions))
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     .rowAppeared { id in Task { await model.recentRowAppeared(id) } }
@@ -446,12 +446,12 @@ struct OwesRecentTransactions: View {
 
     private var columns: [LocalDataColumn<OwesRecentRow>] {
         [
-            LocalDataColumn(key: "date", title: strings.t("txPage.col.date"), width: 120, minWidth: 100) { row in
+            LocalDataColumn(key: "date", title: strings.t(.txPageColDate), width: 120, minWidth: 100) { row in
                 Text(row.date.isEmpty ? "—" : VisionFormat.appDate(row.date, format: settings.dateFormat))
                     .monospacedDigit()
             },
             LocalDataColumn(
-                key: "description", title: strings.t("txPage.field.description"), width: 180, minWidth: 180,
+                key: "description", title: strings.t(.txPageFieldDescription), width: 180, minWidth: 180,
                 flexible: true
             ) { row in
                 Button(row.description) {
@@ -460,16 +460,16 @@ struct OwesRecentTransactions: View {
                 .buttonStyle(.visionLink)
                 .lineLimit(1)
             },
-            LocalDataColumn(key: "category", title: strings.t("txPage.col.category"), width: 180, minWidth: 180) { row in
+            LocalDataColumn(key: "category", title: strings.t(.txPageColCategory), width: 180, minWidth: 180) { row in
                 Text(row.category).lineLimit(1)
             },
             LocalDataColumn(
-                key: "amount", title: strings.t("txPage.col.amount"), width: 120, minWidth: 100, alignment: .trailing
+                key: "amount", title: strings.t(.txPageColAmount), width: 120, minWidth: 100, alignment: .trailing
             ) { row in
                 MoneyText(amount: row.amount, currency: row.currency, settings: settings)
             },
             LocalDataColumn(
-                key: "bankAccount", title: strings.t("txPage.field.bankAccount"), width: 160, minWidth: 160
+                key: "bankAccount", title: strings.t(.txPageFieldBankAccount), width: 160, minWidth: 160
             ) { row in
                 Text(row.bankAccount).lineLimit(1)
             },
@@ -495,33 +495,33 @@ struct OwesPaymentSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("owesPage.recordDialog.title"), closeLabel: strings.t("common.close"),
+                title: strings.t(.owesPageRecordDialogTitle), closeLabel: strings.t(.commonClose),
                 onClose: { model.closePayment() })
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("owesPage.recordDialog.amount"))
+                Text(strings.t(.owesPageRecordDialogAmount))
                     .font(.callout.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 TextField(
-                    strings.t("owesPage.recordDialog.placeholder"),
+                    strings.t(.owesPageRecordDialogPlaceholder),
                     text: Binding(get: { model.payment?.amountText ?? "" }, set: { model.setPaymentAmount($0) })
                 )
                 .textFieldStyle(.vision)
                 .focused($amountFocused)
                 .onSubmit(submit)
-                .accessibilityLabel(strings.t("owesPage.recordDialog.amount"))
+                .accessibilityLabel(strings.t(.owesPageRecordDialogAmount))
                 if model.payment?.invalid == true {
-                    Text(strings.t("owesPage.recordDialog.invalidAmount"))
+                    Text(strings.t(.owesPageRecordDialogInvalidAmount))
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                 }
                 if let payment = model.payment {
-                    Text(strings.t("owesPage.recordDialog.remaining", ["amount": model.money(payment.remaining, currency: payment.currency)]))
+                    Text(strings.t(.owesPageRecordDialogRemaining, ["amount": model.money(payment.remaining, currency: payment.currency)]))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
             VisionDialogFooter {
-                Button(strings.t("owesPage.recordDialog.cancel")) { model.closePayment() }
+                Button(strings.t(.owesPageRecordDialogCancel)) { model.closePayment() }
                     .buttonStyle(.visionOutline)
                     .keyboardShortcut(.cancelAction)
                 Button(action: submit) {

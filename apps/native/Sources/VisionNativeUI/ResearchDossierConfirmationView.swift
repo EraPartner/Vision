@@ -27,7 +27,7 @@ struct ResearchDossierConfirmationView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { model.cancelPendingReview() }.keyboardShortcut(.cancelAction)
+                Button(strings.t(.commonCancel)) { model.cancelPendingReview() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(.visionOutline)
                 Button(strings.t(review.confirmKey), role: review.destructive ? .destructive : nil) {
                     Task { await model.confirmPendingReview() }

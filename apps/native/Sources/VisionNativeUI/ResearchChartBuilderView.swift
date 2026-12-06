@@ -20,13 +20,13 @@ public struct ResearchChartBuilderView: View {
                 if model.state.series.isEmpty {
                     ResearchCard {
                         VisionEmptyState(
-                            symbol: "chart.xyaxis.line", title: strings.t("research.builder.emptyTitle"),
-                            description: strings.t("research.builder.emptyHint")
+                            symbol: "chart.xyaxis.line", title: strings.t(.researchBuilderEmptyTitle),
+                            description: strings.t(.researchBuilderEmptyHint)
                         ) {}.padding(.vertical, 46)
                     }
                 } else {
                     ResearchCard {
-                        Text(strings.t("research.builder.chartHelp")).font(.callout).foregroundStyle(
+                        Text(strings.t(.researchBuilderChartHelp)).font(.callout).foregroundStyle(
                             theme.secondaryLabel)
                         if model.isLoading || model.isPreparing && model.presentation == nil {
                             ProgressView().frame(maxWidth: .infinity).frame(height: 400)
@@ -47,7 +47,7 @@ public struct ResearchChartBuilderView: View {
         .visionDialog(
             isPresented: $model.isSaveDialogPresented,
             metrics: VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0),
-            accessibilityTitle: strings.t("research.builder.saveAsTitle")
+            accessibilityTitle: strings.t(.researchBuilderSaveAsTitle)
         ) { ResearchChartBuilderSaveSheet(model: model, shell: shell) }
         .visionConfirmationDialog(
             title: strings.t(
@@ -58,7 +58,7 @@ public struct ResearchChartBuilderView: View {
                     ? "research.builder.shareReplaceDescription" : "research.builder.newDescription"),
             isPresented: Binding(get: { model.pendingConfirmation != nil }, set: { if !$0 { model.cancelPending() } })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelPending() }
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelPending() }
             VisionDialogAction(
                 strings.t(
                     model.pendingConfirmation == .share ? "research.builder.openShared" : "research.builder.newChart")
@@ -67,24 +67,24 @@ public struct ResearchChartBuilderView: View {
     }
     private var header: some View {
         VisionPageHeader(
-            title: strings.t("research.builder.title"), subtitle: strings.t("research.builder.subtitle"),
+            title: strings.t(.researchBuilderTitle), subtitle: strings.t(.researchBuilderSubtitle),
             symbol: VisionPageSymbol.of("/research/charts", fallback: "chart.bar.xaxis")
         ) {
             Menu {
-                Button(strings.t("research.builder.newChart")) { model.requestNew() }
-                Button(strings.t("research.builder.copyLink")) { Task { await model.copyShareLink() } }
+                Button(strings.t(.researchBuilderNewChart)) { model.requestNew() }
+                Button(strings.t(.researchBuilderCopyLink)) { Task { await model.copyShareLink() } }
                 Divider()
-                Button(strings.t("research.builder.deleteSavedLayout"), role: .destructive) {
+                Button(strings.t(.researchBuilderDeleteSavedLayout), role: .destructive) {
                     Task { await model.deleteLayout() }
                 }.disabled(model.activeLayout == nil)
             } label: {
                 Image(systemName: "ellipsis")
             }
-            .visionMoreActionsMenu().accessibilityLabel(strings.t("research.builder.menu")).disabled(!controlsEnabled)
+            .visionMoreActionsMenu().accessibilityLabel(strings.t(.researchBuilderMenu)).disabled(!controlsEnabled)
             Button {
                 model.isSaveDialogPresented = true
             } label: {
-                Label(strings.t("research.builder.saveAs"), systemImage: "square.and.arrow.down")
+                Label(strings.t(.researchBuilderSaveAs), systemImage: "square.and.arrow.down")
             }.buttonStyle(.visionPrimary).disabled(!controlsEnabled)
         }
     }
@@ -98,14 +98,14 @@ public struct ResearchChartBuilderView: View {
                     model.storageStatus == .failed ? theme.destructive : theme.secondaryLabel)
             }.disabled(!controlsEnabled)
             if !model.isStorageLoaded && model.storageStatus == .failed {
-                Button(strings.t("common.retry")) { Task { await model.retryStorageLoad() } }
+                Button(strings.t(.commonRetry)) { Task { await model.retryStorageLoad() } }
                     .buttonStyle(.visionOutline)
             }
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Toggle(strings.t("research.builder.logScale"), isOn: state(\.logLeft)).toggleStyle(.visionSwitch)
-                    Toggle(strings.t("research.builder.rebase"), isOn: state(\.rebase)).toggleStyle(.visionSwitch)
-                    Text(strings.t("research.builder.presets")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Toggle(strings.t(.researchBuilderLogScale), isOn: state(\.logLeft)).toggleStyle(.visionSwitch)
+                    Toggle(strings.t(.researchBuilderRebase), isOn: state(\.rebase)).toggleStyle(.visionSwitch)
+                    Text(strings.t(.researchBuilderPresets)).font(.caption).foregroundStyle(theme.secondaryLabel)
                     ViewThatFits(in: .horizontal) {
                         HStack { presets }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 125))], alignment: .leading, spacing: 8) {
@@ -115,12 +115,12 @@ public struct ResearchChartBuilderView: View {
                 }.padding(.top, 12).disabled(!controlsEnabled)
             } label: {
                 HStack {
-                    Text(strings.t("research.builder.options"))
+                    Text(strings.t(.researchBuilderOptions))
                     if model.state.logLeft || model.state.rebase {
                         Text(
                             [
-                                model.state.logLeft ? strings.t("research.builder.logScale") : nil,
-                                model.state.rebase ? strings.t("research.builder.rebase") : nil,
+                                model.state.logLeft ? strings.t(.researchBuilderLogScale) : nil,
+                                model.state.rebase ? strings.t(.researchBuilderRebase) : nil,
                             ].compactMap { $0 }.joined(separator: " · ")
                         ).font(.caption).foregroundStyle(theme.secondaryLabel)
                     }
@@ -129,20 +129,20 @@ public struct ResearchChartBuilderView: View {
         }
     }
     private var layoutPicker: some View {
-        var options = [VisionSelectOption(value: "", title: strings.t("research.builder.unnamedDraft"))]
+        var options = [VisionSelectOption(value: "", title: strings.t(.researchBuilderUnnamedDraft))]
         options += model.library.layouts.map { VisionSelectOption(value: $0.id, title: $0.name) }
         return VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t("research.builder.layout")).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
+            Text(strings.t(.researchBuilderLayout)).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
             VisionSelect(
                 selection: Binding(
                     get: { model.library.activeLayoutId ?? "" },
                     set: { model.selectLayout(id: $0.isEmpty ? nil : $0) }),
-                options: options, accessibilityLabel: strings.t("research.builder.layout"), expands: true)
+                options: options, accessibilityLabel: strings.t(.researchBuilderLayout), expands: true)
         }.frame(maxWidth: 320)
     }
     private var rangePicker: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t("research.builder.range")).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
+            Text(strings.t(.researchBuilderRange)).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
             VisionSegmentedControl(
                 selection: Binding(
                     get: { model.state.range },
@@ -153,7 +153,7 @@ public struct ResearchChartBuilderView: View {
                     }),
                 values: ResearchRangeOption.research.map(\.range),
                 title: { strings.t("research.range." + $0) }, size: .sm, compact: true
-            ).fixedSize().accessibilityLabel(strings.t("research.builder.range"))
+            ).fixedSize().accessibilityLabel(strings.t(.researchBuilderRange))
         }
     }
     private var presets: some View {
@@ -173,15 +173,15 @@ public struct ResearchChartBuilderView: View {
     private var oscillator: some View {
         ResearchCard {
             HStack {
-                Text(strings.t("research.builder.oscillator")).font(.researchCardTitle)
+                Text(strings.t(.researchBuilderOscillator)).font(.researchCardTitle)
                 Spacer()
                 VisionSelect(
                     selection: state(\.oscillator),
                     options: [
-                        VisionSelectOption(value: ResearchChartOscillator.off, title: strings.t("research.builder.oscNone")),
+                        VisionSelectOption(value: ResearchChartOscillator.off, title: strings.t(.researchBuilderOscNone)),
                         VisionSelectOption(value: ResearchChartOscillator.rsi, title: "RSI"),
                         VisionSelectOption(value: ResearchChartOscillator.macd, title: "MACD"),
-                    ], accessibilityLabel: strings.t("research.builder.oscillator")
+                    ], accessibilityLabel: strings.t(.researchBuilderOscillator)
                 ).frame(width: 135).disabled(!controlsEnabled)
             }
             if model.state.oscillator != .off {
@@ -198,7 +198,7 @@ public struct ResearchChartBuilderView: View {
         }
     }
     private func emptyChart(height: CGFloat) -> some View {
-        Text(strings.t("market.noChartData")).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).frame(
+        Text(strings.t(.marketNoChartData)).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).frame(
             height: height)
     }
     private func state<Value>(_ path: WritableKeyPath<ResearchChartBuilderState, Value>) -> Binding<Value> {
@@ -217,7 +217,7 @@ public struct ResearchChartBuilderView: View {
         var marks = model.state.series.enumerated().map { index, series in
             ResearchChartBuilderMark(
                 id: series.id,
-                label: series.label + (series.field == .volume ? " " + strings.t("research.builder.volume") : ""),
+                label: series.label + (series.field == .volume ? " " + strings.t(.researchBuilderVolume) : ""),
                 kind: series.type == .candlestick && series.field != .price ? .line : series.type, axis: series.axis,
                 color: ResearchCompareStyle.color(index, palette: theme.palette),
                 opacity: series.field == .volume ? 0.4 : series.type == .bar ? 0.5 : 0.18,

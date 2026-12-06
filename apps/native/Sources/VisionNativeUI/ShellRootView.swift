@@ -277,12 +277,12 @@ public struct ShellRootView: View {
         // `UnsavedChangesProvider`'s Leave this page? alert. The buttons decide; the binding
         // only reads, so a dismissal never drops the held navigation by itself.
         .visionAlert(
-            title: model.strings.t("unsavedChanges.title"),
-            message: model.strings.t("unsavedChanges.description"),
+            title: model.strings.t(.unsavedChangesTitle),
+            message: model.strings.t(.unsavedChangesDescription),
             isPresented: Binding(get: { model.leaveConfirmation != nil }, set: { _ in })
         ) {
-            VisionDialogAction(model.strings.t("unsavedChanges.stay"), role: .cancel) { model.stayOnPage() }
-            VisionDialogAction(model.strings.t("unsavedChanges.leave"), role: .destructive) { model.leavePage() }
+            VisionDialogAction(model.strings.t(.unsavedChangesStay), role: .cancel) { model.stayOnPage() }
+            VisionDialogAction(model.strings.t(.unsavedChangesLeave), role: .destructive) { model.leavePage() }
         }
         .onChange(of: model.isSidebarVisible) { _, visible in
             let target: NavigationSplitViewVisibility = visible ? .all : .detailOnly
@@ -415,7 +415,7 @@ struct NativeSidebar: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(model.strings.t("nav.primary"))
+            .accessibilityLabel(model.strings.t(.navPrimary))
             footer
         }
         .overlay(alignment: .top) { skipLink }
@@ -548,7 +548,7 @@ struct NativeSidebar: View {
     @ViewBuilder
     private var skipLink: some View {
         if let skipToContent {
-            Button(model.strings.t("layout.skipToContent"), action: skipToContent)
+            Button(model.strings.t(.layoutSkipToContent), action: skipToContent)
                 .buttonStyle(.visionPrimary)
                 .focused($skipFocused)
                 .opacity(skipFocused ? 1 : 0)
@@ -569,11 +569,11 @@ struct NativeSidebar: View {
                 // before the text would wrap.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) {
-                        Text(model.strings.t("commandPalette.hint")).fixedSize()
+                        Text(model.strings.t(.commandPaletteHint)).fixedSize()
                         Spacer(minLength: 4)
                         Text("⌘K").font(.caption).foregroundStyle(.tertiary).fixedSize()
                     }
-                    Text(model.strings.t("commandPalette.hint")).lineLimit(1).truncationMode(.tail)
+                    Text(model.strings.t(.commandPaletteHint)).lineLimit(1).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -586,7 +586,7 @@ struct NativeSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(model.strings.t("commandPalette.openLabel"))
+        .accessibilityLabel(model.strings.t(.commandPaletteOpenLabel))
     }
 
     /// AppSidebar's Vision logo button (`aria.toggleSidebar`): the app's icon and name; a
@@ -606,7 +606,7 @@ struct NativeSidebar: View {
         }
         .buttonStyle(.plain)
         // No tooltip: the web button carries only its aria-label.
-        .accessibilityLabel(model.strings.t("aria.toggleSidebar"))
+        .accessibilityLabel(model.strings.t(.ariaToggleSidebar))
     }
 
     /// AppSidebar's header collapse button; ⌃⌘S and View › Toggle Sidebar bring it back.
@@ -621,7 +621,7 @@ struct NativeSidebar: View {
         }
         .buttonStyle(.plain)
         // No tooltip: the web button carries only its aria-label.
-        .accessibilityLabel(model.strings.t("aria.collapseSidebar"))
+        .accessibilityLabel(model.strings.t(.ariaCollapseSidebar))
     }
 
     private var footer: some View {
@@ -664,7 +664,7 @@ struct NativeSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SidebarRowButtonStyle(isActive: isActive))
-        .accessibilityValue(updateReady ? model.strings.t("layout.updateReady") : "")
+        .accessibilityValue(updateReady ? model.strings.t(.layoutUpdateReady) : "")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

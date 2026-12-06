@@ -18,7 +18,7 @@ struct ResearchMarketActionSheet: View {
                         : model.step == .new
                             ? "addInvFromMarket.title.create" : "addInvFromMarket.title.transaction",
                     ["symbol": model.quote?.symbol ?? ""]),
-                closeLabel: strings.t("common.close"), onClose: { model.close() }
+                closeLabel: strings.t(.commonClose), onClose: { model.close() }
             )
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -34,9 +34,9 @@ struct ResearchMarketActionSheet: View {
                     }
                     if model.hasUncertainWrite {
                         HStack(spacing: 8) {
-                            Button(strings.t("nav.portfolio")) { shell.navigate(to: "/portfolio") }
+                            Button(strings.t(.navPortfolio)) { shell.navigate(to: "/portfolio") }
                                 .buttonStyle(.visionOutline)
-                            Button(strings.t("common.retry")) { Task { await model.acknowledgeUncertainWrite() } }
+                            Button(strings.t(.commonRetry)) { Task { await model.acknowledgeUncertainWrite() } }
                                 .buttonStyle(.visionOutline)
                         }
                     }
@@ -48,7 +48,7 @@ struct ResearchMarketActionSheet: View {
             if model.step != .choose {
                 // `DialogFooter sm:justify-between`: Back on the left, the submit action on the right.
                 HStack(spacing: 8) {
-                    Button(strings.t("addInv.back")) { model.step = .choose }.buttonStyle(.visionOutline)
+                    Button(strings.t(.addInvBack)) { model.step = .choose }.buttonStyle(.visionOutline)
                     Spacer(minLength: 0)
                     Button(strings.t(model.step == .new ? "addInv.create" : "addPortTxn.record")) {
                         Task {
@@ -80,15 +80,15 @@ struct ResearchMarketActionSheet: View {
     }
     private var choices: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(strings.t("addInvFromMarket.prompt", ["symbol": model.quote?.symbol ?? ""]))
+            Text(strings.t(.addInvFromMarketPrompt, ["symbol": model.quote?.symbol ?? ""]))
                 .font(.footnote).foregroundStyle(theme.secondaryLabel)
             if let holding = model.holding {
                 Button {
                     model.step = .transaction
                 } label: {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(strings.t("form.addTransaction.title")).font(.body.weight(.medium))
-                        Text(strings.t("addInvFromMarket.option.addTxnDesc", ["name": holding.name])).font(.caption)
+                        Text(strings.t(.formAddTransactionTitle)).font(.body.weight(.medium))
+                        Text(strings.t(.addInvFromMarketOptionAddTxnDesc, ["name": holding.name])).font(.caption)
                             .foregroundStyle(theme.secondaryLabel)
                     }.lineLimit(nil).fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +98,7 @@ struct ResearchMarketActionSheet: View {
                 model.step = .new
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(strings.t("addInvFromMarket.option.createNew")).font(.body.weight(.medium))
+                    Text(strings.t(.addInvFromMarketOptionCreateNew)).font(.body.weight(.medium))
                     Text(
                         strings.t(
                             model.holding == nil
@@ -115,15 +115,15 @@ struct ResearchMarketActionSheet: View {
             newField("addInv.label.name", \.name, limit: 100)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    fieldLabel(strings.t("addInv.label.ticker"))
+                    fieldLabel(strings.t(.addInvLabelTicker))
                     TextField("", text: .constant(model.quote?.symbol ?? "")).textFieldStyle(.vision).disabled(true)
-                        .accessibilityLabel(strings.t("addInv.label.ticker"))
+                        .accessibilityLabel(strings.t(.addInvLabelTicker))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    fieldLabel(strings.t("addInv.label.currency"))
+                    fieldLabel(strings.t(.addInvLabelCurrency))
                     VisionSelect(
                         selection: $model.investment.currency, options: currencyOptions,
-                        accessibilityLabel: strings.t("addInv.label.currency"), expands: true)
+                        accessibilityLabel: strings.t(.addInvLabelCurrency), expands: true)
                 }
             }
             newField("addInv.label.currentPrice", \.currentPrice)
@@ -133,12 +133,12 @@ struct ResearchMarketActionSheet: View {
     private var transaction: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                fieldLabel(strings.t("addPortTxn.type"))
+                fieldLabel(strings.t(.addPortTxnType))
                 VisionSelect(
                     selection: $model.trade.type,
                     options: ["buy", "sell", "dividend", "fee", "tax"].map {
                         VisionSelectOption(value: $0, title: strings.t("portfolio.txnType." + $0))
-                    }, accessibilityLabel: strings.t("addPortTxn.type"), expands: true)
+                    }, accessibilityLabel: strings.t(.addPortTxnType), expands: true)
             }
             dateField("addPortTxn.date", \.date)
             if ["buy", "sell"].contains(model.trade.type) {
@@ -147,7 +147,7 @@ struct ResearchMarketActionSheet: View {
             }
             tradeField("addPortTxn.totalAmount", \.amount, variables: ["currency": model.holding?.currency.rawValue ?? ReportingFallbackCurrency.euro.rawValue])
             if model.deriveUnits, model.unitMath?["isConsistent"] == .bool(false) {
-                Text(strings.t("addPortTxn.error.twoOfThreeRequired")).font(.caption).foregroundStyle(theme.destructive)
+                Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.caption).foregroundStyle(theme.destructive)
             }
             if let amount = model.unitMath?["derivedAmount"]?.decimalValue {
                 Text(ResearchMarketDisplay.money(amount, currency: model.holding?.currency.rawValue ?? ReportingFallbackCurrency.euro.rawValue, shell: shell))
@@ -160,25 +160,25 @@ struct ResearchMarketActionSheet: View {
                 }
                 if model.trade.type == "dividend" {
                     VStack(alignment: .leading, spacing: 8) {
-                        fieldLabel(strings.t("addPortTxn.dividendAmountConvention"))
+                        fieldLabel(strings.t(.addPortTxnDividendAmountConvention))
                         VisionSelect(
                             selection: $model.trade.dividendConvention,
                             options: ["unknown", "gross", "net"].map {
                                 VisionSelectOption(value: $0, title: strings.t("addPortTxn.dividendConvention." + $0))
-                            }, accessibilityLabel: strings.t("addPortTxn.dividendAmountConvention"), expands: true)
-                        Text(strings.t("addPortTxn.dividendConvention.help")).font(.footnote).foregroundStyle(
+                            }, accessibilityLabel: strings.t(.addPortTxnDividendAmountConvention), expands: true)
+                        Text(strings.t(.addPortTxnDividendConventionHelp)).font(.footnote).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }
-                Toggle(strings.t("addPortTxn.recurring"), isOn: $model.trade.isRecurring).toggleStyle(.visionSwitch)
+                Toggle(strings.t(.addPortTxnRecurring), isOn: $model.trade.isRecurring).toggleStyle(.visionSwitch)
                 if model.trade.isRecurring {
                     VStack(alignment: .leading, spacing: 8) {
-                        fieldLabel(strings.t("addPortTxn.interval"))
+                        fieldLabel(strings.t(.addPortTxnInterval))
                         VisionSelect(
                             selection: $model.trade.recurrenceInterval,
                             options: ["daily", "weekly", "biweekly", "monthly", "quarterly", "yearly"].map {
                                 VisionSelectOption(value: $0, title: strings.t("addPortTxn.recurrence." + $0))
-                            }, accessibilityLabel: strings.t("addPortTxn.interval"), expands: true)
+                            }, accessibilityLabel: strings.t(.addPortTxnInterval), expands: true)
                     }
                     dateField("addPortTxn.endDate", \.recurrenceEndDate)
                 }
@@ -195,16 +195,16 @@ struct ResearchMarketActionSheet: View {
                 HStack {
                     Text(selected?.name ?? "")
                     Spacer()
-                    Button(strings.t("addPortTxn.broker.change")) { showsBrokerPicker = true }
+                    Button(strings.t(.addPortTxnBrokerChange)) { showsBrokerPicker = true }
                         .buttonStyle(.visionOutline)
                 }
             } else {
-                fieldLabel(strings.t("addPortTxn.broker"))
+                fieldLabel(strings.t(.addPortTxnBroker))
                 VisionSelect(
                     selection: Binding(
                         get: { model.effectiveBrokerId },
                         set: { model.trade.broker = $0.map { .account($0) } ?? .unassigned }),
-                    options: brokerOptions, accessibilityLabel: strings.t("addPortTxn.broker"), expands: true)
+                    options: brokerOptions, accessibilityLabel: strings.t(.addPortTxnBroker), expands: true)
             }
         }
     }
@@ -214,7 +214,7 @@ struct ResearchMarketActionSheet: View {
         return codes.map { VisionSelectOption(value: $0, title: $0) }
     }
     private var brokerOptions: [VisionSelectOption<AccountID?>] {
-        var options = [VisionSelectOption<AccountID?>(value: nil, title: strings.t("addPortTxn.broker.unassigned"))]
+        var options = [VisionSelectOption<AccountID?>(value: nil, title: strings.t(.addPortTxnBrokerUnassigned))]
         options += model.brokers.map { VisionSelectOption<AccountID?>(value: Optional($0.id), title: $0.name) }
         return options
     }

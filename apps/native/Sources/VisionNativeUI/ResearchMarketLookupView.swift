@@ -17,28 +17,28 @@ public struct ResearchMarketLookupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // The web PageHeader: the sidebar icon tile and the title, without a subtitle.
-                VisionPageHeader(title: strings.t("marketLookup.title"), subtitle: "", symbol: "chart.xyaxis.line") {
+                VisionPageHeader(title: strings.t(.marketLookupTitle), subtitle: "", symbol: "chart.xyaxis.line") {
                     if let quote = model.quote, !model.isProviderAsset {
                         Menu {
-                            Button(strings.t("addWatchlist.title")) {
+                            Button(strings.t(.addWatchlistTitle)) {
                                 watchlistAdd.begin(
                                     prefill: .init(
                                         symbol: quote.symbol, name: quote.name ?? quote.symbol, type: quote.type,
                                         currency: quote.currency, price: quote.price),
                                     numberFormat: shell.settings.numberFormat)
                             }
-                            Button(strings.t("research.mapping.button")) { Task { await model.mapping.begin() } }
+                            Button(strings.t(.researchMappingButton)) { Task { await model.mapping.begin() } }
                         } label: {
                             Image(systemName: "ellipsis")
                         }
-                        .visionMoreActionsMenu().accessibilityLabel(strings.t("marketLookup.menu"))
+                        .visionMoreActionsMenu().accessibilityLabel(strings.t(.marketLookupMenu))
                         addPortfolioButton
                     }
                 }
                 ResearchSymbolSearchView(
                     text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
                     items: model.search.items, isOpen: model.search.isOpen, isFetching: model.search.isSearching,
-                    isError: model.search.error != nil, placeholder: strings.t("market.searchPlaceholder"),
+                    isError: model.search.error != nil, placeholder: strings.t(.marketSearchPlaceholder),
                     autoFocus: true, shell: shell
                 ) { item in
                     if let symbol = item.symbol { shell.navigate(to: model.selectSymbol(symbol).string) }
@@ -50,13 +50,13 @@ public struct ResearchMarketLookupView: View {
                         } else if let quote = model.quote {
                             quoteHero(quote)
                         } else {
-                            Text(strings.t("market.noQuote", ["symbol": symbol])).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.marketNoQuote, ["symbol": symbol])).foregroundStyle(theme.secondaryLabel)
                                 .padding(.vertical, 30).frame(maxWidth: .infinity)
                         }
                     }
                     ResearchCard {
                         HStack {
-                            Text(strings.t("market.priceChart")).font(.researchCardTitle)
+                            Text(strings.t(.marketPriceChart)).font(.researchCardTitle)
                             Spacer()
                             VisionSegmentedControl(
                                 selection: Binding(
@@ -64,7 +64,7 @@ public struct ResearchMarketLookupView: View {
                                     set: { shell.replace(with: model.selectRange($0).string) }),
                                 values: ResearchRangeOption.lookup.map(\.range),
                                 title: { strings.t("research.range." + $0) }
-                            ).accessibilityLabel(strings.t("market.priceChart")).frame(maxWidth: 510)
+                            ).accessibilityLabel(strings.t(.marketPriceChart)).frame(maxWidth: 510)
                         }
                         if model.isChartFetching || model.isResolvingProvider {
                             ProgressView().frame(maxWidth: .infinity).frame(height: 320)
@@ -73,7 +73,7 @@ public struct ResearchMarketLookupView: View {
                                 data: chart, range: model.state.range.range, positive: (model.quote?.change ?? 0) >= 0,
                                 showsVolume: !model.isProviderAsset, shell: shell)
                         } else {
-                            Text(strings.t("market.noChartData")).foregroundStyle(theme.secondaryLabel).frame(
+                            Text(strings.t(.marketNoChartData)).foregroundStyle(theme.secondaryLabel).frame(
                                 maxWidth: .infinity
                             ).frame(height: 320)
                         }
@@ -81,16 +81,16 @@ public struct ResearchMarketLookupView: View {
                     if !model.isProviderAsset {
                         if let quote = model.quote { tradingInfo(quote) }
                         ResearchCard {
-                            Text(strings.t("research.details")).font(.researchCardTitle)
+                            Text(strings.t(.researchDetails)).font(.researchCardTitle)
                             VisionSegmentedControl(
                                 selection: Binding(
                                     get: { model.state.tab }, set: { shell.replace(with: model.selectTab($0).string) }),
                                 options: [
-                                    VisionSegmentOption(value: ResearchLookupTab.fundamentals, title: strings.t("market.fundamentals")),
-                                    VisionSegmentOption(value: ResearchLookupTab.analyst, title: strings.t("market.analystRatings")),
-                                    VisionSegmentOption(value: ResearchLookupTab.news, title: strings.t("market.latestNews")),
+                                    VisionSegmentOption(value: ResearchLookupTab.fundamentals, title: strings.t(.marketFundamentals)),
+                                    VisionSegmentOption(value: ResearchLookupTab.analyst, title: strings.t(.marketAnalystRatings)),
+                                    VisionSegmentOption(value: ResearchLookupTab.news, title: strings.t(.marketLatestNews)),
                                 ]
-                            ).accessibilityLabel(strings.t("research.details")).frame(maxWidth: 500)
+                            ).accessibilityLabel(strings.t(.researchDetails)).frame(maxWidth: 500)
                             if model.isDetailFetching
                                 && (model.state.tab == .analyst
                                     ? model.analyst == nil
@@ -109,8 +109,8 @@ public struct ResearchMarketLookupView: View {
                 } else {
                     ResearchCard {
                         VisionEmptyState(
-                            symbol: "magnifyingglass", title: strings.t("market.searchTicker"),
-                            description: strings.t("market.searchHint")
+                            symbol: "magnifyingglass", title: strings.t(.marketSearchTicker),
+                            description: strings.t(.marketSearchHint)
                         ) {}.padding(.vertical, 50)
                     }
                 }
@@ -133,14 +133,14 @@ public struct ResearchMarketLookupView: View {
         .visionDialog(
             isPresented: Binding(get: { model.mapping.isPresented }, set: { if !$0 { model.mapping.close() } }),
             metrics: VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0),
-            accessibilityTitle: strings.t("research.mapping.title")
+            accessibilityTitle: strings.t(.researchMappingTitle)
         ) {
             ResearchMarketMappingSheet(model: model.mapping, shell: shell)
         }
         // Presented from the screen, above the mapping dialog, as the web `AlertDialog` is. The
         // buttons decide: `remove()` reads `pendingRemoval`, so a dismissal must not clear it first.
         .visionConfirmationDialog(
-            title: strings.t("research.mapping.remove"),
+            title: strings.t(.researchMappingRemove),
             message: { mapping in
                 strings.t(
                     "research.mapping.removeDesc",
@@ -148,8 +148,8 @@ public struct ResearchMarketLookupView: View {
             },
             item: Binding(get: { model.mapping.pendingRemoval }, set: { _ in })
         ) { _ in
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.mapping.pendingRemoval = nil }
-            VisionDialogAction(strings.t("common.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.mapping.pendingRemoval = nil }
+            VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 Task { await model.mapping.remove() }
             }
         }
@@ -179,7 +179,7 @@ public struct ResearchMarketLookupView: View {
             systemImage: "plus"
         ) {
             let date = VisionFormat.appDate(Date(), format: shell.settings.dateFormat, timeZone: .current)
-            Task { await model.action.begin(notes: strings.t("addInvFromMarket.notesDefault", ["date": date])) }
+            Task { await model.action.begin(notes: strings.t(.addInvFromMarketNotesDefault, ["date": date])) }
         }.buttonStyle(.visionPrimary)
     }
     private func quoteHero(_ quote: ResearchQuote) -> some View {
@@ -207,7 +207,7 @@ public struct ResearchMarketLookupView: View {
             }
             Spacer(minLength: 0)
             if !model.isProviderAsset {
-                Label(strings.t("market.autoRefresh"), systemImage: "clock").font(.footnote)
+                Label(strings.t(.marketAutoRefresh), systemImage: "clock").font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         }
@@ -228,7 +228,7 @@ public struct ResearchMarketLookupView: View {
         return parts.joined(separator: " ")
     }
     private func tradingInfo(_ quote: ResearchQuote) -> some View {
-        ResearchCard(title: strings.t("market.tradingInfo")) {
+        ResearchCard(title: strings.t(.marketTradingInfo)) {
             // `grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-3`: two bordered lists.
             VisionResponsiveColumns(weights: [1, 1], minimumPageWidth: 700, spacing: 12) {
                 VStack(spacing: 0) {

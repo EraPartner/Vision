@@ -12,7 +12,7 @@ struct HomeForecastDiagnostics: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VisionDialogHeader(
-                    title: strings.t("cashflow.diagnostics.title"), closeLabel: strings.t("common.close"),
+                    title: strings.t(.cashflowDiagnosticsTitle), closeLabel: strings.t(.commonClose),
                     onClose: { dismiss() })
                 .keyboardShortcut(.cancelAction)
                 if model.isForecastLoading {
@@ -21,22 +21,22 @@ struct HomeForecastDiagnostics: View {
                     let ranked = diagnostics.backtest.sorted { $0.mae < $1.mae }
                     let hasPersisted = !(model.forecastAccuracy?.methods.isEmpty ?? true)
                     Text(
-                        strings.t("cashflow.diagnostics.desc", ["months": String(diagnostics.history_months)])
+                        strings.t(.cashflowDiagnosticsDesc, ["months": String(diagnostics.history_months)])
                     ).foregroundStyle(theme.secondaryLabel)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {
-                            Text(strings.t("cashflow.diagnostics.accuracy")).font(.headline)
+                            Text(strings.t(.cashflowDiagnosticsAccuracy)).font(.headline)
                                 .accessibilityAddTraits(.isHeader)
                             Spacer(minLength: 8)
                             if hasPersisted {
-                                Label(strings.t("cashflow.diagnostics.persistedHistory"), systemImage: "cylinder.split.1x2")
+                                Label(strings.t(.cashflowDiagnosticsPersistedHistory), systemImage: "cylinder.split.1x2")
                                     .font(.caption).foregroundStyle(theme.secondaryLabel)
                             }
                         }
                         accuracy(ranked)
                         Text(
                             hasPersisted
-                                ? strings.t("cashflow.diagnostics.backtestNoteWithHistory")
+                                ? strings.t(.cashflowDiagnosticsBacktestNoteWithHistory)
                                 : strings.t(
                                     "cashflow.diagnostics.backtestNote",
                                     ["n": String(diagnostics.history_months), "currency": currency.rawValue])
@@ -47,9 +47,9 @@ struct HomeForecastDiagnostics: View {
                     if !weights.isEmpty {
                         let topWeight = max(weights.values.max() ?? 0, 0)
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(strings.t("cashflow.diagnostics.suggestedWeights")).font(.headline)
+                            Text(strings.t(.cashflowDiagnosticsSuggestedWeights)).font(.headline)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(strings.t("cashflow.diagnostics.weightsNote")).font(.footnote).foregroundStyle(
+                            Text(strings.t(.cashflowDiagnosticsWeightsNote)).font(.footnote).foregroundStyle(
                                 theme.secondaryLabel
                             )
                             .padding(.bottom, 4)
@@ -61,9 +61,9 @@ struct HomeForecastDiagnostics: View {
                         }
                     }
                 } else {
-                    Text(model.forecastError ?? strings.t("cashflow.loadError")).foregroundStyle(
+                    Text(model.forecastError ?? strings.t(.cashflowLoadError)).foregroundStyle(
                         theme.secondaryLabel)
-                    Button(strings.t("common.retry")) { Task { await model.loadDiagnostics() } }
+                    Button(strings.t(.commonRetry)) { Task { await model.loadDiagnostics() } }
                         .buttonStyle(.visionOutline)
                 }
             }.padding(24)
@@ -92,13 +92,13 @@ struct HomeForecastDiagnostics: View {
             fixedColumns: [6]
         ) {
             Group {
-                Text(strings.t("cashflow.diagnostics.method"))
+                Text(strings.t(.cashflowDiagnosticsMethod))
                 Text(verbatim: "MAE")
                 Text(verbatim: "RMSE")
                 Text(verbatim: "MAPE")
-                Text(strings.t("cashflow.diagnostics.months"))
-                Text(strings.t("cashflow.diagnostics.rank"))
-                Text(strings.t("cashflow.diagnostics.maeTrend"))
+                Text(strings.t(.cashflowDiagnosticsMonths))
+                Text(strings.t(.cashflowDiagnosticsRank))
+                Text(strings.t(.cashflowDiagnosticsMaeTrend))
             }
             .font(.footnote.weight(.medium)).foregroundStyle(theme.secondaryLabel).lineLimit(1)
             .padding(.vertical, 10)
@@ -153,7 +153,7 @@ struct HomeForecastDiagnostics: View {
             ForecastSparkline(values: values)
                 .stroke(color(method.id), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 .frame(width: 96, height: 24)
-                .accessibilityLabel(strings.t("cashflow.diagnostics.maeTrend"))
+                .accessibilityLabel(strings.t(.cashflowDiagnosticsMaeTrend))
         } else {
             Text(verbatim: "—").font(.footnote).foregroundStyle(theme.secondaryLabel).frame(width: 96, alignment: .leading)
         }

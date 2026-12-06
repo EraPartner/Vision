@@ -35,7 +35,7 @@ public struct PortfolioOverviewView: View {
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                VisionPageHeader(title: strings.t("nav.portfolio"), subtitle: subtitle, symbol: "chart.pie") {
+                VisionPageHeader(title: strings.t(.navPortfolio), subtitle: subtitle, symbol: "chart.pie") {
                     if !model.isLoading && model.error == nil {
                         Button {
                             Task { await model.refreshPrices() }
@@ -46,44 +46,44 @@ public struct PortfolioOverviewView: View {
                                 Image(systemName: "arrow.clockwise")
                             }
                         }.buttonStyle(.vision(.outline, size: .iconSm))
-                            .accessibilityLabel(strings.t("portfolio.refreshPrices"))
+                            .accessibilityLabel(strings.t(.portfolioRefreshPrices))
                             .visionTooltip(
                                 strings.t(model.isOnline ? "portfolio.refreshPrices" : "portfolio.refreshPricesOffline")
                             )
                             .disabled(model.isRefreshingPrices || !model.isOnline)
                         VisionMenu {
-                            Button(strings.t("portfolio.menu.exportPdf"), systemImage: "arrow.down.doc") {
+                            Button(strings.t(.portfolioMenuExportPdf), systemImage: "arrow.down.doc") {
                                 shell.openPortfolioReport()
                             }
-                            Button(strings.t("portfolio.menu.customize"), systemImage: "square.grid.2x2") { customize = true }
+                            Button(strings.t(.portfolioMenuCustomize), systemImage: "square.grid.2x2") { customize = true }
                             Divider()
-                            Button(strings.t("nav.portfolioImport"), systemImage: "square.and.arrow.down") {
+                            Button(strings.t(.navPortfolioImport), systemImage: "square.and.arrow.down") {
                                 shell.navigate(to: "/portfolio/import")
                             }
                         } label: {
                             Image(systemName: "ellipsis").visionChipChrome()
                         }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                        .accessibilityLabel(strings.t("portfolio.menu"))
-                        Button(strings.t("addInv.title"), systemImage: "plus") { editing.beginAddInvestment() }
+                        .accessibilityLabel(strings.t(.portfolioMenu))
+                        Button(strings.t(.addInvTitle), systemImage: "plus") { editing.beginAddInvestment() }
                             .buttonStyle(.visionPrimary)
                     }
                 }
                 if model.isLoading {
-                    PageCardsSkeleton(loadingLabel: strings.t("common.loading"))
+                    PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if let error = model.error {
-                    Text(strings.t("stocks.pageErrorTitle")).font(.title2)
+                    Text(strings.t(.stocksPageErrorTitle)).font(.title2)
                     Text(error).foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else {
                     if model.active.isEmpty {
                         AdminCard {
                             VisionEmptyState(
-                                symbol: "chart.pie", title: strings.t("portfolio.noInvestments"),
-                                description: strings.t("portfolio.noInvestmentsDesc")
+                                symbol: "chart.pie", title: strings.t(.portfolioNoInvestments),
+                                description: strings.t(.portfolioNoInvestmentsDesc)
                             ) {
-                                Button(strings.t("addInv.title")) { editing.beginAddInvestment() }.buttonStyle(.visionPrimary)
+                                Button(strings.t(.addInvTitle)) { editing.beginAddInvestment() }.buttonStyle(.visionPrimary)
                             }
                         }
                     } else if let summary {
@@ -143,7 +143,7 @@ public struct PortfolioOverviewView: View {
     }
     private func heroSummary(_ summary: PortfolioSummaryData) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("portfolio.hero.value")).font(.caption2.weight(.medium)).tracking(1.3)
+            Text(strings.t(.portfolioHeroValue)).font(.caption2.weight(.medium)).tracking(1.3)
                 .textCase(.uppercase)
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             MoneyText(
@@ -156,7 +156,7 @@ public struct PortfolioOverviewView: View {
                     if let percent = gain.percent { Text("(" + signedPercent(percent) + ")") }
                     Text(
                         model.period == .all
-                            ? strings.t("networth.allTime")
+                            ? strings.t(.networthAllTime)
                             : strings.t(
                                 "portfolio.hero.inPeriod",
                                 ["period": strings.t("performance.period." + model.period.rawValue)])
@@ -165,7 +165,7 @@ public struct PortfolioOverviewView: View {
                 }.font(.callout).monospacedDigit().foregroundStyle(
                     gain.amount >= 0 ? theme.gain : theme.loss)
             } else if !model.isFetching {
-                Text(strings.t("performance.emptyTitle")).font(.callout).foregroundStyle(
+                Text(strings.t(.performanceEmptyTitle)).font(.callout).foregroundStyle(
                     theme.secondaryLabel)
             }
             VisionSegmentedControl(
@@ -177,7 +177,7 @@ public struct PortfolioOverviewView: View {
             )
             .fixedSize()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(strings.t("portfolio.period.label"))
+            .accessibilityLabel(strings.t(.portfolioPeriodLabel))
         }
     }
     @ViewBuilder private var heroChart: some View {
@@ -189,14 +189,14 @@ public struct PortfolioOverviewView: View {
                     ) {
                         [
                             InsightChartSeries(
-                                id: "value", label: strings.t("portfolio.hero.value"),
+                                id: "value", label: strings.t(.portfolioHeroValue),
                                 points: data.snapshots.map { InsightChartPoint(key: $0.date, value: $0.value) }),
                             InsightChartSeries(
-                                id: "invested", label: strings.t("portfolio.hero.invested"),
+                                id: "invested", label: strings.t(.portfolioHeroInvested),
                                 points: data.snapshots.map { InsightChartPoint(key: $0.date, value: $0.invested) },
                                 dashed: true),
                         ]
-                    }, title: strings.t("portfolio.hero.chartAria"), currency: currency, shell: shell, area: true,
+                    }, title: strings.t(.portfolioHeroChartAria), currency: currency, shell: shell, area: true,
                     height: 200, dayTicks: PortfolioChartTicks.usesDayTicks(model.period),
                     colors: ["value": theme.primary, "invested": theme.secondaryLabel], primary: "value")
                 if data.snapshots.last?.isProvisional == true {
@@ -204,7 +204,7 @@ public struct PortfolioOverviewView: View {
                     // explanation.
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "info.circle").accessibilityHidden(true)
-                        Text("\(Text(strings.t("performance.latestSnapshotProvisional")).foregroundStyle(theme.foreground))\(Text(" " + strings.t("performance.latestSnapshotProvisionalDescription")))")
+                        Text("\(Text(strings.t(.performanceLatestSnapshotProvisional)).foregroundStyle(theme.foreground))\(Text(" " + strings.t(.performanceLatestSnapshotProvisionalDescription)))")
                     }
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
                     .accessibilityElement(children: .combine)
@@ -212,18 +212,18 @@ public struct PortfolioOverviewView: View {
             }
         } else if let error = model.errors[currency.rawValue + "|" + model.period.rawValue] {
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("common.loadError", ["msg": error])).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                Text(strings.t(.commonLoadError, ["msg": error])).foregroundStyle(theme.destructive)
+                Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                     .buttonStyle(.visionOutline)
             }
         } else if model.isFetching {
             ProgressView().frame(maxWidth: .infinity).frame(height: 200)
         } else {
             VisionEmptyState(
-                symbol: "chart.line.uptrend.xyaxis", title: strings.t("performance.emptyTitle"),
-                description: strings.t("performance.emptyDescription")
+                symbol: "chart.line.uptrend.xyaxis", title: strings.t(.performanceEmptyTitle),
+                description: strings.t(.performanceEmptyDescription)
             ) {
-                Button(strings.t("portfolio.refreshPrices")) { Task { await model.refreshPrices() } }
+                Button(strings.t(.portfolioRefreshPrices)) { Task { await model.refreshPrices() } }
                     .disabled(model.isRefreshingPrices || !model.isOnline)
             }.frame(height: 200)
         }
@@ -254,20 +254,20 @@ public struct PortfolioOverviewView: View {
                 figure(
                     "portfolio.investmentReturn", value: signedPercent(summary.totals.totalReturnPct),
                     detail: money(summary.totals.totalGainLoss, signed: true),
-                    hint: strings.t("portfolio.figure.totalReturnHint"),
+                    hint: strings.t(.portfolioFigureTotalReturnHint),
                     gain: summary.totals.totalGainLoss)
                 figure(
                     "portfolio.figure.perYear", value: metrics.map { signedPercent($0.annualizedReturn) },
                     detail: annualHint.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 },
-                    hint: annualHint ?? strings.t("performance.emptyTitle"), gain: metrics?.annualizedReturn)
+                    hint: annualHint ?? strings.t(.performanceEmptyTitle), gain: metrics?.annualizedReturn)
                 let inflation = performance?.hasInflationData == true ? metrics : nil
                 figure(
                     "performance.inflationAdjusted",
                     value: inflation.map { signedPercent($0.realReturnPct) },
                     detail: inflation.map {
-                        strings.t("performance.cumulativeInflation", ["n": unsignedPercent($0.cumulativeInflation)])
+                        strings.t(.performanceCumulativeInflation, ["n": unsignedPercent($0.cumulativeInflation)])
                     }
-                        ?? strings.t("portfolio.figure.inflationMissing"),
+                        ?? strings.t(.portfolioFigureInflationMissing),
                     hint: strings.t(
                         inflation != nil ? "portfolio.figure.afterInflationHint" : "portfolio.figure.inflationMissing"),
                     gain: inflation?.realReturnPct)
@@ -275,7 +275,7 @@ public struct PortfolioOverviewView: View {
                 figure(
                     "portfolio.figure.realized",
                     value: sold ? money(summary.totals.totalRealizedGain, signed: true) : nil,
-                    detail: sold ? nil : strings.t("portfolio.figure.noSales"),
+                    detail: sold ? nil : strings.t(.portfolioFigureNoSales),
                     hint: strings.t(sold ? "portfolio.figure.realizedHint" : "portfolio.figure.noSales"),
                     gain: summary.totals.totalRealizedGain)
             }
@@ -285,7 +285,7 @@ public struct PortfolioOverviewView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text(strings.t(key)).font(.caption).foregroundStyle(theme.tertiaryLabel)
-                PortfolioFigureInfo(title: strings.t("portfolio.figure.about", ["label": strings.t(key)]), text: hint)
+                PortfolioFigureInfo(title: strings.t(.portfolioFigureAbout, ["label": strings.t(key)]), text: hint)
             }
             Text(value ?? "—").font(Font.visionTitle3).monospacedDigit()
                 .foregroundStyle(value == nil ? theme.tertiaryLabel : (gain ?? 0) >= 0 ? theme.gain : theme.loss)
@@ -293,11 +293,11 @@ public struct PortfolioOverviewView: View {
         }
     }
     private var brokerFilterOptions: [VisionSelectOption<PortfolioBrokerFilter>] {
-        [VisionSelectOption(value: PortfolioBrokerFilter.all, title: strings.t("portfolio.brokerFilter.all"))]
+        [VisionSelectOption(value: PortfolioBrokerFilter.all, title: strings.t(.portfolioBrokerFilterAll))]
             + model.brokerOptions.map { option in
                 VisionSelectOption(
                     value: option.id,
-                    title: option.id == .unassigned ? strings.t("portfolio.brokerFilter.unassigned") : option.name)
+                    title: option.id == .unassigned ? strings.t(.portfolioBrokerFilterUnassigned) : option.name)
             }
     }
     private var holdings: some View {
@@ -313,7 +313,7 @@ public struct PortfolioOverviewView: View {
     /// (`flex flex-row flex-wrap items-center justify-between gap-3`; select `h-8 w-44`).
     private var holdingsHeader: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text(strings.t("portfolio.widget.holdings")).font(Font.visionTitle3)
+            Text(strings.t(.portfolioWidgetHoldings)).font(Font.visionTitle3)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -321,16 +321,16 @@ public struct PortfolioOverviewView: View {
                     selection: Binding(get: { model.sort }, set: { model.sort = $0 }),
                     options: [
                         VisionSegmentOption(
-                            value: PortfolioHoldingsSort.value, title: strings.t("portfolio.sort.value")),
+                            value: PortfolioHoldingsSort.value, title: strings.t(.portfolioSortValue)),
                         VisionSegmentOption(
-                            value: PortfolioHoldingsSort.returnRate, title: strings.t("portfolio.sort.return")),
+                            value: PortfolioHoldingsSort.returnRate, title: strings.t(.portfolioSortReturn)),
                     ], size: .sm, compact: true
                 )
                 .fixedSize()
-                .accessibilityElement(children: .contain).accessibilityLabel(strings.t("portfolio.sort.label"))
+                .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.portfolioSortLabel))
                 VisionSelect(
                     selection: Binding(get: { model.brokerFilter }, set: { model.brokerFilter = $0 }),
-                    options: brokerFilterOptions, accessibilityLabel: strings.t("portfolio.brokerFilter.label"),
+                    options: brokerFilterOptions, accessibilityLabel: strings.t(.portfolioBrokerFilterLabel),
                     expands: true
                 ).frame(width: 176).disabled(model.brokerFilterStatusKey != nil)
             }
@@ -342,7 +342,7 @@ public struct PortfolioOverviewView: View {
         // Filtered and sorted on every read: once per pass.
         let rows = model.filteredHoldings
         if rows.isEmpty {
-            Text(strings.t("portfolio.brokerFilter.empty")).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.portfolioBrokerFilterEmpty)).foregroundStyle(theme.secondaryLabel)
                 .frame(maxWidth: .infinity).padding(.vertical, 24)
         } else {
             let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
@@ -408,11 +408,11 @@ public struct PortfolioOverviewView: View {
                             Text(holding.name).font(.callout.weight(.medium))
                             if metrics.oversold {
                                 Label(
-                                    strings.t("portfolio.oversold.label"),
+                                    strings.t(.portfolioOversoldLabel),
                                     systemImage: "exclamationmark.triangle"
                                 )
                                 .font(.caption).foregroundStyle(theme.warning).visionTooltip(
-                                    strings.t("portfolio.oversold.description"))
+                                    strings.t(.portfolioOversoldDescription))
                             }
                         }
                         Text(
@@ -442,7 +442,7 @@ public struct PortfolioOverviewView: View {
                 }
             }
             .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel(strings.t("invDetail.trigger") + ": " + holding.name)
+            .accessibilityLabel(strings.t(.invDetailTrigger) + ": " + holding.name)
             PortfolioHoldingActionsMenu(holding: holding, model: model, editing: editing, shell: shell)
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
@@ -467,11 +467,11 @@ public struct PortfolioOverviewView: View {
     }
     private func allocationCard(_ data: AllocationData) -> some View {
         PortfolioCard(
-            title: strings.t("portfolio.widget.allocation"),
-            description: strings.t("portfolio.allocationByClass"),
+            title: strings.t(.portfolioWidgetAllocation),
+            description: strings.t(.portfolioAllocationByClass),
             accessory: {
                 // `Button variant="link"` to the rebalance page, in the card header.
-                Button(strings.t("nav.rebalance")) { shell.navigate(to: "/portfolio/rebalance") }
+                Button(strings.t(.navRebalance)) { shell.navigate(to: "/portfolio/rebalance") }
                     .buttonStyle(.visionLink)
             }
         ) {
@@ -513,11 +513,11 @@ public struct PortfolioOverviewView: View {
         .frame(height: 10).background(theme.foreground.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(strings.t("portfolio.allocation.legendAria"))
+        .accessibilityLabel(strings.t(.portfolioAllocationLegendAria))
     }
     private func costs(_ summary: PortfolioSummaryData) -> some View {
         let totals = summary.totals
-        return PortfolioCard(title: strings.t("portfolio.gainsIncomeAndCosts")) {
+        return PortfolioCard(title: strings.t(.portfolioGainsIncomeAndCosts)) {
             moneyRow("portfolio.totalInvested", totals.totalInvested)
             moneyRow("portfolio.currentValue", totals.totalPortfolioValue)
             moneyRow("portfolio.realizedGains", totals.totalRealizedGain, signed: true)
@@ -542,7 +542,7 @@ public struct PortfolioOverviewView: View {
             Text(strings.t(key)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             if fallback {
                 PortfolioFigureInfo(
-                    title: strings.t("portfolio.fxFallbackNote"), text: strings.t("portfolio.fxFallbackNote"),
+                    title: strings.t(.portfolioFxFallbackNote), text: strings.t(.portfolioFxFallbackNote),
                     symbol: "exclamationmark.circle"
                 ).foregroundStyle(theme.warning)
             }
@@ -556,14 +556,14 @@ public struct PortfolioOverviewView: View {
     }
     @ViewBuilder private var archived: some View {
         if let error = model.errors["archive"] {
-            PortfolioCard(title: strings.t("portfolio.archivedInvestments")) {
+            PortfolioCard(title: strings.t(.portfolioArchivedInvestments)) {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
             }
         } else if !model.archived.isEmpty {
             AdminCard {
                 DisclosureGroup {
-                    Text(strings.t("portfolio.archivedInvestmentsDesc")).font(.footnote).foregroundStyle(
+                    Text(strings.t(.portfolioArchivedInvestmentsDesc)).font(.footnote).foregroundStyle(
                         theme.secondaryLabel)
                     ForEach(model.archived) { holding in
                         HStack {
@@ -576,18 +576,18 @@ public struct PortfolioOverviewView: View {
                                 )
                                 .font(.caption).foregroundStyle(theme.secondaryLabel)
                             }
-                            VisionBadge(text: strings.t("portfolio.archived"), tone: .outline, small: true)
+                            VisionBadge(text: strings.t(.portfolioArchived), tone: .outline, small: true)
                             Spacer()
-                            Button(strings.t("invDetail.trigger")) { Task { await model.openDetail(id: holding.id) } }
+                            Button(strings.t(.invDetailTrigger)) { Task { await model.openDetail(id: holding.id) } }
                                 .buttonStyle(.visionOutline)
-                            Button(strings.t("portfolio.restoreInvestment"), systemImage: "arrow.counterclockwise") {
+                            Button(strings.t(.portfolioRestoreInvestment), systemImage: "arrow.counterclockwise") {
                                 Task { await editing.restoreInvestment(id: holding.id) }
                             }.buttonStyle(.visionOutline).disabled(editing.isMutating)
                         }.padding(.vertical, 10)
                     }
                 } label: {
                     HStack {
-                        Label(strings.t("portfolio.archivedInvestments"), systemImage: "archivebox").font(.headline)
+                        Label(strings.t(.portfolioArchivedInvestments), systemImage: "archivebox").font(.headline)
                         Spacer()
                         Text(String(model.archived.count)).font(.caption).monospacedDigit()
                     }

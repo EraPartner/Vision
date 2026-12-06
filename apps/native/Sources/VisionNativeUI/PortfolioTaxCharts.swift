@@ -7,8 +7,8 @@ struct PortfolioTaxAssetClassChart: View {
     let shell: NativeShellModel
     var body: some View {
         TaxCard(
-            title: shell.strings.t("tax.widget.taxByAssetClass"),
-            description: shell.strings.t("tax.taxByAssetClassDesc")
+            title: shell.strings.t(.taxWidgetTaxByAssetClass),
+            description: shell.strings.t(.taxTaxByAssetClassDesc)
         ) {
             PortfolioTaxBarChart(
                 rows: data.taxByAssetClass.map {
@@ -16,7 +16,7 @@ struct PortfolioTaxAssetClassChart: View {
                         id: $0.assetClass.rawValue,
                         label: shell.strings.t("portfolio.assetClass." + $0.assetClass.rawValue),
                         taxes: $0.taxes, fees: $0.fees)
-                }, title: shell.strings.t("tax.widget.taxByAssetClass"), currency: data.currency, shell: shell,
+                }, title: shell.strings.t(.taxWidgetTaxByAssetClass), currency: data.currency, shell: shell,
                 showsLegend: true)
         }
     }
@@ -27,13 +27,13 @@ struct PortfolioTaxMonthlyCostChart: View {
     let shell: NativeShellModel
     var body: some View {
         TaxCard(
-            title: shell.strings.t("tax.yearlyTaxFeeTrendTitle", ["year": String(data.year)]),
-            description: shell.strings.t("tax.yearlyTaxFeeTrendDesc")
+            title: shell.strings.t(.taxYearlyTaxFeeTrendTitle, ["year": String(data.year)]),
+            description: shell.strings.t(.taxYearlyTaxFeeTrendDesc)
         ) {
             PortfolioTaxBarChart(
                 rows: data.yearlyCostTrend.map {
                     PortfolioTaxBarRow(id: $0.period, label: $0.period, taxes: $0.taxes, fees: $0.fees)
-                }, title: shell.strings.t("tax.yearlyTaxFeeTrendTitle", ["year": String(data.year)]),
+                }, title: shell.strings.t(.taxYearlyTaxFeeTrendTitle, ["year": String(data.year)]),
                 currency: data.currency, shell: shell)
         }
     }
@@ -57,8 +57,8 @@ private struct PortfolioTaxBarChart: View {
     @State private var selection: String?
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
-    private var taxLabel: String { shell.strings.t("tax.taxes") }
-    private var feeLabel: String { shell.strings.t("tax.fees") }
+    private var taxLabel: String { shell.strings.t(.taxTaxes) }
+    private var feeLabel: String { shell.strings.t(.taxFees) }
     private var taxColor: Color { Color(token: theme.palette.chart5) }
     private var feeColor: Color { Color(token: theme.palette.chart4) }
     /// `BarChart`'s value domain: the baseline stays in view, the top is padded.

@@ -22,8 +22,8 @@ struct TaxMonthlyIncomeView: View {
 
     var body: some View {
         TaxChartCard(
-            title: shell.strings.t("tax.incomeBreakdown.title"),
-            description: shell.strings.t("tax.incomeBreakdown.description")
+            title: shell.strings.t(.taxIncomeBreakdownTitle),
+            description: shell.strings.t(.taxIncomeBreakdownDescription)
         ) {
             if let data {
                 if !data.hasIncomeSources {
@@ -34,17 +34,17 @@ struct TaxMonthlyIncomeView: View {
                     InsightTimelineChart(
                         series: [
                             InsightChartSeries(
-                                id: "income", label: shell.strings.t("tax.chart.income"),
+                                id: "income", label: shell.strings.t(.taxChartIncome),
                                 points: data.monthlyIncomeTax.map {
                                     InsightChartPoint(key: $0.period, value: $0.income)
                                 }),
                             InsightChartSeries(
-                                id: "pitReserve", label: shell.strings.t("tax.chart.pitReserve"),
+                                id: "pitReserve", label: shell.strings.t(.taxChartPitReserve),
                                 points: data.monthlyIncomeTax.map {
                                     InsightChartPoint(key: $0.period, value: $0.estimatedTax)
                                 }),
                         ], currency: data.currency, settings: shell.settings,
-                        title: shell.strings.t("tax.incomeBreakdown.title"), bars: true, height: 280,
+                        title: shell.strings.t(.taxIncomeBreakdownTitle), bars: true, height: 280,
                         customColors: ["income": theme.primary, "pitReserve": Color(token: theme.palette.chart5)],
                         legend: .hidden, yAxis: .full, selection: $selection, rangeStart: $rangeStart
                     )
@@ -81,8 +81,8 @@ struct TaxYearlyOverviewView: View {
 
     var body: some View {
         TaxChartCard(
-            title: shell.strings.t("tax.yearly.title"),
-            description: shell.strings.t("tax.yearly.description")
+            title: shell.strings.t(.taxYearlyTitle),
+            description: shell.strings.t(.taxYearlyDescription)
         ) {
             if let data {
                 if !data.hasIncomeSources {
@@ -93,22 +93,22 @@ struct TaxYearlyOverviewView: View {
                     InsightTimelineChart(
                         series: [
                             InsightChartSeries(
-                                id: "net", label: shell.strings.t("tax.chart.netAfterTax"),
+                                id: "net", label: shell.strings.t(.taxChartNetAfterTax),
                                 points: data.yearlyIncome.map { InsightChartPoint(key: $0.year, value: $0.netAfterTax) }
                             ),
                             InsightChartSeries(
-                                id: "pit", label: shell.strings.t("tax.chart.pit"),
+                                id: "pit", label: shell.strings.t(.taxChartPit),
                                 points: data.yearlyIncome.map {
                                     InsightChartPoint(key: $0.year, value: $0.estimatedTax)
                                 }),
                         ], currency: data.currency, settings: shell.settings,
-                        title: shell.strings.t("tax.yearly.title"), bars: true, height: 300,
+                        title: shell.strings.t(.taxYearlyTitle), bars: true, height: 300,
                         customColors: ["net": theme.primary, "pit": Color(token: theme.palette.chart5)],
                         legend: .hidden, yAxis: .full, selection: $selection, rangeStart: $rangeStart
                     )
                     .environment(\.locale, shell.settings.numberFormat.locale)
                     if data.yearlyIncome.contains(where: \.isApproximated) {
-                        Label(shell.strings.t("tax.yearly.approximatedNote"), systemImage: "info.circle")
+                        Label(shell.strings.t(.taxYearlyApproximatedNote), systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -143,8 +143,8 @@ struct TaxTrendStripView: View {
             let years = Array(data.yearCalculations.sorted { $0.year > $1.year }.prefix(8))
             let maxPIT = years.map(\.calculation.totalPIT).max() ?? 0
             TaxChartCard(
-                title: shell.strings.t("tax.trendStrip.title"),
-                description: shell.strings.t("tax.trendStrip.description"), small: true
+                title: shell.strings.t(.taxTrendStripTitle),
+                description: shell.strings.t(.taxTrendStripDescription), small: true
             ) {
                 // The web strip: one equal column per year (up to four per row), filling the card.
                 LazyVGrid(
@@ -168,7 +168,7 @@ struct TaxTrendStripView: View {
                                 Text(currency(year.calculation.totalPIT)).font(.headline).monospacedDigit()
                                     .lineLimit(1).minimumScaleFactor(0.8)
                                 Text(
-                                    "\(year.calculation.effectiveRate.map { VisionFormat.percent($0, locale: shell.settings.numberFormat.locale) } ?? "—") \(shell.strings.t("tax.trendStrip.effective"))"
+                                    "\(year.calculation.effectiveRate.map { VisionFormat.percent($0, locale: shell.settings.numberFormat.locale) } ?? "—") \(shell.strings.t(.taxTrendStripEffective))"
                                 )
                                 .font(.caption).foregroundStyle(theme.secondaryLabel)
                                 GeometryReader { geometry in
@@ -243,16 +243,16 @@ struct TaxYearComparisonView: View {
 
     /// The year, with its filed or frozen status in words where the system picker showed an icon.
     private func yearTitle(_ year: TaxDashboardYearCalculation) -> String {
-        if year.isFiled { return String(year.year) + " · " + shell.strings.t("tax.yearSwitcher.filedAria") }
-        if year.hasFrozenCalculation { return String(year.year) + " · " + shell.strings.t("tax.yearSwitcher.frozenAria") }
+        if year.isFiled { return String(year.year) + " · " + shell.strings.t(.taxYearSwitcherFiledAria) }
+        if year.hasFrozenCalculation { return String(year.year) + " · " + shell.strings.t(.taxYearSwitcherFrozenAria) }
         return String(year.year)
     }
 
     var body: some View {
         if let data, data.yearCalculations.count > 1, let selected {
             TaxChartCard(
-                title: shell.strings.t("tax.comparison.title", ["year": String(overview.year)]),
-                description: shell.strings.t("tax.comparison.description"), small: true
+                title: shell.strings.t(.taxComparisonTitle, ["year": String(overview.year)]),
+                description: shell.strings.t(.taxComparisonDescription), small: true
             ) {
                 VisionSelect(
                     selection: Binding(
@@ -264,14 +264,14 @@ struct TaxYearComparisonView: View {
                     options: available.map { year in
                         VisionSelectOption(value: year.year, title: yearTitle(year))
                     },
-                    accessibilityLabel: shell.strings.t("tax.comparison.selectYear"), expands: true
+                    accessibilityLabel: shell.strings.t(.taxComparisonSelectYear), expands: true
                 )
                 .frame(maxWidth: 240, alignment: .leading)
                 TaxTableViewport(isPrinting: printLayout) {
                     Grid(alignment: .leading, horizontalSpacing: printLayout ? 10 : 24, verticalSpacing: 12) {
                         GridRow {
                             // `<Table>` is `w-full`: the metric column takes the spare width.
-                            Text(shell.strings.t("tax.comparison.header.metric"))
+                            Text(shell.strings.t(.taxComparisonHeaderMetric))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(String(overview.year)).gridColumnAlignment(.trailing)
                             HStack {
@@ -280,7 +280,7 @@ struct TaxYearComparisonView: View {
                                     isFiled: selected.isFiled,
                                     hasFrozenCalculation: selected.hasFrozenCalculation, strings: shell.strings)
                             }.gridColumnAlignment(.trailing)
-                            Text(shell.strings.t("tax.comparison.header.delta")).gridColumnAlignment(.trailing)
+                            Text(shell.strings.t(.taxComparisonHeaderDelta)).gridColumnAlignment(.trailing)
                         }.font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                         comparisonRow(
                             "grossIncome", a: overview.calculation.grossIncome,
@@ -360,10 +360,10 @@ struct TaxChartYearStatusView: View {
     var body: some View {
         if isFiled {
             Image(systemName: "lock.fill").foregroundStyle(theme.warning)
-                .accessibilityLabel(strings.t("tax.yearSwitcher.filedAria"))
+                .accessibilityLabel(strings.t(.taxYearSwitcherFiledAria))
         } else if hasFrozenCalculation {
             Image(systemName: "snowflake").foregroundStyle(theme.info)
-                .accessibilityLabel(strings.t("tax.yearSwitcher.frozenAria"))
+                .accessibilityLabel(strings.t(.taxYearSwitcherFrozenAria))
         }
     }
 }
@@ -396,10 +396,10 @@ private struct TaxIncomeSourcesEmptyView: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "checklist").font(.title).accessibilityHidden(true)
-            Text(strings.t("tax.incomeBreakdown.emptyTitle")).font(.headline)
-            Text(strings.t("tax.incomeBreakdown.emptyDesc")).foregroundStyle(.secondary)
+            Text(strings.t(.taxIncomeBreakdownEmptyTitle)).font(.headline)
+            Text(strings.t(.taxIncomeBreakdownEmptyDesc)).foregroundStyle(.secondary)
             if let openIncomeSources {
-                Button(strings.t("tax.incomeBreakdown.emptyCta"), action: openIncomeSources).buttonStyle(.visionOutline)
+                Button(strings.t(.taxIncomeBreakdownEmptyCta), action: openIncomeSources).buttonStyle(.visionOutline)
             }
         }.frame(maxWidth: .infinity).padding(.vertical, 30).multilineTextAlignment(.center)
     }
@@ -408,7 +408,7 @@ private struct TaxIncomeSourcesEmptyView: View {
 private struct TaxChartEmptyView: View {
     let strings: any Localizing
     var body: some View {
-        Label(strings.t("tax.incomeBreakdown.noData"), systemImage: "checklist")
+        Label(strings.t(.taxIncomeBreakdownNoData), systemImage: "checklist")
             .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 30)
     }
 }
@@ -419,7 +419,7 @@ private struct TaxChartLoadView: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         if let error = model.error {
-            Text(strings.t("tax.page.loadError", ["msg": error])).foregroundStyle(theme.destructive)
+            Text(strings.t(.taxPageLoadError, ["msg": error])).foregroundStyle(theme.destructive)
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
         }
@@ -434,9 +434,9 @@ extension TaxYearComparisonView {
             symbol: selected.isFiled ? "lock.fill" : selected.hasFrozenCalculation ? "snowflake" : nil,
             symbolTone: selected.isFiled ? .warning : .info)
         let columns: [NativeTaxPrintCell] = [
-            .init(text: shell.strings.t("tax.comparison.header.metric")),
+            .init(text: shell.strings.t(.taxComparisonHeaderMetric)),
             .init(text: String(overview.year)), selectedColumn,
-            .init(text: shell.strings.t("tax.comparison.header.delta")),
+            .init(text: shell.strings.t(.taxComparisonHeaderDelta)),
         ]
         let rows: [[NativeTaxPrintCell]] = [
             printRow(
@@ -452,9 +452,9 @@ extension TaxYearComparisonView {
                 higherIsBetter: true),
         ]
         return NativeTaxPrintTable.make(
-            id: "tax.comparison", title: shell.strings.t("tax.comparison.title", ["year": String(overview.year)]),
-            description: shell.strings.t("tax.comparison.description"),
-            notes: [shell.strings.t("tax.comparison.versus") + " " + String(selected.year)],
+            id: "tax.comparison", title: shell.strings.t(.taxComparisonTitle, ["year": String(overview.year)]),
+            description: shell.strings.t(.taxComparisonDescription),
+            notes: [shell.strings.t(.taxComparisonVersus) + " " + String(selected.year)],
             columns: columns, rows: rows, shell: shell, width: width)
     }
 

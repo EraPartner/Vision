@@ -29,7 +29,7 @@ struct TransactionAddSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VisionDialogHeader(
-                title: strings.t("form.addTransaction.title"), closeLabel: strings.t("common.close"),
+                title: strings.t(.formAddTransactionTitle), closeLabel: strings.t(.commonClose),
                 onClose: { model.dismissAdd() })
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -71,13 +71,13 @@ struct TransactionAddSheet: View {
             )
             .frame(maxWidth: 320)
             .frame(maxWidth: .infinity)
-            .accessibilityLabel(strings.t("addTxn.kind"))
+            .accessibilityLabel(strings.t(.addTxnKind))
             amountRow
             if draft.kind == .transfer {
                 field("addTxn.fromAccount", error: .account) {
                     AccountPicker(
                         pickers: pickers, value: draft.accountName,
-                        placeholder: strings.t("addTxn.bankAccountPlaceholder"), invalid: errors[.account] != nil,
+                        placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.account] != nil,
                         strings: strings
                     ) { name, id in form.pickAccount(name: name, id: id) }
                     .focused($focused, equals: .account)
@@ -86,7 +86,7 @@ struct TransactionAddSheet: View {
                 field("addTxn.toAccount", error: .toAccount) {
                     AccountPicker(
                         pickers: pickers, value: draft.toAccountName,
-                        placeholder: strings.t("addTxn.bankAccountPlaceholder"), invalid: errors[.toAccount] != nil,
+                        placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.toAccount] != nil,
                         strings: strings
                     ) { name, id in form.pickToAccount(name: name, id: id) }
                     .focused($focused, equals: .toAccount)
@@ -119,7 +119,7 @@ struct TransactionAddSheet: View {
                 field("addTxn.bankAccount", error: .account) {
                     AccountPicker(
                         pickers: pickers, value: draft.accountName,
-                        placeholder: strings.t("addTxn.bankAccountPlaceholder"), invalid: errors[.account] != nil,
+                        placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.account] != nil,
                         strings: strings
                     ) { name, id in form.pickAccount(name: name, id: id) }
                     .focused($focused, equals: .account)
@@ -129,7 +129,7 @@ struct TransactionAddSheet: View {
             dateField
             field("addTxn.descMemo") {
                 TextField(
-                    strings.t("addTxn.descPlaceholder"), text: Binding(get: { draft.memo }, set: { form.setMemo($0) })
+                    strings.t(.addTxnDescPlaceholder), text: Binding(get: { draft.memo }, set: { form.setMemo($0) })
                 )
                 .textFieldStyle(.vision)
                 .onSubmit(submit)
@@ -137,8 +137,8 @@ struct TransactionAddSheet: View {
             field("addTxn.commentOptional") {
                 TextEditor(text: Binding(get: { draft.comment }, set: { form.setComment($0) }))
                     .visionTextEditor()
-                    .visionTextEditorPlaceholder(strings.t("addTxn.commentPlaceholder"), shown: draft.comment.isEmpty)
-                    .accessibilityLabel(strings.t("addTxn.commentOptional"))
+                    .visionTextEditorPlaceholder(strings.t(.addTxnCommentPlaceholder), shown: draft.comment.isEmpty)
+                    .accessibilityLabel(strings.t(.addTxnCommentOptional))
             }
             if form.duplicateDetected {
                 duplicatePrompt
@@ -166,16 +166,16 @@ struct TransactionAddSheet: View {
                 .frame(width: 200)
                 .focused($amountFocused)
                 .onSubmit(submit)
-                .accessibilityLabel(strings.t("form.addTransaction.amount"))
+                .accessibilityLabel(strings.t(.formAddTransactionAmount))
                 TextField(
-                    strings.t("addTxn.currencyPlaceholder"),
+                    strings.t(.addTxnCurrencyPlaceholder),
                     text: Binding(get: { draft.currencyText }, set: { form.setCurrency($0) })
                 )
                 .textFieldStyle(.vision)
                 .frame(width: 64)
                 .focused($focused, equals: .currency)
                 .onSubmit(submit)
-                .accessibilityLabel(strings.t("accounts.field.currency"))
+                .accessibilityLabel(strings.t(.accountsFieldCurrency))
             }
             .frame(maxWidth: .infinity)
             ForEach([AddTransactionField.amount, .currency], id: \.self) { field in
@@ -199,11 +199,11 @@ struct TransactionAddSheet: View {
                     }
                 )
                 .fixedSize()
-                .accessibilityLabel(strings.t("form.addTransaction.date"))
+                .accessibilityLabel(strings.t(.formAddTransactionDate))
                 .focused($focused, equals: .date)
                 if form.dateChoice == .other {
                     VisionDateField(
-                        day: form.day, placeholder: strings.t("plannedPage.link.pickDate"),
+                        day: form.day, placeholder: strings.t(.plannedPageLinkPickDate),
                         invalid: errors[.date] != nil, settings: settings, strings: strings, calendar: model.calendar
                     ) { day in form.setCustomDay(day) }
                     .frame(minWidth: 140)
@@ -227,11 +227,11 @@ struct TransactionAddSheet: View {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(theme.destructive)
                 .accessibilityHidden(true)
-            Text(strings.t("addTxn.duplicatePrompt"))
+            Text(strings.t(.addTxnDuplicatePrompt))
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button(strings.t("addTxn.addAnyway")) {
+            Button(strings.t(.addTxnAddAnyway)) {
                 Task { await model.submitAdd(allowDuplicate: true) }
             }
             .buttonStyle(.visionOutline)
@@ -277,7 +277,7 @@ struct TransactionAddSheet: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently)
-            Button(strings.t("common.cancel")) {
+            Button(strings.t(.commonCancel)) {
                 model.dismissAdd()
             }
             .buttonStyle(.visionOutline)

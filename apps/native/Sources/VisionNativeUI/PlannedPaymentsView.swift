@@ -47,19 +47,19 @@ public struct PlannedPaymentsView: View {
         .overlay(alignment: .bottom) {
             ActionToast(
                 notice: model.notice, strings: strings,
-                actionTitle: model.notice.flatMap { model.undo?.noticeID == $0.id ? strings.t("common.undo") : nil },
+                actionTitle: model.notice.flatMap { model.undo?.noticeID == $0.id ? strings.t(.commonUndo) : nil },
                 duration: model.notice.map { model.duration(of: $0) } ?? PlannedPaymentsModel.noticeDuration,
                 action: { Task { await model.undoToggle() } },
                 clear: { model.clearNotice($0) })
         }
         // `useConfirmDialog`, destructive. The buttons decide; the binding only reads.
         .visionAlert(
-            title: strings.t("plannedPage.delete.title"),
-            message: strings.t("plannedPage.delete.desc"),
+            title: strings.t(.plannedPageDeleteTitle),
+            message: strings.t(.plannedPageDeleteDesc),
             isPresented: Binding(get: { model.pendingDelete != nil }, set: { _ in })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelDelete() }
-            VisionDialogAction(strings.t("plannedPage.delete.confirm"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
+            VisionDialogAction(strings.t(.plannedPageDeleteConfirm), role: .destructive) {
                 Task { await model.confirmDelete() }
             }
         }
@@ -132,7 +132,7 @@ public struct PlannedPaymentsView: View {
     @ViewBuilder
     private func header(withActions: Bool) -> some View {
         if withActions {
-            VisionPageHeader(title: strings.t("plannedPage.title"), subtitle: strings.t("plannedPage.subtitle"), symbol: symbol) {
+            VisionPageHeader(title: strings.t(.plannedPageTitle), subtitle: strings.t(.plannedPageSubtitle), symbol: symbol) {
                 HStack(spacing: 8) {
                     viewMenu
                     moreActions
@@ -140,19 +140,19 @@ public struct PlannedPaymentsView: View {
                 }
             }
         } else {
-            VisionPageHeader(title: strings.t("plannedPage.title"), subtitle: strings.t("plannedPage.subtitle"), symbol: symbol)
+            VisionPageHeader(title: strings.t(.plannedPageTitle), subtitle: strings.t(.plannedPageSubtitle), symbol: symbol)
         }
     }
 
     /// `txPage.view.menu`: one checkbox item, Include paused (`show_all`).
     private var viewMenu: some View {
         Menu {
-            Toggle(strings.t("plannedPage.includePaused"), isOn: Binding(get: { showAll }, set: { setShowAll($0) }))
+            Toggle(strings.t(.plannedPageIncludePaused), isOn: Binding(get: { showAll }, set: { setShowAll($0) }))
         } label: {
-            Label(strings.t("txPage.view.menu"), systemImage: "slider.horizontal.3")
+            Label(strings.t(.txPageViewMenu), systemImage: "slider.horizontal.3")
         }
         .visionViewMenu()
-        .accessibilityLabel(strings.t("txPage.view.menu"))
+        .accessibilityLabel(strings.t(.txPageViewMenu))
     }
 
     /// `plannedPage.menu`: Payment history.
@@ -161,21 +161,21 @@ public struct PlannedPaymentsView: View {
             Button {
                 model.openHistory()
             } label: {
-                Label(strings.t("plannedPage.history.title"), systemImage: "clock.arrow.circlepath")
+                Label(strings.t(.plannedPageHistoryTitle), systemImage: "clock.arrow.circlepath")
             }
         } label: {
             Image(systemName: "ellipsis")
         }
         .visionMoreActionsMenu()
-        .visionTooltip(strings.t("plannedPage.menu"))
-        .accessibilityLabel(strings.t("plannedPage.menu"))
+        .visionTooltip(strings.t(.plannedPageMenu))
+        .accessibilityLabel(strings.t(.plannedPageMenu))
     }
 
     private var addButton: some View {
         Button {
             model.openEditor(for: nil, settings: settings)
         } label: {
-            Label(strings.t("plannedPage.newPayment"), systemImage: "plus")
+            Label(strings.t(.plannedPageNewPayment), systemImage: "plus")
         }
         .buttonStyle(.visionPrimary)
     }
@@ -216,7 +216,7 @@ public struct PlannedPaymentsView: View {
                 .frame(height: 300)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(strings.t("common.loading"))
+        .accessibilityLabel(strings.t(.commonLoading))
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -228,7 +228,7 @@ public struct PlannedPaymentsView: View {
                 .font(.title)
                 .foregroundStyle(theme.destructive)
                 .accessibilityHidden(true)
-            Text(strings.t("common.error"))
+            Text(strings.t(.commonError))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
@@ -244,7 +244,7 @@ public struct PlannedPaymentsView: View {
                     .multilineTextAlignment(.center)
                     .textSelection(.enabled)
             }
-            Button(strings.t("common.retry")) {
+            Button(strings.t(.commonRetry)) {
                 Task { await model.retry() }
             }
             .buttonStyle(.visionOutline)
@@ -254,7 +254,7 @@ public struct PlannedPaymentsView: View {
         .padding(.vertical, 48)
         .accessibilityElement(children: .contain)
         .task(id: message) {
-            AccessibilityNotification.Announcement("\(strings.t("common.error")). \(message)").post()
+            AccessibilityNotification.Announcement("\(strings.t(.commonError)). \(message)").post()
         }
     }
 
@@ -276,7 +276,7 @@ public struct PlannedPaymentsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t("plannedPage.next7.title"))
+                        Text(strings.t(.plannedPageNext7Title))
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -292,7 +292,7 @@ public struct PlannedPaymentsView: View {
                                     .font(.headline)
                                 } else {
                                     SkeletonBar(width: 80, height: 14)
-                                        .accessibilityLabel(strings.t("common.loading"))
+                                        .accessibilityLabel(strings.t(.commonLoading))
                                 }
                             }
                             Text(verbatim: "·").foregroundStyle(theme.tertiaryLabel)
@@ -305,7 +305,7 @@ public struct PlannedPaymentsView: View {
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 4) {
-                        Label(strings.t("plannedPage.estMonthly").uppercased(), systemImage: "repeat")
+                        Label(strings.t(.plannedPageEstMonthly).uppercased(), systemImage: "repeat")
                             .font(.caption2.weight(.medium))
                             .tracking(1.3)
                             .foregroundStyle(theme.secondaryLabel)
@@ -314,7 +314,7 @@ public struct PlannedPaymentsView: View {
                                 .font(.visionCardTitle)
                         } else {
                             SkeletonBar(width: 96, height: 28)
-                                .accessibilityLabel(strings.t("common.loading"))
+                                .accessibilityLabel(strings.t(.commonLoading))
                         }
                         if let monthly, monthly.unconvertedCount > 0 {
                             fxWarning(monthly.unconvertedCount)
@@ -334,9 +334,9 @@ public struct PlannedPaymentsView: View {
                             .foregroundStyle(theme.success)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(strings.t("plannedPage.next7.emptyTitle"))
+                            Text(strings.t(.plannedPageNext7EmptyTitle))
                                 .font(.body.weight(.medium))
-                            Text(strings.t("plannedPage.next7.emptyDesc"))
+                            Text(strings.t(.plannedPageNext7EmptyDesc))
                                 .font(.footnote)
                                 .foregroundStyle(theme.secondaryLabel)
                         }
@@ -364,7 +364,7 @@ public struct PlannedPaymentsView: View {
         let weekday = LanguageLocale.shortWeekday(bucket.date, language: strings.language, calendar: model.calendar)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text((isToday ? strings.t("plannedPage.next7.today") : weekday).uppercased())
+                Text((isToday ? strings.t(.plannedPageNext7Today) : weekday).uppercased())
                     .font(.caption2.weight(.medium))
                     .tracking(1.3)
                     .foregroundStyle(isToday ? theme.primary : theme.secondaryLabel)
@@ -387,7 +387,7 @@ public struct PlannedPaymentsView: View {
                 }
             }
             if bucket.overflow > 0 {
-                Text(strings.t("plannedPage.next7.more", ["n": String(bucket.overflow)]))
+                Text(strings.t(.plannedPageNext7More, ["n": String(bucket.overflow)]))
                     .font(.caption)
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.horizontal, 4)
@@ -447,8 +447,8 @@ public struct PlannedPaymentsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .visionTooltip(strings.t("plannedPage.next7.itemTitle", ["name": payment.name]))
-        .accessibilityLabel(strings.t("plannedPage.next7.itemTitle", ["name": payment.name]))
+        .visionTooltip(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
+        .accessibilityLabel(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
     }
 
     // MARK: Suggestions
@@ -469,8 +469,8 @@ public struct PlannedPaymentsView: View {
 
     private var table: some View {
         LocalDataTable(
-            title: strings.t("plannedPage.tableTitle"),
-            subtitle: strings.t("plannedPage.tableSubtitle", ["n": String(model.payments.count)]),
+            title: strings.t(.plannedPageTableTitle),
+            subtitle: strings.t(.plannedPageTableSubtitle, ["n": String(model.payments.count)]),
             columns: columns, rows: model.visibleRows, totalCount: model.tablePayments.count, query: queryBinding,
             filterValues: { key in PlannedColumn(rawValue: key).map { model.filterValues($0) } ?? [] },
             strings: strings
@@ -485,21 +485,21 @@ public struct PlannedPaymentsView: View {
     private var emptyState: some View {
         switch model.emptyState {
         case .noFilterResults:
-            VisionEmptyState(symbol: "magnifyingglass", title: strings.t("table.noFilterResults")) {
+            VisionEmptyState(symbol: "magnifyingglass", title: strings.t(.tableNoFilterResults)) {
                 EmptyView()
             }
         case .noPayments:
             VisionEmptyState(
-                symbol: symbol, title: strings.t("plannedPage.empty"), description: strings.t("plannedPage.emptyDesc")
+                symbol: symbol, title: strings.t(.plannedPageEmpty), description: strings.t(.plannedPageEmptyDesc)
             ) {
                 addButton
             }
         case .allPaused:
             VisionEmptyState(
-                symbol: symbol, title: strings.t("plannedPage.emptyFiltered"),
-                description: strings.t("plannedPage.emptyFilteredDesc")
+                symbol: symbol, title: strings.t(.plannedPageEmptyFiltered),
+                description: strings.t(.plannedPageEmptyFilteredDesc)
             ) {
-                Button(strings.t("plannedPage.includePaused")) { setShowAll(true) }
+                Button(strings.t(.plannedPageIncludePaused)) { setShowAll(true) }
                     .buttonStyle(.visionOutline)
             }
         }
@@ -548,13 +548,13 @@ public struct PlannedPaymentsView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if payment.isLoan {
-                    VisionBadge(text: strings.t("plannedPage.loanBadge"), tone: .secondary, small: true)
+                    VisionBadge(text: strings.t(.plannedPageLoanBadge), tone: .secondary, small: true)
                 }
                 if !payment.isActive {
-                    VisionBadge(text: strings.t("plannedPage.statusPaused"), tone: .muted, small: true)
+                    VisionBadge(text: strings.t(.plannedPageStatusPaused), tone: .muted, small: true)
                 }
                 if let url = payment.safeURL {
-                    let label = "\(strings.t("plannedPage.openLink")): \(payment.name)"
+                    let label = "\(strings.t(.plannedPageOpenLink)): \(payment.name)"
                     Button {
                         openURL(url)
                     } label: {
@@ -612,7 +612,7 @@ public struct PlannedPaymentsView: View {
     /// Mark as paid, or the Paid badge that links to the transaction.
     @ViewBuilder
     private func statusCell(_ payment: PlannedPayment) -> some View {
-        let linked = strings.t("plannedPage.execute.linked", ["n": String(payment.executedTransactionId?.rawValue ?? 0)])
+        let linked = strings.t(.plannedPageExecuteLinked, ["n": String(payment.executedTransactionId?.rawValue ?? 0)])
         if payment.isExecuted {
             if let route = payment.linkedTransactionRoute {
                 Button {
@@ -626,24 +626,24 @@ public struct PlannedPaymentsView: View {
                 VisionBadge(text: linked, tone: .success)
             }
         } else {
-            Button(strings.t("plannedPage.execute.button")) {
+            Button(strings.t(.plannedPageExecuteButton)) {
                 model.openLinkDialog(for: payment)
             }
             .buttonStyle(.visionOutline)
             .controlSize(.small)
             .disabled(!model.canMarkAsPaid(payment))
-            .accessibilityLabel("\(strings.t("plannedPage.execute.button")): \(payment.name)")
+            .accessibilityLabel("\(strings.t(.plannedPageExecuteButton)): \(payment.name)")
         }
     }
 
     /// `plannedPage.rowMenu`: Edit, Pause or Resume, then Delete.
     private func rowMenu(_ payment: PlannedPayment) -> some View {
-        let label = strings.t("plannedPage.rowMenu", ["name": payment.name])
+        let label = strings.t(.plannedPageRowMenu, ["name": payment.name])
         return Menu {
             Button {
                 model.openEditor(for: payment, settings: settings)
             } label: {
-                Label(strings.t("common.edit"), systemImage: "pencil")
+                Label(strings.t(.commonEdit), systemImage: "pencil")
             }
             Button {
                 Task { await model.toggleActive(payment) }
@@ -656,7 +656,7 @@ public struct PlannedPaymentsView: View {
             Button(role: .destructive) {
                 model.requestDelete(payment)
             } label: {
-                Label(strings.t("common.delete"), systemImage: "trash")
+                Label(strings.t(.commonDelete), systemImage: "trash")
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -684,13 +684,13 @@ struct PlannedHistorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("plannedPage.history.title"), closeLabel: strings.t("common.close"),
+                title: strings.t(.plannedPageHistoryTitle), closeLabel: strings.t(.commonClose),
                 onClose: { model.closeHistory() })
             if history.failed && !history.isLoading {
                 HStack(spacing: 12) {
-                    Text(strings.t("plannedPage.history.loadFailed"))
+                    Text(strings.t(.plannedPageHistoryLoadFailed))
                     Spacer(minLength: 0)
-                    Button(strings.t("common.retry")) {
+                    Button(strings.t(.commonRetry)) {
                         Task { await history.load(payments: model.payments) }
                     }
                     .buttonStyle(.visionOutline)
@@ -706,13 +706,13 @@ struct PlannedHistorySheet: View {
                 .accessibilityElement(children: .contain)
             }
             if history.isLoading {
-                Text(strings.t("plannedPage.history.loading"))
+                Text(strings.t(.plannedPageHistoryLoading))
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
             } else if history.entries.isEmpty {
                 if !history.failed {
-                    Text(strings.t("plannedPage.history.empty"))
+                    Text(strings.t(.plannedPageHistoryEmpty))
                         .foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 40)
@@ -721,7 +721,7 @@ struct PlannedHistorySheet: View {
                 entriesTable
             }
             VisionDialogFooter {
-                Button(strings.t("common.close")) {
+                Button(strings.t(.commonClose)) {
                     model.closeHistory()
                 }
                 .buttonStyle(.visionOutline)
@@ -761,7 +761,7 @@ struct PlannedHistorySheet: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
                 .strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("plannedPage.history.title"))
+        .accessibilityLabel(strings.t(.plannedPageHistoryTitle))
     }
 
     private func headerText(_ key: String) -> some View {
@@ -802,8 +802,8 @@ struct PlannedHistorySheet: View {
                     Image(systemName: "arrow.up.right.square")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
-                .visionTooltip(strings.t("plannedPage.history.openTransaction"))
-                .accessibilityLabel(strings.t("plannedPage.history.openTransaction"))
+                .visionTooltip(strings.t(.plannedPageHistoryOpenTransaction))
+                .accessibilityLabel(strings.t(.plannedPageHistoryOpenTransaction))
             }
             .gridColumnAlignment(.trailing)
         }

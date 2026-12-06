@@ -634,7 +634,7 @@ public final class NativeShellModel {
             kind = .error
             key = "portfolio.refreshPricesFailedTitle"
             variables = [:]
-            detail = receipt.offline ? strings.t("portfolio.refreshPricesOffline") : error
+            detail = receipt.offline ? strings.t(.portfolioRefreshPricesOffline) : error
         } else if let result = receipt.result {
             kind = result.staleCount > 0 ? .warning : .success
             key = "portfolio.refreshedPrices"

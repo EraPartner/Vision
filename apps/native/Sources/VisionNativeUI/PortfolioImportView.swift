@@ -16,7 +16,7 @@ public struct PortfolioImportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VisionPageHeader(
-                    title: strings.t("portfolioImport.title"), subtitle: strings.t("portfolioImport.desc"),
+                    title: strings.t(.portfolioImportTitle), subtitle: strings.t(.portfolioImportDesc),
                     symbol: VisionPageSymbol.of("/portfolio/import", fallback: "briefcase"))
                 PortfolioImportSessionView(
                     model: screens.session, shell: shell, history: screens.history, historyExpanded: $historyOpen,

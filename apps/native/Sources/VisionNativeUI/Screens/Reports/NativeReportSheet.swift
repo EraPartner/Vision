@@ -15,28 +15,28 @@ public struct NativeReportSheet: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VisionDialogHeader(
-                title: strings.t("export.title"), description: strings.t("export.description"),
-                closeLabel: strings.t("common.close"), onClose: { if !model.isSubmitting { model.close() } }
+                title: strings.t(.exportTitle), description: strings.t(.exportDescription),
+                closeLabel: strings.t(.commonClose), onClose: { if !model.isSubmitting { model.close() } }
             )
             .padding([.horizontal, .top], 24).padding(.bottom, 20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 8) {
-                        sectionLabel(strings.t("export.reportType"))
+                        sectionLabel(strings.t(.exportReportType))
                         // ExportDialog's `SegmentedControl`, not the system accent-coloured picker.
                         VisionSegmentedControl(
                             selection: Binding(get: { model.type }, set: { value in model.setType(value) }),
                             values: NativeReportType.allCases, title: { strings.t($0.labelKey) }
                         )
-                        .accessibilityLabel(strings.t("export.reportType"))
+                        .accessibilityLabel(strings.t(.exportReportType))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     periodSection
                     sectionsSection
                     HStack(spacing: 12) {
-                        sectionLabel(strings.t("export.currency"))
+                        sectionLabel(strings.t(.exportCurrency))
                         Spacer(minLength: 0)
-                        Picker(strings.t("export.currency"), selection: $model.currency) {
+                        Picker(strings.t(.exportCurrency), selection: $model.currency) {
                             ForEach(NativeReportForm.currencies, id: \.self) { currency in
                                 Text(currency.rawValue).tag(currency)
                             }
@@ -58,7 +58,7 @@ public struct NativeReportSheet: View {
                 }.padding(.horizontal, 24).padding(.bottom, 4).frame(maxWidth: .infinity, alignment: .leading)
             }
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { model.close() }
+                Button(strings.t(.commonCancel)) { model.close() }
                     .buttonStyle(.visionOutline).keyboardShortcut(.cancelAction).disabled(model.isSubmitting)
                 Button {
                     Task { await model.submit() }
@@ -69,7 +69,7 @@ public struct NativeReportSheet: View {
                         } else {
                             Image(systemName: "arrow.down.doc").accessibilityHidden(true)
                         }
-                        Text(model.isSubmitting ? strings.t("export.downloading") : strings.t("export.download"))
+                        Text(model.isSubmitting ? strings.t(.exportDownloading) : strings.t(.exportDownload))
                     }
                 }.buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(!model.canSubmit)
             }.padding(24)
@@ -87,9 +87,9 @@ public struct NativeReportSheet: View {
     }
     private var periodSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionLabel(strings.t("export.period"))
+            sectionLabel(strings.t(.exportPeriod))
             optionList {
-                Picker(strings.t("export.period"), selection: $model.periodPreset) {
+                Picker(strings.t(.exportPeriod), selection: $model.periodPreset) {
                     ForEach(NativeReportPeriodPreset.allCases) { preset in
                         Text(strings.t(preset.labelKey)).tag(preset)
                     }
@@ -97,24 +97,24 @@ public struct NativeReportSheet: View {
             }
             if model.periodPreset == .year {
                 HStack(spacing: 12) {
-                    Text(strings.t("export.period.year.label")).font(.callout.weight(.medium))
-                    TextField(strings.t("export.period.year.label"), text: $model.customYear)
+                    Text(strings.t(.exportPeriodYearLabel)).font(.callout.weight(.medium))
+                    TextField(strings.t(.exportPeriodYearLabel), text: $model.customYear)
                         .textFieldStyle(.vision).frame(width: 112)
-                        .accessibilityLabel(strings.t("export.period.year.label"))
+                        .accessibilityLabel(strings.t(.exportPeriodYearLabel))
                         .onSubmit { Task { await model.submit() } }
                 }.padding(.top, 4)
                 if model.customYearInvalid {
-                    Text(strings.t("export.period.year.invalid", ["max": String(model.maxYear)]))
+                    Text(strings.t(.exportPeriodYearInvalid, ["max": String(model.maxYear)]))
                         .font(.footnote).foregroundStyle(theme.destructive)
                 }
             }
             if model.periodPreset == .custom {
                 HStack(alignment: .top, spacing: 12) {
-                    NativeReportDateField(title: strings.t("export.period.from"), value: $model.customFrom)
-                    NativeReportDateField(title: strings.t("export.period.to"), value: $model.customTo)
+                    NativeReportDateField(title: strings.t(.exportPeriodFrom), value: $model.customFrom)
+                    NativeReportDateField(title: strings.t(.exportPeriodTo), value: $model.customTo)
                 }.padding(.top, 4)
                 if model.customRangeInvalid {
-                    Text(strings.t("export.period.invalidRange")).font(.footnote).foregroundStyle(theme.destructive)
+                    Text(strings.t(.exportPeriodInvalidRange)).font(.footnote).foregroundStyle(theme.destructive)
                 }
             }
         }
@@ -122,10 +122,10 @@ public struct NativeReportSheet: View {
     private var sectionsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                sectionLabel(strings.t("export.sections"))
+                sectionLabel(strings.t(.exportSections))
                 Spacer(minLength: 0)
                 NativeReportAllSectionsCheckbox(
-                    title: strings.t("export.sections.all"), all: model.allSectionsSelected,
+                    title: strings.t(.exportSectionsAll), all: model.allSectionsSelected,
                     some: model.someSectionsSelected,
                     change: { model.setAllSections(!model.allSectionsSelected) }
                 ).fixedSize()

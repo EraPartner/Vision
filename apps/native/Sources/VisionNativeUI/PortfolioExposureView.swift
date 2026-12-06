@@ -21,8 +21,8 @@ struct PortfolioExposureView: View {
 
     var body: some View {
         PortfolioCard(
-            title: shell.strings.t("portfolio.exposure.title"),
-            description: shell.strings.t("portfolio.exposure.description"), large: true
+            title: shell.strings.t(.portfolioExposureTitle),
+            description: shell.strings.t(.portfolioExposureDescription), large: true
         ) {
             HStack(alignment: .center, spacing: 12) {
                 VisionSegmentedControl(
@@ -30,38 +30,38 @@ struct PortfolioExposureView: View {
                     title: { shell.strings.t("portfolio.exposure." + $0) }
                 )
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(shell.strings.t("portfolio.exposure.dimensionLabel"))
+                .accessibilityLabel(shell.strings.t(.portfolioExposureDimensionLabel))
                 .frame(maxWidth: 600)
                 Spacer(minLength: 0)
                 // ADR-267: classify holdings by hand.
-                Button(shell.strings.t("portfolio.classify.open"), systemImage: "tag") {
+                Button(shell.strings.t(.portfolioClassifyOpen), systemImage: "tag") {
                     Task { await editing.classification.open() }
                 }
                 .buttonStyle(.vision(.outline, size: .sm))
             }
             if let error = importError ?? model.errors["exposure"] {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(shell.strings.t("common.retry")) { Task { await model.loadExposure(force: true) } }
+                Button(shell.strings.t(.commonRetry)) { Task { await model.loadExposure(force: true) } }
                     .buttonStyle(.visionOutline).disabled(model.isExposureLoading)
             }
             if let data, let selected {
                 coveragePanel(data, selected)
                 if !data.warnings.isEmpty {
                     Label(
-                        shell.strings.t("portfolio.exposure.warnings", ["count": String(data.warnings.count)]),
+                        shell.strings.t(.portfolioExposureWarnings, ["count": String(data.warnings.count)]),
                         systemImage: "exclamationmark.triangle"
                     ).font(.footnote).foregroundStyle(theme.warning)
                 }
                 let stale = data.fundSources.filter(\.stale)
                 if !stale.isEmpty {
                     Text(
-                        shell.strings.t("portfolio.exposure.stale") + ": "
+                        shell.strings.t(.portfolioExposureStale) + ": "
                             + stale.map(\.investmentName).joined(separator: ", ")
                     )
                     .font(.footnote).foregroundStyle(theme.warning)
                 }
                 exposureRows(selected, data)
-                Text(shell.strings.t("portfolio.exposure.fxBoundary")).font(.caption).foregroundStyle(
+                Text(shell.strings.t(.portfolioExposureFxBoundary)).font(.caption).foregroundStyle(
                     theme.secondaryLabel)
             } else if model.errors["exposure"] == nil {
                 ProgressView().frame(maxWidth: .infinity).padding(24)
@@ -76,11 +76,11 @@ struct PortfolioExposureView: View {
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                     let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     guard size <= 1_000_000 else {
-                        throw APIError.invalidRequest(shell.strings.t("portfolio.exposure.invalidSource"))
+                        throw APIError.invalidRequest(shell.strings.t(.portfolioExposureInvalidSource))
                     }
                     let bytes = try Data(contentsOf: url)
                     guard bytes.count <= 1_000_000 else {
-                        throw APIError.invalidRequest(shell.strings.t("portfolio.exposure.invalidSource"))
+                        throw APIError.invalidRequest(shell.strings.t(.portfolioExposureInvalidSource))
                     }
                     _ = try JSONSerialization.jsonObject(with: bytes)
                     importError = nil
@@ -103,10 +103,10 @@ struct PortfolioExposureView: View {
         let segments = coverage(data, selected)
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(shell.strings.t("portfolio.exposure.coverage")).font(.headline)
+                Text(shell.strings.t(.portfolioExposureCoverage)).font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 if selected.unclassifiedValue > 0 || data.uncoveredValue > 0 {
-                    Text(shell.strings.t("portfolio.exposure.partialCoverageHint"))
+                    Text(shell.strings.t(.portfolioExposurePartialCoverageHint))
                         .font(.footnote).foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -168,7 +168,7 @@ struct PortfolioExposureView: View {
                 exposureRow(row, data)
             }
             if selected.rows.isEmpty {
-                Text(shell.strings.t("portfolio.exposure.noneClassified")).font(.footnote)
+                Text(shell.strings.t(.portfolioExposureNoneClassified)).font(.footnote)
                     .foregroundStyle(theme.secondaryLabel).padding(12).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -183,17 +183,17 @@ struct PortfolioExposureView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(
                                 (item.sourceType == .direct
-                                    ? shell.strings.t("portfolio.exposure.direct")
+                                    ? shell.strings.t(.portfolioExposureDirect)
                                     : shell.strings.t(
                                         "portfolio.exposure.fundContribution",
                                         ["fund": item.sourceFundName ?? "—"]))
                                     + ": " + item.investmentName)
                             if let date = item.sourceAsOfDate {
-                                Text(shell.strings.t("portfolio.exposure.sourceAsOf", ["date": date]))
+                                Text(shell.strings.t(.portfolioExposureSourceAsOf, ["date": date]))
                                     .font(.caption).foregroundStyle(theme.secondaryLabel)
                             }
                             if item.stale {
-                                Text(shell.strings.t("portfolio.exposure.stale")).font(.caption)
+                                Text(shell.strings.t(.portfolioExposureStale)).font(.caption)
                                     .foregroundStyle(theme.warning)
                             }
                         }
@@ -217,9 +217,9 @@ struct PortfolioExposureView: View {
         }.padding(12)
     }
     private var sourcesDisclosure: some View {
-        DisclosureGroup(shell.strings.t("portfolio.exposure.sourcesAndImport")) {
+        DisclosureGroup(shell.strings.t(.portfolioExposureSourcesAndImport)) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(shell.strings.t("portfolio.exposure.sourceBoundary")).font(.footnote).foregroundStyle(
+                Text(shell.strings.t(.portfolioExposureSourceBoundary)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
                 ForEach(data?.fundSources ?? [], id: \.investmentId) { source in
                     VStack(alignment: .leading, spacing: 4) {
@@ -239,11 +239,11 @@ struct PortfolioExposureView: View {
                         .font(.caption).foregroundStyle(source.stale ? theme.warning : theme.secondaryLabel)
                     }
                 }
-                Button(shell.strings.t("portfolio.exposure.importSources"), systemImage: "square.and.arrow.up") {
+                Button(shell.strings.t(.portfolioExposureImportSources), systemImage: "square.and.arrow.up") {
                     importing = true
                 }
                 .buttonStyle(.visionOutline).disabled(editing.isMutating)
-                Text(shell.strings.t("portfolio.exposure.importHint")).font(.caption).foregroundStyle(
+                Text(shell.strings.t(.portfolioExposureImportHint)).font(.caption).foregroundStyle(
                     theme.secondaryLabel)
             }.padding(.top, 12)
         }

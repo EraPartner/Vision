@@ -28,7 +28,7 @@ struct PortfolioImportConfigFields: View {
     private let types = ["buy", "sell", "dividend", "fee", "tax", "interest", "gift", "rent_income", "appreciation"]
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            DisclosureGroup(strings.t("portfolioImport.formatOptions")) {
+            DisclosureGroup(strings.t(.portfolioImportFormatOptions)) {
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 260), alignment: .top)], alignment: .leading, spacing: 16
                 ) {
@@ -36,9 +36,9 @@ struct PortfolioImportConfigFields: View {
                         VisionSelect(
                             selection: $config.separator,
                             options: VisionSelectOption<String>.pairs([
-                                (",", strings.t("importPage.sep.comma")), (";", strings.t("importPage.sep.semicolon")),
-                                ("\t", strings.t("importPage.sep.tab")), ("|", strings.t("importPage.sep.pipe")),
-                            ]), accessibilityLabel: strings.t("importPage.separator"), expands: true)
+                                (",", strings.t(.importPageSepComma)), (";", strings.t(.importPageSepSemicolon)),
+                                ("\t", strings.t(.importPageSepTab)), ("|", strings.t(.importPageSepPipe)),
+                            ]), accessibilityLabel: strings.t(.importPageSeparator), expands: true)
                     }
                     field("importPage.dateFormat") {
                         VisionSelect(
@@ -47,7 +47,7 @@ struct PortfolioImportConfigFields: View {
                                 ("%Y-%m-%d", "YYYY-MM-DD (2024-12-31)"), ("%d/%m/%Y", "DD/MM/YYYY (31/12/2024)"),
                                 ("%m/%d/%Y", "MM/DD/YYYY (12/31/2024)"), ("%d-%m-%Y", "DD-MM-YYYY (31-12-2024)"),
                                 ("%Y-%m-%d %H:%M:%S", "YYYY-MM-DD HH:MM:SS"),
-                            ]), accessibilityLabel: strings.t("importPage.dateFormat"), expands: true)
+                            ]), accessibilityLabel: strings.t(.importPageDateFormat), expands: true)
                     }
                     field("importPage.encoding") {
                         VisionSelect(
@@ -58,7 +58,7 @@ struct PortfolioImportConfigFields: View {
                             options: VisionSelectOption<String>.pairs([
                                 ("utf-8", "UTF-8"), ("latin1", "Latin-1"), ("iso-8859-1", "ISO-8859-1"),
                                 ("windows-1252", "Windows-1252"),
-                            ]), accessibilityLabel: strings.t("importPage.encoding"), expands: true)
+                            ]), accessibilityLabel: strings.t(.importPageEncoding), expands: true)
                     }
                     field("importPage.numberFormat.label") {
                         VisionSelect(
@@ -66,13 +66,13 @@ struct PortfolioImportConfigFields: View {
                             options: VisionSelectOption<String>.pairs(
                                 ["auto", "decimal_dot", "decimal_comma"].map {
                                     ($0, strings.t("importPage.numberFormat." + $0))
-                                }), accessibilityLabel: strings.t("importPage.numberFormat.label"), expands: true)
-                        Text(strings.t("importPage.numberFormat.hint")).font(.caption).foregroundStyle(
+                                }), accessibilityLabel: strings.t(.importPageNumberFormatLabel), expands: true)
+                        Text(strings.t(.importPageNumberFormatHint)).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                     }
                     field("importPage.skipRows") {
                         TextField(
-                            strings.t("importPage.skipRows"), value: $config.skipRows, format: .number.grouping(.never)
+                            strings.t(.importPageSkipRows), value: $config.skipRows, format: .number.grouping(.never)
                         ).textFieldStyle(.vision)
                     }
                 }.padding(.top, 12)
@@ -88,18 +88,18 @@ struct PortfolioImportConfigFields: View {
                                 PortfolioAssetKinds.all.map {
                                     ($0.rawValue, strings.t("portfolio.assetClass." + $0.rawValue))
                                 }),
-                            accessibilityLabel: strings.t("portfolioImport.defaultAssetClass"), expands: true)
+                            accessibilityLabel: strings.t(.portfolioImportDefaultAssetClass), expands: true)
                     }
                     field("portfolioImport.defaultType") {
                         VisionSelect(
                             selection: $config.defaultType,
                             options: VisionSelectOption<String>.pairs(
                                 types.map { ($0, strings.t("portfolio.txnType." + $0)) }),
-                            accessibilityLabel: strings.t("portfolioImport.defaultType"), expands: true)
+                            accessibilityLabel: strings.t(.portfolioImportDefaultType), expands: true)
                     }
                     ForEach(columns, id: \.0) { key, path, required in mapping(key, path: path, required: required) }
                 }
-                DisclosureGroup(strings.t("portfolioImport.optionalColumns")) {
+                DisclosureGroup(strings.t(.portfolioImportOptionalColumns)) {
                     LazyVGrid(
                         columns: [GridItem(.adaptive(minimum: 260), alignment: .top)], alignment: .leading, spacing: 16
                     ) {
@@ -109,7 +109,7 @@ struct PortfolioImportConfigFields: View {
                     }.padding(.top, 12)
                 }
                 if !typeValues.isEmpty {
-                    DisclosureGroup(strings.t("portfolioImport.typeMappingTitle")) {
+                    DisclosureGroup(strings.t(.portfolioImportTypeMappingTitle)) {
                         LazyVGrid(
                             columns: [GridItem(.adaptive(minimum: 260), alignment: .top)], alignment: .leading,
                             spacing: 16
@@ -128,7 +128,7 @@ struct PortfolioImportConfigFields: View {
                                                 }
                                             }),
                                         options: VisionSelectOption<String>.pairs(
-                                            [("", strings.t("portfolioImport.typeMappingAuto"))]
+                                            [("", strings.t(.portfolioImportTypeMappingAuto))]
                                                 + types.map { ($0, strings.t("portfolio.txnType." + $0)) }),
                                         accessibilityLabel: raw, expands: true)
                                 }
@@ -143,7 +143,7 @@ struct PortfolioImportConfigFields: View {
                     )
                     .font(.callout).foregroundStyle(theme.warning)
                 }
-                Text(strings.t("portfolioImport.requiredNote")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.portfolioImportRequiredNote)).font(.caption).foregroundStyle(theme.secondaryLabel)
             }
         }
     }
@@ -170,7 +170,7 @@ struct PortfolioImportConfigFields: View {
     }
     /// No mapping, every header, and the current value when it is no longer one of the headers.
     private func mappingOptions(current: String) -> [VisionSelectOption<String>] {
-        var pairs: [(String, String)] = [("", strings.t("importPage.noMapping"))]
+        var pairs: [(String, String)] = [("", strings.t(.importPageNoMapping))]
         pairs += headers.map { ($0, $0) }
         if !current.isEmpty && !headers.contains(current) { pairs.append((current, current)) }
         return VisionSelectOption<String>.pairs(pairs)

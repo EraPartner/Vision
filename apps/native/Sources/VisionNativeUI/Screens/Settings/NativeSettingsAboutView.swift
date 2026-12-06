@@ -28,20 +28,20 @@ struct NativeSettingsAboutView: View {
     /// install button while a newer release exists.
     private func updatesGroup(_ updates: NativeUpdateModel) -> some View {
         NativeSettingsGroup(
-            title: strings.t("settings.app.updates"), description: strings.t("settings.app.updatesHintElectron")
+            title: strings.t(.settingsAppUpdates), description: strings.t(.settingsAppUpdatesHintElectron)
         ) {
             if let status = updates.status {
                 updateStatusRow(status)
                 Divider()
             }
-            NativeSettingsRow(title: strings.t("settings.app.checkForUpdates"), description: applyPhaseText(updates)) {
+            NativeSettingsRow(title: strings.t(.settingsAppCheckForUpdates), description: applyPhaseText(updates)) {
                 HStack(spacing: 8) {
                     Button {
                         Task { await updates.checkNow() }
                     } label: {
                         HStack(spacing: 6) {
                             if updates.isChecking { ProgressView().controlSize(.small) }
-                            Text(strings.t("settings.app.checkForUpdates"))
+                            Text(strings.t(.settingsAppCheckForUpdates))
                         }
                     }
                     .buttonStyle(.visionOutline).disabled(updates.isChecking || updates.isApplying)
@@ -65,16 +65,16 @@ struct NativeSettingsAboutView: View {
         let current = status.currentVersion.isEmpty ? nil : status.currentVersion
         let title =
             status.upToDate
-            ? strings.t("settings.app.runningLatest") + (current.map { " (\($0))" } ?? "") + "."
-            : strings.t("settings.app.versionAvailable", ["version": status.latestVersion ?? ""])
-                + (current.map { " (\(strings.t("settings.app.current")) \($0))" } ?? "") + "."
+            ? strings.t(.settingsAppRunningLatest) + (current.map { " (\($0))" } ?? "") + "."
+            : strings.t(.settingsAppVersionAvailable, ["version": status.latestVersion ?? ""])
+                + (current.map { " (\(strings.t(.settingsAppCurrent)) \($0))" } ?? "") + "."
         let summary = status.releaseSummary
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body).foregroundStyle(status.upToDate ? theme.success : theme.warning)
                 if !status.upToDate, let published = status.publishedAt, !published.isEmpty {
                     Text(
-                        strings.t("settings.app.released") + " "
+                        strings.t(.settingsAppReleased) + " "
                             + VisionFormat.appDate(published, format: shell.settings.dateFormat)
                     )
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
@@ -92,10 +92,10 @@ struct NativeSettingsAboutView: View {
                 Button {
                     shell.updates?.openURL?(url)
                 } label: {
-                    Label(strings.t("update.releaseNotes"), systemImage: "arrow.up.right")
+                    Label(strings.t(.updateReleaseNotes), systemImage: "arrow.up.right")
                 }
                 .buttonStyle(.visionGhost)
-                .accessibilityLabel(strings.t("aria.openReleaseNotes"))
+                .accessibilityLabel(strings.t(.ariaOpenReleaseNotes))
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 13)
@@ -104,18 +104,18 @@ struct NativeSettingsAboutView: View {
     private func applyPhaseText(_ updates: NativeUpdateModel) -> String? {
         guard updates.isApplying else { return nil }
         switch updates.applyPhase {
-        case .backingUp: return strings.t("update.backingUp")
-        case .downloading: return strings.t("update.downloading")
-        default: return strings.t("settings.app.restarting")
+        case .backingUp: return strings.t(.updateBackingUp)
+        case .downloading: return strings.t(.updateDownloading)
+        default: return strings.t(.settingsAppRestarting)
         }
     }
 
     private func installLabel(_ updates: NativeUpdateModel) -> String {
-        if updates.applyPhase == .restarting { return strings.t("settings.app.restarting2") }
-        return updates.isApplying ? strings.t("update.installing") : strings.t("settings.app.installUpdate")
+        if updates.applyPhase == .restarting { return strings.t(.settingsAppRestarting2) }
+        return updates.isApplying ? strings.t(.updateInstalling) : strings.t(.settingsAppInstallUpdate)
     }
     var body: some View {
-        NativeSettingsSection(title: strings.t("settings.section.about")) {
+        NativeSettingsSection(title: strings.t(.settingsSectionAbout)) {
             NativeSettingsGroup {
                 HStack(spacing: 16) {
                     // `VisionMark` (`h-8 w-8`) on the `bg-primary` 56 pt tile.
@@ -127,9 +127,9 @@ struct NativeSettingsAboutView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         // `APP_NAME` (lib/appIdentity.ts): the product name, not the bundle variant.
                         Text(verbatim: "Vision").font(.visionCardTitle)
-                        Text(strings.t("settings.app.version", ["version": model.version ?? "—"])).font(.body)
+                        Text(strings.t(.settingsAppVersion, ["version": model.version ?? "—"])).font(.body)
                             .foregroundStyle(theme.secondaryLabel)
-                        Text(strings.t("settings.app.license", ["license": model.license])).font(.footnote)
+                        Text(strings.t(.settingsAppLicense, ["license": model.license])).font(.footnote)
                             .foregroundStyle(theme.tertiaryLabel)
                     }
                     Spacer()
@@ -137,13 +137,13 @@ struct NativeSettingsAboutView: View {
                         // The label, then the `ExternalLink` icon.
                         Link(destination: NativeSettingsAboutModel.repositoryURL) {
                             HStack(spacing: 6) {
-                                Text(strings.t("settings.app.sourceCode"))
+                                Text(strings.t(.settingsAppSourceCode))
                                 Image(systemName: "arrow.up.forward.square").imageScale(.small).accessibilityHidden(true)
                             }
                         }
                         Link(destination: NativeSettingsAboutModel.documentationURL) {
                             HStack(spacing: 6) {
-                                Text(strings.t("settings.app.documentation"))
+                                Text(strings.t(.settingsAppDocumentation))
                                 Image(systemName: "arrow.up.forward.square").imageScale(.small).accessibilityHidden(true)
                             }
                         }
@@ -153,28 +153,28 @@ struct NativeSettingsAboutView: View {
             if let updates = shell.updates { updatesGroup(updates) }
             NativeSettingsGroup {
                 NativeSettingsRow(
-                    title: strings.t("settings.app.onboardingWizard"),
-                    description: strings.t("settings.app.onboardingWizardHint")
+                    title: strings.t(.settingsAppOnboardingWizard),
+                    description: strings.t(.settingsAppOnboardingWizardHint)
                 ) {
-                    Button(strings.t("settings.app.restart")) { Task { await restartOnboarding() } }
+                    Button(strings.t(.settingsAppRestart)) { Task { await restartOnboarding() } }
                         .buttonStyle(.visionOutline).disabled(model.restartingOnboarding)
                 }
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.app.adminMode"), description: strings.t("settings.app.adminModeHint")
+                    title: strings.t(.settingsAppAdminMode), description: strings.t(.settingsAppAdminModeHint)
                 ) {
-                    Toggle(strings.t("settings.app.adminMode"), isOn: $adminMode)
+                    Toggle(strings.t(.settingsAppAdminMode), isOn: $adminMode)
                         .labelsHidden().toggleStyle(.visionSwitchLabelless)
                         .disabled(!preferencesLoaded)
                 }
             }
-            NativeSettingsGroup(title: strings.t("settings.app.reset")) {
+            NativeSettingsGroup(title: strings.t(.settingsAppReset)) {
                 NativeSettingsRow(
-                    title: strings.t("settings.app.resetAll"), description: strings.t("settings.app.resetAllHint"),
+                    title: strings.t(.settingsAppResetAll), description: strings.t(.settingsAppResetAllHint),
                     destructive: true
                 ) {
                     // Web: `variant="outline"` with destructive text.
-                    Button(strings.t("settings.app.reset"), role: .destructive) { confirmingReset = true }
+                    Button(strings.t(.settingsAppReset), role: .destructive) { confirmingReset = true }
                         .buttonStyle(.visionOutline).disabled(!preferencesLoaded)
                 }
             }
@@ -182,10 +182,10 @@ struct NativeSettingsAboutView: View {
         // The web `useConfirmDialog` AlertDialog rather than a system alert.
         .sheet(isPresented: $confirmingReset) {
             NativeSettingsConfirmSheet(
-                title: strings.t("settings.app.resetAllConfirm.title"),
-                message: strings.t("settings.app.resetAllConfirm.desc"),
-                confirmLabel: strings.t("settings.app.resetAllConfirm.action"),
-                cancelLabel: strings.t("common.cancel"),
+                title: strings.t(.settingsAppResetAllConfirmTitle),
+                message: strings.t(.settingsAppResetAllConfirmDesc),
+                confirmLabel: strings.t(.settingsAppResetAllConfirmAction),
+                cancelLabel: strings.t(.commonCancel),
                 onConfirm: {
                     confirmingReset = false
                     Task { await resetPreferences() }

@@ -10,16 +10,16 @@ struct AnalysisMonitorsRulesView: View {
         {
             AdminCard(padding: 24) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(strings.t("monitors.rules")).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
-                    if model.rulesLoading && model.rules == nil { ProgressView(strings.t("common.loading")) }
+                    Text(strings.t(.monitorsRules)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
+                    if model.rulesLoading && model.rules == nil { ProgressView(strings.t(.commonLoading)) }
                     if model.rulesError != nil {
                         AnalysisMonitorsRetry(
-                            message: strings.t("monitors.loadFailed"), loading: model.rulesLoading, strings: strings
+                            message: strings.t(.monitorsLoadFailed), loading: model.rulesLoading, strings: strings
                         ) { await model.loadRules() }
                     }
                     if let page = model.rules {
                         if page.items.isEmpty && model.rulesError == nil {
-                            Text(strings.t("monitors.empty")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.monitorsEmpty)).foregroundStyle(theme.secondaryLabel)
                         }
                         ForEach(page.items) { rule in
                             HStack(alignment: .top, spacing: 8) {
@@ -38,7 +38,7 @@ struct AnalysisMonitorsRulesView: View {
                                 }.buttonStyle(.plain).foregroundStyle(
                                     rule.id == model.selectedId ? theme.primary : theme.foreground)
                                 Menu {
-                                    Button(strings.t("monitors.checkNow"), systemImage: "checklist") {
+                                    Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
                                         Task { await model.check(rule) }
                                     }.disabled(model.isBusy)
                                     Button(
@@ -46,7 +46,7 @@ struct AnalysisMonitorsRulesView: View {
                                         systemImage: rule.enabled ? "pause" : "play"
                                     ) { Task { await model.toggle(rule) } }
                                     Divider()
-                                    Button(strings.t("monitors.delete"), role: .destructive) {
+                                    Button(strings.t(.monitorsDelete), role: .destructive) {
                                         model.deletingRule = rule
                                     }
                                 } label: {
@@ -54,7 +54,7 @@ struct AnalysisMonitorsRulesView: View {
                                 }
                                 .menuIndicator(.hidden)
                                 .menuStyle(.borderlessButton).frame(width: 24).disabled(model.isBusy)
-                                .accessibilityLabel(strings.t("monitors.rowMenu", ["name": rule.title]))
+                                .accessibilityLabel(strings.t(.monitorsRowMenu, ["name": rule.title]))
                             }.padding(.vertical, 8)
                             Divider()
                         }
@@ -77,19 +77,19 @@ struct AnalysisMonitorsHistoryView: View {
         if model.selectedId != nil {
             AdminCard(padding: 24) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(strings.t("monitors.observations")).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
+                    Text(strings.t(.monitorsObservations)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                     if model.observationsLoading && model.observations == nil {
-                        ProgressView(strings.t("common.loading"))
+                        ProgressView(strings.t(.commonLoading))
                     }
                     if model.observationsError != nil {
                         AnalysisMonitorsRetry(
-                            message: strings.t("monitors.observationsFailed"), loading: model.observationsLoading,
+                            message: strings.t(.monitorsObservationsFailed), loading: model.observationsLoading,
                             strings: strings
                         ) { await model.loadObservations() }
                     }
                     if let page = model.observations {
                         if page.items.isEmpty && model.observationsError == nil {
-                            Text(strings.t("monitors.noObservations")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.monitorsNoObservations)).foregroundStyle(theme.secondaryLabel)
                         }
                         ForEach(page.items) { item in
                             AnalysisMonitorsObservationView(item: item, strings: strings)
@@ -116,19 +116,19 @@ struct AnalysisMonitorsNotificationsView: View {
         {
             AdminCard(padding: 24) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(strings.t("monitors.inbox")).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
+                    Text(strings.t(.monitorsInbox)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                     if model.notificationsLoading && model.notifications == nil {
-                        ProgressView(strings.t("common.loading"))
+                        ProgressView(strings.t(.commonLoading))
                     }
                     if model.notificationsError != nil {
                         AnalysisMonitorsRetry(
-                            message: strings.t("monitors.inboxFailed"), loading: model.notificationsLoading,
+                            message: strings.t(.monitorsInboxFailed), loading: model.notificationsLoading,
                             strings: strings
                         ) { await model.loadNotifications() }
                     }
                     if let page = model.notifications {
                         if page.items.isEmpty && model.notificationsError == nil {
-                            Text(strings.t("monitors.noNotifications")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.monitorsNoNotifications)).foregroundStyle(theme.secondaryLabel)
                         }
                         ForEach(page.items) { item in
                             notification(item)
@@ -149,7 +149,7 @@ struct AnalysisMonitorsNotificationsView: View {
             HStack(alignment: .top) {
                 if item.readAt == nil {
                     Circle().fill(theme.primary).frame(width: 6, height: 6).padding(.top, 6).accessibilityLabel(
-                        strings.t("monitors.unread"))
+                        strings.t(.monitorsUnread))
                 }
                 Text(item.title).fontWeight(item.readAt == nil ? .semibold : .regular)
                 Spacer(minLength: 8)
@@ -157,7 +157,7 @@ struct AnalysisMonitorsNotificationsView: View {
                     .monospacedDigit()
             }
             let reason = AnalysisMonitorPresentation.reason(item.reasonCode, fallback: item.reason, strings: strings)
-            Text(reason.isEmpty ? strings.t("monitors.notificationReasonUnknown") : reason).font(.callout)
+            Text(reason.isEmpty ? strings.t(.monitorsNotificationReasonUnknown) : reason).font(.callout)
             if item.previousValue != nil || item.currentValue != nil {
                 Text(
                     strings.t(
@@ -167,7 +167,7 @@ struct AnalysisMonitorsNotificationsView: View {
                 .font(.caption).foregroundStyle(theme.secondaryLabel).monospacedDigit().textSelection(.enabled)
             }
             if item.readAt == nil {
-                Button(strings.t("monitors.markRead")) { Task { await model.markRead(item) } }.buttonStyle(.visionOutline)
+                Button(strings.t(.monitorsMarkRead)) { Task { await model.markRead(item) } }.buttonStyle(.visionOutline)
                     .controlSize(.small).disabled(model.isBusy)
             }
         }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)

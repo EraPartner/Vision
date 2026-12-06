@@ -371,9 +371,9 @@ public struct AccountDrift: Equatable, Sendable {
             locale: settings.numberFormat.locale, fractionDigits: settings.showDecimalPlaces, signed: true)
         let date = statementYmd(account)
         let stale = isStale(date, today: today)
-        let base = strings.t("accounts.driftBadge", ["amount": amount])
+        let base = strings.t(.accountsDriftBadge, ["amount": amount])
         let label = date.map { day in
-            "\(base) · \(strings.t("accounts.driftBadgeStatement", ["date": VisionFormat.appDate(day, format: settings.dateFormat)]))"
+            "\(base) · \(strings.t(.accountsDriftBadgeStatement, ["date": VisionFormat.appDate(day, format: settings.dateFormat)]))"
         } ?? base
         return AccountDrift(
             label: label, stale: stale, tooltipKey: stale ? "accounts.driftStaleTooltip" : "accounts.driftTooltip",

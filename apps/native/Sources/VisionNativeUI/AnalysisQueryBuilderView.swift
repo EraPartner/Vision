@@ -26,26 +26,26 @@ struct AnalysisQueryBuilderView: View {
                     selection: Binding(get: { model.mode }, set: { value in model.setMode(value) }),
                     values: [AnalysisMode.visual, AnalysisMode.sql],
                     title: { strings.t($0 == .visual ? "analysis.visual" : "analysis.sql") },
-                    label: strings.t("analysis.mode"))
+                    label: strings.t(.analysisMode))
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(strings.t("analysis.workspace")).font(.callout.weight(.medium))
+                    Text(strings.t(.analysisWorkspace)).font(.callout.weight(.medium))
                     VisionSelect(
                         selection: Binding(get: { model.workspace }, set: { model.workspace = $0 }),
                         options: AnalysisWorkspace.allCases.map {
                             VisionSelectOption(value: $0, title: strings.t("analysis.workspace." + $0.rawValue))
                         },
-                        accessibilityLabel: strings.t("analysis.workspace"))
+                        accessibilityLabel: strings.t(.analysisWorkspace))
                 }
             }
             if let error = model.catalogError {
-                Text(strings.t("analysis.catalogError")).font(.headline)
+                Text(strings.t(.analysisCatalogError)).font(.headline)
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await model.load(force: true, route: shell.route) } }
+                Button(strings.t(.commonRetry)) { Task { await model.load(force: true, route: shell.route) } }
                     .buttonStyle(.visionOutline)
             } else if model.catalog == nil {
-                ProgressView(strings.t("analysis.catalogLoading")).frame(maxWidth: .infinity).padding(30)
+                ProgressView(strings.t(.analysisCatalogLoading)).frame(maxWidth: .infinity).padding(30)
             } else if model.datasets.isEmpty {
-                Text(strings.t("analysis.catalogEmpty")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisCatalogEmpty)).foregroundStyle(theme.secondaryLabel)
             } else if model.mode == .sql {
                 AnalysisSQLEditorView(model: model, shell: shell)
             } else if let dataset {
@@ -57,20 +57,20 @@ struct AnalysisQueryBuilderView: View {
     private func visual(_ dataset: AnalysisDataset) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("analysis.dataset")).font(.callout.weight(.medium))
+                Text(strings.t(.analysisDataset)).font(.callout.weight(.medium))
                 VisionSelect(
                     selection: Binding(get: { model.plan.datasetId }, set: { value in model.selectDataset(value) }),
                     options: model.datasets.map { VisionSelectOption(value: $0.id, title: label($0.label)) },
-                    accessibilityLabel: strings.t("analysis.dataset"), expands: true)
+                    accessibilityLabel: strings.t(.analysisDataset), expands: true)
             }
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 290), alignment: .leading)], alignment: .leading, spacing: 24
             ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.t("analysis.fields")).font(.callout.weight(.medium))
-                    Text(strings.t("analysis.fieldsHelp")).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                    TextField(strings.t("analysis.searchFields"), text: $fieldSearch).textFieldStyle(.vision)
-                    Toggle(strings.t("analysis.technicalFields"), isOn: $technicalFields).font(.footnote)
+                    Text(strings.t(.analysisFields)).font(.callout.weight(.medium))
+                    Text(strings.t(.analysisFieldsHelp)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    TextField(strings.t(.analysisSearchFields), text: $fieldSearch).textFieldStyle(.vision)
+                    Toggle(strings.t(.analysisTechnicalFields), isOn: $technicalFields).font(.footnote)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 8) {
                             ForEach(dataset.fields.filter(visible)) { field in
@@ -84,8 +84,8 @@ struct AnalysisQueryBuilderView: View {
                     }.frame(maxHeight: 220)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.t("analysis.measures")).font(.callout.weight(.medium))
-                    Text(strings.t("analysis.measuresHelp")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisMeasures)).font(.callout.weight(.medium))
+                    Text(strings.t(.analysisMeasuresHelp)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     ForEach(dataset.measures) { measure in
                         Toggle(
                             label(measure.label ?? measure.id),
@@ -93,11 +93,11 @@ struct AnalysisQueryBuilderView: View {
                                 get: { model.plan.measures.contains(measure.id) },
                                 set: { model.toggleMeasure(measure.id, $0) }))
                     }
-                    DisclosureGroup(strings.t("analysis.advanced"), isExpanded: $advanced) {
+                    DisclosureGroup(strings.t(.analysisAdvanced), isExpanded: $advanced) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(dataset.joins) { join in
                                 Toggle(
-                                    strings.t("analysis.safeAccountJoin"),
+                                    strings.t(.analysisSafeAccountJoin),
                                     isOn: Binding(
                                         get: { model.plan.joins.contains(join.id) },
                                         set: { model.toggleJoin(join.id, $0) }))
@@ -107,7 +107,7 @@ struct AnalysisQueryBuilderView: View {
                 }.frame(maxHeight: .infinity, alignment: .top)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("analysis.groups")).font(.callout.weight(.medium))
+                Text(strings.t(.analysisGroups)).font(.callout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .leading)], alignment: .leading) {
                     ForEach(model.plan.fields, id: \.self) { id in
                         Toggle(
@@ -119,9 +119,9 @@ struct AnalysisQueryBuilderView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(strings.t("analysis.filters")).font(.callout.weight(.medium))
+                    Text(strings.t(.analysisFilters)).font(.callout.weight(.medium))
                     Spacer()
-                    Button(strings.t("analysis.addFilter"), systemImage: "plus") { model.addFilter() }
+                    Button(strings.t(.analysisAddFilter), systemImage: "plus") { model.addFilter() }
                         .buttonStyle(.visionOutline).disabled(dataset.fields.isEmpty)
                 }
                 ForEach(Array(model.plan.filters.enumerated()), id: \.offset) { index, filter in
@@ -138,34 +138,34 @@ struct AnalysisQueryBuilderView: View {
             VisionSelect(
                 selection: filterText(index, \.fieldId),
                 options: dataset.fields.map { VisionSelectOption(value: $0.id, title: label($0.label ?? $0.id)) },
-                accessibilityLabel: strings.t("analysis.filterField", ["number": String(index + 1)]))
+                accessibilityLabel: strings.t(.analysisFilterField, ["number": String(index + 1)]))
             VisionSelect(
                 selection: filterText(index, \.operator),
                 options: operators.map { VisionSelectOption(value: $0, title: strings.t("analysis.operator." + $0)) },
-                accessibilityLabel: strings.t("analysis.filterOperator", context))
+                accessibilityLabel: strings.t(.analysisFilterOperator, context))
             Group {
                 if field?.type == "boolean" {
                     VisionSelect(
                         selection: valueText(index),
                         options: [
                             VisionSelectOption(value: "", title: "—"),
-                            VisionSelectOption(value: "true", title: strings.t("common.yes")),
-                            VisionSelectOption(value: "false", title: strings.t("common.no")),
+                            VisionSelectOption(value: "true", title: strings.t(.commonYes)),
+                            VisionSelectOption(value: "false", title: strings.t(.commonNo)),
                         ],
-                        accessibilityLabel: strings.t("analysis.filterValue", context))
+                        accessibilityLabel: strings.t(.analysisFilterValue, context))
                 } else {
-                    TextField(strings.t("analysis.filterValue", context), text: valueText(index)).textFieldStyle(
+                    TextField(strings.t(.analysisFilterValue, context), text: valueText(index)).textFieldStyle(
                         .vision)
                 }
             }.disabled(["is-null", "is-not-null"].contains(filter.operator))
-                .accessibilityLabel(strings.t("analysis.filterValue", context))
+                .accessibilityLabel(strings.t(.analysisFilterValue, context))
             Button {
                 if model.plan.filters.indices.contains(index) { model.plan.filters.remove(at: index) }
             } label: {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
-            .accessibilityLabel(strings.t("analysis.removeFilterContext", context))
+            .accessibilityLabel(strings.t(.analysisRemoveFilterContext, context))
         }.accessibilityElement(children: .contain)
     }
     private func filterText(_ index: Int, _ path: WritableKeyPath<AnalysisFilter, String>) -> Binding<String> {
@@ -207,12 +207,12 @@ struct AnalysisSQLEditorView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(strings.t("analysis.sqlEditor")).font(.callout.weight(.medium))
+            Text(strings.t(.analysisSqlEditor)).font(.callout.weight(.medium))
             TextEditor(text: Binding(get: { model.sql }, set: { model.sql = $0 }))
                 .font(.body.monospaced()).visionTextEditor(minHeight: 220)
-                .accessibilityLabel(strings.t("analysis.sqlEditor"))
+                .accessibilityLabel(strings.t(.analysisSqlEditor))
             VStack(alignment: .leading, spacing: 10) {
-                Text(strings.t("analysis.approvedDatasets")).font(.callout.weight(.medium))
+                Text(strings.t(.analysisApprovedDatasets)).font(.callout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .leading)], alignment: .leading) {
                     ForEach(model.datasets) { dataset in
                         Toggle(
@@ -238,17 +238,17 @@ struct AnalysisSQLEditorView: View {
                 }
             }.padding(12).overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control).stroke(theme.border.opacity(0.6)))
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("analysis.sqlParameters")).font(.callout)
+                Text(strings.t(.analysisSqlParameters)).font(.callout)
                 TextField(
                     "[\"2026-01-01\", 100]", text: Binding(get: { model.sqlValues }, set: { model.sqlValues = $0 })
                 )
                 .font(.body.monospaced()).textFieldStyle(.vision)
-                .accessibilityLabel(strings.t("analysis.sqlParameters"))
-                Text(strings.t("analysis.sqlParametersHint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                Text(strings.t("analysis.sqlHint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                .accessibilityLabel(strings.t(.analysisSqlParameters))
+                Text(strings.t(.analysisSqlParametersHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisSqlHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             if !model.sqlHistory.isEmpty {
-                DisclosureGroup(strings.t("analysis.queryHistory"), isExpanded: $historyOpen) {
+                DisclosureGroup(strings.t(.analysisQueryHistory), isExpanded: $historyOpen) {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(model.sqlHistory.prefix(10).enumerated()), id: \.offset) { _, query in
                             Button {

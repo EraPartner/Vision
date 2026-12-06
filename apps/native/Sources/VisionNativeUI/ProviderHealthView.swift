@@ -16,13 +16,13 @@ public struct ProviderHealthView: View {
 
     public var body: some View {
         AdminPage {
-            AdminPageHeader(title: strings.t("admin.providers.title"), subtitle: strings.t("admin.providers.description"))
+            AdminPageHeader(title: strings.t(.adminProvidersTitle), subtitle: strings.t(.adminProvidersDescription))
             if let error = model.errorState(strings: strings) {
                 AdminErrorBanner(state: error, strings: strings)
             }
             AdminCard(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(strings.t("admin.providers.tableTitle"))
+                    Text(strings.t(.adminProvidersTableTitle))
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                         .padding(24)
@@ -57,17 +57,17 @@ public struct ProviderHealthView: View {
     private var table: some View {
         // `<Table>`: full width; the Check now column keeps its button's width.
         VisionTable(columns: [.leading, .leading, .leading, .leading, .leading, .trailing], fixedColumns: [5]) {
-            header(strings.t("admin.providers.colProvider"))
-            header(strings.t("admin.providers.colKind"))
-            header(strings.t("admin.providers.colLastSuccess"))
-            header(strings.t("admin.providers.colFailures"))
-            header(strings.t("admin.providers.colLastError"))
+            header(strings.t(.adminProvidersColProvider))
+            header(strings.t(.adminProvidersColKind))
+            header(strings.t(.adminProvidersColLastSuccess))
+            header(strings.t(.adminProvidersColFailures))
+            header(strings.t(.adminProvidersColLastError))
             // `sr-only`: read by VoiceOver, not drawn. A zero-size element: a hidden text in a
             // 1 pt column wrapped one letter per line and made the header row several lines tall.
             Color.clear
                 .frame(width: 1, height: 1)
                 .accessibilityElement()
-                .accessibilityLabel(strings.t("dbMaintenance.col.actions"))
+                .accessibilityLabel(strings.t(.dbMaintenanceColActions))
                 .accessibilityAddTraits(.isHeader)
             if model.providers.isLoading {
                 ForEach(0..<7, id: \.self) { _ in
@@ -135,7 +135,7 @@ public struct ProviderHealthView: View {
                 Task { await model.probe(row.provider) }
             } label: {
                 Label {
-                    Text(strings.t("admin.providers.checkNow"))
+                    Text(strings.t(.adminProvidersCheckNow))
                 } icon: {
                     Image(systemName: model.isProbing(row.provider) ? "arrow.clockwise" : "waveform.path.ecg")
                         .symbolEffect(

@@ -40,7 +40,7 @@ struct PortfolioTransactionForm: View {
         VStack(spacing: 0) {
             VisionDialogHeader(
                 title: strings.t(isEditing ? "txnEdit.title" : "addPortTxn.title", ["symbol": investmentLabel]),
-                closeLabel: strings.t("common.close"), onClose: { model.dismissEditor() }
+                closeLabel: strings.t(.commonClose), onClose: { model.dismissEditor() }
             )
             .keyboardShortcut(.cancelAction)
             .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 20)
@@ -62,7 +62,7 @@ struct PortfolioTransactionForm: View {
             Divider()
             VisionDialogFooter {
                 if model.isSaving { ProgressView().controlSize(.small) }
-                Button(strings.t("addPortTxn.cancel")) { model.cancelEditor() }.buttonStyle(.visionOutline)
+                Button(strings.t(.addPortTxnCancel)) { model.cancelEditor() }.buttonStyle(.visionOutline)
                 Button(strings.t(isEditing ? "common.save" : "addPortTxn.record")) { save() }
                     .buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction)
             }
@@ -76,13 +76,13 @@ struct PortfolioTransactionForm: View {
             if isEditing {
                 // EditPortfolioTxnDialog shows the type as a disabled input.
                 TextField("", text: .constant(typeLabel(draft?.type.rawValue ?? ""))).textFieldStyle(.vision).disabled(true)
-                    .accessibilityLabel(strings.t("addPortTxn.type"))
+                    .accessibilityLabel(strings.t(.addPortTxnType))
             } else {
                 VisionSelect(
                     selection: choice(\.type, fallback: .buy),
                     options: PortfolioAssetKinds.tradeTypes(draft?.investment.assetClass ?? .unknown("")).map {
                         VisionSelectOption(value: $0, title: strings.t("portfolio.txnType." + $0.rawValue))
-                    }, accessibilityLabel: strings.t("addPortTxn.type"), expands: true)
+                    }, accessibilityLabel: strings.t(.addPortTxnType), expands: true)
             }
         }
         dateField("addPortTxn.date", \.date, "date", allowClear: false)
@@ -99,7 +99,7 @@ struct PortfolioTransactionForm: View {
                 Text(LocaleNumber.editable(amount, format: shell.settings.numberFormat)).font(.footnote)
                     .monospacedDigit()
             } else if !input.consistent {
-                Text(strings.t("addPortTxn.error.twoOfThreeRequired")).font(.footnote).foregroundStyle(
+                Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
             }
         }
@@ -115,8 +115,8 @@ struct PortfolioTransactionForm: View {
                     options: OpenAPI.PortfolioTransaction.DividendAmountConvention.allKnownCases.map {
                         VisionSelectOption(
                             value: $0, title: strings.t("addPortTxn.dividendConvention." + $0.rawValue))
-                    }, accessibilityLabel: strings.t("addPortTxn.dividendAmountConvention"), expands: true)
-                Text(strings.t("addPortTxn.dividendConvention.help")).font(.footnote).foregroundStyle(
+                    }, accessibilityLabel: strings.t(.addPortTxnDividendAmountConvention), expands: true)
+                Text(strings.t(.addPortTxnDividendConventionHelp)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
             }
         }
@@ -129,7 +129,7 @@ struct PortfolioTransactionForm: View {
             }, compact: !isEditing)
         if draft?.showRecurring == true {
             Toggle(
-                strings.t("addPortTxn.recurring"),
+                strings.t(.addPortTxnRecurring),
                 isOn: Binding(get: { draft?.isRecurring ?? false }, set: { model.tradeDraft?.isRecurring = $0 })
             ).toggleStyle(.visionSwitch)
             if draft?.isRecurring == true {
@@ -141,7 +141,7 @@ struct PortfolioTransactionForm: View {
                             .map {
                                 VisionSelectOption(
                                     value: $0, title: strings.t("addPortTxn.recurrence." + $0.rawValue))
-                            }, accessibilityLabel: strings.t("addPortTxn.interval"), expands: true)
+                            }, accessibilityLabel: strings.t(.addPortTxnInterval), expands: true)
                 }
                 dateField("addPortTxn.endDate", \.recurrenceEndDate, "recurrenceEndDate", allowClear: true)
             }
@@ -150,7 +150,7 @@ struct PortfolioTransactionForm: View {
             fieldLabel("addPortTxn.note")
             TextEditor(text: text(\.note)).focused($focused, equals: Self.noteField)
                 .visionTextEditor(isFocused: focused == Self.noteField)
-                .accessibilityLabel(strings.t("addPortTxn.note"))
+                .accessibilityLabel(strings.t(.addPortTxnNote))
         }.id("note")
     }
     private func field(
@@ -227,7 +227,7 @@ private struct PortfolioEditingPresenter: ViewModifier {
             isPresented: Binding(
                 get: { enabled && model.confirmation != nil }, set: { if !$0 && enabled { model.confirmation = nil } })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.confirmation = nil }
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.confirmation = nil }
             if let pending = model.confirmation {
                 VisionDialogAction(confirmLabel, role: destructive ? .destructive : nil) {
                     model.confirmation = nil
@@ -245,26 +245,26 @@ private struct PortfolioEditingPresenter: ViewModifier {
     }
     private var confirmationTitle: String {
         switch model.confirmation {
-        case .archive: strings.t("portfolio.archiveInvestment")
+        case .archive: strings.t(.portfolioArchiveInvestment)
         case .deleteInvestment(_, let key, _): strings.t(key)
-        case .deleteTransaction: strings.t("invDetail.delete.title")
+        case .deleteTransaction: strings.t(.invDetailDeleteTitle)
         case nil: ""
         }
     }
     private var confirmationDescription: String {
         switch model.confirmation {
-        case .archive(let investment): strings.t("portfolio.archiveInvestmentDesc", ["name": investment.name])
+        case .archive(let investment): strings.t(.portfolioArchiveInvestmentDesc, ["name": investment.name])
         case .deleteInvestment(let investment, _, let key): strings.t(key, ["name": investment.name])
         case .deleteTransaction(let transaction):
-            strings.t("invDetail.delete.desc", ["txType": txnTypeLabel(transaction.type.rawValue)])
+            strings.t(.invDetailDeleteDesc, ["txType": txnTypeLabel(transaction.type.rawValue)])
         case nil: ""
         }
     }
     private var confirmLabel: String {
         switch model.confirmation {
-        case .archive: strings.t("portfolio.archiveInvestment")
-        case .deleteInvestment: strings.t("common.delete")
-        case .deleteTransaction, nil: strings.t("invDetail.delete.confirm")
+        case .archive: strings.t(.portfolioArchiveInvestment)
+        case .deleteInvestment: strings.t(.commonDelete)
+        case .deleteTransaction, nil: strings.t(.invDetailDeleteConfirm)
         }
     }
     private func txnTypeLabel(_ type: String) -> String {

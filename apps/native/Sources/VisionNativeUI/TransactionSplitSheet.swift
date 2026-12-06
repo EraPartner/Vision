@@ -18,9 +18,9 @@ struct TransactionSplitSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VisionDialogHeader(
-                title: strings.t("splitDialog.buttonTitle"),
-                description: strings.t("splitDialog.total", ["amount": money(form.absoluteAmount)]),
-                closeLabel: strings.t("common.close"), onClose: { model.dismissSplit() })
+                title: strings.t(.splitDialogButtonTitle),
+                description: strings.t(.splitDialogTotal, ["amount": money(form.absoluteAmount)]),
+                closeLabel: strings.t(.commonClose), onClose: { model.dismissSplit() })
             .padding(.horizontal, 24)
             .padding(.top, 24)
             .padding(.bottom, 4)
@@ -50,7 +50,7 @@ struct TransactionSplitSheet: View {
                 existingNote
                 if form.exceedsTotal(format: format) {
                     note(
-                        strings.t("splitDialog.exceedsTotal", ["remaining": money(form.remainingCapacity)]),
+                        strings.t(.splitDialogExceedsTotal, ["remaining": money(form.remainingCapacity)]),
                         symbol: "exclamationmark.triangle", tint: theme.destructive)
                 }
             }
@@ -60,7 +60,7 @@ struct TransactionSplitSheet: View {
                     VisionSegmentOption(value: type, title: strings.t(type.labelKey))
                 }
             )
-            .accessibilityLabel(strings.t("splitDialog.splitType"))
+            .accessibilityLabel(strings.t(.splitDialogSplitType))
             summary
             ForEach(Array(form.entries.enumerated()), id: \.element.id) { index, entry in
                 card(entry, number: index + 1)
@@ -68,7 +68,7 @@ struct TransactionSplitSheet: View {
             Button {
                 form.addEntry()
             } label: {
-                Label(strings.t("splitDialog.addPerson"), systemImage: "plus")
+                Label(strings.t(.splitDialogAddPerson), systemImage: "plus")
             }
             .buttonStyle(.vision(.outline, size: .sm))
             if form.splitType == .custom && !form.validEntries.isEmpty {
@@ -88,9 +88,9 @@ struct TransactionSplitSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(
                 form.existing.isEmpty
-                    ? strings.t("splitDialog.notSplitYet") : strings.tc("splitDialog.alreadySplit", form.existing.count))
+                    ? strings.t(.splitDialogNotSplitYet) : strings.tc("splitDialog.alreadySplit", form.existing.count))
             if !form.existingRecipientNames.isEmpty {
-                Text(strings.t("splitDialog.existingRecipients", ["recipients": form.existingRecipientNames]))
+                Text(strings.t(.splitDialogExistingRecipients, ["recipients": form.existingRecipientNames]))
                     .foregroundStyle(theme.secondaryLabel)
             }
             ForEach(form.existing, id: \.id) { split in
@@ -99,7 +99,7 @@ struct TransactionSplitSheet: View {
                         "splitDialog.existingSplitLine",
                         [
                             "recipient": split.recipientName.flatMap { $0.isEmpty ? nil : $0 }
-                                ?? strings.t("txPage.field.unknown"),
+                                ?? strings.t(.txPageFieldUnknown),
                             "amount": money(split.amount),
                         ])
                 )
@@ -130,7 +130,7 @@ struct TransactionSplitSheet: View {
     private var summary: some View {
         if form.splitType == .equal && !form.validEntries.isEmpty {
             Text(
-                strings.t("splitDialog.eachPays", ["amount": money(form.equalShare), "n": String(form.totalPeople)])
+                strings.t(.splitDialogEachPays, ["amount": money(form.equalShare), "n": String(form.totalPeople)])
             )
             .font(.callout)
             .foregroundStyle(theme.secondaryLabel)
@@ -151,28 +151,28 @@ struct TransactionSplitSheet: View {
                 RecipientPicker(pickers: model.pickers, value: entry.recipientId, strings: strings) { id in
                     form.setRecipient(entry.id, to: id)
                 }
-                .accessibilityLabel("\(strings.t("recipientsPage.col.recipient")) \(number)")
+                .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)) \(number)")
                 if let share = form.fullShare(for: entry.id) {
-                    Text(strings.t("splitDialog.owes", ["amount": money(share)]))
+                    Text(strings.t(.splitDialogOwes, ["amount": money(share)]))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 if form.splitType == .custom {
                     TextField(
-                        strings.t("splitDialog.amountOwed"),
+                        strings.t(.splitDialogAmountOwed),
                         text: Binding(get: { entry.amount }, set: { form.setAmount(entry.id, to: $0) })
                     )
                     .textFieldStyle(.vision)
                     .onSubmit(submit)
-                    .accessibilityLabel("\(strings.t("splitDialog.amountOwed")) \(number)")
+                    .accessibilityLabel("\(strings.t(.splitDialogAmountOwed)) \(number)")
                 }
                 TextField(
-                    strings.t("splitDialog.noteOptional"),
+                    strings.t(.splitDialogNoteOptional),
                     text: Binding(get: { entry.note }, set: { form.setNote(entry.id, to: $0) })
                 )
                 .textFieldStyle(.vision)
                 .onSubmit(submit)
-                .accessibilityLabel("\(strings.t("splitDialog.noteOptional")) \(number)")
+                .accessibilityLabel("\(strings.t(.splitDialogNoteOptional)) \(number)")
             }
             if form.entries.count > 1 {
                 Button {
@@ -182,8 +182,8 @@ struct TransactionSplitSheet: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t("aria.removeEntry"))
-                .accessibilityLabel(strings.t("aria.removeEntry"))
+                .visionTooltip(strings.t(.ariaRemoveEntry))
+                .accessibilityLabel(strings.t(.ariaRemoveEntry))
             }
         }
         .padding(12)
@@ -196,7 +196,7 @@ struct TransactionSplitSheet: View {
 
     private var footer: some View {
         VisionDialogFooter {
-            Button(strings.t("common.cancel")) {
+            Button(strings.t(.commonCancel)) {
                 model.dismissSplit()
             }
             .buttonStyle(.visionOutline)

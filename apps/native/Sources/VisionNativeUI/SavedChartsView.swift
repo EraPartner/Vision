@@ -33,12 +33,12 @@ struct SavedChartsView: View {
         // The buttons decide: `confirmDelete()` reads `pendingDelete`, so a dismissal must not
         // clear it before the confirming task runs.
         .visionAlert(
-            title: strings.t("customChart.deleteTitle"),
-            message: { pending in strings.t("customChart.deleteDesc", ["name": pending.chart.name]) },
+            title: strings.t(.customChartDeleteTitle),
+            message: { pending in strings.t(.customChartDeleteDesc, ["name": pending.chart.name]) },
             item: Binding(get: { model.pendingDelete.map(PendingChartDeletion.init) }, set: { _ in })
         ) { _ in
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.pendingDelete = nil }
-            VisionDialogAction(strings.t("common.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.pendingDelete = nil }
+            VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 Task { await model.confirmDelete() }
             }
         }
@@ -48,7 +48,7 @@ struct SavedChartsView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(strings.t("customChart.tab")).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
+                Text(strings.t(.customChartTab)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                 if !model.charts.isEmpty {
                     Text(strings.tc("customChart.savedCount", model.charts.count))
                         .font(.footnote).foregroundStyle(theme.secondaryLabel)
@@ -56,7 +56,7 @@ struct SavedChartsView: View {
             }
             Spacer()
             Button { model.begin() } label: {
-                Label(strings.t("customChart.newChart"), systemImage: "plus")
+                Label(strings.t(.customChartNewChart), systemImage: "plus")
             }
             .buttonStyle(.visionPrimary).controlSize(.small)
         }
@@ -65,11 +65,11 @@ struct SavedChartsView: View {
     private var emptyState: some View {
         AdminCard(padding: VisionPageLayout.padding) {
             VisionEmptyState(
-                symbol: "chart.line.uptrend.xyaxis", title: strings.t("customChart.emptyTitle"),
-                description: strings.t("customChart.emptyDesc")
+                symbol: "chart.line.uptrend.xyaxis", title: strings.t(.customChartEmptyTitle),
+                description: strings.t(.customChartEmptyDesc)
             ) {
                 Button { model.begin() } label: {
-                    Label(strings.t("customChart.createFirst"), systemImage: "plus")
+                    Label(strings.t(.customChartCreateFirst), systemImage: "plus")
                 }
                 .buttonStyle(.visionPrimary)
             }
@@ -92,13 +92,13 @@ struct SavedChartsView: View {
                     Text(chart.name).font(Font.visionTitle3).lineLimit(1)
                     Spacer()
                     Menu {
-                        Button(strings.t("common.edit")) { model.begin(chart: chart) }
-                        Button(strings.t("common.delete"), role: .destructive) { model.pendingDelete = chart }
+                        Button(strings.t(.commonEdit)) { model.begin(chart: chart) }
+                        Button(strings.t(.commonDelete), role: .destructive) { model.pendingDelete = chart }
                     } label: {
                         Image(systemName: "ellipsis")
                     }
                     .menuIndicator(.hidden)
-                    .accessibilityLabel(strings.t("customChart.menu", ["name": chart.name]))
+                    .accessibilityLabel(strings.t(.customChartMenu, ["name": chart.name]))
                 }
                 if let dataset = model.datasets[chart.id] {
                     CustomChartPlot(
@@ -152,7 +152,7 @@ struct CustomChartPlot: View {
     private var entities: [CustomChartEntity] {
         dataset.entities.map { entity in
             entity.id == "other"
-                ? CustomChartEntity(id: entity.id, name: strings.t("customChart.other"), values: entity.values) : entity
+                ? CustomChartEntity(id: entity.id, name: strings.t(.customChartOther), values: entity.values) : entity
         }
     }
     private var series: [InsightChartSeries] {
@@ -181,7 +181,7 @@ struct CustomChartPlot: View {
                 // CustomChart's empty body: a compact EmptyState (TrendingUp) centred in `h-[300px]`
                 // that says what to add for a preview.
                 VisionEmptyState(
-                    symbol: "chart.line.uptrend.xyaxis", title: strings.t("customChart.noSeriesPrompt"), compact: true
+                    symbol: "chart.line.uptrend.xyaxis", title: strings.t(.customChartNoSeriesPrompt), compact: true
                 ) {
                     EmptyView()
                 }
@@ -194,7 +194,7 @@ struct CustomChartPlot: View {
             } else {
                 InsightTimelineChart(
                     series: series, currency: LedgerCurrency.display(settings), settings: settings,
-                    title: strings.t("customChart.builder.preview"), bars: kind.chartType == .bar,
+                    title: strings.t(.customChartBuilderPreview), bars: kind.chartType == .bar,
                     areas: kind.chartType == .area,
                     stackedBars: kind == .stackedBar, stackedAreas: kind == .stackedArea, legend: .bottomCenter,
                     selection: selection,
@@ -228,7 +228,7 @@ struct CustomChartBuilderSheet: View {
             VisionDialogHeader(
                 title: strings.t(
                     model.editingId == nil ? "customChart.builder.createTitle" : "customChart.builder.editTitle"),
-                description: strings.t("customChart.builder.desc"), closeLabel: strings.t("common.close"),
+                description: strings.t(.customChartBuilderDesc), closeLabel: strings.t(.commonClose),
                 onClose: { model.close() }
             ).disabled(model.isSaving)
             // `grid lg:grid-cols-2 gap-6`: the form on the left, the live preview on the right.
@@ -237,7 +237,7 @@ struct CustomChartBuilderSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 6) {
                             fieldLabel("customChart.builder.name")
-                            TextField(strings.t("customChart.builder.name"), text: binding(\.name)).textFieldStyle(
+                            TextField(strings.t(.customChartBuilderName), text: binding(\.name)).textFieldStyle(
                                 .vision)
                         }
                         VStack(alignment: .leading, spacing: 6) {
@@ -246,7 +246,7 @@ struct CustomChartBuilderSheet: View {
                                 selection: binding(\.kind),
                                 options: CustomChartKind.allCases.map {
                                     VisionSelectOption(value: $0, title: strings.t($0.labelKey))
-                                }, accessibilityLabel: strings.t("customChart.chartType"), expands: true)
+                                }, accessibilityLabel: strings.t(.customChartChartType), expands: true)
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             fieldLabel("customChart.timeBucket")
@@ -255,12 +255,12 @@ struct CustomChartBuilderSheet: View {
                                 options: [
                                     VisionSegmentOption(
                                         value: OpenAPI.SavedChart.TimeBucket.monthly,
-                                        title: strings.t("customChart.monthly")),
+                                        title: strings.t(.customChartMonthly)),
                                     VisionSegmentOption(
                                         value: OpenAPI.SavedChart.TimeBucket.yearly,
-                                        title: strings.t("customChart.yearly")),
+                                        title: strings.t(.customChartYearly)),
                                 ]
-                            ).accessibilityLabel(strings.t("customChart.timeBucket"))
+                            ).accessibilityLabel(strings.t(.customChartTimeBucket))
                         }
                         HStack(alignment: .top, spacing: 8) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -288,7 +288,7 @@ struct CustomChartBuilderSheet: View {
                     }.padding(.horizontal, 1).padding(.trailing, 8)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(strings.t("customChart.builder.preview")).font(.headline).foregroundStyle(theme.foreground)
+                    Text(strings.t(.customChartBuilderPreview)).font(.headline).foregroundStyle(theme.foreground)
                         .accessibilityAddTraits(.isHeader)
                     if model.isPreviewLoading {
                         ProgressView().frame(maxWidth: .infinity).frame(height: 240)
@@ -302,7 +302,7 @@ struct CustomChartBuilderSheet: View {
             }
             if let error = model.saveError { Text(error).foregroundStyle(theme.destructive) }
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { model.close() }.keyboardShortcut(.cancelAction)
+                Button(strings.t(.commonCancel)) { model.close() }.keyboardShortcut(.cancelAction)
                     .buttonStyle(.visionOutline).disabled(model.isSaving)
                 Button(strings.t(model.isSaving ? "customChart.saving" : "customChart.builder.save")) {
                     Task { await model.save() }
@@ -347,7 +347,7 @@ struct CustomChartBuilderSheet: View {
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             if all.wrappedValue {
-                Text(strings.t("customChart.allHint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.customChartAllHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             } else {
                 ChartEntityPicker(title: strings.t(addKey), options: options, selection: selected, strings: strings)
                 ScrollView(.horizontal) {
@@ -360,7 +360,7 @@ struct CustomChartBuilderSheet: View {
                                 Label(name, systemImage: "xmark")
                             }
                             .buttonStyle(.visionOutline).controlSize(.small)
-                            .accessibilityLabel(strings.t("customChart.removeSeries", ["name": name]))
+                            .accessibilityLabel(strings.t(.customChartRemoveSeries, ["name": name]))
                         }
                     }
                 }
@@ -395,7 +395,7 @@ private struct ChartEntityPicker<ID: Hashable>: View {
         }.buttonStyle(.visionOutline).accessibilityLabel(title)
             .popover(isPresented: $isOpen) {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(strings.t("table.searchAllColumns"), text: $search).textFieldStyle(.vision)
+                    TextField(strings.t(.tableSearchAllColumns), text: $search).textFieldStyle(.vision)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(options.filter { search.isEmpty || $0.name.localizedStandardContains(search) }) {

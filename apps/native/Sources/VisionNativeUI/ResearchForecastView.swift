@@ -25,14 +25,14 @@ public struct ResearchForecastView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VisionPageHeader(
-                    title: strings.t("research.forecast.title"), subtitle: strings.t("research.forecast.subtitle"),
+                    title: strings.t(.researchForecastTitle), subtitle: strings.t(.researchForecastSubtitle),
                     symbol: VisionPageSymbol.of("/research/forecast", fallback: "chart.line.flattrend.xyaxis"))
                 controls
                 if !model.contributionInvalid && !model.targetInvalid {
                     if model.error != nil {
                         ResearchCard {
                             VisionEmptyState(
-                                symbol: "exclamationmark.triangle", title: strings.t("research.forecast.error")
+                                symbol: "exclamationmark.triangle", title: strings.t(.researchForecastError)
                             ) {}
                         }
                     }
@@ -49,12 +49,12 @@ public struct ResearchForecastView: View {
                         summary
                         ResearchCard {
                             HStack {
-                                Text(strings.t("research.forecast.chartTitle")).font(.researchCardTitle)
+                                Text(strings.t(.researchForecastChartTitle)).font(.researchCardTitle)
                                     .accessibilityAddTraits(.isHeader)
                                 Spacer()
                                 if forecast?.lowConfidence == true {
                                     Label(
-                                        strings.t("research.forecast.lowConfidence"),
+                                        strings.t(.researchForecastLowConfidence),
                                         systemImage: "exclamationmark.triangle"
                                     )
                                     .font(.caption).foregroundStyle(theme.warning)
@@ -67,8 +67,8 @@ public struct ResearchForecastView: View {
                         if let forecast = forecast, forecast.usedForward == true,
                             !forecast.forwardHoldings.isEmpty
                         {
-                            ResearchCard(title: strings.t("research.forecast.forwardInputs")) {
-                                Text(strings.t("research.forecast.forwardInputsHint")).font(.callout).foregroundStyle(
+                            ResearchCard(title: strings.t(.researchForecastForwardInputs)) {
+                                Text(strings.t(.researchForecastForwardInputsHint)).font(.callout).foregroundStyle(
                                     theme.secondaryLabel)
                                 LazyVGrid(
                                     columns: [GridItem(.adaptive(minimum: 180))], alignment: .leading, spacing: 10
@@ -115,21 +115,21 @@ public struct ResearchForecastView: View {
                         selection: binding(\.returnSource),
                         values: [ResearchForecastReturnSource.historical, .blended],
                         title: { strings.t("research.forecast.source" + ($0 == .historical ? "Historical" : "Blended")) },
-                        label: strings.t("research.forecast.returnSource"))
+                        label: strings.t(.researchForecastReturnSource))
                     if model.returnSource == .blended {
                         VStack(spacing: 8) {
                             HStack {
                                 Text(
-                                    String(100 - model.blendPct) + "% " + strings.t("research.forecast.blendHistorical")
+                                    String(100 - model.blendPct) + "% " + strings.t(.researchForecastBlendHistorical)
                                 )
                                 Spacer()
-                                Text(String(model.blendPct) + "% " + strings.t("research.forecast.blendForward"))
+                                Text(String(model.blendPct) + "% " + strings.t(.researchForecastBlendForward))
                             }.font(.caption).foregroundStyle(theme.secondaryLabel)
                             Slider(
                                 value: Binding(get: { Double(model.blendPct) }, set: { model.blendPct = Int($0) }),
                                 in: 0...100, step: 5
                             )
-                            .accessibilityLabel(strings.t("research.forecast.blendLabel"))
+                            .accessibilityLabel(strings.t(.researchForecastBlendLabel))
                             .accessibilityValue(blendLabel)
                         }
                     }
@@ -138,19 +138,19 @@ public struct ResearchForecastView: View {
                         options: [
                             VisionSegmentOption(
                                 value: ResearchForecastMethod.parametric,
-                                title: strings.t("research.forecast.methodParametric")),
+                                title: strings.t(.researchForecastMethodParametric)),
                             VisionSegmentOption(
                                 value: ResearchForecastMethod.blockBootstrap,
-                                title: strings.t("research.forecast.methodBootstrap")),
-                        ], label: strings.t("research.forecast.method"))
+                                title: strings.t(.researchForecastMethodBootstrap)),
+                        ], label: strings.t(.researchForecastMethod))
                     VisionSegmentedControl(
                         selection: binding(\.paths), values: [500, 1000, 2000],
                         title: { VisionFormat.integer($0, locale: shell.settings.numberFormat.locale) },
-                        label: strings.t("research.forecast.paths"))
+                        label: strings.t(.researchForecastPaths))
                 }.padding(.top, 14)
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(strings.t("research.forecast.assumptions")).font(.callout.weight(.medium))
+                    Text(strings.t(.researchForecastAssumptions)).font(.callout.weight(.medium))
                     Text(assumptionSummary).font(.caption).foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -158,11 +158,11 @@ public struct ResearchForecastView: View {
     }
     private var horizon: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("research.forecast.horizon")).font(.callout.weight(.medium))
+            Text(strings.t(.researchForecastHorizon)).font(.callout.weight(.medium))
             VisionSegmentedControl(
                 selection: binding(\.horizonMonths), values: [12, 36, 60, 120],
                 title: { strings.t("research.forecast.h" + String($0 / 12) + "y") }
-            ).accessibilityLabel(strings.t("research.forecast.horizon"))
+            ).accessibilityLabel(strings.t(.researchForecastHorizon))
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
     private var contribution: some View {
@@ -173,7 +173,7 @@ public struct ResearchForecastView: View {
     private var target: some View {
         decimalField(
             "research.forecast.targetValue", text: binding(\.targetText),
-            placeholder: strings.t("research.forecast.targetPlaceholder"),
+            placeholder: strings.t(.researchForecastTargetPlaceholder),
             invalid: model.targetInvalid, errorKey: "research.forecast.targetInvalid")
     }
     private func decimalField(
@@ -204,7 +204,7 @@ public struct ResearchForecastView: View {
             strings.t(
                 model.method == .parametric
                     ? "research.forecast.methodParametric" : "research.forecast.methodBootstrap"),
-            strings.t("research.forecast.paths") + ": "
+            strings.t(.researchForecastPaths) + ": "
                 + VisionFormat.integer(model.paths, locale: shell.settings.numberFormat.locale),
         ]
         .joined(separator: " · ")
@@ -217,22 +217,22 @@ public struct ResearchForecastView: View {
             spacing: 16
         ) {
             ResearchForecastStat(
-                title: strings.t("research.forecast.projectedMedian"),
+                title: strings.t(.researchForecastProjectedMedian),
                 value: ResearchForecastDisplay.money(forecast?.projected?.p50, currency: currency, shell: shell),
                 subtitle: forecast.map {
                     ResearchForecastDisplay.money($0.projected?.p10, currency: currency, shell: shell) + " – "
                         + ResearchForecastDisplay.money($0.projected?.p90, currency: currency, shell: shell)
                 }, symbol: "wallet.pass", loading: model.isFetching && forecast == nil, rolling: true)
             ResearchForecastStat(
-                title: strings.t("research.forecast.expectedReturn"),
+                title: strings.t(.researchForecastExpectedReturn),
                 value: ResearchForecastDisplay.percent(forecast?.expectedAnnualReturn, shell: shell, signed: true),
                 subtitle: strings.t(
                     forecast?.usedForward == true ? "research.forecast.blendedHint" : "research.forecast.historicalHint"
                 ), symbol: "chart.line.uptrend.xyaxis", loading: model.isFetching && forecast == nil)
             ResearchForecastStat(
-                title: strings.t("research.forecast.volatility"),
+                title: strings.t(.researchForecastVolatility),
                 value: ResearchForecastDisplay.percent(forecast?.annualVolatility, shell: shell),
-                subtitle: strings.t("research.forecast.annualized"), symbol: "waveform.path.ecg",
+                subtitle: strings.t(.researchForecastAnnualized), symbol: "waveform.path.ecg",
                 loading: model.isFetching && forecast == nil)
             ResearchForecastStat(
                 title: strings.t(

@@ -46,4 +46,9 @@ public struct ShellStrings: Sendable, Equatable {
         }
         return text
     }
+
+    /// The typed lookup (ADR-274): the case's raw value is a key the shell table carries.
+    public func t(_ key: NativeTextKey, _ variables: [String: String] = [:], fallback: String? = nil) -> String {
+        t(key.rawValue, variables, fallback: fallback)
+    }
 }

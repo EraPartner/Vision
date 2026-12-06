@@ -9,24 +9,24 @@ struct ResearchMarketMappingSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("research.mapping.title"),
-                description: strings.t("research.mapping.desc", ["name": model.displayName]),
-                closeLabel: strings.t("common.close"), onClose: { model.close() })
+                title: strings.t(.researchMappingTitle),
+                description: strings.t(.researchMappingDesc, ["name": model.displayName]),
+                closeLabel: strings.t(.commonClose), onClose: { model.close() })
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
-                        Text(strings.t("research.mapping.proposals")).font(.headline)
+                        Text(strings.t(.researchMappingProposals)).font(.headline)
                         Spacer()
-                        Button(strings.t("research.mapping.reresolve"), systemImage: "arrow.clockwise") {
+                        Button(strings.t(.researchMappingReresolve), systemImage: "arrow.clockwise") {
                             Task { await model.resolve() }
                         }.buttonStyle(.vision(.ghost, size: .sm)).disabled(model.isResolving)
                     }
                     if model.isResolving {
                         ProgressView().frame(maxWidth: .infinity).frame(height: 90)
                     } else if model.resolveError != nil {
-                        Text(strings.t("research.mapping.resolveError")).foregroundStyle(theme.destructive)
+                        Text(strings.t(.researchMappingResolveError)).foregroundStyle(theme.destructive)
                     } else if model.proposals.isEmpty {
-                        Text(strings.t("research.mapping.noProposals")).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(.researchMappingNoProposals)).foregroundStyle(theme.secondaryLabel)
                     } else {
                         ForEach(Array(model.proposals.enumerated()), id: \.offset) { _, proposal in
                             HStack(alignment: .top, spacing: 12) {
@@ -39,7 +39,7 @@ struct ResearchMarketMappingSheet: View {
                                     ).labelsHidden().toggleStyle(.visionCheckboxLabelless).accessibilityLabel(proposal.provider)
                                 } else if proposal.fromHolding == true {
                                     Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.success)
-                                        .accessibilityLabel(strings.t("research.mapping.fromHolding"))
+                                        .accessibilityLabel(strings.t(.researchMappingFromHolding))
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
@@ -61,7 +61,7 @@ struct ResearchMarketMappingSheet: View {
                                         Text(error).font(.caption).foregroundStyle(theme.destructive)
                                     }
                                     if proposal.fromHolding == true {
-                                        Text(strings.t("research.mapping.fromHolding")).font(.caption).foregroundStyle(
+                                        Text(strings.t(.researchMappingFromHolding)).font(.caption).foregroundStyle(
                                             theme.success)
                                     }
                                 }
@@ -71,16 +71,16 @@ struct ResearchMarketMappingSheet: View {
                     }
                     Divider()
                     HStack {
-                        Text(strings.t("research.mapping.existing")).font(.headline)
+                        Text(strings.t(.researchMappingExisting)).font(.headline)
                         Spacer()
-                        Button(strings.t("research.mapping.audit")) { Task { await model.runAudit() } }
+                        Button(strings.t(.researchMappingAudit)) { Task { await model.runAudit() } }
                             .buttonStyle(.visionOutline).controlSize(.small).disabled(
                                 model.existing.isEmpty || model.isAuditing)
                     }
                     if model.isLoading {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if model.existing.isEmpty {
-                        Text(strings.t("research.mapping.noExisting")).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(.researchMappingNoExisting)).foregroundStyle(theme.secondaryLabel)
                     } else {
                         ForEach(model.existing) { mapping in
                             HStack(alignment: .top) {
@@ -101,24 +101,24 @@ struct ResearchMarketMappingSheet: View {
                                 }
                                 Spacer()
                                 Menu {
-                                    Button(strings.t("research.mapping.remove"), role: .destructive) {
+                                    Button(strings.t(.researchMappingRemove), role: .destructive) {
                                         model.pendingRemoval = mapping
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis")
                                 }
                                 .menuIndicator(.hidden).accessibilityLabel(
-                                    strings.t("research.mapping.rowMenu", ["provider": mapping.provider]))
+                                    strings.t(.researchMappingRowMenu, ["provider": mapping.provider]))
                             }.padding(.vertical, 5)
                         }
                     }
                     if model.isAuditing { ProgressView().frame(maxWidth: .infinity) }
                     if let audit = model.audit {
                         if audit.discrepancies.isEmpty {
-                            Label(strings.t("research.mapping.auditClean"), systemImage: "checkmark.circle")
+                            Label(strings.t(.researchMappingAuditClean), systemImage: "checkmark.circle")
                                 .foregroundStyle(theme.success)
                         } else {
-                            Text(strings.t("research.mapping.discrepancies")).font(.headline)
+                            Text(strings.t(.researchMappingDiscrepancies)).font(.headline)
                             ForEach(Array(audit.discrepancies.enumerated()), id: \.offset) { _, issue in
                                 Text(
                                     (issue["provider"]?.stringValue ?? "") + " · "
@@ -136,8 +136,8 @@ struct ResearchMarketMappingSheet: View {
                 }
             }
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { model.close() }.buttonStyle(.visionOutline)
-                Button(strings.t("research.mapping.confirm", ["n": String(model.selectedCount)])) {
+                Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
+                Button(strings.t(.researchMappingConfirm, ["n": String(model.selectedCount)])) {
                     Task { await model.save() }
                 }.buttonStyle(.visionPrimary).disabled(
                     model.selectedCount == 0 || model.isSaving || model.isResolving)

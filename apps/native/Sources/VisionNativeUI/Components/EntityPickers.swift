@@ -213,11 +213,11 @@ struct RecipientPicker: View {
 
     var body: some View {
         PickerButton(
-            label: pickers.recipientName(value), placeholder: strings.t("combobox.recipient.placeholder"),
+            label: pickers.recipientName(value), placeholder: strings.t(.comboboxRecipientPlaceholder),
             invalid: invalid, disabled: disabled, isOpen: $isOpen
         ) {
             PickerList(
-                search: $search, searchPlaceholder: strings.t("combobox.recipient.search"), emptyText: nil,
+                search: $search, searchPlaceholder: strings.t(.comboboxRecipientSearch), emptyText: nil,
                 options: options
             )
             .task(id: search) {
@@ -242,14 +242,14 @@ struct RecipientPicker: View {
         if let onCreate, let name = PickerDataModel.creatableName(search, listed: shown) {
             options.append(
                 PickerOption(
-                    id: "create", title: strings.t("combobox.recipient.create", ["name": name]), symbol: "plus"
+                    id: "create", title: strings.t(.comboboxRecipientCreate, ["name": name]), symbol: "plus"
                 ) {
                     isOpen = false
                     onCreate(name)
                 })
         }
         options.append(
-            PickerOption(id: "none", title: strings.t("combobox.recipient.none"), isSelected: value == nil, isNone: true) {
+            PickerOption(id: "none", title: strings.t(.comboboxRecipientNone), isSelected: value == nil, isNone: true) {
                 pick(nil)
             })
         for recipient in shown {
@@ -282,12 +282,12 @@ struct CategoryPicker: View {
 
     var body: some View {
         PickerButton(
-            label: pickers.categoryLabel(value), placeholder: strings.t("combobox.category.placeholder"),
+            label: pickers.categoryLabel(value), placeholder: strings.t(.comboboxCategoryPlaceholder),
             disabled: disabled, isOpen: $isOpen
         ) {
             PickerList(
-                search: $search, searchPlaceholder: strings.t("combobox.category.search"),
-                emptyText: strings.t("combobox.category.empty"), options: options)
+                search: $search, searchPlaceholder: strings.t(.comboboxCategorySearch),
+                emptyText: strings.t(.comboboxCategoryEmpty), options: options)
         }
         .onChange(of: isOpen) { _, open in
             if !open { search = "" }
@@ -299,7 +299,7 @@ struct CategoryPicker: View {
         var options: [PickerOption] = []
         if query.isEmpty {
             options.append(
-                PickerOption(id: "none", title: strings.t("combobox.category.none"), isSelected: value == nil, isNone: true) {
+                PickerOption(id: "none", title: strings.t(.comboboxCategoryNone), isSelected: value == nil, isNone: true) {
                     pick(nil)
                 })
         }
@@ -340,8 +340,8 @@ struct AccountPicker: View {
             isOpen: $isOpen
         ) {
             PickerList(
-                search: $search, searchPlaceholder: strings.t("combobox.account.search"),
-                emptyText: strings.t("combobox.account.empty"), options: options)
+                search: $search, searchPlaceholder: strings.t(.comboboxAccountSearch),
+                emptyText: strings.t(.comboboxAccountEmpty), options: options)
         }
         .onChange(of: isOpen) { _, open in
             if !open { search = "" }

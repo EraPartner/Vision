@@ -51,7 +51,7 @@ struct PortfolioScreenView: View {
                 get: { screens.editing.classification.isPresented },
                 set: { if !$0 { screens.editing.classification.close() } }),
             metrics: VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0),
-            accessibilityTitle: shell.strings.t("portfolio.classify.title")
+            accessibilityTitle: shell.strings.t(.portfolioClassifyTitle)
         ) {
             PortfolioClassifySheet(
                 model: screens.editing.classification, editing: screens.editing, portfolio: screens.model,

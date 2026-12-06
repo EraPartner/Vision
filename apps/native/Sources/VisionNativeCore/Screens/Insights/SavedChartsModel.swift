@@ -49,7 +49,7 @@ public final class SavedChartsModel {
         }
         self.snapshot = snapshot
         self.currency = currency
-        otherLabel = strings.t("customChart.other")
+        otherLabel = strings.t(.customChartOther)
         guard !isSaving else { return }
         let token = UUID()
         revision = token

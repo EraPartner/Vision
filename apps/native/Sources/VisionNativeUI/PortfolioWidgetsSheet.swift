@@ -32,8 +32,8 @@ struct PortfolioWidgetsSheet: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("widgets.title"), description: strings.t("widgets.description"),
-                closeLabel: strings.t("common.close"),
+                title: strings.t(.widgetsTitle), description: strings.t(.widgetsDescription),
+                closeLabel: strings.t(.commonClose),
                 onClose: {
                     dismissDialog()
                     dismiss()
@@ -42,7 +42,7 @@ struct PortfolioWidgetsSheet: View {
             .keyboardShortcut(.cancelAction)
             if let error {
                 Text(error).foregroundStyle(theme.destructive)
-                if !isLoaded { Button(strings.t("common.retry")) { Task { await reload() } }.buttonStyle(.visionOutline) }
+                if !isLoaded { Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline) }
             }
             if !isLoaded && error == nil { ProgressView().frame(maxWidth: .infinity) }
             ScrollView {
@@ -76,12 +76,12 @@ struct PortfolioWidgetsSheet: View {
             .disabled(!isLoaded || isSaving)
             HStack(spacing: 8) {
                 Group {
-                    Button(strings.t("widgets.showAll")) { Task { await setAll(true) } }
-                    Button(strings.t("widgets.hideAll")) { Task { await setAll(false) } }
+                    Button(strings.t(.widgetsShowAll)) { Task { await setAll(true) } }
+                    Button(strings.t(.widgetsHideAll)) { Task { await setAll(false) } }
                 }.disabled(!isLoaded || isSaving)
                 Spacer(minLength: 0)
                 if isSaving { ProgressView().controlSize(.small) }
-                Button(strings.t("widgets.reset"), systemImage: "arrow.counterclockwise") { Task { await reset() } }
+                Button(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise") { Task { await reset() } }
                     .disabled(!isLoaded || isSaving)
             }
             .buttonStyle(.visionOutline)

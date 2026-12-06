@@ -332,7 +332,7 @@ extension AccountsModel {
         do {
             if draft.shouldRetag {
                 guard let preview = draft.lotPreview?.value, preview.isComplete else {
-                    throw AccountFlowError(message: t("accounts.close.portfolioUnavailable"))
+                    throw AccountFlowError(message: t(.accountsClosePortfolioUnavailable))
                 }
                 let destination = draft.lotChoice.toAccountId
                 let key = moveKey(draft.moveKey, ids: preview.transactionIds, from: account.id, to: destination)
@@ -346,7 +346,7 @@ extension AccountsModel {
             try await service.closeAccount(id: account.id, balanceHandling: draft.balanceHandling)
             post(
                 .success, "accounts.close.done", ["name": AccountKinds.label(account)],
-                detail: moved > 0 ? t("accounts.close.portfolioMoved", ["count": String(moved)]) : nil)
+                detail: moved > 0 ? t(.accountsClosePortfolioMoved, ["count": String(moved)]) : nil)
             close = nil
             await refreshAfterWrite()
         } catch {
@@ -354,7 +354,7 @@ extension AccountsModel {
             if moved > 0 {
                 post(
                     .error, "accounts.close.portfolioPartial",
-                    detail: t("accounts.close.portfolioPartialHint", ["count": String(moved)]))
+                    detail: t(.accountsClosePortfolioPartialHint, ["count": String(moved)]))
                 await refreshAfterWrite()
             } else {
                 post(.error, "accounts.close.failed", detail: errorText(error))
@@ -429,7 +429,7 @@ extension AccountsModel {
         defer { if transfer?.account.id == account.id { transfer?.isTransferring = false } }
         do {
             guard preview.isComplete else {
-                throw AccountFlowError(message: t("portfolio.brokerTransfer.unavailable"))
+                throw AccountFlowError(message: t(.portfolioBrokerTransferUnavailable))
             }
             let target = destination.toAccountId
             let key = moveKey(draft.moveKey, ids: preview.transactionIds, from: account.id, to: target)
@@ -441,7 +441,7 @@ extension AccountsModel {
             transfer?.receipt = receipt
             post(
                 .success, "portfolio.brokerTransfer.done",
-                detail: t("portfolio.brokerTransfer.doneHint", ["count": String(receipt.movedCount)]))
+                detail: t(.portfolioBrokerTransferDoneHint, ["count": String(receipt.movedCount)]))
             await refreshAfterWrite()
         } catch {
             post(.error, "portfolio.brokerTransfer.failed", detail: errorText(error))
@@ -477,9 +477,9 @@ extension AccountsModel {
     public func deleteText() -> (title: String, message: String, action: String)? {
         guard let pendingDelete else { return nil }
         return (
-            t("accounts.delete.title"),
-            t("accounts.delete.description", ["name": AccountKinds.label(pendingDelete)]),
-            t("common.delete")
+            t(.accountsDeleteTitle),
+            t(.accountsDeleteDescription, ["name": AccountKinds.label(pendingDelete)]),
+            t(.commonDelete)
         )
     }
 

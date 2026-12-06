@@ -49,7 +49,7 @@ struct AccountDialogs: ViewModifier {
                 message: shownDeleteCopy?.message,
                 isPresented: Binding(get: { model.pendingDelete != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelDelete() }
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(shownDeleteCopy?.action ?? "", role: .destructive) {
                     Task { await model.confirmDelete() }
                 }
@@ -260,13 +260,13 @@ struct AccountFormSheet: View {
     var body: some View {
         if let form = model.form {
             AccountDialogFrame(
-                title: strings.t(form.titleKey), closeLabel: strings.t("common.close"), width: Self.dialogWidth,
+                title: strings.t(form.titleKey), closeLabel: strings.t(.commonClose), width: Self.dialogWidth,
                 pinsFooter: true
             ) {
                 fields(form)
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeForm() }
+                Button(strings.t(.commonCancel)) { model.closeForm() }
                     .keyboardShortcut(.cancelAction)
                 Button(action: submit) {
                     HStack(spacing: 6) {
@@ -295,54 +295,54 @@ struct AccountFormSheet: View {
 
     @ViewBuilder
     private func fields(_ form: AccountFormDraft) -> some View {
-        AccountField(label: strings.t("accounts.field.name"), hint: strings.t("accounts.field.nameHint")) {
+        AccountField(label: strings.t(.accountsFieldName), hint: strings.t(.accountsFieldNameHint)) {
             TextField(
-                strings.t("accounts.field.namePlaceholder"),
+                strings.t(.accountsFieldNamePlaceholder),
                 text: Binding(get: { model.form?.name ?? "" }, set: { model.form?.setName($0) })
             )
             .textFieldStyle(.vision)
             .focused($focus, equals: .name)
             .onSubmit(submit)
-            .accessibilityLabel(strings.t("accounts.field.name"))
+            .accessibilityLabel(strings.t(.accountsFieldName))
         }
-        AccountField(label: strings.t("accounts.field.displayName")) {
+        AccountField(label: strings.t(.accountsFieldDisplayName)) {
             TextField(
-                strings.t("accounts.field.displayNamePlaceholder"),
+                strings.t(.accountsFieldDisplayNamePlaceholder),
                 text: Binding(get: { model.form?.displayName ?? "" }, set: { model.form?.setDisplayName($0) })
             )
             .textFieldStyle(.vision)
             .onSubmit(submit)
-            .accessibilityLabel(strings.t("accounts.field.displayName"))
+            .accessibilityLabel(strings.t(.accountsFieldDisplayName))
         }
         HStack(alignment: .top, spacing: 12) {
-            AccountField(label: strings.t("accounts.field.institution")) {
+            AccountField(label: strings.t(.accountsFieldInstitution)) {
                 TextField(
                     "",
                     text: Binding(get: { model.form?.institution ?? "" }, set: { model.form?.setInstitution($0) })
                 )
                 .textFieldStyle(.vision)
                 .onSubmit(submit)
-                .accessibilityLabel(strings.t("accounts.field.institution"))
+                .accessibilityLabel(strings.t(.accountsFieldInstitution))
             }
-            AccountField(label: strings.t("accounts.field.currency")) {
+            AccountField(label: strings.t(.accountsFieldCurrency)) {
                 VisionSelect(
                     selection: Binding(get: { model.form?.currency ?? LedgerCurrency.eur }, set: { model.form?.currency = $0 }),
                     options: AccountOptions.currencies(including: form.currency).map {
                         VisionSelectOption(value: $0, title: $0.rawValue)
                     },
-                    accessibilityLabel: strings.t("accounts.field.currency"), expands: true
+                    accessibilityLabel: strings.t(.accountsFieldCurrency), expands: true
                 )
                 .frame(width: 110)
             }
         }
-        AccountField(label: strings.t("accounts.field.type")) {
+        AccountField(label: strings.t(.accountsFieldType)) {
             VisionSelect(
                 selection: Binding(
                     get: { model.form?.type ?? AccountKind.checking.type }, set: { model.form?.setType($0) }),
                 options: AccountKind.allCases.map {
                     VisionSelectOption(value: $0.type, title: strings.t($0.labelKey))
                 },
-                accessibilityLabel: strings.t("accounts.field.type"), expands: true
+                accessibilityLabel: strings.t(.accountsFieldType), expands: true
             )
         }
         if form.showsOpeningBalance {
@@ -354,7 +354,7 @@ struct AccountFormSheet: View {
             advanced(form)
                 .padding(.top, 8)
         } label: {
-            Text(strings.t("accounts.advanced"))
+            Text(strings.t(.accountsAdvanced))
                 .font(.callout.weight(.medium))
         }
     }
@@ -364,7 +364,7 @@ struct AccountFormSheet: View {
         HStack(alignment: .top, spacing: 12) {
             AccountField(label: strings.t(form.openingLabelKey)) {
                 TextField(
-                    strings.t("accounts.openingBalance.createPlaceholder"),
+                    strings.t(.accountsOpeningBalanceCreatePlaceholder),
                     text: Binding(get: { model.form?.openingBalance ?? "" }, set: { model.form?.setOpeningBalance($0) })
                 )
                 .textFieldStyle(.vision)
@@ -372,14 +372,14 @@ struct AccountFormSheet: View {
                 .onSubmit(submit)
                 .accessibilityLabel(strings.t(form.openingLabelKey))
                 if form.showsOpeningError {
-                    Text(strings.t("accounts.openingBalance.invalid"))
+                    Text(strings.t(.accountsOpeningBalanceInvalid))
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                 }
             }
-            AccountField(label: strings.t("accounts.openingBalance.dateLabel")) {
+            AccountField(label: strings.t(.accountsOpeningBalanceDateLabel)) {
                 VisionDateField(
-                    day: form.openingDate, placeholder: strings.t("accounts.openingBalance.dateLabel"), allowClear: true,
+                    day: form.openingDate, placeholder: strings.t(.accountsOpeningBalanceDateLabel), allowClear: true,
                     invalid: form.showsOpeningDateError, settings: settings, strings: strings,
                     calendar: model.calendar
                 ) { day in
@@ -387,14 +387,14 @@ struct AccountFormSheet: View {
                 }
                 .focused($focus, equals: .openingDate)
                 if form.showsOpeningDateError {
-                    Text(strings.t("validation.required"))
+                    Text(strings.t(.validationRequired))
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                 }
             }
             .frame(width: 170)
         }
-        Text(strings.t("accounts.openingBalance.createHint"))
+        Text(strings.t(.accountsOpeningBalanceCreateHint))
             .font(.footnote)
             .foregroundStyle(theme.secondaryLabel)
     }
@@ -402,38 +402,38 @@ struct AccountFormSheet: View {
     @ViewBuilder
     private func advanced(_ form: AccountFormDraft) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            AccountField(label: strings.t("accounts.field.owner"), hint: strings.t("accounts.field.ownerHint")) {
+            AccountField(label: strings.t(.accountsFieldOwner), hint: strings.t(.accountsFieldOwnerHint)) {
                 VisionSelect(
                     selection: Binding(get: { model.form?.owner ?? .me }, set: { model.form?.owner = $0 }),
                     options: AccountOptions.owners.map {
                         VisionSelectOption(value: $0, title: strings.t("accounts.owner.\($0.rawValue)"))
                     },
-                    accessibilityLabel: strings.t("accounts.field.owner"), expands: true
+                    accessibilityLabel: strings.t(.accountsFieldOwner), expands: true
                 )
             }
-            AccountField(label: strings.t("accounts.field.liquidityClass"), hint: strings.t("accounts.field.liquidityHint")) {
+            AccountField(label: strings.t(.accountsFieldLiquidityClass), hint: strings.t(.accountsFieldLiquidityHint)) {
                 VisionSelect(
                     selection: Binding(
                         get: { model.form?.liquidityClass ?? .liquid }, set: { model.form?.setLiquidityClass($0) }),
                     options: AccountOptions.liquidityClasses.map {
                         VisionSelectOption(value: $0, title: strings.t("accounts.liquidity.\($0.rawValue)"))
                     },
-                    accessibilityLabel: strings.t("accounts.field.liquidityClass"), expands: true
+                    accessibilityLabel: strings.t(.accountsFieldLiquidityClass), expands: true
                 )
             }
             Toggle(
                 isOn: Binding(get: { model.form?.spendable ?? false }, set: { model.form?.setSpendable($0) })
             ) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(strings.t("accounts.field.spendable"))
-                    Text(strings.t("accounts.field.spendableHint"))
+                    Text(strings.t(.accountsFieldSpendable))
+                    Text(strings.t(.accountsFieldSpendableHint))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
             .toggleStyle(.visionSwitch)
             Toggle(
-                strings.t("accounts.field.inNetWorth"),
+                strings.t(.accountsFieldInNetWorth),
                 isOn: Binding(get: { model.form?.inNetWorth ?? true }, set: { model.form?.inNetWorth = $0 })
             )
             .toggleStyle(.visionSwitch)
@@ -460,9 +460,9 @@ struct ReconcileSheet: View {
             let todayYmd = model.today.ymd
             let backdated = draft.isBackdated(today: todayYmd)
             AccountDialogFrame(
-                title: strings.t("accounts.reconcile.title"),
-                description: strings.t("accounts.reconcile.description", ["name": AccountKinds.label(draft.account)]),
-                closeLabel: strings.t("common.close"),
+                title: strings.t(.accountsReconcileTitle),
+                description: strings.t(.accountsReconcileDescription, ["name": AccountKinds.label(draft.account)]),
+                closeLabel: strings.t(.commonClose),
                 width: 448
             ) {
                 figures(draft, busy: busy)
@@ -484,7 +484,7 @@ struct ReconcileSheet: View {
                     sinceButton(draft, emphasized: false, busy: busy)
                 }
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeReconcile() }
+                Button(strings.t(.commonCancel)) { model.closeReconcile() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(busy)
             }
@@ -500,22 +500,22 @@ struct ReconcileSheet: View {
         AdminCard {
             VStack(alignment: .leading, spacing: 8) {
                 if draft.showsCurrencyPicker {
-                    AccountField(label: strings.t("accounts.reconcile.currencyLabel")) {
+                    AccountField(label: strings.t(.accountsReconcileCurrencyLabel)) {
                         VisionSelect(
                             selection: Binding(
                                 get: { model.reconcile?.selectedCurrency ?? draft.defaultCurrency },
                                 set: { model.reconcile?.selectCurrency($0) }),
                             options: draft.availableCurrencies.map { VisionSelectOption(value: $0, title: $0.rawValue) },
-                            accessibilityLabel: strings.t("accounts.reconcile.currencyLabel"), expands: true
+                            accessibilityLabel: strings.t(.accountsReconcileCurrencyLabel), expands: true
                         )
                         .disabled(busy)
                     }
                 }
-                row(strings.t("accounts.reconcile.statementLabel"), money(draft.statement, draft.selectedCurrency))
-                row(strings.t("accounts.reconcile.computedLabel"), money(draft.computed, draft.account.currency))
+                row(strings.t(.accountsReconcileStatementLabel), money(draft.statement, draft.selectedCurrency))
+                row(strings.t(.accountsReconcileComputedLabel), money(draft.computed, draft.account.currency))
                 if !draft.baseIsComputed {
                     row(
-                        strings.t("accounts.reconcile.reconcilableLabel", ["currency": draft.selectedCurrency.rawValue]),
+                        strings.t(.accountsReconcileReconcilableLabel, ["currency": draft.selectedCurrency.rawValue]),
                         money(draft.base, draft.selectedCurrency))
                 }
                 if let provenance = model.provenance(draft.account) {
@@ -525,25 +525,25 @@ struct ReconcileSheet: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 if !draft.baseIsComputed {
-                    Text(strings.t("accounts.reconcile.reconcilableHint", ["currency": draft.selectedCurrency.rawValue]))
+                    Text(strings.t(.accountsReconcileReconcilableHint, ["currency": draft.selectedCurrency.rawValue]))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Divider()
                 HStack(alignment: .top, spacing: 12) {
-                    AccountField(label: strings.t("accounts.reconcile.readingLabel")) {
+                    AccountField(label: strings.t(.accountsReconcileReadingLabel)) {
                         TextField(
                             money(draft.statement, draft.selectedCurrency),
                             text: Binding(get: { model.reconcile?.reading ?? "" }, set: { model.reconcile?.setReading($0) })
                         )
                         .textFieldStyle(.vision)
                         .disabled(busy)
-                        .accessibilityLabel(strings.t("accounts.reconcile.readingLabel"))
+                        .accessibilityLabel(strings.t(.accountsReconcileReadingLabel))
                     }
-                    AccountField(label: strings.t("accounts.reconcile.readingDateLabel")) {
+                    AccountField(label: strings.t(.accountsReconcileReadingDateLabel)) {
                         VisionDateField(
-                            day: draft.readingDate, placeholder: strings.t("accounts.reconcile.readingDateLabel"),
+                            day: draft.readingDate, placeholder: strings.t(.accountsReconcileReadingDateLabel),
                             allowClear: true, disabled: busy, settings: settings, strings: strings,
                             calendar: model.calendar
                         ) { day in
@@ -552,7 +552,7 @@ struct ReconcileSheet: View {
                     }
                     .frame(width: 170)
                 }
-                Text(strings.t("accounts.reconcile.readingHint"))
+                Text(strings.t(.accountsReconcileReadingHint))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -561,14 +561,14 @@ struct ReconcileSheet: View {
                 } label: {
                     HStack(spacing: 6) {
                         if draft.pendingAction == .saveReading { ProgressView().controlSize(.small) }
-                        Text(strings.t("accounts.reconcile.readingSubmit"))
+                        Text(strings.t(.accountsReconcileReadingSubmit))
                     }
                 }
                 .buttonStyle(.visionOutline)
                 .disabled(busy || !draft.canSaveReading)
                 Divider()
                 HStack {
-                    Text(strings.t("accounts.reconcile.deltaLabel"))
+                    Text(strings.t(.accountsReconcileDeltaLabel))
                         .fontWeight(.medium)
                     Spacer()
                     Text(money(draft.previewDrift, draft.selectedCurrency, signed: true))
@@ -577,17 +577,17 @@ struct ReconcileSheet: View {
                         .foregroundStyle(draft.previewIsZero ? theme.secondaryLabel : theme.destructive)
                 }
                 if draft.hasReading {
-                    Text(strings.t("accounts.reconcile.deltaPreview"))
+                    Text(strings.t(.accountsReconcileDeltaPreview))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 if draft.readingInvalid {
-                    Text(strings.t("accounts.reconcile.readingInvalid"))
+                    Text(strings.t(.accountsReconcileReadingInvalid))
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                 }
                 if draft.readingNeedsDate {
-                    Text(strings.t("accounts.reconcile.readingNeedsDate"))
+                    Text(strings.t(.accountsReconcileReadingNeedsDate))
                         .font(.footnote)
                         .foregroundStyle(theme.warning)
                 }
@@ -610,14 +610,14 @@ struct ReconcileSheet: View {
     private func resolutions(_ draft: ReconcileDraft, busy: Bool) -> some View {
         let blocked = busy || draft.readingBlocksResolution
         resolution(
-            title: "accounts.reconcile.acceptTitle", description: strings.t("accounts.reconcile.acceptDescription"),
+            title: "accounts.reconcile.acceptTitle", description: strings.t(.accountsReconcileAcceptDescription),
             button: "accounts.reconcile.acceptSubmit", pending: draft.pendingAction == .resolve(.accept),
             disabled: blocked, prominent: true
         ) {
             Task { await model.resolve(.accept) }
         }
         resolution(
-            title: "accounts.reconcile.adjustTitle", description: strings.t("accounts.reconcile.adjustDescription"),
+            title: "accounts.reconcile.adjustTitle", description: strings.t(.accountsReconcileAdjustDescription),
             button: "accounts.reconcile.adjustSubmit", pending: draft.pendingAction == .resolve(.adjustment),
             disabled: blocked, prominent: false
         ) {
@@ -716,11 +716,11 @@ struct OpeningBalanceSheet: View {
     var body: some View {
         if let draft = model.opening {
             AccountDialogFrame(
-                title: strings.t("accounts.openingBalance.title"),
-                description: strings.t("accounts.openingBalance.description", ["name": draft.accountName]),
-                closeLabel: strings.t("common.close")
+                title: strings.t(.accountsOpeningBalanceTitle),
+                description: strings.t(.accountsOpeningBalanceDescription, ["name": draft.accountName]),
+                closeLabel: strings.t(.commonClose)
             ) {
-                AccountField(label: "\(strings.t("accounts.openingBalance.balanceLabel")) (\(draft.currency))") {
+                AccountField(label: "\(strings.t(.accountsOpeningBalanceBalanceLabel)) (\(draft.currency))") {
                     TextField(
                         LocaleNumber.placeholder(format: settings.numberFormat),
                         text: Binding(get: { model.opening?.balance ?? "" }, set: { model.opening?.balance = $0 })
@@ -728,11 +728,11 @@ struct OpeningBalanceSheet: View {
                     .textFieldStyle(.vision)
                     .focused($amountFocused)
                     .onSubmit(submit)
-                    .accessibilityLabel(strings.t("accounts.openingBalance.balanceLabel"))
+                    .accessibilityLabel(strings.t(.accountsOpeningBalanceBalanceLabel))
                 }
-                AccountField(label: strings.t("accounts.openingBalance.dateLabel")) {
+                AccountField(label: strings.t(.accountsOpeningBalanceDateLabel)) {
                     VisionDateField(
-                        day: draft.date, placeholder: strings.t("accounts.openingBalance.dateLabel"), allowClear: true,
+                        day: draft.date, placeholder: strings.t(.accountsOpeningBalanceDateLabel), allowClear: true,
                         settings: settings, strings: strings, calendar: model.calendar
                     ) { day in
                         model.opening?.date = day
@@ -740,12 +740,12 @@ struct OpeningBalanceSheet: View {
                 }
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeOpeningBalance() }
+                Button(strings.t(.commonCancel)) { model.closeOpeningBalance() }
                     .keyboardShortcut(.cancelAction)
                 Button(action: submit) {
                     HStack(spacing: 6) {
                         if draft.isSaving { ProgressView().controlSize(.small) }
-                        Text(strings.t("accounts.openingBalance.submit"))
+                        Text(strings.t(.accountsOpeningBalanceSubmit))
                     }
                 }
                 .buttonStyle(.visionPrimary)
@@ -778,11 +778,11 @@ struct MergeAccountSheet: View {
             let candidates = model.mergeCandidates
             let target = candidates.first { $0.id == draft.targetId }
             AccountDialogFrame(
-                title: strings.t("accounts.mergeTitle"),
-                description: strings.t("accounts.mergeDescription", ["source": AccountKinds.label(draft.source)]),
-                closeLabel: strings.t("common.close")
+                title: strings.t(.accountsMergeTitle),
+                description: strings.t(.accountsMergeDescription, ["source": AccountKinds.label(draft.source)]),
+                closeLabel: strings.t(.commonClose)
             ) {
-                AccountField(label: strings.t("accounts.mergeTargetLabel")) {
+                AccountField(label: strings.t(.accountsMergeTargetLabel)) {
                     VisionSelect(
                         selection: Binding<AccountID?>(
                             get: { model.merge?.targetId },
@@ -793,8 +793,8 @@ struct MergeAccountSheet: View {
                         entries: candidates.map {
                             VisionSelectEntry.option(VisionSelectOption(value: $0.id, title: candidateLabel($0)))
                         },
-                        placeholder: strings.t("accounts.mergeTargetPlaceholder"),
-                        accessibilityLabel: strings.t("accounts.mergeTargetLabel"), expands: true
+                        placeholder: strings.t(.accountsMergeTargetPlaceholder),
+                        accessibilityLabel: strings.t(.accountsMergeTargetLabel), expands: true
                     )
                 }
                 if let target {
@@ -806,7 +806,7 @@ struct MergeAccountSheet: View {
                             strings.t(
                                 "accounts.mergeWarning",
                                 ["source": AccountKinds.label(draft.source), "target": AccountKinds.label(target)])
-                        } ?? strings.t("accounts.mergeIrreversible")
+                        } ?? strings.t(.accountsMergeIrreversible)
                     )
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
@@ -827,21 +827,21 @@ struct MergeAccountSheet: View {
                 Toggle(
                     isOn: Binding(get: { model.merge?.acknowledged ?? false }, set: { model.setMergeAcknowledged($0) })
                 ) {
-                    Text(strings.t("accounts.mergeAcknowledge"))
+                    Text(strings.t(.accountsMergeAcknowledge))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .toggleStyle(.visionCheckbox)
                 .disabled(!draft.canAcknowledge)
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeMerge() }
+                Button(strings.t(.commonCancel)) { model.closeMerge() }
                     .keyboardShortcut(.cancelAction)
                 Button(role: .destructive) {
                     Task { await model.confirmMerge() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.isMerging { ProgressView().controlSize(.small) }
-                        Text(strings.t("accounts.mergeConfirm"))
+                        Text(strings.t(.accountsMergeConfirm))
                     }
                 }
                 .buttonStyle(.visionDestructive)
@@ -852,7 +852,7 @@ struct MergeAccountSheet: View {
 
     private func candidateLabel(_ account: OpenAPI.Account) -> String {
         let label = AccountKinds.label(account)
-        return account.isActive ? label : "\(label) (\(strings.t("accounts.archived")))"
+        return account.isActive ? label : "\(label) (\(strings.t(.accountsArchived)))"
     }
 
     @ViewBuilder
@@ -861,9 +861,9 @@ struct MergeAccountSheet: View {
             switch draft.preview {
             case .failed?:
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(strings.t("accounts.mergePreview.failed"))
+                    Text(strings.t(.accountsMergePreviewFailed))
                         .foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await model.retryMergePreview() } }
+                    Button(strings.t(.commonRetry)) { Task { await model.retryMergePreview() } }
                         .buttonStyle(.visionOutline)
                         .controlSize(.small)
                 }
@@ -873,16 +873,16 @@ struct MergeAccountSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if data.projectedBalanceIncomplete {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(strings.t("accounts.mergePreview.incomplete"))
+                            Text(strings.t(.accountsMergePreviewIncomplete))
                             ForEach(data.excludedParts, id: \.currency) { part in
-                                Text(verbatim: "\(model.money(part.balance, currency: part.currency)) \(strings.t("accounts.balanceExcluded"))")
+                                Text(verbatim: "\(model.money(part.balance, currency: part.currency)) \(strings.t(.accountsBalanceExcluded))")
                             }
                         }
                         .font(.footnote)
                         .foregroundStyle(theme.warning)
                     }
                     if data.stampsInterleaved {
-                        Label(strings.t("accounts.mergePreview.interleaved"), systemImage: "exclamationmark.triangle")
+                        Label(strings.t(.accountsMergePreviewInterleaved), systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(theme.warning)
                     }
@@ -890,7 +890,7 @@ struct MergeAccountSheet: View {
             case .loading?, nil:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(strings.t("accounts.mergePreview.loading"))
+                    Text(strings.t(.accountsMergePreviewLoading))
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -917,11 +917,11 @@ struct LotDestinationChoice: View {
         var entries: [VisionSelectEntry<LotDestination>] = []
         if allowKeep {
             entries.append(
-                .option(VisionSelectOption(value: LotDestination.keep, title: strings.t("accounts.close.portfolioKeep"))))
+                .option(VisionSelectOption(value: LotDestination.keep, title: strings.t(.accountsClosePortfolioKeep))))
         }
         entries.append(
             .option(
-                VisionSelectOption(value: LotDestination.unassigned, title: strings.t("accounts.close.portfolioUnassigned"))))
+                VisionSelectOption(value: LotDestination.unassigned, title: strings.t(.accountsClosePortfolioUnassigned))))
         for account in destinations {
             entries.append(
                 .option(VisionSelectOption(value: LotDestination.account(account.id), title: AccountKinds.label(account))))
@@ -932,9 +932,9 @@ struct LotDestinationChoice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings.t("accounts.close.portfolioLots"))
+                Text(strings.t(.accountsClosePortfolioLots))
                     .fontWeight(.medium)
-                Text(strings.t("accounts.close.portfolioLotsCount", ["count": String(eligibleCount)]))
+                Text(strings.t(.accountsClosePortfolioLotsCount, ["count": String(eligibleCount)]))
                     .font(.caption)
                     .foregroundStyle(theme.secondaryLabel)
             }
@@ -945,7 +945,7 @@ struct LotDestinationChoice: View {
                         if let next { onChange(next) }
                     }),
                 entries: destinationEntries, placeholder: placeholder ?? "",
-                accessibilityLabel: strings.t("accounts.close.portfolioDestination"), expands: true
+                accessibilityLabel: strings.t(.accountsClosePortfolioDestination), expands: true
             )
             .disabled(disabled)
         }
@@ -966,40 +966,40 @@ struct CloseAccountSheet: View {
     var body: some View {
         if let draft = model.close {
             AccountDialogFrame(
-                title: strings.t("accounts.close.title", ["name": AccountKinds.label(draft.account)]),
-                description: strings.t("accounts.close.description"),
-                closeLabel: strings.t("common.close")
+                title: strings.t(.accountsCloseTitle, ["name": AccountKinds.label(draft.account)]),
+                description: strings.t(.accountsCloseDescription),
+                closeLabel: strings.t(.commonClose)
             ) {
                 if draft.isPortfolio {
                     lots(draft)
                 }
                 if !draft.residualParts.isEmpty {
                     AccountCallout(tint: theme.warning) {
-                        Text(strings.t("accounts.close.residual", ["balance": model.residualLabel(draft)]))
+                        Text(strings.t(.accountsCloseResidual, ["balance": model.residualLabel(draft)]))
                             .fixedSize(horizontal: false, vertical: true)
                         Toggle(isOn: Binding(get: { model.close?.zeroOut ?? true }, set: { model.close?.zeroOut = $0 })) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(strings.t("accounts.close.zeroOut"))
-                                Text(strings.t("accounts.close.zeroOutHint"))
+                                Text(strings.t(.accountsCloseZeroOut))
+                                Text(strings.t(.accountsCloseZeroOutHint))
                                     .font(.footnote)
                                     .foregroundStyle(theme.secondaryLabel)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .toggleStyle(.visionCheckbox)
-                        .accessibilityLabel(strings.t("accounts.close.zeroOut"))
+                        .accessibilityLabel(strings.t(.accountsCloseZeroOut))
                     }
                 }
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeCloseDialog() }
+                Button(strings.t(.commonCancel)) { model.closeCloseDialog() }
                     .keyboardShortcut(.cancelAction)
                 Button {
                     Task { await model.confirmClose() }
                 } label: {
                     HStack(spacing: 6) {
                         if draft.isClosing { ProgressView().controlSize(.small) }
-                        Text(strings.t("accounts.close.confirm"))
+                        Text(strings.t(.accountsCloseConfirm))
                     }
                 }
                 .buttonStyle(.visionPrimary)
@@ -1015,12 +1015,12 @@ struct CloseAccountSheet: View {
         case .loading?:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(strings.t("accounts.close.portfolioLoading"))
+                Text(strings.t(.accountsClosePortfolioLoading))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         case .failed?:
-            Text(strings.t("accounts.close.portfolioUnavailable"))
+            Text(strings.t(.accountsClosePortfolioUnavailable))
                 .font(.footnote)
                 .foregroundStyle(theme.warning)
         case .loaded(let preview)?:
@@ -1034,7 +1034,7 @@ struct CloseAccountSheet: View {
                             model.setCloseLotChoice(choice)
                         }
                         if preview.isOverLimit {
-                            Text(strings.t("accounts.close.portfolioOverLimit", ["limit": String(preview.limit)]))
+                            Text(strings.t(.accountsClosePortfolioOverLimit, ["limit": String(preview.limit)]))
                                 .font(.footnote)
                                 .foregroundStyle(theme.warning)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1062,19 +1062,19 @@ struct BrokerTransferSheet: View {
     var body: some View {
         if let draft = model.transfer {
             AccountDialogFrame(
-                title: strings.t("portfolio.brokerTransfer.title", ["name": AccountKinds.label(draft.account)]),
-                description: strings.t("portfolio.brokerTransfer.description"),
-                closeLabel: strings.t("common.close")
+                title: strings.t(.portfolioBrokerTransferTitle, ["name": AccountKinds.label(draft.account)]),
+                description: strings.t(.portfolioBrokerTransferDescription),
+                closeLabel: strings.t(.commonClose)
             ) {
                 content(draft)
             } footer: {
                 Spacer()
                 if draft.receipt != nil {
-                    Button(strings.t("common.close")) { model.closeTransfer() }
+                    Button(strings.t(.commonClose)) { model.closeTransfer() }
                         .buttonStyle(.visionPrimary)
                         .keyboardShortcut(.defaultAction)
                 } else {
-                    Button(strings.t("common.cancel")) { model.closeTransfer() }
+                    Button(strings.t(.commonCancel)) { model.closeTransfer() }
                         .keyboardShortcut(.cancelAction)
                     Button {
                         Task { await model.confirmTransfer() }
@@ -1085,7 +1085,7 @@ struct BrokerTransferSheet: View {
                             } else {
                                 Image(systemName: "arrow.left.arrow.right")
                             }
-                            Text(strings.t("portfolio.brokerTransfer.confirm"))
+                            Text(strings.t(.portfolioBrokerTransferConfirm))
                         }
                     }
                     .buttonStyle(.visionPrimary)
@@ -1099,50 +1099,50 @@ struct BrokerTransferSheet: View {
     private func content(_ draft: BrokerTransferDraft) -> some View {
         if let receipt = draft.receipt {
             AccountCallout(tint: theme.success, symbol: "checkmark.circle") {
-                Text(strings.t("portfolio.brokerTransfer.receipt"))
+                Text(strings.t(.portfolioBrokerTransferReceipt))
                     .fontWeight(.medium)
-                Text(strings.t("portfolio.brokerTransfer.receiptCount", ["count": String(receipt.movedCount)]))
+                Text(strings.t(.portfolioBrokerTransferReceiptCount, ["count": String(receipt.movedCount)]))
             }
         } else if draft.preview.isLoading {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(strings.t("portfolio.brokerTransfer.loading"))
+                Text(strings.t(.portfolioBrokerTransferLoading))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         } else if draft.preview.isFailed {
             AccountCallout(tint: theme.warning) {
-                Text(strings.t("portfolio.brokerTransfer.unavailable"))
-                Button(strings.t("common.retry")) { Task { await model.loadTransferPreview() } }
+                Text(strings.t(.portfolioBrokerTransferUnavailable))
+                Button(strings.t(.commonRetry)) { Task { await model.loadTransferPreview() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
         } else if draft.preview.value?.eligibleCount == 0 {
-            Text(strings.t("portfolio.brokerTransfer.empty"))
+            Text(strings.t(.portfolioBrokerTransferEmpty))
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
         } else if draft.accounts.isLoading {
-            Text(strings.t("portfolio.brokerTransfer.accountsLoading"))
+            Text(strings.t(.portfolioBrokerTransferAccountsLoading))
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
         } else if draft.accounts.isFailed {
             AccountCallout(tint: theme.warning) {
-                Text(strings.t("portfolio.brokerTransfer.accountsFailed"))
+                Text(strings.t(.portfolioBrokerTransferAccountsFailed))
                     .fixedSize(horizontal: false, vertical: true)
-                Button(strings.t("common.retry")) { Task { await model.loadTransferAccounts() } }
+                Button(strings.t(.commonRetry)) { Task { await model.loadTransferAccounts() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
         } else if let preview = draft.preview.value {
             LotDestinationChoice(
                 eligibleCount: preview.eligibleCount, destinations: draft.destinations, selection: draft.destination,
-                allowKeep: false, placeholder: strings.t("portfolio.brokerTransfer.chooseDestination"),
+                allowKeep: false, placeholder: strings.t(.portfolioBrokerTransferChooseDestination),
                 disabled: draft.isOverLimit, strings: strings
             ) { destination in
                 model.setTransferDestination(destination)
             }
             if draft.isOverLimit {
-                Text(strings.t("portfolio.brokerTransfer.overLimit", ["limit": String(preview.limit)]))
+                Text(strings.t(.portfolioBrokerTransferOverLimit, ["limit": String(preview.limit)]))
                     .font(.caption)
                     .foregroundStyle(theme.warning)
             }

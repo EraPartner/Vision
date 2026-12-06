@@ -71,8 +71,8 @@ struct TaxWidgetsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: strings.t("widgets.title"), description: strings.t("widgets.description"),
-                closeLabel: strings.t("common.close"), onClose: { close() }
+                title: strings.t(.widgetsTitle), description: strings.t(.widgetsDescription),
+                closeLabel: strings.t(.commonClose), onClose: { close() }
             )
             .keyboardShortcut(.cancelAction)
             VStack(alignment: .leading, spacing: 0) {
@@ -106,16 +106,16 @@ struct TaxWidgetsSheet: View {
             if let error = model.error {
                 Text(error).foregroundStyle(theme.destructive)
                 if !model.isLoaded {
-                    Button(strings.t("common.retry")) { Task { await model.load() } }.buttonStyle(.visionOutline)
+                    Button(strings.t(.commonRetry)) { Task { await model.load() } }.buttonStyle(.visionOutline)
                 }
             }
             HStack(spacing: 8) {
                 Group {
-                    Button(strings.t("widgets.showAll")) { Task { await model.setAll(true) } }
-                    Button(strings.t("widgets.hideAll")) { Task { await model.setAll(false) } }
+                    Button(strings.t(.widgetsShowAll)) { Task { await model.setAll(true) } }
+                    Button(strings.t(.widgetsHideAll)) { Task { await model.setAll(false) } }
                 }.disabled(model.isSaving || !model.isLoaded)
                 Spacer(minLength: 0)
-                Button(strings.t("widgets.reset"), systemImage: "arrow.counterclockwise") {
+                Button(strings.t(.widgetsReset), systemImage: "arrow.counterclockwise") {
                     Task { await model.reset() }
                 }.disabled(model.isSaving || !model.isLoaded)
             }
@@ -143,7 +143,7 @@ struct TaxRulesView: View {
     var body: some View {
         TaxCard {
             VisionDisclosure(
-                title: strings.t("tax.rules.title"),
+                title: strings.t(.taxRulesTitle),
                 isExpanded: Binding(
                     get: { expanded },
                     set: { value in
@@ -152,7 +152,7 @@ struct TaxRulesView: View {
                     })
             ) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(strings.t("tax.rules.description")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.taxRulesDescription)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     ForEach(sections, id: \.0) { title, keys in
                         // `rounded-card bg-foreground/[0.04] p-4` with a headline and footnote bullets.
                         VStack(alignment: .leading, spacing: 8) {

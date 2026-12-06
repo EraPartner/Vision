@@ -221,15 +221,15 @@ public final class TransactionExportModel {
     /// The Bank accounts face: `combobox.bankAccount.allSelected` or `.nSelected`.
     public func bankAccountsLabel(_ strings: any Localizing) -> String {
         filters.bankAccounts.isEmpty
-            ? strings.t("combobox.bankAccount.allSelected")
-            : strings.t("combobox.bankAccount.nSelected", ["n": String(filters.bankAccounts.count)])
+            ? strings.t(.comboboxBankAccountAllSelected)
+            : strings.t(.comboboxBankAccountNSelected, ["n": String(filters.bankAccounts.count)])
     }
 
     /// The Categories face: `combobox.categoryMulti.allSelected` or `.nSelected`.
     public func categoriesLabel(_ strings: any Localizing) -> String {
         filters.categoryIds.isEmpty
-            ? strings.t("combobox.categoryMulti.allSelected")
-            : strings.t("combobox.categoryMulti.nSelected", ["n": String(filters.categoryIds.count)])
+            ? strings.t(.comboboxCategoryMultiAllSelected)
+            : strings.t(.comboboxCategoryMultiNSelected, ["n": String(filters.categoryIds.count)])
     }
 
     public func toggleBankAccount(_ label: String) {

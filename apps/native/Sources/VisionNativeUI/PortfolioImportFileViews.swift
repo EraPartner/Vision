@@ -27,10 +27,10 @@ struct PortfolioImportFileDropzone: View {
                 .accessibilityHidden(true)
             if let file {
                 Text(verbatim: file.filename).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text("\(Int((Double(file.data.count) / 1024).rounded())) \(strings.t("common.kb"))")
+                Text("\(Int((Double(file.data.count) / 1024).rounded())) \(strings.t(.commonKb))")
                     .font(.caption).foregroundStyle(theme.secondaryLabel)
                 if let remove {
-                    Button(strings.t("importPage.remove"), systemImage: "trash", role: .destructive, action: remove)
+                    Button(strings.t(.importPageRemove), systemImage: "trash", role: .destructive, action: remove)
                         .buttonStyle(.vision(.ghost, size: .sm))
                 }
             } else {
@@ -38,7 +38,7 @@ struct PortfolioImportFileDropzone: View {
                     .font(.body.weight(.medium))
                 // The session dropzone shows only its label; the single-file one adds the hint.
                 if !multiple {
-                    Text(strings.t("importPage.dropzoneOr")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.importPageDropzoneOr)).font(.callout).foregroundStyle(theme.secondaryLabel)
                 }
             }
             if reading { ProgressView().controlSize(.small) }

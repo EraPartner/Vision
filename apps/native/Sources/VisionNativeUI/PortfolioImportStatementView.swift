@@ -18,42 +18,42 @@ struct PortfolioImportStatementView: View {
                     Text(strings.t(sourceKey)).font(.caption).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
-                Button(strings.t("portfolioImport.session.remove"), systemImage: "xmark") {
+                Button(strings.t(.portfolioImportSessionRemove), systemImage: "xmark") {
                     model.remove(id: statement.id)
                 }
                 .buttonStyle(.vision(.ghost, size: .xs)).disabled(isLocked || model.locked)
-                .accessibilityLabel(strings.t("portfolioImport.session.removeFile", ["name": statement.name]))
+                .accessibilityLabel(strings.t(.portfolioImportSessionRemoveFile, ["name": statement.name]))
             }
             if statement.detected != nil {
                 broker
                 if statement.accountId == nil {
-                    Text(strings.t("portfolioImport.session.accountRequired")).foregroundStyle(theme.destructive)
+                    Text(strings.t(.portfolioImportSessionAccountRequired)).foregroundStyle(theme.destructive)
                 }
                 // Funding rows carry no asset to scope.
                 if statement.detected?.presetKey == nil {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t("portfolioImport.session.assetScope")).font(.callout.weight(.medium))
+                        Text(strings.t(.portfolioImportSessionAssetScope)).font(.callout.weight(.medium))
                         TextField(
-                            strings.t("portfolioImport.session.assetScope"),
+                            strings.t(.portfolioImportSessionAssetScope),
                             text: Binding(
                                 get: { statement.includedSymbols ?? "" },
                                 set: { model.setSymbols(id: statement.id, symbols: $0) }),
-                            prompt: Text(strings.t("portfolioImport.session.allAssets"))
+                            prompt: Text(strings.t(.portfolioImportSessionAllAssets))
                         )
                         .disabled(readOnly)
-                        Text(strings.t("portfolioImport.session.assetScopeHelp")).font(.caption).foregroundStyle(
+                        Text(strings.t(.portfolioImportSessionAssetScopeHelp)).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("portfolioImport.session.statementPolicy")).font(.callout.weight(.medium))
+                Text(strings.t(.portfolioImportSessionStatementPolicy)).font(.callout.weight(.medium))
                 VisionSelect(
                     selection: Binding(
                         get: { statement.adoptPolicy },
                         set: { model.setStatementPolicy(id: statement.id, policy: $0) }),
                     options: policyOptions,
-                    accessibilityLabel: strings.t("portfolioImport.session.policyForFile", ["name": statement.name]),
+                    accessibilityLabel: strings.t(.portfolioImportSessionPolicyForFile, ["name": statement.name]),
                     expands: true
                 ).disabled(isLocked || model.locked || statement.status == .completed)
             }
@@ -90,7 +90,7 @@ struct PortfolioImportStatementView: View {
             if statement.status == .staging {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(strings.t("portfolioImport.session.staging"))
+                    Text(strings.t(.portfolioImportSessionStaging))
                 }
                 if let progress = statement.progress {
                     PortfolioImportProgressView(progress: progress, strings: strings)
@@ -113,7 +113,7 @@ struct PortfolioImportStatementView: View {
             }
             ForEach(statement.previousBatchIds, id: \.self) { batchId in
                 HStack {
-                    Text(strings.t("portfolioImport.session.previousPending")).font(.caption).foregroundStyle(
+                    Text(strings.t(.portfolioImportSessionPreviousPending)).font(.caption).foregroundStyle(
                         theme.secondaryLabel)
                     batchLink(batchId)
                 }
@@ -138,19 +138,19 @@ struct PortfolioImportStatementView: View {
     @ViewBuilder private var broker: some View {
         if !changingBroker, let selected = model.brokerAccounts.first(where: { $0.id == statement.accountId }) {
             HStack {
-                Text(strings.t("addPortTxn.broker")).font(.callout.weight(.medium))
+                Text(strings.t(.addPortTxnBroker)).font(.callout.weight(.medium))
                 Text(verbatim: selected.name)
-                Button(strings.t("addPortTxn.broker.change")) { changingBroker = true }
+                Button(strings.t(.addPortTxnBrokerChange)) { changingBroker = true }
                     .buttonStyle(.visionLink).disabled(readOnly)
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("addPortTxn.broker")).font(.callout.weight(.medium))
+                Text(strings.t(.addPortTxnBroker)).font(.callout.weight(.medium))
                 VisionSelect(
                     selection: Binding(
                         get: { statement.accountId }, set: { model.setAccount(id: statement.id, accountId: $0) }),
-                    options: accountOptions(unassigned: strings.t("addPortTxn.broker.unassigned"), excluding: nil),
-                    accessibilityLabel: strings.t("addPortTxn.broker"), expands: true
+                    options: accountOptions(unassigned: strings.t(.addPortTxnBrokerUnassigned), excluding: nil),
+                    accessibilityLabel: strings.t(.addPortTxnBroker), expands: true
                 ).disabled(readOnly)
             }
         }
@@ -163,17 +163,17 @@ struct PortfolioImportStatementView: View {
     }
     private var policyOptions: [VisionSelectOption<PortfolioImportReconciliationPolicy?>] {
         [
-            VisionSelectOption(value: nil, title: strings.t("portfolioImport.session.useSessionPolicy")),
+            VisionSelectOption(value: nil, title: strings.t(.portfolioImportSessionUseSessionPolicy)),
             VisionSelectOption(
                 value: PortfolioImportReconciliationPolicy.preserveExisting,
-                title: strings.t("portfolioImport.session.preserve")),
+                title: strings.t(.portfolioImportSessionPreserve)),
             VisionSelectOption(
                 value: PortfolioImportReconciliationPolicy.preferSource,
-                title: strings.t("portfolioImport.session.source")),
+                title: strings.t(.portfolioImportSessionSource)),
         ]
     }
     private func batchLink(_ id: PortfolioImportBatchNumericID) -> some View {
-        Button(strings.t("portfolioImport.session.batch", ["id": String(id.rawValue)])) {
+        Button(strings.t(.portfolioImportSessionBatch, ["id": String(id.rawValue)])) {
             shell.navigate(to: "/portfolio/import/\(id.rawValue)/review")
         }.buttonStyle(.visionLink)
     }

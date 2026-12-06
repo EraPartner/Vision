@@ -76,7 +76,7 @@ public final class PayeeMergeState {
 
     /// `merge.merging` while it runs, else `merge.mergeCount` for the alias count.
     public func confirmTitle(_ strings: any Localizing) -> String {
-        isMerging ? strings.t("merge.merging") : strings.tc("merge.mergeCount", aliasIds.count)
+        isMerging ? strings.t(.mergeMerging) : strings.tc("merge.mergeCount", aliasIds.count)
     }
 
     public func selectPrimary(_ id: RecipientID) {

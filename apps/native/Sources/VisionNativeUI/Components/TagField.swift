@@ -19,7 +19,7 @@ struct TagField: View {
             ForEach(selected, id: \.self) { slug in
                 TagChip(
                     slug: slug, color: pickers.tag(slug)?.color,
-                    removeLabel: strings.t("aria.removeTag", ["tag": slug]),
+                    removeLabel: strings.t(.ariaRemoveTag, ["tag": slug]),
                     remove: removal(slug))
             }
             if !disabled && selected.count < PickerDataModel.maxTags {
@@ -158,7 +158,7 @@ struct TagPopover: View {
         let suggestions = pickers.tagSuggestions(typed: state.typed, selected: state.selected)
         let canCreate = state.canCreate(existing: pickers.tags)
         VStack(alignment: .leading, spacing: 6) {
-            TextField(strings.t("tags.searchPlaceholder"), text: typedBinding)
+            TextField(strings.t(.tagsSearchPlaceholder), text: typedBinding)
                 .textFieldStyle(.vision)
                 .focused($searchFocused)
                 .onSubmit(commit)
@@ -172,7 +172,7 @@ struct TagPopover: View {
             if let createError {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(strings.t("tags.createFailed"))
+                        Text(strings.t(.tagsCreateFailed))
                         if !createError.isEmpty {
                             Text(createError)
                                 .foregroundStyle(theme.secondaryLabel)
@@ -186,12 +186,12 @@ struct TagPopover: View {
                 .accessibilityElement(children: .combine)
             }
             if state.showsSlugHint {
-                Text(strings.t("tags.slugifyHint").replacingOccurrences(of: "{{slug}}", with: state.liveSlug))
+                Text(strings.t(.tagsSlugifyHint).replacingOccurrences(of: "{{slug}}", with: state.liveSlug))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
             if suggestions.isEmpty && !canCreate {
-                Text(strings.t("tags.empty"))
+                Text(strings.t(.tagsEmpty))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity)
@@ -226,7 +226,7 @@ struct TagPopover: View {
                         Task { await create(state.liveSlug) }
                     } label: {
                         Label(
-                            strings.t("tags.create").replacingOccurrences(of: "'{{slug}}'", with: "'\(state.liveSlug)'"),
+                            strings.t(.tagsCreate).replacingOccurrences(of: "'{{slug}}'", with: "'\(state.liveSlug)'"),
                             systemImage: "plus")
                     }
                     .buttonStyle(.borderless)
