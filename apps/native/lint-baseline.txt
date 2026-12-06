@@ -148,3 +148,6 @@ string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileHousehold.sw
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileIncome.swift	6
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileSheet.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxYearViews.swift	10
+any-view	apps/native/Sources/VisionNativeUI/Components/VisionGlassSurface.swift	2
+any-view	apps/native/Sources/VisionNativeUI/Components/VisionSegmentedControl.swift	2
+any-view	apps/native/Sources/VisionNativeUI/Components/VisionTooltip.swift	2

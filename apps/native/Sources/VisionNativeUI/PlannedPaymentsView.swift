@@ -513,29 +513,28 @@ public struct PlannedPaymentsView: View {
         [
             LocalDataColumn(
                 key: PlannedColumn.payment.rawValue, title: title(.payment), width: 220, minWidth: 200, flexible: true
-            ) { payment in AnyView(paymentCell(payment)) },
+            ) { payment in paymentCell(payment) },
             LocalDataColumn(key: PlannedColumn.amount.rawValue, title: title(.amount), width: 130, minWidth: 60) {
                 payment in
-                AnyView(
-                    MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
-                        .fontWeight(.semibold))
+                MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
+                    .fontWeight(.semibold)
             },
             LocalDataColumn(key: PlannedColumn.dueDate.rawValue, title: title(.dueDate), width: 130, minWidth: 60) {
                 payment in
-                AnyView(PlannedDueBadge(state: model.dueState(payment), strings: strings, format: settings.dateFormat))
+                PlannedDueBadge(state: model.dueState(payment), strings: strings, format: settings.dateFormat)
             },
             LocalDataColumn(
                 key: PlannedColumn.recurrence.rawValue, title: title(.recurrence), width: 170, minWidth: 60
-            ) { payment in AnyView(recurrenceCell(payment)) },
+            ) { payment in recurrenceCell(payment) },
             LocalDataColumn(key: PlannedColumn.category.rawValue, title: title(.category), width: 160, minWidth: 140) {
-                payment in AnyView(categoryCell(payment))
+                payment in categoryCell(payment)
             },
             LocalDataColumn(key: PlannedColumn.status.rawValue, title: "", width: 170, minWidth: 60) { payment in
-                AnyView(statusCell(payment))
+                statusCell(payment)
             },
             LocalDataColumn(
                 key: PlannedColumn.actions.rawValue, title: "", width: 44, minWidth: 44, alignment: .trailing
-            ) { payment in AnyView(rowMenu(payment)) },
+            ) { payment in rowMenu(payment) },
         ]
     }
 

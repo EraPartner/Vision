@@ -405,20 +405,19 @@ public struct NetWorthView: View {
                 minWidth: 100, flexible: column.isLeading, alignment: column.isLeading ? .leading : .trailing
             ) { row in
                 if column == .date {
-                    return AnyView(Text(VisionFormat.appDate(row.snapshot.date, format: settings.dateFormat)))
-                }
-                if case .number(let value) = row.rawValue(column) {
+                    Text(VisionFormat.appDate(row.snapshot.date, format: settings.dateFormat))
+                } else if case .number(let value) = row.rawValue(column) {
                     if column == .change {
-                        return AnyView(
-                            Text(MoneyText.text(value, currency: currency, settings: settings)).monospacedDigit()
-                                .foregroundStyle(value < 0 ? theme.loss : theme.gain))
-                    }
-                    return AnyView(
+                        Text(MoneyText.text(value, currency: currency, settings: settings)).monospacedDigit()
+                            .foregroundStyle(value < 0 ? theme.loss : theme.gain)
+                    } else {
                         MoneyText(
                             amount: value, currency: currency, settings: settings, signed: false, colored: false
-                        ).fontWeight(column == .netWorth ? .bold : .regular))
+                        ).fontWeight(column == .netWorth ? .bold : .regular)
+                    }
+                } else {
+                    Text("—")
                 }
-                return AnyView(Text("—"))
             }
         }
     }

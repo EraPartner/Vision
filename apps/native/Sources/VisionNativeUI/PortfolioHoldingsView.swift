@@ -318,55 +318,53 @@ public struct PortfolioHoldingsView: View {
             LocalDataColumn(
                 key: HoldingColumn.name.rawValue, title: strings.t(HoldingColumn.name.titleKey), width: 250, minWidth: 200, flexible: true,
                 cell: { holding in
-                    AnyView(
-                        HStack(spacing: 10) {
-                        // The company or coin logo when there is one; otherwise `rounded-full
-                        // bg-primary/12 text-primary`, 32 pt, with the page icon.
-                        AssetLogo(
-                            url: shell.settings.showsAssetLogos
-                            ? AssetLogoSource.url(symbol: holding.symbol, assetClass: holding.assetClass) : nil,
-                            plate: holding.assetClass != .crypto
-                        ) {
-                            VisionSymbol(symbol, size: 14, weight: .medium)
-                                .foregroundStyle(theme.primary)
-                                .frame(width: 32, height: 32)
-                                .background(theme.primary.opacity(0.12), in: Circle())
-                        }
-                        .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let symbol = holding.symbol {
-                                Button(symbol) {
-                                    shell.navigate(
-                                        to: NativeRoute(
-                                            path: "/research/market",
-                                            query: [
-                                                URLQueryItem(name: "symbol", value: symbol),
-                                                URLQueryItem(name: "investmentId", value: String(holding.id.rawValue)),
-                                            ]
-                                        ).string)
-                                }
-                                .buttonStyle(.plain)
-                                // `font-mono` at the cell's body size, the name under it `type-footnote`.
-                                .font(.system(.body, design: .monospaced))
+                    HStack(spacing: 10) {
+                    // The company or coin logo when there is one; otherwise `rounded-full
+                    // bg-primary/12 text-primary`, 32 pt, with the page icon.
+                    AssetLogo(
+                        url: shell.settings.showsAssetLogos
+                        ? AssetLogoSource.url(symbol: holding.symbol, assetClass: holding.assetClass) : nil,
+                        plate: holding.assetClass != .crypto
+                    ) {
+                        VisionSymbol(symbol, size: 14, weight: .medium)
+                            .foregroundStyle(theme.primary)
+                            .frame(width: 32, height: 32)
+                            .background(theme.primary.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let symbol = holding.symbol {
+                            Button(symbol) {
+                                shell.navigate(
+                                    to: NativeRoute(
+                                        path: "/research/market",
+                                        query: [
+                                            URLQueryItem(name: "symbol", value: symbol),
+                                            URLQueryItem(name: "investmentId", value: String(holding.id.rawValue)),
+                                        ]
+                                    ).string)
                             }
-                            Button(holding.name) { Task { await model.openDetail(id: holding.id) } }.buttonStyle(.plain)
-                                .font(holding.symbol == nil ? .body.weight(.semibold) : .footnote)
-                                .foregroundStyle(holding.symbol == nil ? theme.foreground : theme.secondaryLabel)
-                            if holding.oversold {
-                                VisionBadge(text: strings.t("portfolio.oversold.label"), tone: .warning, small: true)
-                            }
+                            .buttonStyle(.plain)
+                            // `font-mono` at the cell's body size, the name under it `type-footnote`.
+                            .font(.system(.body, design: .monospaced))
                         }
-                        })
+                        Button(holding.name) { Task { await model.openDetail(id: holding.id) } }.buttonStyle(.plain)
+                            .font(holding.symbol == nil ? .body.weight(.semibold) : .footnote)
+                            .foregroundStyle(holding.symbol == nil ? theme.foreground : theme.secondaryLabel)
+                        if holding.oversold {
+                            VisionBadge(text: strings.t("portfolio.oversold.label"), tone: .warning, small: true)
+                        }
+                    }
+                    }
                 }),
             LocalDataColumn(
                 key: HoldingColumn.units.rawValue, title: strings.t(HoldingColumn.units.titleKey), width: 130, minWidth: 90, alignment: .trailing,
                 cell: { h in
-                    AnyView(
-                        Text(
-                            VisionFormat.decimal(
-                                h.totalUnits, fractionDigits: assetClass == .crypto ? 8 : 4,
-                                locale: shell.settings.numberFormat.locale)
-                        ).monospacedDigit())
+                    Text(
+                        VisionFormat.decimal(
+                            h.totalUnits, fractionDigits: assetClass == .crypto ? 8 : 4,
+                            locale: shell.settings.numberFormat.locale)
+                    ).monospacedDigit()
                 }),
         ]
         if optionalColumns.contains(.avgCost) {
@@ -375,45 +373,41 @@ public struct PortfolioHoldingsView: View {
                     key: HoldingColumn.avgCost.rawValue, title: strings.t(HoldingColumn.avgCost.titleKey), width: 155, minWidth: 110,
                     alignment: .trailing,
                     cell: { h in
-                        return AnyView(
-                            Text(money(h.avgCostBasis, currency: h.currency)).monospacedDigit())
+                        Text(money(h.avgCostBasis, currency: h.currency)).monospacedDigit()
                     }))
         }
         result.append(
             LocalDataColumn(
                 key: HoldingColumn.price.rawValue, title: strings.t(HoldingColumn.price.titleKey), width: 150, minWidth: 120, alignment: .trailing,
                 cell: { h in
-                    AnyView(
-                        HStack {
-                            Text(money(h.currentPrice, currency: h.currency)).monospacedDigit()
-                            PortfolioStalePriceIndicator(holding: h, shell: shell)
-                        })
+                    HStack {
+                        Text(money(h.currentPrice, currency: h.currency)).monospacedDigit()
+                        PortfolioStalePriceIndicator(holding: h, shell: shell)
+                    }
                 }))
         result.append(
             LocalDataColumn(
                 key: HoldingColumn.value.rawValue, title: strings.t(HoldingColumn.value.titleKey), width: 155, minWidth: 110, alignment: .trailing,
                 cell: { h in
-                    AnyView(
-                        Text(money(h.currentValue, currency: h.currency)).monospacedDigit())
+                    Text(money(h.currentValue, currency: h.currency)).monospacedDigit()
                 }))
         result.append(
             LocalDataColumn(
                 key: HoldingColumn.unrealized.rawValue, title: strings.t(HoldingColumn.unrealized.titleKey), width: 190, minWidth: 130,
                 alignment: .trailing,
                 cell: { h in
-                    AnyView(
-                        HStack(spacing: 8) {
-                            Text(money(h.unrealizedGain, signed: true)).foregroundStyle(
-                                h.unrealizedGain >= 0 ? theme.gain : theme.loss
-                            ).monospacedDigit()
-                            // `unrealizedPercentOf`: crypto keeps its total-return pill; the others show
-                            // the server's unrealized percent (0 when absent).
-                            let percent = assetClass == .crypto ? h.gainLossPercent : (h.unrealizedGainPercent ?? 0)
-                            DeltaPill(
-                                percent,
-                                label: VisionFormat.percent(
-                                    percent, digits: 2, locale: shell.settings.numberFormat.locale))
-                        })
+                    HStack(spacing: 8) {
+                        Text(money(h.unrealizedGain, signed: true)).foregroundStyle(
+                            h.unrealizedGain >= 0 ? theme.gain : theme.loss
+                        ).monospacedDigit()
+                        // `unrealizedPercentOf`: crypto keeps its total-return pill; the others show
+                        // the server's unrealized percent (0 when absent).
+                        let percent = assetClass == .crypto ? h.gainLossPercent : (h.unrealizedGainPercent ?? 0)
+                        DeltaPill(
+                            percent,
+                            label: VisionFormat.percent(
+                                percent, digits: 2, locale: shell.settings.numberFormat.locale))
+                    }
                 }))
         if optionalColumns.contains(.realized) {
             result.append(amountColumn(.realized, pick: { $0.realizedGain }, signed: true))
@@ -423,21 +417,20 @@ public struct PortfolioHoldingsView: View {
                 LocalDataColumn(
                     key: HoldingColumn.fx.rawValue, title: strings.t(HoldingColumn.fx.titleKey), width: 160, minWidth: 120, alignment: .trailing,
                     cell: { h in
-                        AnyView(
-                            VStack(alignment: .trailing) {
-                                Text(
-                                    h.originalCurrency == h.currency
-                                        ? "—" : h.fxGain.map { money($0, signed: true) } ?? "—"
+                        VStack(alignment: .trailing) {
+                            Text(
+                                h.originalCurrency == h.currency
+                                    ? "—" : h.fxGain.map { money($0, signed: true) } ?? "—"
+                            )
+                            .monospacedDigit()
+                            if h.usedFallbackRate == true {
+                                PortfolioPriceDisclosure(
+                                    label: "", explanation: strings.t("portfolio.fxFallbackNote"),
+                                    symbol: "exclamationmark.triangle"
                                 )
-                                .monospacedDigit()
-                                if h.usedFallbackRate == true {
-                                    PortfolioPriceDisclosure(
-                                        label: "", explanation: strings.t("portfolio.fxFallbackNote"),
-                                        symbol: "exclamationmark.triangle"
-                                    )
-                                    .foregroundStyle(theme.warning)
-                                }
-                            })
+                                .foregroundStyle(theme.warning)
+                            }
+                        }
                     }))
         }
         if optionalColumns.contains(.dividends) {
@@ -447,9 +440,8 @@ public struct PortfolioHoldingsView: View {
             LocalDataColumn(
                 key: HoldingColumn.actions.rawValue, title: "", width: 40, minWidth: 40,
                 cell: { h in
-                    AnyView(
-                        PortfolioHoldingActionsMenu(
-                            holding: h, model: model, editing: editing, shell: shell, page: page))
+                    PortfolioHoldingActionsMenu(
+                        holding: h, model: model, editing: editing, shell: shell, page: page)
                 }))
         return result
     }
@@ -459,9 +451,8 @@ public struct PortfolioHoldingsView: View {
         LocalDataColumn(
             key: column.rawValue, title: strings.t(column.titleKey), width: 155, minWidth: 110, alignment: .trailing,
             cell: { h in
-                AnyView(
-                    Text(money(pick(h), signed: signed)).monospacedDigit().foregroundStyle(
-                        signed ? (pick(h) >= 0 ? theme.gain : theme.loss) : theme.foreground))
+                Text(money(pick(h), signed: signed)).monospacedDigit().foregroundStyle(
+                    signed ? (pick(h) >= 0 ? theme.gain : theme.loss) : theme.foreground)
             })
     }
     private func rawValue(_ h: PortfolioHolding, _ key: String) -> TableRawValue {

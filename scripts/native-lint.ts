@@ -170,6 +170,12 @@ export const RULES: Rule[] = [
     description: '== "literal" and case "literal"',
     find: (c) => [...matches(/==\s*"/g, c), ...matches(/\bcase\s+"/g, c)],
   },
+  {
+    id: "any-view",
+    kind: "ratchet",
+    description: "AnyView type erasure",
+    find: (c) => matches(/\bAnyView\s*\(/g, c),
+  },
 ];
 
 export const RULE_IDS = RULES.map((r) => r.id);
