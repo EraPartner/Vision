@@ -295,10 +295,11 @@ public struct InProcessBackend: Sendable {
         }.joined(separator: "/")
     }
 
-    /// Literal paths the Bun backend serves beside a ported `{id}` route of the same method
-    /// and depth. Express registers them first, so they win there; here they must not reach
-    /// the ID handler (Astra report 1, finding 16). `RoutingTests` checks this list against
-    /// `openapi.yaml`; drop an entry when its operation is ported.
+    /// Literal paths the TypeScript backend serves beside a ported `{id}` route of the same
+    /// method and depth. Express registers them first, so they win there; here they must not
+    /// reach the ID handler (Astra report 1, finding 16) and go to the fallback, which in the
+    /// app finds no backend (ADR-272). `RoutingTests` checks this list against `openapi.yaml`;
+    /// drop an entry when its operation is ported.
     static let bunStaticPaths: Set<String> = [
         "GET /api/transactions/transfer-suggestions",
         "GET /api/recipients/clusters",
@@ -346,8 +347,9 @@ public struct InProcessBackend: Sendable {
     }
 }
 
-/// The app's API transport during the backend port: ported operations run in-process, the
-/// rest go to the Bun backend over loopback HTTP through `fallback`.
+/// The app's API transport: ported operations run in-process. The rest go to `fallback`:
+/// `UnavailableAPITransport` in the app (ADR-272), or loopback HTTP for a debug build
+/// pointed at another backend.
 public struct RoutingAPITransport: APITransport, APIStreamTransport {
     private let backend: InProcessBackend
     private let fallback: any APITransport

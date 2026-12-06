@@ -53,31 +53,6 @@ public protocol ProcessRunning: Sendable {
     func run(_ executable: String, _ arguments: [String], options: RunOptions) async throws -> RunResult
 }
 
-/// A long-running child the runtime supervises (`SpawnedChild`).
-public struct SpawnedChild: Sendable {
-    public let pid: Int32
-    /// True once the child has exited (`child.exitCode !== null`).
-    public let hasExited: @Sendable () -> Bool
-
-    public init(pid: Int32, hasExited: @escaping @Sendable () -> Bool) {
-        self.pid = pid
-        self.hasExited = hasExited
-    }
-}
-
-/// Starts a long-running child with stdin closed and stdout/stderr appended to a log
-/// file created with mode 0600 (`SpawnProcess`). `onExit` runs once when it exits.
-public protocol ProcessSpawning: Sendable {
-    func spawn(
-        _ executable: String,
-        _ arguments: [String],
-        cwd: String?,
-        environment: [String: String],
-        logPath: String,
-        onExit: @escaping @Sendable () -> Void
-    ) throws -> SpawnedChild
-}
-
 /// PID probing and signalling (`process.kill`).
 public protocol ProcessControlling: Sendable {
     /// `kill(pid, 0) == 0`: false for a dead process and for one we may not signal.
@@ -213,7 +188,6 @@ extension RuntimeFileSystem {
 public struct RuntimeDependencies: Sendable {
     public var fileSystem: any RuntimeFileSystem
     public var runner: any ProcessRunning
-    public var spawner: any ProcessSpawning
     public var processes: any ProcessControlling
     public var ports: any PortProbing
     public var http: any HTTPGetting
@@ -223,7 +197,6 @@ public struct RuntimeDependencies: Sendable {
     public init(
         fileSystem: any RuntimeFileSystem,
         runner: any ProcessRunning,
-        spawner: any ProcessSpawning,
         processes: any ProcessControlling,
         ports: any PortProbing,
         http: any HTTPGetting,
@@ -232,7 +205,6 @@ public struct RuntimeDependencies: Sendable {
     ) {
         self.fileSystem = fileSystem
         self.runner = runner
-        self.spawner = spawner
         self.processes = processes
         self.ports = ports
         self.http = http

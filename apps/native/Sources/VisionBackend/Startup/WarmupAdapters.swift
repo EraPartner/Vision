@@ -438,6 +438,18 @@ public enum WarmupAdapters {
 
     // MARK: - The boot entry
 
+    /// Returns once the warmup settled `materializedViews` (`ready` or `failed`): the
+    /// `caches.materializedViews` of `/health/detailed` (`warmupStatus[k] !== "pending"`) that
+    /// Electron's first navigation waits for. A failure degrades to the live queries, so it
+    /// releases the gate too.
+    public static func materializedViewsSettled(
+        _ status: WarmupStatusBox, poll: Duration = .milliseconds(50)
+    ) async {
+        while status["materializedViews"] == nil, !Task.isCancelled {
+            try? await Task.sleep(for: poll)
+        }
+    }
+
     /// `runWarmupTasks`: the whole composition over the real adapters — the effects, the
     /// Task-backed scheduler and the three daily jobs over the settings-store checkpoint.
     /// The caller owns the `warmupStatus` record the health route reads.

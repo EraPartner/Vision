@@ -1,30 +1,19 @@
 import CryptoKit
 import Foundation
 
-/// Where the runtime payload (the compiled backend, its database tool and analysis sandbox,
-/// the Apple Foundation Models helper, the frontend build and the migrations) and the
-/// synthetic Demo seed were found.
+/// Where the runtime payload (the migrations and the Apple Foundation Models helper; no Bun
+/// since ADR-272) and the synthetic Demo seed were found.
 public struct RuntimePayloadLocation: Sendable, Equatable {
     public enum Source: Sendable, Equatable {
         case environment
         case appBundle
     }
 
-    /// The prepared `native-runtime` tree (`manifest.json`, `vision-backend`, `tools/`, `db/`, …).
+    /// The prepared `native-runtime` tree (`manifest.json`, `db/migrations`, …).
     public let runtimeDirectory: String
     /// `demo-seed/` beside it (`vision-demo.sqlite3` and `manifest.json`).
     public let demoSeedDirectory: String
     public let source: Source
-}
-
-/// The tools found in a verified payload (`NativeTools`). Vision Native only runs the
-/// compiled backend, which is also the Bun that runs the database tool.
-public struct NativeTools: Sendable, Equatable {
-    public let compiledBackend: String
-
-    public init(compiledBackend: String) {
-        self.compiledBackend = compiledBackend
-    }
 }
 
 /// How a launch verified the payload (`LaunchManifestVerification`): a full hash of every
@@ -38,12 +27,13 @@ public enum RuntimeVerificationMode: String, Sendable, Equatable {
 /// `verifyRuntimeManifestOnLaunch` and `discover` in `packaging/electron/runtime/native.ts`
 /// and `runtime-manifest.ts`.
 ///
-/// The payload (`packaging/electron/scripts/prepare-native-runtime.ts`) holds
-/// `vision-backend`, `vision-apple-ai`, `tools/db-file.js`, `tools/analysis-sandbox.js`,
-/// `dist/` and `db/` (the SQL migrations the backend applies at boot, ADR-263). It has no
-/// database server and no Chrome Headless Shell: reports print through the shell, and the
-/// backend locates `vision-apple-ai` and the analysis sandbox itself from
-/// `VISION_RUNTIME_ROOT`.
+/// The payload (`packaging/electron/scripts/prepare-native-runtime.ts` with
+/// `VISION_NATIVE_PAYLOAD_KIND=swift`) holds `vision-apple-ai` on macOS and `db/` (the SQL
+/// migrations the in-process backend applies at start, ADR-263). Since ADR-272 it ships no
+/// Bun, no compiled `vision-backend`, no `tools/` and no `dist/`: the Swift backend, its
+/// migration runner, the database-file operations and the analysis sandbox run in the app
+/// process, and the app draws its own screens. It has no database server and no Chrome
+/// Headless Shell.
 public enum RuntimePayload {
     /// Development override: an absolute path to a prepared `native-runtime` directory.
     /// Honoured in Debug builds only.
@@ -296,26 +286,32 @@ public enum RuntimePayload {
         return (entries, .full)
     }
 
-    // MARK: - Tools
+    // MARK: - Verification
 
     /// Verifies the payload (hashing it on the first launch of an installed payload, ADR-235)
-    /// and finds the compiled backend (`discover`). Vision Native does not run the Bun source
-    /// mode. `verification` receives how the payload was verified
+    /// and that it ships its migrations (`discover` without a backend executable, ADR-272).
+    /// `verification` receives how the payload was verified
     /// (`recordBootPhase("runtime_manifest_<mode>")` in Electron).
-    public static func discoverTools(
+    public static func verify(
         runtimeRoot: String,
         markerPath: String,
         fileSystem: any RuntimeFileSystem,
         verification: (RuntimeVerificationMode) -> Void = { _ in }
-    ) throws -> NativeTools {
+    ) throws {
         let verified = try verifyManifestOnLaunch(
             runtimeRoot: runtimeRoot, markerPath: markerPath, fileSystem: fileSystem)
         verification(verified.mode)
-        let compiledBackend = PathUtilities.join(runtimeRoot, "vision-backend")
-        guard fileSystem.isExecutable(compiledBackend) else {
+        let migrations = PathUtilities.join(runtimeRoot, "db", "migrations")
+        let files = (try? fileSystem.contentsOfDirectory(migrations)) ?? []
+        guard files.contains(where: { $0.hasSuffix(".sql") }) else {
             throw NativeRuntimeError(
-                "BUN_NOT_FOUND", "Bun was not found and no packaged Vision backend executable is available.")
+                "NATIVE_RUNTIME_INVALID", "This installation ships no database migrations. Reinstall Vision.")
         }
-        return NativeTools(compiledBackend: compiledBackend)
+    }
+
+    /// The compiled Bun backend Vision Native ran before ADR-272, at its payload location: the
+    /// command line a legacy backend process still running from an older version shows.
+    public static func legacyBackendExecutable(runtimeRoot: String) -> String {
+        PathUtilities.join(runtimeRoot, "vision-backend")
     }
 }

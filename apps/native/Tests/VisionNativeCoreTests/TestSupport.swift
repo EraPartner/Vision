@@ -352,61 +352,6 @@ final class Latch: @unchecked Sendable {
     }
 }
 
-final class FakeSpawner: ProcessSpawning, @unchecked Sendable {
-    struct Spawn: Sendable {
-        let executable: String
-        let arguments: [String]
-        let cwd: String?
-        let environment: [String: String]
-        let logPath: String
-        let pid: Int32
-    }
-
-    private let lock = NSLock()
-    private var recorded: [Spawn] = []
-    private var nextPID: Int32 = 5000
-    private var exited = Set<Int32>()
-    var onSpawn: @Sendable (Spawn) -> Void = { _ in }
-
-    /// The child has exited (a backend that failed during startup).
-    func markExited(_ pid: Int32) {
-        lock.lock()
-        exited.insert(pid)
-        lock.unlock()
-    }
-
-    private func hasExited(_ pid: Int32) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return exited.contains(pid)
-    }
-
-    var spawns: [Spawn] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
-    }
-
-    func spawn(
-        _ executable: String,
-        _ arguments: [String],
-        cwd: String?,
-        environment: [String: String],
-        logPath: String,
-        onExit: @escaping @Sendable () -> Void
-    ) throws -> SpawnedChild {
-        lock.lock()
-        nextPID += 1
-        let spawn = Spawn(
-            executable: executable, arguments: arguments, cwd: cwd, environment: environment, logPath: logPath,
-            pid: nextPID)
-        recorded.append(spawn)
-        lock.unlock()
-        onSpawn(spawn)
-        return SpawnedChild(pid: spawn.pid, hasExited: { [self] in hasExited(spawn.pid) })
-    }
-}
-
 final class FakeProcesses: ProcessControlling, @unchecked Sendable {
     private let lock = NSLock()
     private var alive: Set<Int32> = []
@@ -578,7 +523,6 @@ func sqliteUserVersion(_ data: Data) -> Int? {
 final class Harness: @unchecked Sendable {
     let fileSystem = FakeFileSystem()
     let runner = FakeRunner()
-    let spawner = FakeSpawner()
     let processes = FakeProcesses()
     let ports = FakePorts()
     let http = FakeHTTP()
@@ -617,7 +561,7 @@ final class Harness: @unchecked Sendable {
 
     var dependencies: RuntimeDependencies {
         RuntimeDependencies(
-            fileSystem: fileSystem, runner: runner, spawner: spawner, processes: processes, ports: ports, http: http,
+            fileSystem: fileSystem, runner: runner, processes: processes, ports: ports, http: http,
             clock: clock, random: random)
     }
 
@@ -625,7 +569,6 @@ final class Harness: @unchecked Sendable {
         layout = try RuntimeLayout(userDataDirectory: testUserData)
         if payload { installPayload() }
         runner.handler = { [unowned self] call in try self.respond(call) }
-        spawner.onSpawn = { [unowned self] spawn in self.processes.add(spawn.pid) }
     }
 
     func makeRuntime(appPort: Int = 41_000, environment: [String: String] = ["PATH": "/usr/bin", "HOME": testHome])
@@ -641,13 +584,10 @@ final class Harness: @unchecked Sendable {
 
     func installPayload() {
         let fs = fileSystem
-        fs.addFile("\(testRuntimeRoot)/vision-backend", "binary", mode: 0o755)
+        // ADR-272: no Bun, no compiled backend and no database tool; the migrations ship as data.
         fs.addFile("\(testRuntimeRoot)/vision-apple-ai", "binary", mode: 0o755)
-        fs.addFile("\(testRuntimeRoot)/\(RuntimeConstants.packagedDatabaseTool)", "// db-file\n")
-        fs.addFile("\(testRuntimeRoot)/\(RuntimeConstants.packagedAnalysisSandbox)", "// sandbox\n")
         fs.addFile("\(testRuntimeRoot)/db/migrations/0001_baseline.sql", "-- baseline\n")
         fs.addFile("\(testRuntimeRoot)/db/migrations/0003_head.sql", "-- head\n")
-        fs.addFile("\(testRuntimeRoot)/dist/index.html", "<html></html>")
         writeManifest()
     }
 
@@ -713,9 +653,51 @@ final class Harness: @unchecked Sendable {
             pendingMigrations: max(0, Self.packagedSchemaVersion - version), tableCounts: tableCounts)
     }
 
+    /// The boot migration over the fake file system, as `runMigrations` behaves: a new file
+    /// at the packaged version; a file behind it copied to `pre-migration-backups` first, then
+    /// raised. Records `["migrate", file]`; `failTool("migrate", message)` fails it with
+    /// `migrationFailureCode`.
+    func migrate(databaseFile: String, migrationsDirectory: String) throws -> [String] {
+        lock.withLock { toolCommandsValue.append(["migrate", databaseFile]) }
+        guard migrationsDirectory == "\(testRuntimeRoot)/db/migrations" else {
+            throw DatabaseFileFailure("unexpected migrations directory \(migrationsDirectory)")
+        }
+        if let message = lock.withLock({ toolFailures["migrate"] }) {
+            throw DatabaseFileFailure(message, code: migrationFailureCode)
+        }
+        let head = Self.packagedSchemaVersion
+        guard let data = try fileSystem.readIfPresent(databaseFile) else {
+            try fileSystem.writeFile(databaseFile, sqliteDatabase(userVersion: head, body: "migrated"), mode: 0o600)
+            return (1...head).map { "000\($0)" }
+        }
+        guard let version = sqliteUserVersion(data) else { throw DatabaseFileFailure("file is not a database") }
+        guard version < head else { return [] }
+        if version > 0 {
+            let directory = PathUtilities.join(PathUtilities.dirname(databaseFile), "pre-migration-backups")
+            try fileSystem.createDirectory(directory, mode: 0o700)
+            try fileSystem.writeFile(
+                PathUtilities.join(directory, "vision-v\(version)-to-v\(head).sqlite3"), data, mode: 0o600)
+        }
+        try fileSystem.writeFile(databaseFile, sqliteDatabase(userVersion: head, body: "migrated"), mode: 0o600)
+        return ((version + 1)...head).map { "000\($0)" }
+    }
+
+    /// The code a failed fake migration carries.
+    var migrationFailureCode = "MIGRATION_FAILED"
+
+    private var toolGateValue: (@Sendable ([String]) -> Void)?
+
+    /// Runs on the tool's own (blocking) thread before a command is answered, so a test can
+    /// hold a command in flight.
+    var toolGate: (@Sendable ([String]) -> Void)? {
+        get { lock.withLock { toolGateValue } }
+        set { lock.withLock { toolGateValue = newValue } }
+    }
+
     /// The database tool over the fake file system: records the command, then answers it.
     func runDatabaseTool(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {
         lock.withLock { toolCommandsValue.append(command.arguments) }
+        if let gate = lock.withLock({ toolGateValue }) { gate(command.arguments) }
         guard migrationsDirectory == "\(testRuntimeRoot)/db/migrations", let verb = command.arguments.first else {
             throw DatabaseFileFailure("unexpected migrations directory \(migrationsDirectory)")
         }
@@ -734,11 +716,15 @@ final class Harness: @unchecked Sendable {
     }
 }
 
-/// `Harness.runDatabaseTool` as the runtime's `DatabaseFileOperations`.
+/// `Harness.runDatabaseTool` and `Harness.migrate` as the runtime's `DatabaseFileOperations`.
 struct FakeDatabaseFiles: DatabaseFileOperations {
     let harness: Harness
 
     func run(_ command: DatabaseTool, migrationsDirectory: String) throws -> DatabaseFileReport {
         try harness.runDatabaseTool(command, migrationsDirectory: migrationsDirectory)
+    }
+
+    func migrate(databaseFile: String, migrationsDirectory: String) throws -> [String] {
+        try harness.migrate(databaseFile: databaseFile, migrationsDirectory: migrationsDirectory)
     }
 }

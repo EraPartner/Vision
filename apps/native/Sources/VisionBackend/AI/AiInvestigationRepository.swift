@@ -179,6 +179,18 @@ enum AiInvestigationRepository {
     }
 
     /// `getJob`.
+    /// `listRecoverableJobs`: the ids of queued or running jobs no cancel was requested for,
+    /// oldest first.
+    static func listRecoverableJobIds(_ session: BackendSession) throws -> [String] {
+        try session.rows(
+            """
+            SELECT id FROM ai_investigation_jobs
+             WHERE state IN ('queued', 'running') AND cancel_requested_at IS NULL
+             ORDER BY created_at ASC
+            """
+        ).map { try $0.text("id") }
+    }
+
     static func getJob(_ session: BackendSession, id: String) throws -> Job? {
         try session.row("SELECT \(columns) FROM ai_investigation_jobs WHERE id = ?", [.text(id)]).map(Job.init)
     }

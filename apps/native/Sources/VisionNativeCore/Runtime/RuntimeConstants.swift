@@ -24,10 +24,6 @@ public enum RuntimeConstants {
     public static let databaseFileName = "vision.sqlite3"
     /// `PREVIOUS_DATABASE_GENERATIONS_KEPT`: previous generations kept after a committed restore.
     public static let previousDatabaseGenerationsKept = 3
-    /// `PACKAGED_DATABASE_TOOL`: run by the backend executable as Bun (`BUN_BE_BUN=1`).
-    public static let packagedDatabaseTool = "tools/db-file.js"
-    /// `PACKAGED_ANALYSIS_SANDBOX`: the analysis SQL sandbox the backend starts itself.
-    public static let packagedAnalysisSandbox = "tools/analysis-sandbox.js"
     /// `NATIVE_APPLICATION_ENV_KEYS`: the market-data keys `importApplicationEnv` copies
     /// into `runtime.env`.
     public static let applicationEnvironmentKeys = [

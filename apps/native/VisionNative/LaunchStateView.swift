@@ -11,6 +11,15 @@ enum ShellState: Equatable, Sendable {
 }
 
 enum ShellResolver {
+    /// The debug build's loopback backend override, when one is set and honoured.
+    static var developerOverrideURL: URL? {
+        guard
+            case .use(let url) = BackendLocator.developerOverride(
+                environment: ProcessInfo.processInfo.environment, allowOverride: AppRuntime.isDebugBuild)
+        else { return nil }
+        return url
+    }
+
     /// Debug builds honour a loopback `VISION_NATIVE_BACKEND_URL` and skip supervision;
     /// otherwise Vision Native starts its own backend and waits until it is ready.
     static func resolve(strings: ShellStrings?) async -> ShellState {

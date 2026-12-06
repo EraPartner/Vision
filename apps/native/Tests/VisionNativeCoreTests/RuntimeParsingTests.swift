@@ -20,89 +20,34 @@ import Testing
         #expect(environment["PATH"] == "/usr/bin:/custom/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
     }
 
-    @Test func theDatabaseToolRunsTheBackendAsBunWithoutDotenv() throws {
-        let layout = try RuntimeLayout(userDataDirectory: testUserData)
-        let environment = ChildEnvironment.databaseTool(
-            inherited: ["PATH": "/usr/bin", "HOME": testHome, "FRED_API_KEY": "host"], layout: layout,
-            runtimeRoot: testRuntimeRoot)
-        #expect(environment["BUN_BE_BUN"] == "1")
-        #expect(environment["VISION_SKIP_DOTENV"] == "1")
-        #expect(environment["NODE_ENV"] == "production")
-        #expect(environment["VISION_RUNTIME_ROOT"] == testRuntimeRoot)
-        #expect(environment["VISION_DATABASE_PATH"] == layout.database)
-        #expect(environment["HOME"] == testHome)
-        #expect(environment["FRED_API_KEY"] == nil)
-    }
-
-    @Test func theBackendGetsTheMacsTimeZoneUnlessRuntimeEnvPinsOne() throws {
-        let layout = try RuntimeLayout(userDataDirectory: testUserData)
-        let system = ChildEnvironment.backend(
-            inherited: [:], runtimeEnvironment: [:], port: 1, layout: layout, runtimeRoot: "/r",
-            timeZone: "Europe/Helsinki")
-        #expect(system["APP_TIMEZONE"] == "Europe/Helsinki")
-        let pinned = ChildEnvironment.backend(
-            inherited: [:], runtimeEnvironment: ["APP_TIMEZONE": "Europe/Brussels"], port: 1, layout: layout,
-            runtimeRoot: "/r", timeZone: "Europe/Helsinki")
-        #expect(pinned["APP_TIMEZONE"] == "Europe/Brussels")
-        let unknown = ChildEnvironment.backend(
-            inherited: [:], runtimeEnvironment: [:], port: 1, layout: layout, runtimeRoot: "/r", timeZone: nil)
-        #expect(unknown["APP_TIMEZONE"] == nil)
+    @Test func theBackendGetsTheMacsTimeZoneUnlessRuntimeEnvPinsOne() {
+        #expect(ChildEnvironment.appTimeZone(runtimeEnvironment: [:], timeZone: "Europe/Helsinki") == "Europe/Helsinki")
+        #expect(
+            ChildEnvironment.appTimeZone(
+                runtimeEnvironment: ["APP_TIMEZONE": "Europe/Brussels"], timeZone: "Europe/Helsinki")
+                == "Europe/Brussels")
+        #expect(ChildEnvironment.appTimeZone(runtimeEnvironment: ["APP_TIMEZONE": ""], timeZone: nil) == nil)
         #expect(ChildEnvironment.systemTimeZone(TimeZone(identifier: "Europe/Helsinki")!) == "Europe/Helsinki")
     }
 
-    @Test func backendEnvironmentPinsDataMigrationsAndLoopback() throws {
-        let layout = try RuntimeLayout(userDataDirectory: testUserData)
-        let environment = ChildEnvironment.backend(
-            inherited: ["PATH": "/usr/bin", "AWS_SECRET_ACCESS_KEY": "leak"],
-            runtimeEnvironment: [
-                "DATABASE_URL": "postgresql://vision_native_app:x@127.0.0.1:54331/vision_native",
-                "VISION_POSTGRES_ADMIN_PASSWORD": "retired",
-                "FRED_API_KEY": "kept",
-                "OPENAI_API_ENABLED": "true",
-                "OPENAI_API_KEY": "synthetic-key",
-                "AI_REFERENCE_MAPPING_KEY": "synthetic-mapping-key",
-                "VISION_SYNTHETIC_SMOKE_OFFLINE": "1",
-            ],
-            port: 43123,
-            layout: layout,
-            runtimeRoot: testRuntimeRoot)
-        #expect(environment["SERVER_HOST"] == "127.0.0.1")
-        #expect(environment["PORT"] == "43123")
-        #expect(environment["NODE_ENV"] == "production")
-        #expect(environment["ENVIRONMENT"] == "production")
-        #expect(environment["VISION_RUNTIME_ROOT"] == testRuntimeRoot)
-        #expect(environment["VISION_DIST_DIR"] == "\(testRuntimeRoot)/dist")
-        #expect(environment["VISION_NATIVE_ENV_FILE"] == layout.env)
-        #expect(environment["ATTACHMENTS_DIR"] == layout.attachments)
-        #expect(environment["OLLAMA_URL"] == "http://127.0.0.1:11434")
-        #expect(environment["FRED_API_KEY"] == "kept")
-        #expect(environment["VISION_DATABASE_PATH"] == layout.database)
-        // The database server's settings are retired: they never reach the backend.
-        #expect(environment["DATABASE_URL"] == nil)
-        #expect(environment["VISION_POSTGRES_ADMIN_PASSWORD"] == nil)
-        #expect(environment["AWS_SECRET_ACCESS_KEY"] == nil)
-        // The migrations run in the backend from the payload; no tool paths are passed.
-        for removed in [
-            "ALEMBIC_BIN", "ALEMBIC_CONFIG", "PUPPETEER_EXECUTABLE_PATH", "VISION_AUDIT_BRIDGE_TOKEN",
-            "VISION_SYNTHETIC_SMOKE_OFFLINE",
-        ] {
-            #expect(environment[removed] == nil, Comment(rawValue: removed))
+    /// ADR-272: the in-process backend reads its keys from the app's environment, so the
+    /// runtime exports exactly the application keys: retired secrets, the database server's
+    /// settings and anything else in runtime.env never reach it, and a cleared key is unset.
+    @Test func onlyApplicationKeysAreExportedToTheInProcessBackend() {
+        let exported = RuntimeEnvFile.applicationEnvironment([
+            "DATABASE_URL": "postgresql://vision_native_app:x@127.0.0.1:54331/vision_native",
+            "VISION_POSTGRES_ADMIN_PASSWORD": "retired",
+            "OPENAI_API_ENABLED": "true",
+            "OPENAI_API_KEY": "synthetic-key",
+            "AI_REFERENCE_MAPPING_KEY": "synthetic-mapping-key",
+            "AWS_SECRET_ACCESS_KEY": "leak",
+            "FRED_API_KEY": "kept",
+        ])
+        #expect(Set(exported.keys) == Set(RuntimeConstants.applicationEnvironmentKeys))
+        #expect(exported["FRED_API_KEY"] == .some("kept"))
+        for key in RuntimeConstants.applicationEnvironmentKeys where key != "FRED_API_KEY" {
+            #expect(exported[key] == .some(nil), Comment(rawValue: key))
         }
-    }
-
-    @Test func retiredSecretsNeverReachTheBackend() throws {
-        let layout = try RuntimeLayout(userDataDirectory: testUserData)
-        let environment = ChildEnvironment.backend(
-            inherited: [:],
-            runtimeEnvironment: [
-                "OPENAI_API_ENABLED": "false", "OPENAI_API_KEY": "synthetic-key", "AI_REFERENCE_MAPPING_KEY": "k",
-                "KEPT": "1",
-            ],
-            port: 1, layout: layout, runtimeRoot: "/r")
-        for retired in ["OPENAI_API_ENABLED", "OPENAI_API_KEY", "AI_REFERENCE_MAPPING_KEY"] {
-            #expect(environment[retired] == nil, Comment(rawValue: retired))
-        }
-        #expect(environment["KEPT"] == "1")
         #expect(ChildEnvironment.withoutRetired(["OPENAI_API_KEY": "x", "A": "b"]) == ["A": "b"])
     }
 }

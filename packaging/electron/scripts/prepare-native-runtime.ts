@@ -235,22 +235,51 @@ function readPackageVersion(): string | undefined {
   return undefined;
 }
 
-export function run(): void {
-  const outputRoot = assertSafeNativeDestination(
-    process.env.VISION_NATIVE_RUNTIME_DESTINATION || defaultOutputRoot,
+/**
+ * Which app the payload is for. `electron` (the default) is Electron's: the
+ * compiled TypeScript backend, its Bun tools and the frontend build. `swift`
+ * is the Swift app's (ADR-272): it runs the backend, the migration runner, the
+ * database-file operations and the analysis sandbox in its own process and
+ * draws its own screens, so it ships only the migrations and the Apple
+ * Foundation Models helper, and no Bun.
+ */
+export type NativePayloadKind = "electron" | "swift";
+
+export function parsePayloadKind(value: string | undefined): NativePayloadKind {
+  if (value === undefined || value === "" || value === "electron")
+    return "electron";
+  if (value === "swift") return "swift";
+  throw new Error(
+    `VISION_NATIVE_PAYLOAD_KIND must be electron or swift (got: ${value})`,
   );
+}
+
+export interface RunOptions {
+  kind?: NativePayloadKind;
+  destination?: string;
+}
+
+export function run({
+  kind = parsePayloadKind(process.env.VISION_NATIVE_PAYLOAD_KIND),
+  destination = process.env.VISION_NATIVE_RUNTIME_DESTINATION ||
+    defaultOutputRoot,
+}: RunOptions = {}): void {
+  const outputRoot = assertSafeNativeDestination(destination);
+  const withBun = kind === "electron";
   const frontendIndex = path.join(frontendRoot, "index.html");
-  if (!fs.existsSync(frontendIndex)) {
+  if (withBun && !fs.existsSync(frontendIndex)) {
     throw new Error(
       "Production frontend is missing. Run `bun run build` before preparing the native runtime or set VISION_FRONTEND_DIST to a verified build directory.",
     );
   }
-  const bun = findExecutable([
-    process.env.VISION_BUN_BIN,
-    "/opt/homebrew/bin/bun",
-    "/usr/local/bin/bun",
-  ]);
-  if (!bun)
+  const bun = withBun
+    ? findExecutable([
+        process.env.VISION_BUN_BIN,
+        "/opt/homebrew/bin/bun",
+        "/usr/local/bin/bun",
+      ])
+    : undefined;
+  if (withBun && !bun)
     throw new Error("Bun is required to compile the native backend payload");
 
   const stagingRoot = fs.mkdtempSync(
@@ -258,13 +287,15 @@ export function run(): void {
   );
 
   try {
-    compileBackend(
-      bun,
-      path.join(repoRoot, "apps", "node-backend", "src", "main.ts"),
-      path.join(stagingRoot, "vision-backend"),
-    );
-    fs.chmodSync(path.join(stagingRoot, "vision-backend"), 0o755);
-    signCompiledBackend(path.join(stagingRoot, "vision-backend"));
+    if (bun) {
+      compileBackend(
+        bun,
+        path.join(repoRoot, "apps", "node-backend", "src", "main.ts"),
+        path.join(stagingRoot, "vision-backend"),
+      );
+      fs.chmodSync(path.join(stagingRoot, "vision-backend"), 0o755);
+      signCompiledBackend(path.join(stagingRoot, "vision-backend"));
+    }
     if (process.platform === "darwin") {
       compileAppleAiHelper(
         path.join(electronRoot, "apple-ai", "main.swift"),
@@ -273,22 +304,23 @@ export function run(): void {
       signCompiledBackend(path.join(stagingRoot, "vision-apple-ai"));
     }
 
-    for (const [packaged, source] of [
-      [PACKAGED_DATABASE_TOOL, "scripts/db-file.ts"],
-      [PACKAGED_ANALYSIS_SANDBOX, "src/services/analysisSandbox.ts"],
-    ] as const) {
-      const outfile = path.join(stagingRoot, ...packaged.split("/"));
-      fs.mkdirSync(path.dirname(outfile), { recursive: true });
-      bundleBunTool(
-        bun,
-        path.join(repoRoot, "apps", "node-backend", ...source.split("/")),
-        outfile,
-      );
+    if (bun) {
+      for (const [packaged, source] of [
+        [PACKAGED_DATABASE_TOOL, "scripts/db-file.ts"],
+        [PACKAGED_ANALYSIS_SANDBOX, "src/services/analysisSandbox.ts"],
+      ] as const) {
+        const outfile = path.join(stagingRoot, ...packaged.split("/"));
+        fs.mkdirSync(path.dirname(outfile), { recursive: true });
+        bundleBunTool(
+          bun,
+          path.join(repoRoot, "apps", "node-backend", ...source.split("/")),
+          outfile,
+        );
+      }
+      copyTree(frontendRoot, path.join(stagingRoot, "dist"));
     }
-
-    copyTree(frontendRoot, path.join(stagingRoot, "dist"));
-    // The compiled backend and the database tool apply db/migrations
-    // in-process to the SQLite database (ADR-263).
+    // The backend applies db/migrations in-process to the SQLite database
+    // (ADR-263): the compiled backend and its database tool, or the Swift app.
     copyTree(path.join(repoRoot, "db"), path.join(stagingRoot, "db"));
 
     const appVersion = readPackageVersion();
@@ -307,7 +339,7 @@ export function run(): void {
     );
     replaceOutputContents(stagingRoot, outputRoot);
     console.log(
-      `Prepared native runtime ${appVersion}: ${entries.length} files`,
+      `Prepared ${kind} native runtime ${appVersion}: ${entries.length} files`,
     );
   } catch (error) {
     try {

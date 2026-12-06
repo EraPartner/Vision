@@ -1,10 +1,20 @@
 import Darwin
 import Foundation
 
-/// How a backend start ended (`StartResult`).
-public enum BackendStartResult: Sendable, Equatable {
-    case alreadyRunning(pid: Int32, port: Int)
-    case started(pid: Int32, port: Int, database: String)
+/// How an in-process backend start ended (ADR-272): the database it opened and the
+/// migrations it applied first.
+public struct BackendStartResult: Sendable, Equatable, CustomStringConvertible {
+    public let database: String
+    public let appliedMigrations: [String]
+
+    public init(database: String, appliedMigrations: [String]) {
+        self.database = database
+        self.appliedMigrations = appliedMigrations
+    }
+
+    public var description: String {
+        "in-process on \(database), applied \(appliedMigrations.isEmpty ? "none" : appliedMigrations.joined(separator: ", "))"
+    }
 }
 
 /// Where an interrupted database switch stopped (`classifyDatabaseSwitchState`).
@@ -24,13 +34,13 @@ public enum DatabaseSwitchState: Sendable, Equatable {
     }
 }
 
-/// Supervises Vision Native's packaged Bun backend over one SQLite database file (ADR-263).
-/// A port of `createNativeRuntime` in `packaging/electron/runtime/native.ts`: layout,
-/// `runtime.env`, payload discovery, the backend child, PID ownership, health, the database
-/// tool (`verify`, `snapshot`, `create`), the database generation switch used by Demo
-/// seeding and restore, and the attachment switch used by backup and restore. The backend
-/// opens the database itself and applies pending migrations at boot, after writing its own
-/// pre-migration copy.
+/// Supervises Vision Native's in-process Swift backend over one SQLite database file
+/// (ADR-263, ADR-272). A port of `createNativeRuntime` in `packaging/electron/runtime/native.ts`
+/// without its backend child: layout, `runtime.env`, payload verification, the database tool
+/// (`verify`, `snapshot`, `create`), the boot migration with its pre-migration copy, the
+/// database generation switch used by Demo seeding and restore, and the attachment switch
+/// used by backup and restore. A Bun backend an older version left running is stopped, never
+/// adopted.
 public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     public nonisolated let layout: RuntimeLayout
     public nonisolated let names: RuntimeNames
@@ -41,14 +51,16 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     private let dependencies: RuntimeDependencies
     /// `recordBootPhase`: receives named startup timings, such as the payload verification.
     private let recordBootPhase: (@Sendable (String, Int) -> Void)?
-    /// The in-process Swift backend's connection (ADR-270): suspended while Bun is stopped,
-    /// so no snapshot, restore or switch runs with a second writer on the file.
+    /// The in-process Swift backend's connection (ADR-270): suspended while the backend is
+    /// stopped, so no snapshot, restore or switch runs with a second writer on the file.
     private let databaseHolder: (any InProcessDatabaseHolder)?
-    /// The database tool's commands, in-process (P29, ADR-272).
+    /// The database tool's commands and the boot migration, in-process (P29, ADR-272).
     private let databaseFiles: (any DatabaseFileOperations)?
+    /// Receives `runtime.env`'s market-data keys at each start (nil value: unset), as the Bun
+    /// child received them in its environment; the app exports them to its own process.
+    private let exportEnvironment: (@Sendable ([String: String?]) -> Void)?
     private var appPort: Int
-    private var tools: NativeTools?
-    private var backendChild: SpawnedChild?
+    private var payloadVerified = false
     private var shuttingDown = false
     /// The staging generation of an activation whose switch plan is not persisted yet.
     private var stagingRestoreDirectory: String?
@@ -67,11 +79,13 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         dependencies: RuntimeDependencies,
         recordBootPhase: (@Sendable (String, Int) -> Void)? = nil,
         databaseHolder: (any InProcessDatabaseHolder)? = nil,
-        databaseFiles: (any DatabaseFileOperations)? = nil
+        databaseFiles: (any DatabaseFileOperations)? = nil,
+        exportEnvironment: (@Sendable ([String: String?]) -> Void)? = nil
     ) throws {
         self.recordBootPhase = recordBootPhase
         self.databaseHolder = databaseHolder
         self.databaseFiles = databaseFiles
+        self.exportEnvironment = exportEnvironment
         self.layout = layout
         names = try RuntimeNames(runtimeId: layout.runtimeId)
         self.runtimeRoot = PathUtilities.normalize(runtimeRoot)
@@ -105,15 +119,8 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
             options: RunOptions(cwd: cwd, environment: environment ?? safeEnvironment(), timeout: timeout))
     }
 
-    private func requireTools() throws -> NativeTools {
-        guard let tools else {
-            throw NativeRuntimeError("TOOLS_NOT_DISCOVERED", "Native runtime tools are not discovered")
-        }
-        return tools
-    }
-
     private func ensureDiscovered() async throws {
-        if tools == nil { try await discover() }
+        if !payloadVerified { try await discover() }
     }
 
     public var currentAppPort: Int { appPort }
@@ -182,28 +189,25 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     }
 
     /// `discover`: verifies the payload manifest (a full hash once per installed payload, a
-    /// size check afterwards, ADR-235) off the actor and finds the compiled backend.
-    @discardableResult
-    public func discoverTools() async throws -> NativeTools {
+    /// size check afterwards, ADR-235) off the actor, and that it ships its migrations.
+    public func discover() async throws {
         let started = Date()
         let recorder = recordBootPhase
         let root = runtimeRoot
         let marker = PathUtilities.join(layout.nativeRoot, RuntimeConstants.runtimeVerificationMarker)
         let fileSystem = self.fileSystem
-        let discovered = try await runBlocking {
-            try RuntimePayload.discoverTools(
+        try await runBlocking {
+            try RuntimePayload.verify(
                 runtimeRoot: root, markerPath: marker, fileSystem: fileSystem,
                 verification: { mode in
                     recorder?("runtime_manifest_\(mode.rawValue)", Int(Date().timeIntervalSince(started) * 1000))
                 })
         }
-        tools = discovered
-        return discovered
+        payloadVerified = true
     }
 
-    public func discover() async throws {
-        try await discoverTools()
-    }
+    /// The payload's migrations, which the boot migration and the database tool read.
+    private var migrationsDirectory: String { PathUtilities.join(runtimeRoot, "db", "migrations") }
 
     /// `recoverOnce`: the coordinated launch recovery, at most once per launch and never
     /// for a switch this launch owns.
@@ -249,123 +253,55 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
 
     // MARK: - Backend
 
-    /// `health`: `GET http://127.0.0.1:<appPort>/health[/detailed]`, 200 with a JSON body.
-    public func health(detailed: Bool = false, timeoutMilliseconds: Int = 2_000) async throws -> JSONValue {
-        let path = detailed ? "/health/detailed" : "/health"
-        guard let url = URL(string: "http://\(host):\(appPort)\(path)") else {
-            throw NativeRuntimeError("HEALTH_URL_INVALID", "Invalid backend health URL")
-        }
-        let response = try await dependencies.http.get(url, timeout: Double(timeoutMilliseconds) / 1000)
-        guard response.status == 200 else {
-            throw NativeRuntimeError("HEALTH_HTTP_STATUS", "HTTP \(response.status)")
-        }
-        return try JSONValue.parse(response.body)
-    }
-
-    /// `waitUntilReady`: polls health; with `detailed` it also needs a connected database.
-    @discardableResult
-    public func waitUntilReady(attempts: Int = 200, intervalMilliseconds: Int = 300, detailed: Bool = false)
-        async throws -> JSONValue
-    {
-        var lastError: Error?
-        for _ in 0..<attempts {
-            do {
-                let result = try await health(
-                    detailed: detailed, timeoutMilliseconds: max(1_000, intervalMilliseconds * 2))
-                if !detailed || HealthReadiness.isDetailedReady(result) { return result }
-            } catch {
-                lastError = error
-            }
-            await dependencies.clock.sleep(milliseconds: intervalMilliseconds)
-        }
-        let suffix = lastError.map { ": \($0.localizedDescription)" } ?? ""
-        throw NativeRuntimeError("BACKEND_NOT_READY", "Native backend readiness timed out\(suffix)")
-    }
-
-    /// `processMatchesBackend`: the live process's command line contains our backend.
+    /// `processMatchesBackend`: the live process's command line contains the compiled Bun
+    /// backend an older Vision Native ran from this payload location
+    /// (`<runtime>/vision-backend`, ADR-272).
     public func processMatchesBackend(_ pid: Int32) async -> Bool {
         guard dependencies.processes.exists(pid) else { return false }
-        guard (try? await ensureDiscovered()) != nil, let backend = tools?.compiledBackend else { return false }
+        let backend = RuntimePayload.legacyBackendExecutable(runtimeRoot: runtimeRoot)
         let output = (try? await run("/bin/ps", ["-p", String(pid), "-o", "command="], timeout: 5))?.stdout ?? ""
         return PIDRecord.commandMatchesBackend(psOutput: output, backendExecutable: backend)
     }
 
-    /// `start`: recovers an interrupted restore, reuses a healthy backend this runtime
-    /// started earlier, refuses to touch a PID owned by another program, then spawns the
-    /// compiled backend on the loopback app port with the allowlisted environment. The
-    /// backend opens the SQLite file and applies pending migrations itself.
-    /// Unlike Electron (`BACKEND_STALE_PID`), a recorded backend of ours that does not
-    /// answer `/health` is stopped and replaced, so Retry can recover from it.
+    /// `start` without the backend child (ADR-272): recovers an interrupted restore, stops a
+    /// Bun backend an older version left running (refusing to signal a PID that belongs to
+    /// another program), runs the boot migration of the Bun entry point in-process — a
+    /// verified pre-migration copy for a database that holds data, then the pending
+    /// migrations in one transaction — exports `runtime.env`'s market-data keys and opens the
+    /// in-process connection in the runtime's `APP_TIMEZONE`.
     @discardableResult
     public func start() async throws -> BackendStartResult {
         try await assertNativeActive()
         try await ensureDatabaseReady()
-        let tools = try requireTools()
-        if let existing = PIDRecord.recordedPID(try? fileSystem.readIfPresent(layout.pid)),
-            dependencies.processes.exists(existing)
-        {
-            guard await processMatchesBackend(existing) else {
-                throw NativeRuntimeError(
-                    "BACKEND_PID_OWNERSHIP_MISMATCH",
-                    "The recorded backend process id belongs to another process; refusing to signal it.")
-            }
-            if (try? await waitUntilReady(attempts: 3, intervalMilliseconds: 500)) != nil {
-                let runtimeEnvironment = RuntimeEnvFile.parse((try? fileSystem.readText(layout.env)) ?? "")
-                await databaseHolder?.resume(
-                    databasePath: layout.database, attachmentsDirectory: layout.attachments,
-                    timeZone: ChildEnvironment.appTimeZone(runtimeEnvironment: runtimeEnvironment))
-                return .alreadyRunning(pid: existing, port: appPort)
-            }
-            try await stopBackend()
+        // The migration needs the file to itself: no in-process connection, no legacy Bun.
+        try await stopBackend()
+        guard let databaseFiles else {
+            throw NativeRuntimeError(
+                "DATABASE_TOOL_MISSING", "Vision's database tool is missing from this installation. Reinstall Vision.")
         }
-        try? fileSystem.remove(layout.pid)
-
-        let port = appPort
-        guard await dependencies.ports.isPortFree(port) else {
-            throw NativeRuntimeError("PORT_COLLISION", "Native backend port \(port) is already in use.")
-        }
-        let runtimeEnvironment = RuntimeEnvFile.parse(try fileSystem.readText(layout.env))
-        let environment = ChildEnvironment.backend(
-            inherited: inheritedEnvironment,
-            runtimeEnvironment: runtimeEnvironment,
-            port: port,
-            layout: layout,
-            runtimeRoot: runtimeRoot)
-        let recordPath = layout.pid
-        let spawnedPID = LockedValue<Int32>(0)
         try ensureNotShuttingDown()
-        let child = try dependencies.spawner.spawn(
-            tools.compiledBackend, [], cwd: runtimeRoot, environment: environment, logPath: layout.backendLog,
-            onExit: { [self] in
-                let pid = spawnedPID.withLock { $0 }
-                Task { await self.clearPIDRecord(recordPath, pid: pid) }
-            })
-        guard child.pid > 1 else {
-            throw NativeRuntimeError("BACKEND_NOT_READY", "Native backend did not provide a process id")
+        let database = layout.database
+        let migrations = migrationsDirectory
+        let applied: [String]
+        do {
+            applied = try await runBlocking {
+                try databaseFiles.migrate(databaseFile: database, migrationsDirectory: migrations)
+            }
+        } catch let failure as DatabaseFileFailure {
+            throw NativeRuntimeError(failure.code ?? "MIGRATION_FAILED", failure.message)
         }
-        spawnedPID.withLock { $0 = child.pid }
-        backendChild = child
-        try fileSystem.writeFile(
-            recordPath,
-            try PIDRecord.backend(
-                pid: child.pid, port: port, runtimeId: names.id, command: tools.compiledBackend, now: now()
-            ).serialized(),
-            mode: 0o600)
+        let runtimeEnvironment = RuntimeEnvFile.parse((try? fileSystem.readText(layout.env)) ?? "")
+        exportEnvironment?(RuntimeEnvFile.applicationEnvironment(runtimeEnvironment))
+        try ensureNotShuttingDown()
         await databaseHolder?.resume(
-            databasePath: layout.database, attachmentsDirectory: layout.attachments,
-            timeZone: environment["APP_TIMEZONE"])
-        return .started(pid: child.pid, port: port, database: layout.database)
+            databasePath: database, attachmentsDirectory: layout.attachments,
+            timeZone: ChildEnvironment.appTimeZone(runtimeEnvironment: runtimeEnvironment))
+        return BackendStartResult(database: database, appliedMigrations: applied)
     }
 
-    /// Removes a PID record only when it still names the exited process.
-    private func clearPIDRecord(_ path: String, pid: Int32) {
-        guard pid > 1, PIDRecord.recordedPID(try? fileSystem.readIfPresent(path)) == pid else { return }
-        try? fileSystem.remove(path)
-    }
-
-    /// `stopBackend`: SIGTERM, up to `forceAfterMilliseconds` of grace, then SIGKILL, only
-    /// for a recorded PID whose command line is our backend.
-    /// The in-process connection is suspended first, so Bun's stop leaves no writer behind.
+    /// `stopBackend`: suspends the in-process connection (waiting for its statement), then
+    /// stops a recorded legacy Bun backend: SIGTERM, up to `forceAfterMilliseconds` of grace,
+    /// then SIGKILL, only for a recorded PID whose command line is that backend.
     public func stopBackend(forceAfterMilliseconds: Int = 10_000) async throws {
         await databaseHolder?.suspend()
         guard let recorded = PIDRecord.recordedPID(try? fileSystem.readIfPresent(layout.pid)),
@@ -399,7 +335,8 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         try? fileSystem.remove(layout.pid)
     }
 
-    /// `stop`: the backend, the only process that holds the database open.
+    /// `stop`: the in-process connection (and any legacy Bun backend), the only holders of
+    /// the database file.
     public func stop() async throws {
         try await stopBackend()
     }
@@ -409,25 +346,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     public func restart() async throws -> BackendStartResult {
         try await stop()
         return try await start()
-    }
-
-    /// The last lines of `backend.log`, without colour codes, for the app log after a failed start.
-    public func backendLogTail(lines: Int = 200) -> String {
-        guard let data = try? fileSystem.readIfPresent(layout.backendLog) else { return "" }
-        let text = String(decoding: data, as: UTF8.self)
-        return redactDiagnostics(text.split(separator: "\n", omittingEmptySubsequences: false).suffix(lines)
-            .joined(separator: "\n"))
-    }
-
-    /// `backendStartupFailure`: why the backend from the last `start()` exited, or `nil`
-    /// while it runs (or when none was started), so a launch can show the reason instead of
-    /// polling until it times out. Unlike Electron it has no exit code to report.
-    public func backendStartupFailure() -> BackendStartupFailure? {
-        guard backendChild?.hasExited() == true else { return nil }
-        let data = try? fileSystem.readIfPresent(layout.backendLog)
-        let tail = data.map { String(decoding: $0.suffix(65_536), as: UTF8.self) } ?? ""
-        return BackendLog.lastStartupFailure(tail)
-            ?? BackendStartupFailure(message: "The Vision backend stopped during startup.")
     }
 
     // MARK: - Database tool
@@ -838,14 +756,14 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         }
     }
 
-    /// `start()` without waiting for readiness, as a restore rollback restarts.
+    /// `start()`, as a restore rollback restarts.
     public func startBackend() async throws {
         try await start()
     }
 
-    /// `start()` then `waitUntilReady({ detailed: true })`, as a restore does after the switch.
+    /// `start()` then `waitUntilReady({ detailed: true })` in TypeScript, as a restore does
+    /// after the switch. In-process the database is open and migrated once `start()` returns.
     public func startBackendAndWait() async throws {
         try await start()
-        try await waitUntilReady(detailed: true)
     }
 }

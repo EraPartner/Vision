@@ -8,7 +8,7 @@ import Foundation
 ///
 /// In WAL mode the header describes the database as of the last checkpoint; pages committed
 /// since then live in the `-wal` file, whose size is reported separately. Integrity and the
-/// migration ledger are checked by `tools/db-file.js verify`, not here.
+/// migration ledger are checked by the database tool's `verify` (`DatabaseFile`), not here.
 public enum DatabaseStatistics {
     /// `SQLITE_HEADER_MAGIC`: the 16 bytes every SQLite 3 database file starts with.
     public static let headerMagic = Data("SQLite format 3\0".utf8)

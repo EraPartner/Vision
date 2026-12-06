@@ -2,10 +2,10 @@
 set -euo pipefail
 
 # Build Vision Native (apps/native/, ADR-204) in Release, stage its runtime payload
-# (the compiled backend with its SQLite migrations and database tool, the Apple Foundation
-# Models helper, the frontend build and the synthetic Demo seed database) into the app, and
-# install it to /Applications. Vision Native runs only on synthetic Demo data in its
-# own application-data directory.
+# (the SQLite migrations, the Apple Foundation Models helper and the synthetic Demo seed
+# database) into the app, and install it to /Applications. Since ADR-272 the payload ships
+# no Bun: the app runs its backend in-process. Building the Demo seed still uses Bun and the
+# TypeScript database tool, from a temporary Electron payload that is not installed.
 #
 # VISION_NATIVE_VARIANT picks the build (phase 1e):
 #   demo (default) -> /Applications/Vision Native Demo.app, data in
@@ -14,8 +14,9 @@ set -euo pipefail
 #                     ~/Library/Application Support/Vision Native
 #
 # VISION_NATIVE_SKIP_PAYLOAD=1 builds without a payload (the app then explains how to
-# provide one). The payload uses the same prepare scripts as install-demo.sh, so it holds
-# what Vision Demo packages: no Alembic and no Chrome Headless Shell.
+# provide one). The payload uses the same prepare script as install-demo.sh, with
+# VISION_NATIVE_PAYLOAD_KIND=swift: no Bun, no compiled backend, no Bun tools and no
+# frontend build.
 #
 # Options:
 #   --debug    build the Debug configuration. A Debug Demo starts in the native-only mode
@@ -100,12 +101,19 @@ else
   mkdir -p "$PAYLOAD_DIR"
   cd "$ELECTRON_DIR"
   bun build.ts
-  VISION_NATIVE_RUNTIME_DESTINATION="$PAYLOAD_DIR/native-runtime" \
+  VISION_NATIVE_PAYLOAD_KIND=swift VISION_NATIVE_RUNTIME_DESTINATION="$PAYLOAD_DIR/native-runtime" \
     node out/scripts/prepare-native-runtime.js
 
   echo "==> Building the synthetic Demo seed..."
-  VISION_NATIVE_PAYLOAD_ROOT="$PAYLOAD_DIR/native-runtime" \
+  # The seed builder migrates and loads the seed with the TypeScript database tool, which
+  # only the Electron payload ships; that payload is built in a temporary directory and
+  # removed. It holds the same db/migrations as the Swift payload.
+  SEED_PAYLOAD_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/vision-native-seed-payload.XXXXXX")"
+  VISION_NATIVE_PAYLOAD_KIND=electron VISION_NATIVE_RUNTIME_DESTINATION="$SEED_PAYLOAD_PARENT/native-runtime" \
+    node out/scripts/prepare-native-runtime.js
+  VISION_NATIVE_PAYLOAD_ROOT="$SEED_PAYLOAD_PARENT/native-runtime" \
     node out/scripts/build-demo-seed.js
+  rm -rf "$SEED_PAYLOAD_PARENT"
   rm -rf "$PAYLOAD_DIR/demo-seed"
   ditto "$ELECTRON_DIR/demo-seed" "$PAYLOAD_DIR/demo-seed"
   cd "$REPO_PATH"
@@ -158,18 +166,20 @@ APP_SRC="$(find_built_app \
 }
 
 if [ "$STAGE_PAYLOAD" = "1" ]; then
-  # The same files build-native-package.ts requires of the Electron payload, plus the seed.
-  for staged in runtime/manifest.json runtime/vision-backend runtime/db/migrations/0001_baseline.sql \
-    runtime/tools/db-file.js demo-seed/manifest.json demo-seed/vision-demo.sqlite3; do
+  # The Swift payload (ADR-272) and the seed.
+  for staged in runtime/manifest.json runtime/db/migrations/0001_baseline.sql \
+    demo-seed/manifest.json demo-seed/vision-demo.sqlite3; do
     if [ ! -f "$APP_SRC/Contents/Resources/$staged" ]; then
       echo "ERROR: the built app is missing Contents/Resources/$staged."
       exit 1
     fi
   done
-  if [ ! -x "$APP_SRC/Contents/Resources/runtime/vision-backend" ]; then
-    echo "ERROR: Contents/Resources/runtime/vision-backend is not executable."
-    exit 1
-  fi
+  for unwanted in runtime/vision-backend runtime/tools runtime/dist; do
+    if [ -e "$APP_SRC/Contents/Resources/$unwanted" ]; then
+      echo "ERROR: the built app ships Contents/Resources/$unwanted, which ADR-272 removed."
+      exit 1
+    fi
+  done
   if ! codesign --verify --strict "$APP_SRC"; then
     echo "ERROR: the built app's signature does not verify after staging the payload."
     exit 1

@@ -2,7 +2,7 @@
 title: Native macOS Runtime Guide
 type: guide
 status: active
-date: 2026-11-03
+date: 2026-12-06
 tags:
   [guide, native-runtime, macos, electron, sqlite, backup, restore, demo, transition]
 description: Build, operate, diagnose, back up, and restore Vision's bundled native macOS runtime and its SQLite database.
@@ -34,7 +34,10 @@ The native payload builder (`packaging/electron/scripts/prepare-native-runtime.t
 - the production frontend (`bun run build`).
 
 It copies the frontend to `dist/` and the whole `db/` folder, builds the `vision-apple-ai` helper on
-macOS, and writes `manifest.json` with the size and SHA-256 of every file. No database payload is
+macOS, and writes `manifest.json` with the size and SHA-256 of every file. That is the default
+`electron` payload kind. The Swift app's installer asks for the `swift` kind
+(`VISION_NATIVE_PAYLOAD_KIND=swift`, [[docs/adr/272-swift-app-drops-bun|ADR-272]]), which needs
+neither Bun nor a frontend build and holds only `db/` and the helper. No database payload is
 downloaded or bundled. The Electron package script `prepare:native` runs it on its own:
 
 ```bash

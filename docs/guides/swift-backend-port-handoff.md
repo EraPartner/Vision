@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-05
+date: 2026-12-06
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -713,10 +713,9 @@ checkpoint store, and `WarmupAdapters.startWarmup`, the one-call `runWarmupTasks
 recorded non-ports are documented no-ops (`warmInfoCaches`, the ADR-270 response-plane
 decision; `clearExchangeRateCache`, the rate cache the Swift backend keeps none of), and the
 broker-split snapshot wrapper remains the follow-up below. The boot hookup runs the warmup
-exactly once: `SupervisorConfiguration.inProcessWarmup` fires only for a launch that started
-no compiled backend process (the ADR-270 end state), and the app wires it to `startWarmup`
-over its in-process connection; while the compiled Bun backend is alive it keeps owning the
-warmup. P27 is done.
+exactly once: `SupervisorConfiguration.inProcessWarmup` fires once per process, and the app
+wires it to `startWarmup` over its in-process connection. Since P29 (ADR-272) no launch starts a
+compiled backend, so the Swift app always owns the warmup. P27 is done.
 
 Thirteenth sub-phase done: the quote backfill entry points are in Swift
 (`Prices/QuoteBackfillJobs.swift` — `backfillHistoricalAssetQuotes`,
@@ -870,9 +869,15 @@ port; the inflation routes are not in the generated client and stay on Bun.
 
 ### P29 Switch (ADR-270 phase 6f and the last step of decision 6)
 
-- [ ] Migrator in Swift (applies `db/migrations`, the same ledger and checksums).
-- [ ] Backups and restore, the backup transport and `tools/db-file.js` behaviour (packaging/AGENTS.md).
-- [ ] A new ADR that drops Bun from the Swift app's payload. Electron keeps the TS backend.
+- [x] Migrator in Swift (applies `db/migrations`, the same ledger and checksums).
+      `Persistence/MigrationRunner.swift` (fc9a43c); the ledger and schema it leaves equal what the
+      TypeScript runner leaves on the same files (`parity/migrations/ts-migrations.json`).
+- [x] Backups and restore, the backup transport and `tools/db-file.js` behaviour (packaging/AGENTS.md).
+      `Persistence/DatabaseFile.swift` (2028209, 83c5e77): verify, snapshot and create in-process,
+      replayed against the TypeScript tool's recorded reports and refusals.
+- [x] A new ADR that drops Bun from the Swift app's payload. Electron keeps the TS backend.
+      [[docs/adr/272-swift-app-drops-bun|ADR-272]]: no Bun, no loopback HTTP, `vision://` share
+      links, the `swift` payload kind; the TypeScript backend and Electron are deprecated.
 - [ ] Tor runs the Swift app on the Swift backend on his Mac and signs it off.
 
 ## 8. Phase P10 in detail: planned payments

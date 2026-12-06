@@ -33,6 +33,15 @@ public enum NativeVariant: String, Sendable, CaseIterable {
 
     public var userDataName: String { appName }
 
+    /// The URL scheme of the variant's share links (`NativeDeepLink`); the demo has its own,
+    /// so a demo link never opens the app that holds real data. project.yml registers it.
+    public var urlScheme: String {
+        switch self {
+        case .standard: return "vision"
+        case .demo: return "vision-demo"
+        }
+    }
+
     public var runtimeId: String {  // lint:allow raw-id runtime directory name of the app variant, not an API entity
         switch self {
         case .standard: return VisionNativeIdentity.runtimeId

@@ -22,7 +22,8 @@ public protocol BackupRuntime: Sendable {
     func replaceAttachments(from source: String) async throws -> DirectorySwitchToken
     /// `start()`, without waiting for readiness (a rollback's restart).
     func startBackend() async throws
-    /// `start()` then `waitUntilReady({ detailed: true })`.
+    /// `start()` then `waitUntilReady({ detailed: true })`: in-process, the database is open
+    /// and migrated when it returns (ADR-272).
     func startBackendAndWait() async throws
     func finalizeDatabaseSwitch(_ token: DatabaseSwitchToken) async throws
     func rollbackDatabaseSwitch(_ token: JSONValue?) async throws

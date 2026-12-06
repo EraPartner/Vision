@@ -25,42 +25,42 @@ public struct SupervisorConfiguration: Sendable {
     public var resourcesDirectory: String?
     /// Vision Native or Vision Native Demo: the data directory and runtime id.
     public var variant: NativeVariant
-    /// `HEALTH_POLL_BUILD_ATTEMPTS`: a cold start may seed the Demo, back the database up
-    /// and run migrations, so the first navigation waits up to about 3 minutes.
-    public var readinessAttempts: Int
     /// Whether `VISION_NATIVE_RUNTIME_DIR` is honoured (Debug builds only, like the
     /// backend URL override).
     public var allowPayloadOverride: Bool
-    /// The in-process Swift backend's connection, which the runtime suspends while Bun is
-    /// stopped (ADR-270).
+    /// The in-process Swift backend's connection, which the runtime suspends while the
+    /// database file must have no writer (ADR-270).
     public var databaseHolder: (any InProcessDatabaseHolder)?
-    /// The database tool's commands (`verify`, `snapshot`, `create`), in-process (P29).
+    /// The database tool's commands (`verify`, `snapshot`, `create`) and the boot
+    /// migration, in-process (P29, ADR-272).
     public var databaseFiles: (any DatabaseFileOperations)?
-    /// The ported warmup (P27) of a launch that serves the whole backend in-process — no
-    /// compiled backend process, the ADR-270 end state. While the compiled Bun backend is
-    /// alive it keeps owning the warmup, so the background work runs exactly once; the
-    /// supervisor only fires this for a launch that started no backend process. Nil in
-    /// today's two-runtime launches.
+    /// Exports `runtime.env`'s market-data keys to the app process at each start (ADR-272).
+    public var exportEnvironment: (@Sendable ([String: String?]) -> Void)?
+    /// The in-process backend's background work (ADR-272): the ported warmup (P27), the
+    /// analysis monitor scheduler and the resume of recoverable AI investigations, the work
+    /// the Bun entry point started after it listened. It starts that work and returns once the
+    /// first navigation may begin — the materialized views settled, the gate Electron's
+    /// `pingReady` holds on `/health/detailed`. The supervisor awaits it once per process.
     public var inProcessWarmup: (@Sendable () async -> Void)?
 
     public init(
         environment: [String: String],
         homeDirectory: String,
         resourcesDirectory: String?,
-        readinessAttempts: Int = 600,
         allowPayloadOverride: Bool = false,
         variant: NativeVariant = .standard,
         databaseHolder: (any InProcessDatabaseHolder)? = nil,
         databaseFiles: (any DatabaseFileOperations)? = nil,
+        exportEnvironment: (@Sendable ([String: String?]) -> Void)? = nil,
         inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) {
         self.databaseHolder = databaseHolder
         self.databaseFiles = databaseFiles
+        self.exportEnvironment = exportEnvironment
         self.environment = environment
         self.homeDirectory = homeDirectory
         self.resourcesDirectory = resourcesDirectory
         self.variant = variant
-        self.readinessAttempts = readinessAttempts
         self.allowPayloadOverride = allowPayloadOverride
         self.inProcessWarmup = inProcessWarmup
     }
@@ -83,9 +83,9 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     public private(set) var phase: RuntimePhase = .idle
     private var runtime: NativeRuntime?
     private var launchTask: Task<URL, Error>?
-    /// Whether this launch started or adopted a compiled backend process. The warmup of a
-    /// launch that runs no backend process (the ADR-270 end state) is the supervisor's own.
-    private var launchedBackendProcess = false
+    /// Whether the in-process backend's background work has started; it starts once per
+    /// process, on the first launch that opened the database.
+    private var backgroundWorkStarted = false
     private var shutdownRequested = false
     private var shutdownInProgress = false
     private var logRotated = false
@@ -119,7 +119,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             configuration: SupervisorConfiguration(
                 environment: environment, homeDirectory: homeDirectory, resourcesDirectory: resourcesDirectory,
                 allowPayloadOverride: allowPayloadOverride, variant: variant, databaseHolder: databaseHolder,
-                databaseFiles: databaseFiles, inProcessWarmup: inProcessWarmup),
+                databaseFiles: databaseFiles, exportEnvironment: { values in ProcessEnvironment.export(values) },
+                inProcessWarmup: inProcessWarmup),
             dependencies: .live(),
             instanceLock: FileInstanceLock(),
             logger: FileRuntimeLog(path: PathUtilities.join(userData, "logs", "main.log"), rotate: false)
@@ -159,12 +160,6 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             launchTask = nil
             try checkShutdown()
             enter(.running(url))
-            // The ported warmup (P27) starts only when no compiled backend process backs
-            // this launch — while Bun is alive it owns the warmup, so the background work
-            // runs exactly once (ADR-270's staged retirement).
-            if !launchedBackendProcess, let warmup = configuration.inProcessWarmup {
-                _ = Task.detached { await warmup() }
-            }
             return url
         } catch {
             launchTask = nil
@@ -233,7 +228,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             dependencies: dependencies,
             recordBootPhase: { phase, milliseconds in log.log("log", "[runtime] \(phase) \(milliseconds) ms") },
             databaseHolder: configuration.databaseHolder,
-            databaseFiles: configuration.databaseFiles)
+            databaseFiles: configuration.databaseFiles,
+            exportEnvironment: configuration.exportEnvironment)
         self.runtime = runtime
 
         try enterLaunchPhase(.preparingDatabase)
@@ -252,7 +248,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         {
             logger.log("warn", warning)
         }
-        // ADR-242/263: the backend backs the database up into
+        // ADR-242/263: the start backs the database up into
         // <userData>/database/pre-migration-backups before it applies pending migrations,
         // some of which delete data. The splash says so while it runs.
         let schemaUpgrade = await runtime.pendingSchemaUpgrade()
@@ -263,20 +259,10 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             )
         }
         do {
-            try enterLaunchPhase(.startingBackend)
-            let started: BackendStartResult
-            do {
-                started = try await runtime.start()
-            } catch let error as NativeRuntimeError where error.code == "PORT_COLLISION" {
-                let repicked = await repickAppPort(layout)
-                await runtime.setAppPort(repicked)
-                started = try await runtime.start()
-            }
+            try enterLaunchPhase(schemaUpgrade != nil ? .backingUpDatabase : .startingBackend)
+            let started = try await runtime.start()
             logger.log("log", "[runtime] backend \(started)")
-            launchedBackendProcess = true
-            if schemaUpgrade != nil { try enterLaunchPhase(.backingUpDatabase) }
             if prepared.switchToken != nil {
-                try await runtime.waitUntilReady(detailed: true)
                 try checkShutdown()
                 if let warning = try await NativeDemo.finalize(
                     runtime: runtime, prepared: prepared, fileSystem: fileSystem, now: now)
@@ -293,45 +279,20 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         }
 
         try enterLaunchPhase(.waitingForReadiness)
+        // The in-process backend's background work, once per process; it returns once the
+        // materialized views settled (`pingReady`'s gate).
+        if !backgroundWorkStarted, let warmup = configuration.inProcessWarmup {
+            backgroundWorkStarted = true
+            await warmup()
+            try checkShutdown()
+        }
+        // The API client's base URL. Nothing listens on it (ADR-272): every request is
+        // answered in-process; the persisted port only keeps the origin stable.
         let port = await runtime.currentAppPort
         guard let url = URL(string: "http://localhost:\(port)") else {
             throw NativeRuntimeError("BACKEND_URL_INVALID", "Invalid backend URL for port \(port)")
         }
-        do {
-            try await pollReady(url)
-        } catch {
-            if !shutdownRequested {
-                let tail = await runtime.backendLogTail()
-                logger.log("error", "[startup-diagnostics] native backend log\n\(tail)")
-            }
-            throw error
-        }
         return url
-    }
-
-    /// `pollReady`: `/health/detailed` until the dashboard data is ready; 20 fast probes
-    /// at 100 ms, then every 300 ms.
-    private func pollReady(_ baseURL: URL) async throws {
-        let url = baseURL.appendingPathComponent("health/detailed", isDirectory: false)
-        for attempt in 0..<configuration.readinessAttempts {
-            try checkShutdown()
-            // The backend exited during startup: show why instead of polling until the timeout.
-            // The error carries the backend's own code (`BackendStartupError`), so the shell
-            // can explain a failed pre-migration backup.
-            if let runtime, let failure = await runtime.backendStartupFailure() {
-                throw NativeRuntimeError(failure.code ?? "BACKEND_EXITED", failure.message)
-            }
-            if let response = try? await dependencies.http.get(url, timeout: 2),
-                HealthReadiness.navigationReadiness(status: response.status, body: response.body) == true
-            {
-                return
-            }
-            await dependencies.clock.sleep(milliseconds: attempt + 1 < 20 ? 100 : 300)
-        }
-        throw NativeRuntimeError(
-            "BACKEND_NOT_READY",
-            "The Vision backend did not become ready. Its log is in ~/Library/Application Support/\(configuration.variant.userDataName)/native/\(configuration.variant.runtimeId)/logs/backend.log."
-        )
     }
 
     // MARK: - settings.json
@@ -363,14 +324,6 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         if let persisted = AppSettings.persistedAppPort(loadSettings(layout)) { return persisted }
         let port = await AppSettings.pickRandomFreePort(ports: dependencies.ports, random: dependencies.random)
         persistAppPort(port, layout)
-        return port
-    }
-
-    /// `repickAppPort`: self-heals when another process holds the persisted port.
-    private func repickAppPort(_ layout: RuntimeLayout) async -> Int {
-        let port = await AppSettings.pickRandomFreePort(ports: dependencies.ports, random: dependencies.random)
-        persistAppPort(port, layout)
-        logger.log("warn", "[port] backend port collision; re-picked \(port)")
         return port
     }
 
@@ -431,10 +384,9 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     // MARK: - Quit
 
     /// The `will-quit` service shutdown; the quit-time backup runs before it
-    /// (`ShellController.prepareForQuit`). It stops the backend unless "keep services
-    /// running on quit" is enabled. Like Electron it
-    /// does not wait for a launch in progress: the launch is cancelled (which ends its
-    /// running tool), the runtime refuses to spawn anything further, and a Demo staging
+    /// (`ShellController.prepareForQuit`). It closes the in-process connection. Like Electron
+    /// it does not wait for a launch in progress: the launch is cancelled (which ends its
+    /// running tool), the runtime refuses to start anything further, and a Demo staging
     /// database without a persisted switch plan is dropped. The caller bounds it with the
     /// 45-second hard timeout.
     public func shutdown() async {
@@ -448,31 +400,14 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         }
         enter(.stopping)
         await runtime.beginShutdown()
-        if await keepServicesOnQuit(runtime) {
-            logger.log("log", "[runtime] keepServicesOnQuit is on; leaving services running")
+        // No service outlives the app (ADR-272): the in-process connection closes with it,
+        // so "keep services running on quit" has nothing to keep.
+        do {
+            try await runtime.stopBackend()
             await runtime.discardStagingRestore()
-        } else {
-            do {
-                try await runtime.stopBackend()
-                await runtime.discardStagingRestore()
-            } catch {
-                logger.log("error", "runtime shutdown failed: \(error)")
-            }
+        } catch {
+            logger.log("error", "runtime shutdown failed: \(error)")
         }
         enter(.stopped)
-    }
-
-    /// `resolveKeepServicesOnQuit`: the database setting, else the `settings.json` mirror.
-    private func keepServicesOnQuit(_ runtime: NativeRuntime) async -> Bool {
-        let port = await runtime.currentAppPort
-        if let url = URL(string: "http://localhost:\(port)/api/settings/services_settings"),
-            let response = try? await dependencies.http.get(url, timeout: 2),
-            (200..<300).contains(response.status),
-            let body = try? JSONValue.parse(response.body),
-            let keep = AppSettings.keepServicesFromSettingsResponse(body)
-        {
-            return keep
-        }
-        return AppSettings.keepServicesFromSettings(loadSettings(runtime.layout))
     }
 }

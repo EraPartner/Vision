@@ -11,6 +11,8 @@ import {
   bundleBunTool,
   compileBackend,
   manifestEntries,
+  parsePayloadKind,
+  run,
   signCompiledBackend,
 } from "./prepare-native-runtime";
 
@@ -144,3 +146,48 @@ void test("database tool bundling fails when Bun fails or writes nothing", () =>
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+void test("the payload kind is electron unless swift is asked for", () => {
+  assert.equal(parsePayloadKind(undefined), "electron");
+  assert.equal(parsePayloadKind(""), "electron");
+  assert.equal(parsePayloadKind("electron"), "electron");
+  assert.equal(parsePayloadKind("swift"), "swift");
+  assert.throws(() => parsePayloadKind("bun"), /electron or swift/);
+});
+
+void test(
+  "the Swift app's payload ships the migrations and no Bun, backend, tools or frontend",
+  // The macOS build also compiles the Apple Foundation Models helper with Xcode 26.
+  { skip: process.platform === "darwin" },
+  () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vision-swift-payload-"));
+    const previousBun = process.env.VISION_BUN_BIN;
+    const previousFrontend = process.env.VISION_FRONTEND_DIST;
+    try {
+      // Neither Bun nor a frontend build is needed: both point at nothing.
+      process.env.VISION_BUN_BIN = path.join(root, "no-bun");
+      process.env.VISION_FRONTEND_DIST = path.join(root, "no-dist");
+      const destination = path.join(root, "native-runtime");
+      run({ kind: "swift", destination });
+      const manifest: unknown = JSON.parse(
+        fs.readFileSync(path.join(destination, "manifest.json"), "utf8"),
+      );
+      assert.ok(typeof manifest === "object" && manifest !== null && "entries" in manifest);
+      const entries = manifest.entries;
+      assert.ok(Array.isArray(entries));
+      const paths = entries.map((entry: { path: string }) => entry.path);
+      assert.ok(paths.includes("db/migrations/0001_baseline.sql"));
+      assert.deepEqual(
+        paths.filter((entry: string) => !entry.startsWith("db/")),
+        [],
+      );
+      assert.deepEqual(manifestEntries(destination).filter((e) => e.path !== "manifest.json"), entries);
+    } finally {
+      if (previousBun === undefined) delete process.env.VISION_BUN_BIN;
+      else process.env.VISION_BUN_BIN = previousBun;
+      if (previousFrontend === undefined) delete process.env.VISION_FRONTEND_DIST;
+      else process.env.VISION_FRONTEND_DIST = previousFrontend;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

@@ -542,8 +542,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
             let encoded = try ResearchChartLayoutCodec.encodeShared(state)
             let shared = route.setting("chart", to: encoded)
             let origin = try await shareOrigin().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            guard let url = URL(string: origin + shared.string), ["http", "https"].contains(url.scheme ?? ""),
-                url.host != nil
+            guard let url = URL(string: origin + shared.string), url.scheme != nil, url.host != nil
             else { throw APIError.invalidRequest("Invalid chart share origin") }
             try await copyText(url.absoluteString)
             showNotice("research.builder.shareCopied")

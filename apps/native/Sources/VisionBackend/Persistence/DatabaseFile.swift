@@ -132,6 +132,17 @@ public enum DatabaseFile {
                 throw DatabaseFileFailure(MigrationRunner.message(of: error))
             }
         }
+
+        public func migrate(databaseFile: String, migrationsDirectory: String) throws -> [String] {
+            do {
+                return try MigrationRunner.run(databaseFile: databaseFile, migrationsDirectory: migrationsDirectory)
+                    .applied
+            } catch let failure as MigrationRunner.BackupFailure {
+                throw DatabaseFileFailure(failure.message, code: failure.code)
+            } catch {
+                throw DatabaseFileFailure(MigrationRunner.message(of: error), code: "MIGRATION_FAILED")
+            }
+        }
     }
 
     // MARK: - Helpers
