@@ -479,7 +479,7 @@ enum InsightsArea {
 
     /// `roundMoney(value)` of `lib/money.ts`: the nearest double at two places.
     static func roundMoney(_ value: Double) -> Double {
-        (try? DecimalMoney.roundMoney(try DecimalJS(value))) ?? value
+        (try? DecimalMoney.roundMoney(DecimalJS(value))) ?? value
     }
 
     /// The Monte Carlo method ids (`MC_METHOD_IDS`).

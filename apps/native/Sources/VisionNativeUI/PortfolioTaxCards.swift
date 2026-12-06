@@ -337,7 +337,7 @@ struct PortfolioTaxRulesView: View {
         }.padding(.vertical, 4).accessibilityElement(children: .combine)
     }
     private func note(_ title: String, text: String) -> some View {
-        (Text(strings.t(title)).fontWeight(.semibold) + Text(" " + strings.t(text)))
+        Text("\(Text(strings.t(title)).fontWeight(.semibold))\(Text(" " + strings.t(text)))")
             .font(.callout).foregroundStyle(theme.secondaryLabel)
     }
     private func money(_ value: Decimal) -> String {

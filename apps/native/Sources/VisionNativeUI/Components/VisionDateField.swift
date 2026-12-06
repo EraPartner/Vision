@@ -351,7 +351,7 @@ struct VisionCalendarGrid: View {
 
     /// The setting's weekday: sunday starts on `1`, everything else (monday, and unknown
     /// values, which the web schema normalizes to monday) on `2`.
-    static func weekday(from setting: StartOfWeek) -> Int {
+    nonisolated static func weekday(from setting: StartOfWeek) -> Int {
         setting == .sunday ? 1 : 2
     }
 

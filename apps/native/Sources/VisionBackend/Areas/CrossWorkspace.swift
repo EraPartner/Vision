@@ -76,7 +76,7 @@ enum CrossWorkspaceAnalytics {
         var shortfalls: [(String, DecimalJS)] = []
         var shortfallSum = DecimalJS.zero
         for (sleeve, weight) in targetWeights {
-            let desired = try totalAfter.times(try DecimalJS.from(SQLArguments.javaScriptText(weight)))
+            let desired = totalAfter.times(try DecimalJS.from(SQLArguments.javaScriptText(weight)))
             let actual = try DecimalJS.from(
                 SQLArguments.javaScriptText(actualValues.first { $0.0 == sleeve }?.1 ?? 0))
             let short = desired.minus(actual)
@@ -94,7 +94,7 @@ enum CrossWorkspaceAnalytics {
         var topSleeve: (String, DecimalJS)?
         var topShort = try DecimalJS.from("-1")
         for (sleeve, short) in shortfalls {
-            let amount = try DecimalMoney.roundToCents(try deployable.times(short).dividedBy(shortfallSum))
+            let amount = DecimalMoney.roundToCents(try deployable.times(short).dividedBy(shortfallSum))
             out.append((sleeve, amount.toNumber))
             allocated = allocated.plus(amount)
             if short.gt(topShort) {
@@ -103,9 +103,9 @@ enum CrossWorkspaceAnalytics {
             }
         }
         if let topSleeve {
-            let residual = try DecimalMoney.roundToCents(deployable.minus(allocated))
+            let residual = DecimalMoney.roundToCents(deployable.minus(allocated))
             if !residual.isZero {
-                let updated = try DecimalMoney.roundToCents(
+                let updated = DecimalMoney.roundToCents(
                     try DecimalJS.from(SQLArguments.javaScriptText(
                         out.first { $0.0 == topSleeve.0 }!.1)).plus(residual))
                 out = out.map { $0.0 == topSleeve.0 ? ($0.0, updated.toNumber) : $0 }

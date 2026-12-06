@@ -921,7 +921,6 @@ enum PortfolioImportReconciliationArea {
             }
         }
         return HandlerResult(data: plan.jsonValue.envelopeValue)
-        return HandlerResult(data: plan.jsonValue.envelopeValue)
     }
 
     /// A row of the projected history: the fields `assertProjectedHistory` and the partition

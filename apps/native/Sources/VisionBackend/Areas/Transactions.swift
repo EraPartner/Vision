@@ -803,7 +803,7 @@ enum TransactionsArea {
         } else {
             recipientParam = .null
         }
-        return try [
+        return [
             .text(String(date.prefix(10))),
             .text(identity),
             recipientParam,

@@ -173,7 +173,7 @@ enum AnalysisFinancialDatasets {
     /// decimal fields give, in `FINANCIAL_ANALYSIS_DATASETS`' declaration order.
     private static func descriptor(_ datasetId: String) -> (fields: [Field], measures: [Field], accountKey: Bool)? {  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
         let fields: [Field]
-        var accountKey = false
+        let accountKey = false
         switch datasetId {
         case "positions":  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             fields = positionFields

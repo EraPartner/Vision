@@ -117,7 +117,7 @@ extension ProviderFetching {
         hints.ai_socktype = SOCK_STREAM
         var info: UnsafeMutablePointer<addrinfo>?
         let code = getaddrinfo(host, nil, &hints, &info)
-        guard code == 0, let first = info else { throw URLError(.cannotFindHost) }
+        guard code == 0, info != nil else { throw URLError(.cannotFindHost) }
         defer { freeaddrinfo(info) }
         var addresses: [String] = []
         var node = info
@@ -134,6 +134,6 @@ extension ProviderFetching {
         let result = getnameinfo(
             info.ai_addr, info.ai_addrlen, &address, socklen_t(address.count), nil, 0, NI_NUMERICHOST)
         guard result == 0 else { return nil }
-        return String(cString: address)
+        return String(decoding: address.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 }

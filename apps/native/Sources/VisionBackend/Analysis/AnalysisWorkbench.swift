@@ -60,7 +60,7 @@ enum AnalysisWorkbench {
                 && errors.isEmpty
         }
         if let time = workbench["time"]?.objectValue,
-            let dateColumn = time["dateColumn"]?.stringValue,
+            time["dateColumn"]?.stringValue != nil,
             let valueColumns = time["valueColumns"]?.arrayValue, !valueColumns.isEmpty {
             let compared = try AnalysisExtensions.compareTime(time, rows: rows, columns: columns, complete: complete)
             rows = compared["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []

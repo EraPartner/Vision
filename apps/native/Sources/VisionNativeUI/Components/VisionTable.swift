@@ -83,7 +83,7 @@ struct VisionTableRowSpan: Equatable {
 /// hover handler turns the pointer's y into one of them; `band` changes only when the pointer
 /// crosses into another row, and only `VisionTableHoverBand` observes it.
 @Observable
-final class VisionTableHover {
+final class VisionTableHover: @unchecked Sendable {  // lint:allow unchecked-sendable the layout writes `rows` from its nonisolated placeSubviews pass on the main thread; `band` only moves on the main actor
     /// The row under the pointer; nil hides the band.
     private(set) var band: VisionTableRowSpan?
     /// The cell rows of the last layout pass (dividers and full-width rows left out).

@@ -266,7 +266,7 @@ enum BelgianTaxArea {
     static func compute(_ household: JSObject) throws -> JSONValue {
         let model = TaxHousehold(household)
         let result = try HouseholdTax.compute(model)
-        let calculation = try BelgianTaxCalculation.json(result, model)
+        let calculation = BelgianTaxCalculation.json(result, model)
         return JSValue.object(
             JSObject([("result", result.jsonValue), ("calculation", calculation)])
         ).envelopeValue

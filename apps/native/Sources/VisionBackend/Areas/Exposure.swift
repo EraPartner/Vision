@@ -922,7 +922,7 @@ extension ExposureArea {
             if let sector = item.sector { sectors.insert(sector) }
         }
         return [
-            "items": .array(try investments.map { investment -> JSONValue in
+            "items": .array(investments.map { investment -> JSONValue in
                 let classification = direct[investment.id]
                 return .object([
                     "investmentId": .int(investment.id),

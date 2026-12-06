@@ -1207,8 +1207,8 @@ struct AiInvestigationService {
             let storedScope =
                 scope ?? AiInvestigationRepository.field(job.scope, "scope") ?? job.scope ?? .object(JSObject())
             let resolved = try Self.parseScope(storedScope)
-            guard let dateFrom = resolved.objectValue?["dateFrom"]?.stringValue,
-                let dateTo = resolved.objectValue?["dateTo"]?.stringValue
+            guard resolved.objectValue?["dateFrom"]?.stringValue != nil,
+                resolved.objectValue?["dateTo"]?.stringValue != nil
             else { throw Failure.comparisonScopeRequired }
             guard
                 let waiting = try await database.run({ session in

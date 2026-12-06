@@ -15,7 +15,7 @@ enum AnalysisExecutionArea {
         }
         backend.serve(OpenAPIOperations.CancelAnalysis.self) { request in
             let requestId = try cancelRequestId(request)
-            return HandlerResult(data: try cancel(requestId).envelopeValue)
+            return HandlerResult(data: cancel(requestId).envelopeValue)
         }
         backend.serve(OpenAPIOperations.DrillAnalysis.self) { request in
             let body = try RequestBody.parseJavaScript(request.body) ?? .null
@@ -581,7 +581,7 @@ enum AnalysisExecutionArea {
                 throw BackendHTTPError.validation(
                     "\(field).\(index): Invalid input: expected object, received \(item.zodTypeName)")
             }
-            guard let id = entry["id"]?.stringValue else {
+            guard entry["id"]?.stringValue != nil else {
                 throw BackendHTTPError.validation(
                     "\(field).\(index).id: Invalid input: expected string, received \(entry["id"]?.zodTypeName ?? "undefined")")
             }

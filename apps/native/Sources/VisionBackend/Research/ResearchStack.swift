@@ -130,8 +130,7 @@ final class ResearchStack: Sendable {
             let key = dayKey(instant)
             if let perDay = lim.perDay {
                 guard let store else { return false }
-                guard let reserved = try? await store.tryReserveDay(provider, key, perDay, n),
-                    reserved != nil
+                guard let reserved = try? await store.tryReserveDay(provider, key, perDay, n)
                 else { return false }
                 dayMirror.withLock { $0["\(provider):\(key)"] = reserved }
             }

@@ -50,7 +50,7 @@ enum AnalysisMonitorChecks {
             UPDATE analysis_monitors SET lease_token = ?, lease_expires_at = add_interval(now(), '\(leaseMinutes) minutes')
             WHERE id = ? AND enabled = 1 AND (lease_token IS NULL OR lease_expires_at < now())
             """
-        var arguments: [SQLValue] = [.text(token), .text(id)]
+        let arguments: [SQLValue] = [.text(token), .text(id)]
         if dueOnly {
             sql += " AND next_due_at <= now()"
         }
@@ -203,7 +203,7 @@ enum AnalysisMonitorChecks {
             return partial(
                 "analysis-nonnumeric", "Field \(fieldId ?? "null") is not a finite numeric result.")
         }
-        var finding = Finding(
+        let finding = Finding(
             status: "valid", reasonCode: nil, reason: nil, value: value,
             definitionVersion: definitionVersion, evidenceHash: nil, evidenceVersion: nil,
             runId: nil, runStatus: nil, runWindow: nil)

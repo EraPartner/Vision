@@ -73,8 +73,7 @@ struct AIInvestigationAnswerView: View {
         }
     }
     private func annotation(_ key: String, lines: [String], warning: Bool) -> some View {
-        (Text(strings.t(key) + ": ").fontWeight(.medium).foregroundStyle(warning ? theme.warning : theme.foreground)
-            + Text(lines.joined(separator: "; ")))
+        Text("\(Text(strings.t(key) + ": ").fontWeight(.medium).foregroundStyle(warning ? theme.warning : theme.foreground))\(lines.joined(separator: "; "))")
             .font(.footnote).foregroundStyle(warning ? theme.warning : theme.secondaryLabel).textSelection(.enabled)
     }
     private func evidenceDetail(_ evidence: AIEvidence) -> some View {

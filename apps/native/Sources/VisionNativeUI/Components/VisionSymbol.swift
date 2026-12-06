@@ -16,7 +16,7 @@ struct VisionSymbol: View {
 
     /// A gold bar (ingot), for precious metals. SF Symbols has no ingot, and the web's lucide
     /// `Gem` read as a jewel rather than bullion.
-    static let goldBar = "vision.goldbar"
+    nonisolated static let goldBar = "vision.goldbar"
 
     var body: some View {
         if name == Self.goldBar {

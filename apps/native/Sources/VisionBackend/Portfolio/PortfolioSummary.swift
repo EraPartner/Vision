@@ -170,7 +170,7 @@ enum PortfolioSummaryService {
             let nativeCurrency = investmentCurrency[rows[position].investmentId] ?? txnCurrency
             rows[position].nativeCurrency = nativeCurrency
             let stampedRate = JavaScriptNumber.fromString(
-                (try? rows[position].fxRateToEur.flatMap { $0.isEmpty ? nil : $0 }) ?? nil ?? "")
+                (rows[position].fxRateToEur.flatMap { $0.isEmpty ? nil : $0 }) ?? nil ?? "")
             let rateFrom: Double?
             if txnCurrency == "EUR" {  // lint:allow string-literal-compare the fixed base currency of the FX index
                 rateFrom = 1

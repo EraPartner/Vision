@@ -51,8 +51,7 @@ enum OllamaErrorMessage {
     static func text(_ error: Error) -> String {
         if let failure = error as? ProviderFailure { return failure.failureMessage }
         if let ollama = error as? OllamaError { return ollama.message }
-        let describe = (error as? CustomStringConvertible)?.description
-        return describe ?? error.localizedDescription
+        return (error as CustomStringConvertible).description
     }
 }
 

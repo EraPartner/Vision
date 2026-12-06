@@ -472,7 +472,7 @@ enum PlannedArea {
         var rows = try page.map(PlannedRow.init)
         var total = 0
         if let count = page.first.flatMap({ try? $0.optionalText("total_count") }) {
-            total = Int(JavaScriptInteger.parse(count) ?? 0) ?? 0
+            total = Int(JavaScriptInteger.parse(count) ?? 0)
         } else if page.isEmpty {
             if let row = try session.row(
                 """
@@ -481,7 +481,7 @@ enum PlannedArea {
                 """, clause.arguments),
                 let count = try row.optionalText("count")
             {
-                total = Int(JavaScriptInteger.parse(count) ?? 0) ?? 0
+                total = Int(JavaScriptInteger.parse(count) ?? 0)
             }
         }
         if rows.isEmpty { return (rows, total) }
@@ -1777,7 +1777,7 @@ enum PlannedArea {
                 }
                 let cluster = try state.optionalInt64("recipient_cluster_id")
                 let txCluster = (try transaction.optionalInt64("recipient_cluster_id"))
-                let txTolerated = try PlannedMatching.matchesTolerance(
+                let txTolerated = PlannedMatching.matchesTolerance(
                     PlannedMatchLike(
                         recipientClusterId: cluster.map { .number(Double($0)) },
                         currency: row.currency.map { .string($0) },

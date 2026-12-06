@@ -1037,7 +1037,7 @@ enum AccountsArea {
                         .text(session.today()), .integer(Int64(id.rawValue)), .integer(Int64(recipient)),
                         .text(parts),
                     ])
-                let insertedRows = try rows.map { try (try $0.integerId("id"), $0) }.sorted { $0.0 < $1.0 }.map { $0.1 }
+                let insertedRows = try rows.map { (try $0.integerId("id"), $0) }.sorted { $0.0 < $1.0 }.map { $0.1 }
                 inserted = try insertedRows.map { row in
                     [
                         "id": .int(try row.integerId("id")),
@@ -1299,7 +1299,6 @@ enum AccountsArea {
                         + "Remove the opening balance from all but one of them, then merge "
                         + "(an account can hold only one opening balance per currency).")
             }
-            let unionJson = JSValue.array(union.map(JSValue.int)).jsonText
             let arguments: [SQLValue] = [.integer(Int64(target.rawValue)), .text(sourceJson)]
             // The affected-row count, as the TypeScript repoints read it; no id list is built.
             func repointed(_ sql: String) throws -> Int {
@@ -1550,7 +1549,7 @@ enum AccountsArea {
             let reconcileCurrency = (requestedCode ?? fallbackBase.currency).uppercased()
             let exactPart = parts.first { $0.currency.uppercased() == reconcileCurrency }
             let base: Partition
-            if let requestedCode {
+            if requestedCode != nil {
                 base = Partition(currency: reconcileCurrency, balance: exactPart?.balance ?? .zero)
             } else {
                 base = fallbackBase

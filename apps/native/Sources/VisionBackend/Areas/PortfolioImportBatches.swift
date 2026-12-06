@@ -433,7 +433,7 @@ enum PortfolioImportBatchesArea {
             // Cash rows route at the ledger, never the portfolio table (brokerage only);
             // `readOwnedKinesisCashFeeIds` adds the fee components a cash-only commit owns.
             var cashIds: [Int64] = isBrokerage
-                ? try committed.filter { (try? $0.optionalText("route")) ?? "" == "cash" }  // lint:allow string-literal-compare the staging-row route values
+                ? committed.filter { (try? $0.optionalText("route")) ?? "" == "cash" }  // lint:allow string-literal-compare the staging-row route values
                     .compactMap { try? $0.int64("id") } : []
             if isBrokerage {
                 cashIds.append(contentsOf: try PortfolioImportRollbackArea.ownedKinesisCashFeeIds(session, id)

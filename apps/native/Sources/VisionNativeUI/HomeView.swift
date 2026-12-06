@@ -403,7 +403,7 @@ public struct HomeView: View {
             let digits = VisionFormat.decimal(percent, fractionDigits: 1, locale: Locale(identifier: "en_US_POSIX"))
             rest += " (" + (change > 0 ? "+" : "") + digits + "%)"
         }
-        return amount + Text(verbatim: rest).foregroundStyle(tone)
+        return Text("\(amount)\(Text(verbatim: rest).foregroundStyle(tone))")
     }
     /// NetWorthWidget's bar: the label and amount on one line over a thin rounded track.
     private func netWorthBar(_ key: String, _ amount: Decimal, scale: Decimal, color: Color) -> some View {

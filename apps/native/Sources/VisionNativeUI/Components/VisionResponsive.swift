@@ -83,9 +83,10 @@ struct VisionBreakpointReader<Content: View>: View {
     @State private var wide = true
 
     var body: some View {
-        content(wide)
+        let threshold = breakpoint
+        return content(wide)
             .onGeometryChange(for: Bool.self) { proxy in
-                proxy.frame(in: .global).maxX >= breakpoint
+                proxy.frame(in: .global).maxX >= threshold
             } action: { isWide in
                 wide = isWide
             }

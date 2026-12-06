@@ -200,7 +200,7 @@ enum AnalysisSandbox {
         for (index, value) in request.params.enumerated() {
             try bind(boundParameter(value), to: statement, at: Int32(index + 1))
         }
-        let planned = try plannedColumns(statement, request.tables)
+        let planned = plannedColumns(statement, request.tables)
         var raw: [[SQLValue]] = []
         var seen = 0
         while true {

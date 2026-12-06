@@ -275,8 +275,7 @@ enum AiChatTools {
             ?? (error as? ProviderFailure).map { $0.failureMessage }
             ?? (error as? OllamaError).map { $0.message }
             ?? (error as? BackendHTTPError).map { $0.message }
-            ?? (error as? CustomStringConvertible)?.description
-            ?? "Tool execution failed"
+            ?? (error as CustomStringConvertible).description
         return .object(JSObject([
             ("ok", .bool(false)),
             ("error", .object(JSObject([

@@ -284,7 +284,7 @@ public enum WarmupTasks {
         // Belgian inflation cache: external fetches only while the source switch and the
         // internet allow; the cached/DB data still warms offline.
         let allowInflationExternal = online && Warmup.source(policy, "inflation")
-        let inflationWarm = Task<Void, Never> { () -> Void in
+        _ = Task<Void, Never> { () -> Void in
             event("inflation", "warm-inflation:\(allowInflationExternal ? "external" : "default")")
             do {
                 try await effects.warmInflationCache(allowInflationExternal)

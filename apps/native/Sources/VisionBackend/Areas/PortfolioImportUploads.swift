@@ -1425,13 +1425,11 @@ enum PortfolioImportUploadsArea {
                 let brokerage = try guards(session, form.fields, built)
                 try assertUploadSupported(file.bytes, built.parser.format)
                 var frames: [(String, JSValue)] = []
-                var percent = 0
                 let result = try runPipeline(
                     session, file: file, built: built,
                     isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId,
                     onProgress: { progress in
                         let next = ImportUploadsArea.progressToPercent(progress)
-                        percent = next.percent
                         frames.append(("progress", next.payload))
                     })
                 if result.requiresReview {

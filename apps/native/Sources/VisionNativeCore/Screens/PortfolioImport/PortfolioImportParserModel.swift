@@ -248,7 +248,7 @@ public final class PortfolioImportParserModel {
             ?? selectedParser?.name
             ?? (parserName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "portfolio_generic" : parserName.trimmingCharacters(in: .whitespacesAndNewlines))
-        let task = Task {
+        let task = Task { [self] in
             try await service.importStream(file: file, config: submitted, adapterName: adapter) {
                 [weak self] progress in await self?.receive(progress)
             }

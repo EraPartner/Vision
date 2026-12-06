@@ -132,7 +132,7 @@ enum PortfolioImportCommitArea {
     /// repaired rows and the batch move together or not at all.
     static func setBatchAccount(_ session: BackendSession, _ batchId: Int, _ accountId: Int?) throws {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         var repaired = 0
-        if let accountId {
+        if accountId != nil {
             repaired = try session.rows(
                 """
                 UPDATE portfolio_import_staging_rows
@@ -628,9 +628,8 @@ extension PortfolioImportCommitArea {
     ) throws -> (id: Int, duplicate: Bool) {
         let prepared = try PortfolioCustodyPreviews.assetTransfer(row)
         guard case .event(let event) = prepared else {
-            let reason = (prepared as? CustodyPreview<AssetTransferEvent>)
             let message: String
-            if case .error(let block)? = reason {
+            if case .error(let block) = prepared {
                 message = "Asset transfer requires repair: \(block.rawValue)"
             } else {
                 message = "Asset transfer requires repair"
@@ -684,7 +683,7 @@ extension PortfolioImportCommitArea {
             else {
                 throw PortfolioImportReconciliationArea.RequiredValueError(message: "the validated history holds the transfer_out leg")
             }
-            let lots = try (leg.assetFeeLots ?? []).filter { try $0.units.gt(DecimalJS.zero) }
+            let lots = (leg.assetFeeLots ?? []).filter { $0.units.gt(DecimalJS.zero) }
             feeBasisAllocations[method] = .object([
                 "feeUnits": .string(event.feeUnits),
                 "lots": .array(lots.map { lot in
@@ -802,7 +801,7 @@ extension PortfolioImportCommitArea {
         let prepared = try PortfolioCustodyPreviews.assetAdjustment(row)
         guard case .event(let event) = prepared else {
             let message: String
-            if case .error(let block)? = prepared as? CustodyPreview<AssetAdjustmentEvent> {
+            if case .error(let block) = prepared {
                 message = "Asset adjustment requires repair: \(block.rawValue)"
             } else {
                 message = "Asset adjustment requires repair"
@@ -1500,7 +1499,7 @@ extension PortfolioImportCommitArea {
                         || row.route == StagingRoute.assetAdjustment
                     {
                         do {
-                            let source = try custodySourceRow(row, batchId, batch)
+                            let source = custodySourceRow(row, batchId, batch)
                             let committed: (id: Int, duplicate: Bool)
                             if row.route == StagingRoute.assetTransfer {
                                 committed = try commitAssetTransfer(

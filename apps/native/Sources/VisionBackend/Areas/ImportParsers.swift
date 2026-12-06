@@ -140,7 +140,7 @@ enum ImportParsersArea {
         }
         // skipRows: parseInt(String(value), 10), kept when positive.
         let skipRows: Double
-        if case .some(let present)? = input["skipRows"] {
+        if case .some(let present) = input["skipRows"] {
             skipRows = BankImportText.parseInt(javaScriptText(present))
         } else {
             skipRows = .nan
@@ -463,7 +463,7 @@ extension ImportParsersArea {
         }
         var config: JSObject? = nil
         if let rawConfig = object["config"] {
-            config = try normalizePortfolioConfig(rawConfig, issues: &issues)
+            config = normalizePortfolioConfig(rawConfig, issues: &issues)
         } else {
             issues.append("Missing or invalid \"config\"")
         }
@@ -485,7 +485,7 @@ extension ImportParsersArea {
         }
         var config: JSObject? = nil
         if let rawConfig = object["config"] {
-            config = try normalizePortfolioConfig(rawConfig, issues: &issues)
+            config = normalizePortfolioConfig(rawConfig, issues: &issues)
         }
         if !issues.isEmpty { throw validation(issues) }
         return (name, config)

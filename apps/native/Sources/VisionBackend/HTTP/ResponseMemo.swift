@@ -53,7 +53,7 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
     ) rethrows -> Value {
         try lock.withLock { state in
             if let entry = state.entries[key],
-                entry.stamp == stamp, entry.expiresAtMs.map { nowMs < $0 } ?? true
+                entry.stamp == stamp, entry.expiresAtMs.map({ nowMs < $0 }) ?? true
             {
                 return entry.value
             }

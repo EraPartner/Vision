@@ -168,8 +168,6 @@ enum ResearchMappingsArea {
                 "\(index).\(key)",
                 InputIssues.expected("string", received: Self.jsonValue(other)))
             return nil
-        default:
-            return nil
         }
     }
 

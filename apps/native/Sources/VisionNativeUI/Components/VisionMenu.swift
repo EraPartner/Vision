@@ -113,6 +113,7 @@ private struct VisionMenuItem: View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(DesignTokens.Radius.card) - 6, style: .continuous)
         let highlight = destructive ? theme.destructive : theme.primary
         let hovering = navigator?.active == id
+        let space = VisionMenuNavigator.space
         Button {
             choose()
         } label: {
@@ -135,7 +136,7 @@ private struct VisionMenuItem: View {
                 navigator?.active = nil
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(VisionMenuNavigator.space)).minY } action: {
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(space)).minY } action: {
             navigator?.register(id, top: $0, enabled: isEnabled, trigger: choose)
         }
         .onChange(of: isEnabled) { _, enabled in navigator?.setEnabled(id, enabled) }
