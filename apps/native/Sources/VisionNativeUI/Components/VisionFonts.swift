@@ -51,7 +51,7 @@ enum VisionFonts {
 
     /// `type-headline`, `-body`, `-callout`, `-footnote`, `-caption`: Inter at the web size and
     /// weight, scaled with Dynamic Type relative to `style`. Falls back to the system font.
-    static func body(_ size: CGFloat, weight: Int = 400, relativeTo style: Font.TextStyle) -> Font {
+    nonisolated static func body(_ size: CGFloat, weight: Int = 400, relativeTo style: Font.TextStyle) -> Font {
         let name = bodyFaceName(weight: weight)
         return registered.contains(name)
             ? Font.custom(name, size: size, relativeTo: style)

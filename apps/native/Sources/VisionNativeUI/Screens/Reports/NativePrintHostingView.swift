@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 public import AppKit
 

@@ -1,4 +1,3 @@
-import AppKit
 public import AppKit
 
 /// Frozen sections laid out in source order. Short sections begin on a fresh page

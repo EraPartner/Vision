@@ -1,5 +1,5 @@
 import AppKit
-public import Charts
+import Charts
 public import SwiftUI
 public import VisionNativeCore
 

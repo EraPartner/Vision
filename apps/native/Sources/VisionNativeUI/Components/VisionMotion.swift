@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import VisionNativeCore
 

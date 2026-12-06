@@ -306,10 +306,10 @@ public final class SQLiteConnection {
                 for column in 0..<count { row.append(Self.columnValue(statement, column)) }
                 body(cached.columns, row)
             }
-        } catch {
+        } catch let failure as DatabaseError {
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
-            throw error
+            throw failure
         }
         sqlite3_reset(statement)
         sqlite3_clear_bindings(statement)
