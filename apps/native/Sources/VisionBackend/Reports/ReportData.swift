@@ -343,12 +343,15 @@ enum ReportData {
                     days[ymd] = Day()
                     dayOrder.append(ymd)
                 }
-                if eur >= 0 {
-                    days[ymd]?.income = days[ymd]?.income.plus(PortfolioSummaryResponse.decimal(eur)) ?? .zero
-                } else {
-                    days[ymd]?.expenses = days[ymd]?.expenses.plus(PortfolioSummaryResponse.decimal(eur)) ?? .zero
+                if var day = days[ymd] {
+                    if eur >= 0 {
+                        day.income = day.income.plus(PortfolioSummaryResponse.decimal(eur))
+                    } else {
+                        day.expenses = day.expenses.plus(PortfolioSummaryResponse.decimal(eur))
+                    }
+                    day.transactions.append(transaction)
+                    days[ymd] = day
                 }
-                days[ymd]?.transactions.append(transaction)
                 occurrenceCount += 1
             }
         }
@@ -618,7 +621,10 @@ enum ReportData {
                     id: investmentId, name: try row.text("investment_name"), symbol: try row.optionalText("symbol"),
                     assetClass: try row.text("asset_class"), total: 0)
             }
-            investments[investmentId]?.total = addMoney(investments[investmentId]?.total ?? 0, converted)
+            if var investment = investments[investmentId] {
+                investment.total = addMoney(investment.total, converted)
+                investments[investmentId] = investment
+            }
         }
         let byInvestment = ReportFormat.sorted(investmentOrder.compactMap { investments[$0] }) { a, b in
             Double(PortfolioSummaryResponse.decimal(b.total).compared(to: PortfolioSummaryResponse.decimal(a.total)))
@@ -859,20 +865,25 @@ enum ReportData {
                 monthOrder.append(monthKey)
                 months[monthKey] = Month(year: year, month: month)
             }
-            months[monthKey]?.tob = addMoney(months[monthKey]?.tob ?? 0, tobAmount)
-            months[monthKey]?.wht = addMoney(months[monthKey]?.wht ?? 0, whtAmount)
-            months[monthKey]?.sell = addMoney(months[monthKey]?.sell ?? 0, sellAmount)
-            months[monthKey]?.other = addMoney(months[monthKey]?.other ?? 0, otherAmount)
-            months[monthKey]?.fees = addMoney(months[monthKey]?.fees ?? 0, fees)
+            if var entry = months[monthKey] {
+                entry.tob = addMoney(entry.tob, tobAmount)
+                entry.wht = addMoney(entry.wht, whtAmount)
+                entry.sell = addMoney(entry.sell, sellAmount)
+                entry.other = addMoney(entry.other, otherAmount)
+                entry.fees = addMoney(entry.fees, fees)
+                months[monthKey] = entry
+            }
 
             let assetClass = try row.text("asset_class")
             if assetClasses[assetClass] == nil {
                 assetClassOrder.append(assetClass)
                 assetClasses[assetClass] = AssetClass(assetClass: assetClass)
             }
-            assetClasses[assetClass]?.taxes = addMoney(
-                assetClasses[assetClass]?.taxes ?? 0, tobAmount, whtAmount, sellAmount, otherAmount)
-            assetClasses[assetClass]?.fees = addMoney(assetClasses[assetClass]?.fees ?? 0, fees)
+            if var entry = assetClasses[assetClass] {
+                entry.taxes = addMoney(entry.taxes, tobAmount, whtAmount, sellAmount, otherAmount)
+                entry.fees = addMoney(entry.fees, fees)
+                assetClasses[assetClass] = entry
+            }
 
             let investmentId = try row.integerId("investment_id")
             if investments[investmentId] == nil {

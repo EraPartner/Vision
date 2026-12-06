@@ -13,7 +13,7 @@ enum ReportsArea {
             }
             let body = try parseBody(try RequestBody.parseJavaScript(request.body))
             return try await ReportSlots.shared.run {
-                try database.run { session in
+                try await database.run { session in
                     HandlerResult(data: try generate(session, kind: kind, body: body).envelopeValue)
                 }
             }
@@ -238,10 +238,10 @@ actor ReportSlots {
 
     /// Runs `work` in a slot. The work runs off the actor, so a long report does not hold up
     /// the admission of the next request.
-    nonisolated func run<T: Sendable>(_ work: @Sendable () throws -> T) async throws -> T {
+    nonisolated func run<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
         try await acquire()
         do {
-            let result = try work()
+            let result = try await work()
             await release()
             return result
         } catch {
