@@ -223,7 +223,7 @@ struct TaxYearMutationTests {
             try TaxYearMutation.patch(
                 action: .freeze, overview: fixture.overview(), computation: fixture.computation))
         let transport = MutationTransport(saved: 3)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
         try await client.saveTaxSettings(patch)
         let request = try #require(await transport.requests.first)
         #expect(request.method == .put)
@@ -240,7 +240,7 @@ struct TaxYearMutationTests {
         let fixture = try MutationFixture()
         let patch = try #require(try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview()))
         let transport = MutationTransport(saved: 2)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
         let error = await #expect(throws: APIError.self) { try await client.saveTaxSettings(patch) }
         if case .contract(let details) = error {
             #expect(details.endpoint == "/api/settings")

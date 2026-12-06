@@ -10,18 +10,15 @@ public protocol SettingsTransport: Sendable {
 /// (ADR-272); nothing listens on the URL's origin.
 public struct APISettingsTransport: SettingsTransport {
     private let transport: any APITransport
-    private let timeout: TimeInterval
 
-    public init(transport: any APITransport, timeout: TimeInterval = 5) {
+    public init(transport: any APITransport) {
         self.transport = transport
-        self.timeout = timeout
     }
 
     private func send(_ method: HTTPMethod, _ url: URL, body: Data?) async throws -> HTTPResponse {
         let response = try await transport.send(
             APIRequest(
-                method: method, url: url, headers: ["Content-Type": "application/json"], body: body,
-                timeout: timeout))
+                method: method, url: url, headers: ["Content-Type": "application/json"], body: body))
         return HTTPResponse(status: response.status, body: response.body)
     }
 

@@ -63,7 +63,7 @@ struct TaxRouteLoadTests {
 private let routeFixtureNow = Date(timeIntervalSince1970: 1_750_000_000)
 
 private func routeClient(_ transport: TaxRouteTransport) -> APIClient {
-    APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+    APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
 }
 private func routeQuery(_ request: APIRequest, _ name: String) -> String? {
     URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value

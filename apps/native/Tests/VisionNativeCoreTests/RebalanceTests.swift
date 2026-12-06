@@ -104,7 +104,7 @@ struct RebalanceDataTests {
     }
     @Test func APIRequestsUseGeneratedEndpointsExactCapsAndCompleteCASBaselines() async throws {
         let transport = RebalanceFixtureTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let cap = Decimal(string: "501.123456789012345")!
         let result = try await client.rebalance(
             .init(currency: "EUR", targetWeights: ["stocks": Decimal(string: "0.2")!], availableCash: cap))
@@ -132,7 +132,7 @@ struct RebalanceDataTests {
     }
     @Test func incompleteResultIsAContractFailureRatherThanAnEmptyDeployment() async {
         let transport = RebalanceFixtureTransport(incomplete: true)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         do {
             _ = try await client.rebalance(.init(currency: "EUR", model: .sixtyForty))
             Issue.record("Incomplete rebalance result must fail")

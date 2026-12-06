@@ -83,15 +83,14 @@ private struct ScriptedTransport: APITransport {
         _ = try await transport.send(
             APIRequest(
                 method: .get, url: URL(string: "http://127.0.0.1:1/api/ok?q=a")!, headers: headers,
-                body: Data("secret body".utf8), timeout: 5))
+                body: Data("secret body".utf8)))
         _ = try await transport.send(
             APIRequest(
-                method: .get, url: URL(string: "http://127.0.0.1:1/api/ok?q=a")!, headers: headers, body: nil,
-                timeout: 5))
+                method: .get, url: URL(string: "http://127.0.0.1:1/api/ok?q=a")!, headers: headers, body: nil))
         _ = try await transport.send(
             APIRequest(
                 method: .delete, url: URL(string: "http://127.0.0.1:1/api/missing")!,
-                headers: ["X-Request-Id": "rid-2"], body: nil, timeout: 5))
+                headers: ["X-Request-Id": "rid-2"], body: nil))
         #expect(model.inFlight.isEmpty)
         let missing = try #require(model.log.first)
         #expect(missing.endpoint == "/api/missing" && missing.phase == .error && missing.status == 404)

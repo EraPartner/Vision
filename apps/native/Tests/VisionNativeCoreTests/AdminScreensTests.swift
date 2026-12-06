@@ -202,7 +202,7 @@ enum AdminFixture {
 @MainActor
 @Suite struct ScreenQueryTests {
     @Test func aFailedRefetchKeepsTheDataAndASuccessClearsTheError() async {
-        let script = FakeAdminService(stats: [.success(AdminFixture.stats), .failure(.timedOut), .success(AdminFixture.stats)])
+        let script = FakeAdminService(stats: [.success(AdminFixture.stats), .failure(.network("fixture: timed out")), .success(AdminFixture.stats)])
         let clock = TestClock()
         let query = ScreenQuery<OpenAPI.DbStats>(staleAfter: 60, now: { clock.now }) { try await script.databaseStats() }
         #expect(query.isLoading)
@@ -212,7 +212,7 @@ enum AdminFixture {
         #expect(await script.statsCalls == 1)
         clock.advance(61)
         await query.appear()
-        #expect(query.error == .timedOut)
+        #expect(query.error == .network("fixture: timed out"))
         #expect(query.data == AdminFixture.stats)
         #expect(!query.isLoading)
         // An error is always refetched.
@@ -269,9 +269,9 @@ enum AdminFixture {
     }
 
     @Test func otherFailuresShowTheHumanizedMessage() async {
-        let model = ProviderHealthModel(service: FakeAdminService(health: [.failure(.timedOut)]))
+        let model = ProviderHealthModel(service: FakeAdminService(health: [.failure(.network("fixture: timed out"))]))
         await model.appear()
-        #expect(model.errorState(strings: strings) == AdminErrorState(title: "Failed to load", body: "apiError.timeout"))
+        #expect(model.errorState(strings: strings) == AdminErrorState(title: "Failed to load", body: "apiError.network"))
         #expect(model.rows(settings: .defaults, strings: strings).isEmpty)
     }
 
@@ -429,9 +429,7 @@ enum AdminFixture {
             APIClientError(
                 status: 429, code: .rateLimited, message: "Too many", details: .object(["retry_after": .double(2.2)])))
         #expect(APIErrorMessage.text(limited, strings: strings) == "Try again in 3 seconds.")
-        #expect(APIErrorMessage.text(.timedOut, strings: strings) == "apiError.timeout")
         #expect(APIErrorMessage.text(.network("offline"), strings: strings) == "apiError.network")
-        #expect(APIErrorMessage.text(.network("Server returned 503"), strings: strings) == "apiError.server")
         #expect(APIErrorMessage.text(.contract(APIContractError(endpoint: "x", issues: [])), strings: strings) == "apiError.server")
         #expect(!APIErrorMessage.isAuthored("Failed to fetch"))
         #expect(APIErrorMessage.isAuthored("Pick an account"))

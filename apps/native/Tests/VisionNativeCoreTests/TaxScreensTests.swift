@@ -159,7 +159,7 @@ struct TaxScreensTests {
 }
 
 private func screenClient(_ transport: TaxScreenTransport) -> APIClient {
-    APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport, maxRetries: 0)
+    APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
 }
 private func screenQuery(_ request: APIRequest, _ name: String) -> String? {
     URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value

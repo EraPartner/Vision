@@ -108,7 +108,7 @@ struct AIChatResidencyTests {
     @Test func modelFitReadsGetWithTheModelQueryAndResidencySendsPostBodies() async throws {
         let transport = ResidencyWireTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         let fit = try await client.chatModelFit(model: "llama3.1:8b")
         try await client.chatWarm(model: "llama3.1:8b")
         try await client.chatRelease(model: "llama3.1:8b")

@@ -194,7 +194,7 @@ struct AIInvestigationTests {
     }
     @Test func actualAPIAdapterUsesExistingOperationsAndOriginalMultipartBytes() async throws {
         let transport = InvestigationHTTPFixture()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         _ = try await client.investigationCreate(.object(["question": .string("q")]))
         _ = try await client.investigationGet(id: "job1")
         _ = try await client.investigationResume(

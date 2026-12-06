@@ -9,7 +9,7 @@ struct PortfolioImportCommitTailTests {
         let transport = CommitTailTransport()
         let store = try CommitTailStore()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         let model = PortfolioImportSessionModel(service: client, store: store)
         await model.load()
         await model.flushCheckpoint()
@@ -51,7 +51,7 @@ struct PortfolioImportCommitTailTests {
         let transport = CommitTailTransport(lostAcknowledgement: true)
         let store = try CommitTailStore()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         let model = PortfolioImportSessionModel(service: client, store: store)
         await model.load()
         await model.flushCheckpoint()

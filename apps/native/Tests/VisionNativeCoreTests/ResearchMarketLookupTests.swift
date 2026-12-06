@@ -263,7 +263,7 @@ struct ResearchMarketLookupTests {
 
 private func lookupClient(_ transport: LookupTransport) -> PresentationStubService {
     PresentationStubService(
-        base: .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0),
+        base: .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport),
         presentation: { try await transport.presentation($0) })
 }
 private func lookupQuote(_ symbol: String, price: Decimal) throws -> ResearchQuote {

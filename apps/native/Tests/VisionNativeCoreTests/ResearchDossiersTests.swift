@@ -311,7 +311,7 @@ struct ResearchDossiersTests {
         #expect(await transport.requests.count == count)
     }
     private func dossierModel(_ transport: DossiersTransport) -> ResearchDossiersModel {
-        .init(client: .init(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0))
+        .init(client: .init(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport))
     }
 }
 

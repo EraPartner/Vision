@@ -125,7 +125,7 @@ struct NativeNavigationParameterTests {
 struct NativeNavigationParameterShellTests {
     private func makeShell(initial: String) -> NativeShellModel {
         let settings = NativeAppSettings(adminMode: true)
-        let client = APIClient(baseURL: { nil }, maxRetries: 0)
+        let client = APIClient(baseURL: { nil })
         let shell = NativeShellModel(
             strings: DictionaryStrings(language: .en, table: [:]), theme: ThemeSelection(appearance: .light),
             notices: NativeNoticeCenter(now: { PlannedFixture.today }, automaticExpiry: false),

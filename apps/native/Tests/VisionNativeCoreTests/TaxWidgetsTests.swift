@@ -145,7 +145,7 @@ struct TaxWidgetsTests {
 
     @Test func apiForwardsTheExactExpectedEnvelopeAndReadRoute() async throws {
         let transport = TaxWidgetTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let read = try await client.readTaxWidgets()
         let value: JSONValue = .object(["budgetTax": .object(["trendStrip": .bool(false)])])
         let saved = try await client.saveTaxWidgets(value: value, expected: read.expected.json)

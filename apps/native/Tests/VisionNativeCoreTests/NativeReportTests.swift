@@ -449,16 +449,14 @@ actor ReportTestTransport: APITransport {
             Issue.record("A failed print must fail the report")
         } catch { #expect(error as? APIError == .network("Synthetic print failure")) }
     }
-    @Test func binaryServiceDoesNotReplayRetryableFailure() async {
+    @Test func binaryServiceFailsAServiceUnavailableAnswer() async {
         let transport = ReportTestTransport(
             APIResponse(
                 status: 503,
                 body: Data(
                     #"{"ok":false,"error":{"code":"SERVICE_UNAVAILABLE","message":"Synthetic report unavailable"}}"#
                         .utf8)))
-        let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport,
-            sleep: { _ in Issue.record("Reports must not retry") })
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
         do {
             _ = try await NativeReportsAPIService(client: client).generate(.init(type: .financial, body: .object([:])))
             Issue.record("503 must fail")

@@ -78,23 +78,6 @@ struct NativeSettingsAIReadTests {
         #expect(try await second.value.baseUrl == "http://second.invalid")
         #expect(await transport.hosts() == ["first.invalid", "second.invalid"])
     }
-    @Test func providerPutRetainsTheSourceIdempotentTransportRetry() async throws {
-        let transport = FakeTransport([
-            .failure(.network("synthetic failure")), .response(200, #"{"ok":true,"data":{"items":[],"total":0}}"#),
-        ])
-        let delays = SleepRecorder()
-        let client = APIClient(
-            baseURL: { URL(string: "http://fixture.invalid") }, transport: transport,
-            sleep: { await delays.record($0) }, jitter: { 0 })
-        let result = try await client.settingsAISetProviderKey(provider: "fixture", input: "synthetic")
-        #expect(result.total == 0)
-        let requests = await transport.requests
-        #expect(requests.count == 2)
-        #expect(requests.first?.method == .put)
-        #expect(requests.first?.url.path == "/api/research/provider-keys/fixture")
-        #expect(await delays.delays == [.milliseconds(500)])
-    }
-
 }
 private actor AIReadGate {
     private var reads = 0
@@ -121,7 +104,7 @@ private actor AIReadGate {
 private func waitForSubscribers(_ flights: NativeSettingsAIReadFlights, count: Int) async throws {
     let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while await flights.pendingWaiterCount(origin: "a", key: "status") < count {
-        guard ContinuousClock.now < deadline else { throw APIError.timedOut }
+        guard ContinuousClock.now < deadline else { throw APIError.network("waitForSubscribers timed out") }
         await Task.yield()
     }
 }

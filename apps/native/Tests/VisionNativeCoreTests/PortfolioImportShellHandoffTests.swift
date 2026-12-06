@@ -14,7 +14,7 @@ import Testing
                     "status": .string("staged"), "accountId": .number(42), "batchId": .number(7),
                 ])
             ]))
-        let service = APIClient(baseURL: { nil }, maxRetries: 0)
+        let service = APIClient(baseURL: { nil })
         let imports = PortfolioImportScreens(service: service, store: store)
         await imports.session.load()
         #expect(imports.session.ids == [7])

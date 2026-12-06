@@ -268,9 +268,6 @@ public struct NativeAPIInspectorTransport: APITransport {
         } catch is CancellationError {
             await finish(.error, status: nil, code: nil, message: "Cancelled")
             throw CancellationError()
-        } catch APIError.timedOut {
-            await finish(.error, status: nil, code: nil, message: "Request timed out")
-            throw APIError.timedOut
         } catch {
             await finish(.error, status: nil, code: nil, message: "Network error")
             throw error

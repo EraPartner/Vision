@@ -146,7 +146,7 @@
         func statisticsPivotRendersAllColumnWindowsWithoutNewServiceReads(_ width: CGFloat) async throws {
             let transport = PrintStatisticsTransport()
             let client = APIClient(
-                baseURL: { URL(string: "http://127.0.0.1:54332") }, transport: transport, maxRetries: 0)
+                baseURL: { URL(string: "http://127.0.0.1:54332") }, transport: transport)
             let model = StatisticsModel(service: client, now: { Date(timeIntervalSince1970: 1_791_936_000) })
             let screens = StatisticsScreens(
                 model: model, saved: SavedChartsModel(service: client), digest: StatisticsDigestModel(service: client))
@@ -188,7 +188,7 @@
             let amount = "123456789012345.123456789012"
             let transport = PrintStatisticsTransport(pivotAmount: "-" + amount, categoryName: label)
             let client = APIClient(
-                baseURL: { URL(string: "http://127.0.0.1:54332") }, transport: transport, maxRetries: 0)
+                baseURL: { URL(string: "http://127.0.0.1:54332") }, transport: transport)
             let settings = NativeAppSettings(showDecimalPlaces: 12)
             let model = StatisticsModel(service: client, now: { Date(timeIntervalSince1970: 1_791_936_000) })
             let screens = StatisticsScreens(

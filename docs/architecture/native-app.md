@@ -155,8 +155,7 @@ this order:
 
 1. `VISION_NATIVE_RUNTIME_DIR`, in Debug builds only: an absolute path to a prepared
    `native-runtime` directory (for example `packaging/electron/native-runtime` or
-   `apps/native/build/payload/native-runtime`). A Release build ignores it with a logged warning,
-   like `VISION_NATIVE_BACKEND_URL`.
+   `apps/native/build/payload/native-runtime`). A Release build ignores it with a logged warning.
 2. `Contents/Resources/runtime/` in the app bundle, which `install-native.sh` stages.
 
 The synthetic seed (`vision-demo.sqlite3` and its version 2 `manifest.json`) is the `demo-seed/`
@@ -257,12 +256,9 @@ Before the shutdown the shell runs the quit-time backup (see
 the backup and the shutdown. There is no health watchdog: nothing runs out of process to lose
 (ADR-272).
 
-### Developer override
-
-In Debug builds only, `VISION_NATIVE_BACKEND_URL` skips supervision and loads an already running
-backend; it is the only case in which the app sends requests over HTTP. The URL must be absolute `http` or `https` with a loopback host (`localhost`,
-`127.0.0.1` or `::1`). Any other value, and the variable in a Release build, is ignored with a
-logged reason. `BackendHealth.status` then checks `GET <base>/health` before the shell starts.
+Since [[docs/adr/275-de-website-the-native-app|ADR-275]] there is no developer override: no
+build is pointed at another backend, and every build starts and supervises its own in-process
+runtime. (The Debug-only `VISION_NATIVE_BACKEND_URL` override of ADR-272 was removed with it.)
 
 ## Shell
 
@@ -582,20 +578,18 @@ Lucide icon to an SF Symbol and fails on an icon without one or a label key miss
 ### API client
 
 `APIClient` is the Swift `apiRequest` of `apps/frontend/src/lib/api/client.ts`: the same
-`Content-Type` and `X-Request-Id` headers (one id for every attempt), ADR-026 envelope unwrapping,
-`ApiClientError` from the failure envelope with the status fallback codes, `ApiContractError` for a
-body that does not decode (paths and problems only, never values), a 30-second timeout and two
-retries of idempotent methods on 408, 429, 502, 503 and 504, timeouts and network errors, with
-500 ms × 2^n backoff plus up to 200 ms of jitter. Validation, rate-limit, auth, not-found and
-conflict errors are not retried. The transport is a protocol; the app uses an ephemeral
-`URLSession`, and the tests use a fake.
+`Content-Type` and `X-Request-Id` headers, ADR-026 envelope unwrapping,
+`ApiClientError` from the failure envelope with the status fallback codes, and `ApiContractError`
+for a body that does not decode (paths and problems only, never values). The transport is
+in-process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]), so a request is one attempt with no
+timeout and no retry ([[docs/adr/275-de-website-the-native-app|ADR-275]]); the transport is a
+protocol, and the tests use a fake.
 
 The app's transport is `RoutingAPITransport` (VisionBackend, [[docs/adr/270-swift-backend-in-process|ADR-270]]).
-It runs the operations listed in `PortedOperations.ids` in-process through their Swift handlers and
-sends any other request to its fallback. Since [[docs/adr/272-swift-app-drops-bun|ADR-272]] every
-operation the app calls is ported and the fallback is `UnavailableAPITransport`, which answers as
-no backend; only a Debug build pointed at another backend (`VISION_NATIVE_BACKEND_URL`) falls back
-to the ephemeral `URLSession`. The settings calls (`APISettingsTransport`) take the same in-process
+It runs the operations listed in `PortedOperations.ids` in-process through their Swift handlers;
+a request no operation serves — or one sent before the database is open — throws
+`APIError.backendUnavailable`. There is no fallback and no loopback HTTP in any build. The settings
+calls (`APISettingsTransport`) take the same in-process
 path. The paragraphs below record the port's order, when unported operations still went to Bun.
 The API inspector and the data-session fence sit above it, so both see in-process calls
 too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and

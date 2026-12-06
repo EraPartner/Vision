@@ -171,7 +171,7 @@ struct PortfolioEditingAPITests {
         let response = try APIBody.encode(editingTransaction())
         let transport = PortfolioEditingTransport(
             body: "{\"ok\":true,\"data\":\(String(decoding: response, as: UTF8.self))}")
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         _ = try await client.portfolioUpdateTransaction(
             id: 9,
             payload: .init([
@@ -195,7 +195,7 @@ struct PortfolioEditingAPITests {
         let bytes = try APIBody.encode(row)
         let transport = PortfolioEditingTransport(
             body: "{\"ok\":true,\"data\":{\"items\":[\(String(decoding: bytes, as: UTF8.self))],\"total\":1}}")
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let values = try await client.portfolioEditingTransactions(investmentIds: [71, 88])
         #expect(values.first?.amount == Decimal(string: "1234.56789"))
         #expect(values.first?.units == Decimal(string: "2.12345678"))
@@ -211,11 +211,11 @@ struct PortfolioEditingAPITests {
             body:
                 #"{"ok":true,"data":{"providers":[{"key":"new_provider","name":"New provider","description":"Backend hint"}]}}"#
         )
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: catalog, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: catalog)
         #expect(try await client.portfolioPriceProviders().first?.key == .unknown("new_provider"))
         #expect(await catalog.requests.first?.url.path == "/api/investments/providers")
         let transport = PortfolioEditingTransport(body: #"{"ok":true,"data":{"saved":1}}"#)
-        let importer = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let importer = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let bytes = Data(#"{"classifications":[],"documents":[]}"#.utf8)
         #expect(try await importer.portfolioImportExposure(bytes) == 0)
         let request = try #require(await transport.requests.first)

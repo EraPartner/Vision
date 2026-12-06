@@ -89,25 +89,17 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var lastSettingsDisplayBuiltIn: Bool?
     private var lastSettingsSystemIsDark: Bool?
 
-    /// Every operation the app calls runs in-process (ADR-272). Only a debug build pointed at
-    /// another backend (`VISION_NATIVE_BACKEND_URL`) sends its requests over HTTP.
+    /// Every operation the app calls runs in-process (ADR-272, ADR-275); a request no
+    /// operation serves fails as backend-unavailable.
     private static func routingTransport() -> RoutingAPITransport {
-        let backend = InProcessBackend.live(database: AppRuntime.backendDatabase)
-        if ShellResolver.developerOverrideURL != nil {
-            let http = URLSessionAPITransport()
-            return RoutingAPITransport(backend: backend, fallback: http, streamFallback: http)
-        }
-        let none = UnavailableAPITransport()
-        return RoutingAPITransport(backend: backend, fallback: none, streamFallback: none)
+        RoutingAPITransport(backend: InProcessBackend.live(database: AppRuntime.backendDatabase))
     }
 
-    private func makeAPIClient(session: NativeDataSession? = nil, timeout: TimeInterval = 30) -> APIClient {
+    private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
         let transport = Self.routingTransport()
         let inspected = NativeAPIInspectorTransport(base: transport, inspector: apiInspector)
         let fenced = NativeSessionAPITransport(base: inspected, streamBase: transport, session: session ?? dataSession)
-        return APIClient(
-            baseURL: { [weak self] in await self?.appURL },
-            transport: fenced, timeout: timeout, streamTransport: fenced)
+        return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
     private func makeShellModel(initialRoute: NativeRoute = .home) -> NativeShellModel {
@@ -177,7 +169,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let reportNoticeSource = UUID()
         let reports = NativeReportModel(
             service: NativeReportsAPIService(
-                client: makeAPIClient(timeout: 900), render: { try await NativeReportHTMLPrinter.pdf(for: $0) }),
+                client: makeAPIClient(), render: { try await NativeReportHTMLPrinter.pdf(for: $0) }),
             callbacks: NativeReportCallbacks(
                 preferences: { [weak nativeSettings] in
                     guard let nativeSettings else { return .init() }

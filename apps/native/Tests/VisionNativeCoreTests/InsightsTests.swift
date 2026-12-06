@@ -979,7 +979,7 @@ struct HomeAPIAdapterTests {
         let transport = InsightTransport(
             body: #"{"ok":true,"data":{"key":"widget_visibility","value":{},"expected":{"exists":false}}}"#)
         let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let setting = try await client.homeWidgetSetting()
         #expect(setting.expected.json == .object(["exists": .bool(false)]))
         let value: JSONValue = .object(["dashboard": .object(["hero": .bool(false)])])
@@ -994,7 +994,7 @@ struct HomeAPIAdapterTests {
     @Test func malformedHiddenCategoryMetadataBlocksExclusions() async throws {
         let transport = ExclusionMetadataTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         do {
             _ = try await client.homeExclusions(scope: "dashboard")
             Issue.record("Missing category metadata must not produce unfiltered totals")
@@ -1009,7 +1009,7 @@ struct HomeAPIAdapterTests {
     @Test func monthlyAdapterKeepsEnvelopePrecisionAndRepeatedExclusions() async throws {
         let transport = InsightTransport(body: aggregationBody(insightMonthsJSON))
         let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let data = try await client.homeMonthly(
             currency: "USD", exclusions: InsightExclusions(categoryIds: [3, 8], recipientIds: [4]))
         #expect(data.latest?.total_income == Decimal(string: "1000.99"))
@@ -1026,7 +1026,7 @@ struct HomeAPIAdapterTests {
     @Test func aggregationAdaptersUnwrapTheAggregationEnvelope() async throws {
         let monthly = InsightTransport(body: aggregationBody(insightMonthsJSON))
         let statistics = try await APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: monthly, maxRetries: 0
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: monthly
         ).statisticsMonthly(
             StatisticsQuery(
                 currency: "EUR", window: .all, exclusions: InsightExclusions(),
@@ -1035,7 +1035,7 @@ struct HomeAPIAdapterTests {
 
         let pace = InsightTransport(body: aggregationBody(insightPaceJSON))
         let paceData = try await APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: pace, maxRetries: 0
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: pace
         ).homePace(currency: "EUR")
         #expect(paceData.current_month.days_elapsed == 3)
 
@@ -1043,7 +1043,7 @@ struct HomeAPIAdapterTests {
         let accuracy = InsightTransport(
             body: #"{"ok":true,"data":{"data":{"methods":[{"method_id":"ensemble_imse","as_of_month":"2026-09","mae":1,"rmse":2,"mape":null,"sample_days":30,"history":[]}],"limit_months":24},"meta":{"source":"db","userId":"anonymous"}}}"#)
         let accuracyData = try await APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: accuracy, maxRetries: 0
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: accuracy
         ).homeForecastAccuracy()
         #expect(accuracyData.methods.map(\.method_id) == ["ensemble_imse"])
     }
@@ -1051,7 +1051,7 @@ struct HomeAPIAdapterTests {
     @Test func aggregationPayloadWithoutTheEnvelopeIsAContractError() async throws {
         let transport = InsightTransport(body: "{\"ok\":true,\"data\":\(insightMonthsJSON)}")
         let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         do {
             _ = try await client.homeMonthly(
                 currency: "EUR", exclusions: InsightExclusions())
@@ -1068,7 +1068,7 @@ struct HomeAPIAdapterTests {
         let transport = InsightTransport(
             body: #"{"ok":true,"data":{"items":[],"total":0,"limit":200,"offset":0,"links":[]}}"#)
         let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         _ = try await client.homePlanned(start: "2026-10-13", end: "2026-10-31", limit: 200)
         let request = try #require(await transport.requests.first)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -1081,7 +1081,7 @@ struct HomeAPIAdapterTests {
     @Test func malformedTransactionCountIsAContractErrorInsteadOfZero() async throws {
         let transport = InsightTransport(body: #"{"ok":true,"data":{"wrong_count":12}}"#)
         let client = APIClient(
-            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         do {
             _ = try await client.homeTransactionCount()
             Issue.record("A malformed response must not display a zero transaction count")

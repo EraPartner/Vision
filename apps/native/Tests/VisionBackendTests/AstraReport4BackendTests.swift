@@ -51,8 +51,7 @@ import VisionNativeCore
             database = BackendDatabase(
                 path: file.path, attachmentsDirectory: file.deletingLastPathComponent().path + "/attachments")
             transport = RoutingAPITransport(
-                backend: .live(database: database, fetcher: ParityTests.StubFetcher(stubs: [:])),
-                fallback: ParityTests.NoFallback(), streamFallback: ParityTests.NoFallback())
+                backend: .live(database: database, fetcher: ParityTests.StubFetcher(stubs: [:])))
         }
 
         /// The status and the envelope's `data` of one request.
@@ -60,7 +59,7 @@ import VisionNativeCore
             let url = try #require(URL(string: "http://127.0.0.1:3001" + path))
             let request = APIRequest(
                 method: method, url: url, headers: body == nil ? [:] : ["Content-Type": "application/json"],
-                body: body.map { Data($0.utf8) }, timeout: 30)
+                body: body.map { Data($0.utf8) })
             let response = try await transport.send(request)
             return (response.status, JSValue.parse(response.body)?.objectValue?["data"])
         }

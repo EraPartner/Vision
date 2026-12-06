@@ -69,7 +69,7 @@ struct TaxDeductionsAPITests {
         let json =
             "{\"ok\":true,\"data\":{\"year\":2025,\"from\":\"2025-01-01\",\"to\":\"2025-12-31\",\"currency\":\"EUR\",\"byDeductionType\":[{\"deductionType\":\"unionDues\",\"total\":123.456789,\"categoryCount\":1,\"categories\":[{\"category\":\"UNION:DUES\",\"total\":123.456789,\"count\":1}]}]}}"
         let transport = DeductionTransport(body: json)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let result = try await client.deductionCandidates(year: 2025)
         #expect(result.byDeductionType.first?.total == Decimal(string: "123.456789"))
         let request = try #require(await transport.requests.first)
@@ -83,7 +83,7 @@ struct TaxDeductionsAPITests {
     @Test func missingRequiredTotalsAreContractFailuresInsteadOfAnEmptySuccess() async {
         let transport = DeductionTransport(
             body: #"{"ok":true,"data":{"year":2025,"currency":"EUR","byDeductionType":[]}}"#)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         do {
             _ = try await client.deductionCandidates(year: 2025)
             Issue.record("Expected a contract error for missing candidate date bounds")
