@@ -45,7 +45,7 @@ struct ResearchChartBuilderCurveSegment: Equatable {
     let secondControl: CGPoint
 }
 /// Steffen monotone interpolation of already-scaled drawing coordinates, matching the source chart curve.
-enum ResearchChartBuilderCurveGeometry {
+nonisolated enum ResearchChartBuilderCurveGeometry {
     static func segments(_ points: [CGPoint]) -> [ResearchChartBuilderCurveSegment] {
         guard points.count > 2 else { return [] }
         var tangents = Array(repeating: CGFloat(0), count: points.count)
