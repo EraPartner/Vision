@@ -67,7 +67,7 @@ let package = Package(
         .testTarget(
             name: "VisionNativeUITests",
             dependencies: ["VisionNativeUI", "VisionNativeCore"],
-            swiftSettings: safetySettings
+            swiftSettings: [mainActorIsolation] + safetySettings
         ),
     ]
 )
