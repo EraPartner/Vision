@@ -37,6 +37,21 @@ async function vision(file: string, accountName = "Checking"): Promise<void> {
   }
 }
 
+/**
+ * A rollback-journal copy to compare, as compareApps makes: a read-only
+ * connection cannot open a WAL file whose -shm is gone (macOS refuses it).
+ */
+function snapshot(file: string): string {
+  const copy = path.join(home(), "snapshot.sqlite3");
+  const db = openDatabase(file, "writer");
+  try {
+    db.prepare("VACUUM INTO ?").run(copy);
+  } finally {
+    db.close();
+  }
+  return copy;
+}
+
 const notRunning = () => false;
 
 void test("copy-real copies the database and attachments and keeps the previous generation", async () => {
@@ -61,8 +76,10 @@ void test("copy-real copies the database and attachments and keeps the previous 
     `${destination.database}.previous-00001234`,
   );
   assert.equal(
-    compareDatabases(source.databaseFile, destination.databaseFile).differences
-      .length,
+    compareDatabases(
+      snapshot(source.databaseFile),
+      snapshot(destination.databaseFile),
+    ).differences.length,
     0,
   );
   assert.equal(
@@ -147,8 +164,10 @@ void test("compare reports tables, row keys and columns, never values", async ()
   ).run();
   db.exec("CREATE TABLE only_right (id INTEGER PRIMARY KEY)");
   db.close();
+  const a = snapshot(left);
+  const b = snapshot(right);
 
-  const comparison = compareDatabases(left, right);
+  const comparison = compareDatabases(a, b);
   const accounts = comparison.differences.find((d) => d.table === "accounts");
   assert.ok(accounts);
   // The two inserts also stamp their own times and derive import_identity from the name.
@@ -168,12 +187,12 @@ void test("compare reports tables, row keys and columns, never values", async ()
   assert.match(text, /in columns: .*\bname\b/);
   assert.doesNotMatch(text, /Secret Bank/);
 
-  assert.equal(compareDatabases(left, left).differences.length, 0);
+  assert.equal(compareDatabases(a, a).differences.length, 0);
   // Two databases migrated apart differ in the ledger's applied_at; a copy keeps it.
   assert.equal(
     compareDatabases(
-      left,
-      right,
+      a,
+      b,
       new Set(["accounts", "only_right", "vision_migrations"]),
     ).differences.length,
     0,
