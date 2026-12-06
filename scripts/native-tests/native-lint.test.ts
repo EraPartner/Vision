@@ -42,6 +42,7 @@ const POSITIVE: Record<string, { source: string; file?: string }> = {
   "raw-id": { source: "let accountId: Int" },
   "raw-currency": { source: "func f(defaultCurrency: String) {}" },
   "string-literal-compare": { source: 'if kind == "income" {}' },
+  "any-view": { source: "let v = AnyView(Text(\"x\"))" },
 };
 
 void test("every rule has a positive case", () => {
