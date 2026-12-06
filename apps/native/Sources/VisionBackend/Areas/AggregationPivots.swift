@@ -239,8 +239,8 @@ extension AggregationsArea {
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
         let (startDate, endDate) = dateRange(request, &issues)
+        try queryIssues(issues)
         let build = { () throws -> HandlerResult in
-            try queryIssues(issues)
 
             let excl = ExclusionClauses.build(
                 excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
@@ -403,8 +403,8 @@ extension AggregationsArea {
         let recipientIds = idList(request, "recipient_ids", &issues)
         let bucketName = bucket(request, "bucket")
         let (startDate, endDate) = dateRange(request, &issues)
+        try queryIssues(issues)
         let build = { () throws -> HandlerResult in
-            try queryIssues(issues)
 
             let excl = ExclusionClauses.build(excludedCategoryIds: [], excludedRecipientIds: excludedRecipientIds)
             let periodExpr = bucketName == "yearly" ? "to_char(t.date, 'YYYY')" : "to_char(t.date, 'YYYY-MM')"  // lint:allow string-literal-compare the bucket query's two fixed spellings
@@ -497,8 +497,8 @@ extension AggregationsArea {
         if !queryValues(request, "all_tags").isEmpty {
             issues.append("Use \"all\"; the \"all_tags\" query parameter is no longer supported")
         }
+        try queryIssues(issues)
         let build = { () throws -> HandlerResult in
-            try queryIssues(issues)
 
             if !all && tagIds.isEmpty {
                 var empty = JSObject()
@@ -579,8 +579,8 @@ extension AggregationsArea {
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
         let (startDate, endDate) = dateRange(request, &issues)
+        try queryIssues(issues)
         let build = { () throws -> JSObject in
-            try queryIssues(issues)
 
             let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
             let excl = ExclusionClauses.build(

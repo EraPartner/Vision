@@ -67,8 +67,10 @@ import VisionNativeCore
             loads.withLock { $0 += 1 }
             return 3
         }
-        #expect(try memo.resolve(key: "a", ttlMs: 60_000, nowMs: 0, stamp: StampBox().stamp, load) == 3)
-        #expect(try memo.resolve(key: "a", ttlMs: 60_000, nowMs: 1, stamp: StampBox().stamp, load) == 3)
+        let first = StampBox()
+        let second = StampBox()
+        #expect(try memo.resolve(key: "a", ttlMs: 60_000, nowMs: 0, stamp: first.stamp, load) == 3)
+        #expect(try memo.resolve(key: "a", ttlMs: 60_000, nowMs: 1, stamp: second.stamp, load) == 3)
         #expect(loads.withLock { $0 } == 2)
     }
 
