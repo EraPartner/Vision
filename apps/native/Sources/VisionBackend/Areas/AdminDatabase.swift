@@ -599,9 +599,13 @@ enum AdminDatabaseArea {
 
 extension AdminDatabaseArea {
     /// `rowVersionSql`: every stored value in its exact SQL literal form, so the text
-    /// changes whenever any value does.
+    /// changes whenever any value does. A double is written as SQLite 3.53's `quote()` writes
+    /// it, not as the system SQLite does.
     static func rowVersionSql(_ columns: [AdminColumnMeta]) -> String {
-        columns.map { "quote(\(quoteIdent($0.name)))" }.joined(separator: " || ',' || ")
+        columns.map {
+            let col = quoteIdent($0.name)
+            return "CASE typeof(\(col)) WHEN 'real' THEN vision_real_literal(\(col)) ELSE quote(\(col)) END"
+        }.joined(separator: " || ',' || ")
     }
 
     /// `rowVersionToken`: a sha256 digest of the row-version text, as `__xmin` goes out.

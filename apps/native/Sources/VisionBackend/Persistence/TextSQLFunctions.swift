@@ -40,6 +40,12 @@ extension SQLiteConnection {
             case .null, .text: return args[0]
             }
         }
+        // A double as `quote()` and `json_object` write it in SQLite 3.53 (`SQLiteRealText.literal`);
+        // any other value unchanged.
+        try defineFunction("vision_real_literal", argumentCount: 1) { args in
+            if case .real(let number) = args[0], let text = SQLiteRealText.literal(number) { return .text(text) }
+            return args[0]
+        }
         // `X REGEXP Y` calls regexp(Y, X).
         try defineFunction("regexp", argumentCount: 2) { args in
             if args[0].isNull || args[1].isNull { return .null }

@@ -484,7 +484,10 @@ extension PortfolioImportRollbackArea {
         'user_override_investment_id', \(alias).user_override_investment_id,
         'match_source', \(alias).match_source,
         'match_similarity', CASE WHEN \(alias).match_similarity = CAST(\(alias).match_similarity AS INTEGER)
-            THEN CAST(\(alias).match_similarity AS INTEGER) ELSE \(alias).match_similarity END,
+            THEN CAST(\(alias).match_similarity AS INTEGER)
+            WHEN typeof(\(alias).match_similarity) = 'real'
+            THEN json(vision_real_literal(\(alias).match_similarity))
+            ELSE \(alias).match_similarity END,
         'committed_txn_id', \(alias).committed_txn_id,
         'error_message', \(alias).error_message,
         'created_at', \(alias).created_at, 'route', \(alias).route,

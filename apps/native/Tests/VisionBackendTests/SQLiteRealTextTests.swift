@@ -216,6 +216,27 @@ import Testing
         }
     }
 
+    /// The admin row-version token and the rollback snapshot: `vision_real_literal` writes a
+    /// double as SQLite 3.53's `quote()` and `json_object` do (values recorded from Bun).
+    @Test func realLiteralFunctionMatchesTheRecordersQuoteAndJSON() throws {
+        let connection = try SQLiteConnection(path: ":memory:")
+        try connection.registerTextFunctions()
+        let quoted: [(SQLValue, SQLValue)] = [
+            (.real(9_007_199_254_740_992), .text("9007199254740992.0")),
+            (.real(1.0 / 3), .text("0.33333333333333332")),
+            (.real(5), .text("5.0")),
+            (.real(.infinity), .text("9.0e+999")),
+            (.text("x"), .text("x")),
+            (.null, .null),
+        ]
+        for (value, text) in quoted {
+            #expect(try connection.scalar("SELECT vision_real_literal(?)", [value]) == text, "\(value)")
+        }
+        #expect(
+            try connection.scalar("SELECT json_object('a', json(vision_real_literal(?)))", [.real(1.0 / 3)])
+                == .text("{\"a\":0.33333333333333332}"))
+    }
+
     @Test func refusesNonFiniteValues() {
         #expect(SQLiteRealText.render(.nan) == nil)
         #expect(SQLiteRealText.render(.infinity) == nil)

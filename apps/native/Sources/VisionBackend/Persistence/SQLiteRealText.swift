@@ -16,6 +16,13 @@ enum SQLiteRealText {
         return value
     }
 
+    /// `%!0.17g`, the form `quote()` and the JSON functions write: `render`, with an infinity
+    /// as "9.0e+999". Nil for NaN.
+    static func literal(_ value: Double) -> String? {
+        if value.isInfinite { return value < 0 ? "-9.0e+999" : "9.0e+999" }
+        return render(value)
+    }
+
     /// `%!.17g` of a finite double; nil for NaN and the infinities.
     static func render(_ value: Double) -> String? {
         guard value.isFinite else { return nil }
