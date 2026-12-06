@@ -56,7 +56,7 @@ struct WindowLivenessProbe: NSViewRepresentable {
     private func observe(_ name: Notification.Name, object: AnyObject?, center: NotificationCenter) {
         observers.append(
             center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.report() }
+                MainActor.assumeIsolated { self?.report() }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
             })
     }
 

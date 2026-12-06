@@ -31,10 +31,10 @@ public enum Scrypt {
         let blockBytes = 128 * r
         var b = pbkdf2SHA256(password: password, salt: salt, iterations: 1, length: p * blockBytes)
         let wordsPerBlock = 32 * r
-        let x = UnsafeMutablePointer<UInt32>.allocate(capacity: wordsPerBlock)
-        let y = UnsafeMutablePointer<UInt32>.allocate(capacity: wordsPerBlock)
-        let v = UnsafeMutablePointer<UInt32>.allocate(capacity: wordsPerBlock * n)
-        let scratch = UnsafeMutablePointer<UInt32>.allocate(capacity: 16)
+        let x = UnsafeMutablePointer<UInt32>.allocate(capacity: wordsPerBlock)  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
+        let y = UnsafeMutablePointer<UInt32>.allocate(capacity: wordsPerBlock)  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
+        let v = UnsafeMutablePointer<UInt32>.allocate(capacity: wordsPerBlock * n)  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
+        let scratch = UnsafeMutablePointer<UInt32>.allocate(capacity: 16)  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
         defer {
             scratch.update(repeating: 0, count: 16)
             scratch.deallocate()
@@ -80,11 +80,11 @@ public enum Scrypt {
                 UInt8(truncatingIfNeeded: blockIndex >> 24), UInt8(truncatingIfNeeded: blockIndex >> 16),
                 UInt8(truncatingIfNeeded: blockIndex >> 8), UInt8(truncatingIfNeeded: blockIndex),
             ])
-            var u = HMAC<SHA256>.authenticationCode(for: message, using: key).withUnsafeBytes { [UInt8]($0) }
+            var u = HMAC<SHA256>.authenticationCode(for: message, using: key).withUnsafeBytes { [UInt8]($0) }  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
             var t = u
             if iterations > 1 {
                 for _ in 1..<iterations {
-                    u = HMAC<SHA256>.authenticationCode(for: u, using: key).withUnsafeBytes { [UInt8]($0) }
+                    u = HMAC<SHA256>.authenticationCode(for: u, using: key).withUnsafeBytes { [UInt8]($0) }  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
                     for index in 0..<t.count { t[index] ^= u[index] }
                 }
             }
@@ -98,8 +98,8 @@ public enum Scrypt {
     }
 
     private static func roMix(
-        _ x: UnsafeMutablePointer<UInt32>, _ y: UnsafeMutablePointer<UInt32>, _ v: UnsafeMutablePointer<UInt32>,
-        _ scratch: UnsafeMutablePointer<UInt32>, r: Int, n: Int
+        _ x: UnsafeMutablePointer<UInt32>, _ y: UnsafeMutablePointer<UInt32>, _ v: UnsafeMutablePointer<UInt32>,  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
+        _ scratch: UnsafeMutablePointer<UInt32>, r: Int, n: Int  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
     ) {
         let words = 32 * r
         for index in 0..<n {
@@ -117,7 +117,7 @@ public enum Scrypt {
 
     /// BlockMix: `Y_i = Salsa(X ^ B_i)`, then the even blocks followed by the odd ones.
     private static func blockMix(
-        _ b: UnsafeMutablePointer<UInt32>, _ y: UnsafeMutablePointer<UInt32>, _ block: UnsafeMutablePointer<UInt32>,
+        _ b: UnsafeMutablePointer<UInt32>, _ y: UnsafeMutablePointer<UInt32>, _ block: UnsafeMutablePointer<UInt32>,  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
         r: Int
     ) {
         block.update(from: b + (2 * r - 1) * 16, count: 16)
@@ -137,7 +137,7 @@ public enum Scrypt {
     }
 
     /// The Salsa20/8 core on 16 little-endian words, in place.
-    static func salsa20_8(_ b: UnsafeMutablePointer<UInt32>) {
+    static func salsa20_8(_ b: UnsafeMutablePointer<UInt32>) {  // lint:allow unsafe-pointer scrypt port, C-style word buffers, freed below
         var x0 = b[0], x1 = b[1], x2 = b[2], x3 = b[3]
         var x4 = b[4], x5 = b[5], x6 = b[6], x7 = b[7]
         var x8 = b[8], x9 = b[9], x10 = b[10], x11 = b[11]

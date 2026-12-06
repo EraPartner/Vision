@@ -156,7 +156,7 @@ struct PageScrollObserver: NSViewRepresentable {
                 forName: NSView.boundsDidChangeNotification, object: nil, queue: .main
             ) { [weak self] note in
                 guard let clip = note.object as? NSClipView else { return }
-                MainActor.assumeIsolated { self?.clipDidScroll(clip) }
+                MainActor.assumeIsolated { self?.clipDidScroll(clip) }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
             }
         }
 

@@ -115,7 +115,7 @@ extension ProviderFetching {
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
-        var info: UnsafeMutablePointer<addrinfo>?
+        var info: UnsafeMutablePointer<addrinfo>?  // lint:allow unsafe-pointer getaddrinfo C-interop, freed below
         let code = getaddrinfo(host, nil, &hints, &info)
         guard code == 0, info != nil else { throw URLError(.cannotFindHost) }
         defer { freeaddrinfo(info) }

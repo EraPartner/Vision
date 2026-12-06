@@ -336,7 +336,7 @@ struct VisionItemModal<Item: Identifiable, Panel: View>: ViewModifier {
     static func startMonitoring() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
-            MainActor.assumeIsolated {
+            MainActor.assumeIsolated {  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
                 if let height = event.window?.contentView?.bounds.height {
                     // AppKit window coordinates rise from the bottom; SwiftUI's global space falls from the top.
                     lastPress = (CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y), Date())

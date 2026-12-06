@@ -465,7 +465,7 @@ final class AuroraMTKView: MTKView {
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reportVisibility() }
+            MainActor.assumeIsolated { self?.reportVisibility() }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
         }
         reportVisibility()
     }
@@ -647,7 +647,7 @@ final class AuroraMTKView: MTKView {
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     nonisolated func draw(in view: MTKView) {
-        MainActor.assumeIsolated { render(view) }
+        MainActor.assumeIsolated { render(view) }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
     }
 
     private func render(_ view: MTKView) {

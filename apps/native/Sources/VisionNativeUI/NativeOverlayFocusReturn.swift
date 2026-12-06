@@ -60,7 +60,7 @@ struct NativeOverlayFocusReturnBridge: NSViewRepresentable {
         self.marker = marker
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) {
             [weak self] event in
-            MainActor.assumeIsolated {
+            MainActor.assumeIsolated {  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
                 if let self, !self.isPresented, self.context?.isBlocked == false,
                     let window = self.marker?.window, NSApp.keyWindow === window,
                     event.window == nil || event.window === window

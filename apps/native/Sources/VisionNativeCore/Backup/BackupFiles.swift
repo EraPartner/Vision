@@ -40,7 +40,7 @@ public enum BackupFiles {
     /// `crypto.randomBytes`.
     public static func randomBytes(_ count: Int) throws -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: count)
-        let status = bytes.withUnsafeMutableBytes { buffer in
+        let status = bytes.withUnsafeMutableBytes { buffer in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
             guard let base = buffer.baseAddress else { return errSecSuccess }  // count == 0: nothing to fill
             return SecRandomCopyBytes(kSecRandomDefault, count, base)
         }

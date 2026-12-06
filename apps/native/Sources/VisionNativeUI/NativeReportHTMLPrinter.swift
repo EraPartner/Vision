@@ -96,7 +96,7 @@ public final class NativeReportHTMLPrinter: NSObject, WKNavigationDelegate {
     }
 
     @objc private func printOperationDidRun(
-        _ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?
+        _ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?  // lint:allow unsafe-pointer C-interop pointer the framework requires
     ) {
         printed?.resume(returning: success)
         printed = nil

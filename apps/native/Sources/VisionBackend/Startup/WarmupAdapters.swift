@@ -106,10 +106,10 @@ public enum WarmupAdapters {
     /// non-loopback IPv4 address that is not link-local (169.254.x.x), or any such IPv6
     /// address that is not in fe80::/10 (fe[89ab] prefix).
     public static func hasRoutableNetworkInterface() -> Bool {
-        var interfacePointer: UnsafeMutablePointer<ifaddrs>? = nil
+        var interfacePointer: UnsafeMutablePointer<ifaddrs>? = nil  // lint:allow unsafe-pointer getifaddrs C-interop, freed below
         guard getifaddrs(&interfacePointer) == 0, let first = interfacePointer else { return false }
         defer { freeifaddrs(interfacePointer) }
-        var pointer: UnsafeMutablePointer<ifaddrs>? = first
+        var pointer: UnsafeMutablePointer<ifaddrs>? = first  // lint:allow unsafe-pointer getifaddrs C-interop, freed below
         while let current = pointer {
             defer { pointer = current.pointee.ifa_next }
             guard let address = current.pointee.ifa_addr else { continue }

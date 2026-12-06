@@ -43,6 +43,18 @@ const POSITIVE: Record<string, { source: string; file?: string }> = {
   "raw-currency": { source: "func f(defaultCurrency: String) {}" },
   "string-literal-compare": { source: 'if kind == "income" {}' },
   "any-view": { source: "let v = AnyView(Text(\"x\"))" },
+  "unsafe-bitcast": { source: "let x = unsafeBitCast(y, to: Z.self)" },
+  "unsafe-downcast": { source: "let x = unsafeDowncast(y)" },
+  "unsafe-pointer": { source: "let p: UnsafeMutablePointer<CChar>" },
+  "assuming-memory-bound": { source: "raw.assumingMemoryBound(to: UInt8.self)" },
+  "bind-memory": { source: "raw.bindMemory(to: UInt8.self)" },
+  "with-unsafe-bytes": { source: "data.withUnsafeBytes { $0 }" },
+  "preconcurrency": { source: "@preconcurrency import Foundation" },
+  "assume-isolated": { source: "MainActor.assumeIsolated { body() }" },
+  "fire-and-forget-task": { source: "Task { await run() }" },
+  "switch-default": { source: "switch value { default: break }" },
+  "public-sendable": { source: "public struct Model {" },
+  "raw-string-key": { source: 'Text(strings.t("common.close"))' },
 };
 
 void test("every rule has a positive case", () => {

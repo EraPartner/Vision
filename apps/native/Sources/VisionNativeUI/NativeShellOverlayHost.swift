@@ -36,8 +36,8 @@ struct NativeShellOverlayHost: View {
     /// The `DialogTitle` announced when the dialog opens (`sr-only` in the settings dialog).
     static func accessibilityTitle(for kind: NativeShellOverlayKind?, strings: any Localizing) -> String? {
         switch kind {
-        case .some(.settings): return strings.t("settings.title")
-        case .some(.shortcuts): return strings.t("shortcuts.title")
+        case .some(.settings): return strings.t(.settingsTitle)
+        case .some(.shortcuts): return strings.t(.shortcutsTitle)
         default: return nil
         }
     }
@@ -186,7 +186,7 @@ struct NativeOverlayFocusBridge: NSViewRepresentable {
             marker = view
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) {
                 [weak self] event in
-                MainActor.assumeIsolated {
+                MainActor.assumeIsolated {  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
                     if let self, !self.context.isBlocked, let window = self.marker?.window,
                         NSApp.keyWindow === window,
                         event.window == nil || event.window === window
