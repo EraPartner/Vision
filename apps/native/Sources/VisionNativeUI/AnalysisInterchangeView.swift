@@ -154,12 +154,13 @@ public struct AnalysisInterchangeView: View {
         return options
     }
     private func joinSelect(
-        _ key: String, selection: String, options: [VisionSelectOption<String>], set: @escaping @MainActor (String) -> Void
+        _ key: String, selection: String, options: [VisionSelectOption<String>], set: @escaping (String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.t(key)).font(.callout)
+            nonisolated(unsafe) let apply = set  // lint:allow nonisolated-unsafe the select answers on the main actor; only the @Sendable Binding setter reads it
             VisionSelect(
-                selection: Binding(get: { selection }, set: set), options: options,
+                selection: Binding(get: { selection }, set: { apply($0) }), options: options,
                 accessibilityLabel: strings.t(key), expands: true)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

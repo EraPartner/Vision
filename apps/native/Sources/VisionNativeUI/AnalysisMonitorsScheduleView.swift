@@ -32,11 +32,12 @@ struct AnalysisMonitorsScheduleView: View {
         }
     }
     private func field(
-        _ key: String, value: String, input: AnalysisMonitorInput, range: String, set: @escaping @MainActor (String) -> Void
+        _ key: String, value: String, input: AnalysisMonitorInput, range: String, set: @escaping (String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.t(key)).font(.caption)
-            TextField(strings.t(key), text: Binding(get: { value }, set: set))
+            nonisolated(unsafe) let apply = set  // lint:allow nonisolated-unsafe the field answers on the main actor; only the @Sendable Binding setter reads it
+            TextField(strings.t(key), text: Binding(get: { value }, set: { apply($0) }))
                 .textFieldStyle(.vision).focused(focus, equals: input)
                 .accessibilityHint(range)
             Text(range).font(.caption2).foregroundStyle(theme.secondaryLabel)
