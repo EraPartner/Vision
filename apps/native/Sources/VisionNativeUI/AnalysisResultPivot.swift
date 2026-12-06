@@ -374,7 +374,7 @@ private struct PivotMatrixPresentation: Sendable {
 }
 
 /// What the pivot matrix is built from, and the build itself. Pure, so it runs off the main actor.
-private struct AnalysisPivotMatrixInputs: Equatable, Sendable {
+private nonisolated struct AnalysisPivotMatrixInputs: Equatable, Sendable {
     let result: AnalysisPivotResult?
     let config: AnalysisPivotConfig
     let expandedRows: Set<String>

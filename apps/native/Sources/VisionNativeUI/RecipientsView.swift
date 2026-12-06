@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// `/recipients` (apps/frontend/src/pages/RecipientsPage.tsx) in SwiftUI: the server-paged
 /// payees table with its search, sort, column filters and infinite scroll, the inline edit

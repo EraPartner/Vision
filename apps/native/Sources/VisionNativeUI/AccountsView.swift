@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// `/accounts` (apps/frontend/src/pages/AccountsPage.tsx) in SwiftUI: the grouped account
 /// list (Cash & savings, Portfolio accounts, Liabilities) with converted subtotals, the Net

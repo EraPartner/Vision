@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// No ScrollView, page loaders, appearance tasks, menu actions or live model references.
 /// The SDK can host individual section blocks to paginate before opening the native printer.

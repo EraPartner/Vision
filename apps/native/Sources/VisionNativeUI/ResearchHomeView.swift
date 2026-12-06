@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 public struct ResearchHomeView: View {
     let model: ResearchHomeModel

@@ -197,7 +197,7 @@ extension View {
 
 /// The page frame every native screen shares: the web `<main>` padding (`p-6`, 24 pt) and
 /// `PageShell`'s 24 pt rhythm, filling the detail column's width as the web pages do.
-enum VisionPageLayout {
+nonisolated enum VisionPageLayout {
     static let padding: CGFloat = 24
     static let spacing: CGFloat = 24
 }

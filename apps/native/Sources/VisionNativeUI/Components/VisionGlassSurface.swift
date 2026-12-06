@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// A web glass material (`glass-thin`, `-regular`, `-thick`, `-chrome`, `-elevated`, index.css)
 /// drawn as a view: a system `Material` backdrop under the recipe's gradient fill, the elevation's

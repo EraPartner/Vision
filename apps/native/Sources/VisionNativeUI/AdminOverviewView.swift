@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// `/admin` (apps/frontend/src/pages/admin/AdminOverviewPage.tsx) in SwiftUI: the three
 /// tiles, with the parity rows of

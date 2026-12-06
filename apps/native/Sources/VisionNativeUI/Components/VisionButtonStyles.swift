@@ -34,7 +34,7 @@ enum VisionButtonSize: Sendable {
 /// constants every form control shares (disabled opacity, `shadow-sm`, border width). Heights come
 /// from `DesignTokens.Control`; Tailwind spacing steps that have no token (`px-3` is 12 pt) are
 /// named here once so no view carries a literal.
-struct VisionControlMetrics: Equatable, Sendable {
+nonisolated struct VisionControlMetrics: Equatable, Sendable {
     let height: CGFloat
     let horizontalPadding: CGFloat
     /// Font size in points: `type-body` (14), or `type-footnote` (12) for `xs`.

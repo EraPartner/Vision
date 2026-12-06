@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// `/admin/endpoints` (apps/frontend/src/pages/admin/EndpointLivenessPage.tsx) in SwiftUI.
 public struct EndpointLivenessView: View {

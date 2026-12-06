@@ -1,7 +1,7 @@
 import Foundation
 
 /// Coordinate geometry only. Values in tooltips and actions remain the original server decimals.
-struct ResearchChartBuilderAxisGeometry: Equatable {
+nonisolated struct ResearchChartBuilderAxisGeometry: Equatable {
     let lower: Double
     let upper: Double
     let logarithmic: Bool

@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 public struct ResearchDossiersView: View {
     let model: ResearchDossiersModel

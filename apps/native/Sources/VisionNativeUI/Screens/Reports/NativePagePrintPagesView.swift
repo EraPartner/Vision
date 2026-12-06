@@ -1,4 +1,5 @@
 import AppKit
+public import CoreFoundation
 
 /// Frozen sections laid out in source order. Short sections begin on a fresh page
 /// when needed; sections taller than the paper continue on the following page.

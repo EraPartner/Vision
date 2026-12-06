@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// `/categories` (apps/frontend/src/pages/CategoriesPage.tsx) in SwiftUI: the category tree
 /// as one list of rows with a disclosure chevron, the name linking to its transactions, the

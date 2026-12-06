@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// The window content of Vision Native: a native sidebar built from `NavigationRegistry`, and
 /// a detail column that shows the native screen of the current route.

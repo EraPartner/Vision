@@ -1,5 +1,6 @@
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 /// Settings › Privacy (ADR-271): offline mode, the data-source switches, the automatic price
 /// refresh, the update check and AI on this Mac only. Every field lives in `app_settings`; the

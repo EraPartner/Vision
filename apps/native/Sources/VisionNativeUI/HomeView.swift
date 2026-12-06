@@ -2,6 +2,7 @@ import AppKit
 import Charts
 import SwiftUI
 public import VisionNativeCore
+public import SwiftUICore
 
 public struct HomeView: View {
     let model: HomeModel
