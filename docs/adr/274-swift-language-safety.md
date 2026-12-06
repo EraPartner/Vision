@@ -17,7 +17,7 @@ tags:
     adr-270,
     adr-273,
   ]
-description: "Accepted on 2026-12-08. Every language-level safety feature the Swift 6.2 toolchain offers is on: warnings as errors, all adoptable upcoming features, default MainActor isolation for VisionNativeUI, strict memory safety in debug, typed throws on the statement/connection path, Mutex-backed checked Sendable caches, a lint-contained raw FFI surface, a generated localization key type, a public-API Sendable audit, ThreadSanitizer in CI, and downward-only ratchets."
+description: "Accepted on 2026-12-08. Every language-level safety feature the Swift 6.2 toolchain offers is on: warnings as errors, all adoptable upcoming features, default MainActor isolation for the UI targets, typed throws on the statement/connection path, Mutex-backed checked Sendable caches, a lint-contained raw FFI surface, a generated localization key type, a public-API Sendable audit, ThreadSanitizer in CI, and downward-only ratchets."
 aliases: [adr-274, swift language safety, warnings as errors, typed throws, native text key]
 related_code:
   [
@@ -79,11 +79,11 @@ cannot enforce. This ADR flips every remaining switch, one build configuration a
    sending behavior of every nonisolated async function in the backend, which is a
    per-function audit of the whole response path; the explicit `nonisolated(nonsending)` and
    `@concurrent` annotations remain available where executor control is wanted.
-   **`defaultIsolation(MainActor.self)` is on for VisionNativeUI only**: a SwiftUI module
-   is main-actor by intent, and this makes every nonisolated escape explicit. The non-UI
-   targets stay nonisolated by default: their types are shared across executors by design,
-   and inferring MainActor there would fight the backend's serialized actor. A further
-   migration would need its own pass per target.
+   **`defaultIsolation(MainActor.self)` is on for VisionNativeUI and its test target
+   VisionNativeUITests**: a SwiftUI module is main-actor by intent, and this makes every
+   nonisolated escape explicit. The non-UI targets stay nonisolated by default: their types
+   are shared across executors by design, and inferring MainActor there would fight the
+   backend's serialized actor. A further migration would need its own pass per target.
    **Strict memory safety is deferred with a reason**: `-strict-memory-safety` does not
    compile — the 6.2 model requires per-expression `unsafe` annotations across the whole
    C-interop surface (CommonCrypto/scrypt, the SQLite FFI, getaddrinfo/getifaddrs; hundreds
