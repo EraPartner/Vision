@@ -176,23 +176,24 @@ extension SQLiteConnection {
     /// A JSON array of strings, or of safe integers, with NULLs allowed, written exactly as
     /// `JSON.stringify` writes it.
     static func isCanonicalArrayText(_ text: String) -> Bool {
-        // lint:allow explicit-any JSONSerialization returns untyped arrays
-        guard let items = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) as? [Any]
-        else { return false }
-        let present = items.filter { !($0 is NSNull) }
-        let allStrings = present.allSatisfy { $0 is String }
+        guard let value = JSValue.parse(text), case .array(let items) = value else { return false }
+        let present = items.filter { item in
+            if case .null = item { return false }
+            return true
+        }
+        let allStrings = present.allSatisfy { if case .string = $0 { return true } else { return false } }
         let allIntegers = present.allSatisfy { item in
-            guard let number = item as? NSNumber, !(item is String), CFGetTypeID(number) != CFBooleanGetTypeID() else {
-                return false
-            }
-            let value = number.doubleValue
+            guard case .number(let value) = item else { return false }
             return value.rounded(.towardZero) == value && abs(value) <= 9_007_199_254_740_991
         }
         guard allStrings || allIntegers else { return false }
         let rendered = items.map { item -> String in
-            if item is NSNull { return "null" }
-            if let string = item as? String { return Self.jsonStringify(string) }
-            return String(Int64((item as? NSNumber)?.doubleValue ?? 0))
+            switch item {
+            case .null: return "null"
+            case .string(let string): return Self.jsonStringify(string)
+            case .number(let value): return String(Int64(value))
+            default: return "null"
+            }
         }
         return "[" + rendered.joined(separator: ",") + "]" == text
     }
