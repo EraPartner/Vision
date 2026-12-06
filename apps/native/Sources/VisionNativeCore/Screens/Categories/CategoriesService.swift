@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The API calls of `/categories` (apps/frontend/src/lib/api/categories.ts), so tests can use
 /// a fake.

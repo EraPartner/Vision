@@ -10,9 +10,9 @@ final class AESCryptor {
     init(operation: Int, key: [UInt8], iv: [UInt8]?, options: Int) throws {
         guard key.count == kCCKeySizeAES256 else { throw BackupFailure("AES-256 requires a 32-byte key") }
         var created: CCCryptorRef?
-        let status: CCCryptorStatus = key.withUnsafeBytes { keyBytes in
+        let status: CCCryptorStatus = key.withUnsafeBytes { keyBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
             if let iv {
-                return iv.withUnsafeBytes { ivBytes in
+                return iv.withUnsafeBytes { ivBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
                     CCCryptorCreate(
                         CCOperation(operation), CCAlgorithm(kCCAlgorithmAES), CCOptions(options),
                         keyBytes.baseAddress, key.count, ivBytes.baseAddress, &created)
@@ -35,8 +35,8 @@ final class AESCryptor {
         guard key.count == kCCKeySizeAES256 else { throw BackupFailure("AES-256 requires a 32-byte key") }
         guard initialCounter.count == kCCBlockSizeAES128 else { throw BackupFailure("AES-CTR requires a 16-byte counter") }
         var created: CCCryptorRef?
-        let status: CCCryptorStatus = key.withUnsafeBytes { keyBytes in
-            initialCounter.withUnsafeBytes { counterBytes in
+        let status: CCCryptorStatus = key.withUnsafeBytes { keyBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
+            initialCounter.withUnsafeBytes { counterBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
                 CCCryptorCreateWithMode(
                     CCOperation(kCCEncrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding),
                     counterBytes.baseAddress, keyBytes.baseAddress, key.count, nil, 0, 0,
@@ -59,8 +59,8 @@ final class AESCryptor {
         var output = [UInt8](repeating: 0, count: input.count + kCCBlockSizeAES128)
         var moved = 0
         let capacity = output.count
-        let status = input.withUnsafeBytes { inBytes in
-            output.withUnsafeMutableBytes { outBytes in
+        let status = input.withUnsafeBytes { inBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
+            output.withUnsafeMutableBytes { outBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
                 CCCryptorUpdate(reference, inBytes.baseAddress, input.count, outBytes.baseAddress, capacity, &moved)
             }
         }
@@ -74,7 +74,7 @@ final class AESCryptor {
         var output = [UInt8](repeating: 0, count: kCCBlockSizeAES128 * 2)
         var moved = 0
         let capacity = output.count
-        let status = output.withUnsafeMutableBytes { outBytes in
+        let status = output.withUnsafeMutableBytes { outBytes in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
             CCCryptorFinal(reference, outBytes.baseAddress, capacity, &moved)
         }
         guard status == CCCryptorStatus(kCCSuccess) else { throw AESCryptorError(status: status) }

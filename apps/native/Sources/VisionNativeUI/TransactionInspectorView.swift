@@ -39,7 +39,7 @@ struct TransactionInspectorView: View {
         .task { await inspector.attachments.load() }
         .onExitCommand { model.closeInspector() }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("txPage.detailsTitle"))
+        .accessibilityLabel(strings.t(.txPageDetailsTitle))
     }
 
     // MARK: Header
@@ -60,7 +60,7 @@ struct TransactionInspectorView: View {
                     .padding(.top, 4)
             }
             Spacer(minLength: 0)
-            VisionDialogCloseButton(label: strings.t("common.close")) {
+            VisionDialogCloseButton(label: strings.t(.commonClose)) {
                 model.closeInspector()
             }
             .keyboardShortcut(docked ? nil : .cancelAction)
@@ -72,7 +72,7 @@ struct TransactionInspectorView: View {
         var parts = [VisionFormat.appDate(row.date, format: settings.dateFormat)]
         if let bank = row.bank, !bank.isEmpty { parts.append(bank) }
         var text = parts.joined(separator: " · ")
-        if !row.isActive { text += " · " + strings.t("txPage.statusInactive") }
+        if !row.isActive { text += " · " + strings.t(.txPageStatusInactive) }
         return text
     }
 
@@ -93,11 +93,11 @@ struct TransactionInspectorView: View {
     // MARK: Category and payee
 
     private var classifySection: some View {
-        section(strings.t("txPage.inspector.classify")) {
+        section(strings.t(.txPageInspectorClassify)) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     TransactionCategoryDot(category: row.category(labels), uncategorised: row.isUncategorised(labels))
-                    Text(strings.t("txPage.field.category"))
+                    Text(strings.t(.txPageFieldCategory))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -108,7 +108,7 @@ struct TransactionInspectorView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(strings.t("txPage.field.recipient"))
+                Text(strings.t(.txPageFieldRecipient))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                 RecipientPicker(
@@ -132,7 +132,7 @@ struct TransactionInspectorView: View {
                             strings.t(
                                 "txPage.inspector.othersNeedCategory",
                                 ["count": String(tips.othersNeedingCategory), "name": recipient.name]),
-                            action: strings.t("txPage.inspector.useForAll", ["count": String(tips.othersNeedingCategory)])
+                            action: strings.t(.txPageInspectorUseForAll, ["count": String(tips.othersNeedingCategory)])
                         ) {
                             Task { await model.useForAll() }
                         }
@@ -142,7 +142,7 @@ struct TransactionInspectorView: View {
                             strings.t(
                                 "txPage.inspector.alwaysUseQuestion",
                                 ["category": row.category(labels), "name": recipient.name]),
-                            action: strings.t("txPage.inspector.alwaysUse")
+                            action: strings.t(.txPageInspectorAlwaysUse)
                         ) {
                             Task { await model.alwaysUse() }
                         }
@@ -158,7 +158,7 @@ struct TransactionInspectorView: View {
                 tipLine(
                     strings.t(
                         "txPage.inspector.ruleApplies", ["name": recipient.name, "category": row.category(labels)]),
-                    action: strings.t("txPage.inspector.editRule")
+                    action: strings.t(.txPageInspectorEditRule)
                 ) {
                     model.editRule()
                 }
@@ -181,7 +181,7 @@ struct TransactionInspectorView: View {
     // MARK: Details
 
     private var detailsSection: some View {
-        section(strings.t("txPage.inspector.details")) {
+        section(strings.t(.txPageInspectorDetails)) {
             VStack(alignment: .leading, spacing: 0) {
                 fieldRow(.date) { Text(VisionFormat.appDate(row.date, format: settings.dateFormat)) }
                 Divider()
@@ -194,7 +194,7 @@ struct TransactionInspectorView: View {
                 fieldRow(.bank) { valueText(row.bank) }
                 if let balance = row.balance {
                     Divider()
-                    staticRow(strings.t("txPage.field.balance")) {
+                    staticRow(strings.t(.txPageFieldBalance)) {
                         MoneyText(
                             amount: balance, currency: row.displayCurrency, settings: settings, signed: false,
                             colored: false)
@@ -203,7 +203,7 @@ struct TransactionInspectorView: View {
                 Divider()
                 fieldRow(.comment) { valueText(row.comment) }
                 Divider()
-                staticRow(strings.t("txPage.field.id")) { Text(verbatim: String(row.id.rawValue)).monospacedDigit() }
+                staticRow(strings.t(.txPageFieldId)) { Text(verbatim: String(row.id.rawValue)).monospacedDigit() }
             }
         }
     }
@@ -241,8 +241,8 @@ struct TransactionInspectorView: View {
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .foregroundStyle(theme.primary)
                     .disabled(inspector.isSaving)
-                    .visionTooltip(strings.t("common.save"))
-                    .accessibilityLabel(strings.t("common.save"))
+                    .visionTooltip(strings.t(.commonSave))
+                    .accessibilityLabel(strings.t(.commonSave))
                     Button {
                         inspector.cancelEdit()
                     } label: {
@@ -250,11 +250,11 @@ struct TransactionInspectorView: View {
                     }
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .foregroundStyle(theme.secondaryLabel)
-                    .visionTooltip(strings.t("common.cancel"))
-                    .accessibilityLabel(strings.t("aria.cancel"))
+                    .visionTooltip(strings.t(.commonCancel))
+                    .accessibilityLabel(strings.t(.ariaCancel))
                 }
                 if field == .amount && inspector.amountError {
-                    Text(strings.t("addTxn.invalidAmount"))
+                    Text(strings.t(.addTxnInvalidAmount))
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                 }
@@ -274,8 +274,8 @@ struct TransactionInspectorView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.tertiaryLabel)
-                .visionTooltip(strings.t("common.editField", ["field": label]))
-                .accessibilityLabel(strings.t("common.editField", ["field": label]))
+                .visionTooltip(strings.t(.commonEditField, ["field": label]))
+                .accessibilityLabel(strings.t(.commonEditField, ["field": label]))
             }
             .padding(.vertical, 8)
         }
@@ -314,10 +314,10 @@ struct TransactionInspectorView: View {
     // MARK: Tags and footer
 
     private var tagsSection: some View {
-        section(strings.t("txPage.field.tags")) {
+        section(strings.t(.txPageFieldTags)) {
             TagField(
                 pickers: model.pickers, selected: inspector.tagSlugs, disabled: model.updatesInFlight > 0,
-                label: strings.t("txPage.field.tags"), strings: strings
+                label: strings.t(.txPageFieldTags), strings: strings
             ) { slugs in
                 Task { await model.setTags(slugs) }
             }
@@ -328,26 +328,26 @@ struct TransactionInspectorView: View {
         VStack(alignment: .leading, spacing: 6) {
             Divider()
             if TransactionsModel.splitIsNative {
-                footerButton(strings.t("splitDialog.buttonTitle"), symbol: "person.2") { model.requestSplit(row) }
+                footerButton(strings.t(.splitDialogButtonTitle), symbol: "person.2") { model.requestSplit(row) }
             }
             if row.canDuplicate {
-                footerButton(strings.t("contextMenu.duplicate"), symbol: "plus.square.on.square") {
+                footerButton(strings.t(.contextMenuDuplicate), symbol: "plus.square.on.square") {
                     Task { await model.duplicate(row) }
                 }
             }
             if row.recipientId != nil {
-                footerButton(strings.t("txPage.inspector.showAllFromPayee"), symbol: "line.3.horizontal.decrease") {
+                footerButton(strings.t(.txPageInspectorShowAllFromPayee), symbol: "line.3.horizontal.decrease") {
                     model.showAllFrom(row)
                 }
             }
             footerButton(
-                row.isActive ? strings.t("contextMenu.markInactive") : strings.t("contextMenu.markActive"),
+                row.isActive ? strings.t(.contextMenuMarkInactive) : strings.t(.contextMenuMarkActive),
                 symbol: row.isActive ? "eye.slash" : "eye"
             ) {
                 Task { await model.toggleActive(row) }
             }
             .disabled(model.updatesInFlight > 0)
-            footerButton(strings.t("contextMenu.delete"), symbol: "trash", destructive: true) {
+            footerButton(strings.t(.contextMenuDelete), symbol: "trash", destructive: true) {
                 model.requestDelete(row)
             }
             .disabled(model.deletePending)
@@ -376,7 +376,7 @@ struct TransactionAttachmentsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(strings.t("txPage.attachments"))
+                Text(strings.t(.txPageAttachments))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(theme.secondaryLabel)
                     .textCase(.uppercase)
@@ -391,14 +391,14 @@ struct TransactionAttachmentsPanel: View {
                         } else {
                             Image(systemName: "paperclip")
                         }
-                        Text(strings.t("txPage.uploadAttachment"))
+                        Text(strings.t(.txPageUploadAttachment))
                     }
                 }
                 .buttonStyle(.vision(.outline, size: .sm))
                 .disabled(attachments.isUploading)
             }
             if attachments.uploadFailed {
-                Text(strings.t("txPage.uploadError"))
+                Text(strings.t(.txPageUploadError))
                     .font(.footnote)
                     .foregroundStyle(theme.destructive)
             }
@@ -425,9 +425,9 @@ struct TransactionAttachmentsPanel: View {
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity)
-                .accessibilityLabel(strings.t("common.loading"))
+                .accessibilityLabel(strings.t(.commonLoading))
         } else if attachments.loadFailed {
-            Text(strings.t("txPage.attachmentsError"))
+            Text(strings.t(.txPageAttachmentsError))
                 .font(.footnote)
                 .foregroundStyle(theme.destructive)
         } else if let items = attachments.items, !items.isEmpty {
@@ -437,7 +437,7 @@ struct TransactionAttachmentsPanel: View {
                 }
             }
         } else {
-            Text(strings.t("txPage.noAttachments"))
+            Text(strings.t(.txPageNoAttachments))
                 .font(.footnote)
                 .foregroundStyle(theme.tertiaryLabel)
         }
@@ -485,8 +485,8 @@ struct TransactionAttachmentsPanel: View {
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
             .disabled(attachments.downloadingId != nil)
-            .visionTooltip(strings.t("aria.downloadAttachment", ["name": item.filename]))
-            .accessibilityLabel(strings.t("aria.downloadAttachment", ["name": item.filename]))
+            .visionTooltip(strings.t(.ariaDownloadAttachment, ["name": item.filename]))
+            .accessibilityLabel(strings.t(.ariaDownloadAttachment, ["name": item.filename]))
             Button {
                 attachments.requestDelete(item)
             } label: {
@@ -499,8 +499,8 @@ struct TransactionAttachmentsPanel: View {
             .buttonStyle(.vision(.ghost, size: .iconSm))
             .foregroundStyle(theme.destructive)
             .disabled(attachments.deletingId != nil)
-            .visionTooltip(strings.t("aria.deleteAttachment", ["name": item.filename]))
-            .accessibilityLabel(strings.t("aria.deleteAttachment", ["name": item.filename]))
+            .visionTooltip(strings.t(.ariaDeleteAttachment, ["name": item.filename]))
+            .accessibilityLabel(strings.t(.ariaDeleteAttachment, ["name": item.filename]))
         }
     }
 

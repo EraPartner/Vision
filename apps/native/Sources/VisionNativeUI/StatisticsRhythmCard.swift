@@ -18,7 +18,7 @@ struct StatisticsRhythmCard: View {
 
     private func net(_ month: InsightMonth) -> Decimal { month.total_income - abs(month.total_spending) }
     private func label(_ period: String) -> String {
-        periodLabel(period) + (period == currentPeriod ? " " + strings.t("statsPage.rhythm.soFar") : "")
+        periodLabel(period) + (period == currentPeriod ? " " + strings.t(.statsPageRhythmSoFar) : "")
     }
 
     var body: some View {
@@ -38,14 +38,14 @@ struct StatisticsRhythmCard: View {
                 Divider().opacity(0.5).padding(.top, 8)
                 HStack(alignment: .top, spacing: 16) {
                     fact(
-                        strings.t("statsPage.rhythm.strongest"), value: signedMoney(net(extremes.best)),
+                        strings.t(.statsPageRhythmStrongest), value: signedMoney(net(extremes.best)),
                         color: net(extremes.best) >= 0 ? theme.gain : theme.loss, hint: label(extremes.best.id))
                     fact(
-                        strings.t("statsPage.rhythm.toughest"), value: signedMoney(net(extremes.worst)),
+                        strings.t(.statsPageRhythmToughest), value: signedMoney(net(extremes.worst)),
                         color: net(extremes.worst) >= 0 ? theme.gain : theme.loss, hint: label(extremes.worst.id))
                     fact(
-                        strings.t("statsPage.rhythm.inTheBlack"), value: "\(extremes.positive)/\(months.count)",
-                        color: theme.primary, hint: strings.t("statsPage.rhythm.inTheBlackHint"))
+                        strings.t(.statsPageRhythmInTheBlack), value: "\(extremes.positive)/\(months.count)",
+                        color: theme.primary, hint: strings.t(.statsPageRhythmInTheBlackHint))
                 }
             }
         }
@@ -54,7 +54,7 @@ struct StatisticsRhythmCard: View {
     private func headline(shown: InsightMonth, previous: InsightMonth?, months: [InsightMonth]) -> some View {
         let value = net(shown)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(strings.t("statsPage.rhythm.title"))
+            Text(strings.t(.statsPageRhythmTitle))
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
@@ -67,7 +67,7 @@ struct StatisticsRhythmCard: View {
             }
             .padding(.top, 12)
             Text(
-                "\(Text(strings.t("statsPage.rhythm.netIn", ["month": label(shown.id)])))\(Text(previous == nil ? "" : " · " + strings.t("statsPage.rhythm.vsPrevious")).foregroundStyle(theme.tertiaryLabel)))"
+                "\(Text(strings.t(.statsPageRhythmNetIn, ["month": label(shown.id)])))\(Text(previous == nil ? "" : " · " + strings.t(.statsPageRhythmVsPrevious)).foregroundStyle(theme.tertiaryLabel)))"
             )
                 .font(.callout)
                 .foregroundStyle(theme.secondaryLabel)
@@ -75,9 +75,9 @@ struct StatisticsRhythmCard: View {
             Divider().opacity(0.5).padding(.top, 20)
             HStack(alignment: .firstTextBaseline, spacing: 32) {
                 figure(
-                    strings.t("statsPage.rhythm.typicalIn"),
+                    strings.t(.statsPageRhythmTypicalIn),
                     value: money(snapshot.totalIncome / Decimal(max(1, months.count))), color: theme.gain)
-                figure(strings.t("statsPage.rhythm.typicalOut"), value: money(snapshot.averageSpending), color: theme.loss)
+                figure(strings.t(.statsPageRhythmTypicalOut), value: money(snapshot.averageSpending), color: theme.loss)
             }
             .padding(.top, 16)
         }
@@ -144,7 +144,7 @@ struct StatisticsRhythmCard: View {
             HStack {
                 Text(label(first.id))
                 Spacer()
-                Text(scrubIndex.map { label(months[$0].id) } ?? strings.t("statsPage.rhythm.scrubHint"))
+                Text(scrubIndex.map { label(months[$0].id) } ?? strings.t(.statsPageRhythmScrubHint))
                     .fontWeight(.medium)
                     .foregroundStyle(scrubbing ? theme.foreground : theme.secondaryLabel)
                 Spacer()
@@ -162,7 +162,7 @@ struct StatisticsRhythmCard: View {
             if !isFocused { selection = nil }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(strings.t("statsPage.rhythm.stripAria", ["n": String(months.count)]))
+        .accessibilityLabel(strings.t(.statsPageRhythmStripAria, ["n": String(months.count)]))
         .accessibilityValue(scrubIndex.map { label(months[$0].id) } ?? label(latest.id))
     }
 

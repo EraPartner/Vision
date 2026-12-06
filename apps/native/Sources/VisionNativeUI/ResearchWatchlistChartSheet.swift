@@ -20,7 +20,7 @@ struct ResearchWatchlistChartSheet: View {
                     Text(symbol).font(.caption.monospaced()).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
-                VisionDialogCloseButton(label: strings.t("common.close")) { model.closeChart() }
+                VisionDialogCloseButton(label: strings.t(.commonClose)) { model.closeChart() }
                     .keyboardShortcut(.cancelAction)
             }
             ScrollView {
@@ -30,7 +30,7 @@ struct ResearchWatchlistChartSheet: View {
                         current(item).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if model.chartMetrics?.isAtOrBelowTarget == true {
-                        Text(strings.t("watchlistChart.atTarget")).font(.callout.weight(.medium)).foregroundStyle(
+                        Text(strings.t(.watchlistChartAtTarget)).font(.callout.weight(.medium)).foregroundStyle(
                             theme.gain
                         )
                         .padding(12).frame(maxWidth: .infinity)
@@ -43,7 +43,7 @@ struct ResearchWatchlistChartSheet: View {
                             get: { model.range }, set: { range in Task { await model.selectRange(range) } }),
                         values: ResearchWatchlistRange.allCases,
                         title: { strings.t("research.range." + $0.rawValue) }
-                    ).accessibilityLabel(strings.t("research.builder.range"))
+                    ).accessibilityLabel(strings.t(.researchBuilderRange))
                     if model.isChartLoading {
                         ProgressView().frame(maxWidth: .infinity).frame(height: 320)
                     } else if let points = model.chart?.points, points.contains(where: { $0.close != nil }) {
@@ -51,11 +51,11 @@ struct ResearchWatchlistChartSheet: View {
                             points: points, item: item, metrics: model.chartMetrics, shell: shell,
                             close: model.closeChart)
                     } else {
-                        Text(strings.t("watchlistChart.noData")).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(.watchlistChartNoData)).foregroundStyle(theme.secondaryLabel)
                             .frame(maxWidth: .infinity).frame(height: 200)
                     }
                     if let notes = item.notes, !notes.isEmpty {
-                        ResearchCard(title: strings.t("watchlistChart.notes")) {
+                        ResearchCard(title: strings.t(.watchlistChartNotes)) {
                             Text(notes).font(.callout).fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -67,15 +67,15 @@ struct ResearchWatchlistChartSheet: View {
     }
     private func target(_ item: ResearchWatchlistItem) -> some View {
         ResearchCard {
-            Label(strings.t("watchlistChart.targetPrice"), systemImage: "scope").font(.caption).foregroundStyle(
+            Label(strings.t(.watchlistChartTargetPrice), systemImage: "scope").font(.caption).foregroundStyle(
                 theme.secondaryLabel)
             if model.isEditingTarget {
                 targetEditor(item)
                 if model.targetValidationFailed {
-                    Text(strings.t("watchlistChart.invalidTarget")).font(.caption).foregroundStyle(theme.destructive)
+                    Text(strings.t(.watchlistChartInvalidTarget)).font(.caption).foregroundStyle(theme.destructive)
                 }
                 if let error = model.actionError {
-                    Text(strings.t("watchlist.updateFailed")).font(.caption).foregroundStyle(theme.destructive)
+                    Text(strings.t(.watchlistUpdateFailed)).font(.caption).foregroundStyle(theme.destructive)
                     Text(error).font(.caption).foregroundStyle(theme.secondaryLabel)
                 }
             } else {
@@ -99,13 +99,13 @@ struct ResearchWatchlistChartSheet: View {
                 } else {
                     Image(systemName: "checkmark")
                 }
-            }.buttonStyle(.visionPrimary).accessibilityLabel(strings.t("common.save")).disabled(model.isMutating)
-            Button(strings.t("watchlistChart.cancelEdit")) { model.cancelTargetEdit() }.buttonStyle(.visionOutline)
+            }.buttonStyle(.visionPrimary).accessibilityLabel(strings.t(.commonSave)).disabled(model.isMutating)
+            Button(strings.t(.watchlistChartCancelEdit)) { model.cancelTargetEdit() }.buttonStyle(.visionOutline)
                 .disabled(model.isMutating)
         }
     }
     private func targetField(_ item: ResearchWatchlistItem) -> some View {
-        let label = strings.t("watchlistChart.targetPrice")
+        let label = strings.t(.watchlistChartTargetPrice)
         let identity: String = "\(item.name) (\(item.symbol ?? ""))"
         return TextField("0", text: Binding<String>(get: { model.targetDraft }, set: { model.targetDraft = $0 }))
             .textFieldStyle(.vision).focused($targetFocused)
@@ -114,7 +114,7 @@ struct ResearchWatchlistChartSheet: View {
     }
     private func current(_ item: ResearchWatchlistItem) -> some View {
         ResearchCard {
-            Text(strings.t("watchlistChart.currentPrice")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.watchlistChartCurrentPrice)).font(.caption).foregroundStyle(theme.secondaryLabel)
             if let price = model.chartQuote?.price {
                 Text(ResearchWatchlistUI.money(price, currency: item.currency, shell: shell)).font(
                     .title2.weight(.semibold)
@@ -135,7 +135,7 @@ struct ResearchWatchlistChartSheet: View {
         }
     }
     private func editLabel(_ item: ResearchWatchlistItem) -> String {
-        strings.t("common.edit") + ": " + strings.t("watchlistChart.targetPrice") + ", " + item.name + " ("
+        strings.t(.commonEdit) + ": " + strings.t(.watchlistChartTargetPrice) + ", " + item.name + " ("
             + (item.symbol ?? "") + ")"
     }
     private func save() { Task { await model.saveTarget(numberFormat: shell.settings.numberFormat) } }
@@ -227,7 +227,7 @@ private struct ResearchWatchlistPriceChart: View {
                                     marks[selected].time, format: shell.settings.dateFormat, timeZone: .current),
                                 items: [
                                     ChartTooltipItem(
-                                        id: "close", label: shell.strings.t("watchlistChart.priceLabel"),
+                                        id: "close", label: shell.strings.t(.watchlistChartPriceLabel),
                                         value: ResearchWatchlistUI.money(close, currency: item.currency, shell: shell),
                                         color: theme.primary)
                                 ],
@@ -236,11 +236,11 @@ private struct ResearchWatchlistPriceChart: View {
                     }
                 }
                 .frame(height: 320).focusable().focused($focused).chartFocusRing(focused)
-                .accessibilityLabel(shell.strings.t("watchlist.openChart") + ": " + item.name)
+                .accessibilityLabel(shell.strings.t(.watchlistOpenChart) + ": " + item.name)
                 .chartAccessibilitySummary { strings in
                     ChartAccessibility.series(
                         strings, kind: .area, categoryCount: points.count,
-                        seriesLabels: [strings.t("watchlistChart.priceLabel")])
+                        seriesLabels: [strings.t(.watchlistChartPriceLabel)])
                 }
                 .onKeyPress(phases: .down) { press in
                     // A range claims Escape ahead of the dialog, so the next Escape closes it.
@@ -278,8 +278,8 @@ private struct ResearchWatchlistPriceChart: View {
     }
     @ViewBuilder private func marks(_ plot: ChartLinePlot) -> some View {
         let baseline = yDomain(plot).lowerBound
-        let dateTitle = shell.strings.t("networth.date")
-        let priceTitle = shell.strings.t("watchlistChart.priceLabel")
+        let dateTitle = shell.strings.t(.networthDate)
+        let priceTitle = shell.strings.t(.watchlistChartPriceLabel)
         let context = labelContext
         Chart {
             ForEach(plot.marks, id: \.offset) { mark in
@@ -308,7 +308,7 @@ private struct ResearchWatchlistPriceChart: View {
                     })
             }
             if metrics?.hasValidTarget == true {
-                RuleMark(y: .value(shell.strings.t("watchlistChart.targetPrice"), coordinate(item.targetPrice)))
+                RuleMark(y: .value(shell.strings.t(.watchlistChartTargetPrice), coordinate(item.targetPrice)))
                     .lineStyle(
                         StrokeStyle(lineWidth: 1, dash: [5, 4])
                     )

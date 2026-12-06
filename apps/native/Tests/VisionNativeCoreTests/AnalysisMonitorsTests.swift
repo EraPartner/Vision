@@ -109,8 +109,8 @@ struct AnalysisMonitorsDataTests {
     @Test func wrongObservationIdentityAndMissingInboxCountFailVisibly() async {
         let transport = MonitorTestTransport(invalid: true)
         let client = monitorClient(transport)
-        await #expect(throws: Error.self) { try await client.monitorObservations(id: monitorFirstID, offset: 0) }
-        await #expect(throws: Error.self) { try await client.monitorNotifications(offset: 0) }
+        await #expect(throws: (any Error).self) { try await client.monitorObservations(id: monitorFirstID, offset: 0) }
+        await #expect(throws: (any Error).self) { try await client.monitorNotifications(offset: 0) }
     }
 }
 

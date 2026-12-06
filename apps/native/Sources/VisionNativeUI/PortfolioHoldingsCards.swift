@@ -10,11 +10,11 @@ struct PortfolioHoldingActionsMenu: View {
     private var strings: any Localizing { shell.strings }
     var body: some View {
         VisionMenu {
-            Button(strings.t("invDetail.trigger"), systemImage: "info.circle") {
+            Button(strings.t(.invDetailTrigger), systemImage: "info.circle") {
                 Task { await model.openDetail(id: holding.id) }
             }
             if holding.isActive, let investment = model.investment(id: holding.id) {
-                Button(strings.t("form.addTransaction.title"), systemImage: "plus") {
+                Button(strings.t(.formAddTransactionTitle), systemImage: "plus") {
                     Task {
                         guard await model.loadHistory(investmentId: investment.id),
                             model.historyInvestmentId == investment.id
@@ -23,11 +23,11 @@ struct PortfolioHoldingActionsMenu: View {
                         editing.beginAddTransaction(investment: investment, bookingCurrency: holding.currency)
                     }
                 }
-                Button(strings.t("portfolio.classify.menu"), systemImage: "tag") {
+                Button(strings.t(.portfolioClassifyMenu), systemImage: "tag") {
                     Task { await editing.classification.open(investmentIds: [holding.id]) }
                 }
                 Divider()
-                Button(strings.t("portfolio.archiveInvestment"), systemImage: "archivebox") {
+                Button(strings.t(.portfolioArchiveInvestment), systemImage: "archivebox") {
                     editing.confirmArchive(investment: investment)
                 }
                 Button(strings.t(deleteKey), systemImage: "trash", role: .destructive) {
@@ -39,7 +39,7 @@ struct PortfolioHoldingActionsMenu: View {
             Image(systemName: "ellipsis")
         }
         .buttonStyle(.vision(.ghost, size: .iconSm)).menuStyle(.button).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel(strings.t("portfolio.row.menu", ["name": holding.name]))
+        .accessibilityLabel(strings.t(.portfolioRowMenu, ["name": holding.name]))
     }
     private var deleteKey: String { page.deleteKey }
 }
@@ -121,7 +121,7 @@ struct PortfolioAssetCard: View {
                             Text(
                                 VisionFormat.percent(
                                     holding.interestRate, digits: 2, locale: shell.settings.numberFormat.locale)
-                                    + " " + strings.t("savings.pa")
+                                    + " " + strings.t(.savingsPa)
                             )
                             .font(.callout).monospacedDigit().foregroundStyle(theme.accent)
                         }
@@ -138,14 +138,14 @@ struct PortfolioAssetCard: View {
         let earned = holding.totalIncome
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings.t("portfolio.currentBalance")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.portfolioCurrentBalance)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 MoneyText(
                     amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
                     colored: false
                 ).font(.visionCardTitle)
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(strings.t("portfolio.interestEarned")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.portfolioInterestEarned)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 Text(money(earned, signed: true)).font(.visionCardTitle).monospacedDigit()
                     .foregroundStyle(earned > 0 ? theme.gain : earned < 0 ? theme.loss : theme.foreground)
             }.frame(maxWidth: .infinity, alignment: .trailing)
@@ -157,11 +157,11 @@ struct PortfolioAssetCard: View {
                 Rectangle().fill(theme.border.opacity(0.5)).frame(height: 1)
                 if projects {
                     factRow(
-                        strings.t("portfolio.projectedAnnualInterest"),
+                        strings.t(.portfolioProjectedAnnualInterest),
                         money(holding.projectedAnnualInterest, signed: true), tone: theme.primary)
                     if holding.accruedInterest > 0 {
                         factRow(
-                            strings.t("portfolio.accruedUnpaid"), money(holding.accruedInterest, signed: true),
+                            strings.t(.portfolioAccruedUnpaid), money(holding.accruedInterest, signed: true),
                             tone: theme.gain)
                     }
                 }
@@ -170,7 +170,7 @@ struct PortfolioAssetCard: View {
                 }
                 if charged {
                     factRow(
-                        strings.t("portfolio.feesAndTaxesPaid"), money(-(holding.feesAndTaxes ?? 0), signed: true),
+                        strings.t(.portfolioFeesAndTaxesPaid), money(-(holding.feesAndTaxes ?? 0), signed: true),
                         tone: theme.loss)
                 }
             }
@@ -179,7 +179,7 @@ struct PortfolioAssetCard: View {
     private func maturityRow(_ date: String) -> some View {
         let tone: Color? = isMatured ? theme.accent : maturingSoon ? theme.primary : nil
         let label = strings.t(isMatured ? "portfolio.matured" : "portfolio.matures")
-        let detail = !isMatured ? days.map { strings.t("portfolio.daysRemaining", ["days": String($0)]) } : nil
+        let detail = !isMatured ? days.map { strings.t(.portfolioDaysRemaining, ["days": String($0)]) } : nil
         return VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 Label(label, systemImage: "calendar").font(.footnote).foregroundStyle(theme.secondaryLabel)
@@ -204,14 +204,14 @@ struct PortfolioAssetCard: View {
         let roi = holding.totalBuyCost > 0 ? returnAmount / holding.totalBuyCost * 100 : 0
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings.t("portfolio.purchasePrice")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.portfolioPurchasePrice)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 MoneyText(
                     amount: holding.totalBuyCost, currency: currency, settings: shell.settings, signed: false,
                     colored: false
                 ).font(.visionCardTitle)
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(strings.t("portfolio.currentValue")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.portfolioCurrentValue)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 MoneyText(
                     amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
                     colored: false
@@ -221,31 +221,31 @@ struct PortfolioAssetCard: View {
         VStack(spacing: 0) {
             Rectangle().fill(theme.border.opacity(0.5)).frame(height: 1)
             factRow(
-                strings.t("portfolio.appreciation"), money(holding.totalAppreciation, signed: true),
+                strings.t(.portfolioAppreciation), money(holding.totalAppreciation, signed: true),
                 tone: holding.totalAppreciation >= 0 ? theme.gain : theme.loss)
             factRow(
-                strings.t("portfolio.rentalIncome"), money(holding.totalIncome, signed: true),
-                detail: monthly > 0 ? "~" + money(monthly) + strings.t("realestate.perMonth") : nil,
+                strings.t(.portfolioRentalIncome), money(holding.totalIncome, signed: true),
+                detail: monthly > 0 ? "~" + money(monthly) + strings.t(.realestatePerMonth) : nil,
                 tone: holding.totalIncome >= 0 ? theme.gain : theme.loss)
             if let municipality = holding.municipality, !municipality.isEmpty {
-                factRow(strings.t("invDetail.municipality"), municipality)
+                factRow(strings.t(.invDetailMunicipality), municipality)
             }
             if let cadastral = holding.cadastralIncome {
                 factRow(
-                    strings.t("invDetail.cadastralIncome"),
+                    strings.t(.invDetailCadastralIncome),
                     MoneyText.text(
                         cadastral, currency: holding.originalCurrency, settings: shell.settings, signed: false))
             }
             if let rate = holding.municipalityTaxRate {
-                factRow(strings.t("invDetail.municipalityTaxRate"), percent(rate, digits: 2))
+                factRow(strings.t(.invDetailMunicipalityTaxRate), percent(rate, digits: 2))
             }
-            factRow(strings.t("portfolio.yield"), percent(yield, digits: 1) + " " + strings.t("portfolio.annual"))
-            factRow(strings.t("portfolio.totalROI")) {
+            factRow(strings.t(.portfolioYield), percent(yield, digits: 1) + " " + strings.t(.portfolioAnnual))
+            factRow(strings.t(.portfolioTotalROI)) {
                 DeltaPill(roi, label: percent(roi, digits: 1, signed: true))
             }
             if holding.totalFees + holding.totalTaxes > 0 {
                 factRow(
-                    strings.t("portfolio.feesAndTaxes"), money(-(holding.feesAndTaxes ?? 0), signed: true),
+                    strings.t(.portfolioFeesAndTaxes), money(-(holding.feesAndTaxes ?? 0), signed: true),
                     tone: theme.loss)
             }
         }

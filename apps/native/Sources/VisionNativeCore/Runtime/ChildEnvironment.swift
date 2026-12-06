@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Child-process environments (`safeChildEnv` in `packaging/electron/runtime/native.ts`). A
 /// child gets only the allowlisted host variables plus explicit overrides, never the app's

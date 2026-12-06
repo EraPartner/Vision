@@ -21,13 +21,13 @@ struct PlannedMatchSuggestionsBanner: View {
                             Text(strings.tc("plannedPage.suggestions.title", model.suggestions.count))
                                 .fontWeight(.medium)
                         }
-                        Text(strings.t("plannedPage.suggestions.subtitle"))
+                        Text(strings.t(.plannedPageSuggestionsSubtitle))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(strings.t("plannedPage.suggestions.review")) {
+                    Button(strings.t(.plannedPageSuggestionsReview)) {
                         model.reviewSuggestion()
                     }
                     .buttonStyle(.visionOutline)
@@ -57,7 +57,7 @@ struct PlannedRecurringPanel: View {
             AdminCard {
                 VStack(alignment: .leading, spacing: 12) {
                     Label {
-                        Text(strings.t("recurring.loading"))
+                        Text(strings.t(.recurringLoading))
                             .font(.callout.weight(.semibold))
                     } icon: {
                         Image(systemName: "sparkles")
@@ -72,8 +72,8 @@ struct PlannedRecurringPanel: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle")
                     .accessibilityHidden(true)
-                Text(strings.t("recurring.allCaughtUp"))
-                Text(strings.t("recurring.noPatterns"))
+                Text(strings.t(.recurringAllCaughtUp))
+                Text(strings.t(.recurringNoPatterns))
                     .font(.footnote)
                 Spacer(minLength: 0)
             }
@@ -102,7 +102,7 @@ struct PlannedRecurringPanel: View {
                     recurring.alertsExpanded.toggle()
                 }
                 if recurring.alertsExpanded {
-                    Text(strings.t("recurring.amountChangesDesc"))
+                    Text(strings.t(.recurringAmountChangesDesc))
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                     rows(Array(alerts.prefix(PlannedRecurringModel.maxAlertRows))) { pattern in
@@ -145,7 +145,7 @@ struct PlannedRecurringPanel: View {
                         .overlay(Capsule().strokeBorder(tint.opacity(0.3), lineWidth: 1))
                     }
                     .font(.footnote)
-                    Text(strings.t("recurring.changedOn", ["date": dateLabel(change.date)]))
+                    Text(strings.t(.recurringChangedOn, ["date": dateLabel(change.date)]))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -158,8 +158,8 @@ struct PlannedRecurringPanel: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
-                .accessibilityLabel(strings.t("aria.dismiss"))
-                .visionTooltip(strings.t("aria.dismiss"))
+                .accessibilityLabel(strings.t(.ariaDismiss))
+                .visionTooltip(strings.t(.ariaDismiss))
             }
         }
     }
@@ -176,7 +176,7 @@ struct PlannedRecurringPanel: View {
                     recurring.patternsExpanded.toggle()
                 }
                 if recurring.patternsExpanded {
-                    Text(strings.t("recurring.patternsDesc"))
+                    Text(strings.t(.recurringPatternsDesc))
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                     rows(patterns) { pattern in
@@ -205,12 +205,12 @@ struct PlannedRecurringPanel: View {
                     if let category = categoryName(pattern) {
                         Text(category)
                     }
-                    Text(verbatim: "· \(pattern.occurrences) \(strings.t("recurring.seen"))")
+                    Text(verbatim: "· \(pattern.occurrences) \(strings.t(.recurringSeen))")
                 }
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
                 Label(
-                    strings.t("recurring.nextExpected", ["date": dateLabel(pattern.predictedNext)]),
+                    strings.t(.recurringNextExpected, ["date": dateLabel(pattern.predictedNext)]),
                     systemImage: "calendar"
                 )
                 .font(.footnote)
@@ -225,10 +225,10 @@ struct PlannedRecurringPanel: View {
                     Button {
                         Task { await model.track(pattern, strings: strings) }
                     } label: {
-                        Label(strings.t("recurring.track"), systemImage: "plus")
+                        Label(strings.t(.recurringTrack), systemImage: "plus")
                     }
                     .buttonStyle(.vision(.default, size: .sm))
-                    Button(strings.t("recurring.dismissBtn")) {
+                    Button(strings.t(.recurringDismissBtn)) {
                         recurring.dismiss(pattern.recipientId)
                     }
                     .buttonStyle(.vision(.ghost, size: .sm))
@@ -309,7 +309,7 @@ struct PlannedRecurringPanel: View {
 
     /// `safeDateLabel`: the app date, or `common.unknownDate` without one.
     private func dateLabel(_ text: String) -> String {
-        text.isEmpty ? strings.t("common.unknownDate") : VisionFormat.appDate(text, format: settings.dateFormat)
+        text.isEmpty ? strings.t(.commonUnknownDate) : VisionFormat.appDate(text, format: settings.dateFormat)
     }
 
     /// `formatPercent(value, { digits: 1, signed: true })`: one decimal, a `+` before a

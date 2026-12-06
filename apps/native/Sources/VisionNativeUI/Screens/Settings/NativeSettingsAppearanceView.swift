@@ -10,11 +10,11 @@ struct NativeSettingsAppearanceView: View {
     private var capped: Bool { model.appBool("autoAdaptDisplay", fallback: true) && model.isLargeDisplay }
     private var variant: String { model.themeString("variant", fallback: "default") }
     var body: some View {
-        NativeSettingsSection(title: strings.t("settings.tab.appearance")) {
+        NativeSettingsSection(title: strings.t(.settingsTabAppearance)) {
             NativeSettingsGroup {
                 NativeSettingsRow(
-                    title: strings.t("settings.appearance.variant"),
-                    description: strings.t("settings.appearance.variantHint"), stacked: true
+                    title: strings.t(.settingsAppearanceVariant),
+                    description: strings.t(.settingsAppearanceVariantHint), stacked: true
                 ) {
                     VStack(spacing: 8) {
                         ForEach(ThemeVariant.allCases, id: \.rawValue) { item in
@@ -23,10 +23,10 @@ struct NativeSettingsAppearanceView: View {
                     }
                 }
             }
-            NativeSettingsGroup(title: strings.t("settings.group.sidebar")) {
+            NativeSettingsGroup(title: strings.t(.settingsGroupSidebar)) {
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.appearance.sidebar"),
-                    description: strings.t("settings.appearance.sidebarHint"),
+                    title: strings.t(.settingsAppearanceSidebar),
+                    description: strings.t(.settingsAppearanceSidebarHint),
                     value: Binding(
                         get: { shell.isSidebarVisible ? "labels" : "icons" },
                         set: { shell.setSidebarVisible($0 == "labels") }),
@@ -34,17 +34,17 @@ struct NativeSettingsAppearanceView: View {
                         .init(value: $0, label: strings.t("settings.appearance.sidebar." + $0))
                     })
             }
-            NativeSettingsGroup(title: strings.t("settings.group.colorMode")) {
+            NativeSettingsGroup(title: strings.t(.settingsGroupColorMode)) {
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.appearance.mode"),
-                    description: strings.t("settings.appearance.modeHint"),
+                    title: strings.t(.settingsAppearanceMode),
+                    description: strings.t(.settingsAppearanceModeHint),
                     value: themeString("mode", fallback: "dark"),
                     options: ["light", "dark", "system", "schedule"].map {
                         .init(value: $0, label: strings.t("settings.appearance.modes." + $0))
                     })
                 if mode == "schedule" {
                     Divider()
-                    NativeSettingsRow(title: strings.t("settings.appearance.modes.schedule"), stacked: true) {
+                    NativeSettingsRow(title: strings.t(.settingsAppearanceModesSchedule), stacked: true) {
                         HStack(spacing: 16) {
                             schedule("lightFrom", title: "settings.appearance.lightFrom", fallback: "07:00")
                             schedule("darkFrom", title: "settings.appearance.darkFrom", fallback: "20:00")
@@ -53,11 +53,11 @@ struct NativeSettingsAppearanceView: View {
                 }
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.appearance.systemAccent"),
-                    description: strings.t("settings.appearance.systemAccentHint")
+                    title: strings.t(.settingsAppearanceSystemAccent),
+                    description: strings.t(.settingsAppearanceSystemAccentHint)
                 ) {
                     Toggle(
-                        strings.t("settings.appearance.systemAccent"),
+                        strings.t(.settingsAppearanceSystemAccent),
                         isOn: Binding(
                             get: { model.themeBool("systemAccent", fallback: false) },
                             set: { model.updateTheme(["systemAccent": .bool($0)]) })
@@ -65,10 +65,10 @@ struct NativeSettingsAppearanceView: View {
                     .labelsHidden().toggleStyle(.visionSwitchLabelless)
                 }
             }
-            NativeSettingsGroup(title: strings.t("settings.group.visualEffects")) {
+            NativeSettingsGroup(title: strings.t(.settingsGroupVisualEffects)) {
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.appearance.visualEffects"),
-                    description: strings.t("settings.appearance.visualEffectsHint"),
+                    title: strings.t(.settingsAppearanceVisualEffects),
+                    description: strings.t(.settingsAppearanceVisualEffectsHint),
                     value: Binding(
                         get: { model.effectiveVisualEffects.rawValue },
                         set: { model.selectVisualEffects(VisualEffects(rawValue: $0)) }),
@@ -89,11 +89,11 @@ struct NativeSettingsAppearanceView: View {
                 }
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.appearance.autoAdaptDisplay"),
-                    description: strings.t("settings.appearance.autoAdaptDisplayHint")
+                    title: strings.t(.settingsAppearanceAutoAdaptDisplay),
+                    description: strings.t(.settingsAppearanceAutoAdaptDisplayHint)
                 ) {
                     Toggle(
-                        strings.t("settings.appearance.autoAdaptDisplay"),
+                        strings.t(.settingsAppearanceAutoAdaptDisplay),
                         isOn: Binding(
                             get: { model.appBool("autoAdaptDisplay", fallback: true) },
                             set: { model.setAutoAdaptDisplay($0) })
@@ -102,11 +102,11 @@ struct NativeSettingsAppearanceView: View {
                 }
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.appearance.fullEffects"),
-                    description: strings.t("settings.appearance.fullEffectsHint")
+                    title: strings.t(.settingsAppearanceFullEffects),
+                    description: strings.t(.settingsAppearanceFullEffectsHint)
                 ) {
                     Toggle(
-                        strings.t("settings.appearance.fullEffects"),
+                        strings.t(.settingsAppearanceFullEffects),
                         isOn: Binding(
                             get: { model.fullEffects },
                             set: { model.setFullEffects($0) })
@@ -114,27 +114,27 @@ struct NativeSettingsAppearanceView: View {
                     .labelsHidden().toggleStyle(.visionSwitchLabelless)
                 }
             }
-            NativeSettingsGroup(title: strings.t("settings.group.accessibility")) {
+            NativeSettingsGroup(title: strings.t(.settingsGroupAccessibility)) {
                 NativeSettingsRow(
-                    title: strings.t("settings.appearance.gainLossColors"),
-                    description: strings.t("settings.appearance.gainLossColorsHint")
+                    title: strings.t(.settingsAppearanceGainLossColors),
+                    description: strings.t(.settingsAppearanceGainLossColorsHint)
                 ) {
                     VisionSelect(
                         selection: Binding(
                             get: { model.appBool("colorblindGainLoss", fallback: false) ? "colorblind" : "classic" },
                             set: { model.updateApp(["colorblindGainLoss": .bool($0 == "colorblind")]) }),
-                        options: gainLossOptions, accessibilityLabel: strings.t("settings.appearance.gainLossColors"),
+                        options: gainLossOptions, accessibilityLabel: strings.t(.settingsAppearanceGainLossColors),
                         expands: true
                     ).frame(width: 200)
                 }
             }
-            NativeSettingsGroup(title: strings.t("nav.portfolio")) {
+            NativeSettingsGroup(title: strings.t(.navPortfolio)) {
                 NativeSettingsRow(
-                    title: strings.t("settings.appearance.assetLogos"),
-                    description: strings.t("settings.appearance.assetLogosHint")
+                    title: strings.t(.settingsAppearanceAssetLogos),
+                    description: strings.t(.settingsAppearanceAssetLogosHint)
                 ) {
                     Toggle(
-                        strings.t("settings.appearance.assetLogos"),
+                        strings.t(.settingsAppearanceAssetLogos),
                         isOn: Binding(
                             get: { model.appBool("assetLogos", fallback: false) },
                             set: { model.updateApp(["assetLogos": .bool($0)]) })

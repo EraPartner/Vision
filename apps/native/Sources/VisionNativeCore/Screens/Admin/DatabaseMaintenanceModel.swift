@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// A column sort of the table data editor (`TableSort`).
@@ -248,7 +248,7 @@ public final class DatabaseMaintenanceModel {
     /// `AdminErrorState` with `dbMaintenance.loadError`.
     public func errorState(strings: any Localizing) -> AdminErrorState? {
         stats.error.map {
-            AdminErrorState(error: $0, fallbackTitle: strings.t("dbMaintenance.loadError"), strings: strings)
+            AdminErrorState(error: $0, fallbackTitle: strings.t(.dbMaintenanceLoadError), strings: strings)
         }
     }
 
@@ -270,7 +270,7 @@ public final class DatabaseMaintenanceModel {
     public func vacuum(table: String?, strings: any Localizing) async {
         guard vacuuming == nil else { return }
         vacuuming = table.map(VacuumTarget.table) ?? .all
-        let label = table ?? strings.t("dbMaintenance.allTables")
+        let label = table ?? strings.t(.dbMaintenanceAllTables)
         do {
             _ = try await service.vacuum(table: table)
             notice = notices.make(.success, "dbMaintenance.vacuumSuccess", detail: label)

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/import` (apps/frontend/src/pages/ImportPage.tsx) in SwiftUI: the page header, the commit
 /// receipt, the bank import card with its dropzone, bank source, custom CSV setup, detected
@@ -27,10 +27,10 @@ public struct ImportExportView: View {
     public var body: some View {
         // ImportPage's `max-w-7xl mx-auto`.
         AdminPage(maxWidth: 1280) {
-            VisionPageHeader(title: strings.t("importPage.title"), subtitle: strings.t("importPage.subtitle"), symbol: symbol)
+            VisionPageHeader(title: strings.t(.importPageTitle), subtitle: strings.t(.importPageSubtitle), symbol: symbol)
             if let receipt = model.commitReceipt {
                 ImportCommitReceiptCard(receipt: receipt, strings: strings) {
-                    shell.navigate(to: receipt.transactionsRoute(filterLabel: strings.t("importPage.importedFilterLabel")))
+                    shell.navigate(to: receipt.transactionsRoute(filterLabel: strings.t(.importPageImportedFilterLabel)))
                 } dismiss: {
                     model.dismissCommitReceipt()
                 }
@@ -70,18 +70,18 @@ public struct ImportExportView: View {
         }
         // `useConfirmDialog`, destructive. The buttons decide; the binding only reads.
         .visionAlert(
-            title: strings.t("importPage.customParser.deleteTitle"),
+            title: strings.t(.importPageCustomParserDeleteTitle),
             message: strings.t(
                 "importPage.customParser.deleteConfirm", ["name": model.pendingParserDelete?.name ?? ""]),
             isPresented: Binding(get: { model.pendingParserDelete != nil }, set: { _ in })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelParserDelete() }
-            VisionDialogAction(strings.t("importPage.customParser.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelParserDelete() }
+            VisionDialogAction(strings.t(.importPageCustomParserDelete), role: .destructive) {
                 Task { await model.confirmParserDelete(strings: strings) }
             }
         }
         .visionAlert(
-            title: strings.t("importHistory.rollbackTitle"),
+            title: strings.t(.importHistoryRollbackTitle),
             message: model.pendingRollback.map { batch in
                 strings.t(
                     "importHistory.rollbackDesc",
@@ -89,8 +89,8 @@ public struct ImportExportView: View {
             },
             isPresented: Binding(get: { model.pendingRollback != nil }, set: { _ in })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelRollback() }
-            VisionDialogAction(strings.t("importHistory.rollbackConfirm"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelRollback() }
+            VisionDialogAction(strings.t(.importHistoryRollbackConfirm), role: .destructive) {
                 Task { await model.confirmRollback(strings: strings) }
             }
         }
@@ -135,7 +135,7 @@ struct ImportCommitReceiptCard: View {
                 .symbolEffect(.bounce, value: receipt)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(strings.t("importPage.commitReceiptTitle"))
+                Text(strings.t(.importPageCommitReceiptTitle))
                     .font(Font.visionTitle3)
                     .accessibilityAddTraits(.isHeader)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -166,8 +166,8 @@ struct ImportCommitReceiptCard: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
-            .accessibilityLabel(strings.t("importPage.dismissCommitReceipt"))
-            .visionTooltip(strings.t("importPage.dismissCommitReceipt"))
+            .accessibilityLabel(strings.t(.importPageDismissCommitReceipt))
+            .visionTooltip(strings.t(.importPageDismissCommitReceipt))
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -200,15 +200,15 @@ struct ImportBankCard: View {
         AdminCard(padding: 24) {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.t("importPage.csvImport"))
+                    Text(strings.t(.importPageCsvImport))
                         .font(.visionCardTitle)
                         .accessibilityAddTraits(.isHeader)
-                    Text(strings.t("importPage.csvImportDesc"))
+                    Text(strings.t(.importPageCsvImportDesc))
                         .font(.body)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 CSVDropzone(
-                    file: model.file, label: strings.t("importPage.csvFile"), strings: strings,
+                    file: model.file, label: strings.t(.importPageCsvFile), strings: strings,
                     choose: { model.chooseFile($0) }, unreadable: { model.fileUnreadable() },
                     remove: { model.removeFile() })
                 bankSource
@@ -232,18 +232,18 @@ struct ImportBankCard: View {
     /// disabled Loading and No banks rows.
     private var bankSourceEntries: [VisionSelectEntry<ImportSource>] {
         var entries: [VisionSelectEntry<ImportSource>] = [
-            .option(VisionSelectOption(value: .auto, title: strings.t("importPage.autoDetect")))
+            .option(VisionSelectOption(value: .auto, title: strings.t(.importPageAutoDetect)))
         ]
         if model.isLoadingAdapters {
             entries.append(
-                .option(VisionSelectOption(value: Self.loadingTag, title: strings.t("importPage.loading"), isDisabled: true)))
+                .option(VisionSelectOption(value: Self.loadingTag, title: strings.t(.importPageLoading), isDisabled: true)))
         } else if let adapters = model.adapters, !adapters.isEmpty {
             for adapter in adapters {
                 entries.append(.option(VisionSelectOption(value: .adapter(adapter.key), title: adapter.name)))
             }
         } else {
             entries.append(
-                .option(VisionSelectOption(value: Self.noneTag, title: strings.t("importPage.noParsers"), isDisabled: true)))
+                .option(VisionSelectOption(value: Self.noneTag, title: strings.t(.importPageNoParsers), isDisabled: true)))
         }
         if let parsers = model.savedParsers, !parsers.isEmpty {
             entries.append(.separator)
@@ -252,18 +252,18 @@ struct ImportBankCard: View {
             }
         }
         entries.append(.separator)
-        entries.append(.option(VisionSelectOption(value: .custom, title: strings.t("importPage.customOther"))))
+        entries.append(.option(VisionSelectOption(value: .custom, title: strings.t(.importPageCustomOther))))
         return entries
     }
 
     private var bankSource: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t("importPage.bankSource"))
+            Text(strings.t(.importPageBankSource))
                 .font(.body.weight(.medium))
             VisionSelect(
                 selection: Binding(get: { model.selection }, set: { model.selectSource($0) }),
-                entries: bankSourceEntries, placeholder: strings.t("importPage.bankSourcePlaceholder"),
-                accessibilityLabel: strings.t("importPage.bankSource"), expands: true
+                entries: bankSourceEntries, placeholder: strings.t(.importPageBankSourcePlaceholder),
+                accessibilityLabel: strings.t(.importPageBankSource), expands: true
             )
             if let status = model.detectionStatus(strings) {
                 Text(status)
@@ -271,7 +271,7 @@ struct ImportBankCard: View {
                     .foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.updatesFrequently)
             }
-            Text(strings.t("importPage.bankHint"))
+            Text(strings.t(.importPageBankHint))
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
         }
@@ -303,12 +303,12 @@ struct ImportBankCard: View {
                             )
                             .monospacedDigit()
                             .foregroundStyle(theme.secondaryLabel)
-                            Text(strings.t("importPage.imported", ["n": String(progress.imported)]))
+                            Text(strings.t(.importPageImported, ["n": String(progress.imported)]))
                                 .foregroundStyle(theme.success)
-                            Text(strings.t("importPage.duplicates", ["n": String(progress.duplicates)]))
+                            Text(strings.t(.importPageDuplicates, ["n": String(progress.duplicates)]))
                                 .foregroundStyle(theme.warning)
                             if progress.errors > 0 {
-                                Text(strings.t("importPage.errors", ["n": String(progress.errors)]))
+                                Text(strings.t(.importPageErrors, ["n": String(progress.errors)]))
                                     .foregroundStyle(theme.destructive)
                             }
                         }
@@ -326,7 +326,7 @@ struct ImportBankCard: View {
                         .symbolEffect(.bounce, value: progress)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(strings.t("importPage.complete")).font(.body.weight(.medium))
+                        Text(strings.t(.importPageComplete)).font(.body.weight(.medium))
                         Text(
                             strings.t(
                                 "importPage.progressSummary",
@@ -348,7 +348,7 @@ struct ImportBankCard: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
                         .accessibilityHidden(true)
-                    Text(strings.t("importPage.failed")).font(.body.weight(.medium))
+                    Text(strings.t(.importPageFailed)).font(.body.weight(.medium))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(theme.destructive)
@@ -356,7 +356,7 @@ struct ImportBankCard: View {
                 .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).fill(theme.destructive.opacity(0.05)))
                 .accessibilityElement(children: .combine)
                 // `role="alert"`.
-                .task(id: progress) { AccessibilityNotification.Announcement(strings.t("importPage.failed")).post() }
+                .task(id: progress) { AccessibilityNotification.Announcement(strings.t(.importPageFailed)).post() }
             }
         }
     }
@@ -372,7 +372,7 @@ struct ImportBankCard: View {
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if model.isImporting {
-                    Button(strings.t("importPage.cancelBtn")) { model.cancelImport() }
+                    Button(strings.t(.importPageCancelBtn)) { model.cancelImport() }
                         .buttonStyle(.vision(.ghost, size: .default))
                 }
                 Button {
@@ -381,10 +381,10 @@ struct ImportBankCard: View {
                     if model.isImporting {
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.small)
-                            Text(strings.t("importPage.importingBtn"))
+                            Text(strings.t(.importPageImportingBtn))
                         }
                     } else {
-                        Label(strings.t("importPage.importBtn"), systemImage: "square.and.arrow.up")
+                        Label(strings.t(.importPageImportBtn), systemImage: "square.and.arrow.up")
                     }
                 }
                 .buttonStyle(.visionPrimary)

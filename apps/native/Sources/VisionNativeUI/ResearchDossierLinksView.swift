@@ -7,11 +7,11 @@ struct ResearchDossierLinksView: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        ResearchCard(title: strings.t("dossiers.links")) {
-            Text(strings.t("dossiers.linksHint")).font(.callout).foregroundStyle(theme.secondaryLabel)
+        ResearchCard(title: strings.t(.dossiersLinks)) {
+            Text(strings.t(.dossiersLinksHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
             ForEach(model.detail?.linkDetails.filter { $0.status == .deleted } ?? []) { item in
                 ResearchDossierMessage(
-                    text: strings.t("dossiers.deletedLink", ["label": item.labelSnapshot, "id": item.historicalId]),
+                    text: strings.t(.dossiersDeletedLink, ["label": item.labelSnapshot, "id": item.historicalId]),
                     kind: .info
                 ) {}
             }
@@ -31,7 +31,7 @@ struct ResearchDossierLinksView: View {
     }
     private var categories: some View {
         ResearchDossierLinkPicker(
-            label: strings.t("dossiers.linkCategories"), items: model.categories,
+            label: strings.t(.dossiersLinkCategories), items: model.categories,
             selected: model.draft?.links.categoryIds ?? [],
             hasError: model.pickerErrors["categories"] != nil, shell: shell
         ) {
@@ -40,7 +40,7 @@ struct ResearchDossierLinksView: View {
     }
     private var investments: some View {
         ResearchDossierLinkPicker(
-            label: strings.t("dossiers.linkInvestments"), items: model.investments,
+            label: strings.t(.dossiersLinkInvestments), items: model.investments,
             selected: model.draft?.links.investmentIds ?? [],
             hasError: model.pickerErrors["investments"] != nil, shell: shell
         ) {
@@ -49,7 +49,7 @@ struct ResearchDossierLinksView: View {
     }
     private var analyses: some View {
         ResearchDossierLinkPicker(
-            label: strings.t("dossiers.linkAnalyses"), items: model.analyses,
+            label: strings.t(.dossiersLinkAnalyses), items: model.analyses,
             selected: model.draft?.links.savedAnalysisIds ?? [], hasError: model.pickerErrors["analyses"] != nil,
             shell: shell
         ) {
@@ -75,13 +75,13 @@ struct ResearchDossierLinkPicker<ID: Hashable & Sendable>: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if hasError { Text(strings.t("dossiers.linksError")).font(.caption).foregroundStyle(theme.destructive) }
+            if hasError { Text(strings.t(.dossiersLinksError)).font(.caption).foregroundStyle(theme.destructive) }
             DisclosureGroup(isExpanded: $isExpanded) {
                 VStack(alignment: .leading, spacing: 10) {
                     if items.count > 8 {
-                        TextField(strings.t("dossiers.searchLinks", ["type": label]), text: $query)
+                        TextField(strings.t(.dossiersSearchLinks, ["type": label]), text: $query)
                             .textFieldStyle(.vision).accessibilityLabel(
-                                strings.t("dossiers.searchLinks", ["type": label]))
+                                strings.t(.dossiersSearchLinks, ["type": label]))
                     }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 8) {
@@ -93,7 +93,7 @@ struct ResearchDossierLinkPicker<ID: Hashable & Sendable>: View {
                                 .toggleStyle(.visionCheckbox).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             if !hasError && visible.isEmpty {
-                                Text(strings.t("dossiers.noMatchingLinks")).font(.caption).foregroundStyle(
+                                Text(strings.t(.dossiersNoMatchingLinks)).font(.caption).foregroundStyle(
                                     theme.secondaryLabel)
                             }
                         }.padding(.vertical, 5)
@@ -102,7 +102,7 @@ struct ResearchDossierLinkPicker<ID: Hashable & Sendable>: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(label).font(.callout.weight(.medium))
-                    Text(strings.t("dossiers.linksSelected", ["count": String(selected.count)])).font(.caption)
+                    Text(strings.t(.dossiersLinksSelected, ["count": String(selected.count)])).font(.caption)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }.padding(12).background(theme.foreground.opacity(0.025), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
@@ -116,27 +116,27 @@ struct ResearchDossierHistoryView: View {
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        ResearchCard(title: strings.t("dossiers.history")) {
-            if model.historyLoading { ProgressView().accessibilityLabel(strings.t("common.loading")) }
+        ResearchCard(title: strings.t(.dossiersHistory)) {
+            if model.historyLoading { ProgressView().accessibilityLabel(strings.t(.commonLoading)) }
             if model.historyError != nil {
-                ResearchDossierMessage(text: strings.t("dossiers.historyError"), kind: .error) {}
+                ResearchDossierMessage(text: strings.t(.dossiersHistoryError), kind: .error) {}
             }
             ForEach(model.history) { version in
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(
-                            strings.t("dossiers.version", ["version": String(version.version)]) + " · "
+                            strings.t(.dossiersVersion, ["version": String(version.version)]) + " · "
                                 + timestamp(version.createdAt)
                         )
                         .font(.callout.weight(.medium))
                         Text(
                             version.snapshot.conclusion.isEmpty
-                                ? strings.t("dossiers.noConclusion") : version.snapshot.conclusion
+                                ? strings.t(.dossiersNoConclusion) : version.snapshot.conclusion
                         )
                         .font(.caption).foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer()
-                    Button(strings.t("dossiers.restore"), systemImage: "arrow.counterclockwise") {
+                    Button(strings.t(.dossiersRestore), systemImage: "arrow.counterclockwise") {
                         model.requestRestore(version.version)
                     }
                     .buttonStyle(.vision(.outline, size: .sm))

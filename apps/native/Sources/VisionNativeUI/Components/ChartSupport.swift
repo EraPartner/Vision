@@ -183,7 +183,7 @@ enum ChartFill {
 }
 
 /// d3's `curveMonotoneX` (the web's `type="monotone"`), for charts drawn as plain paths.
-enum ChartCurve {
+nonisolated enum ChartCurve {
     /// The tangent slope at every point of `points` (sorted by x), Fritsch-Carlson as in d3-shape.
     static func tangents(_ points: [CGPoint]) -> [Double] {
         let count = points.count

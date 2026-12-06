@@ -26,7 +26,7 @@ struct PlannedPaymentFormSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VisionDialogHeader(
-                title: strings.t(form.titleKey), closeLabel: strings.t("common.close"),
+                title: strings.t(form.titleKey), closeLabel: strings.t(.commonClose),
                 onClose: { model.dismissEditor() })
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -55,7 +55,7 @@ struct PlannedPaymentFormSheet: View {
     private var fields: some View {
         VStack(alignment: .leading, spacing: 20) {
             field("plannedForm.nameRequired2", error: .name) {
-                TextField(strings.t("plannedForm.namePlaceholder"), text: $form.name)
+                TextField(strings.t(.plannedFormNamePlaceholder), text: $form.name)
                     .textFieldStyle(.vision)
                     .focused($focused, equals: .name)
                     .onSubmit(save)
@@ -72,14 +72,14 @@ struct PlannedPaymentFormSheet: View {
                     VisionSelect(
                         selection: $form.currency,
                         options: currencyOptions.map { code in VisionSelectOption(value: code, title: code.rawValue) },
-                        accessibilityLabel: strings.t("plannedForm.currency"), expands: true)
+                        accessibilityLabel: strings.t(.plannedFormCurrency), expands: true)
                 }
                 .frame(width: 140)
             }
             directionField
             field("plannedForm.dueDate", error: .dueDate) {
                 VisionDateField(
-                    day: form.dueDate, placeholder: strings.t("plannedForm.pickDate"),
+                    day: form.dueDate, placeholder: strings.t(.plannedFormPickDate),
                     invalid: form.visibleErrorKey(.dueDate) != nil, settings: settings, strings: strings,
                     calendar: model.calendar
                 ) { day in form.setDueDate(day) }
@@ -96,12 +96,12 @@ struct PlannedPaymentFormSheet: View {
             }
             field("txPage.field.tags") {
                 TagField(
-                    pickers: pickers, selected: form.tags, label: strings.t("txPage.field.tags"), strings: strings
+                    pickers: pickers, selected: form.tags, label: strings.t(.txPageFieldTags), strings: strings
                 ) { tags in form.tags = tags }
             }
             field("plannedForm.bankAccountRequired", error: .bank) {
                 AccountPicker(
-                    pickers: pickers, value: form.bankAccount, placeholder: strings.t("plannedForm.bankPlaceholder"),
+                    pickers: pickers, value: form.bankAccount, placeholder: strings.t(.plannedFormBankPlaceholder),
                     invalid: form.visibleErrorKey(.bank) != nil, strings: strings
                 ) { name, id in form.pickAccount(name: name, id: id) }
             }
@@ -117,7 +117,7 @@ struct PlannedPaymentFormSheet: View {
                     .visionTextEditor()
                     .overlay(alignment: .topLeading) {
                         if form.notes.isEmpty {
-                            Text(strings.t("plannedForm.notesPlaceholder2"))
+                            Text(strings.t(.plannedFormNotesPlaceholder2))
                                 .font(VisionControlMetrics.fieldFont)
                                 .foregroundStyle(theme.tertiaryLabel)
                                 .padding(.horizontal, VisionControlMetrics.fieldHorizontalPadding)
@@ -126,10 +126,10 @@ struct PlannedPaymentFormSheet: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .accessibilityLabel(strings.t("plannedForm.notes"))
+                    .accessibilityLabel(strings.t(.plannedFormNotes))
             }
             field("plannedForm.link") {
-                TextField(strings.t("plannedForm.linkPlaceholder"), text: $form.url)
+                TextField(strings.t(.plannedFormLinkPlaceholder), text: $form.url)
                     .textFieldStyle(.vision)
                     .onSubmit(save)
                 helpText("plannedForm.linkDesc")
@@ -157,7 +157,7 @@ struct PlannedPaymentFormSheet: View {
                 ]
             )
             .fillingWidth()
-            .accessibilityLabel(strings.t("plannedForm.direction"))
+            .accessibilityLabel(strings.t(.plannedFormDirection))
             .disabled(form.isLoan)
             helpText(form.directionHelpKey)
         }
@@ -171,15 +171,15 @@ struct PlannedPaymentFormSheet: View {
                     options: [
                         VisionSelectOption(
                             value: OpenAPI.PlannedLoanType.amortizing,
-                            title: strings.t("plannedForm.loanType.amortizing")),
+                            title: strings.t(.plannedFormLoanTypeAmortizing)),
                         VisionSelectOption(
                             value: OpenAPI.PlannedLoanType.fixedPrincipal,
-                            title: strings.t("plannedForm.loanType.fixedPrincipal")),
+                            title: strings.t(.plannedFormLoanTypeFixedPrincipal)),
                         VisionSelectOption(
                             value: OpenAPI.PlannedLoanType.interestOnly,
-                            title: strings.t("plannedForm.loanType.interestOnly")),
+                            title: strings.t(.plannedFormLoanTypeInterestOnly)),
                     ],
-                    accessibilityLabel: strings.t("plannedForm.loanType"), expands: true)
+                    accessibilityLabel: strings.t(.plannedFormLoanType), expands: true)
             }
             HStack(alignment: .top, spacing: 12) {
                 field("plannedForm.loanPrincipal", error: .loanPrincipal) {
@@ -222,11 +222,11 @@ struct PlannedPaymentFormSheet: View {
                         VisionSelectOption(
                             value: frequency, title: strings.t("plannedForm.freq.\(frequency.rawValue)"))
                     },
-                    accessibilityLabel: strings.t("plannedForm.frequency"), expands: true)
+                    accessibilityLabel: strings.t(.plannedFormFrequency), expands: true)
             }
             if form.showsCustomDays {
                 field("plannedForm.repeatEvery", error: .customDays) {
-                    TextField(strings.t("plannedForm.customDaysPlaceholder"), text: $form.customDays)
+                    TextField(strings.t(.plannedFormCustomDaysPlaceholder), text: $form.customDays)
                         .textFieldStyle(.vision)
                         .focused($focused, equals: .customDays)
                         .onSubmit(save)
@@ -235,8 +235,8 @@ struct PlannedPaymentFormSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 field("plannedForm.endDate") {
                     VisionDateField(
-                        day: form.endDate, placeholder: strings.t("plannedForm.freq.none"), allowClear: true,
-                        clearLabel: strings.t("common.clear"), settings: settings, strings: strings,
+                        day: form.endDate, placeholder: strings.t(.plannedFormFreqNone), allowClear: true,
+                        clearLabel: strings.t(.commonClear), settings: settings, strings: strings,
                         calendar: model.calendar
                     ) { day in form.endDate = day }
                 }
@@ -262,7 +262,7 @@ struct PlannedPaymentFormSheet: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently)
-            Button(strings.t("common.cancel")) {
+            Button(strings.t(.commonCancel)) {
                 form.resetErrors()
                 model.dismissEditor()
             }

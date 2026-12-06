@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// One provider row of `/admin/providers` (`ProviderRow`), as text.
@@ -42,7 +42,7 @@ public struct ProviderHealthRow: Equatable, Sendable, Identifiable {
         _ health: OpenAPI.ProviderHealth, settings: NativeAppSettings, strings: any Localizing,
         timeZone: TimeZone = .current
     ) {
-        let never = strings.t("admin.providers.never")
+        let never = strings.t(.adminProvidersNever)
         func timestamp(_ instant: Instant?) -> String {
             guard let instant else { return never }
             return VisionFormat.appDateTime(
@@ -96,7 +96,7 @@ public final class ProviderHealthModel {
     /// `AdminErrorState` with `admin.providers.loadError`.
     public func errorState(strings: any Localizing) -> AdminErrorState? {
         providers.error.map {
-            AdminErrorState(error: $0, fallbackTitle: strings.t("admin.providers.loadError"), strings: strings)
+            AdminErrorState(error: $0, fallbackTitle: strings.t(.adminProvidersLoadError), strings: strings)
         }
     }
 

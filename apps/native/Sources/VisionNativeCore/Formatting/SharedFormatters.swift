@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The one process-wide cache of Foundation formatters. Creating a `DateFormatter` or
 /// `NumberFormatter` costs far more than using one, and period labels, axis ticks and list rows

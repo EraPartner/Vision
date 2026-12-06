@@ -15,8 +15,8 @@ struct TaxProfileSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VisionDialogHeader(
-                title: strings.t("tax.profile.title"), description: strings.t("tax.profile.description"),
-                closeLabel: strings.t("common.close"), onClose: { close() }
+                title: strings.t(.taxProfileTitle), description: strings.t(.taxProfileDescription),
+                closeLabel: strings.t(.commonClose), onClose: { close() }
             )
             .keyboardShortcut(.cancelAction)
             .padding(.horizontal, 24).padding(.top, 24)
@@ -58,7 +58,7 @@ struct TaxProfileSheet: View {
                     if let key = model.validationErrorKey { Text(strings.t(key)).foregroundStyle(theme.destructive) }
                     if let error = model.error {
                         Text(verbatim: error).foregroundStyle(theme.destructive)
-                        Button(strings.t("common.retry")) { Task { await model.flush() } }
+                        Button(strings.t(.commonRetry)) { Task { await model.flush() } }
                             .buttonStyle(.visionOutline)
                     }
                     Group {
@@ -75,7 +75,7 @@ struct TaxProfileSheet: View {
             }
             Divider()
             HStack(spacing: 8) {
-                Button(strings.t("common.back"), systemImage: "chevron.left") { model.back() }
+                Button(strings.t(.commonBack), systemImage: "chevron.left") { model.back() }
                     .buttonStyle(.visionOutline).disabled(model.step == .household)
                 Spacer(minLength: 0)
                 if model.isSaving { ProgressView().controlSize(.small) }
@@ -96,14 +96,14 @@ struct TaxProfileSheet: View {
             note("tax.historical.filedLock.title", "tax.historical.filedLock.desc", year: model.year)
             HStack {
                 if model.isLocked {
-                    Button(strings.t("tax.historical.filedLock.amendCta")) { model.amendFiledYear() }
+                    Button(strings.t(.taxHistoricalFiledLockAmendCta)) { model.amendFiledYear() }
                         .buttonStyle(.visionOutline)
                 } else {
-                    Text(strings.t("tax.historical.filedLock.amendActive")).font(.footnote.weight(.medium))
+                    Text(strings.t(.taxHistoricalFiledLockAmendActive)).font(.footnote.weight(.medium))
                         .foregroundStyle(theme.warning)
                 }
                 if let onUnfile {
-                    Button(strings.t("tax.historical.filedLock.unfileCta", ["year": String(model.year)])) {
+                    Button(strings.t(.taxHistoricalFiledLockUnfileCta, ["year": String(model.year)])) {
                         Task { if await model.flush(), await onUnfile() { model.didUnfile() } }
                     }.buttonStyle(.visionOutline).disabled(model.isSaving)
                 }
@@ -133,7 +133,7 @@ struct TaxProfileSheet: View {
                 options: draft.partners.compactMap { TaxPartnerID($0["id"]) }.map { id in
                     VisionSegmentOption(value: id, title: label(id))
                 }
-            ).accessibilityLabel(strings.t("tax.household.partnerPicker"))
+            ).accessibilityLabel(strings.t(.taxHouseholdPartnerPicker))
         }
     }
     func number(
@@ -201,8 +201,8 @@ struct TaxProfileSheet: View {
     func date(_ key: String, path: [String], optional: Bool = true, optionalBadge: Bool = false) -> some View {
         field(key, optionalBadge: optionalBadge) {
             VisionDateField(
-                day: day(draft.get(path)?.stringValue), placeholder: strings.t("tax.household.activity.wholeYear"),
-                allowClear: optional, clearLabel: strings.t("common.clear"), settings: settings, strings: strings,
+                day: day(draft.get(path)?.stringValue), placeholder: strings.t(.taxHouseholdActivityWholeYear),
+                allowClear: optional, clearLabel: strings.t(.commonClear), settings: settings, strings: strings,
                 calendar: Calendar(identifier: .gregorian)
             ) { day in
                 model.edit { $0.set(path, day.map { .string($0.text(format: .isoDate)) }) }
@@ -217,7 +217,7 @@ struct TaxProfileSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Text(strings.t(key)).font(.subheadline.weight(.medium)).foregroundStyle(theme.foreground)
-                if optionalBadge { VisionBadge(text: strings.t("common.optional"), tone: .outline, small: true) }
+                if optionalBadge { VisionBadge(text: strings.t(.commonOptional), tone: .outline, small: true) }
             }
             content()
             if strings.t(key + ".desc") != key + ".desc" {

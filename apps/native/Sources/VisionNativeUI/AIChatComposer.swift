@@ -25,11 +25,11 @@ struct AIChatComposer: View {
     /// (`h-8 w-auto min-w-40`).
     private var modelSelect: some View {
         HStack(spacing: 8) {
-            Text(strings.t("aiChat.model")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiChatModel)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 .accessibilityHidden(true)
             VisionSelect(
-                selection: modelSelection, entries: modelEntries, placeholder: strings.t("aiChat.selectModel"),
-                accessibilityLabel: strings.t("aiChat.model"), expands: true
+                selection: modelSelection, entries: modelEntries, placeholder: strings.t(.aiChatSelectModel),
+                accessibilityLabel: strings.t(.aiChatModel), expands: true
             )
             .frame(minWidth: 160, maxWidth: 300)
             .fixedSize(horizontal: true, vertical: false)
@@ -45,20 +45,20 @@ struct AIChatComposer: View {
                     isOn: Binding(get: { model.useTools }, set: { model.useTools = $0 })
                 )
                 .toggleStyle(.visionSwitch).fixedSize().disabled(model.composerDisabled || streaming)
-                .accessibilityLabel(strings.t("aiChat.tools"))
+                .accessibilityLabel(strings.t(.aiChatTools))
                 Spacer(minLength: 0)
             }.font(.footnote)
             HStack(alignment: .bottom, spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     if model.draft.isEmpty {
-                        Text(strings.t("aiChat.composerPlaceholder")).foregroundStyle(theme.tertiaryLabel)
+                        Text(strings.t(.aiChatComposerPlaceholder)).foregroundStyle(theme.tertiaryLabel)
                             .padding(.horizontal, 7).padding(.vertical, 9).allowsHitTesting(false)
                     }
                     AIChatDraftEditor(
                         text: Binding(
                             get: { model.draft }, set: { model.draft = AIChatTextLimit.prefix($0, utf16: 4000) }),
                         height: $textHeight, enabled: !model.composerDisabled && !streaming,
-                        label: strings.t("aiChat.composerPlaceholder"), foreground: theme.palette.foreground,
+                        label: strings.t(.aiChatComposerPlaceholder), foreground: theme.palette.foreground,
                         onSend: send
                     )
                     .frame(height: textHeight)
@@ -72,7 +72,7 @@ struct AIChatComposer: View {
                 .accessibilityLabel(strings.t(streaming ? "aiChat.stop" : "aiChat.send"))
             }
             HStack {
-                Text(strings.t("aiChat.enterHint"))
+                Text(strings.t(.aiChatEnterHint))
                 Spacer()
                 Text(String(model.draft.utf16.count) + "/4000").monospacedDigit()
             }.font(.caption).foregroundStyle(theme.tertiaryLabel)

@@ -25,8 +25,8 @@ struct AnalysisResultTable: View {
                     selection: $mode, values: [AnalysisValueDisplayMode.exact, .formatted, .raw],
                     title: { strings.t(Self.modeKey($0)) }, size: .sm
                 )
-                .visionAccessibilityLabel(strings.t("analysis.displayValues")).fixedSize()
-                Text(strings.t("analysis.displayPrecisionHelp")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                .visionAccessibilityLabel(strings.t(.analysisDisplayValues)).fixedSize()
+                Text(strings.t(.analysisDisplayPrecisionHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
             }
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 0) {
@@ -63,7 +63,7 @@ struct AnalysisResultTable: View {
                                 onDrill(row)
                                 return .handled
                             }.accessibilityElement(children: .contain)
-                            .accessibilityAction(named: Text(strings.t("analysis.sourceRows"))) { onDrill?(row) }
+                            .accessibilityAction(named: Text(strings.t(.analysisSourceRows))) { onDrill?(row) }
                     }
                 }.padding(.horizontal, 12).textSelection(.enabled)
             }.overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
@@ -80,9 +80,9 @@ struct AnalysisResultTable: View {
                     )
                     .font(.caption).foregroundStyle(theme.secondaryLabel)
                     Spacer()
-                    Button(strings.t("analysis.previous")) { page = max(0, current - 1) }.disabled(current == 0)
-                    Button(strings.t("analysis.next")) { page = current + 1 }.disabled(current + 1 == pages)
-                }.buttonStyle(.visionOutline).controlSize(.small).accessibilityElement(children: .contain).accessibilityLabel(strings.t("analysis.loadedRows"))
+                    Button(strings.t(.analysisPrevious)) { page = max(0, current - 1) }.disabled(current == 0)
+                    Button(strings.t(.analysisNext)) { page = current + 1 }.disabled(current + 1 == pages)
+                }.buttonStyle(.visionOutline).controlSize(.small).accessibilityElement(children: .contain).accessibilityLabel(strings.t(.analysisLoadedRows))
             }
         }.onChange(of: result) { page = 0 }
     }

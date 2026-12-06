@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The inline row editor (`VirtualDataTable`'s editing row): the Date and Amount editors.
@@ -350,25 +350,25 @@ public final class TransactionsModel {
 
     /// The Account chip: the filtered account's label, else All accounts.
     public func accountChipLabel() -> String {
-        guard let id = filters.accountId else { return strings.t("txPage.filter.allAccounts") }
+        guard let id = filters.accountId else { return strings.t(.txPageFilterAllAccounts) }
         if let account = allAccounts.first(where: { $0.id == id }) { return Self.accountLabel(account) }
-        return strings.t("txPage.filter.allAccounts")
+        return strings.t(.txPageFilterAllAccounts)
     }
 
     /// The Category chip: the filtered category's path, else All categories.
     public func categoryChipLabel() -> String {
-        filters.categoryId.flatMap { pickers.categoryLabel($0) } ?? strings.t("txPage.filter.allCategories")
+        filters.categoryId.flatMap { pickers.categoryLabel($0) } ?? strings.t(.txPageFilterAllCategories)
     }
 
     /// The Date chip: the preset, or the custom range.
     public func dateChipLabel() -> String {
         if let preset = filters.datePreset(today: today, calendar: calendar) { return strings.t(preset.labelKey) }
-        return filters.customDateLabel(format: settings.dateFormat) ?? strings.t("txPage.filter.date.custom")
+        return filters.customDateLabel(format: settings.dateFormat) ?? strings.t(.txPageFilterDateCustom)
     }
 
     /// The Type chip.
     public func typeChipLabel() -> String {
-        filters.transactionType.map { strings.t($0.labelKey) } ?? strings.t("txPage.filter.type.all")
+        filters.transactionType.map { strings.t($0.labelKey) } ?? strings.t(.txPageFilterTypeAll)
     }
 
     /// The banner's descriptor.
@@ -556,7 +556,7 @@ public final class TransactionsModel {
             return
         } catch {
             guard mine == listVersion else { return }
-            let notice = notices.make(.error, "txPage.loadMoreFailed", detail: strings.t("txPage.loadMoreFailedDesc"))
+            let notice = notices.make(.error, "txPage.loadMoreFailed", detail: strings.t(.txPageLoadMoreFailedDesc))
             self.notice = notice
             pendingAction = TransactionPendingAction(noticeID: notice.id, action: .retryLoadMore)
             notices.offerAction(for: notice, titleKey: "common.retry", lifetime: 4, isUndo: false) { [weak self] in
@@ -681,9 +681,9 @@ public final class TransactionsModel {
     public func subtitle() -> String {
         let accounts = pickers.accounts.count
         if accounts > 0 {
-            return strings.t("txPage.countInAccounts", ["n": String(total), "m": String(accounts)])
+            return strings.t(.txPageCountInAccounts, ["n": String(total), "m": String(accounts)])
         }
-        return strings.t("txPage.tableSubtitle", ["n": String(total)])
+        return strings.t(.txPageTableSubtitle, ["n": String(total)])
     }
 
     /// The footer: `table.shownOfFiltered` while column filters hide rows, else
@@ -693,9 +693,9 @@ public final class TransactionsModel {
         let shown = visibleRows.count
         var text =
             !columnFilters.isEmpty && shown != loaded
-            ? strings.t("table.shownOfFiltered", ["shown": String(shown), "total": String(total)])
-            : strings.t("table.loadedOf", ["loaded": String(loaded), "total": String(total)])
-        if hasMore { text += " · " + strings.t("table.scrollForMore") }
+            ? strings.t(.tableShownOfFiltered, ["shown": String(shown), "total": String(total)])
+            : strings.t(.tableLoadedOf, ["loaded": String(loaded), "total": String(total)])
+        if hasMore { text += " · " + strings.t(.tableScrollForMore) }
         return text
     }
 
@@ -1188,8 +1188,8 @@ public final class TransactionsModel {
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return nil }
         switch pendingAction.action {
-        case .undoDelete: return strings.t("common.undo")
-        case .retryLoadMore: return strings.t("common.retry")
+        case .undoDelete: return strings.t(.commonUndo)
+        case .retryLoadMore: return strings.t(.commonRetry)
         }
     }
 

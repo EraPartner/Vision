@@ -10,17 +10,17 @@ struct PortfolioImportHistoryView: View {
     private var strings: any Localizing { shell.strings }
     var body: some View {
         // `Disclosure variant="card"`: a bordered, rounded disclosure inside the session card.
-        DisclosureGroup(strings.t("portfolioImport.session.history.title"), isExpanded: $expanded) {
+        DisclosureGroup(strings.t(.portfolioImportSessionHistoryTitle), isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 14) {
                     if model.isLoading {
                         HStack {
                             ProgressView().controlSize(.small)
-                            Text(strings.t("common.loading"))
+                            Text(strings.t(.commonLoading))
                         }
                     }
                     if let error = model.error {
                         Text(error).foregroundStyle(theme.destructive).textSelection(.enabled)
-                        Button(strings.t("common.retry")) {
+                        Button(strings.t(.commonRetry)) {
                             Task { await model.load(offset: model.offset, force: true) }
                         }.buttonStyle(.visionOutline)
                     }
@@ -30,12 +30,12 @@ struct PortfolioImportHistoryView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(verbatim: batch.sourceFilename ?? batch.adapterName).lineLimit(1)
                                         .truncationMode(.middle)
-                                    Text(strings.t("portfolioImport.session.batch", ["id": String(batch.id.rawValue)]))
+                                    Text(strings.t(.portfolioImportSessionBatch, ["id": String(batch.id.rawValue)]))
                                         .font(.caption).foregroundStyle(theme.secondaryLabel)
                                 }
                                 Spacer()
                                 if batch.canRollback {
-                                    Button(strings.t("portfolioImport.session.history.rollback")) {
+                                    Button(strings.t(.portfolioImportSessionHistoryRollback)) {
                                         model.pendingRollback = batch
                                     }
                                     .buttonStyle(.visionOutline).controlSize(.small)
@@ -46,14 +46,14 @@ struct PortfolioImportHistoryView: View {
                         }
                         if page.total > PortfolioImportHistoryModel.pageSize {
                             HStack {
-                                Button(strings.t("common.previous")) {
+                                Button(strings.t(.commonPrevious)) {
                                     Task {
                                         await model.load(
                                             offset: max(0, model.offset - PortfolioImportHistoryModel.pageSize))
                                     }
                                 }.buttonStyle(.visionOutline)
                                     .disabled(model.isBusy || model.isLoading || model.offset == 0)
-                                Button(strings.t("common.next")) {
+                                Button(strings.t(.commonNext)) {
                                     Task {
                                         await model.load(offset: model.offset + PortfolioImportHistoryModel.pageSize)
                                     }
@@ -69,15 +69,15 @@ struct PortfolioImportHistoryView: View {
         .visionInsetPanel(padding: 12, cornerRadius: DesignTokens.Radius.card, bordered: true)
         .task(id: expanded) { if expanded { await model.load(offset: model.offset) } }
             .visionAlert(
-                title: strings.t("portfolioImport.session.history.rollbackTitle"),
+                title: strings.t(.portfolioImportSessionHistoryRollbackTitle),
                 message: strings.t(
                     "portfolioImport.session.history.rollbackDescription",
                     ["file": model.pendingRollback?.sourceFilename ?? model.pendingRollback?.adapterName ?? ""]),
                 isPresented: Binding(
                     get: { model.pendingRollback != nil }, set: { if !$0 { model.pendingRollback = nil } })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.pendingRollback = nil }
-                VisionDialogAction(strings.t("portfolioImport.session.history.rollback"), role: .destructive) {
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.pendingRollback = nil }
+                VisionDialogAction(strings.t(.portfolioImportSessionHistoryRollback), role: .destructive) {
                     guard let id = model.pendingRollback?.id else { return }
                     Task { await model.rollback(batchId: id) }
                 }.disabled(isLocked || model.isBusy)

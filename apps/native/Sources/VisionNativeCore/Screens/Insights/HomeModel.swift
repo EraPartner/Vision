@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 public struct HomeCategorySlice: Identifiable, Equatable, Sendable {
@@ -374,7 +374,7 @@ public final class HomeModel {
                 route: InsightsRoutes.drill(categoryIds: [id], label: name))
         }
         if !uncategorisedRows.isEmpty {
-            let label = strings.t("txPage.field.uncategorized")
+            let label = strings.t(.txPageFieldUncategorized)
             slices.append(
                 HomeCategorySlice(
                     id: "uncategorised", name: label, count: uncategorisedRows.count,
@@ -382,7 +382,7 @@ public final class HomeModel {
         }
         let others = sorted.dropFirst(5)
         if !others.isEmpty {
-            let label = strings.t("dashboard.other")
+            let label = strings.t(.dashboardOther)
             slices.append(
                 HomeCategorySlice(
                     id: "other", name: label, count: others.reduce(0) { $0 + $1.value.count },

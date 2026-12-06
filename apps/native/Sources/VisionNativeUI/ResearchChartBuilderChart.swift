@@ -1,7 +1,7 @@
 import SwiftUI
 import VisionNativeCore
 
-struct ResearchChartBuilderMark: Identifiable, Equatable {
+nonisolated struct ResearchChartBuilderMark: Identifiable, Equatable {
     let id: String
     let label: String
     let kind: ResearchChartSeriesKind

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct PortfolioTaxView: View {
     let model: PortfolioTaxModel
@@ -40,8 +40,8 @@ public struct PortfolioTaxView: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 header
                 if let error = tax.routeLoadError ?? tax.overview.error ?? model.error ?? tax.dashboard.error {
-                    Text(strings.t("tax.page.loadError", ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                    Text(strings.t(.taxPageLoadError, ["msg": error])).foregroundStyle(theme.destructive)
+                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                 } else if let overview, let data {
                     content(data, overview: overview)
                 } else {
@@ -52,7 +52,7 @@ public struct PortfolioTaxView: View {
                 }
                 if !model.settingsLoaded, let error = model.adjustmentsError {
                     Text(error).foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                 }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -123,7 +123,7 @@ public struct PortfolioTaxView: View {
 
     private var header: some View {
         VisionPageHeader(
-            title: strings.t("tax.portfolioTitle"), subtitle: strings.t("tax.portfolioDesc"), symbol: Self.symbol
+            title: strings.t(.taxPortfolioTitle), subtitle: strings.t(.taxPortfolioDesc), symbol: Self.symbol
         ) {
             if let overview, tax.overview.error == nil {
                 TaxYearSwitcherView(
@@ -131,16 +131,16 @@ public struct PortfolioTaxView: View {
                     actions: tax.actions, shell: shell)
                 // YearActionsMenu: filing and CSV export are visible buttons beside the switcher.
                 if TaxYearPresentation.metadata(overview)["filing"]?.objectValue == nil {
-                    Button(strings.t("tax.yearActions.markFiled"), systemImage: "lock") { filing = true }
+                    Button(strings.t(.taxYearActionsMarkFiled), systemImage: "lock") { filing = true }
                         .buttonStyle(.visionOutline).disabled(tax.actions.isSaving)
                 }
-                Button(strings.t("tax.yearActions.exportCsv"), systemImage: "arrow.down.document") {
+                Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
                     Task { await tax.exportYearCsv() }
                 }.buttonStyle(.visionOutline).disabled(tax.actions.isSaving || tax.isExporting)
                 actionsMenu(overview)
             }
             // PortfolioTaxPage always shows the button; the sheet needs loaded data, so it waits for it.
-            Button(strings.t("tax.manualAdjustments"), systemImage: "slider.horizontal.3") {
+            Button(strings.t(.taxManualAdjustments), systemImage: "slider.horizontal.3") {
                 model.beginAdjustments(numberFormat: shell.settings.numberFormat)
             }.buttonStyle(.visionPrimary)
                 .disabled(
@@ -156,9 +156,9 @@ public struct PortfolioTaxView: View {
             Button(strings.t(data?.hasProfile == true ? "tax.menu.editProfile" : "tax.menu.setupProfile")) {
                 tax.profile.begin(overview: overview)
             }
-            Button(strings.t("tax.menu.customize"), systemImage: "square.grid.2x2") { customize = true }
+            Button(strings.t(.taxMenuCustomize), systemImage: "square.grid.2x2") { customize = true }
             Divider()
-            Text(strings.t("tax.yearActions.menuLabel", ["year": String(overview.year)]))
+            Text(strings.t(.taxYearActionsMenuLabel, ["year": String(overview.year)]))
             if !filed {
                 Button(
                     strings.t(frozen ? "tax.yearActions.unfreeze" : "tax.yearActions.freeze"), systemImage: "snowflake"
@@ -166,21 +166,21 @@ public struct PortfolioTaxView: View {
                     Task { await perform(frozen ? .unfreeze : .freeze) }
                 }
             } else {
-                Button(strings.t("tax.yearActions.unmarkFiled"), systemImage: "lock.open") {
+                Button(strings.t(.taxYearActionsUnmarkFiled), systemImage: "lock.open") {
                     Task { await perform(.unfile) }
                 }
             }
             Divider()
-            Button(strings.t("tax.yearActions.viewHistory"), systemImage: "clock.arrow.circlepath") { history = true }
+            Button(strings.t(.taxYearActionsViewHistory), systemImage: "clock.arrow.circlepath") { history = true }
                 .disabled(!overview.hasSnapshot && !filed && !frozen)
-            Button(strings.t("tax.yearActions.exportCsv"), systemImage: "arrow.down.document") {
+            Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
                 Task { await tax.exportYearCsv() }
             }.disabled(tax.isExporting)
         } label: {
             Image(systemName: "ellipsis")
         }
         .visionMoreActionsMenu()
-        .accessibilityLabel(strings.t("tax.menu.label"))
+        .accessibilityLabel(strings.t(.taxMenuLabel))
         .disabled(tax.actions.isSaving || model.isSavingAdjustments)
     }
 
@@ -189,20 +189,20 @@ public struct PortfolioTaxView: View {
         if overview.isHistorical { historicalBanner(overview) }
         if !data.isEmpty {
             // TaxDisclaimerBanner: an info `Alert`, not a titled card.
-            VisionCallout(title: strings.t("tax.portfolioDisclaimerTitle")) {
-                Text(strings.t("tax.portfolioDisclaimerText"))
+            VisionCallout(title: strings.t(.taxPortfolioDisclaimerTitle)) {
+                Text(strings.t(.taxPortfolioDisclaimerText))
             }
         }
         if !data.unconvertedCurrencies.isEmpty {
-            Text(strings.t("tax.fxUnavailable", ["currencies": data.unconvertedCurrencies.map(\.rawValue).joined(separator: ", ")]))
+            Text(strings.t(.taxFxUnavailable, ["currencies": data.unconvertedCurrencies.map(\.rawValue).joined(separator: ", ")]))
                 .font(.footnote).foregroundStyle(theme.warning)
         }
         if data.isEmpty {
             TaxCard {
                 VisionEmptyState(
-                    symbol: Self.symbol, title: strings.t("tax.noData"), description: strings.t("tax.noDataDesc")
+                    symbol: Self.symbol, title: strings.t(.taxNoData), description: strings.t(.taxNoDataDesc)
                 ) {
-                    Button(strings.t("tax.noDataCta")) { shell.navigate(to: "/portfolio") }.buttonStyle(.visionOutline)
+                    Button(strings.t(.taxNoDataCta)) { shell.navigate(to: "/portfolio") }.buttonStyle(.visionOutline)
                 }
             }
         } else {
@@ -242,7 +242,7 @@ public struct PortfolioTaxView: View {
                 }
             }
             if data.hasInKindIncomeUnclassified {
-                Text(strings.t("tax.inKindIncomeUnclassified")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxInKindIncomeUnclassified)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             if model.widgets.isVisible("belgianRules") { PortfolioTaxRulesView(data: data, shell: shell) }
         }
@@ -254,15 +254,15 @@ public struct PortfolioTaxView: View {
             Text(strings.t("tax.historical.banner." + status + "Desc", ["year": String(overview.year)]))
                 .foregroundStyle(theme.secondaryLabel)
             if let reference = TaxYearPresentation.metadata(overview)["filing"]?["reference"]?.stringValue {
-                Text(strings.t("tax.historical.banner.filedReferencePrefix") + " " + reference).font(.caption)
+                Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.caption)
             }
             HStack {
                 if status == "estimate" {
-                    Button(strings.t("tax.historical.banner.createCta", ["year": String(overview.year)])) {
+                    Button(strings.t(.taxHistoricalBannerCreateCta, ["year": String(overview.year)])) {
                         Task { await perform(.createSnapshot) }
                     }.disabled(tax.actions.isSaving)
                 }
-                Button(strings.t("tax.historical.banner.returnCta", ["year": String(overview.liveYear)])) {
+                Button(strings.t(.taxHistoricalBannerReturnCta, ["year": String(overview.liveYear)])) {
                     shell.replaceQuery("year", with: String(overview.liveYear))
                 }
             }

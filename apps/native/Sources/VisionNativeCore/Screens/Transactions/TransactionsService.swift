@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The API calls of `/transactions` (apps/frontend/src/lib/api/transactions.ts,
 /// attachments.ts, recipients.ts and the settings the page reads), so tests can use a fake.

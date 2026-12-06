@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// Server-staged rows stay immutable: this review maps complete instrument groups.
 public struct PortfolioImportReviewView: View {
@@ -15,15 +15,15 @@ public struct PortfolioImportReviewView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(
-                    title: strings.t("portfolioImport.review.title"),
-                    subtitle: strings.t("portfolioImport.review.subtitle"),
+                    title: strings.t(.portfolioImportReviewTitle),
+                    subtitle: strings.t(.portfolioImportReviewSubtitle),
                     symbol: VisionPageSymbol.of("/portfolio/import", fallback: "briefcase")
                 ) {
                     if model.preview != nil {
                         VisionBadge(
-                            text: strings.t("portfolioImport.review.matched", ["n": String(model.matchedCount)]))
+                            text: strings.t(.portfolioImportReviewMatched, ["n": String(model.matchedCount)]))
                         if model.unresolvedCount > 0 {
-                            Text(strings.t("portfolioImport.review.unresolved", ["n": String(model.unresolvedCount)]))
+                            Text(strings.t(.portfolioImportReviewUnresolved, ["n": String(model.unresolvedCount)]))
                                 .font(.caption).foregroundStyle(theme.warning)
                         }
                     }
@@ -32,9 +32,9 @@ public struct PortfolioImportReviewView: View {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
                 } else if let error = model.error {
                     AdminCard {
-                        Text(strings.t("importPage.failed")).font(.headline)
+                        Text(strings.t(.importPageFailed)).font(.headline)
                         Text(verbatim: error).foregroundStyle(theme.destructive).textSelection(.enabled)
-                        Button(strings.t("common.retry")) {
+                        Button(strings.t(.commonRetry)) {
                             Task {
                                 if let id = model.batchId {
                                     await model.load(batchId: id, force: true)
@@ -71,7 +71,7 @@ public struct PortfolioImportReviewView: View {
         model.requiresAccountRepair && !model.brokerAccounts.contains { $0.id == model.selectedRepairBrokerId }
     }
     private var routing: String {
-        if routingUnavailable { return strings.t("portfolioImport.review.routingUnavailable") }
+        if routingUnavailable { return strings.t(.portfolioImportReviewRoutingUnavailable) }
         let one = model.tradeCount == 1 ? "One" : ""
         if let broker = model.routingAccountName {
             return strings.t(
@@ -80,7 +80,7 @@ public struct PortfolioImportReviewView: View {
         return strings.t("portfolioImport.review.routingUnassigned\(one)", ["count": String(model.tradeCount)])
     }
     private var repairOptions: [VisionSelectOption<AccountID?>] {
-        [VisionSelectOption<AccountID?>(value: nil, title: strings.t("addPortTxn.broker.unassigned"))]
+        [VisionSelectOption<AccountID?>(value: nil, title: strings.t(.addPortTxnBrokerUnassigned))]
             + model.brokerAccounts.map { VisionSelectOption<AccountID?>(value: $0.id, title: $0.displayName ?? $0.name) }
     }
     private var footer: some View {
@@ -88,17 +88,17 @@ public struct PortfolioImportReviewView: View {
             HStack(alignment: .bottom) {
                 if model.requiresAccountRepair {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t("portfolioImport.review.cashAccount")).font(.callout.weight(.medium))
+                        Text(strings.t(.portfolioImportReviewCashAccount)).font(.callout.weight(.medium))
                         VisionSelect(
                             selection: Binding(
                                 get: { model.selectedRepairBrokerId }, set: { model.selectedRepairBrokerId = $0 }),
-                            options: repairOptions, accessibilityLabel: strings.t("portfolioImport.review.cashAccount"),
+                            options: repairOptions, accessibilityLabel: strings.t(.portfolioImportReviewCashAccount),
                             expands: true
                         ).frame(maxWidth: 360).disabled(model.isBusy)
                     }
                 }
                 Spacer()
-                Button(strings.t("common.cancel")) { shell.navigate(to: "/portfolio") }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonCancel)) { shell.navigate(to: "/portfolio") }.buttonStyle(.visionOutline)
                 Button {
                     Task {
                         if await model.commit() {
@@ -107,7 +107,7 @@ public struct PortfolioImportReviewView: View {
                     }
                 } label: {
                     if model.isBusy { ProgressView().controlSize(.small) }
-                    Text(strings.t("portfolioImport.review.commit"))
+                    Text(strings.t(.portfolioImportReviewCommit))
                 }.buttonStyle(.visionPrimary).disabled(!model.canCommit)
             }
         }
@@ -124,11 +124,11 @@ private struct PortfolioImportPreviewGroupView: View {
     private var strings: any Localizing { shell.strings }
     private var unresolved: Bool { !group.isCash && group.investmentId == nil }
     private var title: String {
-        if group.isCash { return strings.t("portfolioImport.review.cashMovements") }
+        if group.isCash { return strings.t(.portfolioImportReviewCashMovements) }
         if let name = group.investmentName {
             return group.investmentSymbol.map { "\(name) (\($0))" } ?? name
         }
-        return group.rawSymbol ?? group.rawName ?? strings.t("portfolioImport.review.unknownInstrument")
+        return group.rawSymbol ?? group.rawName ?? strings.t(.portfolioImportReviewUnknownInstrument)
     }
     private var holdings: [PortfolioInvestment] {
         model.investments.filter {
@@ -147,18 +147,18 @@ private struct PortfolioImportPreviewGroupView: View {
             }
             if !group.resolvableRowIds.isEmpty {
                 HStack {
-                    Text(strings.t("portfolioImport.review.holding")).font(.subheadline.weight(.medium))
+                    Text(strings.t(.portfolioImportReviewHolding)).font(.subheadline.weight(.medium))
                     Button {
                         search = ""
                         choosing = true
                     } label: {
-                        Text(group.investmentName ?? strings.t("combobox.investment.placeholder"))
+                        Text(group.investmentName ?? strings.t(.comboboxInvestmentPlaceholder))
                         Image(systemName: "chevron.up.chevron.down")
                     }.buttonStyle(.visionOutline).popover(isPresented: $choosing) {
                         VStack(alignment: .leading, spacing: 10) {
-                            TextField(strings.t("combobox.investment.search"), text: $search).textFieldStyle(.vision)
+                            TextField(strings.t(.comboboxInvestmentSearch), text: $search).textFieldStyle(.vision)
                             if holdings.isEmpty {
-                                Text(strings.t("combobox.investment.empty")).foregroundStyle(theme.secondaryLabel)
+                                Text(strings.t(.comboboxInvestmentEmpty)).foregroundStyle(theme.secondaryLabel)
                             }
                             ScrollView {
                                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -183,7 +183,7 @@ private struct PortfolioImportPreviewGroupView: View {
                         }.padding(12).frame(width: 360)
                     }
                     if unresolved {
-                        Button(strings.t("portfolioImport.review.createNew"), systemImage: "plus.circle") {
+                        Button(strings.t(.portfolioImportReviewCreateNew), systemImage: "plus.circle") {
                             Task { await model.createNew(group: group) }
                         }.buttonStyle(.visionOutline)
                     }

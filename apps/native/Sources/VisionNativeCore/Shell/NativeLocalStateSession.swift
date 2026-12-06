@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// One factory graph's authority to mutate the shell's local storage (`NativeRawStateStore`).
 /// A restore drains accepted writes and holds late receipt handlers until it either resumes

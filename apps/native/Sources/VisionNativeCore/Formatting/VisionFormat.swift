@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The web app's number and date formatting (apps/frontend/src/utils/currency.ts and
 /// lib/dateUtils.ts) for native screens. JavaScript's `Intl` and Foundation both use ICU

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 public enum ResearchReadKey {
@@ -32,7 +32,7 @@ public enum ResearchReadKey {
     }
     private struct Pending {
         let id: UUID
-        let task: Task<any Sendable, Error>
+        let task: Task<any Sendable, any Error>
     }
     /// The most answers kept at once. Search results, quotes and chart series are keyed by what
     /// was asked, so without a bound every query typed would stay in memory for the session.

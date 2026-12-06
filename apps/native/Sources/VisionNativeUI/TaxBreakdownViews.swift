@@ -60,10 +60,10 @@ struct TaxComputationFlowView: View {
 
     private var grossStage: TaxFlowStage {
         TaxFlowStage(
-            id: "gross", label: strings.t("tax.card.profileGrossIncome"), amount: c.grossIncome, tone: theme.gain,
-            note: strings.t("tax.card.profileGrossIncome.desc"), weight: 1,
+            id: "gross", label: strings.t(.taxCardProfileGrossIncome), amount: c.grossIncome, tone: theme.gain,
+            note: strings.t(.taxCardProfileGrossIncomeDesc), weight: 1,
             then: TaxFlowGroup(
-                heading: strings.t("tax.flow.opGroup.deductions"),
+                heading: strings.t(.taxFlowOpGroupDeductions),
                 items: [
                     operation("tax.pit.row.employeeSS", c.employeeSocialSecurity, "−"),
                     operation("tax.profile.field.professionalExpenses", c.professionalExpenses, "−"),
@@ -73,23 +73,23 @@ struct TaxComputationFlowView: View {
 
     private var taxableStage: TaxFlowStage {
         TaxFlowStage(
-            id: "taxable", label: strings.t("tax.pit.row.taxableIncome"), amount: c.taxableIncome,
-            tone: theme.foreground, then: TaxFlowGroup(prose: strings.t("tax.flow.op.brackets")))
+            id: "taxable", label: strings.t(.taxPitRowTaxableIncome), amount: c.taxableIncome,
+            tone: theme.foreground, then: TaxFlowGroup(prose: strings.t(.taxFlowOpBrackets)))
     }
 
     private var federalStage: TaxFlowStage {
         TaxFlowStage(
-            id: "federal", label: strings.t("tax.pit.row.federalAfter"), amount: c.federalPITAfterReductions,
+            id: "federal", label: strings.t(.taxPitRowFederalAfter), amount: c.federalPITAfterReductions,
             tone: theme.loss,
             then: TaxFlowGroup(items: [operation("tax.pit.row.communalSurcharge", c.communalSurcharge, "+")]))
     }
 
     private var totalPITStage: TaxFlowStage {
         TaxFlowStage(
-            id: "totalPit", label: strings.t("tax.pit.row.totalPIT"), amount: c.totalPIT, tone: theme.loss,
-            chip: strings.t("tax.card.monthlyTaxReserve") + " · " + money(c.monthlyTaxReserve), weight: 1,
+            id: "totalPit", label: strings.t(.taxPitRowTotalPIT), amount: c.totalPIT, tone: theme.loss,
+            chip: strings.t(.taxCardMonthlyTaxReserve) + " · " + money(c.monthlyTaxReserve), weight: 1,
             then: TaxFlowGroup(
-                heading: strings.t("tax.flow.opGroup.alsoOwed"),
+                heading: strings.t(.taxFlowOpGroupAlsoOwed),
                 items: [
                     operation("tax.pit.row.employeeSS", c.employeeSocialSecurity, "+"),
                     operation("tax.pit.row.specialSS", c.specialSocialSecurityContribution, "+"),
@@ -100,7 +100,7 @@ struct TaxComputationFlowView: View {
     private var burdenStage: TaxFlowStage {
         let locale = shell.settings.numberFormat.locale
         let effective = c.effectiveRate.map { VisionFormat.percent($0, digits: 1, locale: locale) } ?? "—"
-        let netOut = strings.t("tax.flow.op.netOut")
+        let netOut = strings.t(.taxFlowOpNetOut)
         var then = TaxFlowGroup(prose: netOut)
         // The prose line stays a line of its own; the spouse row and the net professional amounts
         // that the household gross adds (Astra report 1, finding 47), when there are any, follow it.
@@ -115,21 +115,21 @@ struct TaxComputationFlowView: View {
             then = TaxFlowGroup(items: [TaxFlowOperation(id: "netOut", label: netOut, amount: nil, sign: "")] + added)
         }
         return TaxFlowStage(
-            id: "burden", label: strings.t("tax.pit.row.totalBurden"), amount: c.totalTaxBurden, tone: theme.loss,
-            chip: strings.t("tax.masthead.meta.effectiveBurden") + " · " + effective, weight: 1, then: then)
+            id: "burden", label: strings.t(.taxPitRowTotalBurden), amount: c.totalTaxBurden, tone: theme.loss,
+            chip: strings.t(.taxMastheadMetaEffectiveBurden) + " · " + effective, weight: 1, then: then)
     }
 
     private var netStage: TaxFlowStage {
         TaxFlowStage(
-            id: "net", label: strings.t("tax.card.netTakeHome"), amount: c.netTakeHome,
+            id: "net", label: strings.t(.taxCardNetTakeHome), amount: c.netTakeHome,
             tone: (c.netTakeHome ?? 0) >= 0 ? theme.gain : theme.loss,
-            note: strings.t("tax.card.netTakeHome.desc"), weight: 2)
+            note: strings.t(.taxCardNetTakeHomeDesc), weight: 2)
     }
 
     var body: some View {
         TaxCard(
-            title: strings.t("tax.flow.title"),
-            description: strings.t("tax.flow.description", ["year": String(overview.year)])
+            title: strings.t(.taxFlowTitle),
+            description: strings.t(.taxFlowDescription, ["year": String(overview.year)])
         ) {
             let all = stages
             VStack(alignment: .leading, spacing: 0) {
@@ -144,14 +144,14 @@ struct TaxComputationFlowView: View {
     /// Figures that sit outside the personal-income-tax chain (`KeyValueRows`).
     private var coda: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t("tax.flow.coda.title")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+            Text(strings.t(.taxFlowCodaTitle)).font(.caption).foregroundStyle(theme.tertiaryLabel)
             codaRow(
-                strings.t("tax.pit.row.portfolioTaxesYear", ["year": String(overview.year)]), portfolioTaxes,
+                strings.t(.taxPitRowPortfolioTaxesYear, ["year": String(overview.year)]), portfolioTaxes,
                 tone: theme.loss)
             Divider().opacity(0.5)
-            codaRow(strings.t("tax.pit.row.totalTaxInclPortfolio"), totalIncludingPortfolio, tone: theme.primary)
+            codaRow(strings.t(.taxPitRowTotalTaxInclPortfolio), totalIncludingPortfolio, tone: theme.primary)
             Divider().opacity(0.5)
-            codaRow(strings.t("tax.pit.row.totalWithPropertyEstimate"), totalIncludingProperty, tone: theme.primary)
+            codaRow(strings.t(.taxPitRowTotalWithPropertyEstimate), totalIncludingProperty, tone: theme.primary)
         }
         .padding(.top, 16)
         .overlay(alignment: .top) { Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1) }
@@ -356,7 +356,7 @@ struct TaxPITBreakdownView: View {
     var body: some View {
         TaxCard {
             VisionDisclosure(
-                title: strings.t("tax.pit.title"),
+                title: strings.t(.taxPitTitle),
                 isExpanded: Binding(
                     get: { expanded },
                     set: { value in
@@ -365,12 +365,12 @@ struct TaxPITBreakdownView: View {
                     })
             ) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(strings.t("tax.pit.description")).foregroundStyle(theme.secondaryLabel)
-                    Text(strings.t("tax.pit.tooltip")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.taxPitDescription)).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.taxPitTooltip)).font(.caption).foregroundStyle(theme.secondaryLabel)
                     HStack {
-                        Text(strings.t("tax.pit.table.component"))
+                        Text(strings.t(.taxPitTableComponent))
                         Spacer()
-                        Text(strings.t("tax.pit.table.amount"))
+                        Text(strings.t(.taxPitTableAmount))
                     }.font(.caption.weight(.semibold)).padding(.top, 10)
                     ForEach(rows, id: \.0) { key, amount, tone in
                         VStack(alignment: .leading, spacing: 2) {
@@ -404,51 +404,51 @@ struct TaxCurrentInputsView: View {
     var body: some View {
         let inputs = data.currentInputs
         let c = overview.calculation
-        TaxCard(title: strings.t("tax.profile.currentInputs"), description: strings.t("tax.profile.currentInputs.desc"))
+        TaxCard(title: strings.t(.taxProfileCurrentInputs), description: strings.t(.taxProfileCurrentInputsDesc))
         {
-            LabeledContent(strings.t("tax.profile.field.employmentType")) {
+            LabeledContent(strings.t(.taxProfileFieldEmploymentType)) {
                 VisionBadge(text: strings.t("tax.profile.employment." + inputs.employmentType + ".label"))
             }
             TaxMoneyRow(
-                title: strings.t("tax.profile.field.grossAnnualIncome"), amount: inputs.grossAnnualIncome, shell: shell)
+                title: strings.t(.taxProfileFieldGrossAnnualIncome), amount: inputs.grossAnnualIncome, shell: shell)
             TaxMoneyRow(
-                title: strings.t("tax.profile.field.otherTaxableIncome"), amount: inputs.otherTaxableIncome,
+                title: strings.t(.taxProfileFieldOtherTaxableIncome), amount: inputs.otherTaxableIncome,
                 shell: shell)
             if inputs.professionalExpenseMethod == "lump_sum" {
                 LabeledContent(
-                    strings.t("tax.profile.field.professionalExpenses"),
-                    value: strings.t("tax.profile.field.professionalExpenses.lump"))
+                    strings.t(.taxProfileFieldProfessionalExpenses),
+                    value: strings.t(.taxProfileFieldProfessionalExpensesLump))
             } else {
                 TaxMoneyRow(
-                    title: strings.t("tax.profile.field.professionalExpenses"),
+                    title: strings.t(.taxProfileFieldProfessionalExpenses),
                     amount: inputs.actualProfessionalExpenses, shell: shell)
             }
             LabeledContent(
-                strings.t("tax.profile.field.dependents"),
+                strings.t(.taxProfileFieldDependents),
                 value:
-                    "\(inputs.dependentChildren) \(strings.t("tax.profile.field.children")) / \(inputs.dependentOtherPersons) \(strings.t("tax.profile.field.others"))"
+                    "\(inputs.dependentChildren) \(strings.t(.taxProfileFieldChildren)) / \(inputs.dependentOtherPersons) \(strings.t(.taxProfileFieldOthers))"
             )
             TaxMoneyRow(
-                title: strings.t("tax.profile.field.personalExemption"), amount: c.personalExemptionAmount, shell: shell
+                title: strings.t(.taxProfileFieldPersonalExemption), amount: c.personalExemptionAmount, shell: shell
             )
             LabeledContent(
-                strings.t("tax.profile.field.disabilityExemptions"),
+                strings.t(.taxProfileFieldDisabilityExemptions),
                 value: strings.t(inputs.isDisabled || inputs.isSpouseDisabled ? "common.applied" : "common.none"))
             Divider()
             TaxMoneyRow(
-                title: strings.t("tax.pit.row.federalAfter"), amount: c.federalPITAfterReductions, shell: shell,
+                title: strings.t(.taxPitRowFederalAfter), amount: c.federalPITAfterReductions, shell: shell,
                 strong: true, tone: theme.loss)
             TaxMoneyRow(
-                title: strings.t("tax.pit.row.communalSurcharge"), amount: c.communalSurcharge, shell: shell,
+                title: strings.t(.taxPitRowCommunalSurcharge), amount: c.communalSurcharge, shell: shell,
                 tone: theme.loss)
             TaxMoneyRow(
-                title: strings.t("tax.pit.row.employeeSS"), amount: c.employeeSocialSecurity, shell: shell,
+                title: strings.t(.taxPitRowEmployeeSS), amount: c.employeeSocialSecurity, shell: shell,
                 tone: theme.loss)
             TaxMoneyRow(
-                title: strings.t("tax.pit.row.specialSS"), amount: c.specialSocialSecurityContribution, shell: shell,
+                title: strings.t(.taxPitRowSpecialSS), amount: c.specialSocialSecurityContribution, shell: shell,
                 tone: theme.loss)
             TaxMoneyRow(
-                title: strings.t("tax.pit.row.totalBurden"), amount: c.totalTaxBurden, shell: shell, strong: true)
+                title: strings.t(.taxPitRowTotalBurden), amount: c.totalTaxBurden, shell: shell, strong: true)
         }
     }
 }
@@ -479,7 +479,7 @@ struct TaxHouseholdBreakdownView: View {
         if !data.householdBreakdownRows.isEmpty, partners.count > 1 {
             TaxCard {
                 VisionDisclosure(
-                    title: strings.t("tax.householdBreakdown.title"),
+                    title: strings.t(.taxHouseholdBreakdownTitle),
                     isExpanded: Binding(
                         get: { expanded },
                         set: { value in
@@ -488,13 +488,13 @@ struct TaxHouseholdBreakdownView: View {
                         })
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(strings.t("tax.householdBreakdown.description", ["year": String(overview.year)]))
+                        Text(strings.t(.taxHouseholdBreakdownDescription, ["year": String(overview.year)]))
                             .foregroundStyle(theme.secondaryLabel)
                         TaxTableViewport(isPrinting: printLayout) {
                             Grid(alignment: .leading, horizontalSpacing: printLayout ? 10 : 24, verticalSpacing: 10) {
                                 GridRow {
                                     // `<Table>` is `w-full`: the component column takes the spare width.
-                                    Text(strings.t("tax.pit.table.component")).font(.caption.weight(.semibold))
+                                    Text(strings.t(.taxPitTableComponent)).font(.caption.weight(.semibold))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     ForEach(partners, id: \.partnerId) { partner in
                                         Text(
@@ -502,7 +502,7 @@ struct TaxHouseholdBreakdownView: View {
                                                 partner.partnerId.rawValue, overview: overview, strings: strings)
                                         ).font(.caption.weight(.semibold))
                                     }
-                                    Text(strings.t("tax.householdBreakdown.column.household")).font(
+                                    Text(strings.t(.taxHouseholdBreakdownColumnHousehold)).font(
                                         .caption.weight(.semibold))
                                 }
                                 ForEach(data.householdBreakdownRows) { row in
@@ -520,14 +520,14 @@ struct TaxHouseholdBreakdownView: View {
                                 }
                                 if let recorded = data.recordedIncomeByPartner {
                                     Divider().gridCellColumns(partners.count + 2)
-                                    GridRow { Text(strings.t("tax.householdBreakdown.recorded.title")).font(.headline) }
+                                    GridRow { Text(strings.t(.taxHouseholdBreakdownRecordedTitle)).font(.headline) }
                                     GridRow {
-                                        Text(strings.t("tax.householdBreakdown.recorded.entered"))
+                                        Text(strings.t(.taxHouseholdBreakdownRecordedEntered))
                                         ForEach(partners, id: \.partnerId) { partner in amount(partner.grossIncome) }
                                         amount(overview.result.totals.grossIncome)
                                     }
                                     GridRow {
-                                        Text(strings.t("tax.householdBreakdown.recorded.transactions"))
+                                        Text(strings.t(.taxHouseholdBreakdownRecordedTransactions))
                                         ForEach(partners, id: \.partnerId) { partner in
                                             amount(partner.partnerId == .a ? recorded.A : recorded.B)
                                         }
@@ -537,17 +537,17 @@ struct TaxHouseholdBreakdownView: View {
                             }.frame(minWidth: printLayout ? nil : 620, alignment: .leading)
                         }
                         if data.recordedIncomeByPartner != nil {
-                            Text(strings.t("tax.householdBreakdown.recorded.note")).font(.caption).foregroundStyle(
+                            Text(strings.t(.taxHouseholdBreakdownRecordedNote)).font(.caption).foregroundStyle(
                                 theme.secondaryLabel)
                         }
                         LabeledContent(
-                            strings.t("tax.householdBreakdown.assessment"),
+                            strings.t(.taxHouseholdBreakdownAssessment),
                             value: strings.t("tax.household.assessment.mode." + overview.result.assessment.mode.rawValue))
                         if overview.result.assessment.mode == .joint {
-                            LabeledContent(strings.t("tax.householdBreakdown.quotient"), value: quotientDescription)
+                            LabeledContent(strings.t(.taxHouseholdBreakdownQuotient), value: quotientDescription)
                             if overview.result.quotient.applied {
                                 TaxMoneyRow(
-                                    title: strings.t("tax.householdBreakdown.quotient.benefit"),
+                                    title: strings.t(.taxHouseholdBreakdownQuotientBenefit),
                                     amount: overview.result.quotient.benefit, shell: shell, tone: theme.gain)
                             }
                         }
@@ -565,7 +565,7 @@ struct TaxHouseholdBreakdownView: View {
     private var quotientDescription: String {
         let q = overview.result.quotient
         guard q.applied, let from = q.fromPartnerId, let to = q.toPartnerId else {
-            return strings.t("tax.householdBreakdown.quotient.notApplied")
+            return strings.t(.taxHouseholdBreakdownQuotientNotApplied)
         }
         return strings.t(
             "tax.householdBreakdown.quotient.transfer",
@@ -610,10 +610,10 @@ extension TaxPITBreakdownView {
             return [label, numeric]
         }
         return NativeTaxPrintTable.make(
-            id: "tax.pit", title: strings.t("tax.pit.title"), description: strings.t("tax.pit.description"),
-            notes: [strings.t("tax.pit.tooltip")],
+            id: "tax.pit", title: strings.t(.taxPitTitle), description: strings.t(.taxPitDescription),
+            notes: [strings.t(.taxPitTooltip)],
             columns: [
-                .init(text: strings.t("tax.pit.table.component")), .init(text: strings.t("tax.pit.table.amount")),
+                .init(text: strings.t(.taxPitTableComponent)), .init(text: strings.t(.taxPitTableAmount)),
             ],
             rows: printedRows, shell: shell, width: width)
     }
@@ -622,11 +622,11 @@ extension TaxPITBreakdownView {
 extension TaxHouseholdBreakdownView {
     @MainActor func printTable(width: CGFloat) -> NSView? {
         guard !data.householdBreakdownRows.isEmpty, partners.count > 1 else { return nil }
-        var columns = [NativeTaxPrintCell(text: strings.t("tax.pit.table.component"))]
+        var columns = [NativeTaxPrintCell(text: strings.t(.taxPitTableComponent))]
         columns += partners.map {
             NativeTaxPrintCell(text: TaxYearPresentation.partner($0.partnerId.rawValue, overview: overview, strings: strings))
         }
-        columns.append(.init(text: strings.t("tax.householdBreakdown.column.household")))
+        columns.append(.init(text: strings.t(.taxHouseholdBreakdownColumnHousehold)))
         var printedRows: [[NativeTaxPrintCell]] = data.householdBreakdownRows.map { row in
             let title = strings.t(
                 row.key == "taxableIncome" ? "tax.pit.row.taxableIncome" : "tax.householdBreakdown.row." + row.key)
@@ -636,14 +636,14 @@ extension TaxHouseholdBreakdownView {
             return cells
         }
         if let recorded = data.recordedIncomeByPartner {
-            var heading = [NativeTaxPrintCell(text: strings.t("tax.householdBreakdown.recorded.title"), strong: true)]
+            var heading = [NativeTaxPrintCell(text: strings.t(.taxHouseholdBreakdownRecordedTitle), strong: true)]
             heading += Array(repeating: NativeTaxPrintCell(text: ""), count: columns.count - 1)
             printedRows.append(heading)
-            var entered = [NativeTaxPrintCell(text: strings.t("tax.householdBreakdown.recorded.entered"))]
+            var entered = [NativeTaxPrintCell(text: strings.t(.taxHouseholdBreakdownRecordedEntered))]
             entered += partners.map { printAmount($0.grossIncome) }
             entered.append(printAmount(overview.result.totals.grossIncome))
             printedRows.append(entered)
-            var transactions = [NativeTaxPrintCell(text: strings.t("tax.householdBreakdown.recorded.transactions"))]
+            var transactions = [NativeTaxPrintCell(text: strings.t(.taxHouseholdBreakdownRecordedTransactions))]
             transactions += partners.map { printAmount($0.partnerId == .a ? recorded.A : recorded.B) }
             transactions.append(printAmount(recorded.A + recorded.B))
             printedRows.append(transactions)
@@ -656,8 +656,8 @@ extension TaxHouseholdBreakdownView {
                 shell: shell, width: width, id: "tax.household.footer")
         }
         return NativeTaxPrintTable.make(
-            id: "tax.household", title: strings.t("tax.householdBreakdown.title"),
-            description: strings.t("tax.householdBreakdown.description", ["year": String(overview.year)]),
+            id: "tax.household", title: strings.t(.taxHouseholdBreakdownTitle),
+            description: strings.t(.taxHouseholdBreakdownDescription, ["year": String(overview.year)]),
             columns: columns, rows: printedRows, shell: shell, width: width, footer: footer)
     }
 
@@ -682,17 +682,17 @@ private struct TaxHouseholdPrintFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if hasRecordedIncome {
-                Text(strings.t("tax.householdBreakdown.recorded.note")).font(.caption).foregroundStyle(
+                Text(strings.t(.taxHouseholdBreakdownRecordedNote)).font(.caption).foregroundStyle(
                     theme.secondaryLabel)
             }
             LabeledContent(
-                strings.t("tax.householdBreakdown.assessment"),
+                strings.t(.taxHouseholdBreakdownAssessment),
                 value: strings.t("tax.household.assessment.mode." + overview.result.assessment.mode.rawValue))
             if overview.result.assessment.mode == .joint {
-                LabeledContent(strings.t("tax.householdBreakdown.quotient"), value: quotientDescription)
+                LabeledContent(strings.t(.taxHouseholdBreakdownQuotient), value: quotientDescription)
                 if overview.result.quotient.applied {
                     TaxMoneyRow(
-                        title: strings.t("tax.householdBreakdown.quotient.benefit"),
+                        title: strings.t(.taxHouseholdBreakdownQuotientBenefit),
                         amount: overview.result.quotient.benefit, shell: shell, tone: theme.gain)
                 }
             }

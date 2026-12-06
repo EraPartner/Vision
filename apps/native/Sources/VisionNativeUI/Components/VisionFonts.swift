@@ -6,7 +6,7 @@ import VisionNativeCore
 /// the system font). The bundled TrueType files (the web's latin subsets, OFL-1.1) are
 /// registered for this process on first use; without one, text falls back to the web stack's
 /// next face.
-enum VisionFonts {
+nonisolated enum VisionFonts {
     static let displayName = "Fraunces-SemiBold"
 
     /// Every bundled face in `Resources/Fonts`: Fraunces 400/600/700 and Inter 400, 400 italic,
@@ -17,19 +17,21 @@ enum VisionFonts {
     ]
 
     /// The bundled faces that are usable by PostScript name, after registering the files once.
-    private static let registered: Set<String> = {
+    private nonisolated static let registered: Set<String> = registeredFaces()
+
+    private nonisolated static func registeredFaces() -> Set<String> {
         var available = Set<String>()
         for name in bundledFaces {
             guard let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
             else { continue }
             if CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-                || CTFontCreateWithName(name as CFString, 12, nil).postScriptName == name
+                || (CTFontCopyPostScriptName(CTFontCreateWithName(name as CFString, 12, nil)) as String?) == name
             {
                 available.insert(name)
             }
         }
         return available
-    }()
+    }
 
     /// `type-large-title`, `type-title-1/2/3`: Fraunces 600 at the web size, scaled with
     /// Dynamic Type relative to `style`.
@@ -40,7 +42,7 @@ enum VisionFonts {
     }
 
     /// The Inter face for a CSS weight (400, 500, 600 and 700 are bundled; others round to them).
-    static func bodyFaceName(weight: Int) -> String {
+    nonisolated static func bodyFaceName(weight: Int) -> String {
         switch weight {
         case ..<450: return "Inter-Regular"
         case ..<550: return "Inter-Medium"
@@ -51,7 +53,7 @@ enum VisionFonts {
 
     /// `type-headline`, `-body`, `-callout`, `-footnote`, `-caption`: Inter at the web size and
     /// weight, scaled with Dynamic Type relative to `style`. Falls back to the system font.
-    static func body(_ size: CGFloat, weight: Int = 400, relativeTo style: Font.TextStyle) -> Font {
+    nonisolated static func body(_ size: CGFloat, weight: Int = 400, relativeTo style: Font.TextStyle) -> Font {
         let name = bodyFaceName(weight: weight)
         return registered.contains(name)
             ? Font.custom(name, size: size, relativeTo: style)
@@ -68,7 +70,7 @@ enum VisionFonts {
         }
     }
 
-    private static func systemWeight(_ weight: Int) -> Font.Weight {
+    private nonisolated static func systemWeight(_ weight: Int) -> Font.Weight {
         switch weight {
         case ..<450: return .regular
         case ..<550: return .medium

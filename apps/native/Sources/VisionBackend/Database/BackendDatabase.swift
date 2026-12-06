@@ -1,5 +1,5 @@
 import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The Swift backend's connection to the live database file (ADR-270 decision 4). One actor
 /// runs every statement, reads and writes alike, so a handler's body is never interleaved

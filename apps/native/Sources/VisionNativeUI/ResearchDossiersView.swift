@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct ResearchDossiersView: View {
     let model: ResearchDossiersModel
@@ -18,25 +18,25 @@ public struct ResearchDossiersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VisionPageHeader(
-                    title: strings.t("dossiers.title"), subtitle: strings.t("dossiers.subtitle"),
+                    title: strings.t(.dossiersTitle), subtitle: strings.t(.dossiersSubtitle),
                     symbol: VisionPageSymbol.of("/research/dossiers", fallback: "book")
                 ) {
                     Menu {
-                        Button(strings.t("dossiers.exportAll"), systemImage: "arrow.down.doc") {
+                        Button(strings.t(.dossiersExportAll), systemImage: "arrow.down.doc") {
                             Task { await model.exportAll() }
                         }
                     } label: {
                         Image(systemName: "ellipsis")
                     }
                     .visionMoreActionsMenu()
-                    .accessibilityLabel(strings.t("dossiers.menu"))
-                    Button(strings.t("dossiers.new"), systemImage: "plus") { model.requestNew() }
+                    .accessibilityLabel(strings.t(.dossiersMenu))
+                    Button(strings.t(.dossiersNew), systemImage: "plus") { model.requestNew() }
                         .buttonStyle(.visionPrimary)
                 }
                 if let error = model.error {
                     ResearchDossierMessage(text: strings.t(error), kind: .error) {
                         if model.conflict && model.selectedId != nil {
-                            Button(strings.t("dossiers.reloadLatest")) { model.requestReloadLatest() }
+                            Button(strings.t(.dossiersReloadLatest)) { model.requestReloadLatest() }
                                 .buttonStyle(.vision(.outline, size: .sm))
                         }
                     }
@@ -68,14 +68,14 @@ public struct ResearchDossiersView: View {
     }
     private var list: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("dossiers.list")).font(.headline).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.dossiersList)).font(.headline).foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
             if model.listLoading {
-                ProgressView().frame(maxWidth: .infinity).accessibilityLabel(strings.t("common.loading"))
+                ProgressView().frame(maxWidth: .infinity).accessibilityLabel(strings.t(.commonLoading))
             }
             if let error = model.listError {
                 ResearchDossierMessage(text: strings.t(error), kind: .error) {
-                    Button(strings.t("common.retry")) { Task { await model.retryList() } }
+                    Button(strings.t(.commonRetry)) { Task { await model.retryList() } }
                         .buttonStyle(.vision(.outline, size: .sm))
                 }
             }
@@ -84,7 +84,7 @@ public struct ResearchDossiersView: View {
                     // `EmptyState size="compact"` with the page icon (`PAGE_ICONS["/research/dossiers"]`).
                     VisionEmptyState(
                         symbol: VisionPageSymbol.of("/research/dossiers", fallback: "book"),
-                        title: strings.t("dossiers.empty"), compact: true
+                        title: strings.t(.dossiersEmpty), compact: true
                     ) {}
                 }
             }
@@ -97,7 +97,7 @@ public struct ResearchDossiersView: View {
                             Text(item.title).font(.body.weight(model.selectedId == item.id ? .medium : .regular))
                             Text(
                                 strings.t("dossiers.workspace." + item.workspace.rawValue) + " · "
-                                    + strings.t("dossiers.version", ["version": String(item.version)])
+                                    + strings.t(.dossiersVersion, ["version": String(item.version)])
                             )
                             .font(.caption).foregroundStyle(theme.secondaryLabel)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -109,7 +109,7 @@ public struct ResearchDossiersView: View {
                 .visionCardBackground()
             if model.total > 500 {
                 HStack {
-                    Button(strings.t("dossiers.previous")) { Task { await model.previousPage() } }
+                    Button(strings.t(.dossiersPrevious)) { Task { await model.previousPage() } }
                         .buttonStyle(.vision(.outline, size: .sm)).disabled(
                         model.listOffset == 0)
                     Text(
@@ -121,23 +121,23 @@ public struct ResearchDossiersView: View {
                             ])
                     )
                     .font(.caption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
-                    Button(strings.t("dossiers.next")) { Task { await model.nextPage() } }
+                    Button(strings.t(.dossiersNext)) { Task { await model.nextPage() } }
                         .buttonStyle(.vision(.outline, size: .sm)).disabled(
                         model.listOffset + 500 >= model.total)
                 }
             }
-        }.accessibilityElement(children: .contain).accessibilityLabel(strings.t("dossiers.list"))
+        }.accessibilityElement(children: .contain).accessibilityLabel(strings.t(.dossiersList))
     }
     @ViewBuilder private var editor: some View {
         VStack(alignment: .leading, spacing: 24) {
             if model.selectedId != nil && model.detailLoading {
                 ResearchCard {
-                    ProgressView().frame(maxWidth: .infinity).accessibilityLabel(strings.t("common.loading"))
+                    ProgressView().frame(maxWidth: .infinity).accessibilityLabel(strings.t(.commonLoading))
                 }
             }
             if model.selectedId != nil, let error = model.detailError {
                 ResearchDossierMessage(text: strings.t(error), kind: .error) {
-                    Button(strings.t("common.retry")) { Task { await model.retryDetail() } }
+                    Button(strings.t(.commonRetry)) { Task { await model.retryDetail() } }
                         .buttonStyle(.vision(.outline, size: .sm))
                 }
             }
@@ -151,7 +151,7 @@ public struct ResearchDossiersView: View {
                     VisionEmptyState(
                         symbol: VisionPageSymbol.of("/research/dossiers", fallback: "book"),
                         title: strings.t(model.items.isEmpty ? "dossiers.empty" : "dossiers.select"),
-                        description: model.items.isEmpty ? strings.t("dossiers.emptyHint") : nil
+                        description: model.items.isEmpty ? strings.t(.dossiersEmptyHint) : nil
                     ) {}
                 }
             }

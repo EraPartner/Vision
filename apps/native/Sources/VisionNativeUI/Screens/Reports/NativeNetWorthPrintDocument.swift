@@ -1,7 +1,7 @@
 import AppKit
 import Charts
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// Immutable section blocks for the native paginator; no page loaders, scrolling,
 /// interactive chart bindings, table load-more callbacks, or live model references.
@@ -134,8 +134,8 @@ private enum NativeNetWorthPrintTablePart {
     static func accountColumns(_ presentation: NativeNetWorthPrintPresentation, width: CGFloat) -> [CGFloat] {
         let snapshot = presentation.snapshot
         let labels =
-            (snapshot.accounts ?? []).map { $0.label ?? snapshot.strings.t("networth.byAccount.unassigned") }
-            + [snapshot.strings.t("networth.byAccount.displayedTotal")]
+            (snapshot.accounts ?? []).map { $0.label ?? snapshot.strings.t(.networthByAccountUnassigned) }
+            + [snapshot.strings.t(.networthByAccountDisplayedTotal)]
         let amounts =
             (snapshot.accounts ?? []).map { presentation.money($0.total) }
             + (snapshot.accountTotal.map { [presentation.money($0)] } ?? [])
@@ -180,24 +180,24 @@ private struct NativeNetWorthPrintTablePartView: View {
         switch part {
         case .accountsHeader:
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("networth.byAccount.title")).font(.headline)
-                Text(strings.t("networth.byAccount.description")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.networthByAccountTitle)).font(.headline)
+                Text(strings.t(.networthByAccountDescription)).font(.callout).foregroundStyle(theme.secondaryLabel)
                 Divider()
             }
         case .account(let row):
             HStack(alignment: .top, spacing: NativeNetWorthPrintTableLayout.spacing) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.label ?? strings.t("networth.byAccount.unassigned")).font(.headline)
+                    Text(row.label ?? strings.t(.networthByAccountUnassigned)).font(.headline)
                     if row.accountId == nil {
-                        Text(strings.t("networth.byAccount.unassignedHint")).font(.caption).foregroundStyle(
+                        Text(strings.t(.networthByAccountUnassignedHint)).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                     } else if let type = row.type {
                         Text(strings.t("accounts.type." + type)).font(.caption).foregroundStyle(theme.secondaryLabel)
                     }
                     if abs(row.cash) > Decimal.literal("0.005"), abs(row.holdings) > Decimal.literal("0.005") {
                         Text(
-                            strings.t("networth.byAccount.cash") + " " + presentation.money(row.cash)
-                                + " · " + strings.t("networth.byAccount.holdings") + " "
+                            strings.t(.networthByAccountCash) + " " + presentation.money(row.cash)
+                                + " · " + strings.t(.networthByAccountHoldings) + " "
                                 + presentation.money(row.holdings)
                         ).font(.caption).foregroundStyle(theme.secondaryLabel)
                     }
@@ -214,10 +214,10 @@ private struct NativeNetWorthPrintTablePartView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top, spacing: NativeNetWorthPrintTableLayout.spacing) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(strings.t("networth.byAccount.displayedTotal")).font(.headline)
+                            Text(strings.t(.networthByAccountDisplayedTotal)).font(.headline)
                             Text(
                                 abs(difference) < Decimal.literal("0.005")
-                                    ? strings.t("networth.byAccount.matches")
+                                    ? strings.t(.networthByAccountMatches)
                                     : strings.t(
                                         difference > 0 ? "networth.byAccount.above" : "networth.byAccount.below")
                                         + " " + presentation.money(abs(difference))
@@ -230,14 +230,14 @@ private struct NativeNetWorthPrintTablePartView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if abs(difference) >= Decimal.literal("0.005") {
-                        Text(strings.t("networth.byAccount.differenceHint")).font(.caption).foregroundStyle(
+                        Text(strings.t(.networthByAccountDifferenceHint)).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }
             }
         case .historyHeader:
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("networth.dailyBreakdown")).font(.headline)
+                Text(strings.t(.networthDailyBreakdown)).font(.headline)
                 historyCells(row: nil)
                 Divider()
             }
@@ -248,7 +248,7 @@ private struct NativeNetWorthPrintTablePartView: View {
             Text(strings.t(snapshot.tableQuery.isNarrowed ? "table.noFilterResults" : "table.noData"))
         case .historyFooter:
             VStack(alignment: .leading, spacing: 6) {
-                if snapshot.tableFetchingMore { Text(strings.t("table.loadingMore")).font(.footnote) }
+                if snapshot.tableFetchingMore { Text(strings.t(.tableLoadingMore)).font(.footnote) }
                 Text(historyFooter).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 if let error = snapshot.tableError { Text(verbatim: error).foregroundStyle(theme.destructive) }
             }
@@ -286,7 +286,7 @@ private struct NativeNetWorthPrintTablePartView: View {
                 ["shown": String(snapshot.tableRows.count), "total": String(snapshot.tableTotal)])
             : strings.t(
                 "table.loadedOf", ["loaded": String(snapshot.tableLoadedCount), "total": String(snapshot.tableTotal)])
-        if snapshot.tableHasMore { text += " · " + strings.t("table.scrollForMore") }
+        if snapshot.tableHasMore { text += " · " + strings.t(.tableScrollForMore) }
         return text
     }
 }
@@ -305,24 +305,24 @@ public struct NativeNetWorthPrintSectionView: View {
         switch section {
         case .header:
             VisionPageHeader(
-                title: strings.t("networth.title"), subtitle: "",
+                title: strings.t(.networthTitle), subtitle: "",
                 symbol: VisionPageSymbol.of("/portfolio/net-worth", fallback: "wallet.pass")) {}
         case .emptyState:
             AdminCard {
-                Text(strings.t("networth.emptyTitle")).font(.headline)
-                Text(strings.t("networth.emptyDescription")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.networthEmptyTitle)).font(.headline)
+                Text(strings.t(.networthEmptyDescription)).foregroundStyle(theme.secondaryLabel)
                 if !snapshot.isOnline {
-                    Text(strings.t("portfolio.refreshPricesOffline")).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioRefreshPricesOffline)).foregroundStyle(theme.secondaryLabel)
                 }
             }
         case .stalePrices:
             AdminCard {
                 Label(
-                    strings.t("portfolio.stalePricesBanner", ["n": String(snapshot.stalePriceCount)]),
+                    strings.t(.portfolioStalePricesBanner, ["n": String(snapshot.stalePriceCount)]),
                     systemImage: "exclamationmark.triangle"
                 ).foregroundStyle(theme.warning)
                 if !snapshot.isOnline {
-                    Text(strings.t("portfolio.refreshPricesOffline")).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioRefreshPricesOffline)).foregroundStyle(theme.secondaryLabel)
                 }
             }
         case .hero: hero
@@ -362,18 +362,18 @@ public struct NativeNetWorthPrintSectionView: View {
     }
     private var identity: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t("networth.title")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.networthTitle)).font(.caption).foregroundStyle(theme.secondaryLabel)
             Text(presentation.money(snapshot.data.current.netWorth)).font(.system(size: 40, weight: .semibold))
                 .monospacedDigit()
             HStack {
                 Text(presentation.money(snapshot.data.monthlyChange, signed: true)).monospacedDigit()
                 Text("(" + presentation.percent(snapshot.data.monthlyChangePercent) + ")")
-                Text(strings.t("networth.thisMonth"))
+                Text(strings.t(.networthThisMonth))
             }.font(.callout).foregroundStyle(tone(snapshot.data.monthlyChange))
             if let stamp = snapshot.priceFreshness {
                 Text(
                     stamp.isEmpty
-                        ? strings.t("networth.investmentPricesNotFetched")
+                        ? strings.t(.networthInvestmentPricesNotFetched)
                         : strings.t(
                             "networth.investmentPricesAsOf",
                             [
@@ -384,7 +384,7 @@ public struct NativeNetWorthPrintSectionView: View {
                 )
                 .font(.caption).foregroundStyle(theme.tertiaryLabel)
             }
-            Text(strings.t("networth.sinceStart")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+            Text(strings.t(.networthSinceStart)).font(.caption).foregroundStyle(theme.tertiaryLabel)
             if let change = snapshot.allTimeChange {
                 HStack {
                     Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
@@ -399,8 +399,8 @@ public struct NativeNetWorthPrintSectionView: View {
             valueBar("networth.assets", value: snapshot.assets ?? 0, gain: true)
             if (snapshot.assets ?? 0) > Decimal.literal("0.005") {
                 Text(
-                    strings.t("networth.liquid") + " " + presentation.money(snapshot.data.current.liquid)
-                        + " · " + strings.t("networth.investments") + " "
+                    strings.t(.networthLiquid) + " " + presentation.money(snapshot.data.current.liquid)
+                        + " · " + strings.t(.networthInvestments) + " "
                         + presentation.money(snapshot.data.current.investments)
                 )
                 .font(.caption).foregroundStyle(theme.tertiaryLabel)
@@ -430,16 +430,16 @@ public struct NativeNetWorthPrintSectionView: View {
     }
     private var accounts: some View {
         AdminCard {
-            Text(strings.t("networth.byAccount.title")).font(.headline)
-            Text(strings.t("networth.byAccount.description")).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.networthByAccountTitle)).font(.headline)
+            Text(strings.t(.networthByAccountDescription)).font(.callout).foregroundStyle(theme.secondaryLabel)
             if let rows = snapshot.accounts {
-                if rows.isEmpty { Text(strings.t("networth.byAccount.none")) }
+                if rows.isEmpty { Text(strings.t(.networthByAccountNone)) }
                 ForEach(rows) { row in
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(row.label ?? strings.t("networth.byAccount.unassigned")).font(.headline)
+                            Text(row.label ?? strings.t(.networthByAccountUnassigned)).font(.headline)
                             if row.accountId == nil {
-                                Text(strings.t("networth.byAccount.unassignedHint")).font(.caption).foregroundStyle(
+                                Text(strings.t(.networthByAccountUnassignedHint)).font(.caption).foregroundStyle(
                                     theme.secondaryLabel)
                             } else if let type = row.type {
                                 Text(strings.t("accounts.type." + type)).font(.caption).foregroundStyle(
@@ -448,8 +448,8 @@ public struct NativeNetWorthPrintSectionView: View {
                             if abs(row.cash) > Decimal.literal("0.005"), abs(row.holdings) > Decimal.literal("0.005")
                             {
                                 Text(
-                                    strings.t("networth.byAccount.cash") + " " + presentation.money(row.cash)
-                                        + " · " + strings.t("networth.byAccount.holdings") + " "
+                                    strings.t(.networthByAccountCash) + " " + presentation.money(row.cash)
+                                        + " · " + strings.t(.networthByAccountHoldings) + " "
                                         + presentation.money(row.holdings)
                                 )
                                 .font(.caption).foregroundStyle(theme.secondaryLabel)
@@ -463,10 +463,10 @@ public struct NativeNetWorthPrintSectionView: View {
                 if let total = snapshot.accountTotal, let difference = snapshot.accountDifference {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(strings.t("networth.byAccount.displayedTotal")).font(.headline)
+                            Text(strings.t(.networthByAccountDisplayedTotal)).font(.headline)
                             Text(
                                 abs(difference) < Decimal.literal("0.005")
-                                    ? strings.t("networth.byAccount.matches")
+                                    ? strings.t(.networthByAccountMatches)
                                     : strings.t(
                                         difference > 0 ? "networth.byAccount.above" : "networth.byAccount.below") + " "
                                         + presentation.money(abs(difference))
@@ -478,12 +478,12 @@ public struct NativeNetWorthPrintSectionView: View {
                         Text(presentation.money(total)).monospacedDigit()
                     }
                     if abs(difference) >= Decimal.literal("0.005") {
-                        Text(strings.t("networth.byAccount.differenceHint")).font(.caption).foregroundStyle(
+                        Text(strings.t(.networthByAccountDifferenceHint)).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }
             } else if snapshot.accountsError != nil {
-                Text(strings.t("networth.byAccount.unavailable")).foregroundStyle(theme.warning)
+                Text(strings.t(.networthByAccountUnavailable)).foregroundStyle(theme.warning)
             } else {
                 ProgressView()
             }
@@ -494,8 +494,8 @@ public struct NativeNetWorthPrintSectionView: View {
         let dates = snapshot.displaySnapshots.map(\.date.description)
         let index = Dictionary(dates.enumerated().map { ($1, Double($0)) }, uniquingKeysWith: { first, _ in first })
         return AdminCard {
-            Text(strings.t("networth.overTime")).font(.headline)
-            Text(strings.t("networth.chartDesc")).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.networthOverTime)).font(.headline)
+            Text(strings.t(.networthChartDesc)).font(.callout).foregroundStyle(theme.secondaryLabel)
             Chart {
                 ForEach(snapshot.series) { line in
                     ForEach(line.points) { point in
@@ -580,7 +580,7 @@ public struct NativeNetWorthPrintSectionView: View {
     private var table: some View {
         VStack(alignment: .leading, spacing: 8) {
             AdminCard {
-                Text(strings.t("networth.dailyBreakdown")).font(.headline)
+                Text(strings.t(.networthDailyBreakdown)).font(.headline)
                 HStack {
                     ForEach(snapshot.tableColumns, id: \.self) { column in
                         Text(strings.t(column.titleKey)).font(
@@ -603,7 +603,7 @@ public struct NativeNetWorthPrintSectionView: View {
                     }
                     Divider()
                 }
-                if snapshot.tableFetchingMore { Text(strings.t("table.loadingMore")).font(.footnote) }
+                if snapshot.tableFetchingMore { Text(strings.t(.tableLoadingMore)).font(.footnote) }
                 Text(tableFooter).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             if let error = snapshot.tableError { Text(verbatim: error).foregroundStyle(theme.destructive) }
@@ -620,7 +620,7 @@ public struct NativeNetWorthPrintSectionView: View {
                 ["shown": String(snapshot.tableRows.count), "total": String(snapshot.tableTotal)])
             : strings.t(
                 "table.loadedOf", ["loaded": String(snapshot.tableLoadedCount), "total": String(snapshot.tableTotal)])
-        if snapshot.tableHasMore { text += " · " + strings.t("table.scrollForMore") }
+        if snapshot.tableHasMore { text += " · " + strings.t(.tableScrollForMore) }
         return text
     }
     private func tableColor(_ row: NetWorthTableRow, column: NetWorthColumn) -> Color {

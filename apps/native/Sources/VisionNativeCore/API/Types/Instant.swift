@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A point in time decoded from the wire's ISO 8601 timestamp (OpenAPI `format: date-time`). It
 /// wraps the `Date` and keeps the exact text it was read from, which is what it encodes back, so a

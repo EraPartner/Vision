@@ -81,7 +81,7 @@ public actor NativeSettingsPersistence {
     private var allRead = false
     private var suspended = false
     private var retired = false
-    private var tails: [String: Task<NativeSettingsRecord, Error>] = [:]
+    private var tails: [String: Task<NativeSettingsRecord, any Error>] = [:]
     public init(service: any NativeSettingsService) { self.service = service }
     public func readAll() async throws -> NativeSettingsSnapshot {
         guard !retired, !suspended else { throw CancellationError() }

@@ -4,8 +4,8 @@ import VisionNativeCore
 extension TaxProfileSheet {
     var householdStep: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(strings.t("tax.household.section.title")).font(.headline)
-            Text(strings.t("tax.household.section.desc")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxHouseholdSectionTitle)).font(.headline)
+            Text(strings.t(.taxHouseholdSectionDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             if let assessment = model.assessment {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -26,18 +26,18 @@ extension TaxProfileSheet {
             if model.isComputing { ProgressView().controlSize(.small) }
             if let error = model.previewError {
                 Text(verbatim: error).font(.footnote).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { model.retryPreview() }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { model.retryPreview() }.buttonStyle(.visionOutline)
             }
             Toggle(
-                strings.t("tax.household.field.hasPartner"),
+                strings.t(.taxHouseholdFieldHasPartner),
                 isOn: Binding(
                     get: { draft.partners.contains { $0["id"]?.stringValue == "B" } },
                     set: { value in model.edit { $0.setHasPartner(value) } })
             ).toggleStyle(.visionSwitch)
-            Text(strings.t("tax.household.field.hasPartner.desc")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxHouseholdFieldHasPartnerDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             if model.assessment?.electable == true {
                 Toggle(
-                    strings.t("tax.household.field.deathYearJoint"),
+                    strings.t(.taxHouseholdFieldDeathYearJoint),
                     isOn: Binding(
                         get: { draft.get(["relationship", "deathYearElection"])?.stringValue == "joint" },
                         set: { value in
@@ -49,18 +49,18 @@ extension TaxProfileSheet {
                 .toggleStyle(.visionSwitch)
             }
             if draft.partners.count > 1 {
-                Text(strings.t("tax.household.events.title")).font(.headline)
+                Text(strings.t(.taxHouseholdEventsTitle)).font(.headline)
                 let events = draft.get(["relationship", "events"])?.arrayValue ?? []
                 if events.isEmpty {
-                    Text(strings.t("tax.household.events.empty")).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.taxHouseholdEventsEmpty)).foregroundStyle(theme.secondaryLabel)
                 }
                 ForEach(TaxProfileRow.rows(events)) { row in
                     eventRow(row.index, row.value)
                 }
-                Button(strings.t("tax.household.event.add")) { model.edit { $0.addEvent() } }
+                Button(strings.t(.taxHouseholdEventAdd)) { model.edit { $0.addEvent() } }
                     .buttonStyle(.visionOutline)
                 Divider()
-                Text(strings.t("tax.household.claims.title")).font(.headline)
+                Text(strings.t(.taxHouseholdClaimsTitle)).font(.headline)
                 claimant("tax.household.field.dependantsClaimant", path: ["dependents", "claimantPartnerId"])
                 let share = draft.get(["home", "mortgageSharePartnerB"])?.decimalValue
                 claimant(
@@ -68,20 +68,20 @@ extension TaxProfileSheet {
                     shown: share == 100 ? "B" : (share == 0 ? "A" : nil)
                 ).disabled(share != nil)
                 if share != nil {
-                    Text(strings.t("tax.household.field.ownHomeClaimant.shareSet")).font(.footnote).foregroundStyle(
+                    Text(strings.t(.taxHouseholdFieldOwnHomeClaimantShareSet)).font(.footnote).foregroundStyle(
                         theme.secondaryLabel)
                 }
                 number(
                     "tax.household.field.mortgageSharePartnerB", path: ["home", "mortgageSharePartnerB"], optional: true
                 )
-                Text(strings.t("tax.household.claims.note")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxHouseholdClaimsNote)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
         }
     }
     func eventRow(_ index: Int, _ event: TaxValue) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(strings.t("tax.household.event.kindLabel")).foregroundStyle(theme.foreground)
+                Text(strings.t(.taxHouseholdEventKindLabel)).foregroundStyle(theme.foreground)
                 VisionSelect(
                     selection: Binding(
                         get: { event["kind"]?.stringValue ?? TaxRelationshipEventKind.marriage.rawValue },
@@ -93,7 +93,7 @@ extension TaxProfileSheet {
                         VisionSelectOption(
                             value: kind.rawValue, title: strings.t("tax.household.event.kind.\(kind.rawValue)"))
                     },
-                    accessibilityLabel: strings.t("tax.household.event.kindLabel"))
+                    accessibilityLabel: strings.t(.taxHouseholdEventKindLabel))
                 Button {
                     model.edit { $0.removeEvent(index: index) }
                 } label: {

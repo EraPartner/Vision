@@ -81,21 +81,21 @@ struct ImportExportCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     Label {
-                        Text(strings.t("importPage.csvExport"))
+                        Text(strings.t(.importPageCsvExport))
                     } icon: {
                         Image(systemName: "square.and.arrow.down")
                             .foregroundStyle(Color(token: theme.palette.accent))
                     }
                     .font(.visionCardTitle)
                     .accessibilityAddTraits(.isHeader)
-                    Text(strings.t("importPage.csvExportDesc"))
+                    Text(strings.t(.importPageCsvExportDesc))
                         .font(.body)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text(strings.t("importPage.exportFilters"))
+                        Text(strings.t(.importPageExportFilters))
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
@@ -125,7 +125,7 @@ struct ImportExportCard: View {
                                 if model.exportingFormat == format {
                                     HStack(spacing: 6) {
                                         ProgressView().controlSize(.small)
-                                        Text(strings.t("importPage.exporting"))
+                                        Text(strings.t(.importPageExporting))
                                     }
                                 } else {
                                     // `<Download className="mr-2 h-4 w-4" />` and the full label.
@@ -150,32 +150,32 @@ struct ImportExportCard: View {
     private var filters: some View {
         VStack(alignment: .leading, spacing: 16) {
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 16) {
-                ImportField(label: strings.t("importPage.startDate")) {
+                ImportField(label: strings.t(.importPageStartDate)) {
                     VisionDateField(
-                        day: model.filters.startDate, placeholder: strings.t("plannedPage.link.pickDate"),
-                        allowClear: true, clearLabel: strings.t("common.clear"), settings: settings, strings: strings,
+                        day: model.filters.startDate, placeholder: strings.t(.plannedPageLinkPickDate),
+                        allowClear: true, clearLabel: strings.t(.commonClear), settings: settings, strings: strings,
                         calendar: .current, onChange: { model.filters.startDate = $0 })
                 }
-                ImportField(label: strings.t("importPage.endDate")) {
+                ImportField(label: strings.t(.importPageEndDate)) {
                     VisionDateField(
-                        day: model.filters.endDate, placeholder: strings.t("plannedPage.link.pickDate"),
-                        allowClear: true, clearLabel: strings.t("common.clear"), settings: settings, strings: strings,
+                        day: model.filters.endDate, placeholder: strings.t(.plannedPageLinkPickDate),
+                        allowClear: true, clearLabel: strings.t(.commonClear), settings: settings, strings: strings,
                         calendar: .current, onChange: { model.filters.endDate = $0 })
                 }
-                ImportField(label: strings.t("importPage.bankAccounts")) {
+                ImportField(label: strings.t(.importPageBankAccounts)) {
                     MultiSelectPicker(
-                        label: model.bankAccountsLabel(strings), accessibilityName: strings.t("importPage.bankAccounts"),
-                        searchPlaceholder: strings.t("combobox.bankAccount.search"),
-                        emptyText: strings.t("combobox.bankAccount.empty"), options: { bankAccountOptions($0) })
+                        label: model.bankAccountsLabel(strings), accessibilityName: strings.t(.importPageBankAccounts),
+                        searchPlaceholder: strings.t(.comboboxBankAccountSearch),
+                        emptyText: strings.t(.comboboxBankAccountEmpty), options: { bankAccountOptions($0) })
                 }
-                ImportField(label: strings.t("importPage.categories")) {
+                ImportField(label: strings.t(.importPageCategories)) {
                     MultiSelectPicker(
-                        label: model.categoriesLabel(strings), accessibilityName: strings.t("importPage.categories"),
-                        searchPlaceholder: strings.t("combobox.categoryMulti.search"),
-                        emptyText: strings.t("combobox.categoryMulti.empty"), options: { categoryOptions($0) })
+                        label: model.categoriesLabel(strings), accessibilityName: strings.t(.importPageCategories),
+                        searchPlaceholder: strings.t(.comboboxCategoryMultiSearch),
+                        emptyText: strings.t(.comboboxCategoryMultiEmpty), options: { categoryOptions($0) })
                 }
             }
-            Text(strings.t("importPage.exportNote"))
+            Text(strings.t(.importPageExportNote))
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
         }
@@ -221,10 +221,10 @@ struct ImportSetupReferenceCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t("importPage.setupReference"))
+                        Text(strings.t(.importPageSetupReference))
                             .font(Font.visionTitle3)
                             .accessibilityAddTraits(.isHeader)
-                        Text(strings.t("importPage.setupReferenceDesc"))
+                        Text(strings.t(.importPageSetupReferenceDesc))
                             .font(.body)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize(horizontal: false, vertical: true)
@@ -237,8 +237,8 @@ struct ImportSetupReferenceCard: View {
                             .rotationEffect(.degrees(model.isSetupReferenceExpanded ? 180 : 0))
                     }
                     .buttonStyle(.visionOutline)
-                    .accessibilityLabel(strings.t("importPage.toggleSetupReference"))
-                    .visionTooltip(strings.t("importPage.toggleSetupReference"))
+                    .accessibilityLabel(strings.t(.importPageToggleSetupReference))
+                    .visionTooltip(strings.t(.importPageToggleSetupReference))
                 }
                 if model.isSetupReferenceExpanded {
                     VStack(alignment: .leading, spacing: 16) {
@@ -288,7 +288,7 @@ struct SimpleCSVImportCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 12) {
-                    ImportField(label: strings.t("importPage.separator")) {
+                    ImportField(label: strings.t(.importPageSeparator)) {
                         VisionSelect(
                             selection: Binding(get: { model.separator }, set: { model.separator = $0 }),
                             options: CSVSeparator.candidates.map { separator in
@@ -296,10 +296,10 @@ struct SimpleCSVImportCard: View {
                                     value: separator,
                                     title: CSVSeparator.labelKey(separator).map { strings.t($0) } ?? separator)
                             },
-                            accessibilityLabel: strings.t("importPage.separator"), expands: true)
+                            accessibilityLabel: strings.t(.importPageSeparator), expands: true)
                     }
                     if model.kind.showsEncoding {
-                        ImportField(label: strings.t("importPage.encoding")) {
+                        ImportField(label: strings.t(.importPageEncoding)) {
                             VisionSelect(
                                 selection: Binding(
                                     get: { CSVFormatOptions.selectedEncoding(model.encoding) },
@@ -307,7 +307,7 @@ struct SimpleCSVImportCard: View {
                                 options: CSVFormatOptions.encodings.map { option in
                                     VisionSelectOption(value: option.value, title: option.label)
                                 },
-                                accessibilityLabel: strings.t("importPage.encoding"), expands: true)
+                                accessibilityLabel: strings.t(.importPageEncoding), expands: true)
                         }
                     }
                 }
@@ -368,13 +368,13 @@ struct SupportedBanksCard: View {
     var body: some View {
         AdminCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(strings.t("importPage.supportedBanks"))
+                Text(strings.t(.importPageSupportedBanks))
                     .font(Font.visionTitle3)
                     .accessibilityAddTraits(.isHeader)
                 if model.isLoadingAdapters {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.mini)
-                        Text(strings.t("importPage.supportedLoading"))
+                        Text(strings.t(.importPageSupportedLoading))
                     }
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 8)
@@ -388,11 +388,11 @@ struct SupportedBanksCard: View {
                         }
                     }
                 } else {
-                    Text(strings.t("importPage.noSupportedParsers"))
+                    Text(strings.t(.importPageNoSupportedParsers))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
-                Text(strings.t("importPage.noSupportedBank"))
+                Text(strings.t(.importPageNoSupportedBank))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 // The centred glass dialog primitive and its migration helpers (phase 2a, package B).
 //
@@ -112,7 +112,7 @@ public struct VisionDialogAction: View {
 
 /// How a dialog sizes itself; the defaults are `DialogContent` (dialog.tsx): `max-w-lg`,
 /// `max-h-[90vh]`, `p-6`, `gap-5`.
-public struct VisionDialogMetrics: Equatable, Sendable {
+nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
     public enum Height: Equatable, Sendable {
         /// The content's height, capped at `Overlay.dialogMaxHeightFraction` of the window with the
         /// content scrolling inside (`max-h-[90vh] overflow-y-auto`).
@@ -244,7 +244,7 @@ public struct VisionGlassDialog<Content: View>: View {
 /// stretch past the window. Content that should scroll when the window is short owns a
 /// `ScrollView`, or a flexible height (`frame(minHeight: 0, idealHeight:, maxHeight:)`, see
 /// `visionDialogFrame(width:height:)`), and gets the capped height proposed.
-enum VisionDialogFit {
+nonisolated enum VisionDialogFit {
     static func size(ideal: CGSize, heightAtWidth: (CGFloat) -> CGFloat, limit: CGSize) -> CGSize {
         let width = min(finite(ideal.width, or: limit.width), limit.width)
         let height = min(finite(heightAtWidth(width), or: limit.height), limit.height)

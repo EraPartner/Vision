@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// No service graph or mutable page model is involved in current-view print formatting.
 @MainActor public final class NativeNetWorthPrintPresentation {

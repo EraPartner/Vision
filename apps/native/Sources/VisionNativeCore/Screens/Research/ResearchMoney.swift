@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Money text for amounts whose currency came from a market data provider as free text (for example a
 /// quote in `GBp`). A code that is not three letters has no currency formatting, so the amount is shown

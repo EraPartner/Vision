@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Values shared with the Electron native runtime (`packaging/electron/runtime/native.ts`).
 /// They are persistence contracts (packaging/AGENTS.md): change them only together with

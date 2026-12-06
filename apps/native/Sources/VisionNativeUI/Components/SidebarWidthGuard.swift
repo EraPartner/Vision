@@ -1,5 +1,5 @@
-import AppKit
-import SwiftUI
+public import AppKit
+public import SwiftUI
 
 /// Hosted in an `NSHostingView` (not a SwiftUI scene), `NavigationSplitView` ignores its
 /// sidebar column's `min`/`ideal` widths on first layout and can start far narrower, which
@@ -113,7 +113,7 @@ enum SidebarWidthGuard {
         /// drain while a synchronous main-queue caller (a modal loop, or a test pumping events)
         /// spins the run loop itself, so the sidebar stayed narrow until that caller returned.
         private static func onRunLoop(after delay: TimeInterval, _ body: @escaping @MainActor @Sendable () -> Void) {
-            let run: @Sendable () -> Void = { MainActor.assumeIsolated { body() } }
+            let run: @Sendable () -> Void = { MainActor.assumeIsolated { body() } }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
             if delay <= 0 {
                 RunLoop.main.perform(inModes: [.common], block: run)
             } else {

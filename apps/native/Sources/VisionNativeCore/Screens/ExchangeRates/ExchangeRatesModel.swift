@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The two exchange-rates API calls, so tests can use a fake.

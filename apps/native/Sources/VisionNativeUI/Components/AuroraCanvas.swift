@@ -455,7 +455,7 @@ struct AuroraShaderView: NSViewRepresentable {
 final class AuroraMTKView: MTKView {
     /// The window's occlusion state (minimised, covered, hidden or on another Space).
     var onVisibilityChange: (@MainActor (Bool) -> Void)?
-    private var occlusionObserver: NSObjectProtocol?
+    private var occlusionObserver: (any NSObjectProtocol)?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -465,7 +465,7 @@ final class AuroraMTKView: MTKView {
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reportVisibility() }
+            MainActor.assumeIsolated { self?.reportVisibility() }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
         }
         reportVisibility()
     }
@@ -511,8 +511,8 @@ final class AuroraMTKView: MTKView {
     var noiseAlpha: Float = 0.6
     var onLive: @MainActor (Bool) -> Void = { _ in }
     private var hasDrawn = false
-    private var queue: MTLCommandQueue?
-    private var pipeline: MTLRenderPipelineState?
+    private var queue: (any MTLCommandQueue)?
+    private var pipeline: (any MTLRenderPipelineState)?
     private weak var view: AuroraMTKView?
     private var clock = AuroraShaderClock()
     private var preparation: Task<Void, Never>?
@@ -522,8 +522,8 @@ final class AuroraMTKView: MTKView {
     private var releasedDrawables = false
     static let releaseDrawablesAfter: Duration = .seconds(60)
     private final class PreparedPipeline {
-        let value: MTLRenderPipelineState
-        init(_ value: MTLRenderPipelineState) { self.value = value }
+        let value: any MTLRenderPipelineState
+        init(_ value: any MTLRenderPipelineState) { self.value = value }
     }
     /// Disposable, device-specific GPU objects. A cleared cache only adds preparation latency.
     private static let pipelines: NSCache<NSNumber, PreparedPipeline> = {
@@ -532,7 +532,7 @@ final class AuroraMTKView: MTKView {
         return cache
     }()
 
-    func beginPreparation(device: MTLDevice) {
+    func beginPreparation(device: any MTLDevice) {
         preparation?.cancel()
         preparation = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
@@ -586,7 +586,7 @@ final class AuroraMTKView: MTKView {
         clock.stop()
     }
 
-    private func prepare(device: MTLDevice) async -> Bool {
+    private func prepare(device: any MTLDevice) async -> Bool {
         let interval = NativePerformance.begin("AuroraPreparation")
         defer { NativePerformance.end("AuroraPreparation", interval) }
         do {
@@ -598,7 +598,7 @@ final class AuroraMTKView: MTKView {
                 return queue != nil
             }
             // Metal's asynchronous compiler does not block the main actor while compiling.
-            let library: MTLLibrary
+            let library: any MTLLibrary
             if let bundled = try? device.makeDefaultLibrary(bundle: .module) {
                 library = bundled
             } else {
@@ -647,7 +647,7 @@ final class AuroraMTKView: MTKView {
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     nonisolated func draw(in view: MTKView) {
-        MainActor.assumeIsolated { render(view) }
+        MainActor.assumeIsolated { render(view) }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
     }
 
     private func render(_ view: MTKView) {

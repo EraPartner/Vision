@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum ResearchDossierLinesField: Sendable { case assumptions, openQuestions }
 public struct ResearchDossierReview: Identifiable, Equatable, Sendable {

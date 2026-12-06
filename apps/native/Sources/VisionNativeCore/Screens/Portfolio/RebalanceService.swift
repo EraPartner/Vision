@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol RebalanceService: Sendable {
     func rebalance(_ request: RebalanceRequest) async throws -> RebalanceResult

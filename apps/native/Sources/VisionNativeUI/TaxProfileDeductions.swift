@@ -5,28 +5,28 @@ extension TaxProfileSheet {
     var sourcesStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             intro("incomeSources")
-            Text(strings.t("tax.profile.section.incomeSources.note")).font(.footnote).foregroundStyle(
+            Text(strings.t(.taxProfileSectionIncomeSourcesNote)).font(.footnote).foregroundStyle(
                 theme.secondaryLabel)
             HStack {
-                Text(strings.t("tax.profile.section.incomeSources.categoriesLabel")).font(.headline)
+                Text(strings.t(.taxProfileSectionIncomeSourcesCategoriesLabel)).font(.headline)
                 Spacer()
-                Text("\(selectedCategoryIds.count) \(strings.t("tax.profile.section.incomeSources.selected"))").font(
+                Text("\(selectedCategoryIds.count) \(strings.t(.taxProfileSectionIncomeSourcesSelected))").font(
                     .footnote)
                 if !selectedCategoryIds.isEmpty {
-                    Button(strings.t("common.clear")) { model.edit { $0.set(["taxIncomeCategoryIds"], .array([])) } }
+                    Button(strings.t(.commonClear)) { model.edit { $0.set(["taxIncomeCategoryIds"], .array([])) } }
                         .buttonStyle(.vision(.ghost, size: .xs))
                 }
             }
-            TextField(strings.t("tax.profile.section.incomeSources.searchPlaceholder"), text: $model.categorySearch)
+            TextField(strings.t(.taxProfileSectionIncomeSourcesSearchPlaceholder), text: $model.categorySearch)
                 .textFieldStyle(.vision)
             if model.categoriesLoading { ProgressView() }
             if let error = model.categoriesError {
                 Text(verbatim: error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await model.loadCategories() } }
+                Button(strings.t(.commonRetry)) { Task { await model.loadCategories() } }
                     .buttonStyle(.visionOutline)
             }
             if model.categories.isEmpty && !model.categoriesLoading {
-                Text(strings.t("tax.profile.section.incomeSources.empty")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxProfileSectionIncomeSourcesEmpty)).foregroundStyle(theme.secondaryLabel)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -75,7 +75,7 @@ extension TaxProfileSheet {
                     optionalBadge: true)
             }
             Divider()
-            Text(strings.t("tax.profile.section.otherDeductions.title")).font(.headline)
+            Text(strings.t(.taxProfileSectionOtherDeductionsTitle)).font(.headline)
             partnerPicker
             deduction("personalPensionContributions", eligibility: "pensionEligible")
             choice(
@@ -93,12 +93,12 @@ extension TaxProfileSheet {
             number(
                 "tax.profile.field.serviceVoucherSpend", path: partnerPath + ["reductions", "serviceVoucherSpend"],
                 optional: true, clampMinimum: 0)
-            Text(strings.t("tax.profile.field.serviceVoucherSpend.desc")).font(.footnote).foregroundStyle(
+            Text(strings.t(.taxProfileFieldServiceVoucherSpendDesc)).font(.footnote).foregroundStyle(
                 theme.secondaryLabel)
             toggle(
                 "tax.profile.flag.serviceVoucherEligible", path: partnerPath + ["reductions", "serviceVoucherEligible"])
             toggle("tax.profile.field.isolatedParent.label", path: partnerPath + ["isIsolatedParent"])
-            Text(strings.t("tax.profile.field.isolatedParent.desc")).font(.footnote).foregroundStyle(
+            Text(strings.t(.taxProfileFieldIsolatedParentDesc)).font(.footnote).foregroundStyle(
                 theme.secondaryLabel)
         }
     }
@@ -120,7 +120,7 @@ extension TaxProfileSheet {
                         model.edit { $0.setDependent(key, count: value) }
                     }),
                 options: Array(Set(Array(0...max(0, maximum)) + [dependent(key)])).sorted().map { count in
-                    VisionSelectOption(value: count, title: count == 0 ? strings.t("common.none") : String(count))
+                    VisionSelectOption(value: count, title: count == 0 ? strings.t(.commonNone) : String(count))
                 },
                 accessibilityLabel: strings.t(label), expands: true)
         }

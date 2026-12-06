@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The server could not compute the figures a year action needs (`tax.yearActions.computeFailed`,

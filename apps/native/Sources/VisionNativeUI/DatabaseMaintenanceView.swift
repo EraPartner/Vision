@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/admin/db` (apps/frontend/src/pages/DbMaintenancePage.tsx) in SwiftUI: the header with
 /// More actions and Vacuum all tables, the two summary cards and the table statistics.
@@ -17,14 +17,14 @@ public struct DatabaseMaintenanceView: View {
 
     public var body: some View {
         AdminPage {
-            AdminPageHeader(title: strings.t("dbMaintenance.title"), subtitle: strings.t("dbMaintenance.subtitle")) {
+            AdminPageHeader(title: strings.t(.dbMaintenanceTitle), subtitle: strings.t(.dbMaintenanceSubtitle)) {
                 HStack(spacing: 8) {
                     moreActions
                     Button {
                         Task { await model.vacuum(table: nil, strings: strings) }
                     } label: {
                         Label(
-                            model.isVacuumingAll ? strings.t("dbMaintenance.vacuuming") : strings.t("dbMaintenance.vacuumAll"),
+                            model.isVacuumingAll ? strings.t(.dbMaintenanceVacuuming) : strings.t(.dbMaintenanceVacuumAll),
                             systemImage: "bolt")
                     }
                     .buttonStyle(.visionPrimary)
@@ -37,13 +37,13 @@ public struct DatabaseMaintenanceView: View {
             }
             AdminCard(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(strings.t("dbMaintenance.tableStats"))
+                    Text(strings.t(.dbMaintenanceTableStats))
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                         .padding(24)
                     table
                         .padding(.horizontal, 16)
-                    Text(strings.t("dbMaintenance.statsNote"))
+                    Text(strings.t(.dbMaintenanceStatsNote))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .padding(.horizontal, 24)
@@ -64,7 +64,7 @@ public struct DatabaseMaintenanceView: View {
             Button {
                 Task { await model.refresh() }
             } label: {
-                Label(strings.t("dbMaintenance.refresh"), systemImage: "arrow.clockwise")
+                Label(strings.t(.dbMaintenanceRefresh), systemImage: "arrow.clockwise")
             }
             .disabled(model.isLoading)
         } label: {
@@ -73,17 +73,17 @@ public struct DatabaseMaintenanceView: View {
         }
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel(strings.t("admin.moreActions"))
-        .visionTooltip(strings.t("admin.moreActions"))
+        .accessibilityLabel(strings.t(.adminMoreActions))
+        .visionTooltip(strings.t(.adminMoreActions))
     }
 
     // MARK: Summary cards
 
     private var summaryCards: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], spacing: 16) {
-            summaryCard(strings.t("dbMaintenance.totalSize"), value: model.totalSize, symbol: "internaldrive")
+            summaryCard(strings.t(.dbMaintenanceTotalSize), value: model.totalSize, symbol: "internaldrive")
             summaryCard(
-                strings.t("dbMaintenance.tableCount"), value: String(model.tableCount), symbol: "cylinder.split.1x2")
+                strings.t(.dbMaintenanceTableCount), value: String(model.tableCount), symbol: "cylinder.split.1x2")
         }
     }
 
@@ -142,7 +142,7 @@ public struct DatabaseMaintenanceView: View {
             Color.clear
                 .frame(width: 1, height: 1)
                 .accessibilityElement()
-                .accessibilityLabel(strings.t("dbMaintenance.col.actions"))
+                .accessibilityLabel(strings.t(.dbMaintenanceColActions))
                 .accessibilityAddTraits(.isHeader)
             if model.isLoading {
                 ForEach(0..<5, id: \.self) { _ in
@@ -159,8 +159,8 @@ public struct DatabaseMaintenanceView: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(model.isLoading ? .updatesFrequently : [])
         if model.showsEmptyState {
-            VisionEmptyState(symbol: "cylinder", title: strings.t("dbMaintenance.noTables")) {
-                Button(strings.t("dbMaintenance.refresh")) {
+            VisionEmptyState(symbol: "cylinder", title: strings.t(.dbMaintenanceNoTables)) {
+                Button(strings.t(.dbMaintenanceRefresh)) {
                     Task { await model.refresh() }
                 }
                 .buttonStyle(.visionOutline)
@@ -211,12 +211,12 @@ public struct DatabaseMaintenanceView: View {
             Button {
                 shell.navigate(to: row.editorRoute)
             } label: {
-                Label(strings.t("dbMaintenance.openTable"), systemImage: "tablecells")
+                Label(strings.t(.dbMaintenanceOpenTable), systemImage: "tablecells")
             }
             Button {
                 Task { await model.vacuum(table: row.table, strings: strings) }
             } label: {
-                Label(strings.t("dbMaintenance.vacuumTable"), systemImage: "bolt")
+                Label(strings.t(.dbMaintenanceVacuumTable), systemImage: "bolt")
             }
             .disabled(model.isVacuuming)
         } label: {
@@ -226,7 +226,7 @@ public struct DatabaseMaintenanceView: View {
         .buttonStyle(.vision(.ghost, size: .iconSm))
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel(strings.t("dbMaintenance.rowMenu", ["table": row.table]))
-        .visionTooltip(strings.t("dbMaintenance.rowMenu", ["table": row.table]))
+        .accessibilityLabel(strings.t(.dbMaintenanceRowMenu, ["table": row.table]))
+        .visionTooltip(strings.t(.dbMaintenanceRowMenu, ["table": row.table]))
     }
 }

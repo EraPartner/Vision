@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// A summary tile of the overview (`OverviewCard`).
@@ -63,20 +63,20 @@ public enum AdminOverviewPresentation {
         let percent = VisionFormat.percent(rate, digits: 1, locale: settings.numberFormat.locale)
         return [
             AdminOverviewTile(
-                id: "database", symbol: "cylinder.split.1x2", title: strings.t("admin.overview.dbSize"),
+                id: "database", symbol: "cylinder.split.1x2", title: strings.t(.adminOverviewDbSize),
                 value: dbStats?.dbSize ?? "—",
-                subtext: "\(dbStats?.tables.count ?? 0) \(strings.t("admin.overview.tables"))", route: "/admin/db",
+                subtext: "\(dbStats?.tables.count ?? 0) \(strings.t(.adminOverviewTables))", route: "/admin/db",
                 status: .ok),
             AdminOverviewTile(
-                id: "providers", symbol: "server.rack", title: strings.t("admin.overview.dataSources"),
+                id: "providers", symbol: "server.rack", title: strings.t(.adminOverviewDataSources),
                 value: providersLoading ? "…" : "\(total - failing) / \(total)",
                 subtext: failing > 0
-                    ? "\(failing) \(strings.t("admin.overview.failing"))" : strings.t("admin.overview.allHealthy"),
+                    ? "\(failing) \(strings.t(.adminOverviewFailing))" : strings.t(.adminOverviewAllHealthy),
                 route: "/admin/providers", status: providerStatus(failing: failing)),
             AdminOverviewTile(
-                id: "endpoints", symbol: "waveform.path.ecg", title: strings.t("admin.overview.endpoints"),
-                value: metricsLoading ? "…" : "\(percent) \(strings.t("admin.overview.errorRate"))",
-                subtext: "\(requests) \(strings.t("admin.overview.requests"))", route: "/admin/endpoints",
+                id: "endpoints", symbol: "waveform.path.ecg", title: strings.t(.adminOverviewEndpoints),
+                value: metricsLoading ? "…" : "\(percent) \(strings.t(.adminOverviewErrorRate))",
+                subtext: "\(requests) \(strings.t(.adminOverviewRequests))", route: "/admin/endpoints",
                 status: metricsStatus(errorRatePercent: rate)),
         ]
     }

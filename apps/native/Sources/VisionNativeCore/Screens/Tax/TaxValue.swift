@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Editable tax JSON. Numeric fields retain Decimal precision, including unknown fields
 /// carried through settings edits; the generic runtime JSONValue remains an opaque CAS token.

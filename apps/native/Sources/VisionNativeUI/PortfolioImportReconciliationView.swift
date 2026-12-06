@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// Renders validated backend evidence; financial decisions and amounts remain server-owned.
 public struct PortfolioImportReconciliationView: View {
@@ -18,7 +18,7 @@ public struct PortfolioImportReconciliationView: View {
             if model.operation == .commit {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(strings.t("portfolioImport.session.committing"))
+                    Text(strings.t(.portfolioImportSessionCommitting))
                 }
             }
             if let result = model.result {
@@ -29,7 +29,7 @@ public struct PortfolioImportReconciliationView: View {
     }
     private func review(_ plan: PortfolioImportReconciliationPlan) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(strings.t("portfolioImport.session.review")).font(.headline)
+            Text(strings.t(.portfolioImportSessionReview)).font(.headline)
             LazyVGrid(
                 columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading
             ) {
@@ -43,31 +43,31 @@ public struct PortfolioImportReconciliationView: View {
             }
             if !plan.blockers.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.t("portfolioImport.session.blocked")).font(.callout.weight(.medium))
+                    Text(strings.t(.portfolioImportSessionBlocked)).font(.callout.weight(.medium))
                         .foregroundStyle(theme.destructive)
                     ForEach(Array(plan.blockers.enumerated()), id: \.offset) { _, blocker in
                         blockerRow(blocker)
                     }
                 }.accessibilityElement(children: .contain)
             }
-            DisclosureGroup(strings.t("portfolioImport.session.evidence"), isExpanded: $evidenceExpanded) {
+            DisclosureGroup(strings.t(.portfolioImportSessionEvidence), isExpanded: $evidenceExpanded) {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(Array(plan.actions.prefix(model.shownActions))) { action in
                         PortfolioImportEvidenceView(action: action, model: model, shell: shell)
                     }
                     if plan.actions.count > model.shownActions {
-                        Button(strings.t("portfolioImport.session.more")) { model.shownActions += 50 }
+                        Button(strings.t(.portfolioImportSessionMore)) { model.shownActions += 50 }
                             .buttonStyle(.visionOutline)
                     }
                 }.padding(.top, 12)
             }
-            Text(strings.t("portfolioImport.session.atomic")).font(.caption).foregroundStyle(theme.secondaryLabel)
-            Button(strings.t("portfolioImport.session.commit")) { Task { await model.commit() } }
+            Text(strings.t(.portfolioImportSessionAtomic)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Button(strings.t(.portfolioImportSessionCommit)) { Task { await model.commit() } }
                 .buttonStyle(.visionPrimary).disabled(!model.canCommit || model.operation != .idle)
         }.padding(16).background(
             theme.foreground.opacity(0.03), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
         )
-        .accessibilityElement(children: .contain).accessibilityLabel(strings.t("portfolioImport.session.review"))
+        .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.portfolioImportSessionReview))
     }
     /// One blocked row. The owner settles a look-alike of an existing transaction with "Keep both", or
     /// with "Same transaction" when it names a single counterpart; the answer re-runs the review.
@@ -95,7 +95,7 @@ public struct PortfolioImportReconciliationView: View {
             .buttonStyle(.visionOutline).controlSize(.small).disabled(model.operation != .idle)
     }
     private func blockerText(_ blocker: PortfolioImportReconciliationBlocker) -> String {
-        let row = blocker.rowOrdinal.map { " · " + strings.t("portfolioImport.session.row", ["n": String($0)]) } ?? ""
+        let row = blocker.rowOrdinal.map { " · " + strings.t(.portfolioImportSessionRow, ["n": String($0)]) } ?? ""
         let reason = strings.t("portfolioImport.session.blockers.\(Self.blockerKeys[blocker.reason] ?? "other")")
         return "\(statementName(blocker.batchId))\(row): \(reason)"
     }
@@ -143,7 +143,7 @@ private struct PortfolioImportEvidenceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(
-                "\(model.statements.first { $0.batchId == action.batchId }?.name ?? String(action.batchId.rawValue)) · \(strings.t("portfolioImport.session.row", ["n": String(action.rowOrdinal)])) · \(strings.t("portfolioImport.session.actions.\(PortfolioImportReconciliationView.actions.contains(action.action) ? action.action : "other")"))"
+                "\(model.statements.first { $0.batchId == action.batchId }?.name ?? String(action.batchId.rawValue)) · \(strings.t(.portfolioImportSessionRow, ["n": String(action.rowOrdinal)])) · \(strings.t("portfolioImport.session.actions.\(PortfolioImportReconciliationView.actions.contains(action.action) ? action.action : "other")"))"
             )
             .font(.callout.weight(.medium))
             if let id = action.existingTransactionId { note("existingId", ["id": String(id.rawValue)]) }
@@ -166,7 +166,7 @@ private struct PortfolioImportEvidenceView: View {
     private func account(_ value: TaxValue?) -> String {
         guard let id = value?.decimalValue else { return "—" }
         return model.accounts.first { Decimal($0.id.rawValue) == id }.map { $0.displayName ?? $0.name }
-            ?? strings.t("portfolioImport.session.accountId", ["id": NSDecimalNumber(decimal: id).stringValue])
+            ?? strings.t(.portfolioImportSessionAccountId, ["id": NSDecimalNumber(decimal: id).stringValue])
     }
     private func detail(_ key: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
@@ -202,9 +202,9 @@ private struct PortfolioImportEvidenceView: View {
         ScrollView(.horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
-                    Text(strings.t("portfolioImport.session.field"))
-                    Text(strings.t("portfolioImport.session.sourceValues"))
-                    if action.existing != nil { Text(strings.t("portfolioImport.session.existingValues")) }
+                    Text(strings.t(.portfolioImportSessionField))
+                    Text(strings.t(.portfolioImportSessionSourceValues))
+                    if action.existing != nil { Text(strings.t(.portfolioImportSessionExistingValues)) }
                 }.fontWeight(.medium)
                 ForEach(fields, id: \.self) { field in
                     GridRow {

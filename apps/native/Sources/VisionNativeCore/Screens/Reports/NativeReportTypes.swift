@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum NativeReportType: String, CaseIterable, Sendable, Identifiable {
     case financial, portfolio, tax

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol NativeOnboardingService: Sendable {
     func onboardingAdapters() async throws -> [ImportAdapter]

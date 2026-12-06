@@ -25,8 +25,8 @@ struct NativeOnboardingRestoreView: View {
                     )
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t("onboarding.restore.title")).font(.headline)
-                    Text(strings.t("onboarding.restore.desc")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.onboardingRestoreTitle)).font(.headline)
+                    Text(strings.t(.onboardingRestoreDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     Button {
                         Task {
                             if let file = await onboarding.selectRestoreFile() {
@@ -49,11 +49,11 @@ struct NativeOnboardingRestoreView: View {
             // The web `useConfirmDialog` AlertDialog (default, non-destructive variant).
             .sheet(isPresented: $confirming) {
                 NativeSettingsConfirmSheet(
-                    title: strings.t("settings.restore.confirmTitle"),
-                    message: strings.t("settings.restore.confirmDesc"),
+                    title: strings.t(.settingsRestoreConfirmTitle),
+                    message: strings.t(.settingsRestoreConfirmDesc),
                     detail: confirmedFile.map { URL(fileURLWithPath: $0).lastPathComponent },
-                    confirmLabel: strings.t("settings.restore.confirmButton"),
-                    cancelLabel: strings.t("settings.restore.cancelButton"),
+                    confirmLabel: strings.t(.settingsRestoreConfirmButton),
+                    cancelLabel: strings.t(.settingsRestoreCancelButton),
                     destructive: false,
                     onConfirm: {
                         confirming = false

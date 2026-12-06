@@ -4,10 +4,10 @@ import Foundation
 public actor NativeSettingsAIReadFlights {
     private final class Flight {
         let token: UUID
-        let task: Task<Data, Error>
+        let task: Task<Data, any Error>
         var retired = false
         var waiters = 0
-        init(token: UUID, task: Task<Data, Error>) {
+        init(token: UUID, task: Task<Data, any Error>) {
             self.token = token
             self.task = task
         }

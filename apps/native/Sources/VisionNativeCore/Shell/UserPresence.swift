@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// `app:user-idle` (packaging/electron/main.ts, ADR-256 F5): after 5 minutes without keyboard or

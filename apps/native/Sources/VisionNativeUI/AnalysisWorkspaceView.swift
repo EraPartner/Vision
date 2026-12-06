@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct AnalysisWorkspaceView: View {
     let model: AnalysisWorkspaceModel
@@ -26,7 +26,7 @@ public struct AnalysisWorkspaceView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                         VisionPageHeader(
-                            title: strings.t("analysis.title"), subtitle: strings.t("analysis.subtitle"),
+                            title: strings.t(.analysisTitle), subtitle: strings.t(.analysisSubtitle),
                             symbol: VisionPageSymbol.of("/analysis", fallback: "chart.bar"))
                         workflow(proxy)
                         // The web page is one column: the editor and result cards, then
@@ -43,9 +43,9 @@ public struct AnalysisWorkspaceView: View {
                                 // The web renders the Refine card with or without a result, so the
                                 // Prepare and Calculate links always have a section to open and scroll to.
                                 AnalysisPanel {
-                                    DisclosureGroup(strings.t("analysis.refineTitle"), isExpanded: $toolsOpen) {
+                                    DisclosureGroup(strings.t(.analysisRefineTitle), isExpanded: $toolsOpen) {
                                         VStack(alignment: .leading, spacing: 12) {
-                                            Text(strings.t("analysis.refineHelp")).font(.callout).foregroundStyle(
+                                            Text(strings.t(.analysisRefineHelp)).font(.callout).foregroundStyle(
                                                 theme.secondaryLabel)
                                             AnalysisWorkbenchView(model: workbench, shell: shell)
                                         }.padding(.top, 12)
@@ -105,7 +105,7 @@ public struct AnalysisWorkspaceView: View {
                 // `<a href="#analysis-present">`: always enabled; without a result there is no
                 // section to scroll to, as on the web.
             }
-        }.accessibilityElement(children: .contain).accessibilityLabel(strings.t("analysis.workflow.title"))
+        }.accessibilityElement(children: .contain).accessibilityLabel(strings.t(.analysisWorkflowTitle))
     }
 
     private var financialParameters: some View {
@@ -154,7 +154,7 @@ public struct AnalysisWorkspaceView: View {
                 strings.t(templatesOpen ? "analysis.startTitle" : "analysis.chooseTemplate"), isExpanded: $templatesOpen
             ) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(strings.t("analysis.taskStartHelp"))
+                    Text(strings.t(.analysisTaskStartHelp))
                         .font(.callout)
                         .foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: 560, alignment: .leading)
@@ -178,7 +178,7 @@ public struct AnalysisWorkspaceView: View {
                                 .visionCardBackground()
                         }
                     }
-                    Button(strings.t("analysis.blank")) {
+                    Button(strings.t(.analysisBlank)) {
                         model.startBlank()
                         templatesOpen = false
                         builderOpen = true
@@ -189,7 +189,7 @@ public struct AnalysisWorkspaceView: View {
     }
 
     private func query(_ proxy: ScrollViewProxy) -> some View {
-        AnalysisPanel(title: strings.t("analysis.workflow.data"), description: strings.t("analysis.buildHelp")) {
+        AnalysisPanel(title: strings.t(.analysisWorkflowData), description: strings.t(.analysisBuildHelp)) {
             if !builderOpen, model.mode == .visual, let dataset = model.dataset { summary(dataset) }
             HStack {
                 Button(strings.t(model.activeRequest == nil ? "analysis.run" : "analysis.running"), systemImage: "play")
@@ -208,7 +208,7 @@ public struct AnalysisWorkspaceView: View {
                 }.buttonStyle(.visionPrimary).disabled(model.activeRequest != nil)
                 if model.activeRequest != nil {
                     ProgressView().controlSize(.small)
-                    Button(strings.t("analysis.cancel"), systemImage: "stop", role: .destructive) {
+                    Button(strings.t(.analysisCancel), systemImage: "stop", role: .destructive) {
                         Task { await model.cancel() }
                     }
                     .buttonStyle(.visionOutline)
@@ -217,7 +217,7 @@ public struct AnalysisWorkspaceView: View {
             DisclosureGroup(isExpanded: $builderOpen) {
                 AnalysisQueryBuilderView(model: model, shell: shell).padding(.top, 14)
             } label: {
-                Text(strings.t("analysis.editConfiguration")).focusable().focused($builderFocused)
+                Text(strings.t(.analysisEditConfiguration)).focusable().focused($builderFocused)
                     .onKeyPress(.return) {
                         builderOpen.toggle()
                         return .handled
@@ -231,7 +231,7 @@ public struct AnalysisWorkspaceView: View {
             if let error = model.error {
                 Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
                 if model.lastUsableResult != nil {
-                    Text(strings.t("analysis.lastResultPreserved")).font(.footnote).foregroundStyle(
+                    Text(strings.t(.analysisLastResultPreserved)).font(.footnote).foregroundStyle(
                         theme.secondaryLabel)
                 }
             }
@@ -272,13 +272,13 @@ public struct AnalysisWorkspaceView: View {
         if model.savedAction || model.isSaving {
             HStack {
                 ProgressView().controlSize(.small)
-                Text(strings.t("analysis.savedActionWorking"))
+                Text(strings.t(.analysisSavedActionWorking))
             }
         } else if let feedback = model.savedFeedback {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(feedback.message)).foregroundStyle(feedback.error ? theme.destructive : theme.foreground)
                 if feedback.error {
-                    Button(strings.t("analysis.savedActionRetry")) { Task { await model.loadSavedList() } }.buttonStyle(.visionOutline)
+                    Button(strings.t(.analysisSavedActionRetry)) { Task { await model.loadSavedList() } }.buttonStyle(.visionOutline)
                 }
             }
         }

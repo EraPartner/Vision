@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/recipients` (apps/frontend/src/pages/RecipientsPage.tsx) in SwiftUI: the server-paged
 /// payees table with its search, sort, column filters and infinite scroll, the inline edit
@@ -25,8 +25,8 @@ public struct RecipientsView: View {
     public var body: some View {
         AdminPage {
             VisionPageHeader(
-                title: strings.t("recipientsPage.tableTitle"),
-                subtitle: strings.t("recipientsPage.tableSubtitle", ["n": String(model.total)]),
+                title: strings.t(.recipientsPageTableTitle),
+                subtitle: strings.t(.recipientsPageTableSubtitle, ["n": String(model.total)]),
                 symbol: Self.symbol
             ) {
                 if model.error == nil {
@@ -35,7 +35,7 @@ public struct RecipientsView: View {
                     Button {
                         model.openAdd()
                     } label: {
-                        Label(strings.t("recipients.createButton"), systemImage: "plus")
+                        Label(strings.t(.recipientsCreateButton), systemImage: "plus")
                     }
                     .buttonStyle(.visionPrimary)
                 }
@@ -78,17 +78,17 @@ public struct RecipientsView: View {
     private var viewMenu: some View {
         Menu {
             Toggle(
-                strings.t("common.includeInactive"),
+                strings.t(.commonIncludeInactive),
                 isOn: Binding(get: { model.showAll }, set: { on in Task { await model.setShowAll(on) } }))
             Toggle(
-                strings.t("recipients.uncategorizedOnly"),
+                strings.t(.recipientsUncategorizedOnly),
                 isOn: Binding(
                     get: { model.uncategorizedOnly }, set: { on in Task { await model.setUncategorizedOnly(on) } }))
         } label: {
-            Label(strings.t("txPage.view.menu"), systemImage: "slider.horizontal.3")
+            Label(strings.t(.txPageViewMenu), systemImage: "slider.horizontal.3")
         }
         .visionViewMenu()
-        .accessibilityLabel(strings.t("txPage.view.menu"))
+        .accessibilityLabel(strings.t(.txPageViewMenu))
     }
 
     /// More actions: Merge payees.
@@ -97,14 +97,14 @@ public struct RecipientsView: View {
             Button {
                 Task { await model.openMerge() }
             } label: {
-                Label(strings.t("merge.title"), systemImage: "link")
+                Label(strings.t(.mergeTitle), systemImage: "link")
             }
         } label: {
             Image(systemName: "ellipsis")
         }
         .visionMoreActionsMenu()
-        .visionTooltip(strings.t("recipientsPage.menu"))
-        .accessibilityLabel(strings.t("recipientsPage.menu"))
+        .visionTooltip(strings.t(.recipientsPageMenu))
+        .accessibilityLabel(strings.t(.recipientsPageMenu))
     }
 
     // MARK: Content
@@ -121,10 +121,10 @@ public struct RecipientsView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(strings.t("common.loading"))
+            .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.error {
             AccountsErrorCard(
-                message: strings.t("recipientsPage.error", ["msg": APIErrorMessage.text(error, strings: strings)]),
+                message: strings.t(.recipientsPageError, ["msg": APIErrorMessage.text(error, strings: strings)]),
                 strings: strings
             ) {
                 Task { await model.retry() }
@@ -175,8 +175,8 @@ public struct RecipientsView: View {
             serverTotal: model.total, isFetchingMore: model.isFetchingMore, hasMore: model.hasMore
         ) {
             VisionEmptyState(
-                symbol: Self.symbol, title: strings.t("recipientsPage.empty"),
-                description: strings.t("recipientsPage.tableSubtitle", ["n": "0"])
+                symbol: Self.symbol, title: strings.t(.recipientsPageEmpty),
+                description: strings.t(.recipientsPageTableSubtitle, ["n": "0"])
             ) {
                 EmptyView()
             }
@@ -185,7 +185,7 @@ public struct RecipientsView: View {
         .rowDoubleClicked { payee in
             if model.editing?.id != payee.id { model.startEditing(payee) }
         }
-        .searchPlaceholder(strings.t("table.searchDatabase"))
+        .searchPlaceholder(strings.t(.tableSearchDatabase))
         // RecipientsPage: `VirtualDataTable maxHeight={700}`; the header stays and the rows scroll.
         .bodyMaxHeight(700)
     }
@@ -197,10 +197,10 @@ public struct RecipientsView: View {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(theme.destructive)
                     .accessibilityHidden(true)
-                Text(strings.t("recipientsPage.loadMoreFailed"))
+                Text(strings.t(.recipientsPageLoadMoreFailed))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button(strings.t("common.retry")) {
+                Button(strings.t(.commonRetry)) {
                     Task { await model.loadMore() }
                 }
                 .buttonStyle(.visionOutline)
@@ -215,20 +215,20 @@ public struct RecipientsView: View {
     private var columns: [LocalDataColumn<OpenAPI.Recipient>] {
         [
             LocalDataColumn(
-                key: PayeeColumns.name, title: strings.t("recipientsPage.col.recipient"), width: 260, minWidth: 200,
+                key: PayeeColumns.name, title: strings.t(.recipientsPageColRecipient), width: 260, minWidth: 200,
                 flexible: true
             ) { payee in nameCell(payee) },
             LocalDataColumn(
-                key: PayeeColumns.account, title: strings.t("recipientsPage.col.account"), width: 200, minWidth: 120
+                key: PayeeColumns.account, title: strings.t(.recipientsPageColAccount), width: 200, minWidth: 120
             ) { payee in accountCell(payee) },
             LocalDataColumn(
-                key: PayeeColumns.category, title: strings.t("recipientsPage.col.category"), width: 200, minWidth: 160
+                key: PayeeColumns.category, title: strings.t(.recipientsPageColCategory), width: 200, minWidth: 160
             ) { payee in categoryCell(payee) },
             LocalDataColumn(
-                key: PayeeColumns.notes, title: strings.t("recipientsPage.col.notes"), width: 220, minWidth: 120
+                key: PayeeColumns.notes, title: strings.t(.recipientsPageColNotes), width: 220, minWidth: 120
             ) { payee in notesCell(payee) },
             LocalDataColumn(
-                key: PayeeColumns.status, title: strings.t("recipientsPage.col.status"), width: 110, minWidth: 90
+                key: PayeeColumns.status, title: strings.t(.recipientsPageColStatus), width: 110, minWidth: 90
             ) { payee in
                 VisionBadge(
                     text: strings.t(
@@ -237,7 +237,7 @@ public struct RecipientsView: View {
             },
             LocalDataColumn(
                 key: "actions", title: "", width: 72, minWidth: 72, alignment: .trailing,
-                plainHeader: strings.t("table.edit")
+                plainHeader: strings.t(.tableEdit)
             ) { payee in
                 actionsCell(payee)
             },
@@ -252,13 +252,13 @@ public struct RecipientsView: View {
     private func nameCell(_ payee: OpenAPI.Recipient) -> some View {
         if isEditing(payee) {
             TextField(
-                strings.t("recipientsPage.col.recipient"),
+                strings.t(.recipientsPageColRecipient),
                 text: Binding(get: { model.editing?.name ?? "" }, set: { model.editing?.name = $0 })
             )
             .textFieldStyle(.vision)
             .onSubmit { Task { await model.saveEditing() } }
             .onExitCommand { model.cancelEditing() }
-            .accessibilityLabel("\(strings.t("recipientsPage.col.recipient")): \(payee.name)")
+            .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
         } else {
             HStack(spacing: 6) {
                 Button {
@@ -297,7 +297,7 @@ public struct RecipientsView: View {
     private func accountCell(_ payee: OpenAPI.Recipient) -> some View {
         // `primary_bank_account || t("recipientsPage.none")`.
         let account = payee.primaryBankAccount.flatMap { $0.isEmpty ? nil : $0 }
-        return Text(account ?? strings.t("recipientsPage.none"))
+        return Text(account ?? strings.t(.recipientsPageNone))
             .font(.callout.monospaced())
             .foregroundStyle(theme.secondaryLabel)
             .strikethrough(!payee.isActive)
@@ -314,7 +314,7 @@ public struct RecipientsView: View {
             ) { categoryId in
                 Task { await model.setDefaultCategory(payee, to: categoryId) }
             }
-            .accessibilityLabel("\(strings.t("recipientsPage.col.category")): \(payee.name)")
+            .accessibilityLabel("\(strings.t(.recipientsPageColCategory)): \(payee.name)")
         } else {
             VisionBadge(text: model.categoryText(payee), tone: .outline)
                 .opacity(payee.defaultCategoryName == nil ? 0.7 : 1)
@@ -325,13 +325,13 @@ public struct RecipientsView: View {
     private func notesCell(_ payee: OpenAPI.Recipient) -> some View {
         if isEditing(payee) {
             TextField(
-                strings.t("recipientsPage.col.notes"),
+                strings.t(.recipientsPageColNotes),
                 text: Binding(get: { model.editing?.notes ?? "" }, set: { model.editing?.notes = $0 })
             )
             .textFieldStyle(.vision)
             .onSubmit { Task { await model.saveEditing() } }
             .onExitCommand { model.cancelEditing() }
-            .accessibilityLabel("\(strings.t("recipientsPage.col.notes")): \(payee.name)")
+            .accessibilityLabel("\(strings.t(.recipientsPageColNotes)): \(payee.name)")
         } else {
             let notes = payee.notes ?? ""
             Text(notes.isEmpty ? "—" : notes)
@@ -355,8 +355,8 @@ public struct RecipientsView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.primary)
-                .visionTooltip(strings.t("aria.save"))
-                .accessibilityLabel(strings.t("aria.save"))
+                .visionTooltip(strings.t(.ariaSave))
+                .accessibilityLabel(strings.t(.ariaSave))
                 Button {
                     model.cancelEditing()
                 } label: {
@@ -364,8 +364,8 @@ public struct RecipientsView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t("aria.cancel"))
-                .accessibilityLabel(strings.t("aria.cancel"))
+                .visionTooltip(strings.t(.ariaCancel))
+                .accessibilityLabel(strings.t(.ariaCancel))
             }
         } else {
             rowMenu(payee)
@@ -378,19 +378,19 @@ public struct RecipientsView: View {
             Button {
                 model.startEditing(payee)
             } label: {
-                Label(strings.t("common.edit"), systemImage: "pencil")
+                Label(strings.t(.commonEdit), systemImage: "pencil")
             }
             Divider()
             Button {
                 Task { await model.openRules(payee) }
             } label: {
-                Label(strings.t("recipientPatterns.title"), systemImage: "text.magnifyingglass")
+                Label(strings.t(.recipientPatternsTitle), systemImage: "text.magnifyingglass")
             }
             if payee.primaryRecipientId != nil {
                 Button {
                     Task { await model.unmerge(payee) }
                 } label: {
-                    Label(strings.t("recipientsPage.unmerge"), systemImage: "arrow.triangle.branch")
+                    Label(strings.t(.recipientsPageUnmerge), systemImage: "arrow.triangle.branch")
                 }
                 .disabled(model.isUnmerging)
             }
@@ -406,7 +406,7 @@ public struct RecipientsView: View {
             Button(role: .destructive) {
                 model.requestDelete(payee)
             } label: {
-                Label(strings.t("common.delete"), systemImage: "trash")
+                Label(strings.t(.commonDelete), systemImage: "trash")
             }
             .disabled(model.isDeleting)
         } label: {
@@ -416,8 +416,8 @@ public struct RecipientsView: View {
         .buttonStyle(.vision(.ghost, size: .iconXs))
         .menuIndicator(.hidden)
         .fixedSize()
-        .visionTooltip(strings.t("recipientsPage.rowMenu", ["name": payee.name]))
-        .accessibilityLabel(strings.t("recipientsPage.rowMenu", ["name": payee.name]))
+        .visionTooltip(strings.t(.recipientsPageRowMenu, ["name": payee.name]))
+        .accessibilityLabel(strings.t(.recipientsPageRowMenu, ["name": payee.name]))
     }
 }
 
@@ -438,7 +438,7 @@ struct RecipientDialogs: ViewModifier {
                 message: model.deleteText()?.message,
                 isPresented: Binding(get: { model.pendingDelete != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelDelete() }
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
                 VisionDialogAction(model.deleteText()?.action ?? "", role: .destructive) {
                     Task { await model.confirmDelete() }
                 }
@@ -496,39 +496,39 @@ struct PayeeAddSheet: View {
     var body: some View {
         if let draft = model.add {
             AccountDialogFrame(
-                title: strings.t("form.addRecipient.title"), closeLabel: strings.t("common.close"), width: 448
+                title: strings.t(.formAddRecipientTitle), closeLabel: strings.t(.commonClose), width: 448
             ) {
-                AccountField(label: strings.t("form.addRecipient.name")) {
+                AccountField(label: strings.t(.formAddRecipientName)) {
                     TextField(
-                        strings.t("addRec.namePlaceholder"),
+                        strings.t(.addRecNamePlaceholder),
                         text: Binding(get: { model.add?.name ?? "" }, set: { model.add?.setName($0) })
                     )
                     .textFieldStyle(.vision)
                     .focused($nameFocused)
                     .onSubmit(submit)
-                    .accessibilityLabel(strings.t("form.addRecipient.name"))
+                    .accessibilityLabel(strings.t(.formAddRecipientName))
                     if draft.showsNameError {
-                        Text(strings.t("form.nameRequired"))
+                        Text(strings.t(.formNameRequired))
                             .font(.footnote)
                             .foregroundStyle(theme.destructive)
                     }
                 }
-                AccountField(label: strings.t("addRec.notesOptional")) {
+                AccountField(label: strings.t(.addRecNotesOptional)) {
                     TextEditor(text: Binding(get: { model.add?.notes ?? "" }, set: { model.add?.setNotes($0) }))
                         .visionTextEditor(minHeight: 64)
                         .visionTextEditorPlaceholder(
-                            strings.t("addRec.notesPlaceholder"), shown: (model.add?.notes ?? "").isEmpty)
+                            strings.t(.addRecNotesPlaceholder), shown: (model.add?.notes ?? "").isEmpty)
                         .frame(maxHeight: 120)
-                        .accessibilityLabel(strings.t("addRec.notesOptional"))
+                        .accessibilityLabel(strings.t(.addRecNotesOptional))
                 }
             } footer: {
                 Spacer()
-                Button(strings.t("common.cancel")) { model.closeAdd() }
+                Button(strings.t(.commonCancel)) { model.closeAdd() }
                     .keyboardShortcut(.cancelAction)
                 Button(action: submit) {
                     HStack(spacing: 6) {
                         if draft.isSaving { ProgressView().controlSize(.small) }
-                        Text(strings.t("recipients.createButton"))
+                        Text(strings.t(.recipientsCreateButton))
                     }
                 }
                 .buttonStyle(.visionPrimary)
@@ -555,18 +555,18 @@ struct PayeeMergeSheet: View {
 
     var body: some View {
         AccountDialogFrame(
-            title: strings.t("merge.title"), description: strings.t("merge.description"),
-            closeLabel: strings.t("common.close"), width: 512
+            title: strings.t(.mergeTitle), description: strings.t(.mergeDescription),
+            closeLabel: strings.t(.commonClose), width: 512
         ) {
             if merge.loadFailed {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(theme.destructive)
                         .accessibilityHidden(true)
-                    Text(strings.t("merge.loadFailed"))
+                    Text(strings.t(.mergeLoadFailed))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Button(strings.t("common.retry")) {
+                    Button(strings.t(.commonRetry)) {
                         Task { await merge.retryList() }
                     }
                     .buttonStyle(.visionOutline)
@@ -578,17 +578,17 @@ struct PayeeMergeSheet: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                         .fill(theme.destructive.opacity(0.08)))
             }
-            AccountField(label: strings.t("merge.primaryRecipient")) {
+            AccountField(label: strings.t(.mergePrimaryRecipient)) {
                 primaryStep
             }
             if merge.primaryId != nil {
-                AccountField(label: strings.t("merge.selectAliases", ["n": String(merge.aliasIds.count)])) {
+                AccountField(label: strings.t(.mergeSelectAliases, ["n": String(merge.aliasIds.count)])) {
                     aliasStep
                 }
             }
         } footer: {
             Spacer()
-            Button(strings.t("merge.cancel")) { merge.cancel() }
+            Button(strings.t(.mergeCancel)) { merge.cancel() }
             Button {
                 Task { await merge.confirm() }
             } label: {
@@ -610,7 +610,7 @@ struct PayeeMergeSheet: View {
     private var primaryStep: some View {
         if merge.showsLoading {
             SkeletonBar(width: nil, height: 36)
-                .accessibilityLabel(strings.t("common.loading"))
+                .accessibilityLabel(strings.t(.commonLoading))
         }
         if let primary = merge.primary {
             HStack(spacing: 8) {
@@ -628,8 +628,8 @@ struct PayeeMergeSheet: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t("aria.clearSelection"))
-                .accessibilityLabel(strings.t("aria.clearSelection"))
+                .visionTooltip(strings.t(.ariaClearSelection))
+                .accessibilityLabel(strings.t(.ariaClearSelection))
             }
             .padding(10)
             .background(
@@ -638,7 +638,7 @@ struct PayeeMergeSheet: View {
         } else if merge.payees != nil && !merge.loadFailed {
             PayeeSearchList(
                 search: Binding(get: { merge.primarySearch }, set: { merge.primarySearch = $0 }),
-                placeholder: strings.t("merge.searchPrimary"), emptyText: strings.t("merge.noResults"),
+                placeholder: strings.t(.mergeSearchPrimary), emptyText: strings.t(.mergeNoResults),
                 payees: merge.primaryOptions, maxHeight: 140, strings: strings,
                 isChecked: nil, select: { merge.selectPrimary($0.id) })
         }
@@ -666,13 +666,13 @@ struct PayeeMergeSheet: View {
                         .background(Capsule().fill(theme.foreground.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(strings.t("merge.removeAlias", ["name": payee.name]))
+                    .accessibilityLabel(strings.t(.mergeRemoveAlias, ["name": payee.name]))
                 }
             }
         }
         PayeeSearchList(
             search: Binding(get: { merge.aliasSearch }, set: { merge.aliasSearch = $0 }),
-            placeholder: strings.t("merge.searchAliases"), emptyText: strings.t("merge.noResults"),
+            placeholder: strings.t(.mergeSearchAliases), emptyText: strings.t(.mergeNoResults),
             payees: merge.aliasOptions, maxHeight: 180, strings: strings,
             isChecked: { merge.aliasIds.contains($0.id) }, select: { merge.toggleAlias($0.id) })
     }
@@ -742,7 +742,7 @@ struct PayeeSearchList: View {
                     .foregroundStyle(payee.primaryRecipientId != nil ? theme.secondaryLabel : theme.foreground)
                     .lineLimit(1)
                 if payee.primaryRecipientId != nil {
-                    Text(strings.t("merge.aliasOf", ["name": payee.primaryRecipientName ?? ""]))
+                    Text(strings.t(.mergeAliasOf, ["name": payee.primaryRecipientName ?? ""]))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(1)
@@ -771,13 +771,13 @@ struct MatchRulesSheet: View {
     var body: some View {
         if let state = model.rules {
             AccountDialogFrame(
-                title: strings.t("recipientPatterns.title"),
-                description: "\(state.recipientName) — \(strings.t("recipientPatterns.subtitle"))",
-                closeLabel: strings.t("common.close"), width: 672
+                title: strings.t(.recipientPatternsTitle),
+                description: "\(state.recipientName) — \(strings.t(.recipientPatternsSubtitle))",
+                closeLabel: strings.t(.commonClose), width: 672
             ) {
                 if let patterns = state.patterns {
                     if state.showsEmpty {
-                        VisionEmptyState(symbol: "text.magnifyingglass", title: strings.t("recipientPatterns.empty")) {
+                        VisionEmptyState(symbol: "text.magnifyingglass", title: strings.t(.recipientPatternsEmpty)) {
                             EmptyView()
                         }
                         .padding(.vertical, 12)
@@ -797,7 +797,7 @@ struct MatchRulesSheet: View {
                         Button {
                             model.startNewRule()
                         } label: {
-                            Label(strings.t("recipientPatterns.addBtn"), systemImage: "plus")
+                            Label(strings.t(.recipientPatternsAddBtn), systemImage: "plus")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.visionOutline)
@@ -806,22 +806,22 @@ struct MatchRulesSheet: View {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
-                        .accessibilityLabel(strings.t("common.loading"))
+                        .accessibilityLabel(strings.t(.commonLoading))
                 }
             } footer: {
                 Spacer()
-                Button(strings.t("common.close")) { model.closeRules() }
+                Button(strings.t(.commonClose)) { model.closeRules() }
                     .keyboardShortcut(.cancelAction)
             }
             .frame(minHeight: 360)
             // Attached inside the sheet so it presents over it.
             .visionAlert(
-                title: strings.t("recipientPatterns.deleteTitle"),
-                message: strings.t("recipientPatterns.deleteDesc"),
+                title: strings.t(.recipientPatternsDeleteTitle),
+                message: strings.t(.recipientPatternsDeleteDesc),
                 isPresented: Binding(get: { model.rules?.pendingDelete != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelRuleDelete() }
-                VisionDialogAction(strings.t("recipientPatterns.deleteConfirm"), role: .destructive) {
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelRuleDelete() }
+                VisionDialogAction(strings.t(.recipientPatternsDeleteConfirm), role: .destructive) {
                     Task { await model.confirmRuleDelete() }
                 }
             }
@@ -840,8 +840,8 @@ struct MatchRulesSheet: View {
                     VisionBadge(text: kindLabel, tone: .outline, small: true)
                     if rule.caseSensitive {
                         VisionBadge(text: "Aa", tone: .outline, small: true)
-                            .visionTooltip(strings.t("recipientPatterns.caseSensitive"))
-                            .accessibilityLabel(strings.t("recipientPatterns.caseSensitive"))
+                            .visionTooltip(strings.t(.recipientPatternsCaseSensitive))
+                            .accessibilityLabel(strings.t(.recipientPatternsCaseSensitive))
                     }
                     if rule.source != .user {
                         VisionBadge(text: rule.source.rawValue, tone: .secondary, small: true)
@@ -855,24 +855,24 @@ struct MatchRulesSheet: View {
             }
             Spacer(minLength: 8)
             Toggle(
-                strings.t("recipientPatterns.activeFor", ["pattern": rule.pattern]),
+                strings.t(.recipientPatternsActiveFor, ["pattern": rule.pattern]),
                 isOn: Binding(get: { rule.isActive }, set: { _ in Task { await model.toggleRule(rule) } })
             )
             .toggleStyle(.visionSwitchLabelless)
             .labelsHidden()
             .disabled(state.isSaving)
-            .accessibilityLabel(strings.t("recipientPatterns.activeFor", ["pattern": rule.pattern]))
+            .accessibilityLabel(strings.t(.recipientPatternsActiveFor, ["pattern": rule.pattern]))
             VisionMenu {
                 Button {
                     model.editRule(rule)
                 } label: {
-                    Label(strings.t("common.edit"), systemImage: "pencil")
+                    Label(strings.t(.commonEdit), systemImage: "pencil")
                 }
                 Divider()
                 Button(role: .destructive) {
                     model.requestRuleDelete(rule)
                 } label: {
-                    Label(strings.t("common.delete"), systemImage: "trash")
+                    Label(strings.t(.commonDelete), systemImage: "trash")
                 }
                 .disabled(state.isDeleting)
             } label: {
@@ -882,8 +882,8 @@ struct MatchRulesSheet: View {
             .buttonStyle(.vision(.ghost, size: .iconXs))
             .menuIndicator(.hidden)
             .fixedSize()
-            .visionTooltip(strings.t("recipientPatterns.rowMenu", ["pattern": rule.pattern]))
-            .accessibilityLabel(strings.t("recipientPatterns.rowMenu", ["pattern": rule.pattern]))
+            .visionTooltip(strings.t(.recipientPatternsRowMenu, ["pattern": rule.pattern]))
+            .accessibilityLabel(strings.t(.recipientPatternsRowMenu, ["pattern": rule.pattern]))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -906,10 +906,10 @@ struct MatchRuleFormCard: View {
     var body: some View {
         AdminCard(padding: 14) {
             VStack(alignment: .leading, spacing: 12) {
-                AccountField(label: strings.t("recipientPatterns.patternLabel")) {
+                AccountField(label: strings.t(.recipientPatternsPatternLabel)) {
                     HStack(spacing: 8) {
                         TextField(
-                            strings.t("recipientPatterns.patternPlaceholder"),
+                            strings.t(.recipientPatternsPatternPlaceholder),
                             text: Binding(
                                 get: { model.rules?.form?.pattern ?? "" }, set: { model.rules?.setPattern($0) })
                         )
@@ -917,7 +917,7 @@ struct MatchRuleFormCard: View {
                         .font(.body.monospaced())
                         .focused($patternFocused)
                         .onSubmit(save)
-                        .accessibilityLabel(strings.t("recipientPatterns.patternLabel"))
+                        .accessibilityLabel(strings.t(.recipientPatternsPatternLabel))
                         Button {
                             Task { await model.previewRule() }
                         } label: {
@@ -927,7 +927,7 @@ struct MatchRuleFormCard: View {
                                 } else {
                                     Image(systemName: "eye")
                                 }
-                                Text(strings.t("recipientPatterns.previewBtn"))
+                                Text(strings.t(.recipientPatternsPreviewBtn))
                             }
                         }
                         .buttonStyle(.visionOutline)
@@ -936,24 +936,24 @@ struct MatchRuleFormCard: View {
                     if let count = state.previewCount {
                         Text(
                             count > 0
-                                ? strings.t("recipientPatterns.previewCount", ["n": String(count)])
-                                : strings.t("recipientPatterns.previewZero")
+                                ? strings.t(.recipientPatternsPreviewCount, ["n": String(count)])
+                                : strings.t(.recipientPatternsPreviewZero)
                         )
                         .font(.footnote)
                         .foregroundStyle(count > 0 ? theme.primary : theme.secondaryLabel)
                     }
                 }
                 HStack(alignment: .top, spacing: 12) {
-                    AccountField(label: strings.t("recipientPatterns.kindLabel")) {
+                    AccountField(label: strings.t(.recipientPatternsKindLabel)) {
                         VisionSelect(
                             selection: Binding(
                                 get: { model.rules?.form?.kind ?? .literalPrefix }, set: { model.rules?.setKind($0) }),
                             options: MatchRuleKind.allCases.map { kind in
                                 VisionSelectOption(value: kind, title: strings.t(kind.labelKey))
                             },
-                            accessibilityLabel: strings.t("recipientPatterns.kindLabel"), expands: true)
+                            accessibilityLabel: strings.t(.recipientPatternsKindLabel), expands: true)
                     }
-                    AccountField(label: strings.t("recipientPatterns.priorityLabel")) {
+                    AccountField(label: strings.t(.recipientPatternsPriorityLabel)) {
                         TextField(
                             "",
                             text: Binding(
@@ -962,32 +962,32 @@ struct MatchRuleFormCard: View {
                         .textFieldStyle(.vision)
                         .frame(width: 90)
                         .onSubmit(save)
-                        .accessibilityLabel(strings.t("recipientPatterns.priorityLabel"))
+                        .accessibilityLabel(strings.t(.recipientPatternsPriorityLabel))
                     }
                 }
-                AccountField(label: strings.t("recipientPatterns.notesLabel")) {
+                AccountField(label: strings.t(.recipientPatternsNotesLabel)) {
                     TextField(
-                        strings.t("recipientPatterns.notesPlaceholder"),
+                        strings.t(.recipientPatternsNotesPlaceholder),
                         text: Binding(get: { model.rules?.form?.notes ?? "" }, set: { model.rules?.setNotes($0) })
                     )
                     .textFieldStyle(.vision)
                     .onSubmit(save)
-                    .accessibilityLabel(strings.t("recipientPatterns.notesLabel"))
+                    .accessibilityLabel(strings.t(.recipientPatternsNotesLabel))
                 }
                 Toggle(
-                    strings.t("recipientPatterns.caseSensitive"),
+                    strings.t(.recipientPatternsCaseSensitive),
                     isOn: Binding(
                         get: { model.rules?.form?.caseSensitive ?? false }, set: { model.rules?.setCaseSensitive($0) })
                 )
                 .toggleStyle(.visionSwitch)
                 HStack(spacing: 8) {
                     Spacer()
-                    Button(strings.t("common.cancel")) { model.cancelRuleForm() }
+                    Button(strings.t(.commonCancel)) { model.cancelRuleForm() }
                         .buttonStyle(.visionOutline)
                     Button(action: save) {
                         HStack(spacing: 6) {
                             if state.isSaving { ProgressView().controlSize(.small) }
-                            Text(strings.t("recipientPatterns.saveBtn"))
+                            Text(strings.t(.recipientPatternsSaveBtn))
                         }
                     }
                     .buttonStyle(.visionPrimary)

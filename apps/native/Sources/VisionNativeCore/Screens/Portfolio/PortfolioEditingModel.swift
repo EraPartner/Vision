@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 public enum PortfolioEditingPresentation: String, Sendable { case investment, transaction }
@@ -287,7 +287,7 @@ public final class PortfolioEditingModel {
                 guard let draft = investmentDraft else { return false }
                 let body = try draft.payload(format: settings.numberFormat)
                 var purchase = try draft.initialPurchase(format: settings.numberFormat, defaultBroker: defaultBrokerId)
-                if purchase != nil { purchase?.fields["note"] = .string(strings.t("addInv.initialPurchaseNote")) }
+                if purchase != nil { purchase?.fields["note"] = .string(strings.t(.addInvInitialPurchaseNote)) }
                 if let id = draft.investmentId {
                     failureKey = "portfolio.updateInvestmentFailedTitle"
                     _ = try await service.portfolioUpdateInvestment(id: id, payload: body)

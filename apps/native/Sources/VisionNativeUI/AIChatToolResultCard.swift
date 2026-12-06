@@ -38,7 +38,7 @@ struct AIChatToolResultCard: View {
     }
     @ViewBuilder private func table(_ data: AIChatToolPresentation) -> some View {
         if data.columns.isEmpty || data.rows.isEmpty {
-            Text(strings.t("aiChat.noRows")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiChatNoRows)).font(.caption).foregroundStyle(theme.secondaryLabel)
         } else {
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -97,7 +97,7 @@ struct AIChatToolResultCard: View {
             Text(
                 total.flatMap { total in
                     total != Decimal(count)
-                        ? strings.t("aiChat.rowsShown", ["shown": String(count), "total": VisionFormat.plain(total)])
+                        ? strings.t(.aiChatRowsShown, ["shown": String(count), "total": VisionFormat.plain(total)])
                         : nil
                 } ?? strings.tc("aiChat.rowCount", count)
             )

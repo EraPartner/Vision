@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct ResearchForecastBands: Codable, Equatable, Sendable {
     public let raw: TaxValue

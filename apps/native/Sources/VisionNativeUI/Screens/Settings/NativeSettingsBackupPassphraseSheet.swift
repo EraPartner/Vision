@@ -19,16 +19,16 @@ struct NativeSettingsBackupPassphraseSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "lock").font(.system(size: 15, weight: .semibold)).accessibilityHidden(true)
-                    Text(strings.t("settings.restore.passphraseTitle")).font(.visionCardTitle)
+                    Text(strings.t(.settingsRestorePassphraseTitle)).font(.visionCardTitle)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(theme.foreground)
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                Text(strings.t("settings.restore.passphraseDesc")).font(.body).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.settingsRestorePassphraseDesc)).font(.body).foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("settings.restore.passphraseLabel")).font(.callout.weight(.medium))
+                Text(strings.t(.settingsRestorePassphraseLabel)).font(.callout.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 HStack(spacing: 6) {
                     Group {
@@ -38,7 +38,7 @@ struct NativeSettingsBackupPassphraseSheet: View {
                             SecureField("", text: $model.restorePassphrase)
                         }
                     }.textFieldStyle(.vision).focused($focused).disabled(model.restoreSubmitting)
-                        .accessibilityLabel(strings.t("settings.restore.passphraseLabel"))
+                        .accessibilityLabel(strings.t(.settingsRestorePassphraseLabel))
                         .onSubmit { Task { await model.submitRestorePassphrase() } }
                     Button {
                         model.showRestorePassphrase.toggle()
@@ -62,14 +62,14 @@ struct NativeSettingsBackupPassphraseSheet: View {
                 }
             }
             VisionDialogFooter {
-                Button(strings.t("settings.restore.cancelButton")) { model.cancelRestorePassphrase() }
+                Button(strings.t(.settingsRestoreCancelButton)) { model.cancelRestorePassphrase() }
                     .buttonStyle(.visionOutline).keyboardShortcut(.cancelAction).disabled(model.restoreSubmitting)
                 Button {
                     Task { await model.submitRestorePassphrase() }
                 } label: {
                     HStack(spacing: 6) {
                         if model.restoreSubmitting { ProgressView().controlSize(.small) }
-                        Text(strings.t("settings.restore.passphraseSubmit"))
+                        Text(strings.t(.settingsRestorePassphraseSubmit))
                     }
                 }.buttonStyle(.visionPrimary).disabled(model.restorePassphrase.isEmpty || model.restoreSubmitting)
             }

@@ -9,12 +9,12 @@ import VisionNativeCore
     static func run(presence: UserPresence = .shared) async {
         let distributed = DistributedNotificationCenter.default()
         let workspace = NSWorkspace.shared.notificationCenter
-        var observers: [(NotificationCenter, NSObjectProtocol)] = []
+        var observers: [(NotificationCenter, any NSObjectProtocol)] = []
         func observe(
             _ center: NotificationCenter, _ name: String, _ action: @escaping @MainActor @Sendable () -> Void
         ) {
             let token = center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { action() }
+                MainActor.assumeIsolated { action() }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
             }
             observers.append((center, token))
         }
@@ -33,7 +33,7 @@ import VisionNativeCore
             matching: [.keyDown, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .leftMouseDragged,
                 .rightMouseDragged, .otherMouseDown, .otherMouseDragged]
         ) { event in
-            MainActor.assumeIsolated { presence.noteLocalInput() }
+            MainActor.assumeIsolated { presence.noteLocalInput() }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
             return event
         }
         defer {

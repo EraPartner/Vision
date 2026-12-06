@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// App-layout lifetime. Route changes only control where the Upcoming banner is drawn.
 @MainActor public final class NativeShellNotificationsModel {

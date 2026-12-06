@@ -38,7 +38,7 @@ struct TaxYearSwitcherView: View {
     }
     var body: some View {
         VisionMenu {
-            VisionMenuLabel(text: strings.t("tax.yearSwitcher.menuLabel"))
+            VisionMenuLabel(text: strings.t(.taxYearSwitcherMenuLabel))
             Divider()
             ForEach(years, id: \.self) { year in
                 Button {
@@ -50,7 +50,7 @@ struct TaxYearSwitcherView: View {
             if overview.isHistorical && !overview.hasSnapshot {
                 Divider()
                 Button(
-                    strings.t("tax.yearSwitcher.createSnapshot", ["year": String(overview.year)]), systemImage: "plus"
+                    strings.t(.taxYearSwitcherCreateSnapshot, ["year": String(overview.year)]), systemImage: "plus"
                 ) {
                     Task { await actions.perform(.createSnapshot) }
                 }
@@ -58,7 +58,7 @@ struct TaxYearSwitcherView: View {
         } label: {
             // `Button variant="outline" className="tabular-nums"` with a trailing `ChevronDown`.
             HStack(spacing: 8) {
-                Text(strings.t("tax.yearSwitcher.label", ["year": String(overview.year)])).monospacedDigit()
+                Text(strings.t(.taxYearSwitcherLabel, ["year": String(overview.year)])).monospacedDigit()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(theme.secondaryLabel)
@@ -67,7 +67,7 @@ struct TaxYearSwitcherView: View {
         }
         .buttonStyle(.vision(.outline))
         .fixedSize()
-        .accessibilityLabel(strings.t("tax.yearSwitcher.trigger"))
+        .accessibilityLabel(strings.t(.taxYearSwitcherTrigger))
         .disabled(actions.isSaving)
     }
     /// One `DropdownMenuItem` (`min-w-[240px]`): the year, its status icon, and the status badge.
@@ -119,7 +119,7 @@ struct TaxMastheadView: View {
     private var status: String { TaxYearPresentation.status(overview) }
     var body: some View {
         TaxCard {
-            Text(strings.t("tax.masthead.eyebrow")).font(.caption2.weight(.medium)).tracking(1.3).textCase(.uppercase)
+            Text(strings.t(.taxMastheadEyebrow)).font(.caption2.weight(.medium)).tracking(1.3).textCase(.uppercase)
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .bottom) {
@@ -139,15 +139,15 @@ struct TaxMastheadView: View {
                 Text(strings.t("tax.historical.banner." + status + "Desc", ["year": String(overview.year)]))
                     .foregroundStyle(theme.secondaryLabel)
                 if let reference = TaxYearPresentation.metadata(overview)["filing"]?["reference"]?.stringValue {
-                    Text(strings.t("tax.historical.banner.filedReferencePrefix") + " " + reference).font(.caption)
+                    Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.caption)
                 }
                 HStack {
                     if !overview.hasSnapshot && overview.calculationSource != .frozen {
-                        Button(strings.t("tax.yearSwitcher.createSnapshot", ["year": String(overview.year)])) {
+                        Button(strings.t(.taxYearSwitcherCreateSnapshot, ["year": String(overview.year)])) {
                             Task { await actions.perform(.createSnapshot) }
                         }.disabled(actions.isSaving)
                     }
-                    Button(strings.t("tax.historical.banner.returnCta", ["year": String(overview.liveYear)])) {
+                    Button(strings.t(.taxHistoricalBannerReturnCta, ["year": String(overview.liveYear)])) {
                         shell.replaceQuery("year", with: String(overview.liveYear))
                     }
                 }.buttonStyle(.visionOutline)
@@ -175,16 +175,16 @@ struct TaxMastheadView: View {
     private var rates: some View {
         HStack(alignment: .bottom, spacing: 24) {
             meta(
-                strings.t("tax.masthead.meta.region"),
+                strings.t(.taxMastheadMetaRegion),
                 value: strings.t("tax.profile.region." + overview.household.region.rawValue + ".label"))
             meta(
-                strings.t("tax.masthead.meta.marginalRate"),
+                strings.t(.taxMastheadMetaMarginalRate),
                 value: overview.calculation.marginalRate.map {
                     VisionFormat.percent($0, digits: 0, locale: shell.settings.numberFormat.locale)
                 } ?? "—")
             Rectangle().fill(theme.border).frame(width: 1, height: 40).accessibilityHidden(true)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(strings.t("tax.masthead.meta.effectiveBurden")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.taxMastheadMetaEffectiveBurden)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 Text(
                     overview.calculation.effectiveRate.map {
                         VisionFormat.percent($0, digits: 1, locale: shell.settings.numberFormat.locale)
@@ -220,30 +220,30 @@ struct TaxMarkFiledSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: shell.strings.t("tax.markFiled.title", ["year": String(overview.year)]),
-                description: shell.strings.t("tax.markFiled.description"),
-                closeLabel: shell.strings.t("common.close"), onClose: { close() })
+                title: shell.strings.t(.taxMarkFiledTitle, ["year": String(overview.year)]),
+                description: shell.strings.t(.taxMarkFiledDescription),
+                closeLabel: shell.strings.t(.commonClose), onClose: { close() })
             if !TaxYearMutation.canFile(overview) {
-                Text(shell.strings.t("tax.markFiled.prerequisite")).font(.footnote)
+                Text(shell.strings.t(.taxMarkFiledPrerequisite)).font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(shell.strings.t("tax.markFiled.referenceLabel")).font(.subheadline.weight(.medium))
+                Text(shell.strings.t(.taxMarkFiledReferenceLabel)).font(.subheadline.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 TextField(
-                    shell.strings.t("tax.markFiled.referenceLabel"), text: $reference,
-                    prompt: Text(shell.strings.t("tax.markFiled.referencePlaceholder"))
+                    shell.strings.t(.taxMarkFiledReferenceLabel), text: $reference,
+                    prompt: Text(shell.strings.t(.taxMarkFiledReferencePlaceholder))
                 )
                 .labelsHidden().textFieldStyle(.vision)
                 .focused($referenceFocused).onSubmit { confirm() }
-                Text(shell.strings.t("tax.markFiled.referenceHelp")).font(.footnote).foregroundStyle(
+                Text(shell.strings.t(.taxMarkFiledReferenceHelp)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
             }
             if let error = actions.error { Text(error).foregroundStyle(theme.destructive) }
             VisionDialogFooter {
-                Button(shell.strings.t("common.cancel")) { close() }
+                Button(shell.strings.t(.commonCancel)) { close() }
                     .buttonStyle(.visionOutline).keyboardShortcut(.cancelAction)
-                Button(shell.strings.t("tax.markFiled.confirm")) { confirm() }
+                Button(shell.strings.t(.taxMarkFiledConfirm)) { confirm() }
                     .buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction)
                     .disabled(!TaxYearMutation.canFile(overview))
             }
@@ -272,15 +272,15 @@ struct TaxHistorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionDialogHeader(
-                title: shell.strings.t("tax.history.title", ["year": String(overview.year)]),
-                description: shell.strings.t("tax.history.description"),
-                closeLabel: shell.strings.t("common.close"), onClose: { close() }
+                title: shell.strings.t(.taxHistoryTitle, ["year": String(overview.year)]),
+                description: shell.strings.t(.taxHistoryDescription),
+                closeLabel: shell.strings.t(.commonClose), onClose: { close() }
             )
             .keyboardShortcut(.cancelAction)
             if entries.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath").font(.title2).foregroundStyle(theme.tertiaryLabel)
-                    Text(shell.strings.t("tax.history.empty")).font(.headline).foregroundStyle(theme.foreground)
+                    Text(shell.strings.t(.taxHistoryEmpty)).font(.headline).foregroundStyle(theme.foreground)
                 }.frame(maxWidth: .infinity).padding(.vertical, 32)
             } else {
                 ScrollView {
@@ -389,7 +389,7 @@ struct TaxHistorySheet: View {
         case "communalSurchargePercent":
             return VisionFormat.percent(value.decimalValue ?? 0, locale: shell.settings.numberFormat.locale)
         case "taxIncomeCategoryIds":
-            return strings.t("tax.history.household.categoriesSummary", ["count": String(value.arrayValue?.count ?? 0)])
+            return strings.t(.taxHistoryHouseholdCategoriesSummary, ["count": String(value.arrayValue?.count ?? 0)])
         case "profileConfigured": return strings.t(value.boolValue == true ? "common.yes" : "common.no")
         default: return describe(value)
         }

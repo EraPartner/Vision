@@ -1,5 +1,5 @@
 import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The web app's `t()` over the generated string tables (`Resources/Strings/<language>.json`,
 /// built by scripts/native-strings.ts from i18n/source). A key the table lacks renders as
@@ -27,7 +27,7 @@ public struct CatalogStrings: Localizing {
 }
 
 /// The generated tables, each loaded once on first use.
-enum Catalog {
+nonisolated enum Catalog {
     private static let english = load(.en)
     private static let dutch = load(.nl)
 

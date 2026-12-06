@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The built-in bank adapters, in registry (detection precedence) order
 /// (`BANK_IMPORT_FORMATS`, packages/shared-utils/src/bankImportDetection.ts).

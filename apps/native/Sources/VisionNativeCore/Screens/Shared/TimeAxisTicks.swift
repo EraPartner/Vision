@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// d3's `scaleTime().ticks(count)` (d3-time `ticks`): calendar-aligned tick dates at the
 /// interval whose length is closest to `span / count`, in local time. Swift Charts'

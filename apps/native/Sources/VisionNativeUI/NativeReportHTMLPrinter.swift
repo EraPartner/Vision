@@ -1,6 +1,6 @@
 import AppKit
-import VisionNativeCore
-import WebKit
+public import VisionNativeCore
+public import WebKit
 
 /// The desktop shell's `printToPdf` (ADR-234, `packaging/electron/report-pdf.ts`) for the native
 /// app: the report document is loaded into an off-screen WebKit view without JavaScript and
@@ -96,7 +96,7 @@ public final class NativeReportHTMLPrinter: NSObject, WKNavigationDelegate {
     }
 
     @objc private func printOperationDidRun(
-        _ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?
+        _ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?  // lint:allow unsafe-pointer C-interop pointer the framework requires
     ) {
         printed?.resume(returning: success)
         printed = nil

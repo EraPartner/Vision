@@ -5,14 +5,14 @@ extension RebalanceView {
     var editorCard: some View {
         card("rebalance.editor.title") {
             HStack {
-                Button(strings.t("rebalance.editor.loadCurrent")) { model.loadCurrentMix() }
+                Button(strings.t(.rebalanceEditorLoadCurrent)) { model.loadCurrentMix() }
                     .buttonStyle(.visionOutline).controlSize(.small)
                 Menu {
                     ForEach(RebalancePreset.allCases, id: \.self) { preset in
                         Button(strings.t("rebalance.model.\(preset.rawValue)")) { model.loadPreset(preset) }
                     }
                 } label: {
-                    Text(strings.t("rebalance.editor.loadPreset")).visionChipChrome()
+                    Text(strings.t(.rebalanceEditorLoadPreset)).visionChipChrome()
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             }
@@ -20,20 +20,20 @@ extension RebalanceView {
                 allocationRow(index, row)
             }
             HStack {
-                Button(strings.t("rebalance.editor.addSleeve")) { model.addRow() }
+                Button(strings.t(.rebalanceEditorAddSleeve)) { model.addRow() }
                     .buttonStyle(.visionOutline).controlSize(.small).disabled(model.draft.rows.count >= 8)
                 Spacer()
                 Text(
-                    "\(strings.t("rebalance.editor.total")): \(VisionFormat.percent(model.weightTotal, digits: 0, locale: settings.numberFormat.locale))"
+                    "\(strings.t(.rebalanceEditorTotal)): \(VisionFormat.percent(model.weightTotal, digits: 0, locale: settings.numberFormat.locale))"
                 )
                 .monospacedDigit().foregroundStyle(totalIsHundred ? theme.secondaryLabel : theme.warning)
             }
             if !totalIsHundred && model.weightTotal > 0 {
-                Text(strings.t("rebalance.editor.normalizeNote")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceEditorNormalizeNote)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             Divider()
             Toggle(
-                strings.t("rebalance.editor.capCash"),
+                strings.t(.rebalanceEditorCapCash),
                 isOn: Binding(
                     get: { model.draft.capEnabled },
                     set: { enabled in
@@ -47,15 +47,15 @@ extension RebalanceView {
                         get: { model.draft.cap }, set: { value in model.updateDraft { $0.cap = value } })
                 )
                 .textFieldStyle(.vision).frame(width: 160).accessibilityLabel(
-                    strings.t("rebalance.editor.capCash"))
-                Text(strings.t("rebalance.editor.capHint", ["amount": money(model.availableCash)]))
+                    strings.t(.rebalanceEditorCapCash))
+                Text(strings.t(.rebalanceEditorCapHint, ["amount": money(model.availableCash)]))
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
             Divider()
             HStack(alignment: .bottom, spacing: 12) {
                 field("rebalance.plan.name") {
                     TextField(
-                        strings.t("rebalance.plan.namePlaceholder"),
+                        strings.t(.rebalancePlanNamePlaceholder),
                         text: Binding(
                             get: { model.draft.name },
                             set: { value in
@@ -72,7 +72,7 @@ extension RebalanceView {
                     }
                 }.buttonStyle(.visionPrimary).disabled(!model.canSave)
                 if model.draft.planId != nil {
-                    Button(strings.t("rebalance.plan.delete"), role: .destructive) { model.requestDelete() }
+                    Button(strings.t(.rebalancePlanDelete), role: .destructive) { model.requestDelete() }
                         .buttonStyle(.visionOutline).disabled(model.isSaving)
                 }
             }
@@ -85,15 +85,15 @@ extension RebalanceView {
         return rounded == 100
     }
     func allocationRow(_ index: Int, _ row: RebalanceDraftRow) -> some View {
-        let name = row.sleeve.isEmpty ? strings.t("rebalance.editor.sleevePlaceholder") : label(row.sleeve)
-        let sleeveLabel = "\(strings.t("rebalance.sleeve")) \(index + 1): \(name)"
-        let targetLabel = "\(strings.t("rebalance.target")) \(index + 1): \(name) (%)"
-        let removeLabel = "\(strings.t("rebalance.editor.removeSleeve")) \(index + 1): \(name)"
+        let name = row.sleeve.isEmpty ? strings.t(.rebalanceEditorSleevePlaceholder) : label(row.sleeve)
+        let sleeveLabel = "\(strings.t(.rebalanceSleeve)) \(index + 1): \(name)"
+        let targetLabel = "\(strings.t(.rebalanceTarget)) \(index + 1): \(name) (%)"
+        let removeLabel = "\(strings.t(.rebalanceEditorRemoveSleeve)) \(index + 1): \(name)"
         return HStack(spacing: 12) {
             VisionSelect(
                 selection: Binding(get: { row.sleeve }, set: { value in model.updateRow(index, sleeve: value) }),
                 options: VisionSelectOption<String>.pairs(
-                    [("", strings.t("rebalance.editor.sleevePlaceholder"))]
+                    [("", strings.t(.rebalanceEditorSleevePlaceholder))]
                         + RebalanceURLDraft.sleeves.map { ($0, label($0)) }),
                 accessibilityLabel: sleeveLabel, expands: true
             ).frame(maxWidth: .infinity)

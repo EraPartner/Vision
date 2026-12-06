@@ -52,15 +52,15 @@ struct AnalysisResultCharts: View {
             VisionSegmentedControl(
                 selection: Binding(get: { kind }, set: { spec["kind"] = .string($0.rawValue) }),
                 values: AnalysisChartKind.allCases,
-                title: { strings.t("analysis.ext.chart.\($0.rawValue)") }, label: strings.t("analysis.ext.chart.type"))
+                title: { strings.t("analysis.ext.chart.\($0.rawValue)") }, label: strings.t(.analysisExtChartType))
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("analysis.ext.chart.x")).font(.callout.weight(.medium))
+                Text(strings.t(.analysisExtChartX)).font(.callout.weight(.medium))
                 VisionSelect(
                     selection: Binding(get: { xID }, set: { spec["x"] = .string($0) }), options: xOptions,
-                    accessibilityLabel: strings.t("analysis.ext.chart.x"), expands: true)
+                    accessibilityLabel: strings.t(.analysisExtChartX), expands: true)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t("analysis.ext.chart.series")).font(.callout.weight(.medium))
+                Text(strings.t(.analysisExtChartSeries)).font(.callout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], alignment: .leading) {
                     ForEach(columns.filter { AnalysisPresentation.isNumeric($0.type) }) { column in
                         Toggle(
@@ -95,7 +95,7 @@ struct AnalysisResultCharts: View {
                         Label(seriesLabel(id), systemImage: "circle.fill").font(.caption).foregroundStyle(color(index))
                     }
                 }
-                DisclosureGroup(strings.t("analysis.ext.chart.table"), isExpanded: $tableExpanded) {
+                DisclosureGroup(strings.t(.analysisExtChartTable), isExpanded: $tableExpanded) {
                     ScrollView(.horizontal) {
                         Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
                             GridRow {

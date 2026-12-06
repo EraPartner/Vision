@@ -15,9 +15,9 @@ struct ResearchCompareChartView: View {
         // Converted once per result: a hover re-renders this body for every row it crosses.
         let plot = plotCache.plot(for: data)
         let yDomain = ChartAxisTicks.fittedDomain(plot.values + [100])
-        let dateTitle = shell.strings.t("portfolioImport.session.fields.date")
-        let rebasedTitle = shell.strings.t("research.compare.rebased")
-        let symbolTitle = shell.strings.t("research.compare.symbol")
+        let dateTitle = shell.strings.t(.portfolioImportSessionFieldsDate)
+        let rebasedTitle = shell.strings.t(.researchCompareRebased)
+        let symbolTitle = shell.strings.t(.researchCompareSymbol)
         return VStack(alignment: .leading, spacing: 12) {
             Chart {
                 ForEach(plot.lines, id: \.symbol) { line in
@@ -126,7 +126,7 @@ struct ResearchCompareChartView: View {
             }
             .onChange(of: data.raw) { _, _ in selected = nil }
             .onChange(of: plot.scrubTimeline, initial: true) { _, timeline in scrub.sync(timeline: timeline) }
-            .accessibilityLabel(shell.strings.t("research.compare.rebased"))
+            .accessibilityLabel(shell.strings.t(.researchCompareRebased))
             .chartAccessibilitySummary { strings in
                 ChartAccessibility.series(
                     strings, kind: .line, categoryCount: data.rows.count, seriesLabels: data.symbols)

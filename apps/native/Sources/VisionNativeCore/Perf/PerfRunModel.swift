@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 // The pure half of the in-app perf run (`VisionPerfRun`): settings, the scroll plan, frame
 // statistics and the results.json shape. The AppKit driver is `apps/native/VisionNative/PerfRun.swift`.

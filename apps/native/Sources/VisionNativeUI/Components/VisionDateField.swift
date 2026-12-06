@@ -42,7 +42,7 @@ struct VisionDateField: View {
         )
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VisionDatePopover(
-                day: day, allowClear: allowClear, clearLabel: clearLabel ?? strings.t("common.clear"),
+                day: day, allowClear: allowClear, clearLabel: clearLabel ?? strings.t(.commonClear),
                 settings: settings, strings: strings, calendar: calendar,
                 onChange: { next in
                     onChange(next)
@@ -92,7 +92,7 @@ struct VisionDatePopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t("datePicker.inputLabel", ["format": format.rawValue]))
+                Text(strings.t(.datePickerInputLabel, ["format": format.rawValue]))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                 TextField(format.rawValue, text: $draft)
@@ -105,9 +105,9 @@ struct VisionDatePopover: View {
                     .onChange(of: inputFocused) { _, focused in
                         if !focused { commitDraft() }
                     }
-                    .accessibilityLabel(strings.t("datePicker.inputLabel", ["format": format.rawValue]))
+                    .accessibilityLabel(strings.t(.datePickerInputLabel, ["format": format.rawValue]))
                 if inputError {
-                    Text(strings.t("datePicker.invalidFormat", ["format": format.rawValue]))
+                    Text(strings.t(.datePickerInvalidFormat, ["format": format.rawValue]))
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                         .accessibilityAddTraits(.isStaticText)
@@ -121,8 +121,8 @@ struct VisionDatePopover: View {
             VisionCalendarGrid(
                 selected: day, calendar: calendar, firstWeekday: settings.startOfWeek.firstWeekday,
                 locale: LanguageLocale.locale(strings.language),
-                previousLabel: strings.t("common.previous"), nextLabel: strings.t("common.next"),
-                monthLabel: strings.t("datePicker.month"), yearLabel: strings.t("datePicker.year"),
+                previousLabel: strings.t(.commonPrevious), nextLabel: strings.t(.commonNext),
+                monthLabel: strings.t(.datePickerMonth), yearLabel: strings.t(.datePickerYear),
                 onSelect: select
             )
             .padding(12)

@@ -442,9 +442,9 @@ private actor ChatWatchdogClock {
     private struct Waiter {
         var counter: Counter
         var target: Int
-        var continuation: CheckedContinuation<Void, Error>
+        var continuation: CheckedContinuation<Void, any Error>
     }
-    private var pending: [UUID: CheckedContinuation<Void, Error>] = [:]
+    private var pending: [UUID: CheckedContinuation<Void, any Error>] = [:]
     private var latest: UUID?
     private var cancellations = 0
     private var waiters: [UUID: Waiter] = [:]
@@ -526,7 +526,7 @@ private actor ChatFixtureService: AIChatService {
     private var enabled = true
     private var details: [AiConversationID: AIChatConversationDetail] = [:]
     private var paged = false
-    private var pipes: [AiConversationID: AsyncThrowingStream<ServerSentEvent, Error>.Continuation] = [:]
+    private var pipes: [AiConversationID: AsyncThrowingStream<ServerSentEvent, any Error>.Continuation] = [:]
     private var streamCounts: [AiConversationID: Int] = [:]
     private var streamWaiters: [AiConversationID: [(count: Int, continuation: CheckedContinuation<Void, Never>)]] = [:]
     private var createWaiter: CheckedContinuation<Void, Never>?
@@ -613,7 +613,7 @@ private actor ChatFixtureService: AIChatService {
         -> AIChatComplete
     {
         requests.append(request)
-        let (stream, continuation) = AsyncThrowingStream<ServerSentEvent, Error>.makeStream()
+        let (stream, continuation) = AsyncThrowingStream<ServerSentEvent, any Error>.makeStream()
         pipes[request.conversationID] = continuation
         streamCounts[request.conversationID, default: 0] += 1
         let count = streamCounts[request.conversationID, default: 0]

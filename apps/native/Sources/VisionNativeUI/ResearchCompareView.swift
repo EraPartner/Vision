@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct ResearchCompareView: View {
     @Bindable var model: ResearchCompareModel
@@ -14,13 +14,13 @@ public struct ResearchCompareView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
-                    title: strings.t("research.compare.title"), subtitle: strings.t("research.compare.subtitle"),
+                    title: strings.t(.researchCompareTitle), subtitle: strings.t(.researchCompareSubtitle),
                     symbol: VisionPageSymbol.of("/research/compare", fallback: "arrow.triangle.swap"))
                 VStack(alignment: .leading, spacing: 10) {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { selectedSymbols }
                         VStack(alignment: .leading, spacing: 8) { selectedSymbols }
-                    }.accessibilityLabel(strings.t("research.compare.selected"))
+                    }.accessibilityLabel(strings.t(.researchCompareSelected))
                     if model.state.symbols.count < ResearchCompareURLState.maximumSymbols {
                         ResearchSymbolSearchView(
                             text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
@@ -29,7 +29,7 @@ public struct ResearchCompareView: View {
                             isUnavailable: model.search.meta?.source == "unavailable",
                             isError: model.search.error != nil,
                             provider: model.search.meta?.provider,
-                            placeholder: strings.t("research.compare.addPlaceholder"),
+                            placeholder: strings.t(.researchCompareAddPlaceholder),
                             // `leadingIcon={<Plus />}` on each result.
                             leadingSymbol: "plus", shell: shell,
                             onSelect: { item in
@@ -48,19 +48,19 @@ public struct ResearchCompareView: View {
                     ResearchCard {
                         VisionEmptyState(
                             symbol: VisionPageSymbol.of("/research/compare", fallback: "arrow.triangle.swap"),
-                            title: strings.t("research.compare.startTitle"),
-                            description: strings.t("research.compare.startHint")
+                            title: strings.t(.researchCompareStartTitle),
+                            description: strings.t(.researchCompareStartHint)
                         ) {}.padding(.vertical, 28)
                     }
                 } else {
                     VisionSegmentedControl(
                         selection: Binding(get: { model.state.tab }, set: { replace(model.selectTab($0)) }),
                         options: [
-                            VisionSegmentOption(value: ResearchCompareTab.performance, title: strings.t("research.compare.tabPerformance")),
+                            VisionSegmentOption(value: ResearchCompareTab.performance, title: strings.t(.researchCompareTabPerformance)),
                             VisionSegmentOption(
-                                value: ResearchCompareTab.fundamentals, title: strings.t("research.compare.tabFundamentals")),
+                                value: ResearchCompareTab.fundamentals, title: strings.t(.researchCompareTabFundamentals)),
                         ]
-                    ).accessibilityLabel(strings.t("research.compare.title")).frame(maxWidth: 440)
+                    ).accessibilityLabel(strings.t(.researchCompareTitle)).frame(maxWidth: 440)
                     if model.state.tab == .fundamentals {
                         ResearchCompareFundamentalsView(model: model, shell: shell)
                     } else {
@@ -73,7 +73,7 @@ public struct ResearchCompareView: View {
     private var selectedSymbols: some View {
         Group {
             if model.state.symbols.isEmpty {
-                Text(strings.t("research.compare.empty")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchCompareEmpty)).font(.callout).foregroundStyle(theme.secondaryLabel)
             }
             ForEach(Array(model.state.symbols.enumerated()), id: \.element) { index, symbol in
                 HStack(spacing: 6) {
@@ -86,7 +86,7 @@ public struct ResearchCompareView: View {
                         Image(systemName: "xmark").font(.caption)
                     }
                     .buttonStyle(.plain).accessibilityLabel(
-                        strings.t("research.compare.removeSymbol", ["symbol": symbol]))
+                        strings.t(.researchCompareRemoveSymbol, ["symbol": symbol]))
                 }.padding(.horizontal, 10).padding(.vertical, 7)
                     .background(theme.foreground.opacity(0.055), in: Capsule())
             }
@@ -96,22 +96,22 @@ public struct ResearchCompareView: View {
         VStack(alignment: .leading, spacing: 20) {
             ResearchCard {
                 HStack {
-                    Text(strings.t("research.compare.rebased")).font(.researchCardTitle)
+                    Text(strings.t(.researchCompareRebased)).font(.researchCardTitle)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     VisionSegmentedControl(
                         selection: Binding(get: { model.state.range }, set: { replace(model.selectRange($0)) }),
                         values: ResearchCompareURLState.ranges, title: { strings.t("research.range." + $0) }
-                    ).accessibilityLabel(strings.t("research.compare.rebased")).frame(maxWidth: 360)
+                    ).accessibilityLabel(strings.t(.researchCompareRebased)).frame(maxWidth: 360)
                 }
-                Text(strings.t("research.compare.rebasedHint")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchCompareRebasedHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
                 if model.isLoading || model.isPreparing && model.presentation == nil {
                     ProgressView().frame(maxWidth: .infinity).frame(height: 340).accessibilityLabel(
-                        strings.t("common.loading"))
+                        strings.t(.commonLoading))
                 } else if let data = model.presentation, !data.rows.isEmpty {
                     ResearchCompareChartView(data: data, shell: shell)
                 } else {
-                    Text(strings.t("market.noChartData")).foregroundStyle(theme.secondaryLabel).frame(
+                    Text(strings.t(.marketNoChartData)).foregroundStyle(theme.secondaryLabel).frame(
                         maxWidth: .infinity
                     ).frame(height: 340)
                 }

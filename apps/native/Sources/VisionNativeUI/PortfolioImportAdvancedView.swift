@@ -19,7 +19,7 @@ struct PortfolioImportAdvancedView: View {
     ]
     var body: some View {
         AdminCard {
-            DisclosureGroup(strings.t("portfolioImport.session.advanced"), isExpanded: $expanded) {
+            DisclosureGroup(strings.t(.portfolioImportSessionAdvanced), isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 20) {
                     PortfolioImportFileDropzone(
                         multiple: false, file: model.file, strings: strings,
@@ -28,7 +28,7 @@ struct PortfolioImportAdvancedView: View {
                             fileError = false
                             await model.selectFile(files.first)
                         }, onUnreadable: { fileError = true }, remove: { Task { await model.selectFile(nil) } })
-                    if fileError { Text(strings.t("portfolioImport.invalidFile")).foregroundStyle(theme.destructive) }
+                    if fileError { Text(strings.t(.portfolioImportInvalidFile)).foregroundStyle(theme.destructive) }
                     if model.file != nil && !model.config.isSpecialized {
                         PortfolioImportHeadersView(
                             headers: model.rawHeaders, rows: model.sampleRows,
@@ -39,18 +39,18 @@ struct PortfolioImportAdvancedView: View {
                     if model.isDetecting {
                         HStack {
                             ProgressView().controlSize(.small)
-                            Text(strings.t("portfolioImport.detecting"))
+                            Text(strings.t(.portfolioImportDetecting))
                         }
                         .foregroundStyle(theme.secondaryLabel)
                     }
                     if model.detectionFailed {
-                        Text(strings.t("portfolioImport.detectionFailed")).foregroundStyle(theme.destructive)
+                        Text(strings.t(.portfolioImportDetectionFailed)).foregroundStyle(theme.destructive)
                     }
                     if let key = model.config.specializedHintKey {
                         Text(strings.t(key)).font(.callout).foregroundStyle(theme.secondaryLabel)
                     } else {
                         if model.file == nil {
-                            Text(strings.t("portfolioImport.chooseFileFirst")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.portfolioImportChooseFileFirst)).foregroundStyle(theme.secondaryLabel)
                         }
                         PortfolioImportConfigFields(
                             config: Binding(get: { model.config }, set: { model.config = $0 }),
@@ -60,14 +60,14 @@ struct PortfolioImportAdvancedView: View {
                         .disabled(model.isBusy || isLocked)
                     }
                     broker
-                    DisclosureGroup(strings.t("portfolioImport.saveParserOptions")) {
+                    DisclosureGroup(strings.t(.portfolioImportSaveParserOptions)) {
                         HStack(alignment: .bottom, spacing: 12) {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(strings.t("importPage.customParser.name")).font(.callout.weight(.medium))
+                                Text(strings.t(.importPageCustomParserName)).font(.callout.weight(.medium))
                                 TextField(
-                                    strings.t("importPage.customParser.name"),
+                                    strings.t(.importPageCustomParserName),
                                     text: Binding(get: { model.parserName }, set: { model.parserName = $0 }),
-                                    prompt: Text(strings.t("portfolioImport.parserNamePlaceholder"))
+                                    prompt: Text(strings.t(.portfolioImportParserNamePlaceholder))
                                 ).textFieldStyle(.vision)
                             }
                             Button(
@@ -80,7 +80,7 @@ struct PortfolioImportAdvancedView: View {
                             }.buttonStyle(.visionOutline).disabled(!model.canSave || isLocked)
                             if model.selectedParser != nil {
                                 Button(
-                                    strings.t("importPage.customParser.delete"), systemImage: "trash",
+                                    strings.t(.importPageCustomParserDelete), systemImage: "trash",
                                     role: .destructive
                                 ) { deleting = true }
                                 .buttonStyle(.visionOutline).disabled(model.isBusy || isLocked)
@@ -91,10 +91,10 @@ struct PortfolioImportAdvancedView: View {
                         if model.isBusy {
                             PortfolioImportProgressView(progress: progress, strings: strings)
                         } else if progress.phase == .complete {
-                            Label(strings.t("importPage.complete"), systemImage: "checkmark.circle").foregroundStyle(
+                            Label(strings.t(.importPageComplete), systemImage: "checkmark.circle").foregroundStyle(
                                 theme.success)
                         } else if progress.phase == .error {
-                            Label(strings.t("importPage.failed"), systemImage: "xmark.circle").foregroundStyle(
+                            Label(strings.t(.importPageFailed), systemImage: "xmark.circle").foregroundStyle(
                                 theme.destructive)
                         }
                     }
@@ -114,14 +114,14 @@ struct PortfolioImportAdvancedView: View {
                             notice == "importPage.toast.importCancelled" ? theme.secondaryLabel : theme.success)
                     }
                     if let skipped = model.outcome?.skipped, skipped > 0 {
-                        Text(strings.t("portfolioImport.toast.rowsSkipped", ["n": String(skipped)])).foregroundStyle(
+                        Text(strings.t(.portfolioImportToastRowsSkipped, ["n": String(skipped)])).foregroundStyle(
                             theme.warning)
                     }
                     if model.outcomeUncertain {
-                        Text(strings.t("portfolioImport.session.responseUnverified")).foregroundStyle(theme.warning)
-                        Button(strings.t("portfolioImport.session.history.title"), action: onReviewHistory)
+                        Text(strings.t(.portfolioImportSessionResponseUnverified)).foregroundStyle(theme.warning)
+                        Button(strings.t(.portfolioImportSessionHistoryTitle), action: onReviewHistory)
                             .buttonStyle(.visionOutline)
-                        Button(strings.t("common.retry")) {
+                        Button(strings.t(.commonRetry)) {
                             Task {
                                 await model.recoverUncertainOutcome()
                             }
@@ -130,7 +130,7 @@ struct PortfolioImportAdvancedView: View {
                     HStack {
                         Spacer()
                         if model.isBusy {
-                            Button(strings.t("importPage.cancelBtn")) { model.cancel() }.buttonStyle(.visionOutline)
+                            Button(strings.t(.importPageCancelBtn)) { model.cancel() }.buttonStyle(.visionOutline)
                         }
                         Button(
                             strings.t(model.isBusy ? "importPage.importingBtn" : "importPage.importBtn"),
@@ -142,12 +142,12 @@ struct PortfolioImportAdvancedView: View {
                 }.padding(.top, 16)
             }
         }.visionAlert(
-            title: strings.t("importPage.customParser.deleteTitle"),
-            message: strings.t("importPage.customParser.deleteConfirm", ["name": model.selectedParser?.name ?? ""]),
+            title: strings.t(.importPageCustomParserDeleteTitle),
+            message: strings.t(.importPageCustomParserDeleteConfirm, ["name": model.selectedParser?.name ?? ""]),
             isPresented: $deleting
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel)
-            VisionDialogAction(strings.t("common.confirm"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel)
+            VisionDialogAction(strings.t(.commonConfirm), role: .destructive) {
                 Task { await model.deleteParser() }
             }
         }
@@ -156,7 +156,7 @@ struct PortfolioImportAdvancedView: View {
         let pairs: [(String, String)] =
             sources.map { ($0.0, strings.t($0.1)) } + model.savedParsers.map { ("saved:\($0.id.rawValue)", $0.name) }
         return VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t("portfolioImport.parserSource")).font(.callout.weight(.medium))
+            Text(strings.t(.portfolioImportParserSource)).font(.callout.weight(.medium))
             VisionSelect(
                 selection: Binding(
                     get: { model.source },
@@ -164,18 +164,18 @@ struct PortfolioImportAdvancedView: View {
                         Task { await model.selectSource(value) }
                     }),
                 options: VisionSelectOption<String>.pairs(pairs),
-                accessibilityLabel: strings.t("portfolioImport.parserSource"), expands: true
+                accessibilityLabel: strings.t(.portfolioImportParserSource), expands: true
             ).frame(maxWidth: 420).disabled(model.isBusy || isLocked)
         }
     }
     private var broker: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t("addPortTxn.broker")).font(.callout.weight(.medium))
+            Text(strings.t(.addPortTxnBroker)).font(.callout.weight(.medium))
             VisionSelect(
                 selection: Binding(get: { model.config.accountId }, set: { model.setAccount($0) }),
-                options: [VisionSelectOption<AccountID?>(value: nil, title: strings.t("addPortTxn.broker.unassigned"))]
+                options: [VisionSelectOption<AccountID?>(value: nil, title: strings.t(.addPortTxnBrokerUnassigned))]
                     + model.brokerAccounts.map { VisionSelectOption<AccountID?>(value: $0.id, title: $0.name) },
-                accessibilityLabel: strings.t("addPortTxn.broker"), expands: true
+                accessibilityLabel: strings.t(.addPortTxnBroker), expands: true
             ).frame(maxWidth: 420).disabled(model.isBusy || isLocked)
         }
     }

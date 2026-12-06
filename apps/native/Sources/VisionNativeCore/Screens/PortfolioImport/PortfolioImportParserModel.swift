@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 @MainActor @Observable
@@ -61,7 +61,7 @@ public final class PortfolioImportParserModel {
     @ObservationIgnored private var revision = UUID()
     @ObservationIgnored private var loadRevision = UUID()
     @ObservationIgnored private var probeTask: Task<Void, Never>?
-    @ObservationIgnored private var uploadTask: Task<PortfolioImportOutcome, Error>?
+    @ObservationIgnored private var uploadTask: Task<PortfolioImportOutcome, any Error>?
     @ObservationIgnored private var accountChosenManually = false
     @ObservationIgnored private var suppressProbe = false
     @ObservationIgnored private var navigationRevision = UUID()
@@ -323,7 +323,7 @@ public final class PortfolioImportParserModel {
             return false
         }
     }
-    private static func result<T: Sendable>(_ operation: () async throws -> T) async -> Result<T, Error> {
+    private static func result<T: Sendable>(_ operation: () async throws -> T) async -> Result<T, any Error> {
         do { return .success(try await operation()) } catch { return .failure(error) }
     }
 }

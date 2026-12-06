@@ -10,7 +10,7 @@ struct AnalysisMonitorsScheduleView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             DisclosureGroup(
-                strings.t("monitors.schedule"),
+                strings.t(.monitorsSchedule),
                 isExpanded: Binding(
                     get: { draft.scheduleExpanded }, set: { value in update { $0.scheduleExpanded = value } })
             ) {
@@ -47,11 +47,11 @@ struct AnalysisMonitorsScheduleView: View {
         let normalized = raw.isEmpty ? "0" : JSInteger.number(raw).map(VisionFormat.plain) ?? raw
         guard let minutes = Int(normalized) else { return raw }
         if minutes > 0, minutes % 1440 == 0 {
-            return strings.t("monitors.durationDays", ["count": String(minutes / 1440)])
+            return strings.t(.monitorsDurationDays, ["count": String(minutes / 1440)])
         }
         if minutes > 0, minutes % 60 == 0 {
-            return strings.t("monitors.durationHours", ["count": String(minutes / 60)])
+            return strings.t(.monitorsDurationHours, ["count": String(minutes / 60)])
         }
-        return strings.t("monitors.durationMinutes", ["count": String(minutes)])
+        return strings.t(.monitorsDurationMinutes, ["count": String(minutes)])
     }
 }

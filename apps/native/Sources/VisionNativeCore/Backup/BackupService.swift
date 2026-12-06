@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `settings.json` access for the backup device id (`RuntimeSupervisor` conforms).
 public protocol BackupSettingsStore: Sendable {

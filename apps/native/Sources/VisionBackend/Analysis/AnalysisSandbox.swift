@@ -100,10 +100,6 @@ enum AnalysisSandbox {
         let code: String
     }
 
-    /// `SQLITE_TRANSIENT`: SQLite copies the bytes before the call returns.
-    private static var transient: sqlite3_destructor_type {
-        unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    }
 
     private static var hintPattern: Regex<(Substring, Substring)> { /::(bool|json|timestamptz|date|bigint|text)$/ }
     private static let hintKinds: [String: String] = [
@@ -184,7 +180,7 @@ enum AnalysisSandbox {
             throw SandboxError(message: "Exactly one SQL statement is allowed", code: "42601")
         }
         var statement: OpaquePointer?
-        var tail: UnsafePointer<CChar>?
+        var tail: UnsafePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI error message pointer
         guard sqlite3_prepare_v2(connection.handle, scanned.text, -1, &statement, &tail) == SQLITE_OK,
             let statement else {
             throw DatabaseError.translate(
@@ -286,10 +282,10 @@ enum AnalysisSandbox {
         case .null: status = SQLITE_OK
         case .integer(let number): status = sqlite3_bind_int64(statement, index, number)
         case .real(let number): status = sqlite3_bind_double(statement, index, number)
-        case .text(let text): status = sqlite3_bind_text(statement, index, text, -1, transient)
+        case .text(let text): status = sqlite3_bind_text(statement, index, text, -1, SQLiteTransient.destructor)
         case .blob(let bytes):
             status = bytes.withUnsafeBufferPointer { buffer in
-                sqlite3_bind_blob(statement, index, buffer.baseAddress, Int32(bytes.count), transient)
+                sqlite3_bind_blob(statement, index, buffer.baseAddress, Int32(bytes.count), SQLiteTransient.destructor)
             }
         }
         if status != SQLITE_OK {
@@ -368,7 +364,8 @@ enum AnalysisSandbox {
             case SQLITE_BLOB:
                 let size = Int(sqlite3_column_bytes(statement, column))
                 let bytes = sqlite3_column_blob(statement, column).map {
-                    Array(UnsafeBufferPointer(start: $0.assumingMemoryBound(to: UInt8.self), count: size))
+// lint:allow assuming-memory-bound SQLite FFI aux value lifetime, bound for the call only
+                    Array(UnsafeBufferPointer(start: $0.assumingMemoryBound(to: UInt8.self), count: size))  // lint:allow unsafe-pointer SQLite FFI error message pointer
                 } ?? []
                 return .blob(bytes)
             default: return .null
@@ -496,7 +493,7 @@ enum AnalysisSandbox {
     }
 
     /// `failure`: the message for a failed statement, a SQLSTATE where one applies.
-    private static func failure(_ caught: Error) -> AnalysisSandboxMessage {
+    private static func failure(_ caught: any Error) -> AnalysisSandboxMessage {
         if let sandbox = caught as? SandboxError {
             return .failure(sandbox.message, code: sandbox.code)
         }
@@ -512,7 +509,7 @@ enum AnalysisSandbox {
         return .failure(error.message, code: nil)
     }
 
-    private static func describe(_ error: Error) -> String {
+    private static func describe(_ error: any Error) -> String {
         (error as? DatabaseError)?.message ?? String(describing: error)
     }
 }

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/admin/db/:table` (apps/frontend/src/pages/admin/TableDataEditorPage.tsx, ADR-101) in
 /// SwiftUI: a fixed-width grid in a horizontal scroll view (a 3rem action column and 11rem
@@ -28,13 +28,13 @@ public struct TableDataEditorView: View {
         let pending = model.hasPending
         AdminPage {
             backLink
-            AdminPageHeader(title: model.table, subtitle: strings.t("dbEditor.subtitle")) {
+            AdminPageHeader(title: model.table, subtitle: strings.t(.dbEditorSubtitle)) {
                 HStack(spacing: 8) {
                     moreActions
                     Button {
                         model.addRow()
                     } label: {
-                        Label(strings.t("dbEditor.addRow"), systemImage: "plus")
+                        Label(strings.t(.dbEditorAddRow), systemImage: "plus")
                     }
                     .buttonStyle(.visionPrimary)
                     .disabled(model.isReadOnly || model.isReviewLocked)
@@ -43,7 +43,7 @@ public struct TableDataEditorView: View {
             warning
             toolbar(pending: pending)
             if pending {
-                Text(strings.t("dbEditor.lockedWhilePending"))
+                Text(strings.t(.dbEditorLockedWhilePending))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
@@ -89,7 +89,7 @@ public struct TableDataEditorView: View {
         Button {
             shell.navigate(to: TableEditorRoute.maintenancePath)
         } label: {
-            Label(strings.t("dbEditor.back"), systemImage: "chevron.left")
+            Label(strings.t(.dbEditorBack), systemImage: "chevron.left")
                 .font(.callout)
         }
         .buttonStyle(.plain)
@@ -104,7 +104,7 @@ public struct TableDataEditorView: View {
             Button {
                 Task { await model.refresh() }
             } label: {
-                Label(strings.t("dbEditor.refresh"), systemImage: "arrow.clockwise")
+                Label(strings.t(.dbEditorRefresh), systemImage: "arrow.clockwise")
             }
             .disabled(!model.canRefresh)
         } label: {
@@ -113,15 +113,15 @@ public struct TableDataEditorView: View {
         }
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel(strings.t("admin.moreActions"))
-        .visionTooltip(strings.t("admin.moreActions"))
+        .accessibilityLabel(strings.t(.adminMoreActions))
+        .visionTooltip(strings.t(.adminMoreActions))
     }
 
     /// The warning alert, with the dashboard note on the materialized-view base tables.
     private var warning: some View {
         let text =
             model.refreshesMaterializedViews
-            ? "\(strings.t("dbEditor.warning")) \(strings.t("dbEditor.warningMatview"))" : strings.t("dbEditor.warning")
+            ? "\(strings.t(.dbEditorWarning)) \(strings.t(.dbEditorWarningMatview))" : strings.t(.dbEditorWarning)
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(theme.warning)
@@ -146,7 +146,7 @@ public struct TableDataEditorView: View {
             Button {
                 Task { await model.applyFilters() }
             } label: {
-                Label(strings.t("dbEditor.applyFilters"), systemImage: "magnifyingglass")
+                Label(strings.t(.dbEditorApplyFilters), systemImage: "magnifyingglass")
             }
             .buttonStyle(.visionOutline)
             .disabled(pending)
@@ -162,14 +162,14 @@ public struct TableDataEditorView: View {
                 Button {
                     model.discardAll()
                 } label: {
-                    Label(strings.t("dbEditor.discard"), systemImage: "arrow.uturn.backward")
+                    Label(strings.t(.dbEditorDiscard), systemImage: "arrow.uturn.backward")
                 }
                 .buttonStyle(.visionGhost)
                 .disabled(locked)
                 Button {
                     Task { await model.preview(strings: strings) }
                 } label: {
-                    Label(strings.t("dbEditor.preview"), systemImage: "eye")
+                    Label(strings.t(.dbEditorPreview), systemImage: "eye")
                 }
                 .buttonStyle(.visionPrimary)
                 .disabled(locked)
@@ -217,7 +217,7 @@ public struct TableDataEditorView: View {
                 }
             }
             if model.showsEmptyState {
-                VisionEmptyState(symbol: "tablecells", title: strings.t("dbEditor.empty")) {
+                VisionEmptyState(symbol: "tablecells", title: strings.t(.dbEditorEmpty)) {
                     EmptyView()
                 }
                 .padding(.vertical, 24)
@@ -290,11 +290,11 @@ public struct TableDataEditorView: View {
                         .imageScale(.small)
                         .foregroundStyle(theme.tertiaryLabel)
                         .accessibilityHidden(true)
-                    TextField(strings.t("dbEditor.filterPlaceholder"), text: filterBinding(column.name))
+                    TextField(strings.t(.dbEditorFilterPlaceholder), text: filterBinding(column.name))
                         .textFieldStyle(.plain)
                         .font(.footnote.monospaced())
                         .onSubmit { Task { await model.applyFilters() } }
-                        .accessibilityLabel(Text(verbatim: "\(strings.t("dbEditor.filterPlaceholder")) \(column.name)"))
+                        .accessibilityLabel(Text(verbatim: "\(strings.t(.dbEditorFilterPlaceholder)) \(column.name)"))
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
@@ -323,20 +323,20 @@ public struct TableDataEditorView: View {
                 Button(role: .destructive) {
                     model.discardNewRow(row.id)
                 } label: {
-                    Label(strings.t("dbEditor.discardNewRow"), systemImage: "trash")
+                    Label(strings.t(.dbEditorDiscardNewRow), systemImage: "trash")
                 }
             } label: {
                 Image(systemName: "ellipsis")
             }
             .menuIndicator(.hidden)
             .disabled(model.isReviewLocked)
-            .modifier(RowMenuStyle(label: strings.t("dbEditor.rowMenu")))
+            .modifier(RowMenuStyle(label: strings.t(.dbEditorRowMenu)))
             ForEach(model.columns, id: \.name) { column in
                 cellView(
                     TableDataEditorModel.Cell(row: row.id, column: column.name, isNew: true), column: column,
                     label: strings.t(
                         "dbEditor.cellLabel",
-                        ["column": column.name, "row": "\(strings.t("dbEditor.addRow")) \(index + 1)"]),
+                        ["column": column.name, "row": "\(strings.t(.dbEditorAddRow)) \(index + 1)"]),
                     deleted: false)
             }
         }
@@ -351,7 +351,7 @@ public struct TableDataEditorView: View {
                 Button {
                     model.revertRow(row)
                 } label: {
-                    Label(strings.t("dbEditor.revertRow"), systemImage: "arrow.uturn.backward")
+                    Label(strings.t(.dbEditorRevertRow), systemImage: "arrow.uturn.backward")
                 }
                 .disabled(!model.canRevertRow(row))
                 Divider()
@@ -359,14 +359,14 @@ public struct TableDataEditorView: View {
                     Button {
                         model.toggleDelete(row)
                     } label: {
-                        Label(strings.t("dbEditor.undoDelete"), systemImage: "arrow.uturn.backward")
+                        Label(strings.t(.dbEditorUndoDelete), systemImage: "arrow.uturn.backward")
                     }
                     .disabled(!model.canToggleDelete)
                 } else {
                     Button(role: .destructive) {
                         model.toggleDelete(row)
                     } label: {
-                        Label(strings.t("dbEditor.deleteRow"), systemImage: "trash")
+                        Label(strings.t(.dbEditorDeleteRow), systemImage: "trash")
                     }
                     .disabled(!model.canToggleDelete)
                 }
@@ -375,11 +375,11 @@ public struct TableDataEditorView: View {
             }
             .menuIndicator(.hidden)
             .disabled(model.isReviewLocked)
-            .modifier(RowMenuStyle(label: strings.t("dbEditor.rowMenu")))
+            .modifier(RowMenuStyle(label: strings.t(.dbEditorRowMenu)))
             ForEach(model.columns, id: \.name) { column in
                 cellView(
                     TableDataEditorModel.Cell(row: row.id, column: column.name), column: column,
-                    label: strings.t("dbEditor.cellLabel", ["column": column.name, "row": rowLabel]),
+                    label: strings.t(.dbEditorCellLabel, ["column": column.name, "row": rowLabel]),
                     deleted: deleted)
             }
         }
@@ -481,8 +481,8 @@ public struct TableDataEditorView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.tertiaryLabel)
-                .visionTooltip(strings.t("dbEditor.setNull"))
-                .accessibilityLabel(strings.t("dbEditor.setNull"))
+                .visionTooltip(strings.t(.dbEditorSetNull))
+                .accessibilityLabel(strings.t(.dbEditorSetNull))
             }
         }
         .contentShape(Rectangle())
@@ -512,15 +512,15 @@ public struct TableDataEditorView: View {
         }
         .buttonStyle(.vision(.ghost, size: .iconXs))
         .foregroundStyle(theme.warning)
-        .visionTooltip(strings.t("dbEditor.revertCell"))
-        .accessibilityLabel(strings.t("dbEditor.revertCell"))
+        .visionTooltip(strings.t(.dbEditorRevertCell))
+        .accessibilityLabel(strings.t(.dbEditorRevertCell))
     }
 
     // MARK: Footer
 
     private func footer(pending: Bool) -> some View {
         HStack(spacing: 8) {
-            Text(strings.tc("dbEditor.rowsOnPage", model.rowCount))
+            Text(strings.tc(.dbEditorRowsOnPage, model.rowCount))
             Spacer(minLength: 8)
             Button {
                 Task { await model.previousPage() }
@@ -529,9 +529,9 @@ public struct TableDataEditorView: View {
             }
             .buttonStyle(.visionOutline)
             .disabled(!model.canGoToPreviousPage)
-            .accessibilityLabel(strings.t("dbEditor.prevPage"))
-            .visionTooltip(strings.t("dbEditor.prevPage"))
-            Text(strings.t("dbEditor.pageNumber", ["page": String(model.pageNumber)]))
+            .accessibilityLabel(strings.t(.dbEditorPrevPage))
+            .visionTooltip(strings.t(.dbEditorPrevPage))
+            Text(strings.t(.dbEditorPageNumber, ["page": String(model.pageNumber)]))
                 .monospacedDigit()
             Button {
                 Task { await model.nextPage() }
@@ -540,8 +540,8 @@ public struct TableDataEditorView: View {
             }
             .buttonStyle(.visionOutline)
             .disabled(!model.canGoToNextPage)
-            .accessibilityLabel(strings.t("dbEditor.nextPage"))
-            .visionTooltip(strings.t("dbEditor.nextPage"))
+            .accessibilityLabel(strings.t(.dbEditorNextPage))
+            .visionTooltip(strings.t(.dbEditorNextPage))
         }
         .font(.footnote)
         .foregroundStyle(theme.secondaryLabel)
@@ -577,8 +577,8 @@ struct ReviewChangesSheet: View {
         let counts = model.operationCounts
         VStack(alignment: .leading, spacing: 16) {
             VisionDialogHeader(
-                title: strings.t("dbEditor.previewTitle"), description: strings.t("dbEditor.previewDescription"),
-                closeLabel: strings.t("common.close"), onClose: { model.isReviewPresented = false })
+                title: strings.t(.dbEditorPreviewTitle), description: strings.t(.dbEditorPreviewDescription),
+                closeLabel: strings.t(.commonClose), onClose: { model.isReviewPresented = false })
             Text(
                 strings.t(
                     "dbEditor.commitSummary",
@@ -592,7 +592,7 @@ struct ReviewChangesSheet: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle")
                         .accessibilityHidden(true)
-                    Text(strings.t("dbEditor.deleteWarning"))
+                    Text(strings.t(.dbEditorDeleteWarning))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(theme.destructive)
@@ -618,7 +618,7 @@ struct ReviewChangesSheet: View {
                         }
                     }
                     if model.previewStatements.isEmpty {
-                        Text(strings.t("dbEditor.previewEmpty"))
+                        Text(strings.t(.dbEditorPreviewEmpty))
                             .foregroundStyle(theme.secondaryLabel)
                     }
                 }
@@ -630,12 +630,12 @@ struct ReviewChangesSheet: View {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
                     .fill(theme.foreground.opacity(0.04)))
             VisionDialogFooter {
-                Button(strings.t("dbEditor.cancel")) {
+                Button(strings.t(.dbEditorCancel)) {
                     model.isReviewPresented = false
                 }
                 .buttonStyle(.visionOutline)
                 .keyboardShortcut(.cancelAction)
-                Button(model.isCommitting ? strings.t("dbEditor.committing") : strings.t("dbEditor.commit")) {
+                Button(model.isCommitting ? strings.t(.dbEditorCommitting) : strings.t(.dbEditorCommit)) {
                     Task { await model.commit(strings: strings) }
                 }
                 .buttonStyle(.vision(model.hasDeletes ? .destructive : .default))

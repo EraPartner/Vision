@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A price chart's points as plot coordinates, converted once per loaded series instead of on
 /// every body pass: `Decimal` to `Double`, epoch milliseconds to a `Date`, and the closes

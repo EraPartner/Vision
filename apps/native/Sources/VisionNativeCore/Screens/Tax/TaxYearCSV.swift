@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct TaxYearCSVFile: Equatable, Sendable {
     public let filename: String

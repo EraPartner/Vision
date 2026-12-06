@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// A calendar day: year, month and day with no time and no time zone. It decodes from and encodes
 /// to the wire's `YYYY-MM-DD` (OpenAPI `format: date` and the `^\d{4}-\d{2}-\d{2}$` patterns),

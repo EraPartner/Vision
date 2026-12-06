@@ -189,7 +189,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
             if isFetchingMore {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(strings.t("table.loadingMore"))
+                    Text(strings.t(.tableLoadingMore))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -221,9 +221,9 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
-                TextField(searchPrompt ?? strings.t("table.searchAllColumns"), text: $query.search)
+                TextField(searchPrompt ?? strings.t(.tableSearchAllColumns), text: $query.search)
                     .textFieldStyle(.plain)
-                    .accessibilityLabel(searchPrompt ?? strings.t("table.searchAllColumns"))
+                    .accessibilityLabel(searchPrompt ?? strings.t(.tableSearchAllColumns))
                 if !query.search.isEmpty {
                     Button {
                         query.search = ""
@@ -232,8 +232,8 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(theme.tertiaryLabel)
-                    .help(strings.t("aria.clearSearch"))
-                    .accessibilityLabel(strings.t("aria.clearSearch"))
+                    .help(strings.t(.ariaClearSearch))
+                    .accessibilityLabel(strings.t(.ariaClearSearch))
                 }
             }
             .font(.callout)
@@ -250,7 +250,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                     query.clearAll()
                 } label: {
                     HStack(spacing: 6) {
-                        Text(strings.t("table.clearAll"))
+                        Text(strings.t(.tableClearAll))
                         if query.activeFilterCount > 0 {
                             VisionBadge(text: String(query.activeFilterCount), tone: .primary, small: true)
                         }
@@ -282,8 +282,8 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                             .imageScale(.small)
                     }
                     .buttonStyle(.borderless)
-                    .help(strings.t("aria.clearNamedFilter", ["name": name]))
-                    .accessibilityLabel(strings.t("aria.clearNamedFilter", ["name": name]))
+                    .help(strings.t(.ariaClearNamedFilter, ["name": name]))
+                    .accessibilityLabel(strings.t(.ariaClearNamedFilter, ["name": name]))
                 }
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(theme.primary)
@@ -386,7 +386,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
 
     private func filterButton(_ column: LocalDataColumn<Row>, hovered: Bool) -> some View {
         let hasFilter = !query.filter(for: column.key).isEmpty
-        let label = strings.t("aria.filterColumn", ["header": column.title])
+        let label = strings.t(.ariaFilterColumn, ["header": column.title])
         return Button {
             openFilter = column.key
         } label: {
@@ -458,9 +458,9 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         let total = serverTotal ?? totalCount
         var text =
             rows.count != totalCount
-            ? strings.t("table.shownOfFiltered", ["shown": String(rows.count), "total": String(total)])
-            : strings.t("table.loadedOf", ["loaded": String(totalCount), "total": String(total)])
-        if serverTotal != nil && hasMore { text += " · " + strings.t("table.scrollForMore") }
+            ? strings.t(.tableShownOfFiltered, ["shown": String(rows.count), "total": String(total)])
+            : strings.t(.tableLoadedOf, ["loaded": String(totalCount), "total": String(total)])
+        if serverTotal != nil && hasMore { text += " · " + strings.t(.tableScrollForMore) }
         return Text(text)
             .font(.footnote)
             .foregroundStyle(theme.secondaryLabel)

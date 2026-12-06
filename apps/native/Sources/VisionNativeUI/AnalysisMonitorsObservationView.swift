@@ -51,7 +51,7 @@ struct AnalysisMonitorsObservationView: View {
             if item.coverage["status"]?.stringValue.map(OpenAPI.AnalysisMonitorObservation.Coverage.Status.init(rawValue:))
                 == .some(.unknownValue)
             {
-                Text(strings.t("monitors.coverage")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.monitorsCoverage)).font(.caption).foregroundStyle(theme.secondaryLabel)
             }
         }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// A web glass material (`glass-thin`, `-regular`, `-thick`, `-chrome`, `-elevated`, index.css)
 /// drawn as a view: a system `Material` backdrop under the recipe's gradient fill, the elevation's
@@ -156,12 +156,12 @@ extension GlassGradient {
 extension Animation {
     /// A web spring (`DesignTokens.Spring`) with the physics of `lib/motion.ts`. Views skip it
     /// under Reduce Motion.
-    public static func visionSpring(_ spring: SpringToken) -> Animation {
+    nonisolated public static func visionSpring(_ spring: SpringToken) -> Animation {
         .interpolatingSpring(mass: spring.mass, stiffness: spring.stiffness, damping: spring.damping)
     }
 
     /// A web easing (`DesignTokens.Ease`) over `duration` seconds.
-    public static func visionCurve(_ curve: BezierCurve, duration: Double) -> Animation {
+    nonisolated public static func visionCurve(_ curve: BezierCurve, duration: Double) -> Animation {
         .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
     }
 }

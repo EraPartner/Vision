@@ -41,41 +41,41 @@ struct TransactionSearchSuggestionsView: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(strings.t("search.suggest.header"))
+            Text(strings.t(.searchSuggestHeader))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 4)
-            row(strings.t("search.suggest.allIncome"), symbol: "arrow.up.right") {
+            row(strings.t(.searchSuggestAllIncome), symbol: "arrow.up.right") {
                 apply(TransactionSearchSuggestions.type(.income))
             }
-            row(strings.t("search.suggest.allExpense"), symbol: "arrow.down.right") {
+            row(strings.t(.searchSuggestAllExpense), symbol: "arrow.down.right") {
                 apply(TransactionSearchSuggestions.type(.expense))
             }
-            row(strings.t("search.suggest.amountExact", ["currency": currency]), symbol: "eurosign.circle") {
+            row(strings.t(.searchSuggestAmountExact, ["currency": currency]), symbol: "eurosign.circle") {
                 state.mode = .amountExact
             }
-            row(strings.t("search.suggest.amountRange", ["currency": currency]), symbol: "eurosign.circle") {
+            row(strings.t(.searchSuggestAmountRange, ["currency": currency]), symbol: "eurosign.circle") {
                 state.mode = .amountRange
             }
-            row(strings.t("search.suggest.ofYear", ["year": String(state.thisYear)]), symbol: "calendar") {
+            row(strings.t(.searchSuggestOfYear, ["year": String(state.thisYear)]), symbol: "calendar") {
                 apply(TransactionSearchSuggestions.yearRange(state.thisYear))
             }
-            row(strings.t("search.suggest.ofYear", ["year": String(state.lastYear)]), symbol: "calendar") {
+            row(strings.t(.searchSuggestOfYear, ["year": String(state.lastYear)]), symbol: "calendar") {
                 apply(TransactionSearchSuggestions.yearRange(state.lastYear))
             }
-            row(strings.t("search.suggest.year"), symbol: "calendar") {
+            row(strings.t(.searchSuggestYear), symbol: "calendar") {
                 state.mode = .year
             }
-            row(strings.t("search.suggest.dateRange"), symbol: "calendar.badge.clock") {
+            row(strings.t(.searchSuggestDateRange), symbol: "calendar.badge.clock") {
                 state.mode = .dateRange
             }
             Divider()
             row(
                 query.isEmpty
-                    ? strings.t("search.suggest.freeSearch")
-                    : strings.t("search.suggest.freeSearchFor", ["query": query]),
+                    ? strings.t(.searchSuggestFreeSearch)
+                    : strings.t(.searchSuggestFreeSearchFor, ["query": query]),
                 symbol: "magnifyingglass", action: close)
         }
         .padding(.bottom, 4)
@@ -108,8 +108,8 @@ struct TransactionSearchSuggestionsView: View {
                 Image(systemName: "chevron.left")
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
-            .visionTooltip(strings.t("common.back"))
-            .accessibilityLabel(strings.t("common.back"))
+            .visionTooltip(strings.t(.commonBack))
+            .accessibilityLabel(strings.t(.commonBack))
             Text(title)
                 .font(.callout.weight(.medium))
                 .lineLimit(1)
@@ -126,23 +126,23 @@ struct TransactionSearchSuggestionsView: View {
         return VStack(alignment: .leading, spacing: 8) {
             formHeader(
                 isRange
-                    ? strings.t("search.suggest.amountRange.title", ["currency": currency])
-                    : strings.t("search.suggest.amountExact.title", ["currency": currency]))
+                    ? strings.t(.searchSuggestAmountRangeTitle, ["currency": currency])
+                    : strings.t(.searchSuggestAmountExactTitle, ["currency": currency]))
             HStack(spacing: 6) {
-                TextField(isRange ? strings.t("search.suggest.amount.min") : currency, text: $state.amountA)
+                TextField(isRange ? strings.t(.searchSuggestAmountMin) : currency, text: $state.amountA)
                     .textFieldStyle(.vision)
                     .accessibilityLabel(
                         isRange
-                            ? strings.t("search.suggest.amount.min")
-                            : strings.t("search.suggest.amountExact.title", ["currency": currency]))
+                            ? strings.t(.searchSuggestAmountMin)
+                            : strings.t(.searchSuggestAmountExactTitle, ["currency": currency]))
                     .onSubmit { if let parameters { apply(parameters) } }
                 if isRange {
-                    TextField(strings.t("search.suggest.amount.max"), text: $state.amountB)
+                    TextField(strings.t(.searchSuggestAmountMax), text: $state.amountB)
                         .textFieldStyle(.vision)
-                        .accessibilityLabel(strings.t("search.suggest.amount.max"))
+                        .accessibilityLabel(strings.t(.searchSuggestAmountMax))
                         .onSubmit { if let parameters { apply(parameters) } }
                 }
-                Button(strings.t("search.suggest.apply")) {
+                Button(strings.t(.searchSuggestApply)) {
                     if let parameters { apply(parameters) }
                 }
                 .buttonStyle(.visionPrimary)
@@ -150,11 +150,11 @@ struct TransactionSearchSuggestionsView: View {
                 .disabled(parameters == nil)
             }
             if state.amountInvalid(format: format) {
-                Text(strings.t("search.suggest.amount.invalid"))
+                Text(strings.t(.searchSuggestAmountInvalid))
                     .font(.footnote)
                     .foregroundStyle(theme.destructive)
             }
-            Text(strings.t("search.suggest.amount.hint"))
+            Text(strings.t(.searchSuggestAmountHint))
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
         }
@@ -163,13 +163,13 @@ struct TransactionSearchSuggestionsView: View {
 
     private var yearForm: some View {
         VStack(alignment: .leading, spacing: 8) {
-            formHeader(strings.t("search.suggest.year.title"))
+            formHeader(strings.t(.searchSuggestYearTitle))
             HStack(spacing: 6) {
                 TextField(String(state.thisYear), text: $state.yearInput)
                     .textFieldStyle(.vision)
-                    .accessibilityLabel(strings.t("search.suggest.year.title"))
+                    .accessibilityLabel(strings.t(.searchSuggestYearTitle))
                     .onSubmit { applyYear() }
-                Button(strings.t("search.suggest.apply"), action: applyYear)
+                Button(strings.t(.searchSuggestApply), action: applyYear)
                     .buttonStyle(.visionPrimary)
                     .controlSize(.small)
                     .disabled(state.yearValue == nil)
@@ -185,29 +185,29 @@ struct TransactionSearchSuggestionsView: View {
 
     private var dateForm: some View {
         VStack(alignment: .leading, spacing: 8) {
-            formHeader(strings.t("search.suggest.dateRange.title"))
+            formHeader(strings.t(.searchSuggestDateRangeTitle))
             HStack(spacing: 6) {
                 VisionDateField(
-                    day: state.dateStart, placeholder: strings.t("search.suggest.date.from"), allowClear: true,
+                    day: state.dateStart, placeholder: strings.t(.searchSuggestDateFrom), allowClear: true,
                     invalid: state.datesReversed, settings: settings, strings: strings, calendar: calendar
                 ) { day in
                     state.dateStart = day
                 }
                 VisionDateField(
-                    day: state.dateEnd, placeholder: strings.t("search.suggest.date.to"), allowClear: true,
+                    day: state.dateEnd, placeholder: strings.t(.searchSuggestDateTo), allowClear: true,
                     invalid: state.datesReversed, settings: settings, strings: strings, calendar: calendar
                 ) { day in
                     state.dateEnd = day
                 }
             }
             if state.datesReversed {
-                Text(strings.t("search.suggest.date.invalidOrder"))
+                Text(strings.t(.searchSuggestDateInvalidOrder))
                     .font(.footnote)
                     .foregroundStyle(theme.destructive)
             }
             HStack {
                 Spacer()
-                Button(strings.t("search.suggest.apply")) {
+                Button(strings.t(.searchSuggestApply)) {
                     if let parameters = state.dateParameters { apply(parameters) }
                 }
                 .buttonStyle(.visionPrimary)

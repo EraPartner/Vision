@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public protocol AnalysisService: AnalysisInterchangeService {
     func analysisCatalog() async throws -> AnalysisCatalog

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct NativeSettingsAIProviderStatus: Codable, Equatable, Sendable, Identifiable {
     public let raw: TaxValue

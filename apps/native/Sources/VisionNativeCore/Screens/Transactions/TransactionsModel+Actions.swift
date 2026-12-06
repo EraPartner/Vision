@@ -327,18 +327,18 @@ extension TransactionsModel {
         case .delete(let count)?:
             return (
                 strings.tc("txPage.bulk.confirmDeleteTitle", count), strings.tc("txPage.bulk.confirmDeleteBody", count),
-                strings.t("txPage.bulk.delete")
+                strings.t(.txPageBulkDelete)
             )
         case .deactivate(let count)?:
             return (
-                strings.t("txPage.bulk.confirmDeactivateTitle", ["n": String(count)]),
-                strings.t("txPage.bulk.confirmDeactivateBody"), strings.t("txPage.bulk.deactivate")
+                strings.t(.txPageBulkConfirmDeactivateTitle, ["n": String(count)]),
+                strings.t(.txPageBulkConfirmDeactivateBody), strings.t(.txPageBulkDeactivate)
             )
         case .markTransfer(let first, let second)?:
             return (
-                strings.t("txPage.bulk.confirmTransferTitle"),
-                strings.t("txPage.bulk.confirmTransferBody", Self.transferVariables(first, second)),
-                strings.t("txPage.bulk.markTransfer")
+                strings.t(.txPageBulkConfirmTransferTitle),
+                strings.t(.txPageBulkConfirmTransferBody, Self.transferVariables(first, second)),
+                strings.t(.txPageBulkMarkTransfer)
             )
         case nil:
             return nil
@@ -381,7 +381,7 @@ extension TransactionsModel {
             guard let current = transferPair, Self.sameTransferLeg(current.0, first),
                 Self.sameTransferLeg(current.1, second)
             else {
-                post(.error, "txPage.bulk.failed", detail: strings.t("txPage.bulk.transferSelectionChanged"))
+                post(.error, "txPage.bulk.failed", detail: strings.t(.txPageBulkTransferSelectionChanged))
                 return
             }
             await runMarkTransfer(first.id, second.id)

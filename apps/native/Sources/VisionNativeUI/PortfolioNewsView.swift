@@ -11,18 +11,18 @@ struct PortfolioNewsView: View {
     private var articles: [PortfolioNewsArticle] { Array(model.news.prefix(6)) }
 
     var body: some View {
-        PortfolioCard(title: shell.strings.t("newsFeed.title")) {
+        PortfolioCard(title: shell.strings.t(.newsFeedTitle)) {
             if !articles.isEmpty {
-                VisionBadge(text: shell.strings.t("newsFeed.articles", ["n": String(articles.count)]), small: true)
+                VisionBadge(text: shell.strings.t(.newsFeedArticles, ["n": String(articles.count)]), small: true)
             }
         } content: {
             if model.news.isEmpty {
                 if !model.isOnline {
                     VisionEmptyState(
-                        symbol: "wifi.slash", title: shell.strings.t("newsFeed.offline"), compact: true) {}
+                        symbol: "wifi.slash", title: shell.strings.t(.newsFeedOffline), compact: true) {}
                 } else if model.errors["news|" + model.newsSymbols.joined(separator: ",")] != nil {
                     VisionEmptyState(
-                        symbol: "newspaper", title: shell.strings.t("newsFeed.unableToLoad"), compact: true) {}
+                        symbol: "newspaper", title: shell.strings.t(.newsFeedUnableToLoad), compact: true) {}
                 } else if model.isNewsLoading {
                     // The web feed's article skeletons: the list's space is held while it loads.
                     VStack(alignment: .leading, spacing: 4) {
@@ -36,10 +36,10 @@ struct PortfolioNewsView: View {
                     }
                     .frame(height: 420, alignment: .top)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(shell.strings.t("common.loading"))
+                    .accessibilityLabel(shell.strings.t(.commonLoading))
                     .accessibilityAddTraits(.updatesFrequently)
                 } else {
-                    VisionEmptyState(symbol: "newspaper", title: shell.strings.t("newsFeed.noNews"), compact: true) {}
+                    VisionEmptyState(symbol: "newspaper", title: shell.strings.t(.newsFeedNoNews), compact: true) {}
                 }
             } else {
                 ScrollView {

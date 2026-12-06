@@ -12,12 +12,12 @@ struct NativeSettingsBackupView: View {
     }
     private var strings: any Localizing { shell.strings }
     var body: some View {
-        NativeSettingsSection(title: strings.t("settings.tab.backup")) {
+        NativeSettingsSection(title: strings.t(.settingsTabBackup)) {
             if !model.isAvailable {
                 NativeSettingsGroup {
                     VStack(spacing: 4) {
-                        Text(strings.t("settings.backup.electronOnly"))
-                        Text(strings.t("settings.backup.description")).font(.caption).foregroundStyle(
+                        Text(strings.t(.settingsBackupElectronOnly))
+                        Text(strings.t(.settingsBackupDescription)).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                     }.frame(maxWidth: .infinity).padding(24)
                 }
@@ -30,11 +30,11 @@ struct NativeSettingsBackupView: View {
         // The web `useConfirmDialog` AlertDialog: description plus the file name in mono.
         .sheet(isPresented: $confirmingRestore) {
             NativeSettingsConfirmSheet(
-                title: strings.t("settings.restore.confirmTitle"),
-                message: strings.t("settings.restore.confirmDesc"),
+                title: strings.t(.settingsRestoreConfirmTitle),
+                message: strings.t(.settingsRestoreConfirmDesc),
                 detail: model.pendingConfirmationFile.map { URL(fileURLWithPath: $0).lastPathComponent },
-                confirmLabel: strings.t("settings.restore.confirmButton"),
-                cancelLabel: strings.t("settings.restore.cancelButton"),
+                confirmLabel: strings.t(.settingsRestoreConfirmButton),
+                cancelLabel: strings.t(.settingsRestoreCancelButton),
                 onConfirm: {
                     confirmingRestore = false
                     Task { await model.confirmRestore() }
@@ -58,14 +58,14 @@ struct NativeSettingsBackupView: View {
     }
     private var backupGroup: some View {
         NativeSettingsGroup(
-            title: strings.t("settings.backup.title"), description: strings.t("settings.backup.description")
+            title: strings.t(.settingsBackupTitle), description: strings.t(.settingsBackupDescription)
         ) {
             NativeSettingsRow(
-                title: strings.t("settings.backup.directory"), description: strings.t("settings.backup.directoryHint"),
+                title: strings.t(.settingsBackupDirectory), description: strings.t(.settingsBackupDirectoryHint),
                 stacked: true
             ) {
                 HStack {
-                    Text(model.backupDir.isEmpty ? strings.t("settings.backup.notConfigured") : model.backupDir)
+                    Text(model.backupDir.isEmpty ? strings.t(.settingsBackupNotConfigured) : model.backupDir)
                         .font(.system(.callout, design: .monospaced)).textSelection(.enabled).lineLimit(1)
                         .truncationMode(.head)
                         .frame(maxWidth: .infinity, alignment: .leading).help(model.backupDir)
@@ -88,18 +88,18 @@ struct NativeSettingsBackupView: View {
             }
             Divider()
             NativeSettingsRow(
-                title: strings.t("settings.backup.backupOnQuit"),
-                description: strings.t("settings.backup.backupOnQuitHint")
+                title: strings.t(.settingsBackupBackupOnQuit),
+                description: strings.t(.settingsBackupBackupOnQuitHint)
             ) {
                 Toggle(
-                    strings.t("settings.backup.backupOnQuit"),
+                    strings.t(.settingsBackupBackupOnQuit),
                     isOn: Binding(get: { model.backupOnQuit }, set: { value in model.setBackupOnQuit(value) })
                 )
                 .labelsHidden().toggleStyle(.visionSwitchLabelless).disabled(model.backupDir.isEmpty)
             }
             Divider()
             NativeSettingsRow(
-                title: strings.t("settings.backup.runNow"), description: strings.t("settings.backup.formatNote")
+                title: strings.t(.settingsBackupRunNow), description: strings.t(.settingsBackupFormatNote)
             ) {
                 Button {
                     Task { await model.runBackup() }
@@ -114,40 +114,40 @@ struct NativeSettingsBackupView: View {
     }
     private var passphraseGroup: some View {
         NativeSettingsGroup(
-            title: strings.t("settings.backup.passphrase.title"),
-            description: strings.t("settings.backup.passphrase.description")
+            title: strings.t(.settingsBackupPassphraseTitle),
+            description: strings.t(.settingsBackupPassphraseDescription)
         ) {
             NativeSettingsRow(
-                title: strings.t("settings.backup.passphrase.label"), description: strings.t(model.passphraseStatusKey),
+                title: strings.t(.settingsBackupPassphraseLabel), description: strings.t(model.passphraseStatusKey),
                 stacked: true
             ) {
                 HStack {
-                    SecureField(strings.t("settings.backup.passphrase.placeholder"), text: $model.backupPassphrase)
+                    SecureField(strings.t(.settingsBackupPassphrasePlaceholder), text: $model.backupPassphrase)
                         .textFieldStyle(.vision)
-                        .accessibilityLabel(strings.t("settings.backup.passphrase.label"))
+                        .accessibilityLabel(strings.t(.settingsBackupPassphraseLabel))
                     Button {
                         Task { await model.savePassphrase() }
                     } label: {
                         HStack {
                             if model.savingBackupPassphrase { ProgressView().controlSize(.small) }
-                            Text(strings.t("settings.backup.passphrase.save"))
+                            Text(strings.t(.settingsBackupPassphraseSave))
                         }
                     }.buttonStyle(.visionOutline)
-                    Button(strings.t("settings.backup.passphrase.clear")) { Task { await model.clearPassphrase() } }
+                    Button(strings.t(.settingsBackupPassphraseClear)) { Task { await model.clearPassphrase() } }
                         .buttonStyle(NativeSettingsGhostButtonStyle())
                 }.disabled(model.passphraseControlsDisabled)
                 if model.encryptionStatus?.secureStorageAvailable != true {
-                    Text(strings.t("settings.backup.passphrase.unavailable")).font(.caption).foregroundStyle(
+                    Text(strings.t(.settingsBackupPassphraseUnavailable)).font(.caption).foregroundStyle(
                         theme.destructive)
                 }
             }
             if model.showsReminder {
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.backup.passphrase.reminderTitle"),
-                    description: strings.t("settings.backup.passphrase.reminderDesc")
+                    title: strings.t(.settingsBackupPassphraseReminderTitle),
+                    description: strings.t(.settingsBackupPassphraseReminderDesc)
                 ) {
-                    Button(strings.t("settings.backup.passphrase.bannerDismiss")) {
+                    Button(strings.t(.settingsBackupPassphraseBannerDismiss)) {
                         Task { await model.dismissReminder() }
                     }.buttonStyle(NativeSettingsGhostButtonStyle())
                 }
@@ -156,13 +156,13 @@ struct NativeSettingsBackupView: View {
     }
     private var restoreGroup: some View {
         NativeSettingsGroup(
-            title: strings.t("settings.restore.title"), description: strings.t("settings.restore.description")
+            title: strings.t(.settingsRestoreTitle), description: strings.t(.settingsRestoreDescription)
         ) {
-            NativeSettingsRow(title: strings.t("settings.restore.selectFile"), stacked: true) {
+            NativeSettingsRow(title: strings.t(.settingsRestoreSelectFile), stacked: true) {
                 HStack {
                     Text(
                         model.restoreFile.isEmpty
-                            ? strings.t("settings.restore.noFile")
+                            ? strings.t(.settingsRestoreNoFile)
                             : URL(fileURLWithPath: model.restoreFile).lastPathComponent
                     )
                     .font(.system(.callout, design: .monospaced)).lineLimit(1).textSelection(.enabled)
@@ -178,14 +178,14 @@ struct NativeSettingsBackupView: View {
                     Button {
                         Task { await model.selectRestoreFile() }
                     } label: {
-                        Label(strings.t("settings.restore.selectFile"), systemImage: "folder")
+                        Label(strings.t(.settingsRestoreSelectFile), systemImage: "folder")
                     }
                     .buttonStyle(.visionOutline).disabled(model.restoreRunning)
                 }
             }
             Divider()
             NativeSettingsRow(
-                title: strings.t("settings.restore.runNow"), description: strings.t("settings.restore.warning"),
+                title: strings.t(.settingsRestoreRunNow), description: strings.t(.settingsRestoreWarning),
                 destructive: true
             ) {
                 Button(role: .destructive) {

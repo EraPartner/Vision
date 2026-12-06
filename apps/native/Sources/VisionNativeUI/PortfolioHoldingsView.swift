@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// The five asset pages share actions but retain table, property and deposit layouts.
 public struct PortfolioHoldingsView: View {
@@ -48,32 +48,32 @@ public struct PortfolioHoldingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(title: strings.t(prefix + ".title"), subtitle: "", symbol: symbol) {
                     if !model.isLoading {
-                        Button(strings.t("addInv.title"), systemImage: "plus") {
+                        Button(strings.t(.addInvTitle), systemImage: "plus") {
                             editing.beginAddInvestment(allowedAssetClasses: classes)
                         }
                         .buttonStyle(.visionPrimary)
                         VisionMenu {
                             if assetClass != .crypto {
-                                Button(strings.t("portfolio.menu.exportPdf"), systemImage: "arrow.down.doc") {
+                                Button(strings.t(.portfolioMenuExportPdf), systemImage: "arrow.down.doc") {
                                     shell.openPortfolioReport()
                                 }
                             }
-                            Button(strings.t("nav.portfolioImport"), systemImage: "square.and.arrow.down") {
+                            Button(strings.t(.navPortfolioImport), systemImage: "square.and.arrow.down") {
                                 shell.navigate(to: "/portfolio/import")
                             }
                         } label: {
                             Image(systemName: "ellipsis").visionChipChrome()
                         }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                        .accessibilityLabel(strings.t("portfolio.menu"))
+                        .accessibilityLabel(strings.t(.portfolioMenu))
                     }
                 }
                 if model.isLoading {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
-                } else if let error = model.error ?? (missingRentRate ? strings.t("realestate.missingRentRate") : nil) {
+                } else if let error = model.error ?? (missingRentRate ? strings.t(.realestateMissingRentRate) : nil) {
                     Text(strings.t(prefix + ".pageErrorTitle")).font(.title2)
                     Text(error).foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if holdings.isEmpty {
                     AdminCard {
@@ -81,7 +81,7 @@ public struct PortfolioHoldingsView: View {
                             symbol: symbol, title: strings.t(page.emptyKey),
                             description: strings.t(page.emptyKey + "Desc")
                         ) {
-                            Button(strings.t("addInv.title")) {
+                            Button(strings.t(.addInvTitle)) {
                                 editing.beginAddInvestment(allowedAssetClasses: classes)
                             }
                             .buttonStyle(.visionPrimary)
@@ -141,7 +141,7 @@ public struct PortfolioHoldingsView: View {
                 PortfolioPriceFreshnessCaption(holdings: holdings, shell: shell)
             } else if assetClass == .realEstate {
                 // `Total cost <Money>` under the hero value.
-                Text(strings.t("portfolio.totalCost") + " " + money(totals.totalInvested))
+                Text(strings.t(.portfolioTotalCost) + " " + money(totals.totalInvested))
                     .font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
             }
         }
@@ -181,14 +181,14 @@ public struct PortfolioHoldingsView: View {
         figure("portfolio.appreciation", totals.totalAppreciation, signed: true)
         figure(
             "portfolio.rentalIncome", totals.totalIncome, signed: true,
-            detail: "~" + money(rent) + strings.t("realestate.perMonth"))
-        figureCell(label: strings.t("portfolio.yield"), detail: strings.t("portfolio.annual")) {
+            detail: "~" + money(rent) + strings.t(.realestatePerMonth))
+        figureCell(label: strings.t(.portfolioYield), detail: strings.t(.portfolioAnnual)) {
             Text(
                 VisionFormat.percent(
                     value > 0 ? rent * 12 / value * 100 : 0, digits: 1, locale: shell.settings.numberFormat.locale)
             ).font(Font.visionTitle3).monospacedDigit()
         }
-        figureCell(label: strings.t("portfolio.totalReturn")) {
+        figureCell(label: strings.t(.portfolioTotalReturn)) {
             MoneyText.styled(
                 money(returned, signed: true),
                 decimalSeparator: shell.settings.numberFormat.locale.decimalSeparator?.first,
@@ -200,12 +200,12 @@ public struct PortfolioHoldingsView: View {
                     roi,
                     label: (roi > 0 ? "+" : "")
                         + VisionFormat.percent(roi, digits: 1, locale: shell.settings.numberFormat.locale))
-                Text(strings.t("portfolio.totalROI"))
+                Text(strings.t(.portfolioTotalROI))
             }
         }
     }
     @ViewBuilder private var savingsFigures: some View {
-        figureCell(label: strings.t("portfolio.avgInterestRate")) {
+        figureCell(label: strings.t(.portfolioAvgInterestRate)) {
             Text(
                 VisionFormat.percent(
                     totals.valueWeightedInterestRate, digits: 2, locale: shell.settings.numberFormat.locale)
@@ -261,7 +261,7 @@ public struct PortfolioHoldingsView: View {
         return AdminCard(padding: 24) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(strings.t("portfolio.holdings")).font(Font.visionTitle3)
+                    Text(strings.t(.portfolioHoldings)).font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Menu {
@@ -280,24 +280,24 @@ public struct PortfolioHoldingsView: View {
                                     }))
                         }
                     } label: {
-                        Text(strings.t("portfolio.columns"))
+                        Text(strings.t(.portfolioColumns))
                     }
                     // StocksPage: `<Button variant="outline" size="sm">` as the dropdown trigger.
                     .menuStyle(.button).buttonStyle(.vision(.outline, size: .sm)).menuIndicator(.hidden).fixedSize()
                 }
                 HStack(spacing: 16) {
                     if let freshness = PortfolioPricePresentation.freshness(holdings, shell: shell) {
-                        PortfolioPriceDisclosure(label: strings.t("portfolio.price"), explanation: freshness)
+                        PortfolioPriceDisclosure(label: strings.t(.portfolioPrice), explanation: freshness)
                             .accessibilityLabel(
                                 strings.t(
                                     "portfolio.priceFreshnessLabel",
                                     [
-                                        "price": strings.t("portfolio.price"), "freshness": freshness,
+                                        "price": strings.t(.portfolioPrice), "freshness": freshness,
                                     ]))
                     }
                     if optionalColumns.contains(.fx) {
                         PortfolioPriceDisclosure(
-                            label: strings.t("portfolio.fxPnl"), explanation: strings.t("portfolio.fxEffect"))
+                            label: strings.t(.portfolioFxPnl), explanation: strings.t(.portfolioFxEffect))
                     }
                 }.font(.caption).foregroundStyle(theme.secondaryLabel)
                 LocalDataTable(
@@ -306,7 +306,7 @@ public struct PortfolioHoldingsView: View {
                     filterValues: { key in LocalTableQuery.uniqueValues(holdings, key: key, value: rawValue) },
                     strings: strings
                 ) {
-                    Text(strings.t("table.noFilterResults"))
+                    Text(strings.t(.tableNoFilterResults))
                 }.rowDoubleClicked { holding in Task { await model.openDetail(id: holding.id) } }
                 // The web `Table` has no search field or count, so a short list drops them too.
                 .minimalChrome(holdings.count <= Self.minimalChromeLimit)
@@ -352,7 +352,7 @@ public struct PortfolioHoldingsView: View {
                             .font(holding.symbol == nil ? .body.weight(.semibold) : .footnote)
                             .foregroundStyle(holding.symbol == nil ? theme.foreground : theme.secondaryLabel)
                         if holding.oversold {
-                            VisionBadge(text: strings.t("portfolio.oversold.label"), tone: .warning, small: true)
+                            VisionBadge(text: strings.t(.portfolioOversoldLabel), tone: .warning, small: true)
                         }
                     }
                     }
@@ -425,7 +425,7 @@ public struct PortfolioHoldingsView: View {
                             .monospacedDigit()
                             if h.usedFallbackRate == true {
                                 PortfolioPriceDisclosure(
-                                    label: "", explanation: strings.t("portfolio.fxFallbackNote"),
+                                    label: "", explanation: strings.t(.portfolioFxFallbackNote),
                                     symbol: "exclamationmark.triangle"
                                 )
                                 .foregroundStyle(theme.warning)

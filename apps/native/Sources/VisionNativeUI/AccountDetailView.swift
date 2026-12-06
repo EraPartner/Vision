@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/accounts/:id` (apps/frontend/src/pages/AccountDetailPage.tsx) in SwiftUI: the header with
 /// All accounts and the Account actions menu, the Balance card with its drift chip and
@@ -25,7 +25,7 @@ public struct AccountDetailView: View {
             backButton
             switch model.detailState(accountId) {
             case .loading:
-                VisionPageHeader(title: strings.t("accounts.title"), subtitle: "", symbol: AccountsView.symbol)
+                VisionPageHeader(title: strings.t(.accountsTitle), subtitle: "", symbol: AccountsView.symbol)
                 AdminCard {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(0..<4, id: \.self) { _ in
@@ -34,7 +34,7 @@ public struct AccountDetailView: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(strings.t("common.loading"))
+                .accessibilityLabel(strings.t(.commonLoading))
             case .failed(let error):
                 AccountsErrorCard(message: APIErrorMessage.text(error, strings: strings), strings: strings) {
                     Task { await model.retry() }
@@ -42,10 +42,10 @@ public struct AccountDetailView: View {
             case .notFound:
                 AdminCard {
                     VisionEmptyState(
-                        symbol: "questionmark.folder", title: strings.t("accounts.detail.notFoundTitle"),
-                        description: strings.t("accounts.detail.notFoundDescription")
+                        symbol: "questionmark.folder", title: strings.t(.accountsDetailNotFoundTitle),
+                        description: strings.t(.accountsDetailNotFoundDescription)
                     ) {
-                        Button(strings.t("accounts.detail.back")) { model.backToHub() }
+                        Button(strings.t(.accountsDetailBack)) { model.backToHub() }
                             .buttonStyle(.visionOutline)
                     }
                 }
@@ -67,7 +67,7 @@ public struct AccountDetailView: View {
         Button {
             model.backToHub()
         } label: {
-            Label(strings.t("accounts.detail.back"), systemImage: "chevron.left")
+            Label(strings.t(.accountsDetailBack), systemImage: "chevron.left")
         }
         .buttonStyle(.vision(.ghost, size: .sm))
     }
@@ -88,7 +88,7 @@ struct AccountDetailContent: View {
         VisionPageHeader(title: AccountKinds.label(account), subtitle: model.detailSubtitle(account), symbol: AccountKinds.kind(account)?.symbol ?? AccountsView.symbol) {
             HStack(spacing: 8) {
                 if !account.isActive {
-                    VisionBadge(text: strings.t("accounts.archived"), tone: .outline)
+                    VisionBadge(text: strings.t(.accountsArchived), tone: .outline)
                 }
                 actionsMenu
             }
@@ -114,12 +114,12 @@ struct AccountDetailContent: View {
                 menuRow(item)
             }
         } label: {
-            Label(strings.t("accounts.actionsMenu"), systemImage: "ellipsis")
+            Label(strings.t(.accountsActionsMenu), systemImage: "ellipsis")
                 .labelStyle(.iconOnly)
         }
         .visionMoreActionsMenu()
-        .visionTooltip(strings.t("accounts.actionsMenu"))
-        .accessibilityLabel(strings.t("accounts.actionsMenu"))
+        .visionTooltip(strings.t(.accountsActionsMenu))
+        .accessibilityLabel(strings.t(.accountsActionsMenu))
     }
 
     @ViewBuilder
@@ -129,19 +129,19 @@ struct AccountDetailContent: View {
             Button {
                 model.openEdit(account)
             } label: {
-                Label(strings.t("common.edit"), systemImage: "pencil")
+                Label(strings.t(.commonEdit), systemImage: "pencil")
             }
         case .openingBalance:
             Button {
                 model.openOpeningBalance(account)
             } label: {
-                Label(strings.t("accounts.openingBalance.action"), systemImage: "flag")
+                Label(strings.t(.accountsOpeningBalanceAction), systemImage: "flag")
             }
         case .viewTransactions:
             Button {
                 model.openTransactions(account)
             } label: {
-                Label(strings.t("accounts.openTransactions"), systemImage: "list.bullet.rectangle")
+                Label(strings.t(.accountsOpenTransactions), systemImage: "list.bullet.rectangle")
             }
         case .separator:
             Divider()
@@ -149,39 +149,39 @@ struct AccountDetailContent: View {
             Button {
                 model.openMerge(account)
             } label: {
-                Label(strings.t("accounts.merge"), systemImage: "arrow.triangle.merge")
+                Label(strings.t(.accountsMerge), systemImage: "arrow.triangle.merge")
             }
         case .transferLots:
             Button {
                 Task { await model.openTransfer(account) }
             } label: {
-                Label(strings.t("portfolio.brokerTransfer.action"), systemImage: "arrow.left.arrow.right")
+                Label(strings.t(.portfolioBrokerTransferAction), systemImage: "arrow.left.arrow.right")
             }
         case .close:
             Button {
                 Task { await model.openClose(account) }
             } label: {
-                Label(strings.t("accounts.close.action"), systemImage: "archivebox")
+                Label(strings.t(.accountsCloseAction), systemImage: "archivebox")
             }
         case .reopen:
             Button {
                 Task { await model.reopen(account) }
             } label: {
-                Label(strings.t("accounts.restore"), systemImage: "arrow.uturn.backward")
+                Label(strings.t(.accountsRestore), systemImage: "arrow.uturn.backward")
             }
             .disabled(model.isReopening)
         case .delete:
             Button(role: .destructive) {
                 model.requestDelete(account)
             } label: {
-                Label(strings.t("common.delete"), systemImage: "trash")
+                Label(strings.t(.commonDelete), systemImage: "trash")
             }
         case .deleteDisabled:
             Button {
             } label: {
                 Label {
-                    Text(strings.t("common.delete"))
-                    Text(strings.t("accounts.delete.hasTransactions"))
+                    Text(strings.t(.commonDelete))
+                    Text(strings.t(.accountsDeleteHasTransactions))
                         .font(.footnote).foregroundStyle(theme.secondaryLabel)
                 } icon: {
                     Image(systemName: "trash")
@@ -198,12 +198,12 @@ struct AccountDetailContent: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t("accounts.detail.balance"))
+                        Text(strings.t(.accountsDetailBalance))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .accessibilityAddTraits(.isHeader)
                         if holdingsOnly {
-                            Text(strings.t("accounts.trackedInPortfolio"))
+                            Text(strings.t(.accountsTrackedInPortfolio))
                                 .font(Font.visionTitle3)
                                 .foregroundStyle(theme.secondaryLabel)
                         } else if let balance = account.computedBalance {
@@ -211,14 +211,14 @@ struct AccountDetailContent: View {
                                 amount: balance, currency: account.currency, settings: settings, signed: false,
                                 colored: false, display: .largeTitle
                             )
-                            .visionTooltip(strings.t("accounts.balanceTooltip"))
+                            .visionTooltip(strings.t(.accountsBalanceTooltip))
                             if let provenance = model.provenance(account) {
                                 Text(provenance)
                                     .font(.footnote)
                                     .foregroundStyle(theme.secondaryLabel)
                             }
                         } else {
-                            Text(strings.t("accounts.detail.noBalance"))
+                            Text(strings.t(.accountsDetailNoBalance))
                                 .foregroundStyle(theme.secondaryLabel)
                         }
                         if let drift = model.drift(account) {
@@ -228,7 +228,7 @@ struct AccountDetailContent: View {
                             Button {
                                 model.openReconcile(account)
                             } label: {
-                                Label(strings.t("accounts.reconcile.open"), systemImage: "scalemass")
+                                Label(strings.t(.accountsReconcileOpen), systemImage: "scalemass")
                             }
                             .buttonStyle(.visionOutline)
                             .controlSize(.small)
@@ -240,7 +240,7 @@ struct AccountDetailContent: View {
                         AccountSparkline(points: points, trend: AccountsModel.trend(points))
                             .frame(width: 256, height: 64)
                             .accessibilityElement()
-                            .accessibilityLabel(strings.t("accounts.detail.sparklineAria"))
+                            .accessibilityLabel(strings.t(.accountsDetailSparklineAria))
                     }
                 }
             }
@@ -254,14 +254,14 @@ struct AccountDetailContent: View {
         return AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Text(strings.t("accounts.detail.holdings"))
+                    Text(strings.t(.accountsDetailHoldings))
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                     if metrics?.oversold == true {
-                        VisionBadge(text: strings.t("portfolio.oversold.label"), tone: .warning, small: true)
-                            .visionTooltip(strings.t("portfolio.oversold.description"))
+                        VisionBadge(text: strings.t(.portfolioOversoldLabel), tone: .warning, small: true)
+                            .visionTooltip(strings.t(.portfolioOversoldDescription))
                             .accessibilityLabel(
-                                "\(strings.t("portfolio.oversold.label")). \(strings.t("portfolio.oversold.description"))")
+                                "\(strings.t(.portfolioOversoldLabel)). \(strings.t(.portfolioOversoldDescription))")
                     }
                 }
                 if let error = model.portfolioError {
@@ -269,17 +269,17 @@ struct AccountDetailContent: View {
                         Text(APIErrorMessage.text(error, strings: strings))
                             .foregroundStyle(theme.destructive)
                         Spacer()
-                        Button(strings.t("common.retry")) { Task { await model.retryPortfolio() } }
+                        Button(strings.t(.commonRetry)) { Task { await model.retryPortfolio() } }
                             .buttonStyle(.visionOutline)
                             .controlSize(.small)
                     }
                 } else if model.isPortfolioLoading {
                     SkeletonBar(width: nil, height: 40)
-                        .accessibilityLabel(strings.t("common.loading"))
+                        .accessibilityLabel(strings.t(.commonLoading))
                 } else if let metrics, metrics.hasPosition {
                     HStack(alignment: .top, spacing: 32) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(strings.t("accounts.portfolio.holdings"))
+                            Text(strings.t(.accountsPortfolioHoldings))
                                 .font(.footnote)
                                 .foregroundStyle(theme.secondaryLabel)
                             MoneyText(
@@ -288,7 +288,7 @@ struct AccountDetailContent: View {
                             )
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(strings.t("accounts.portfolio.pnl"))
+                            Text(strings.t(.accountsPortfolioPnl))
                                 .font(.footnote)
                                 .foregroundStyle(theme.secondaryLabel)
                             MoneyText.styled(
@@ -303,7 +303,7 @@ struct AccountDetailContent: View {
                         }
                     }
                 } else {
-                    Text(strings.t("accounts.portfolio.noAssignedHoldings"))
+                    Text(strings.t(.accountsPortfolioNoAssignedHoldings))
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -316,10 +316,10 @@ struct AccountDetailContent: View {
         AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(strings.t("accounts.detail.upcomingPlanned"))
+                    Text(strings.t(.accountsDetailUpcomingPlanned))
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
-                    Text(strings.t("accounts.detail.upcomingPlannedHint"))
+                    Text(strings.t(.accountsDetailUpcomingPlannedHint))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -328,21 +328,21 @@ struct AccountDetailContent: View {
                         Text(APIErrorMessage.text(error, strings: strings))
                             .foregroundStyle(theme.destructive)
                         Spacer()
-                        Button(strings.t("common.retry")) { Task { await model.retryPlanned() } }
+                        Button(strings.t(.commonRetry)) { Task { await model.retryPlanned() } }
                             .buttonStyle(.visionOutline)
                             .controlSize(.small)
                     }
                 } else if model.isPlannedLoading {
                     SkeletonBar(width: nil, height: 40)
-                        .accessibilityLabel(strings.t("common.loading"))
+                        .accessibilityLabel(strings.t(.commonLoading))
                 } else {
                     HorizontalOverflowScroll {
                         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                             GridRow {
-                                Text(strings.t("txPage.col.date"))
-                                Text(strings.t("txPage.field.description"))
+                                Text(strings.t(.txPageColDate))
+                                Text(strings.t(.txPageFieldDescription))
                                     .gridColumnAlignment(.leading)
-                                Text(strings.t("txPage.col.amount"))
+                                Text(strings.t(.txPageColAmount))
                                     .gridColumnAlignment(.trailing)
                             }
                             .font(.footnote.weight(.medium))
@@ -352,7 +352,7 @@ struct AccountDetailContent: View {
                                 GridRow {
                                     Text(VisionFormat.appDate(row.date, format: settings.dateFormat))
                                         .monospacedDigit()
-                                    Text(row.title ?? strings.t("accounts.detail.unlabelled"))
+                                    Text(row.title ?? strings.t(.accountsDetailUnlabelled))
                                         .lineLimit(1)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     MoneyText(
@@ -377,7 +377,7 @@ struct AccountDetailContent: View {
     private var detailsCard: some View {
         AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(strings.t("accounts.detail.details"))
+                Text(strings.t(.accountsDetailDetails))
                     .font(Font.visionTitle3)
                     .accessibilityAddTraits(.isHeader)
                 // `<dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">`: each entry is
@@ -423,7 +423,7 @@ struct AccountLedgerCard: View {
         AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(strings.t("accounts.detail.ledgerTitle"))
+                    Text(strings.t(.accountsDetailLedgerTitle))
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                     // `justify-between`: the count sits at the trailing edge of the card header.
@@ -436,7 +436,7 @@ struct AccountLedgerCard: View {
                 }
                 if let since = model.since {
                     HStack(spacing: 8) {
-                        Text(strings.t("accounts.detail.sinceBanner", ["date": VisionFormat.appDate(since, format: settings.dateFormat)]))
+                        Text(strings.t(.accountsDetailSinceBanner, ["date": VisionFormat.appDate(since, format: settings.dateFormat)]))
                             .font(.callout)
                             .lineLimit(1)
                         Spacer()
@@ -447,8 +447,8 @@ struct AccountLedgerCard: View {
                                 .imageScale(.small)
                         }
                         .buttonStyle(.vision(.ghost, size: .iconXs))
-                        .visionTooltip(strings.t("aria.clearFilter"))
-                        .accessibilityLabel(strings.t("aria.clearFilter"))
+                        .visionTooltip(strings.t(.ariaClearFilter))
+                        .accessibilityLabel(strings.t(.ariaClearFilter))
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -464,7 +464,7 @@ struct AccountLedgerCard: View {
     @ViewBuilder
     private var content: some View {
         if !canView {
-            Text(strings.t("accounts.detail.noLedger"))
+            Text(strings.t(.accountsDetailNoLedger))
                 .foregroundStyle(theme.secondaryLabel)
         } else if model.isLedgerLoading {
             VStack(spacing: 8) {
@@ -473,13 +473,13 @@ struct AccountLedgerCard: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(strings.t("common.loading"))
+            .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.ledgerError {
             Text(APIErrorMessage.text(error, strings: strings))
                 .foregroundStyle(theme.destructive)
         } else if model.visibleLedger.isEmpty {
             VisionEmptyState(
-                symbol: "list.bullet.rectangle.portrait", title: strings.t("accounts.detail.noTransactions"),
+                symbol: "list.bullet.rectangle.portrait", title: strings.t(.accountsDetailNoTransactions),
                 compact: true
             ) {
                 EmptyView()
@@ -489,7 +489,7 @@ struct AccountLedgerCard: View {
             if model.ledgerHasMore {
                 HStack {
                     Spacer()
-                    Button(strings.t("accounts.detail.loadMore")) {
+                    Button(strings.t(.accountsDetailLoadMore)) {
                         Task { await model.loadMoreLedger() }
                     }
                     .buttonStyle(.visionOutline)
@@ -504,12 +504,12 @@ struct AccountLedgerCard: View {
         HorizontalOverflowScroll {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
-                    Text(strings.t("txPage.col.date"))
-                    Text(strings.t("txPage.field.description"))
-                    Text(strings.t("txPage.col.category"))
-                    Text(strings.t("txPage.col.amount"))
+                    Text(strings.t(.txPageColDate))
+                    Text(strings.t(.txPageFieldDescription))
+                    Text(strings.t(.txPageColCategory))
+                    Text(strings.t(.txPageColAmount))
                         .gridColumnAlignment(.trailing)
-                    Text(strings.t("txPage.field.balance"))
+                    Text(strings.t(.txPageFieldBalance))
                         .gridColumnAlignment(.trailing)
                 }
                 .font(.footnote.weight(.medium))
@@ -520,7 +520,7 @@ struct AccountLedgerCard: View {
                         Text(VisionFormat.appDate(row.date, format: settings.dateFormat))
                             .monospacedDigit()
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(row.title ?? strings.t("accounts.detail.unlabelled"))
+                            Text(row.title ?? strings.t(.accountsDetailUnlabelled))
                                 .lineLimit(1)
                             if let memo = row.subtitle {
                                 Text(memo)

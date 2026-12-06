@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The lists behind the shared pickers (`RecipientCombobox`, `CategoryCombobox`,

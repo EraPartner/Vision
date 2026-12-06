@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import VisionNativeCore
 
 /// A JSON value as JavaScript holds it after `JSON.parse` (ADR-270): every number a double,

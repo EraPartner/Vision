@@ -28,7 +28,7 @@ struct AIInvestigationPrivacyView: View {
                 VStack(alignment: .leading, spacing: 16) { summaries }
             }
             Divider()
-            DisclosureGroup(strings.t("aiResearch.modeGuideTitle"), isExpanded: $isExpanded) {
+            DisclosureGroup(strings.t(.aiResearchModeGuideTitle), isExpanded: $isExpanded) {
                 VStack(alignment: .leading, spacing: 14) {
                     profile("aiResearch.route", body: "aiResearch.modeLocalProfile")
                     profile("aiResearch.researchProfilesTitle", body: researchCopy[2])
@@ -37,7 +37,7 @@ struct AIInvestigationPrivacyView: View {
                         body: depth == .quick ? "aiResearch.quickProfile" : "aiResearch.detailedProfile")
                 }.padding(.top, 10)
             }.font(.callout)
-        }.accessibilityLabel(strings.t("aiResearch.summary.title"))
+        }.accessibilityLabel(strings.t(.aiResearchSummaryTitle))
     }
     @ViewBuilder private var summaries: some View {
         summary(

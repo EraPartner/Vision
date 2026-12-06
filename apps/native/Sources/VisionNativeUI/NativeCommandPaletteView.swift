@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// An overlay over the retained native route. Root owns the scrim, presentation and
 /// action dispatch, so opening the palette never remounts the underlying screen.
@@ -28,10 +28,10 @@ public struct NativeCommandPaletteView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.tertiaryLabel).accessibilityHidden(true)
                 TextField(
-                    shell.strings.t("commandPalette.placeholder"),
+                    shell.strings.t(.commandPalettePlaceholder),
                     text: Binding(get: { model.query }, set: { model.query = $0 })
                 ).textFieldStyle(.plain).font(.body).focused($searchFocused)
-                    .accessibilityLabel(shell.strings.t("commandPalette.placeholder"))
+                    .accessibilityLabel(shell.strings.t(.commandPalettePlaceholder))
                     .onKeyPress { press in
                         switch press.key {
                         case .downArrow: return move(1, modifiers: press.modifiers)
@@ -58,7 +58,7 @@ public struct NativeCommandPaletteView: View {
                         model.activate(entry)
                         return .handled
                     }
-                Button(shell.strings.t("common.close"), systemImage: "xmark") { model.close() }
+                Button(shell.strings.t(.commonClose), systemImage: "xmark") { model.close() }
                     .labelStyle(.iconOnly).buttonStyle(.vision(.ghost, size: .iconSm))
                     .foregroundStyle(theme.secondaryLabel)
                     .keyboardShortcut(.cancelAction)
@@ -68,7 +68,7 @@ public struct NativeCommandPaletteView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if entries.isEmpty {
-                            Text(shell.strings.t("commandPalette.noResults"))
+                            Text(shell.strings.t(.commandPaletteNoResults))
                                 .font(.callout).foregroundStyle(theme.secondaryLabel)
                                 .frame(maxWidth: .infinity).padding(32)
                         }
@@ -97,7 +97,7 @@ public struct NativeCommandPaletteView: View {
             // The shell's glass dialog supplies the surface, border and shadow.
             .foregroundStyle(theme.foreground)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(shell.strings.t("commandPalette.openLabel"))
+            .accessibilityLabel(shell.strings.t(.commandPaletteOpenLabel))
             .onKeyPress(.escape) {
                 model.close()
                 return .handled

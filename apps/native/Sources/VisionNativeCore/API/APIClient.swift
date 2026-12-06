@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// One HTTP exchange, as the transport sees it.
 public struct APIRequest: Equatable, Sendable {

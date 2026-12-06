@@ -13,7 +13,7 @@ struct StatisticsDigestView: View {
 
     var body: some View {
         if model.isLoading {
-            InsightsCard(title: strings.t("insights.panel.loading")) {
+            InsightsCard(title: strings.t(.insightsPanelLoading)) {
                 ProgressView().frame(maxWidth: .infinity)
             }
         } else if let data = model.data {
@@ -35,7 +35,7 @@ struct StatisticsDigestView: View {
         return HStack(spacing: 12) {
             Image(systemName: "checkmark.circle").font(.system(size: 18))
                 .foregroundStyle(Color(token: theme.palette.accent)).accessibilityHidden(true)
-            Text(strings.t("insights.panel.empty")).fontWeight(.medium).foregroundStyle(theme.foreground)
+            Text(strings.t(.insightsPanelEmpty)).fontWeight(.medium).foregroundStyle(theme.foreground)
             Spacer(minLength: 0)
         }
         .padding(VisionPageLayout.padding)
@@ -53,7 +53,7 @@ struct StatisticsDigestView: View {
     private func panel(_ data: StatisticsDigest) -> some View {
         let count = badgeCount(data)
         return InsightsCard(
-            title: strings.t("insights.panel.title"), subtitle: strings.t("insights.panel.desc"),
+            title: strings.t(.insightsPanelTitle), subtitle: strings.t(.insightsPanelDesc),
             badge: count > 0 ? String(count) : nil,
             actions: {
                 if data.findingCount > 0, !isPrinting { toggleButton }
@@ -96,9 +96,9 @@ struct StatisticsDigestView: View {
 
     private func summaryItems(_ data: StatisticsDigest) -> [SummaryItem] {
         [
-            SummaryItem(label: strings.t("insights.panel.newSubscriptions"), count: data.subscriptionCreep.new.count),
-            SummaryItem(label: strings.t("insights.panel.priceChanges"), count: data.subscriptionCreep.priceChanges.count),
-            SummaryItem(label: strings.t("insights.panel.categoryOverspend"), count: data.categoryOutliers.count),
+            SummaryItem(label: strings.t(.insightsPanelNewSubscriptions), count: data.subscriptionCreep.new.count),
+            SummaryItem(label: strings.t(.insightsPanelPriceChanges), count: data.subscriptionCreep.priceChanges.count),
+            SummaryItem(label: strings.t(.insightsPanelCategoryOverspend), count: data.categoryOutliers.count),
         ].filter { $0.count > 0 }
     }
 
@@ -207,7 +207,7 @@ struct StatisticsDigestView: View {
                 "day": String(row.comparisonEndDay),
                 "amount": MoneyText.text(row.baselineMedian, currency: currency, settings: settings, signed: false),
             ])
-        let thisMonth = strings.t("insights.panel.thisMonth", ["day": String(row.comparisonEndDay)])
+        let thisMonth = strings.t(.insightsPanelThisMonth, ["day": String(row.comparisonEndDay)])
         return HStack(spacing: 4) {
             amount(row.currentAmount, currency: currency).fontWeight(.medium).foregroundStyle(theme.loss)
             Text(thisMonth + " \u{00B7} " + typical).lineLimit(1)
@@ -238,7 +238,7 @@ struct StatisticsDigestView: View {
                     Image(systemName: "xmark")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs)).disabled(model.dismissing.contains(key))
-                .accessibilityLabel(strings.t("insights.dismissFinding", ["kind": strings.t(kind), "name": title]))
+                .accessibilityLabel(strings.t(.insightsDismissFinding, ["kind": strings.t(kind), "name": title]))
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -278,7 +278,7 @@ struct StatisticsDigestView: View {
                         .font(.footnote).foregroundStyle(theme.secondaryLabel)
                     }
                     if cash.movedSignificantly {
-                        Text(strings.t("insights.panel.significantMove")).font(.footnote)
+                        Text(strings.t(.insightsPanelSignificantMove)).font(.footnote)
                             .foregroundStyle(isAlert ? theme.destructive : theme.secondaryLabel)
                     }
                 }

@@ -110,7 +110,7 @@ public actor AIChatStreamReader {
     private let stallNanoseconds: UInt64
     private let sleep: @Sendable (UInt64) async throws -> Void
     private var watchdog: Task<Void, Never>?
-    private var requestTask: Task<Void, Error>?
+    private var requestTask: Task<Void, any Error>?
     private var timedOut = false
     private var complete: AIChatComplete?
     private var terminalError: AIChatStreamError?

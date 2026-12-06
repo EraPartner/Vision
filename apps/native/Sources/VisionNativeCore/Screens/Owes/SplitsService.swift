@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The split calls of the Split transaction dialog, the bulk Split and `/owes`
 /// (apps/frontend/src/lib/api/splits.ts), so tests can use a fake.

@@ -1,5 +1,5 @@
 import CoreGraphics
-import Foundation
+public import Foundation
 
 /// The window frame persisted across launches, in `settings.json` under `windowBounds` like
 /// Electron (`readSavedWindowBounds`, `scheduleWindowBoundsSave`, `clampBoundsToWorkArea`).

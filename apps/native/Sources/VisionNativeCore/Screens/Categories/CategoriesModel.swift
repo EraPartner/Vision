@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The Add / Edit category dialog (`CategoryNodeDialog`): Name, Parent category and
@@ -219,7 +219,7 @@ public final class CategoriesModel {
     /// `categoriesPage.subtitle`: visible nodes and roots.
     public var subtitle: String {
         let tree = tree
-        return strings.t("categoriesPage.subtitle", ["n": String(tree.visible.count), "g": String(tree.roots.count)])
+        return strings.t(.categoriesPageSubtitle, ["n": String(tree.visible.count), "g": String(tree.roots.count)])
     }
 
     /// View menu: Show inactive (`show_all=true`, or removed).
@@ -408,7 +408,7 @@ public final class CategoriesModel {
     /// The label of the toast's action: Undo while the status toast is up.
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingUndo, pendingUndo.noticeID == notice.id else { return nil }
-        return strings.t("common.undo")
+        return strings.t(.commonUndo)
     }
 
     /// The Undo toast lives as long as its Undo.
@@ -435,9 +435,9 @@ public final class CategoriesModel {
     public func deleteText() -> (title: String, message: String, action: String)? {
         guard let node = pendingDelete else { return nil }
         return (
-            strings.t("categoriesPage.delete.title"),
-            strings.t("categoriesPage.delete.desc", ["name": CategoryTree.pathLabel(node)]),
-            strings.t("categoriesPage.delete.confirm")
+            strings.t(.categoriesPageDeleteTitle),
+            strings.t(.categoriesPageDeleteDesc, ["name": CategoryTree.pathLabel(node)]),
+            strings.t(.categoriesPageDeleteConfirm)
         )
     }
 

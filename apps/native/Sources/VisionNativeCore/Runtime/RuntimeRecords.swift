@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// `runtime-state.json`, the runtime marker (`readState`, `writeState` and
 /// `assertNativeActive` in `packaging/electron/runtime/native.ts`).

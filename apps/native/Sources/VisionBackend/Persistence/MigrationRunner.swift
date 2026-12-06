@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The migration runner of `apps/node-backend/src/database/migrate.ts` over a real database
 /// file (P29, ADR-272): the SQL around the rules of `MigrationRules`.
@@ -308,7 +308,7 @@ public enum MigrationRunner {
     // MARK: - Helpers
 
     /// `err.message` of a thrown error.
-    static func message(of error: Error) -> String {
+    static func message(of error: any Error) -> String {
         if let error = error as? DatabaseError { return error.message }
         if let error = error as? MigrationError { return error.message }
         if let error = error as? BackupFailure { return error.message }

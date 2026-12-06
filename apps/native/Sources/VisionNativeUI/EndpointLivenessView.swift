@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/admin/endpoints` (apps/frontend/src/pages/admin/EndpointLivenessPage.tsx) in SwiftUI.
 public struct EndpointLivenessView: View {
@@ -16,18 +16,18 @@ public struct EndpointLivenessView: View {
 
     public var body: some View {
         AdminPage {
-            AdminPageHeader(title: strings.t("admin.endpoints.title"), subtitle: strings.t("admin.endpoints.description"))
+            AdminPageHeader(title: strings.t(.adminEndpointsTitle), subtitle: strings.t(.adminEndpointsDescription))
             AdminCard(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 12) {
-                        Text(strings.t("admin.endpoints.tableTitle"))
+                        Text(strings.t(.adminEndpointsTableTitle))
                             .font(Font.visionTitle3)
                             .accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 12)
-                        TextField(strings.t("admin.endpoints.filterPlaceholder"), text: filter)
+                        TextField(strings.t(.adminEndpointsFilterPlaceholder), text: filter)
                             .textFieldStyle(.vision)
                             .frame(maxWidth: 256)
-                            .accessibilityLabel(strings.t("admin.endpoints.filterPlaceholder"))
+                            .accessibilityLabel(strings.t(.adminEndpointsFilterPlaceholder))
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 24)
@@ -80,7 +80,7 @@ public struct EndpointLivenessView: View {
             }
         }
         if !model.isLoading && rows.isEmpty {
-            VisionEmptyState(symbol: "dot.radiowaves.left.and.right", title: strings.t("admin.endpoints.noMatches")) {
+            VisionEmptyState(symbol: "dot.radiowaves.left.and.right", title: strings.t(.adminEndpointsNoMatches)) {
                 EmptyView()
             }
             .padding(.vertical, 24)

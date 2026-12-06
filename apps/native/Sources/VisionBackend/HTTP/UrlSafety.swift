@@ -73,7 +73,7 @@ enum URLSafety {
     static func ipv6Bytes(_ text: String) -> [UInt8]? {
         var address = in6_addr()
         guard inet_pton(AF_INET6, text, &address) == 1 else { return nil }
-        return withUnsafeBytes(of: &address) { Array($0) }
+        return withUnsafeBytes(of: &address) { Array($0) }  // lint:allow with-unsafe-bytes inet_pton address bytes copied within the call
     }
 
     /// `isBlockedAddress` for a literal: not a recognizable IP fails closed.

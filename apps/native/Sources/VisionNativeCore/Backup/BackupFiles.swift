@@ -1,5 +1,5 @@
 import Darwin
-import Foundation
+public import Foundation
 import Security
 
 /// A backup or restore failure with the message Electron's `Error` carries. The bridge
@@ -16,17 +16,17 @@ public struct BackupFailure: Error, Equatable, Sendable, LocalizedError, CustomS
 }
 
 /// `String(err)` for the `error` field of a `{ success: false, error }` result.
-public func backupErrorString(_ error: Error) -> String {
+public func backupErrorString(_ error: any Error) -> String {
     "Error: \(backupErrorMessage(error))"
 }
 
 /// `err.message`.
-public func backupErrorMessage(_ error: Error) -> String {
+public func backupErrorMessage(_ error: any Error) -> String {
     switch error {
     case let failure as BackupFailure: return failure.message
     case let runtime as NativeRuntimeError: return runtime.message
     case let process as ProcessRunError: return process.message
-    case let localized as LocalizedError: return localized.errorDescription ?? String(describing: error)
+    case let localized as any LocalizedError: return localized.errorDescription ?? String(describing: error)
     default: return (error as NSError).localizedDescription
     }
 }
@@ -40,7 +40,7 @@ public enum BackupFiles {
     /// `crypto.randomBytes`.
     public static func randomBytes(_ count: Int) throws -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: count)
-        let status = bytes.withUnsafeMutableBytes { buffer in
+        let status = bytes.withUnsafeMutableBytes { buffer in  // lint:allow with-unsafe-bytes CommonCrypto C-interop, bytes consumed within the call
             guard let base = buffer.baseAddress else { return errSecSuccess }  // count == 0: nothing to fill
             return SecRandomCopyBytes(kSecRandomDefault, count, base)
         }

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct ResearchHomeView: View {
     let model: ResearchHomeModel
@@ -19,7 +19,7 @@ public struct ResearchHomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VisionPageHeader(
-                        title: shell.strings.t("research.title"), subtitle: shell.strings.t("research.subtitle"),
+                        title: shell.strings.t(.researchTitle), subtitle: shell.strings.t(.researchSubtitle),
                         symbol: "binoculars")
                     ResearchSymbolSearchView(
                         text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
@@ -27,7 +27,7 @@ public struct ResearchHomeView: View {
                         isFetching: model.search.isSearching, showsLoading: false,
                         isUnavailable: model.search.meta?.source == "unavailable",
                         provider: model.search.meta?.provider,
-                        placeholder: shell.strings.t("research.searchPlaceholder"), autoFocus: true, shell: shell,
+                        placeholder: shell.strings.t(.researchSearchPlaceholder), autoFocus: true, shell: shell,
                         onSelect: { item in
                             if let symbol = item.symbol { shell.navigate(to: ResearchURLs.market(symbol)) }
                         }
@@ -62,7 +62,7 @@ public struct ResearchHomeView: View {
     }
     private func snapshot(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(shell.strings.t("research.marketSnapshot")).font(.headline).foregroundStyle(theme.secondaryLabel)
+            Text(shell.strings.t(.researchMarketSnapshot)).font(.headline).foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(
                 columns: Array(
@@ -105,7 +105,7 @@ public struct ResearchHomeView: View {
     private var watchlist: some View {
         ResearchCard {
             HStack {
-                Text(shell.strings.t("research.watchlistPreview")).font(.researchCardTitle)
+                Text(shell.strings.t(.researchWatchlistPreview)).font(.researchCardTitle)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !model.watchlist.isEmpty {
@@ -113,15 +113,15 @@ public struct ResearchHomeView: View {
                         shell.navigate(to: "/research/watchlist")
                     } label: {
                         HStack(spacing: 4) {
-                            Text(shell.strings.t("research.viewAll"))
+                            Text(shell.strings.t(.researchViewAll))
                             Image(systemName: "arrow.right").imageScale(.small).accessibilityHidden(true)
                         }
                     }.buttonStyle(.vision(.ghost, size: .sm))
                 }
             }
             if model.watchlist.isEmpty {
-                VisionEmptyState(symbol: "star", title: shell.strings.t("research.watchlistEmpty")) {
-                    Button(shell.strings.t("research.watchlistEmptyCta"), systemImage: "plus") {
+                VisionEmptyState(symbol: "star", title: shell.strings.t(.researchWatchlistEmpty)) {
+                    Button(shell.strings.t(.researchWatchlistEmptyCta), systemImage: "plus") {
                         shell.navigate(to: "/research/watchlist")
                     }.buttonStyle(.visionOutline)
                 }.padding(.vertical, 28)

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// The toasts of the Import & export and Review import pages, shared like the web's one

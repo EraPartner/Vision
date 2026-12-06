@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// An Ollama client failure, as `OllamaError` of `integrations/ollama/client.ts`: the message
 /// the routes and the health answer carry, plus the machine-readable `status` and `code`.
@@ -48,10 +48,10 @@ extension URLSessionProviderFetcher: OllamaFetching {
 /// `errorMessage` of `lib/errors.ts`: a failure's own message, a `ProviderFailure`'s text
 /// first (the stub's `fetch failed: <url>`), exactly as the TypeScript helper reads `message`.
 enum OllamaErrorMessage {
-    static func text(_ error: Error) -> String {
-        if let failure = error as? ProviderFailure { return failure.failureMessage }
+    static func text(_ error: any Error) -> String {
+        if let failure = error as? any ProviderFailure { return failure.failureMessage }
         if let ollama = error as? OllamaError { return ollama.message }
-        return (error as CustomStringConvertible).description
+        return (error as any CustomStringConvertible).description
     }
 }
 

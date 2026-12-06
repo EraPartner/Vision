@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct StatisticsView: View {
     let screens: StatisticsScreens
@@ -76,7 +76,7 @@ public struct StatisticsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
-                    title: strings.t("statsPage.title"), subtitle: strings.t("statsPage.subtitle"), symbol: "chart.bar"
+                    title: strings.t(.statsPageTitle), subtitle: strings.t(.statsPageSubtitle), symbol: "chart.bar"
                 ) {
                     VisionSegmentedControl(
                         selection: Binding(
@@ -86,32 +86,32 @@ public struct StatisticsView: View {
                             }),
                         options: [
                             VisionSegmentOption(
-                                value: StatisticsWindow.rolling24, title: strings.t("statsPage.window.rolling24")),
+                                value: StatisticsWindow.rolling24, title: strings.t(.statsPageWindowRolling24)),
                             VisionSegmentOption(
-                                value: StatisticsWindow.all, title: strings.t("statsPage.window.allTime")),
+                                value: StatisticsWindow.all, title: strings.t(.statsPageWindowAllTime)),
                         ]
-                    ).accessibilityLabel(strings.t("statsPage.window.label")).fixedSize()
+                    ).accessibilityLabel(strings.t(.statsPageWindowLabel)).fixedSize()
                     Menu {
                         if model.hasData {
-                            Button(strings.t("statsPage.menu.exportPdf")) { shell.openStatisticsReport() }
+                            Button(strings.t(.statsPageMenuExportPdf)) { shell.openStatisticsReport() }
                         }
-                        Button(strings.t("statsPage.menu.customize")) { customize = true }
+                        Button(strings.t(.statsPageMenuCustomize)) { customize = true }
                     } label: {
                         Image(systemName: "ellipsis")
                     }
                     .visionMoreActionsMenu()
-                    .accessibilityLabel(strings.t("statsPage.menu.label"))
+                    .accessibilityLabel(strings.t(.statsPageMenuLabel))
                 }
                 if model.isLoading {
-                    PageCardsSkeleton(loadingLabel: strings.t("common.loading"))
+                    PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if let error = model.error, !model.hasData {
-                    Text(strings.t("statsPage.error", ["msg": error])).foregroundStyle(theme.destructive)
-                    Button(strings.t("common.retry")) { Task { await reload(force: true) } }
+                    Text(strings.t(.statsPageError, ["msg": error])).foregroundStyle(theme.destructive)
+                    Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if !model.hasData {
-                    Text(strings.t("statsPage.noDataTitle")).font(.title2)
-                    Text(strings.t("statsPage.noDataDesc")).foregroundStyle(theme.secondaryLabel)
-                    Button(strings.t("statsPage.importBtn")) { shell.navigate(to: "/import") }.buttonStyle(.visionPrimary)
+                    Text(strings.t(.statsPageNoDataTitle)).font(.title2)
+                    Text(strings.t(.statsPageNoDataDesc)).foregroundStyle(theme.secondaryLabel)
+                    Button(strings.t(.statsPageImportBtn)) { shell.navigate(to: "/import") }.buttonStyle(.visionPrimary)
                 } else {
                     // The monthly summary covers every transaction of the window (ADR-216).
                     if let unconverted = model.unfiltered?.monthly.unconvertedCount, unconverted > 0 {
@@ -128,7 +128,7 @@ public struct StatisticsView: View {
                                     shell.replaceQuery("tab", with: value.rawValue)
                                 }),
                             values: StatisticsTab.allCases, title: { strings.t($0.labelKey) }
-                        ).accessibilityLabel(strings.t("statsPage.title")).fixedSize()
+                        ).accessibilityLabel(strings.t(.statsPageTitle)).fixedSize()
                         content
                     }
                 }
@@ -143,7 +143,7 @@ public struct StatisticsView: View {
         }
         .visionDialog(
             isPresented: $customize, metrics: PortfolioWidgetsSheet.metrics,
-            accessibilityTitle: strings.t("widgets.title")
+            accessibilityTitle: strings.t(.widgetsTitle)
         ) { StatisticsWidgetsSheet(model: model, strings: strings) }
         // Presented from the page, not the tab: the overlay takes the size of the view it modifies.
         .visionDialog(
@@ -186,7 +186,7 @@ public struct StatisticsView: View {
         rangeComparison: Bool = false, legend: ChartLegendPlacement? = nil
     ) -> some View {
         InsightTimelineChart(
-            series: series, currency: currency, settings: settings, title: strings.t("statsPage.title"),
+            series: series, currency: currency, settings: settings, title: strings.t(.statsPageTitle),
             bars: bars, areas: areas, stackedAreas: false, rangeComparison: rangeComparison, legend: legend,
             selection: isPrinting
                 ? .constant(model.printLocalState.selection[key])
@@ -224,13 +224,13 @@ public struct StatisticsView: View {
     }
     private var monthlyCard: some View {
         cardWithControls(
-            "statsPage.chart.monthlyTitle", subtitle: strings.t("statsPage.chart.monthlyDesc"),
+            "statsPage.chart.monthlyTitle", subtitle: strings.t(.statsPageChartMonthlyDesc),
             graph: "monthly"
         ) {
             if !isPrinting {
                 // MonthlyChart's `<Toggle size="sm">`, at the right of the header.
                 InsightsLabelToggle(
-                    title: strings.t("statsPage.toggleRollingAvg", ["n": "3"]),
+                    title: strings.t(.statsPageToggleRollingAvg, ["n": "3"]),
                     isOn: Binding(
                         get: { model.printLocalState.rollingAverage },
                         set: { model.printLocalState.rollingAverage = $0 }))
@@ -243,12 +243,12 @@ public struct StatisticsView: View {
     }
     private var netTrendCard: some View {
         card(
-            "statsPage.chart.netTitle", subtitle: strings.t("statsPage.chart.netDesc"), graph: "netTrend"
+            "statsPage.chart.netTitle", subtitle: strings.t(.statsPageChartNetDesc), graph: "netTrend"
         ) {
             chart(
                 [
                     InsightChartSeries(
-                        id: "net", label: strings.t("statsPage.net"),
+                        id: "net", label: strings.t(.statsPageNet),
                         points: (model.data(for: "netTrend")?.monthly.orderedMonths ?? []).map {
                             InsightChartPoint(key: $0.id, value: $0.total_income - abs($0.total_spending))
                         })
@@ -271,8 +271,8 @@ public struct StatisticsView: View {
         let income = months.map { InsightChartPoint(key: $0.id, value: $0.total_income) }
         let spending = months.map { InsightChartPoint(key: $0.id, value: abs($0.total_spending)) }
         var series = [
-            InsightChartSeries(id: "income", label: strings.t("statsPage.income"), points: income),
-            InsightChartSeries(id: "spending", label: strings.t("statsPage.spending"), points: spending),
+            InsightChartSeries(id: "income", label: strings.t(.statsPageIncome), points: income),
+            InsightChartSeries(id: "spending", label: strings.t(.statsPageSpending), points: spending),
         ]
         if average {
             let mean: ([InsightChartPoint]) -> [InsightChartPoint] = { points in
@@ -283,10 +283,10 @@ public struct StatisticsView: View {
             }
             series += [
                 InsightChartSeries(
-                    id: "incomeAvg", label: strings.t("statsPage.incomeAvg", ["n": "3"]), points: mean(income),
+                    id: "incomeAvg", label: strings.t(.statsPageIncomeAvg, ["n": "3"]), points: mean(income),
                     dashed: true),
                 InsightChartSeries(
-                    id: "spendingAvg", label: strings.t("statsPage.spendingAvg", ["n": "3"]), points: mean(spending),
+                    id: "spendingAvg", label: strings.t(.statsPageSpendingAvg, ["n": "3"]), points: mean(spending),
                     dashed: true),
             ]
         }
@@ -310,7 +310,7 @@ public struct StatisticsView: View {
     }
     private var categoryPieCard: some View {
         cardWithControls(
-            "statsPage.chart.categoryPieTitle", subtitle: strings.t("statsPage.chart.categoryPieDesc"),
+            "statsPage.chart.categoryPieTitle", subtitle: strings.t(.statsPageChartCategoryPieDesc),
             graph: "categoryPie", fillsHeight: true
         ) {
             if !isPrinting {
@@ -339,7 +339,7 @@ public struct StatisticsView: View {
     }
     private var categoryTrendCard: some View {
         card(
-            "statsPage.chart.categoryTrendTitle", subtitle: strings.t("statsPage.chart.categoryTrendDesc"),
+            "statsPage.chart.categoryTrendTitle", subtitle: strings.t(.statsPageChartCategoryTrendDesc),
             graph: "categoryTrend", fillsHeight: true
         ) {
             let snapshot = model.data(for: "categoryTrend")
@@ -359,7 +359,7 @@ public struct StatisticsView: View {
     /// the header; a pager above the table; group rows tinted, empty cells as a dash.
     private var pivot: some View {
         cardWithControls(
-            "statsPage.pivotTitle", subtitle: strings.t("statsPage.pivotDesc"), graph: "pivotTable"
+            "statsPage.pivotTitle", subtitle: strings.t(.statsPagePivotDesc), graph: "pivotTable"
         ) {
             if !isPrinting { pivotControls }
         } content: {
@@ -371,7 +371,7 @@ public struct StatisticsView: View {
             selection: Binding(get: { model.categoryMetric }, set: { model.categoryMetric = $0 }),
             options: StatisticsMetric.allCases.map {
                 VisionSelectOption(value: $0, title: strings.t("statsPage.pivot.metric.\($0.rawValue)"))
-            }, accessibilityLabel: strings.t("statsPage.pivot.metric")
+            }, accessibilityLabel: strings.t(.statsPagePivotMetric)
         ).frame(width: 150)
         yearPicker(Binding(get: { model.pivotYear }, set: { model.pivotYear = $0 }), width: 120)
         if !model.pivotExpandableGroupIds.isEmpty {
@@ -390,7 +390,7 @@ public struct StatisticsView: View {
         if isPrinting {
             Text(
                 strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " \u{00B7} "
-                    + (model.pivotYear.map(String.init) ?? strings.t("statsPage.allYears")))
+                    + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)))
             Text(pivotRangeText).font(.caption)
             printPivotGrid
         } else {
@@ -408,7 +408,7 @@ public struct StatisticsView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
                         .accessibilityHidden(true)
-                    Text(strings.t("common.previous"))
+                    Text(strings.t(.commonPrevious))
                 }
             }
             .buttonStyle(.vision(.outline, size: .sm)).disabled(!model.pivotHasPrevious)
@@ -418,7 +418,7 @@ public struct StatisticsView: View {
                 model.pivotPage = max(0, model.pivotPage - 1)
             } label: {
                 HStack(spacing: 4) {
-                    Text(strings.t("common.next"))
+                    Text(strings.t(.commonNext))
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         .accessibilityHidden(true)
                 }
@@ -456,7 +456,7 @@ public struct StatisticsView: View {
     private var pivotLabelColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             pivotRowChrome(.header) {
-                Text(strings.t("statsPage.category")).font(.footnote.weight(.medium))
+                Text(strings.t(.statsPageCategory)).font(.footnote.weight(.medium))
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.horizontal, 12).frame(width: pivotLabelWidth, alignment: .leading)
             }
@@ -477,7 +477,7 @@ public struct StatisticsView: View {
                 }
             }
             pivotRowChrome(.total) {
-                Text(strings.t("statsPage.total")).font(.headline)
+                Text(strings.t(.statsPageTotal)).font(.headline)
                     .padding(.horizontal, 12).frame(width: pivotLabelWidth, alignment: .leading)
             }
         }.frame(width: pivotLabelWidth, alignment: .leading)
@@ -513,7 +513,7 @@ public struct StatisticsView: View {
                             .frame(width: pivotColumnWidth, alignment: .trailing)
                             .foregroundStyle(theme.secondaryLabel)
                     }
-                    Text(strings.t("statsPage.total")).padding(.horizontal, 12)
+                    Text(strings.t(.statsPageTotal)).padding(.horizontal, 12)
                         .frame(width: pivotColumnWidth, alignment: .trailing)
                 }.font(.footnote.weight(.medium))
             }
@@ -537,11 +537,11 @@ public struct StatisticsView: View {
                     ForEach(displayedPivotPeriods, id: \.self) { period in
                         pivotCell(
                             model.pivotColumnTotals[period] ?? 0, ids: [],
-                            period: period, name: strings.t("statsPage.total"))
+                            period: period, name: strings.t(.statsPageTotal))
                     }
                     pivotCell(
                         model.pivotGrandTotal, ids: [], period: nil,
-                        name: strings.t("statsPage.total"), toTransactions: true)
+                        name: strings.t(.statsPageTotal), toTransactions: true)
                 }.font(.headline)
             }
         }
@@ -549,11 +549,11 @@ public struct StatisticsView: View {
     private var printPivotGrid: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 10) {
             GridRow {
-                printPivotLabel(strings.t("categories.title"))
+                printPivotLabel(strings.t(.categoriesTitle))
                 ForEach(displayedPivotPeriods, id: \.self) { period in
                     Text(periodShort(period)).frame(width: pivotColumnWidth).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(strings.t("statsPage.total")).frame(width: pivotColumnWidth)
+                Text(strings.t(.statsPageTotal)).frame(width: pivotColumnWidth)
                     .fixedSize(horizontal: false, vertical: true)
             }.font(.caption.weight(.semibold))
             ForEach(model.pivotGroups) { group in
@@ -567,7 +567,7 @@ public struct StatisticsView: View {
                 }
             }
             GridRow {
-                printPivotLabel(strings.t("statsPage.total"))
+                printPivotLabel(strings.t(.statsPageTotal))
                 ForEach(displayedPivotPeriods, id: \.self) { period in
                     printPivotAmount(model.pivotColumnTotals[period] ?? 0)
                 }
@@ -632,7 +632,7 @@ public struct StatisticsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).monospacedDigit()
-                .visionTooltip(money(value)).accessibilityLabel(strings.t("statsPage.pivot.drillAria", ["label": name]))
+                .visionTooltip(money(value)).accessibilityLabel(strings.t(.statsPagePivotDrillAria, ["label": name]))
             }
         }
     }
@@ -664,7 +664,7 @@ public struct StatisticsView: View {
         // `VirtualDataTable` is always a `Card` on the web.
         return AdminCard(padding: 0) {
             LocalDataTable(
-                title: strings.t("insights.detailsTitle"), subtitle: strings.t("insights.detailsSubtitle"),
+                title: strings.t(.insightsDetailsTitle), subtitle: strings.t(.insightsDetailsSubtitle),
                 columns: [recipientRankColumn(ranks)] + recipientColumns,
                 rows: visible,
                 totalCount: data.topMerchants.count,
@@ -709,7 +709,7 @@ public struct StatisticsView: View {
                 let total = top10.reduce(Decimal(0)) { $0 + $1.totalSpend }
                 let transactions = top10.reduce(0) { $0 + $1.transactionCount }
                 HStack(alignment: .top, spacing: 16) {
-                    StatisticsStatCard(title: strings.t("insights.topRecipient"), symbol: "storefront") {
+                    StatisticsStatCard(title: strings.t(.insightsTopRecipient), symbol: "storefront") {
                         Text(top10.first?.name ?? "\u{2014}").lineLimit(1).truncationMode(.tail)
                     } subtitle: {
                         if let first = top10.first {
@@ -717,26 +717,26 @@ public struct StatisticsView: View {
                                 amount: first.totalSpend, currency: currency, settings: settings, signed: false,
                                 colored: false)
                         } else {
-                            Text(strings.t("insights.noDataFallback"))
+                            Text(strings.t(.insightsNoDataFallback))
                         }
                     }
-                    StatisticsStatCard(title: strings.t("insights.top10Total"), symbol: "banknote") {
+                    StatisticsStatCard(title: strings.t(.insightsTop10Total), symbol: "banknote") {
                         MoneyText(amount: total, currency: currency, settings: settings, signed: false, colored: false)
                     } subtitle: {
-                        Text("\(transactions) " + strings.t("insights.transactionCount").lowercased())
+                        Text("\(transactions) " + strings.t(.insightsTransactionCount).lowercased())
                     }
-                    StatisticsStatCard(title: strings.t("insights.avgTransaction"), symbol: "number") {
+                    StatisticsStatCard(title: strings.t(.insightsAvgTransaction), symbol: "number") {
                         MoneyText(
                             amount: transactions > 0 ? total / Decimal(transactions) : 0, currency: currency,
                             settings: settings, signed: false, colored: false)
                     } subtitle: {
-                        Text(strings.t("insights.acrossTop10"))
+                        Text(strings.t(.insightsAcrossTop10))
                     }
                 }
             }
             if model.isVisible("topRecipients") {
                 cardWithControls(
-                    "statsPage.chart.topRecipientsTitle", subtitle: strings.t("statsPage.chart.topRecipientsDesc"),
+                    "statsPage.chart.topRecipientsTitle", subtitle: strings.t(.statsPageChartTopRecipientsDesc),
                     graph: "topRecipients"
                 ) {
                     if !isPrinting {
@@ -765,7 +765,7 @@ public struct StatisticsView: View {
         if let data = model.filtered?.recipients, !data.monthOverMonth.isEmpty {
             let increases = data.monthOverMonth.filter { $0.changePercent > 0 }
             let decreases = data.monthOverMonth.filter { $0.changePercent < 0 }
-            InsightsCard(title: strings.t("insights.momChanges"), subtitle: strings.t("insights.momDesc")) {
+            InsightsCard(title: strings.t(.insightsMomChanges), subtitle: strings.t(.insightsMomDesc)) {
                 VStack(alignment: .leading, spacing: 12) {
                     if !increases.isEmpty { momList(increases, increase: true) }
                     if !decreases.isEmpty { momList(decreases, increase: false) }
@@ -855,20 +855,20 @@ public struct StatisticsView: View {
         VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
             if includes(.yearlyComparison), model.isVisible("yearlyComparison") {
                 card(
-                    "statsPage.chart.yearlyTitle", subtitle: strings.t("statsPage.chart.yearlyDesc"),
+                    "statsPage.chart.yearlyTitle", subtitle: strings.t(.statsPageChartYearlyDesc),
                     graph: "yearlyComparison"
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(strings.t("statistics.availablePeriodsHint"))
+                        Text(strings.t(.statisticsAvailablePeriodsHint))
                             .font(.footnote).foregroundStyle(theme.secondaryLabel)
                         let years = model.data(for: "yearlyComparison")?.years ?? []
                         chart(
                             [
                                 InsightChartSeries(
-                                    id: "income", label: strings.t("statsPage.income"),
+                                    id: "income", label: strings.t(.statsPageIncome),
                                     points: years.map { InsightChartPoint(key: String($0.year), value: $0.income) }),
                                 InsightChartSeries(
-                                    id: "spending", label: strings.t("statsPage.spending"),
+                                    id: "spending", label: strings.t(.statsPageSpending),
                                     points: years.map { InsightChartPoint(key: String($0.year), value: $0.spending) }),
                             ], key: "yearlyComparison", bars: true)
                     }
@@ -884,9 +884,9 @@ public struct StatisticsView: View {
         let years = model.filtered?.years ?? []
         return VStack(spacing: 0) {
             yearlyRow(
-                year: Text(strings.t("statsPage.yearly.year")), income: Text(strings.t("statsPage.yearly.income")),
-                spending: Text(strings.t("statsPage.yearly.spending")), net: Text(strings.t("statsPage.yearly.net")),
-                count: Text(strings.t("statsPage.yearly.transactions")), header: true)
+                year: Text(strings.t(.statsPageYearlyYear)), income: Text(strings.t(.statsPageYearlyIncome)),
+                spending: Text(strings.t(.statsPageYearlySpending)), net: Text(strings.t(.statsPageYearlyNet)),
+                count: Text(strings.t(.statsPageYearlyTransactions)), header: true)
             Divider()
             ForEach(years) { year in
                 yearlyRow(
@@ -918,7 +918,7 @@ public struct StatisticsView: View {
     private var flow: some View {
         cardWithControls(
             "statsPage.sankey.title",
-            subtitle: strings.t("statsPage.sankey.description", ["year": String(model.flowYear)]),
+            subtitle: strings.t(.statsPageSankeyDescription, ["year": String(model.flowYear)]),
             graph: "sankey", exclusionLeading: true
         ) {
             if !isPrinting {
@@ -930,7 +930,7 @@ public struct StatisticsView: View {
                             Task { await model.loadFlow() }
                         }),
                     options: flowYears.map { VisionSelectOption(value: $0, title: String($0)) },
-                    accessibilityLabel: strings.t("statistics.selectYear")
+                    accessibilityLabel: strings.t(.statisticsSelectYear)
                 ).frame(width: 110)
             }
         } content: {
@@ -949,7 +949,7 @@ public struct StatisticsView: View {
                     .font(.footnote).foregroundStyle(theme.warning)
             }
             if flow.nodes.isEmpty {
-                Text(strings.t("statsPage.sankey.noData")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.statsPageSankeyNoData)).foregroundStyle(theme.secondaryLabel)
             } else {
                 // No horizontal scroll view: inside one the flow took its 720 pt minimum
                 // instead of the card's width.
@@ -973,7 +973,7 @@ public struct StatisticsView: View {
         } else if let error = model.flowError {
             Text(error).foregroundStyle(theme.destructive)
             if !isPrinting {
-                Button(strings.t("common.retry")) { Task { await model.loadFlow() } }
+                Button(strings.t(.commonRetry)) { Task { await model.loadFlow() } }
                     .buttonStyle(.visionOutline)
             }
         }
@@ -985,14 +985,14 @@ public struct StatisticsView: View {
     }
     @ViewBuilder private func yearPicker(_ binding: Binding<Int?>, width: CGFloat = 140) -> some View {
         if isPrinting {
-            Text(binding.wrappedValue.map(String.init) ?? strings.t("statsPage.allYears"))
+            Text(binding.wrappedValue.map(String.init) ?? strings.t(.statsPageAllYears))
         } else {
             // The web ChartControls `w-[140px]` select: no visible "Select year" label.
             VisionSelect(
                 selection: Binding(
                     get: { binding.wrappedValue ?? Self.allYearsTag },
                     set: { binding.wrappedValue = $0 == Self.allYearsTag ? nil : $0 }),
-                options: yearOptions, accessibilityLabel: strings.t("statistics.selectYear")
+                options: yearOptions, accessibilityLabel: strings.t(.statisticsSelectYear)
             ).frame(width: width)
         }
     }
@@ -1000,7 +1000,7 @@ public struct StatisticsView: View {
     private static let allYearsTag = 0
     private var yearOptions: [VisionSelectOption<Int>] {
         let years = (model.unfiltered?.years.map(\.year) ?? []).sorted(by: >)
-        var options = [VisionSelectOption(value: Self.allYearsTag, title: strings.t("statsPage.allYears"))]
+        var options = [VisionSelectOption(value: Self.allYearsTag, title: strings.t(.statsPageAllYears))]
         options += years.map { VisionSelectOption(value: $0, title: String($0)) }
         return options
     }
@@ -1009,8 +1009,8 @@ public struct StatisticsView: View {
     }
     private var recipientPrintTable: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t("insights.detailsTitle")).font(.headline)
-            Text(strings.t("insights.detailsSubtitle")).font(.caption)
+            Text(strings.t(.insightsDetailsTitle)).font(.headline)
+            Text(strings.t(.insightsDetailsSubtitle)).font(.caption)
             if !model.recipientQuery.search.isEmpty { Text(model.recipientQuery.search) }
             ForEach(model.recipientQuery.filters) { filter in Text(filter.key + ": " + filter.value) }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
@@ -1063,7 +1063,7 @@ public struct StatisticsView: View {
                     }
                 }
             }
-            var headings = [strings.t("statsPage.pivotTitle")]
+            var headings = [strings.t(.statsPagePivotTitle)]
             if model.showsExclusionToggle {
                 headings.append(
                     strings.t(
@@ -1072,18 +1072,18 @@ public struct StatisticsView: View {
             }
             headings += [
                 strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " · "
-                    + (model.pivotYear.map(String.init) ?? strings.t("statsPage.allYears")),
+                    + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)),
                 periods.first.map { periodShort($0) + " – " + periodShort(periods.last ?? $0) } ?? "—",
             ]
             let footer = NativeStatisticsPrintTable.Row(
                 id: "total",
-                values: [strings.t("statsPage.total")]
+                values: [strings.t(.statsPageTotal)]
                     + periods.map { period in money(groups.reduce(0) { $0 + ($1.values[period] ?? 0) }) }
                     + [money(groups.reduce(0) { $0 + $1.total })], emphasized: true)
             return [
                 NativeStatisticsPrintTable(
                     id: "statistics.pivotTable:\(page)", headings: headings,
-                    columns: [strings.t("categories.title")] + periods.map(periodShort) + [strings.t("statsPage.total")],
+                    columns: [strings.t(.categoriesTitle)] + periods.map(periodShort) + [strings.t(.statsPageTotal)],
                     rows: rows, footer: footer
                 ).block(presentation: presentation, width: width)
             ]
@@ -1091,7 +1091,7 @@ public struct StatisticsView: View {
             guard model.isVisible("yearlySummary") else { return [] }
             let years = model.filtered?.years ?? []
             let table = NativeStatisticsPrintTable(
-                id: "statistics.yearlySummary", headings: [strings.t("statsPage.yearly.title")],
+                id: "statistics.yearlySummary", headings: [strings.t(.statsPageYearlyTitle)],
                 columns: ["year", "income", "spending", "net", "transactions"].map {
                     strings.t("statsPage.yearly.\($0)")
                 },
@@ -1108,7 +1108,7 @@ public struct StatisticsView: View {
             guard model.filtered?.recipients != nil else { return [] }
             let visible = Array(model.recipientRows.prefix(model.recipientVisibleCount))
             let totalCount = model.filtered?.recipients.topMerchants.count ?? 0
-            var headings = [strings.t("insights.detailsTitle"), strings.t("insights.detailsSubtitle")]
+            var headings = [strings.t(.insightsDetailsTitle), strings.t(.insightsDetailsSubtitle)]
             if !model.recipientQuery.search.isEmpty { headings.append(model.recipientQuery.search) }
             headings += model.recipientQuery.filters.map { $0.key + ": " + $0.value }
             var notes = [
@@ -1161,7 +1161,7 @@ public struct StatisticsView: View {
         switch section {
         case .header:
             VisionPageHeader(
-                title: strings.t("statsPage.title"), subtitle: strings.t("statsPage.subtitle"), symbol: "chart.bar"
+                title: strings.t(.statsPageTitle), subtitle: strings.t(.statsPageSubtitle), symbol: "chart.bar"
             ) { EmptyView() }
             Text(
                 strings.t(model.tab.labelKey) + " · "

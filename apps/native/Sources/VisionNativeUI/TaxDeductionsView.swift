@@ -9,10 +9,10 @@ struct SuggestedDeductionsView: View {
     private var strings: any Localizing { shell.strings }
 
     var body: some View {
-        TaxCard(title: strings.t("tax.suggestions.title")) {
+        TaxCard(title: strings.t(.taxSuggestionsTitle)) {
             if suggestions.isEmpty {
-                Text(strings.t("tax.suggestions.none"))
-                Text(strings.t("tax.suggestions.regionalNote")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxSuggestionsNone))
+                Text(strings.t(.taxSuggestionsRegionalNote)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             } else {
                 ForEach(suggestions) { suggestion in
                     HStack(alignment: .top, spacing: 16) {
@@ -36,21 +36,21 @@ struct SuggestedDeductionsView: View {
                                 )
                                 .font(.headline).monospacedDigit().foregroundStyle(theme.gain)
                             } else {
-                                Text(strings.t("tax.suggestions.estimateNote")).font(.footnote).foregroundStyle(
+                                Text(strings.t(.taxSuggestionsEstimateNote)).font(.footnote).foregroundStyle(
                                     theme.secondaryLabel)
                             }
-                            Button(strings.t("tax.suggestions.cta"), action: onEditProfile).buttonStyle(.visionOutline)
+                            Button(strings.t(.taxSuggestionsCta), action: onEditProfile).buttonStyle(.visionOutline)
                         }
                     }.padding(.vertical, 8)
                     Divider()
                 }
-                Text(strings.t("tax.suggestions.regionalTitle")).font(.headline)
-                Text(strings.t("tax.suggestions.regionalDesc")).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                Text(strings.t("tax.suggestions.multipleResidencesNote")).font(.footnote).foregroundStyle(
+                Text(strings.t(.taxSuggestionsRegionalTitle)).font(.headline)
+                Text(strings.t(.taxSuggestionsRegionalDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxSuggestionsMultipleResidencesNote)).font(.footnote).foregroundStyle(
                     theme.secondaryLabel)
             }
             Link(destination: URL.literal("https://taxsummaries.pwc.com/belgium/individual/deductions")) {
-                Label(strings.t("tax.suggestions.pwcLink"), systemImage: "arrow.up.right.square")
+                Label(strings.t(.taxSuggestionsPwcLink), systemImage: "arrow.up.right.square")
             }
         }
     }
@@ -74,22 +74,22 @@ struct TaxDeductionsView: View {
     var body: some View {
         Group {
             if model.error != nil {
-                TaxCard(title: strings.t("tax.deductionCandidates.title")) {
+                TaxCard(title: strings.t(.taxDeductionCandidatesTitle)) {
                     HStack {
-                        Text(strings.t("tax.deductionCandidates.unavailable")).accessibilityAddTraits(
+                        Text(strings.t(.taxDeductionCandidatesUnavailable)).accessibilityAddTraits(
                             .updatesFrequently)
                         Spacer()
-                        Button(strings.t("common.retry")) {
+                        Button(strings.t(.commonRetry)) {
                             Task { await model.retry() }
                         }.buttonStyle(.visionOutline).disabled(model.isFetching)
                     }
                 }
             } else if !model.groups.isEmpty {
                 TaxCard(
-                    title: strings.t("tax.deductionCandidates.title"),
-                    description: strings.t("tax.deductionCandidates.description")
+                    title: strings.t(.taxDeductionCandidatesTitle),
+                    description: strings.t(.taxDeductionCandidatesDescription)
                 ) {
-                    Text(strings.t("tax.deductionCandidates.disclaimer")).font(.footnote).foregroundStyle(
+                    Text(strings.t(.taxDeductionCandidatesDisclaimer)).font(.footnote).foregroundStyle(
                         theme.secondaryLabel)
                     ForEach(model.groups) { group in candidate(group) }
                     if let error = model.applyError {
@@ -115,7 +115,7 @@ struct TaxDeductionsView: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(strings.t("tax.deductionCandidates.type." + group.deductionType)).font(.headline)
-                Text(strings.t("tax.deductionCandidates.fromCategories", ["count": String(group.categoryCount)]))
+                Text(strings.t(.taxDeductionCandidatesFromCategories, ["count": String(group.categoryCount)]))
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
                 ForEach(Array(group.categories.enumerated()), id: \.offset) { _, category in
                     HStack {
@@ -137,20 +137,20 @@ struct TaxDeductionsView: View {
                                     ]))
                         }
                     }.font(.footnote).foregroundStyle(theme.secondaryLabel)
-                        .accessibilityLabel(strings.t("tax.deductionCandidates.byPartner"))
+                        .accessibilityLabel(strings.t(.taxDeductionCandidatesByPartner))
                 } else {
-                    Text(strings.t("tax.deductionCandidates.currentValue", ["value": money(currentTotal(group))]))
+                    Text(strings.t(.taxDeductionCandidatesCurrentValue, ["value": money(currentTotal(group))]))
                         .font(.footnote).foregroundStyle(theme.secondaryLabel)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 10) {
                 Text(money(group.total)).font(.headline).monospacedDigit()
                 if model.appliedTypes.contains(group.deductionType) {
-                    Label(strings.t("tax.deductionCandidates.applied"), systemImage: "checkmark.circle.fill")
+                    Label(strings.t(.taxDeductionCandidatesApplied), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(theme.gain).font(.callout)
                 } else {
                     HStack {
-                        Button(strings.t("tax.deductionCandidates.confirm")) {
+                        Button(strings.t(.taxDeductionCandidatesConfirm)) {
                             guard model.canConfirm && canApply else { return }
                             if model.needsAcknowledgement() {
                                 model.pending = group
@@ -159,7 +159,7 @@ struct TaxDeductionsView: View {
                             }
                         }.buttonStyle(.visionPrimary)
                             .disabled(!model.canConfirm || !canApply || !hasAttribution(group))
-                        Button(strings.t("tax.deductionCandidates.dismiss")) { Task { await model.dismiss(group) } }
+                        Button(strings.t(.taxDeductionCandidatesDismiss)) { Task { await model.dismiss(group) } }
                             .buttonStyle(.visionOutline).disabled(model.isApplying)
                     }
                 }
@@ -210,8 +210,8 @@ struct TaxDeductionsConfirmation: ViewModifier {
                     get: { host?.model.pending }, set: { if $0 == nil { host?.model.pending = nil } })
             ) { group in
                 if let host {
-                    VisionDialogAction(host.strings.t("common.cancel"), role: .cancel) { host.model.pending = nil }
-                    VisionDialogAction(host.strings.t("tax.deductionCandidates.incompleteYearConfirm")) {
+                    VisionDialogAction(host.strings.t(.commonCancel), role: .cancel) { host.model.pending = nil }
+                    VisionDialogAction(host.strings.t(.taxDeductionCandidatesIncompleteYearConfirm)) {
                         Task { await host.model.apply(group, perform: host.onApply) }
                     }
                     .disabled(!host.canApply || !host.model.canConfirm)

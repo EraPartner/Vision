@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Read models retain server-owned Decimal amounts and their reporting currency.
 

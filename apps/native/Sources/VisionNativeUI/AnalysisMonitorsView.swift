@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct AnalysisMonitorsView: View {
     let model: AnalysisMonitorsModel
@@ -15,7 +15,7 @@ public struct AnalysisMonitorsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
-                    title: strings.t("monitors.title"), subtitle: strings.t("monitors.intro"), symbol: "bell.badge"
+                    title: strings.t(.monitorsTitle), subtitle: strings.t(.monitorsIntro), symbol: "bell.badge"
                 ) {}
                 if let error = model.actionError { Text(error).foregroundStyle(theme.destructive) }
                 if let validation = model.validation {
@@ -50,11 +50,11 @@ public struct AnalysisMonitorsView: View {
         // The buttons decide: the confirm Task reads `deletingRule` after the dialog has dismissed, so
         // the binding only reads and Cancel (also Escape) clears it.
         .visionConfirmationDialog(
-            title: strings.t("monitors.deleteTitle"), message: strings.t("monitors.deleteConfirm"),
+            title: strings.t(.monitorsDeleteTitle), message: strings.t(.monitorsDeleteConfirm),
             isPresented: Binding(get: { model.deletingRule != nil }, set: { _ in })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.deletingRule = nil }
-            VisionDialogAction(strings.t("common.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingRule = nil }
+            VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 Task { await model.deleteConfirmed() }
             }
         }
@@ -74,11 +74,11 @@ public struct AnalysisMonitorsView: View {
     }
     private func validationMessage(_ input: AnalysisMonitorInput) -> String {
         switch input {
-        case .title: return strings.t("monitors.titleRequired")
-        case .target: return strings.t("monitors.dossierRequired")
-        case .field, .threshold: return strings.t("monitors.thresholdRequired")
-        case .interval: return strings.t("monitors.interval") + " (15–10080)"
-        case .cooldown: return strings.t("monitors.cooldown") + " (0–10080)"
+        case .title: return strings.t(.monitorsTitleRequired)
+        case .target: return strings.t(.monitorsDossierRequired)
+        case .field, .threshold: return strings.t(.monitorsThresholdRequired)
+        case .interval: return strings.t(.monitorsInterval) + " (15–10080)"
+        case .cooldown: return strings.t(.monitorsCooldown) + " (0–10080)"
         }
     }
     private func noticeMessage(_ notice: ScreenNotice) -> String {
@@ -97,7 +97,7 @@ struct AnalysisMonitorsRetry: View {
         HStack(alignment: .top) {
             Text(message).font(.callout).foregroundStyle(theme.destructive)
             Spacer(minLength: 8)
-            Button(strings.t("common.retry")) { Task { await retry() } }.disabled(loading)
+            Button(strings.t(.commonRetry)) { Task { await retry() } }.disabled(loading)
         }
     }
 }
@@ -111,7 +111,7 @@ struct AnalysisMonitorsPager: View {
     let change: (Int) async -> Void
     var body: some View {
         HStack(spacing: 8) {
-            Button(strings.t("monitors.previous")) { Task { await change(max(0, offset - pageSize)) } }.disabled(
+            Button(strings.t(.monitorsPrevious)) { Task { await change(max(0, offset - pageSize)) } }.disabled(
                 offset == 0)
             if showRange {
                 Text(
@@ -124,7 +124,7 @@ struct AnalysisMonitorsPager: View {
                 )
                 .font(.caption).monospacedDigit()
             }
-            Button(strings.t("monitors.next")) { Task { await change(offset + pageSize) } }.disabled(
+            Button(strings.t(.monitorsNext)) { Task { await change(offset + pageSize) } }.disabled(
                 offset + pageSize >= total)
         }.buttonStyle(.visionOutline).controlSize(.small)
     }

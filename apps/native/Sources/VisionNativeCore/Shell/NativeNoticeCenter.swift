@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Sonner's app-lifetime notices and the web's one-slot Undo registry. Screens own

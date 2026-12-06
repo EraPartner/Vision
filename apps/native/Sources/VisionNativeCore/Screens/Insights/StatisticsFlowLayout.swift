@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// One laid-out Sankey node in points, inside the plot area (the caller adds `margin`).
 /// Flow values and totals stay Decimal.

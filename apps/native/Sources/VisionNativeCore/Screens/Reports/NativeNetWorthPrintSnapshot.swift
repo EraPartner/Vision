@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum NativeNetWorthPrintSection: String, CaseIterable, Identifiable, Sendable {
     case header, emptyState, stalePrices, hero, accounts, chart, summaryCards, table, pricesError

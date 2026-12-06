@@ -28,30 +28,30 @@ struct PortfolioHoldingsUnassignedView: View {
                     if loading {
                         HStack {
                             ProgressView().controlSize(.small)
-                            Text(strings.t("portfolio.unassignedLotsLoading"))
+                            Text(strings.t(.portfolioUnassignedLotsLoading))
                         }
                     } else if loadFailed {
-                        Text(strings.t("portfolio.unassignedLotsLoadFailed")).foregroundStyle(theme.warning)
-                        Button(strings.t("common.retry")) { Task { await load() } }
+                        Text(strings.t(.portfolioUnassignedLotsLoadFailed)).foregroundStyle(theme.warning)
+                        Button(strings.t(.commonRetry)) { Task { await load() } }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     } else if history == nil {
-                        Button(strings.t("portfolio.assignLotsReviewTitle")) { Task { await load() } }
+                        Button(strings.t(.portfolioAssignLotsReviewTitle)) { Task { await load() } }
                             .buttonStyle(.visionOutline).controlSize(.small)
                     } else if !ids.isEmpty {
                         callout
                         if let error = editing.error { Text(error).foregroundStyle(theme.destructive) }
                         if let error = editing.brokersError ?? editing.brokerHistoryError {
                             Text(error).foregroundStyle(theme.warning)
-                            Button(strings.t("common.retry")) { Task { await editing.loadOptions() } }
+                            Button(strings.t(.commonRetry)) { Task { await editing.loadOptions() } }
                                 .buttonStyle(.visionOutline).controlSize(.small)
                         }
                     }
                 }.font(.caption)
                     .confirmationDialog(
-                        strings.t("portfolio.assignLotsReviewTitle"), isPresented: $confirming,
+                        strings.t(.portfolioAssignLotsReviewTitle), isPresented: $confirming,
                         titleVisibility: .visible
                     ) {
-                        Button(strings.t("portfolio.assignLotsConfirm")) {
+                        Button(strings.t(.portfolioAssignLotsConfirm)) {
                             guard let history, let broker = effectiveBroker, !editing.brokersLoading,
                                 editing.brokersError == nil, !editing.brokerHistoryLoading,
                                 editing.brokerHistoryError == nil
@@ -65,7 +65,7 @@ struct PortfolioHoldingsUnassignedView: View {
                                 }
                             }
                         }
-                        Button(strings.t("common.cancel"), role: .cancel) {}
+                        Button(strings.t(.commonCancel), role: .cancel) {}
                     } message: {
                         Text(
                             strings.t(
@@ -89,14 +89,14 @@ struct PortfolioHoldingsUnassignedView: View {
         return HStack(alignment: .center, spacing: 8) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 14))
                 .foregroundStyle(theme.warning).accessibilityHidden(true)
-            Text(strings.t("portfolio.unassignedLots", ["count": String(ids.count)]))
+            Text(strings.t(.portfolioUnassignedLots, ["count": String(ids.count)]))
                 .foregroundStyle(theme.secondaryLabel)
             if editing.brokers.isEmpty {
-                Text(strings.t("portfolio.unassignedLotsNoBroker")).fontWeight(.medium)
+                Text(strings.t(.portfolioUnassignedLotsNoBroker)).fontWeight(.medium)
                     .foregroundStyle(theme.warning)
             } else {
                 brokerSelect
-                Button(strings.t("portfolio.assignLots")) { confirming = true }
+                Button(strings.t(.portfolioAssignLots)) { confirming = true }
                     .buttonStyle(.visionOutline).controlSize(.small)
                     .disabled(
                         effectiveBroker == nil || ids.count > 500 || editing.isMutating
@@ -104,7 +104,7 @@ struct PortfolioHoldingsUnassignedView: View {
                             || editing.brokerHistoryLoading || editing.brokerHistoryError != nil
                     )
                 if ids.count > 500 {
-                    Text(strings.t("portfolio.assignLotsOverLimit")).fontWeight(.medium)
+                    Text(strings.t(.portfolioAssignLotsOverLimit)).fontWeight(.medium)
                         .foregroundStyle(theme.warning)
                 }
             }
@@ -120,7 +120,7 @@ struct PortfolioHoldingsUnassignedView: View {
             selection: Binding(get: { effectiveBroker }, set: { brokerId = $0 }),
             entries: editing.brokers.map { broker in
                 VisionSelectEntry.option(VisionSelectOption(value: broker.id, title: broker.name))
-            }, accessibilityLabel: strings.t("portfolio.assignLotsBroker")
+            }, accessibilityLabel: strings.t(.portfolioAssignLotsBroker)
         ).frame(minWidth: 128, maxWidth: 220)
     }
     private func load(force: Bool = false) async {

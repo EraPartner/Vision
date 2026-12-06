@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct ResearchDossierSource: Codable, Equatable, Sendable {
     public var title: String

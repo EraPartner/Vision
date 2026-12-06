@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The calls behind the planned-payment sheet, Mark as paid, the match suggestions and
 /// recurring detection (apps/frontend/src/lib/api/planned.ts, info.ts and settings.ts), so

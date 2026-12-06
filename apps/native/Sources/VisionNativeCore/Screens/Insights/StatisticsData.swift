@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum StatisticsWindow: String, Sendable, CaseIterable {
     case rolling24 = "24m"

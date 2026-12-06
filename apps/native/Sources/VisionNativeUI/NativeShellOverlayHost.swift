@@ -19,7 +19,7 @@ struct NativeShellOverlayHost: View {
 
     /// The dialog geometry of an overlay. Settings is `DashboardSettingsDialog`'s `max-w-4xl`,
     /// `h-[82vh]`, `p-0 gap-0`; the others size and pad themselves.
-    static func metrics(for kind: NativeShellOverlayKind?) -> VisionDialogMetrics {
+    nonisolated static func metrics(for kind: NativeShellOverlayKind?) -> VisionDialogMetrics {
         switch kind {
         case .some(.settings):
             return VisionDialogMetrics(
@@ -36,8 +36,8 @@ struct NativeShellOverlayHost: View {
     /// The `DialogTitle` announced when the dialog opens (`sr-only` in the settings dialog).
     static func accessibilityTitle(for kind: NativeShellOverlayKind?, strings: any Localizing) -> String? {
         switch kind {
-        case .some(.settings): return strings.t("settings.title")
-        case .some(.shortcuts): return strings.t("shortcuts.title")
+        case .some(.settings): return strings.t(.settingsTitle)
+        case .some(.shortcuts): return strings.t(.shortcutsTitle)
         default: return nil
         }
     }
@@ -186,7 +186,7 @@ struct NativeOverlayFocusBridge: NSViewRepresentable {
             marker = view
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) {
                 [weak self] event in
-                MainActor.assumeIsolated {
+                MainActor.assumeIsolated {  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
                     if let self, !self.context.isBlocked, let window = self.marker?.window,
                         NSApp.keyWindow === window,
                         event.window == nil || event.window === window

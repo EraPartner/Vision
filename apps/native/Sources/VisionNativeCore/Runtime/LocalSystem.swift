@@ -1,6 +1,6 @@
 import CryptoKit
 import Darwin
-import Foundation
+public import Foundation
 import Security
 
 /// A value guarded by a lock, for state shared with Foundation callbacks.
@@ -364,7 +364,8 @@ public struct LocalFileSystem: RuntimeFileSystem {
 
     /// `write(2)` until every byte is written; the error message on failure.
     private static func writeAll(_ descriptor: Int32, _ data: Data) -> String? {
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> String? in
+// lint:allow with-unsafe-bytes C read/write interop, bytes consumed within the call
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> String? in  // lint:allow unsafe-pointer C read/write interop buffer
             guard let base = raw.baseAddress else { return nil }
             var offset = 0
             while offset < raw.count {
@@ -516,7 +517,7 @@ extension LocalFileSystem {
         var buffer = [UInt8](repeating: 0, count: max(length, 0))
         var total = 0
         while total < buffer.count {
-            let count = buffer.withUnsafeMutableBytes { raw -> Int in
+            let count = buffer.withUnsafeMutableBytes { raw -> Int in  // lint:allow with-unsafe-bytes C read/write interop, bytes consumed within the call
                 guard let base = raw.baseAddress else { return 0 }
                 return Darwin.pread(descriptor, base + total, raw.count - total, off_t(total))
             }

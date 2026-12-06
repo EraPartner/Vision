@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Which accounts screen is on screen: the hub or one account's detail.
@@ -753,6 +753,10 @@ public final class AccountsModel {
     }
 
     func t(_ key: String, _ variables: [String: String] = [:]) -> String {
+        strings.t(key, variables)
+    }
+
+    func t(_ key: NativeTextKey, _ variables: [String: String] = [:]) -> String {
         strings.t(key, variables)
     }
 }

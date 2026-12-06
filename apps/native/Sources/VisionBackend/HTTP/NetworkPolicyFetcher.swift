@@ -1,5 +1,5 @@
-import Foundation
-import VisionNativeCore
+public import Foundation
+public import VisionNativeCore
 
 /// `assertNetworkAllowed(source)` of apps/node-backend/src/lib/networkPolicy.ts (ADR-271) in
 /// front of a provider fetcher: a request to `source` is refused while offline mode is on or the

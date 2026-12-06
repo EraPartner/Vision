@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The validated `demo-seed/manifest.json` (`DemoSeedManifest`, version 2).
 public struct DemoSeedManifest: Sendable, Equatable {

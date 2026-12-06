@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// `/transactions` (apps/frontend/src/pages/TransactionsPage.tsx, ADR-181) in SwiftUI: the
 /// header with Import and Add transaction, the filter toolbar, the filter banner with its
@@ -112,7 +112,7 @@ public struct TransactionsView: View {
             header(subtitle: "")
             loadingState
         } else if let error = model.error {
-            VisionPageHeader(title: strings.t("txPage.title"), subtitle: "", symbol: symbol)
+            VisionPageHeader(title: strings.t(.txPageTitle), subtitle: "", symbol: symbol)
             AdminCard {
                 errorState(error)
             }
@@ -146,18 +146,18 @@ public struct TransactionsView: View {
     }
 
     private func header(subtitle: String) -> some View {
-        VisionPageHeader(title: strings.t("txPage.title"), subtitle: subtitle, symbol: symbol) {
+        VisionPageHeader(title: strings.t(.txPageTitle), subtitle: subtitle, symbol: symbol) {
             HStack(spacing: 8) {
                 Button {
                     shell.navigate(to: "/import")
                 } label: {
-                    Label(strings.t("txPage.importLink"), systemImage: "square.and.arrow.down")
+                    Label(strings.t(.txPageImportLink), systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.visionOutline)
                 Button {
                     model.requestAdd()
                 } label: {
-                    Label(strings.t("form.addTransaction.title"), systemImage: "plus")
+                    Label(strings.t(.formAddTransactionTitle), systemImage: "plus")
                 }
                 .buttonStyle(.visionPrimary)
             }
@@ -178,26 +178,26 @@ public struct TransactionsView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(strings.t("common.loading"))
+        .accessibilityLabel(strings.t(.commonLoading))
         .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// `PageError`: `txPage.error` with the reason, and Retry.
     private func errorState(_ error: APIError) -> some View {
-        let message = strings.t("txPage.error", ["msg": APIErrorMessage.text(error, strings: strings)])
+        let message = strings.t(.txPageError, ["msg": APIErrorMessage.text(error, strings: strings)])
         return VStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title)
                 .foregroundStyle(theme.destructive)
                 .accessibilityHidden(true)
-            Text(strings.t("common.error"))
+            Text(strings.t(.commonError))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
                 .font(.callout)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
-            Button(strings.t("common.retry")) {
+            Button(strings.t(.commonRetry)) {
                 Task { await model.reload() }
             }
             .buttonStyle(.visionOutline)
@@ -207,7 +207,7 @@ public struct TransactionsView: View {
         .padding(.vertical, 48)
         .accessibilityElement(children: .contain)
         .task(id: message) {
-            AccessibilityNotification.Announcement("\(strings.t("common.error")). \(message)").post()
+            AccessibilityNotification.Announcement("\(strings.t(.commonError)). \(message)").post()
         }
     }
 }
@@ -228,30 +228,30 @@ private struct TransactionDialogs: ViewModifier {
         content
             // The buttons decide; the binding only reads.
             .visionAlert(
-                title: strings.t("txPage.delete.title"),
+                title: strings.t(.txPageDeleteTitle),
                 message: strings.t(
                     "txPage.delete.desc", ["desc": model.pendingDelete?.deleteDescription(model.labels) ?? ""]),
                 isPresented: Binding(get: { hosts && model.pendingDelete != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.cancelDelete() }
-                VisionDialogAction(strings.t("txPage.delete.confirm"), role: .destructive) {
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDelete() }
+                VisionDialogAction(strings.t(.txPageDeleteConfirm), role: .destructive) {
                     Task { await model.confirmDelete() }
                 }
             }
             // `AttachmentPanel`'s delete confirm. It presents from here, not from the panel, so the
             // alert covers the page or the inspector sheet rather than the small panel.
             .visionAlert(
-                title: strings.t("txPage.deleteAttachment"),
+                title: strings.t(.txPageDeleteAttachment),
                 message: strings.t(
                     "txPage.deleteAttachment.desc",
                     ["name": model.inspector?.attachments.pendingDelete?.filename ?? ""]),
                 isPresented: Binding(
                     get: { hosts && model.inspector?.attachments.pendingDelete != nil }, set: { _ in })
             ) {
-                VisionDialogAction(strings.t("common.cancel"), role: .cancel) {
+                VisionDialogAction(strings.t(.commonCancel), role: .cancel) {
                     model.inspector?.attachments.cancelDelete()
                 }
-                VisionDialogAction(strings.t("common.delete"), role: .destructive) {
+                VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                     Task {
                         await model.inspector?.attachments.confirmDelete()
                         model.reportAttachmentDeleteFailure()
@@ -317,7 +317,7 @@ struct TransactionsToolbar: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("txPage.filter.toolbar"))
+        .accessibilityLabel(strings.t(.txPageFilterToolbar))
     }
 
     private func chipLabel(_ text: String, symbol: String, active: Bool) -> some View {
@@ -348,12 +348,12 @@ struct TransactionsToolbar: View {
             chipLabel(model.accountChipLabel(), symbol: "building.columns", active: filters.accountId != nil)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(strings.t("txPage.filter.accountAria"))
+        .accessibilityLabel(strings.t(.txPageFilterAccountAria))
         .accessibilityValue(model.accountChipLabel())
         .popover(isPresented: $accountsOpen, arrowEdge: .bottom) {
             PickerList(
-                search: $accountSearch, searchPlaceholder: strings.t("combobox.account.search"),
-                emptyText: strings.t("combobox.account.empty"), options: accountOptions(filters)
+                search: $accountSearch, searchPlaceholder: strings.t(.comboboxAccountSearch),
+                emptyText: strings.t(.comboboxAccountEmpty), options: accountOptions(filters)
             )
             .environment(\.visionTheme, theme)
         }
@@ -368,7 +368,7 @@ struct TransactionsToolbar: View {
         if query.isEmpty {
             options.append(
                 PickerOption(
-                    id: "all", title: strings.t("txPage.filter.allAccounts"), isSelected: filters.accountId == nil
+                    id: "all", title: strings.t(.txPageFilterAllAccounts), isSelected: filters.accountId == nil
                 ) {
                     model.setAccountFilter(nil)
                     accountsOpen = false
@@ -381,7 +381,7 @@ struct TransactionsToolbar: View {
             options.append(
                 PickerOption(
                     id: String(account.id.rawValue), title: label,
-                    detail: account.isActive ? nil : strings.t("accounts.archived"),
+                    detail: account.isActive ? nil : strings.t(.accountsArchived),
                     isSelected: filters.accountId == account.id
                 ) {
                     model.setAccountFilter(account)
@@ -398,12 +398,12 @@ struct TransactionsToolbar: View {
             chipLabel(model.categoryChipLabel(), symbol: "tag", active: filters.categoryId != nil)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(strings.t("txPage.filter.categoryAria"))
+        .accessibilityLabel(strings.t(.txPageFilterCategoryAria))
         .accessibilityValue(model.categoryChipLabel())
         .popover(isPresented: $categoriesOpen, arrowEdge: .bottom) {
             PickerList(
-                search: $categorySearch, searchPlaceholder: strings.t("combobox.category.search"),
-                emptyText: strings.t("combobox.category.empty"), options: categoryOptions(filters)
+                search: $categorySearch, searchPlaceholder: strings.t(.comboboxCategorySearch),
+                emptyText: strings.t(.comboboxCategoryEmpty), options: categoryOptions(filters)
             )
             .environment(\.visionTheme, theme)
         }
@@ -418,7 +418,7 @@ struct TransactionsToolbar: View {
         if query.isEmpty {
             options.append(
                 PickerOption(
-                    id: "all", title: strings.t("txPage.filter.allCategories"), isSelected: filters.categoryId == nil
+                    id: "all", title: strings.t(.txPageFilterAllCategories), isSelected: filters.categoryId == nil
                 ) {
                     model.setCategoryFilter(nil)
                     categoriesOpen = false
@@ -446,7 +446,7 @@ struct TransactionsToolbar: View {
             }
             if preset == nil {
                 // The current custom range; choosing it does nothing.
-                Toggle(strings.t("txPage.filter.date.custom"), isOn: .constant(true))
+                Toggle(strings.t(.txPageFilterDateCustom), isOn: .constant(true))
             }
         } label: {
             chipLabel(model.dateChipLabel(), symbol: "calendar", active: preset != TransactionDatePreset.any)
@@ -454,14 +454,14 @@ struct TransactionsToolbar: View {
         .environment(\.visionMenuRadio, true)
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel(strings.t("txPage.filter.dateAria"))
+        .accessibilityLabel(strings.t(.txPageFilterDateAria))
         .accessibilityValue(model.dateChipLabel())
     }
 
     private func typeMenu(_ filters: TransactionFilters) -> some View {
         VisionMenu {
             Toggle(
-                strings.t("txPage.filter.type.all"),
+                strings.t(.txPageFilterTypeAll),
                 isOn: Binding(get: { filters.transactionType == nil }, set: { _ in model.setType(nil) }))
             ForEach(TransactionTypeFilter.allCases, id: \.self) { type in
                 Toggle(
@@ -474,14 +474,14 @@ struct TransactionsToolbar: View {
         .environment(\.visionMenuRadio, true)
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel(strings.t("txPage.filter.typeAria"))
+        .accessibilityLabel(strings.t(.txPageFilterTypeAria))
         .accessibilityValue(model.typeChipLabel())
     }
 
     private func needsCategoryChip(_ filters: TransactionFilters) -> some View {
         Toggle(isOn: Binding(get: { filters.uncategorised }, set: { model.setNeedsCategory($0) })) {
             HStack(spacing: 6) {
-                Text(strings.t("txPage.filter.needsCategory"))
+                Text(strings.t(.txPageFilterNeedsCategory))
                     .foregroundStyle(filters.uncategorised ? theme.primary : theme.foreground)
                 if let count = model.needsCategoryCount, count > 0 {
                     VisionBadge(text: String(count), tone: filters.uncategorised ? .primary : .muted, small: true)
@@ -497,10 +497,10 @@ struct TransactionsToolbar: View {
     private var viewMenu: some View {
         VisionMenu {
             Toggle(
-                strings.t("txPage.view.showExcluded"),
+                strings.t(.txPageViewShowExcluded),
                 isOn: Binding(get: { model.showAll }, set: { value in Task { await model.setShowAll(value) } }))
             Divider()
-            VisionMenuLabel(text: strings.t("txPage.view.columns"))
+            VisionMenuLabel(text: strings.t(.txPageViewColumns))
             ForEach(OptionalTransactionColumn.allCases, id: \.self) { column in
                 Toggle(
                     strings.t(column.labelKey),
@@ -509,13 +509,13 @@ struct TransactionsToolbar: View {
                         set: { model.setColumn(column, visible: $0) }))
             }
             Divider()
-            Button(strings.t("txPage.view.resetColumns")) { model.resetColumns() }
+            Button(strings.t(.txPageViewResetColumns)) { model.resetColumns() }
         } label: {
-            chipLabel(strings.t("txPage.view.menu"), symbol: "slider.horizontal.3", active: model.showAll)
+            chipLabel(strings.t(.txPageViewMenu), symbol: "slider.horizontal.3", active: model.showAll)
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel(strings.t("txPage.view.menu"))
+        .accessibilityLabel(strings.t(.txPageViewMenu))
     }
 }
 
@@ -536,13 +536,13 @@ struct TransactionFilterBanner: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 if filters.hasMainFilter {
-                    Text(strings.t("txPage.filteredBy", ["label": model.bannerLabel()]))
+                    Text(strings.t(.txPageFilteredBy, ["label": model.bannerLabel()]))
                         .font(.callout.weight(.medium))
                         .lineLimit(2)
                 }
                 if let tags = filters.tags {
                     HStack(spacing: 6) {
-                        Text(strings.t("filter.tags.label"))
+                        Text(strings.t(.filterTagsLabel))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryLabel)
                         ForEach(tags, id: \.self) { slug in
@@ -555,8 +555,8 @@ struct TransactionFilterBanner: View {
                                 .imageScale(.small)
                         }
                         .buttonStyle(.vision(.ghost, size: .iconXs))
-                        .visionTooltip(strings.t("filter.tags.clearAll"))
-                        .accessibilityLabel(strings.t("filter.tags.clearAll"))
+                        .visionTooltip(strings.t(.filterTagsClearAll))
+                        .accessibilityLabel(strings.t(.filterTagsClearAll))
                     }
                 }
             }
@@ -571,8 +571,8 @@ struct TransactionFilterBanner: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t("aria.clearFilter"))
-                .accessibilityLabel(strings.t("aria.clearFilter"))
+                .visionTooltip(strings.t(.ariaClearFilter))
+                .accessibilityLabel(strings.t(.ariaClearFilter))
             }
         }
         .padding(.horizontal, 14)
@@ -595,7 +595,7 @@ struct TransactionFilterBanner: View {
                     Image(systemName: "arrow.down.doc")
                         .accessibilityHidden(true)
                 }
-                Text(running ? strings.t("txPage.export.downloading") : strings.t(key))
+                Text(running ? strings.t(.txPageExportDownloading) : strings.t(key))
             }
         }
         .buttonStyle(.visionOutline)
@@ -627,7 +627,7 @@ struct TransactionQuickLookSheet: View {
         let labels = model.labels
         VStack(alignment: .leading, spacing: 16) {
             VisionDialogHeader(
-                title: strings.t("quickLook.title"), closeLabel: strings.t("common.close"),
+                title: strings.t(.quickLookTitle), closeLabel: strings.t(.commonClose),
                 onClose: { model.closeQuickLook() })
             .keyboardShortcut(.cancelAction)
             VStack(alignment: .leading, spacing: 6) {
@@ -649,7 +649,7 @@ struct TransactionQuickLookSheet: View {
                 TransactionCategoryDot(category: row.category(labels), uncategorised: row.isUncategorised(labels))
                 Text(row.category(labels))
                 if !row.isActive {
-                    VisionBadge(text: strings.t("txPage.statusInactive"), tone: .muted, small: true)
+                    VisionBadge(text: strings.t(.txPageStatusInactive), tone: .muted, small: true)
                 }
                 ForEach(row.tags, id: \.id) { tag in
                     TagChip(slug: tag.slug, color: tag.color)
@@ -668,7 +668,7 @@ struct TransactionQuickLookSheet: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
                         .fill(theme.foreground.opacity(0.04)))
             }
-            Text(strings.t("quickLook.hint"))
+            Text(strings.t(.quickLookHint))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(theme.tertiaryLabel)
                 .frame(maxWidth: .infinity)
@@ -678,7 +678,7 @@ struct TransactionQuickLookSheet: View {
         // Space closes from wherever focus is: the dialog panel takes focus when it opens, so a
         // key handler on this view alone never saw the key.
         .background {
-            Button(strings.t("common.close")) { model.closeQuickLook() }
+            Button(strings.t(.commonClose)) { model.closeQuickLook() }
                 .keyboardShortcut(.space, modifiers: [])
                 .opacity(0)
                 .frame(width: 0, height: 0)

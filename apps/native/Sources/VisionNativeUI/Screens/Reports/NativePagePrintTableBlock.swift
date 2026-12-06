@@ -1,4 +1,4 @@
-import AppKit
+public import AppKit
 
 /// A fresh, inert view of frozen print values at the table's full printable width.
 /// Builders must create a new view each time: headers repeat and an exceptionally

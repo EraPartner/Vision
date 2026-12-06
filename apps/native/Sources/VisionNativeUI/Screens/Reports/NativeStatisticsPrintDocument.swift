@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// The current tab, rendered from an isolated snapshot graph. No page loaders, appearance
 /// tasks, report export machinery, interactive menus or live model references are mounted.
@@ -200,7 +200,7 @@ public struct NativeStatisticsPrintSectionView: View {
     public var body: some View {
         switch section {
         case .customHeader:
-            Text(snapshot.strings.t("customChart.tab")).font(.title2)
+            Text(snapshot.strings.t(.customChartTab)).font(.title2)
             if !snapshot.savedCharts.isEmpty {
                 Text(snapshot.strings.tc("customChart.savedCount", snapshot.savedCharts.count))
             }

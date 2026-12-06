@@ -1,3 +1,4 @@
+import CoreGraphics
 import Darwin
 import Foundation
 import Testing

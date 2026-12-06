@@ -25,7 +25,7 @@ struct WindowLivenessProbe: NSViewRepresentable {
 
 @MainActor final class WindowLivenessView: NSView {
     var onChange: @MainActor (Bool) -> Void = { _ in }
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [any NSObjectProtocol] = []
     private var lastReported: Bool?
 
     override func viewDidMoveToWindow() {
@@ -56,7 +56,7 @@ struct WindowLivenessProbe: NSViewRepresentable {
     private func observe(_ name: Notification.Name, object: AnyObject?, center: NotificationCenter) {
         observers.append(
             center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.report() }
+                MainActor.assumeIsolated { self?.report() }  // lint:allow assume-isolated framework callback the system guarantees on MainActor, runtime-checked hop
             })
     }
 

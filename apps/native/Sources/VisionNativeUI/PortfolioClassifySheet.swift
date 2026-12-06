@@ -15,19 +15,19 @@ struct PortfolioClassifySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VisionDialogHeader(
-                title: title, description: strings.t("portfolio.classify.description"),
-                closeLabel: strings.t("common.close"), onClose: { model.close() })
+                title: title, description: strings.t(.portfolioClassifyDescription),
+                closeLabel: strings.t(.commonClose), onClose: { model.close() })
             if model.isLoading && model.data == nil {
-                Text(strings.t("common.loading")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.commonLoading)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.updatesFrequently)
             }
             if let error = model.loadError { errorText(error) }
             if let error = model.saveError { errorText(error) }
             if model.data != nil, !model.single { toolbar }
             if model.data != nil { table }
-            Text(strings.t("portfolio.classify.manualWins")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.portfolioClassifyManualWins)).font(.caption).foregroundStyle(theme.secondaryLabel)
             VisionDialogFooter {
-                Button(strings.t("common.cancel")) { model.close() }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                 Button {
                     Task {
                         if await editing.saveClassifications() { await portfolio.loadExposure(force: true) }
@@ -35,7 +35,7 @@ struct PortfolioClassifySheet: View {
                 } label: {
                     HStack(spacing: 6) {
                         if model.isSaving { ProgressView().controlSize(.small) }
-                        Text(strings.t("common.save"))
+                        Text(strings.t(.commonSave))
                     }
                 }
                 .buttonStyle(.visionPrimary)
@@ -49,9 +49,9 @@ struct PortfolioClassifySheet: View {
 
     private var title: String {
         if model.single, let holding = model.holdings.first {
-            return strings.t("portfolio.classify.titleOne", ["name": holding.name])
+            return strings.t(.portfolioClassifyTitleOne, ["name": holding.name])
         }
-        return strings.t("portfolio.classify.title")
+        return strings.t(.portfolioClassifyTitle)
     }
 
     private func errorText(_ message: String) -> some View {
@@ -64,24 +64,24 @@ struct PortfolioClassifySheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.tertiaryLabel).accessibilityHidden(true)
-                TextField(strings.t("portfolio.classify.search"), text: $model.search).textFieldStyle(.vision)
-                    .accessibilityLabel(strings.t("portfolio.classify.search"))
+                TextField(strings.t(.portfolioClassifySearch), text: $model.search).textFieldStyle(.vision)
+                    .accessibilityLabel(strings.t(.portfolioClassifySearch))
             }
             if !model.selected.isEmpty {
                 HStack(spacing: 8) {
                     Text(strings.tc("portfolio.classify.selected", model.selected.count))
                         .font(.footnote.weight(.medium)).monospacedDigit()
-                    sectorField(text: $model.bulkSector, placeholder: strings.t("portfolio.exposure.sector"))
-                        .accessibilityLabel(strings.t("portfolio.classify.bulkSector"))
+                    sectorField(text: $model.bulkSector, placeholder: strings.t(.portfolioExposureSector))
+                        .accessibilityLabel(strings.t(.portfolioClassifyBulkSector))
                         .frame(width: 192)
                     CountryPicker(
                         value: model.bulkCountry, strings: strings, locale: locale,
-                        label: strings.t("portfolio.classify.bulkCountry")
+                        label: strings.t(.portfolioClassifyBulkCountry)
                     ) { model.bulkCountry = $0 }
                     .frame(width: 192)
-                    Button(strings.t("portfolio.classify.apply")) { model.applyToSelected() }
+                    Button(strings.t(.portfolioClassifyApply)) { model.applyToSelected() }
                         .buttonStyle(.vision(.secondary, size: .sm)).disabled(!model.canApplyToSelected)
-                    Button(strings.t("portfolio.classify.deselect")) { model.selected = [] }
+                    Button(strings.t(.portfolioClassifyDeselect)) { model.selected = [] }
                         .buttonStyle(.vision(.ghost, size: .sm))
                 }
                 .padding(12)
@@ -89,7 +89,7 @@ struct PortfolioClassifySheet: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
                         .fill(theme.foreground.opacity(0.04)))
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(strings.t("portfolio.classify.bulkLabel"))
+                .accessibilityLabel(strings.t(.portfolioClassifyBulkLabel))
             }
         }
     }
@@ -110,13 +110,13 @@ struct PortfolioClassifySheet: View {
                                 set: { model.setAllVisibleSelected($0, locale: locale) })
                         )
                         .labelsHidden().toggleStyle(.visionCheckboxLabelless)
-                        .accessibilityLabel(strings.t("portfolio.classify.selectAll"))
+                        .accessibilityLabel(strings.t(.portfolioClassifySelectAll))
                     }
                     header("portfolio.classify.holding")
                     header("portfolio.exposure.sector")
                     header("portfolio.exposure.issuerCountry")
                     header("portfolio.exposure.issuer")
-                    Color.clear.frame(width: 32, height: 1).accessibilityLabel(strings.t("common.clear"))
+                    Color.clear.frame(width: 32, height: 1).accessibilityLabel(strings.t(.commonClear))
                 }
                 .padding(.vertical, 8)
                 ForEach(visible, id: \.investmentId) { holding in
@@ -125,7 +125,7 @@ struct PortfolioClassifySheet: View {
                 }
                 if visible.isEmpty {
                     Divider().gridCellUnsizedAxes(.horizontal)
-                    Text(strings.t("portfolio.classify.empty")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioClassifyEmpty)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                         .padding(16).gridCellColumns(model.single ? 5 : 6)
                 }
             }
@@ -152,7 +152,7 @@ struct PortfolioClassifySheet: View {
                         set: { model.setSelected(holding, $0) })
                 )
                 .labelsHidden().toggleStyle(.visionCheckboxLabelless)
-                .accessibilityLabel(strings.t("portfolio.classify.select", ["name": label]))
+                .accessibilityLabel(strings.t(.portfolioClassifySelect, ["name": label]))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.subheadline).lineLimit(1).truncationMode(.tail)
@@ -166,7 +166,7 @@ struct PortfolioClassifySheet: View {
                             tone: .secondary, small: true)
                     }
                     if holding.hasFundDocument {
-                        VisionBadge(text: strings.t("portfolio.classify.lookThrough"), tone: .outline, small: true)
+                        VisionBadge(text: strings.t(.portfolioClassifyLookThrough), tone: .outline, small: true)
                     }
                 }
                 .font(.caption).foregroundStyle(theme.secondaryLabel)
@@ -175,13 +175,13 @@ struct PortfolioClassifySheet: View {
             .accessibilityAddTraits(.isHeader)
             sectorField(
                 text: Binding(get: { draft.sector }, set: { value in model.update(holding) { $0.sector = value } }),
-                placeholder: strings.t("portfolio.classify.sectorPlaceholder")
+                placeholder: strings.t(.portfolioClassifySectorPlaceholder)
             )
-            .accessibilityLabel(strings.t("portfolio.classify.sectorFor", ["name": label]))
+            .accessibilityLabel(strings.t(.portfolioClassifySectorFor, ["name": label]))
             .frame(minWidth: 160)
             CountryPicker(
                 value: draft.country, strings: strings, locale: locale,
-                label: strings.t("portfolio.classify.countryFor", ["name": label])
+                label: strings.t(.portfolioClassifyCountryFor, ["name": label])
             ) { code in model.update(holding) { $0.country = code } }
             .frame(minWidth: 144)
             TextField(
@@ -191,7 +191,7 @@ struct PortfolioClassifySheet: View {
                     set: { value in model.update(holding) { $0.issuerName = String(value.prefix(256)) } })
             )
             .textFieldStyle(.vision)
-            .accessibilityLabel(strings.t("portfolio.classify.issuerFor", ["name": label]))
+            .accessibilityLabel(strings.t(.portfolioClassifyIssuerFor, ["name": label]))
             .frame(minWidth: 144)
             Group {
                 if !draft.isEmpty {
@@ -201,7 +201,7 @@ struct PortfolioClassifySheet: View {
                         Image(systemName: "xmark")
                     }
                     .buttonStyle(.vision(.ghost, size: .iconSm))
-                    .accessibilityLabel(strings.t("portfolio.classify.clearFor", ["name": label]))
+                    .accessibilityLabel(strings.t(.portfolioClassifyClearFor, ["name": label]))
                 } else {
                     Color.clear
                 }
@@ -249,11 +249,11 @@ private struct CountryPicker: View {
         let selected = options.first { $0.code == value }
         PickerButton(
             label: selected?.name ?? (value.isEmpty ? nil : value),
-            placeholder: strings.t("portfolio.classify.countryPlaceholder"), isOpen: $isOpen
+            placeholder: strings.t(.portfolioClassifyCountryPlaceholder), isOpen: $isOpen
         ) {
             PickerList(
-                search: $search, searchPlaceholder: strings.t("portfolio.classify.countrySearch"),
-                emptyText: strings.t("portfolio.classify.countryEmpty"), options: pickerOptions(options)
+                search: $search, searchPlaceholder: strings.t(.portfolioClassifyCountrySearch),
+                emptyText: strings.t(.portfolioClassifyCountryEmpty), options: pickerOptions(options)
             )
         }
         .accessibilityLabel(label)
@@ -267,7 +267,7 @@ private struct CountryPicker: View {
         var rows: [PickerOption] = []
         if !value.isEmpty, needle.isEmpty {
             rows.append(
-                PickerOption(id: "__none__", title: strings.t("portfolio.classify.countryNone"), isNone: true) {
+                PickerOption(id: "__none__", title: strings.t(.portfolioClassifyCountryNone), isNone: true) {
                     pick("")
                 })
         }

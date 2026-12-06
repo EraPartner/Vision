@@ -502,7 +502,7 @@ enum ImportUploadsArea {
     }
 
     /// `String((err && err.message) || err)`.
-    static func errorMessage(_ error: Error) -> String {
+    static func errorMessage(_ error: any Error) -> String {
         if let failure = error as? PipelineFailure { return failure.text }
         if let http = error as? BackendHTTPError { return http.message }
         return String(describing: error)

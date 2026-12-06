@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The localized fallbacks a row shows for a missing category or payee (`TableTransaction`'s
 /// `t("txPage.field.uncategorized")` and `t("txPage.field.unknown")`).
@@ -12,7 +12,7 @@ public struct TransactionLabels: Equatable, Sendable {
     }
 
     public init(strings: any Localizing) {
-        self.init(uncategorized: strings.t("txPage.field.uncategorized"), unknown: strings.t("txPage.field.unknown"))
+        self.init(uncategorized: strings.t(.txPageFieldUncategorized), unknown: strings.t(.txPageFieldUnknown))
     }
 }
 

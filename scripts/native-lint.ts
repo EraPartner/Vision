@@ -176,6 +176,99 @@ export const RULES: Rule[] = [
     description: "AnyView type erasure",
     find: (c) => matches(/\bAnyView\s*\(/g, c),
   },
+  // Memory-safety containment (ADR-274): the raw SQLite FFI is the only unsafe surface.
+  // Strict everywhere, including Persistence: every hit needs a line-level reason.
+  {
+    id: "unsafe-bitcast",
+    kind: "strict",
+    description: "unsafeBitCast",
+    find: (c) => matches(/\bunsafeBitCast\b/g, c),
+  },
+  {
+    id: "unsafe-downcast",
+    kind: "strict",
+    description: "unsafeDowncast",
+    find: (c) => matches(/\bunsafeDowncast\b/g, c),
+  },
+  {
+    id: "unsafe-pointer",
+    kind: "strict",
+    description: "Unsafe*Pointer (the FFI's surface; prefer typed wrappers)",
+    find: (c) => matches(/\bUnsafe[A-Za-z]*Pointer\b/g, c),
+  },
+  {
+    id: "assuming-memory-bound",
+    kind: "strict",
+    description: "assumingMemoryBound",
+    find: (c) => matches(/\bassumingMemoryBound\b/g, c),
+  },
+  {
+    id: "bind-memory",
+    kind: "strict",
+    description: "bindMemory",
+    find: (c) => matches(/\bbindMemory\b/g, c),
+  },
+  {
+    id: "with-unsafe-bytes",
+    kind: "strict",
+    description: "withUnsafeBytes / withUnsafeMutableBytes",
+    find: (c) => matches(/\bwithUnsafe(?:Mutable)?Bytes\b/g, c),
+  },
+  {
+    id: "preconcurrency",
+    kind: "strict",
+    description: "@preconcurrency",
+    find: (c) => matches(/@preconcurrency\b/g, c),
+  },
+  // Thread-safety discipline (ADR-274).
+  {
+    id: "assume-isolated",
+    kind: "strict",
+    description: "assumeIsolated outside test targets",
+    find: (c, file) => (file.includes("/Tests/") ? [] : matches(/\bassumeIsolated\b/g, c)),
+  },
+  {
+    id: "fire-and-forget-task",
+    kind: "ratchet",
+    description: "Task {} sites (explicit @Sendable captures and a cancellation path required)",
+    find: (c) => matches(/\bTask\s*\{/g, c),
+  },
+  // Exhaustiveness: the compiler should force it over the project's own enums.
+  {
+    id: "switch-default",
+    kind: "ratchet",
+    description: "default: in a switch (own enums must be exhaustive; @unknown default excepted)",
+    // `default:` at statement position only: an argument label (`binding(id, path, default: x)`)
+    // follows `,` or `(` and is not a switch clause.
+    find: (c) => {
+      const code = c
+        .replace(/@unknown\s+default\s*:/g, (m) => " ".repeat(m.length))
+        .replace(/[,()]\s*default\s*:/g, (m) => " ".repeat(m.length));
+      return matches(/\bdefault\s*:/g, code);
+    },
+  },
+  // Public-API Sendable audit: conform on the declaration line (struct/enum/class/actor).
+  {
+    id: "public-sendable",
+    kind: "ratchet",
+    description: "public type without explicit Sendable on its declaration line",
+    find: (c) => {
+      const out: number[] = [];
+      const re = /\bpublic\s+(?:(?:final|open)\s+)?(?:class|struct|enum|actor)\b/g;
+      for (const m of c.matchAll(re)) {
+        const line = c.slice(m.index);
+        if (!/\bSendable\b/.test(line)) out.push(m.index);
+      }
+      return out;
+    },
+  },
+  // Localization keys (ADR-274): catalog lookups go through the generated key type.
+  {
+    id: "raw-string-key",
+    kind: "ratchet",
+    description: "t(\"raw key\") instead of the generated NativeTextKey",
+    find: (c) => matches(/\bt\(\s*"/g, c),
+  },
 ];
 
 export const RULE_IDS = RULES.map((r) => r.id);

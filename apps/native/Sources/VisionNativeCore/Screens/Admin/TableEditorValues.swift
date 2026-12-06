@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The value helpers of `TableDataEditorPage` (`display`, `valuesEqual`, the editor's
 /// prefill) for the JSON cells of `GET .../rows`. A missing cell is `nil`, JavaScript's

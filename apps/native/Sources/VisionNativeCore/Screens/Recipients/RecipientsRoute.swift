@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The route of `/recipients` (apps/frontend/src/pages/RecipientsPage.tsx), all written with
 /// replace: `show_all` and `uncategorized` (`true` or absent), `search` (the gated server

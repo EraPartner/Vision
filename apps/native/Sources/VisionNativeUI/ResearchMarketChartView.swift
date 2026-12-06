@@ -107,7 +107,7 @@ struct ResearchMarketChartView: View {
                             title: pointTitle(selected),
                             items: [
                                 ChartTooltipItem(
-                                    id: "close", label: shell.strings.t("market.priceChart"), value: money(close),
+                                    id: "close", label: shell.strings.t(.marketPriceChart), value: money(close),
                                     color: color)
                             ],
                             anchor: point, bounds: geometry.size)
@@ -128,17 +128,17 @@ struct ResearchMarketChartView: View {
                     scrub.clear()
                 }
             }
-            .accessibilityLabel(shell.strings.t("market.priceChart"))
+            .accessibilityLabel(shell.strings.t(.marketPriceChart))
             .chartAccessibilitySummary { strings in
                 ChartAccessibility.series(
                     strings, kind: .area, categoryCount: plot.times.count,
-                    seriesLabels: [strings.t("market.priceChart")])
+                    seriesLabels: [strings.t(.marketPriceChart)])
             }
             if showsVolume {
                 // Its bars do not depend on the selection, so a hover leaves them alone.
                 MarketVolumeBars(
                     bars: plot.bars, count: plot.times.count, color: theme.mutedForeground,
-                    label: shell.strings.t("market.volume"),
+                    label: shell.strings.t(.marketVolume),
                     onHover: { position in
                         guard let position else {
                             selected = nil
@@ -159,7 +159,7 @@ struct ResearchMarketChartView: View {
                                 title: pointTitle(selected),
                                 items: [
                                     ChartTooltipItem(
-                                        id: "volume", label: shell.strings.t("market.volume"),
+                                        id: "volume", label: shell.strings.t(.marketVolume),
                                         value: ResearchMarketDisplay.compact(volume, shell: shell),
                                         color: theme.mutedForeground)
                                 ],

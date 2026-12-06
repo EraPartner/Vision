@@ -11,63 +11,63 @@ struct AnalysisMonitorsDetailsView: View {
             AdminCard(padding: 24) {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(strings.t("monitors.ruleDetails")).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
+                        Text(strings.t(.monitorsRuleDetails)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                         Text(strings.t(rule.kind.labelKey) + " · " + rule.targetLabel).font(.caption).foregroundStyle(
                             theme.secondaryLabel)
                         HStack {
-                            Button(strings.t("monitors.checkNow"), systemImage: "checklist") {
+                            Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
                                 Task { await model.check(rule) }
                             }.disabled(model.isBusy)
-                            Button(strings.t("monitors.delete"), role: .destructive) { model.deletingRule = rule }
+                            Button(strings.t(.monitorsDelete), role: .destructive) { model.deletingRule = rule }
                                 .disabled(model.isBusy)
                         }.buttonStyle(.visionOutline).controlSize(.small)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(strings.t("monitors.ruleTitle")).font(.caption)
-                            TextField(strings.t("monitors.ruleTitle"), text: text(draft, \.title)).textFieldStyle(
+                            Text(strings.t(.monitorsRuleTitle)).font(.caption)
+                            TextField(strings.t(.monitorsRuleTitle), text: text(draft, \.title)).textFieldStyle(
                                 .vision
                             ).focused($focus, equals: .title)
                         }
                         Toggle(
-                            strings.t("monitors.enabled"),
+                            strings.t(.monitorsEnabled),
                             isOn: Binding(
                                 get: { draft.enabled }, set: { value in model.updateEdit { $0.enabled = value } })
                         ).toggleStyle(.visionSwitch)
                         if rule.kind == .threshold {
-                            Text(strings.t("monitors.field")).font(.caption)
+                            Text(strings.t(.monitorsField)).font(.caption)
                             VisionSelect(
                                 selection: text(draft, \.fieldId), options: fieldOptions,
-                                accessibilityLabel: strings.t("monitors.field"), expands: true)
+                                accessibilityLabel: strings.t(.monitorsField), expands: true)
                             VisionSegmentedControl(
                                 selection: Binding(
                                     get: { draft.operator }, set: { value in model.updateEdit { $0.operator = value } }),
                                 values: AnalysisMonitorOperator.allCases, title: { strings.t("monitors." + $0.rawValue) },
-                                label: strings.t("monitors.operator"))
+                                label: strings.t(.monitorsOperator))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(strings.t("monitors.threshold")).font(.caption)
-                                TextField(strings.t("monitors.threshold"), text: text(draft, \.threshold))
+                                Text(strings.t(.monitorsThreshold)).font(.caption)
+                                TextField(strings.t(.monitorsThreshold), text: text(draft, \.threshold))
                                     .textFieldStyle(.vision).focused($focus, equals: .threshold)
                             }
                         }
                         AnalysisMonitorsScheduleView(
                             draft: draft, strings: strings, update: model.updateEdit, focus: $focus)
-                        Button(strings.t("monitors.save"), systemImage: "square.and.arrow.down") {
+                        Button(strings.t(.monitorsSave), systemImage: "square.and.arrow.down") {
                             Task { await model.save() }
                         }.buttonStyle(.visionPrimary)
                     }.disabled(model.isBusy).onSubmit { Task { await model.save() } }
                     Divider()
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow {
-                            Text(strings.t("monitors.nextDue")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.monitorsNextDue)).foregroundStyle(theme.secondaryLabel)
                             Text(AnalysisMonitorPresentation.dateTime(rule.nextDueAt)).monospacedDigit()
                         }
                         GridRow {
-                            Text(strings.t("monitors.lastChecked")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.monitorsLastChecked)).foregroundStyle(theme.secondaryLabel)
                             Text(AnalysisMonitorPresentation.dateTime(rule.lastCheckedAt)).monospacedDigit()
                         }
                         GridRow {
-                            Text(strings.t("monitors.lastStatus")).foregroundStyle(theme.secondaryLabel)
+                            Text(strings.t(.monitorsLastStatus)).foregroundStyle(theme.secondaryLabel)
                             AnalysisMonitorsStatus(status: rule.lastStatus, strings: strings)
                         }
                     }.font(.callout)
@@ -81,7 +81,7 @@ struct AnalysisMonitorsDetailsView: View {
         }
     }
     private var fieldOptions: [VisionSelectOption<String>] {
-        var options = [VisionSelectOption(value: "", title: strings.t("monitors.selectField"))]
+        var options = [VisionSelectOption(value: "", title: strings.t(.monitorsSelectField))]
         for column in model.editColumns { options.append(VisionSelectOption(value: column, title: column)) }
         return options
     }

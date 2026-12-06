@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The route of the Planned page and its one URL parameter.
 public enum PlannedPaymentsRoute {
@@ -115,10 +115,10 @@ public struct PlannedPayment: Equatable, Sendable, Identifiable {
         if isLoan, let months = loanTermMonths, months != 0 {
             return strings.tc("plannedPage.loanTerm", months)
         }
-        guard isRecurring else { return strings.t("plannedPage.oneTime") }
+        guard isRecurring else { return strings.t(.plannedPageOneTime) }
         let shown = frequency ?? .monthly
         if shown == .custom, let days = customIntervalDays, days != 0 {
-            return strings.t("plannedPage.everyNDays", ["n": String(days)])
+            return strings.t(.plannedPageEveryNDays, ["n": String(days)])
         }
         return strings.t(shown.labelKey)
     }
@@ -131,7 +131,7 @@ public struct PlannedPayment: Equatable, Sendable, Identifiable {
     /// `plannedPage.executedCount`, under a loan or recurring row that has been paid.
     public func executedText(_ strings: any Localizing) -> String? {
         guard showsRepeat, executionCount > 0 else { return nil }
-        return strings.t("plannedPage.executedCount", ["n": String(executionCount)])
+        return strings.t(.plannedPageExecutedCount, ["n": String(executionCount)])
     }
 
     /// The name is struck through while paused or paid.
@@ -275,12 +275,12 @@ public enum PlannedDueState: Equatable, Sendable {
 
     public func text(_ strings: any Localizing, format: AppDateFormat) -> String {
         switch self {
-        case .noDate: return strings.t("plannedPage.due.noDate")
-        case .invalid: return strings.t("plannedPage.due.invalid")
-        case .today: return strings.t("plannedPage.due.today")
-        case .overdue: return strings.t("plannedPage.due.overdue")
-        case .tomorrow: return strings.t("plannedPage.due.tomorrow")
-        case .inDays(let days): return strings.t("plannedPage.due.inDays", ["n": String(days)])
+        case .noDate: return strings.t(.plannedPageDueNoDate)
+        case .invalid: return strings.t(.plannedPageDueInvalid)
+        case .today: return strings.t(.plannedPageDueToday)
+        case .overdue: return strings.t(.plannedPageDueOverdue)
+        case .tomorrow: return strings.t(.plannedPageDueTomorrow)
+        case .inDays(let days): return strings.t(.plannedPageDueInDays, ["n": String(days)])
         case .date(let day):
             return day.text(format: format)
         }
@@ -397,6 +397,6 @@ public struct PlannedStrip: Equatable, Sendable {
 
     /// `plannedPage.next7.range`.
     public func rangeText(_ strings: any Localizing, format: AppDateFormat) -> String {
-        strings.t("plannedPage.next7.range", ["from": from.text(format: format), "to": to.text(format: format)])
+        strings.t(.plannedPageNext7Range, ["from": from.text(format: format), "to": to.text(format: format)])
     }
 }

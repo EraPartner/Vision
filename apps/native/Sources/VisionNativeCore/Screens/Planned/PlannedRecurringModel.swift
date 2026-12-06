@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Where the dismissed payee ids live on this Mac: the native counterpart of the web's

@@ -24,18 +24,18 @@ struct PortfolioImportHeadersView: View {
             if isLoading {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(strings.t("importPage.csvParsing"))
+                    Text(strings.t(.importPageCsvParsing))
                 }
             } else if error != nil || headers.isEmpty {
-                Label(strings.t("csvHeaders.unreadable"), systemImage: "exclamationmark.circle")
+                Label(strings.t(.csvHeadersUnreadable), systemImage: "exclamationmark.circle")
                     .foregroundStyle(theme.secondaryLabel)
             } else {
                 HStack {
-                    Label(strings.t("csvHeaders.title"), systemImage: "tablecells").font(.callout.weight(.medium))
-                    Text(strings.t("csvHeaders.columns", ["n": String(headers.count)])).foregroundStyle(
+                    Label(strings.t(.csvHeadersTitle), systemImage: "tablecells").font(.callout.weight(.medium))
+                    Text(strings.t(.csvHeadersColumns, ["n": String(headers.count)])).foregroundStyle(
                         theme.secondaryLabel)
                     if let separator = detectedSeparator {
-                        Text(strings.t("csvHeaders.delimiterDetected", ["sep": separatorLabel(separator)]))
+                        Text(strings.t(.csvHeadersDelimiterDetected, ["sep": separatorLabel(separator)]))
                             .foregroundStyle(theme.secondaryLabel)
                     }
                 }.font(.caption)
@@ -49,7 +49,7 @@ struct PortfolioImportHeadersView: View {
                     }
                 }
                 if !rows.isEmpty {
-                    DisclosureGroup(strings.t("csvHeaders.sampleRows"), isExpanded: $sampleOpen) {
+                    DisclosureGroup(strings.t(.csvHeadersSampleRows), isExpanded: $sampleOpen) {
                         ScrollView(.horizontal) {
                             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                                 GridRow {
@@ -84,10 +84,10 @@ struct PortfolioImportHeadersView: View {
     private var columnCount: Int { max(headers.count, rows.prefix(5).map(\.count).max() ?? 0) }
     private func separatorLabel(_ value: String) -> String {
         switch value {
-        case ",": strings.t("importPage.sep.comma")
-        case ";": strings.t("importPage.sep.semicolon")
-        case "\t": strings.t("importPage.sep.tab")
-        case "|": strings.t("importPage.sep.pipe")
+        case ",": strings.t(.importPageSepComma)
+        case ";": strings.t(.importPageSepSemicolon)
+        case "\t": strings.t(.importPageSepTab)
+        case "|": strings.t(.importPageSepPipe)
         default: value
         }
     }

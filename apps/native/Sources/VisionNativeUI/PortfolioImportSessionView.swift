@@ -18,9 +18,9 @@ struct PortfolioImportSessionView: View {
         AdminCard {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t("portfolioImport.session.title")).font(.visionCardTitle)
+                    Text(strings.t(.portfolioImportSessionTitle)).font(.visionCardTitle)
                         .accessibilityAddTraits(.isHeader)
-                    Text(strings.t("portfolioImport.session.description")).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioImportSessionDescription)).foregroundStyle(theme.secondaryLabel)
                 }
                 PortfolioImportHistoryView(
                     model: history, shell: shell, expanded: $historyExpanded,
@@ -39,38 +39,38 @@ struct PortfolioImportSessionView: View {
                 }
                 policySettings
                 HStack(spacing: 12) {
-                    Button(strings.t("portfolioImport.session.stage")) { Task { await model.stage() } }
+                    Button(strings.t(.portfolioImportSessionStage)) { Task { await model.stage() } }
                         .buttonStyle(.visionPrimary).disabled(
                             !model.canStage || model.operation != .idle || isLocked)
                     if model.operation == .staging {
-                        Button(strings.t("portfolioImport.session.stop")) { model.stop() }
+                        Button(strings.t(.portfolioImportSessionStop)) { model.stop() }
                             .buttonStyle(.visionOutline)
                     }
-                    Button(strings.t("portfolioImport.session.preview")) { Task { await model.preview() } }
+                    Button(strings.t(.portfolioImportSessionPreview)) { Task { await model.preview() } }
                         .buttonStyle(.visionOutline).disabled(!model.canPreview || isLocked)
                     if !model.statements.isEmpty {
-                        Button(strings.t("portfolioImport.session.clear")) { model.clear() }
+                        Button(strings.t(.portfolioImportSessionClear)) { model.clear() }
                             .buttonStyle(.visionOutline).disabled(locked)
                     }
                 }
                 if model.stopped {
-                    Text(strings.t("portfolioImport.session.stopped")).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioImportSessionStopped)).foregroundStyle(theme.secondaryLabel)
                 }
                 if model.operation == .preview {
                     HStack {
                         ProgressView().controlSize(.small)
-                        Text(strings.t("portfolioImport.session.previewing"))
+                        Text(strings.t(.portfolioImportSessionPreviewing))
                     }
                 }
                 if let error = model.error {
                     Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
                 }
                 if model.outcomeUncertain {
-                    Text(strings.t("portfolioImport.session.responseUnverified")).foregroundStyle(theme.warning)
+                    Text(strings.t(.portfolioImportSessionResponseUnverified)).foregroundStyle(theme.warning)
                     HStack {
-                        Button(strings.t("portfolioImport.session.history.title"), action: onReviewHistory)
+                        Button(strings.t(.portfolioImportSessionHistoryTitle), action: onReviewHistory)
                             .buttonStyle(.visionOutline)
-                        Button(strings.t("common.retry")) { Task { await onRecover() } }
+                        Button(strings.t(.commonRetry)) { Task { await onRecover() } }
                             .buttonStyle(.visionOutline).disabled(locked || model.isBusy)
                     }
                 }
@@ -80,19 +80,19 @@ struct PortfolioImportSessionView: View {
     }
     private var policySettings: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("portfolioImport.session.policy")).font(.callout.weight(.medium))
+            Text(strings.t(.portfolioImportSessionPolicy)).font(.callout.weight(.medium))
             VisionSelect(
                 selection: Binding(get: { model.policy }, set: { model.setPolicy($0) }),
                 options: [
                     VisionSelectOption(
-                        value: PortfolioImportSessionPolicy.auto, title: strings.t("portfolioImport.session.auto")),
+                        value: PortfolioImportSessionPolicy.auto, title: strings.t(.portfolioImportSessionAuto)),
                     VisionSelectOption(
                         value: PortfolioImportSessionPolicy.preserveExisting,
-                        title: strings.t("portfolioImport.session.preserve")),
+                        title: strings.t(.portfolioImportSessionPreserve)),
                     VisionSelectOption(
                         value: PortfolioImportSessionPolicy.preferSource,
-                        title: strings.t("portfolioImport.session.source")),
-                ], accessibilityLabel: strings.t("portfolioImport.session.policy"), expands: true
+                        title: strings.t(.portfolioImportSessionSource)),
+                ], accessibilityLabel: strings.t(.portfolioImportSessionPolicy), expands: true
             ).disabled(locked)
             Text(strings.t("portfolioImport.session.policyHint." + model.policy.rawValue)).font(.caption).foregroundStyle(
                 theme.secondaryLabel)

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct PortfolioPriceProvider: Decodable, Equatable, Sendable, Identifiable {
     public var id: OpenAPI.PriceProvider { key }

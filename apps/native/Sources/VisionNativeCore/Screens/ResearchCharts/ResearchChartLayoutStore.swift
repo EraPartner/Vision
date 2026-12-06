@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 @MainActor public protocol ResearchChartLayoutStore {
     /// nil denotes a successful read of a missing key. Transport failures throw.

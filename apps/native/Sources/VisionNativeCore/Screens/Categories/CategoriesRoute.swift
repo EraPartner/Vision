@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The route of `/categories` (apps/frontend/src/pages/CategoriesPage.tsx): `show_all`
 /// (`true` includes inactive categories) and one `expanded` parameter per open branch, both

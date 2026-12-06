@@ -10,7 +10,7 @@ struct AIInvestigationDocumentsView: View {
     private var strings: any Localizing { shell.strings }
     private var calendar: Calendar { Calendar(identifier: .gregorian) }
     private var summary: String {
-        let count = strings.t("aiResearch.documentCount", ["count": String(model.documents.count)])
+        let count = strings.t(.aiResearchDocumentCount, ["count": String(model.documents.count)])
         guard !model.dateFrom.isEmpty || !model.dateTo.isEmpty else { return count }
         return count + " · " + (model.dateFrom.isEmpty ? "…" : model.dateFrom) + " – "
             + (model.dateTo.isEmpty ? "…" : model.dateTo)
@@ -19,10 +19,10 @@ struct AIInvestigationDocumentsView: View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 12) {
-                    Button(strings.t("aiResearch.addDocument"), systemImage: "paperclip") {
+                    Button(strings.t(.aiResearchAddDocument), systemImage: "paperclip") {
                         Task { await model.uploadPickedDocument() }
                     }.disabled(model.busy)
-                    Text(strings.t("aiResearch.documentCount", ["count": String(model.documents.count)]))
+                    Text(strings.t(.aiResearchDocumentCount, ["count": String(model.documents.count)]))
                         .font(.caption).foregroundStyle(theme.secondaryLabel)
                 }
                 if !model.documents.isEmpty {
@@ -38,7 +38,7 @@ struct AIInvestigationDocumentsView: View {
                         "aiResearch.effectivePreferences",
                         [
                             "currency": model.resolvedCurrency.rawValue,
-                            "benchmark": model.resolvedBenchmark ?? strings.t("aiResearch.noBenchmark"),
+                            "benchmark": model.resolvedBenchmark ?? strings.t(.aiResearchNoBenchmark),
                         ])
                 )
                 .font(.caption).foregroundStyle(theme.secondaryLabel)
@@ -58,12 +58,12 @@ struct AIInvestigationDocumentsView: View {
         }
         .padding(.vertical, 10)
         .visionAlert(
-            title: strings.t("aiResearch.deleteDocument"),
-            message: { strings.t("aiResearch.deleteDocumentConfirm", ["name": $0.title]) },
+            title: strings.t(.aiResearchDeleteDocument),
+            message: { strings.t(.aiResearchDeleteDocumentConfirm, ["name": $0.title]) },
             item: $pendingDelete
         ) { document in
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { pendingDelete = nil }
-            VisionDialogAction(strings.t("common.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { pendingDelete = nil }
+            VisionDialogAction(strings.t(.commonDelete), role: .destructive) {
                 pendingDelete = nil
                 Task { await model.deleteDocumentConfirmed(document.id) }
             }
@@ -83,11 +83,11 @@ struct AIInvestigationDocumentsView: View {
                 Image(systemName: "trash")
             }
             .buttonStyle(.vision(.ghost, size: .iconSm)).foregroundStyle(theme.destructive)
-            .accessibilityLabel(strings.t("aiResearch.deleteDocument") + ": " + document.title)
+            .accessibilityLabel(strings.t(.aiResearchDeleteDocument) + ": " + document.title)
         }.padding(.vertical, 10)
     }
     private var evidenceTitle: some View {
-        Text(strings.t("aiResearch.evidenceOptions")).font(.callout.weight(.medium))
+        Text(strings.t(.aiResearchEvidenceOptions)).font(.callout.weight(.medium))
     }
     private var evidenceSummary: some View {
         Text(summary).font(.footnote).foregroundStyle(theme.secondaryLabel)

@@ -44,8 +44,8 @@ struct PortfolioTickerView: View {
     /// The bar's text when the tape is empty for a reason worth saying: every holding hidden
     /// (the manage menu fixes that) or offline. While quotes load the bar stays quiet.
     private var placeholder: String? {
-        if included.isEmpty { return shell.strings.t("portfolio.ticker.allHidden") }
-        if !model.isOnline { return shell.strings.t("portfolio.ticker.offline") }
+        if included.isEmpty { return shell.strings.t(.portfolioTickerAllHidden) }
+        if !model.isOnline { return shell.strings.t(.portfolioTickerOffline) }
         return nil
     }
 
@@ -68,7 +68,7 @@ struct PortfolioTickerView: View {
                 // `.ticker-mask:hover .ticker-track`: hover-to-read pauses the tape, not the manage button.
                 .onHover { hovered = $0 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(shell.strings.t("portfolio.ticker.aria"))
+                .accessibilityLabel(shell.strings.t(.portfolioTickerAria))
                 // `border-l border-border/40 px-1`.
                 Rectangle().fill(theme.border.opacity(0.4)).frame(width: 1)
                 Button {
@@ -78,8 +78,8 @@ struct PortfolioTickerView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm)).padding(.horizontal, 4)
                 .foregroundStyle(theme.secondaryLabel)
-                .accessibilityLabel(shell.strings.t("portfolio.ticker.manage"))
-                .visionTooltip(shell.strings.t("portfolio.ticker.manage"))
+                .accessibilityLabel(shell.strings.t(.portfolioTickerManage))
+                .visionTooltip(shell.strings.t(.portfolioTickerManage))
                 .popover(isPresented: $manager) { management }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -185,7 +185,7 @@ struct PortfolioTickerView: View {
     private var management: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(shell.strings.t("portfolio.ticker.manageTitle")).font(.body.weight(.medium))
+                Text(shell.strings.t(.portfolioTickerManageTitle)).font(.body.weight(.medium))
                 Text(
                     shell.strings.t(
                         "portfolio.ticker.manageCount",

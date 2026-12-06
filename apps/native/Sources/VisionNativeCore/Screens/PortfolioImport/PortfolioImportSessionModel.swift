@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Where one statement of the session stands.
@@ -329,7 +329,7 @@ public final class PortfolioImportSessionModel {
         if statements.allSatisfy({ $0.status == .completed }) { statements = [] }
         let entries = files.map { PortfolioImportStatement(name: $0.filename, file: $0) }
         statements += entries
-        await withTaskGroup(of: (String, Result<PortfolioImportProbe, Error>).self) { group in
+        await withTaskGroup(of: (String, Result<PortfolioImportProbe, any Error>).self) { group in
             for (entry, file) in zip(entries, files) {
                 group.addTask {
                     do {
@@ -565,11 +565,11 @@ public final class PortfolioImportSessionModel {
         }
     }
     /// A plan or receipt that fails verification reads as unverified, like the web client.
-    private static func message(_ error: Error) -> String {
+    private static func message(_ error: any Error) -> String {
         if case .contract? = error as? APIError { return "portfolioImport.session.responseUnverified" }
         return error.localizedDescription
     }
-    private static func isDefiniteRejection(_ error: Error) -> Bool {
+    private static func isDefiniteRejection(_ error: any Error) -> Bool {
         guard case .client(let failure)? = error as? APIError else { return false }
         return (400..<500).contains(failure.status)
     }

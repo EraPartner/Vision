@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct NativeSettingsInsightsView: View {
     let model: NativeSettingsModel
@@ -20,26 +20,26 @@ public struct NativeSettingsInsightsView: View {
             model.recipients, search: recipientSearch, excluded: model.excludedRecipientIds)
     }
     public var body: some View {
-        NativeSettingsSection(title: strings.t("settings.section.statistics")) {
-            NativeSettingsGroup(title: strings.t("settings.dashboard.exclusionScope")) {
+        NativeSettingsSection(title: strings.t(.settingsSectionStatistics)) {
+            NativeSettingsGroup(title: strings.t(.settingsDashboardExclusionScope)) {
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.dashboard.exclusionScope"),
-                    description: strings.t("settings.dashboard.exclusionScopeHint"),
+                    title: strings.t(.settingsDashboardExclusionScope),
+                    description: strings.t(.settingsDashboardExclusionScopeHint),
                     value: Binding(
                         get: { model.dashboardString("exclusionScope", fallback: "everywhere") },
                         set: { model.updateDashboard(["exclusionScope": .string($0)]) }),
                     options: [
-                        .init(value: "everywhere", label: strings.t("settings.dashboard.scope.everywhere")),
-                        .init(value: "dashboard", label: strings.t("settings.dashboard.scope.dashboard")),
-                        .init(value: "statistics", label: strings.t("settings.dashboard.scope.statistics")),
+                        .init(value: "everywhere", label: strings.t(.settingsDashboardScopeEverywhere)),
+                        .init(value: "dashboard", label: strings.t(.settingsDashboardScopeDashboard)),
+                        .init(value: "statistics", label: strings.t(.settingsDashboardScopeStatistics)),
                     ])
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.dashboard.excludeHidden"),
-                    description: strings.t("settings.dashboard.excludeHiddenHint")
+                    title: strings.t(.settingsDashboardExcludeHidden),
+                    description: strings.t(.settingsDashboardExcludeHiddenHint)
                 ) {
                     Toggle(
-                        strings.t("settings.dashboard.excludeHidden"),
+                        strings.t(.settingsDashboardExcludeHidden),
                         isOn: Binding(
                             get: { model.dashboardBool("excludeHiddenCategories", fallback: true) },
                             set: { model.updateDashboard(["excludeHiddenCategories": .bool($0)]) })
@@ -48,11 +48,11 @@ public struct NativeSettingsInsightsView: View {
                 }
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("transfers.includeTransfers"),
-                    description: strings.t("transfers.includeTransfersHint")
+                    title: strings.t(.transfersIncludeTransfers),
+                    description: strings.t(.transfersIncludeTransfersHint)
                 ) {
                     Toggle(
-                        strings.t("transfers.includeTransfers"),
+                        strings.t(.transfersIncludeTransfers),
                         isOn: Binding(
                             get: { model.includeTransfers },
                             set: { value in Task { await model.setIncludeTransfers(value) } })
@@ -61,7 +61,7 @@ public struct NativeSettingsInsightsView: View {
                 }
             }
             if model.optionsLoading && model.categories.isEmpty && model.recipients.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).padding(32).accessibilityLabel(strings.t("common.loading"))
+                ProgressView().frame(maxWidth: .infinity).padding(32).accessibilityLabel(strings.t(.commonLoading))
             } else {
                 categoryList
                 recipientList
@@ -73,8 +73,8 @@ public struct NativeSettingsInsightsView: View {
             listHeader(
                 "settings.dashboard.excludedCategories", hint: "settings.dashboard.excludedCategoriesHint",
                 count: model.excludedCategoryIds.count)
-            TextField(strings.t("settings.dashboard.searchCategories"), text: $categorySearch)
-                .textFieldStyle(.vision).accessibilityLabel(strings.t("settings.dashboard.searchCategories"))
+            TextField(strings.t(.settingsDashboardSearchCategories), text: $categorySearch)
+                .textFieldStyle(.vision).accessibilityLabel(strings.t(.settingsDashboardSearchCategories))
                 .padding(.horizontal, 16)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -127,8 +127,8 @@ public struct NativeSettingsInsightsView: View {
             listHeader(
                 "settings.dashboard.excludedRecipients", hint: "settings.dashboard.excludedRecipientsHint",
                 count: model.excludedRecipientIds.count)
-            TextField(strings.t("settings.dashboard.searchRecipients"), text: $recipientSearch)
-                .textFieldStyle(.vision).accessibilityLabel(strings.t("settings.dashboard.searchRecipients"))
+            TextField(strings.t(.settingsDashboardSearchRecipients), text: $recipientSearch)
+                .textFieldStyle(.vision).accessibilityLabel(strings.t(.settingsDashboardSearchRecipients))
                 .padding(.horizontal, 16)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -170,7 +170,7 @@ public struct NativeSettingsInsightsView: View {
         }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
     }
     private var hiddenBadge: some View {
-        VisionBadge(text: strings.t("settings.dashboard.hidden"), tone: .outline, small: true)
+        VisionBadge(text: strings.t(.settingsDashboardHidden), tone: .outline, small: true)
     }
     private func empty(_ key: String) -> some View {
         Text(strings.t(key)).font(.callout).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).padding(

@@ -61,13 +61,13 @@ struct ResearchForecastChart: View {
                 items: series.map {
                     ChartLegendItem(id: $0.id, label: label($0), color: $0.color, dashed: $0.dashed)
                 })
-            Text(shell.strings.t("research.forecast.intervalHint")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(shell.strings.t(.researchForecastIntervalHint)).font(.caption).foregroundStyle(theme.secondaryLabel)
             if isLoading {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control).fill(theme.muted).frame(height: 360)
-                    .accessibilityLabel(shell.strings.t("common.loading"))
+                    .accessibilityLabel(shell.strings.t(.commonLoading))
             } else if points.isEmpty {
                 VisionEmptyState(
-                    symbol: "chart.line.uptrend.xyaxis", title: shell.strings.t("research.forecast.noData")
+                    symbol: "chart.line.uptrend.xyaxis", title: shell.strings.t(.researchForecastNoData)
                 ) {}
                 .frame(height: 360)
             } else {
@@ -179,7 +179,7 @@ struct ResearchForecastChart: View {
                         scrub.clear()
                     }
                 }
-                .accessibilityLabel(shell.strings.t("research.forecast.chartTitle"))
+                .accessibilityLabel(shell.strings.t(.researchForecastChartTitle))
                 .chartAccessibilitySummary { strings in
                     ChartAccessibility.series(
                         strings, kind: .line, categoryCount: points.count, seriesLabels: series.map(label))

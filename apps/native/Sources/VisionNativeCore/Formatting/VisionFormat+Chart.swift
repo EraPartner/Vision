@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Chart axis formatting (apps/frontend/src/utils/currency.ts and lib/dateUtils.ts).
 extension VisionFormat {

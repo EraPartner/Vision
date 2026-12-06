@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// An amount together with its currency (ADR-220), mirroring `Money` in
 /// `packages/shared-utils/src/money.ts`. Totals that may span currencies take `Money`, not bare

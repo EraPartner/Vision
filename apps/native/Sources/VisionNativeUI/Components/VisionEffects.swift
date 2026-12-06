@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// The effective visual-effects tier (`reduced`, `standard`, `enhanced`) as a type
 /// (hooks/useVisualEffectsTier.ts). The settings model publishes the tier as the core

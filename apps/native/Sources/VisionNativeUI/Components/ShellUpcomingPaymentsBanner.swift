@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// The Home-only presentation; the shared model also maintains the app-wide dock count.
 public struct ShellUpcomingPaymentsBanner: View {
@@ -45,16 +45,16 @@ public struct ShellUpcomingPaymentsBanner: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(model.displayedUpcoming, id: \.id) { row in payment(row) }
                             if model.visibleUpcoming.count > 5 {
-                                Text(shell.strings.t("upcoming.more", ["n": String(model.visibleUpcoming.count - 5)]))
+                                Text(shell.strings.t(.upcomingMore, ["n": String(model.visibleUpcoming.count - 5)]))
                                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
                             }
-                            Button(shell.strings.t("upcoming.viewAllLink")) { shell.navigate(to: "/planned") }
+                            Button(shell.strings.t(.upcomingViewAllLink)) { shell.navigate(to: "/planned") }
                                 .buttonStyle(.visionLink).font(.footnote.weight(.medium)).padding(.top, 6)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                closeButton(label: shell.strings.t("upcoming.dismissAll")) { model.dismissAll() }
+                closeButton(label: shell.strings.t(.upcomingDismissAll)) { model.dismissAll() }
             }
             .padding(.leading, 16)
             .padding(.trailing, 10)
@@ -82,7 +82,7 @@ public struct ShellUpcomingPaymentsBanner: View {
     private func payment(_ row: OpenAPI.PlannedTransaction) -> some View {
         let title =
             [row.memo, row.recipientName].compactMap { $0 }.first { !$0.isEmpty }
-            ?? shell.strings.t("upcoming.unnamed")
+            ?? shell.strings.t(.upcomingUnnamed)
         let currency = row.currency ?? shell.settings.defaultCurrency
         return HStack(spacing: 8) {
             Text(verbatim: title).fontWeight(.medium)
@@ -95,7 +95,7 @@ public struct ShellUpcomingPaymentsBanner: View {
                     fractionDigits: shell.settings.showDecimalPlaces)
             )
             .fontWeight(.medium).monospacedDigit()
-            closeButton(label: shell.strings.t("upcoming.dismissPayment", ["name": title])) { model.dismiss(row) }
+            closeButton(label: shell.strings.t(.upcomingDismissPayment, ["name": title])) { model.dismiss(row) }
         }
     }
 }

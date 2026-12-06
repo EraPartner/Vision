@@ -15,14 +15,14 @@ struct TagMultiSelect: View {
     /// The trigger: `filter.tags.label`, or `combobox.tags.nSelected`.
     private var label: String {
         selected.isEmpty
-            ? strings.t("filter.tags.label") : strings.t("combobox.tags.nSelected", ["n": String(selected.count)])
+            ? strings.t(.filterTagsLabel) : strings.t(.comboboxTagsNSelected, ["n": String(selected.count)])
     }
 
     var body: some View {
         PickerButton(label: label, placeholder: label, disabled: disabled, isOpen: $isOpen) {
             PickerList(
-                search: $search, searchPlaceholder: strings.t("combobox.tags.search"),
-                emptyText: strings.t("combobox.tags.empty"), options: options)
+                search: $search, searchPlaceholder: strings.t(.comboboxTagsSearch),
+                emptyText: strings.t(.comboboxTagsEmpty), options: options)
         }
         .onChange(of: isOpen) { _, open in
             if !open { search = "" }

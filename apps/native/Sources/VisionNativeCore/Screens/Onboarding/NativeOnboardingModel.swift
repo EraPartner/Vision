@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 @MainActor @Observable public final class NativeOnboardingModel {
@@ -178,7 +178,7 @@ import Observation
         file = value
     }
     public func unreadableFile() {
-        show(.error, "onboarding.toast.importFailed", ["msg": strings.t("apiError.unknown")])
+        show(.error, "onboarding.toast.importFailed", ["msg": strings.t(.apiErrorUnknown)])
     }
     public func toggleCategory(_ index: Int) {
         guard isPresented, !isCompleting, NativeOnboardingPreset.categories.indices.contains(index) else { return }

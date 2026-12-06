@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct RebalanceView: View {
     @Bindable var model: RebalanceModel
@@ -17,15 +17,15 @@ public struct RebalanceView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(
-                    title: strings.t("rebalance.title"), subtitle: strings.t("rebalance.subtitle"), symbol: "scalemass"
+                    title: strings.t(.rebalanceTitle), subtitle: strings.t(.rebalanceSubtitle), symbol: "scalemass"
                 ) { EmptyView() }
                 // `<Card className="max-w-4xl">`: the form sizes to its content, 896 pt at most.
                 inputsCard.frame(maxWidth: 896, alignment: .leading)
                 if let projection = model.projection { projectionCard(projection) }
                 if model.showEditor { editorCard }
-                Text(strings.t("rebalance.noSellNote")).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceNoSellNote)).foregroundStyle(theme.secondaryLabel)
                 if model.errorKey == "rebalance.commitment.invalidFloor" {
-                    Text(strings.t("rebalance.commitment.invalidFloor")).foregroundStyle(theme.destructive)
+                    Text(strings.t(.rebalanceCommitmentInvalidFloor)).foregroundStyle(theme.destructive)
                 }
                 if let error = model.computeError { Text(verbatim: error).foregroundStyle(theme.destructive) }
                 if let result = model.result { resultCards(result) }
@@ -46,13 +46,13 @@ public struct RebalanceView: View {
                 clear: model.clearNotice)
         }
         .visionConfirmationDialog(
-            title: strings.t("rebalance.plan.deleteTitle"),
-            message: strings.t("rebalance.plan.deleteConfirm", ["name": model.deletingPlan?.name ?? model.draft.name]),
+            title: strings.t(.rebalancePlanDeleteTitle),
+            message: strings.t(.rebalancePlanDeleteConfirm, ["name": model.deletingPlan?.name ?? model.draft.name]),
             isPresented: Binding(
                 get: { model.deletingPlan != nil }, set: { if !$0 { model.deletingPlan = nil } })
         ) {
-            VisionDialogAction(strings.t("common.cancel"), role: .cancel) { model.deletingPlan = nil }
-            VisionDialogAction(strings.t("rebalance.plan.delete"), role: .destructive) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingPlan = nil }
+            VisionDialogAction(strings.t(.rebalancePlanDelete), role: .destructive) {
                 Task { await model.deletePlan() }
             }
         }
@@ -74,15 +74,15 @@ public struct RebalanceView: View {
             if model.isLoadingInputs || model.isLoadingPlans { ProgressView().controlSize(.small) }
             if let error = model.inputsError {
                 Text(verbatim: error).font(.footnote).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await reload() } }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
             }
             if let error = model.plansError {
                 Text(verbatim: error).font(.footnote).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await reload() } }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
             }
             if let preset = model.draft.preset {
                 Divider()
-                Text(strings.t("rebalance.target")).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Text(strings.t(.rebalanceTarget)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
                         ForEach(preset.weights, id: \.0) { sleeve, weight in
@@ -101,14 +101,14 @@ public struct RebalanceView: View {
             VisionSelect(
                 selection: Binding<String?>(
                     get: { model.draft.source }, set: { if let source = $0 { model.selectSource(source) } }),
-                entries: sourceEntries, accessibilityLabel: strings.t("rebalance.targetModel"), expands: true
+                entries: sourceEntries, accessibilityLabel: strings.t(.rebalanceTargetModel), expands: true
             ).frame(width: 260)
         }
     }
     /// `Select` groups: the preset models, the saved plans, a new custom plan, and the current plan
     /// while the plan list does not hold it yet.
     var sourceEntries: [VisionSelectEntry<String>] {
-        var entries: [VisionSelectEntry<String>] = [.label(strings.t("rebalance.presets"))]
+        var entries: [VisionSelectEntry<String>] = [.label(strings.t(.rebalancePresets))]
         for preset in RebalancePreset.allCases {
             entries.append(
                 .option(
@@ -117,13 +117,13 @@ public struct RebalanceView: View {
         }
         if !model.plans.isEmpty {
             entries.append(.separator)
-            entries.append(.label(strings.t("rebalance.savedPlans")))
+            entries.append(.label(strings.t(.rebalanceSavedPlans)))
             for plan in model.plans {
                 entries.append(.option(VisionSelectOption(value: "plan:\(plan.id)", title: plan.name)))
             }
         }
         entries.append(.separator)
-        entries.append(.option(VisionSelectOption(value: "custom", title: strings.t("rebalance.customNew"))))
+        entries.append(.option(VisionSelectOption(value: "custom", title: strings.t(.rebalanceCustomNew))))
         if let id = model.draft.planId, !model.plans.contains(where: { $0.id == id }) {
             entries.append(
                 .option(
@@ -138,8 +138,8 @@ public struct RebalanceView: View {
             TextField("0", text: Binding(get: { model.reserveFloor }, set: { model.setReserveFloor($0) }))
                 .textFieldStyle(.vision).multilineTextAlignment(.trailing).monospacedDigit()
                 .frame(width: 160).focused($focus, equals: "reserve")
-                .accessibilityLabel(strings.t("rebalance.commitment.reserveFloor"))
-            Text(strings.t("rebalance.reserveHelp", ["currency": model.currency.rawValue])).font(.footnote)
+                .accessibilityLabel(strings.t(.rebalanceCommitmentReserveFloor))
+            Text(strings.t(.rebalanceReserveHelp, ["currency": model.currency.rawValue])).font(.footnote)
                 .foregroundStyle(theme.secondaryLabel).frame(maxWidth: 260, alignment: .leading)
         }
     }
@@ -153,7 +153,7 @@ public struct RebalanceView: View {
                 } else {
                     Image(systemName: "scalemass").accessibilityHidden(true)
                 }
-                Text(strings.t("rebalance.compute"))
+                Text(strings.t(.rebalanceCompute))
             }
         }.buttonStyle(.visionPrimary).disabled(!model.canCompute)
     }
@@ -161,11 +161,11 @@ public struct RebalanceView: View {
         card("rebalance.commitment.title") {
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.t("rebalance.commitment.candidateLabel")).font(.caption)
+                    Text(strings.t(.rebalanceCommitmentCandidateLabel)).font(.caption)
                         .foregroundStyle(theme.tertiaryLabel)
                     Text(money(value.candidateCashCap)).font(Font.visionTitle3)
                         .monospacedDigit()
-                    Text(strings.t("rebalance.commitment.estimateWarning")).font(.footnote).foregroundStyle(
+                    Text(strings.t(.rebalanceCommitmentEstimateWarning)).font(.footnote).foregroundStyle(
                         theme.secondaryLabel)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Text(
@@ -175,11 +175,11 @@ public struct RebalanceView: View {
                 )
                 .foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
             }
-            DisclosureGroup(strings.t("rebalance.commitment.methodology"), isExpanded: $methodology) {
+            DisclosureGroup(strings.t(.rebalanceCommitmentMethodology), isExpanded: $methodology) {
                 VStack(alignment: .leading, spacing: 8) {
-                    bullet(strings.t("rebalance.commitment.includes", ["date": value.horizonEnd]))
-                    bullet(strings.t("rebalance.commitment.exchangeRates"))
-                    bullet(strings.t("rebalance.commitment.exclusions"))
+                    bullet(strings.t(.rebalanceCommitmentIncludes, ["date": value.horizonEnd]))
+                    bullet(strings.t(.rebalanceCommitmentExchangeRates))
+                    bullet(strings.t(.rebalanceCommitmentExclusions))
                 }.font(.footnote).foregroundStyle(theme.secondaryLabel).padding(.top, 8)
             }
             // `Disclosure variant="inset" px-3 py-2`: a bordered inset row.
@@ -191,25 +191,25 @@ public struct RebalanceView: View {
             card("rebalance.availableCash", label: true) {
                 Text(money(model.availableCash == 0 ? result.availableCash : model.availableCash))
                     .font(.visionCardTitle).monospacedDigit()
-                Text(strings.t("rebalance.availableCashHint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceAvailableCashHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
                 // `(inputs.data ?? result).unconvertedCurrencies`: cash without a stored rate is left out.
                 if !((model.inputs ?? result).unconvertedCurrencies ?? []).isEmpty {
-                    Text(strings.t("accounts.totalIncomplete")).font(.footnote).foregroundStyle(theme.warning)
+                    Text(strings.t(.accountsTotalIncomplete)).font(.footnote).foregroundStyle(theme.warning)
                 }
             }
             card("rebalance.totalDeployed", label: true) {
                 Text(money(result.totalDeployed)).font(.visionCardTitle).monospacedDigit()
-                Text(strings.t("rebalance.totalDeployedHint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceTotalDeployedHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
         }
         card("rebalance.deploymentPlan") {
             HorizontalOverflowScroll {
                 Grid(horizontalSpacing: 24, verticalSpacing: 12) {
                     GridRow {
-                        Text(strings.t("rebalance.sleeve")).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(strings.t("rebalance.current"))
-                        Text(strings.t("rebalance.target"))
-                        Text(strings.t("rebalance.deploy"))
+                        Text(strings.t(.rebalanceSleeve)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(strings.t(.rebalanceCurrent))
+                        Text(strings.t(.rebalanceTarget))
+                        Text(strings.t(.rebalanceDeploy))
                     }.font(.callout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                     Divider().gridCellUnsizedAxes(.horizontal)
                     ForEach(result.sleeves, id: \.self) { sleeve in

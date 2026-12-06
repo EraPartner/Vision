@@ -15,7 +15,7 @@ final class FakeDemoRuntime: DemoSeedingRuntime, @unchecked Sendable {
     /// Written over the live database instead of the seed (a corrupt activation).
     var activatedContent: Data?
     /// Replaces the default recovery, which clears both restore journals.
-    var recoveryFailure: Error?
+    var recoveryFailure: (any Error)?
     let token = DatabaseSwitchToken(
         liveDirectory: "\(testUserData)/database", previousDirectory: "\(testUserData)/database.previous-1-aa",
         activatedDirectory: "\(testUserData)/database.restore-1-aa", activatedAt: "2026-10-12T00:00:00.000Z")

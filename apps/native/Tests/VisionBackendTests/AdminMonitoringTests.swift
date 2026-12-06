@@ -146,9 +146,8 @@ import VisionNativeCore
         fetcher.replace([:])
         let unreachable = try await answer("statbel")
         #expect(unreachable.objectValue?["ok"] == .bool(false))
-        #expect(
-            (unreachable.objectValue?["error"]?.stringValue ?? "").hasPrefix(
-                "fetch failed: https://bestat.statbel.fgov.be"))
+        let unreachableError = unreachable.objectValue?["error"]?.stringValue ?? ""
+        #expect(unreachableError.hasPrefix("fetch failed: https://bestat.statbel.fgov.be"))
 
         // A keyed research provider without a key self-throws its env var's message.
         let keyed = try await answer("twelve_data")

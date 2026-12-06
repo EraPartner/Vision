@@ -4,7 +4,7 @@ import VisionNativeCore
 /// Tailwind's window-width breakpoints (`sm` 640, `md` 768, `lg` 1024, `xl` 1280). The web
 /// compares them with the viewport; native pages compare them with their page width (the
 /// detail column), the same convention `TransactionsModel.dockedInspectorWidth` uses.
-enum VisionBreakpoint {
+nonisolated enum VisionBreakpoint {
     static let sm: CGFloat = 640
     static let md: CGFloat = 768
     static let lg: CGFloat = 1024

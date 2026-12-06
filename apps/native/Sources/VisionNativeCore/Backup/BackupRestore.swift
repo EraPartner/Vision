@@ -61,8 +61,8 @@ public enum BackupRestore {
     static func rollback(
         _ runtime: any BackupRuntime, databaseSwitch: DatabaseSwitchToken?, attachmentSwitch: DirectorySwitchToken?,
         restart: Bool
-    ) async -> [Error] {
-        var errors: [Error] = []
+    ) async -> [any Error] {
+        var errors: [any Error] = []
         if let attachmentSwitch {
             do { try await runtime.rollbackAttachmentSwitch(attachmentSwitch) } catch { errors.append(error) }
         }
@@ -79,7 +79,7 @@ public enum BackupRestore {
         return errors
     }
 
-    private static func restartsAfter(_ error: Error) -> Bool {
+    private static func restartsAfter(_ error: any Error) -> Bool {
         (error as? NativeRuntimeError)?.code != "DATABASE_SWITCH_RECOVERY_FAILED"
     }
 

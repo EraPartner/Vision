@@ -12,7 +12,7 @@ enum PortfolioPricePresentation {
         guard !live.isEmpty else { return nil }
         let dates = live.compactMap { $0.priceUpdatedAt.flatMap { VisionFormat.parseTimestamp($0) } }
         guard dates.count == live.count, let oldest = dates.min() else {
-            return shell.strings.t("portfolio.livePricesNotFetched")
+            return shell.strings.t(.portfolioLivePricesNotFetched)
         }
         let stamp = oldest.formatted(.iso8601)
         return shell.strings.t(
@@ -47,15 +47,15 @@ struct PortfolioStalePricesBanner: View {
             AdminCard {
                 HStack(alignment: .top, spacing: 16) {
                     Label(
-                        shell.strings.t("portfolio.stalePricesBanner", ["n": String(count)]),
+                        shell.strings.t(.portfolioStalePricesBanner, ["n": String(count)]),
                         systemImage: "exclamationmark.triangle"
                     ).foregroundStyle(theme.warning)
                     if !model.isOnline {
-                        Text(shell.strings.t("portfolio.refreshPricesOffline")).font(.callout).foregroundStyle(
+                        Text(shell.strings.t(.portfolioRefreshPricesOffline)).font(.callout).foregroundStyle(
                             theme.secondaryLabel)
                     }
                     Spacer()
-                    Button(shell.strings.t("portfolio.refreshPrices"), systemImage: "arrow.clockwise") {
+                    Button(shell.strings.t(.portfolioRefreshPrices), systemImage: "arrow.clockwise") {
                         Task { await model.refreshPrices() }
                     }.disabled(model.isRefreshingPrices || !model.isOnline)
                 }
@@ -75,8 +75,8 @@ struct PortfolioStalePriceIndicator: View {
             holding.priceUpdatedAt.map {
                 VisionFormat.appDateTime(
                     $0, format: shell.settings.dateFormat, locale: shell.settings.numberFormat.locale)
-            } ?? shell.strings.t("portfolio.staleNeverFetched")
-        return shell.strings.t("portfolio.stalePriceTooltip", ["date": stamp])
+            } ?? shell.strings.t(.portfolioStaleNeverFetched)
+        return shell.strings.t(.portfolioStalePriceTooltip, ["date": stamp])
     }
     var body: some View {
         if PortfolioPricePresentation.isStale(holding) {

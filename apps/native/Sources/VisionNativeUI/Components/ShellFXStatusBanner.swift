@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct ShellFXStatusBanner: View {
     let model: ShellFXStatusModel
@@ -38,7 +38,7 @@ public struct ShellFXStatusBanner: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(theme.secondaryLabel)
-                .accessibilityLabel(shell.strings.t("layout.dismiss"))
+                .accessibilityLabel(shell.strings.t(.layoutDismiss))
             }
             .padding(.leading, 16)
             .padding(.trailing, 10)
@@ -56,7 +56,7 @@ public struct ShellFXStatusBanner: View {
     private func message(_ data: OpenAPI.ExchangeRates) -> some View {
         Text(
             data.source == .fallback
-                ? shell.strings.t("exchangeRates.fallbackInUse")
+                ? shell.strings.t(.exchangeRatesFallbackInUse)
                 : shell.strings.t(
                     "exchangeRates.staleWarning",
                     [
@@ -72,7 +72,7 @@ public struct ShellFXStatusBanner: View {
         Button {
             Task { await model.refresh() }
         } label: {
-            Label(shell.strings.t("exchangeRates.refresh"), systemImage: "arrow.clockwise")
+            Label(shell.strings.t(.exchangeRatesRefresh), systemImage: "arrow.clockwise")
         }.buttonStyle(.visionOutline).controlSize(.small).disabled(model.isBusy)
     }
 }

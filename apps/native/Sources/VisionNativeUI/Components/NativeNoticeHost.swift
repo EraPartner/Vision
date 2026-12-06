@@ -47,7 +47,7 @@ struct NativeNoticeHost: View {
                             .buttonStyle(.visionOutline).controlSize(.small)
                     }
                     // Sonner's close button.
-                    Button(strings.t("common.close"), systemImage: "xmark") { center.dismiss(entry.id) }
+                    Button(strings.t(.commonClose), systemImage: "xmark") { center.dismiss(entry.id) }
                         .labelStyle(.iconOnly).buttonStyle(.vision(.ghost, size: .iconSm))
                         .foregroundStyle(theme.secondaryLabel)
                 }

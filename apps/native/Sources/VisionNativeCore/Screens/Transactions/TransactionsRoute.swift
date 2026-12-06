@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The routes of `/transactions` and `/owes` and the query parameters of `/transactions`
 /// (apps/frontend/src/pages/TransactionsPage.tsx).
@@ -301,20 +301,20 @@ public enum TransactionFilterDescriptor {
     ) -> String {
         var descriptors: [String] = []
         var scopes: [String] = []
-        if let id = filters.transactionId { scopes.append(strings.t("filter.transactionId", ["id": id.description])) }
+        if let id = filters.transactionId { scopes.append(strings.t(.filterTransactionId, ["id": id.description])) }
         if let id = filters.recipientId {
             switch recipient {
             case .found(let name): scopes.append(name)
-            case .failed: scopes.append(strings.t("filter.recipientUnknown"))
-            case .loading: scopes.append(strings.t("filter.recipientId", ["id": id.description]))
+            case .failed: scopes.append(strings.t(.filterRecipientUnknown))
+            case .loading: scopes.append(strings.t(.filterRecipientId, ["id": id.description]))
             }
         }
-        if let id = filters.categoryId { scopes.append(strings.t("filter.categoryId", ["id": id.description])) }
+        if let id = filters.categoryId { scopes.append(strings.t(.filterCategoryId, ["id": id.description])) }
         if let ids = filters.categoryIds {
-            scopes.append(strings.t("filter.categoryIds", ["count": String(ids.count)]))
+            scopes.append(strings.t(.filterCategoryIds, ["count": String(ids.count)]))
         }
-        if let id = filters.accountId { scopes.append(strings.t("filter.accountId", ["id": id.description])) }
-        if let name = filters.bankAccount { scopes.append(strings.t("filter.bankAccount", ["name": name])) }
+        if let id = filters.accountId { scopes.append(strings.t(.filterAccountId, ["id": id.description])) }
+        if let name = filters.bankAccount { scopes.append(strings.t(.filterBankAccount, ["name": name])) }
         if let label = filters.filterLabel { descriptors.append(label) }
         if filters.filterLabel == nil || scopes.count != 1 { descriptors.append(contentsOf: scopes) }
         if let type = filters.transactionType {

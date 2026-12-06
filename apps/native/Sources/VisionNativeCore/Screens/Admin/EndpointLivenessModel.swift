@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// A route of the matrix: the manifest entry merged with its metrics by `method:path`.

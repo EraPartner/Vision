@@ -1,6 +1,6 @@
 import CryptoKit
 import Darwin
-import Foundation
+public import Foundation
 import Security
 
 /// Where the backup passphrase is kept. Electron encrypts it with `safeStorage` into

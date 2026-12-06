@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// One Server-Sent Event: its `event:` name (`message` when the frame names none) and its
 /// `data:` lines joined with line breaks.

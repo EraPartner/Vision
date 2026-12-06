@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Where an asset's logo image lives, if anywhere: a company logo for stocks and ETFs, a coin
 /// icon for crypto. The asset pages draw it in place of the asset-class glyph and keep the glyph

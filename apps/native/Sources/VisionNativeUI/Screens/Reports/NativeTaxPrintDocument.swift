@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// No ScrollView, page loaders, appearance tasks, menu actions or live model references.
 /// The SDK can host individual section blocks to paginate before opening the native printer.
@@ -79,17 +79,17 @@ public struct NativeTaxPrintSectionView: View {
         switch section {
         case .header:
             VisionPageHeader(
-                title: strings.t("tax.page.title"),
-                subtitle: strings.t("tax.page.subtitle", ["year": String(snapshot.year)]), symbol: TaxOverviewView.symbol
+                title: strings.t(.taxPageTitle),
+                subtitle: strings.t(.taxPageSubtitle, ["year": String(snapshot.year)]), symbol: TaxOverviewView.symbol
             ) { EmptyView() }
         case .masthead:
             TaxMastheadView(overview: overview, actions: presentation.actions, shell: shell)
         case .trendStrip:
             TaxTrendStripView(model: presentation.dashboard, overview: overview, shell: shell)
         case .disclaimer:
-            TaxCard(title: strings.t("tax.belgianRulesDesc")) {
-                Text(strings.t("tax.disclaimerTitle") + ": " + strings.t("tax.disclaimerText"))
-                if overview.storedValueInvalid { Text("• " + strings.t("tax.household.storedUnreadable")) }
+            TaxCard(title: strings.t(.taxBelgianRulesDesc)) {
+                Text(strings.t(.taxDisclaimerTitle) + ": " + strings.t(.taxDisclaimerText))
+                if overview.storedValueInvalid { Text("• " + strings.t(.taxHouseholdStoredUnreadable)) }
                 if !overview.isHistorical {
                     ForEach(uniqueIssues, id: \.code) { issue in
                         Text(
@@ -102,10 +102,10 @@ public struct NativeTaxPrintSectionView: View {
         case .noProfile:
             TaxCard {
                 VisionEmptyState(
-                    symbol: "person.crop.circle.badge.plus", title: strings.t("tax.noProfile.title"),
-                    description: strings.t("tax.noProfile.desc")
+                    symbol: "person.crop.circle.badge.plus", title: strings.t(.taxNoProfileTitle),
+                    description: strings.t(.taxNoProfileDesc)
                 ) {
-                    Button(strings.t("tax.profile.setup")) {}
+                    Button(strings.t(.taxProfileSetup)) {}
                 }
             }
         case .summaryCards:
@@ -133,8 +133,8 @@ public struct NativeTaxPrintSectionView: View {
             SuggestedDeductionsView(suggestions: data.suggestions, shell: shell, onEditProfile: {})
         case .deductionCandidates:
             if snapshot.deductionError != nil {
-                TaxCard(title: strings.t("tax.deductionCandidates.title")) {
-                    Text(strings.t("tax.deductionCandidates.unavailable"))
+                TaxCard(title: strings.t(.taxDeductionCandidatesTitle)) {
+                    Text(strings.t(.taxDeductionCandidatesUnavailable))
                 }
             } else {
                 TaxDeductionsView(
@@ -150,10 +150,10 @@ public struct NativeTaxPrintSectionView: View {
         case .yearlyOverview:
             TaxYearlyOverviewView(model: presentation.dashboard, overview: overview, shell: shell)
         case .automation:
-            TaxCard(title: strings.t("tax.automation.title")) {
-                Text(strings.t("tax.automation.automatic") + ": " + strings.t("tax.automation.automaticDesc"))
-                Text(strings.t("tax.automation.manualLabel") + ": " + strings.t("tax.automation.manualDesc"))
-                Text(strings.t("tax.automation.investmentLabel") + ": " + strings.t("tax.automation.investmentDesc"))
+            TaxCard(title: strings.t(.taxAutomationTitle)) {
+                Text(strings.t(.taxAutomationAutomatic) + ": " + strings.t(.taxAutomationAutomaticDesc))
+                Text(strings.t(.taxAutomationManualLabel) + ": " + strings.t(.taxAutomationManualDesc))
+                Text(strings.t(.taxAutomationInvestmentLabel) + ": " + strings.t(.taxAutomationInvestmentDesc))
             }
         }
     }

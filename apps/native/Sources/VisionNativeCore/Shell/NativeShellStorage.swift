@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The shell's storage operations over `NativeRawStateStore`: typed local keys, the backup
 /// snapshot and its restore, the legacy theme, the admin token, chart layouts and the

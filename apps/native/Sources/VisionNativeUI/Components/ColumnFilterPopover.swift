@@ -34,10 +34,10 @@ struct ColumnFilterPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t("table.filterLabel", ["header": header]))
+            Text(strings.t(.tableFilterLabel, ["header": header]))
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
-            TextField(strings.t("table.filterInputPlaceholder", ["header": header.lowercased()]), text: $value)
+            TextField(strings.t(.tableFilterInputPlaceholder, ["header": header.lowercased()]), text: $value)
                 .textFieldStyle(.vision)
                 .focused($inputFocused)
                 .onSubmit(close)
@@ -48,14 +48,14 @@ struct ColumnFilterPopover: View {
                 }
             if !uniqueValues.isEmpty && uniqueValues.count <= Self.listLimit {
                 if uniqueValues.count > Self.searchThreshold {
-                    TextField(strings.t("table.searchValues"), text: $valueSearch)
+                    TextField(strings.t(.tableSearchValues), text: $valueSearch)
                         .textFieldStyle(.vision)
                         .font(.footnote)
                 }
                 valueList(LocalTableQuery.matchingValues(uniqueValues, search: valueSearch))
             }
             if !value.isEmpty {
-                Button(strings.t("table.clearFilter")) {
+                Button(strings.t(.tableClearFilter)) {
                     value = ""
                     close()
                 }
@@ -101,7 +101,7 @@ struct ColumnFilterPopover: View {
         .frame(maxHeight: 160)
         .fixedSize(horizontal: false, vertical: true)
         if matching.count > Self.shownValues {
-            Text(strings.t("table.moreValues", ["count": String(matching.count - Self.shownValues)]))
+            Text(strings.t(.tableMoreValues, ["count": String(matching.count - Self.shownValues)]))
                 .font(.caption)
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.horizontal, 8)

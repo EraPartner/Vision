@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// All target comparisons and returns are delivered by the stateless TypeScript
 /// presentation bridge. Native code only selects and formats its Decimal outputs.

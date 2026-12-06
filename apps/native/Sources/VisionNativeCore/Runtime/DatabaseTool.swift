@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The report of the database tool for a database it checked or wrote (`DatabaseFileReport`
 /// in `packaging/electron/runtime/native.ts`, which `tools/db-file.js` prints).

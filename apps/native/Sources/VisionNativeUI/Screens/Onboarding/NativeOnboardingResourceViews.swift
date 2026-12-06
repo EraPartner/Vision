@@ -8,8 +8,8 @@ struct NativeOnboardingCategoriesView: View {
     var body: some View {
         if model.draft.categoriesCreated {
             VStack(alignment: .leading, spacing: 12) {
-                Label(strings.t("onboarding.categories.created"), systemImage: "checkmark.circle")
-                Text(strings.t("onboarding.categories.manage")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Label(strings.t(.onboardingCategoriesCreated), systemImage: "checkmark.circle")
+                Text(strings.t(.onboardingCategoriesManage)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
         } else {
             VStack(alignment: .leading, spacing: 16) {
@@ -114,7 +114,7 @@ struct NativeOnboardingBankView: View {
                     }
                 }
             }
-            Text(strings.t("onboarding.bank.notListed")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.onboardingBankNotListed)).font(.footnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 }
@@ -130,26 +130,26 @@ struct NativeOnboardingImportView: View {
                     "onboarding.import.desc",
                     [
                         "bank": model.adapters.first { $0.key == model.draft.selectedBank }?.name
-                            ?? strings.t("onboarding.import.yourBank")
+                            ?? strings.t(.onboardingImportYourBank)
                     ])
             ).foregroundStyle(theme.secondaryLabel)
             if let result = model.draft.importResult {
                 Label(
-                    strings.t("onboarding.import.success", ["n": String(result.imported)]),
+                    strings.t(.onboardingImportSuccess, ["n": String(result.imported)]),
                     systemImage: "checkmark.circle")
                 if result.duplicates > 0 {
-                    Text(strings.t("onboarding.import.duplicates", ["n": String(result.duplicates)]))
+                    Text(strings.t(.onboardingImportDuplicates, ["n": String(result.duplicates)]))
                         .font(.footnote).foregroundStyle(theme.secondaryLabel)
                 }
             } else if let review = model.draft.reviewBatch {
                 Label(
-                    strings.t("onboarding.import.review.title", ["n": String(review.rows)]),
+                    strings.t(.onboardingImportReviewTitle, ["n": String(review.rows)]),
                     systemImage: "doc.text.magnifyingglass")
-                Text(strings.t("onboarding.import.review.desc"))
-                Button(strings.t("onboarding.import.review.cta")) {
+                Text(strings.t(.onboardingImportReviewDesc))
+                Button(strings.t(.onboardingImportReviewCta)) {
                     Task { await model.finish(path: ImportRoutes.reviewPath(review.batchId)) }
                 }.buttonStyle(.visionPrimary)
-                Text(strings.t("onboarding.import.review.later")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingImportReviewLater)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             } else {
                 CSVDropzone(
                     file: model.file, compact: true, strings: strings,
@@ -168,7 +168,7 @@ struct NativeOnboardingImportView: View {
                 }
             }
             if model.draft.reviewBatch == nil {
-                Text(strings.t("onboarding.import.skipHint")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingImportSkipHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             }
         }
     }

@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 public struct NativeSettingsBehaviorView: View {
     let model: NativeSettingsModel
@@ -10,27 +10,27 @@ public struct NativeSettingsBehaviorView: View {
     }
     private var strings: any Localizing { shell.strings }
     public var body: some View {
-        NativeSettingsSection(title: strings.t("settings.section.behavior")) {
+        NativeSettingsSection(title: strings.t(.settingsSectionBehavior)) {
             NativeSettingsGroup {
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.general.startupSection"),
-                    description: strings.t("settings.general.startupSectionHint"),
+                    title: strings.t(.settingsGeneralStartupSection),
+                    description: strings.t(.settingsGeneralStartupSectionHint),
                     value: Binding(
                         get: { model.startupSection.rawValue },
                         set: { model.updateApp(["startupSection": .string($0)]) }),
                     options: [
-                        .init(value: StartupSection.budgeting.rawValue, label: strings.t("nav.home")),
-                        .init(value: StartupSection.portfolio.rawValue, label: strings.t("nav.portfolio")),
-                        .init(value: StartupSection.research.rawValue, label: strings.t("nav.research")),
-                        .init(value: StartupSection.aiChat.rawValue, label: strings.t("nav.aiChat")),
+                        .init(value: StartupSection.budgeting.rawValue, label: strings.t(.navHome)),
+                        .init(value: StartupSection.portfolio.rawValue, label: strings.t(.navPortfolio)),
+                        .init(value: StartupSection.research.rawValue, label: strings.t(.navResearch)),
+                        .init(value: StartupSection.aiChat.rawValue, label: strings.t(.navAiChat)),
                         .init(
                             value: StartupSection.last.rawValue,
-                            label: strings.t("settings.general.startupSection.last")),
+                            label: strings.t(.settingsGeneralStartupSectionLast)),
                     ])
                 Divider()
                 NativeSettingsSelectRow(
-                    title: strings.t("settings.general.costBasisMethod"),
-                    description: strings.t("settings.general.costBasisMethodHint"),
+                    title: strings.t(.settingsGeneralCostBasisMethod),
+                    description: strings.t(.settingsGeneralCostBasisMethodHint),
                     value: Binding(
                         get: { model.costBasisMethod.rawValue },
                         set: { value in Task { await model.setCostBasisMethod(CostBasisMethod(rawValue: value)) } }),
@@ -41,11 +41,11 @@ public struct NativeSettingsBehaviorView: View {
                     })
                 Divider()
                 NativeSettingsRow(
-                    title: strings.t("settings.general.autoClearPlanned"),
-                    description: strings.t("settings.general.autoClearPlannedHint")
+                    title: strings.t(.settingsGeneralAutoClearPlanned),
+                    description: strings.t(.settingsGeneralAutoClearPlannedHint)
                 ) {
                     Toggle(
-                        strings.t("settings.general.autoClearPlanned"),
+                        strings.t(.settingsGeneralAutoClearPlanned),
                         isOn: Binding(
                             get: { model.appBool("autoClearPlannedOnMatch", fallback: true) },
                             set: { model.updateApp(["autoClearPlannedOnMatch": .bool($0)]) })
@@ -55,11 +55,11 @@ public struct NativeSettingsBehaviorView: View {
                 if model.supportsServices {
                     Divider()
                     NativeSettingsRow(
-                        title: strings.t("settings.general.keepServicesOnQuit"),
-                        description: strings.t("settings.general.keepServicesOnQuitHint")
+                        title: strings.t(.settingsGeneralKeepServicesOnQuit),
+                        description: strings.t(.settingsGeneralKeepServicesOnQuitHint)
                     ) {
                         Toggle(
-                            strings.t("settings.general.keepServicesOnQuit"),
+                            strings.t(.settingsGeneralKeepServicesOnQuit),
                             isOn: Binding(
                                 get: { model.keepServicesOnQuit },
                                 set: { value in Task { await model.setKeepServicesOnQuit(value) } })
@@ -69,8 +69,8 @@ public struct NativeSettingsBehaviorView: View {
                 }
             }
             NativeSettingsGroup(
-                title: strings.t("settings.behavior.brokerageCashCategories"),
-                description: strings.t("settings.behavior.brokerageCashCategoriesHint")
+                title: strings.t(.settingsBehaviorBrokerageCashCategories),
+                description: strings.t(.settingsBehaviorBrokerageCashCategoriesHint)
             ) {
                 ForEach(Array(["dividend", "interest", "fee", "tax"].enumerated()), id: \.offset) { index, kind in
                     if index != 0 { Divider() }
@@ -86,10 +86,10 @@ public struct NativeSettingsBehaviorView: View {
             }
             NativeSettingsGroup {
                 NativeSettingsRow(
-                    title: strings.t("settings.app.recurringDismissalsReset"),
-                    description: strings.t("settings.app.recurringDismissalsResetHint")
+                    title: strings.t(.settingsAppRecurringDismissalsReset),
+                    description: strings.t(.settingsAppRecurringDismissalsResetHint)
                 ) {
-                    Button(strings.t("settings.app.reset")) { Task { await model.resetRecurringDismissals() } }
+                    Button(strings.t(.settingsAppReset)) { Task { await model.resetRecurringDismissals() } }
                         .buttonStyle(.visionOutline)
                 }
             }

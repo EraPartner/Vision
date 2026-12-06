@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Localized shell strings from the same `i18n/source/<lang>.json` the Electron shell ships
 /// (as `packaging/electron/i18n`); the app bundle carries copies in `Resources/i18n/`.
@@ -45,5 +45,10 @@ public struct ShellStrings: Sendable, Equatable {
             if let range = text.range(of: "{\(name)}") { text.replaceSubrange(range, with: value) }
         }
         return text
+    }
+
+    /// The typed lookup (ADR-274): the case's raw value is a key the shell table carries.
+    public func t(_ key: NativeTextKey, _ variables: [String: String] = [:], fallback: String? = nil) -> String {
+        t(key.rawValue, variables, fallback: fallback)
     }
 }

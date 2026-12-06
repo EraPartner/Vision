@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum CustomChartKind: String, CaseIterable, Sendable {
     case line, bar, stackedBar, groupedBar, rankedBar, area, stackedArea

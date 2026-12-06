@@ -41,12 +41,12 @@ struct CSVDropzone: View {
                         .font(.body.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(verbatim: "\(file.sizeInKilobytes) \(strings.t("common.kb"))")
+                    Text(verbatim: "\(file.sizeInKilobytes) \(strings.t(.commonKb))")
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 Button(role: .destructive, action: remove) {
-                    Label(strings.t("importPage.remove"), systemImage: "trash")
+                    Label(strings.t(.importPageRemove), systemImage: "trash")
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
             } else {
@@ -55,13 +55,13 @@ struct CSVDropzone: View {
                     .foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
                 if compact {
-                    Text(strings.t("importPage.dropzoneSmall"))
+                    Text(strings.t(.importPageDropzoneSmall))
                         .font(.callout)
                         .foregroundStyle(theme.secondaryLabel)
                 } else {
                     VStack(spacing: 2) {
-                        Text(strings.t("importPage.dropzone")).font(.body.weight(.medium))
-                        Text(strings.t("importPage.dropzoneOr"))
+                        Text(strings.t(.importPageDropzone)).font(.body.weight(.medium))
+                        Text(strings.t(.importPageDropzoneOr))
                             .font(.callout)
                             .foregroundStyle(theme.secondaryLabel)
                     }
@@ -92,7 +92,7 @@ struct CSVDropzone: View {
             return .handled
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("importPage.dropzoneAria"))
+        .accessibilityLabel(strings.t(.importPageDropzoneAria))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { isPickerPresented = true }
         // `data-dropzone`: this drop is the dropzone's, not the screen's.
@@ -151,14 +151,14 @@ struct ImportCustomSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
-                Text(strings.t("importPage.customConfig"))
+                Text(strings.t(.importPageCustomConfig))
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if model.showsSavedSummary {
-                    Button(strings.t("importPage.customParser.edit")) { model.startEditing() }
+                    Button(strings.t(.importPageCustomParserEdit)) { model.startEditing() }
                         .buttonStyle(.vision(.outline, size: .sm))
-                    Button(strings.t("importPage.customParser.delete"), role: .destructive) {
+                    Button(strings.t(.importPageCustomParserDelete), role: .destructive) {
                         model.requestParserDelete()
                     }
                     .buttonStyle(.vision(.ghost, size: .sm))
@@ -192,49 +192,49 @@ struct ImportCustomSetup: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(strings.t("importPage.savedParserSummary"))
+        .accessibilityLabel(strings.t(.importPageSavedParserSummary))
     }
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ImportField(label: strings.t("importPage.customParser.name")) {
+            ImportField(label: strings.t(.importPageCustomParserName)) {
                 TextField(
-                    strings.t("importPage.customBankName"),
+                    strings.t(.importPageCustomBankName),
                     text: Binding(get: { model.parserName }, set: { model.parserName = $0 })
                 )
                 .textFieldStyle(.vision)
             }
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 16) {
-                ImportField(label: strings.t("importPage.separator")) {
+                ImportField(label: strings.t(.importPageSeparator)) {
                     VisionSelect(
                         selection: binding(\.separator),
                         options: CSVSeparator.candidates.map { separator in
                             VisionSelectOption(
                                 value: separator, title: CSVSeparator.labelKey(separator).map { strings.t($0) } ?? separator)
                         },
-                        accessibilityLabel: strings.t("importPage.separator"), expands: true)
+                        accessibilityLabel: strings.t(.importPageSeparator), expands: true)
                 }
-                ImportField(label: strings.t("importPage.dateFormat")) {
+                ImportField(label: strings.t(.importPageDateFormat)) {
                     VisionSelect(
                         selection: binding(\.dateFormat),
                         options: CSVFormatOptions.dateFormats.map { option in
                             VisionSelectOption(value: option.value, title: option.label)
                         },
-                        accessibilityLabel: strings.t("importPage.dateFormat"), expands: true)
+                        accessibilityLabel: strings.t(.importPageDateFormat), expands: true)
                 }
-                ImportField(label: strings.t("importPage.numberFormat.label")) {
+                ImportField(label: strings.t(.importPageNumberFormatLabel)) {
                     VisionSelect(
                         selection: binding(\.numberFormat),
                         options: OpenAPI.CsvNumberFormat.allCases.map { format in
                             VisionSelectOption(value: format, title: strings.t(CSVFormatOptions.numberFormatKey(format)))
                         },
-                        accessibilityLabel: strings.t("importPage.numberFormat.label"), expands: true)
-                    Text(strings.t("importPage.numberFormat.hint"))
+                        accessibilityLabel: strings.t(.importPageNumberFormatLabel), expands: true)
+                    Text(strings.t(.importPageNumberFormatHint))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                ImportField(label: strings.t("importPage.encoding")) {
+                ImportField(label: strings.t(.importPageEncoding)) {
                     VisionSelect(
                         selection: Binding(
                             get: { CSVFormatOptions.selectedEncoding(model.config.encoding) },
@@ -242,9 +242,9 @@ struct ImportCustomSetup: View {
                         options: CSVFormatOptions.encodings.map { option in
                             VisionSelectOption(value: option.value, title: option.label)
                         },
-                        accessibilityLabel: strings.t("importPage.encoding"), expands: true)
+                        accessibilityLabel: strings.t(.importPageEncoding), expands: true)
                 }
-                ImportField(label: strings.t("importPage.skipRows")) {
+                ImportField(label: strings.t(.importPageSkipRows)) {
                     HStack(spacing: 6) {
                         TextField(
                             "0",
@@ -255,7 +255,7 @@ struct ImportCustomSetup: View {
                         .textFieldStyle(.vision)
                         .frame(maxWidth: 120)
                         Stepper(
-                            strings.t("importPage.skipRows"),
+                            strings.t(.importPageSkipRows),
                             value: Binding(get: { model.config.skipRows }, set: { model.config.skipRows = max(0, $0) }),
                             in: 0...10_000
                         )
@@ -264,7 +264,7 @@ struct ImportCustomSetup: View {
                 }
             }
             columnMapper
-            Text(strings.t("importPage.requiredNote"))
+            Text(strings.t(.importPageRequiredNote))
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
             HStack(spacing: 8) {
@@ -274,7 +274,7 @@ struct ImportCustomSetup: View {
                 .buttonStyle(.vision(.default, size: .sm))
                 .disabled(!model.canSaveParser)
                 if model.isSaved {
-                    Button(strings.t("common.cancel")) { model.cancelEditing() }
+                    Button(strings.t(.commonCancel)) { model.cancelEditing() }
                         .buttonStyle(.vision(.ghost, size: .sm))
                 }
             }
@@ -304,7 +304,7 @@ struct ImportCustomSetup: View {
 
     /// Not mapped, then the headers.
     private func mappingOptions(_ headers: [String], current: String) -> [VisionSelectOption<String>] {
-        var list = [VisionSelectOption(value: "", title: strings.t("importPage.noMapping"))]
+        var list = [VisionSelectOption(value: "", title: strings.t(.importPageNoMapping))]
         for header in options(headers, current: current) {
             list.append(VisionSelectOption(value: header, title: header))
         }
@@ -336,7 +336,7 @@ struct ImportHeadersPanel: View {
         case .hidden:
             EmptyView()
         case .unreadable:
-            Label(strings.t("csvHeaders.unreadable"), systemImage: "exclamationmark.circle")
+            Label(strings.t(.csvHeadersUnreadable), systemImage: "exclamationmark.circle")
                 .font(.footnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(12)
@@ -353,13 +353,13 @@ struct ImportHeadersPanel: View {
         let highlighted = model.highlightedHeaders
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Label(strings.t("csvHeaders.title"), systemImage: "tablecells")
+                Label(strings.t(.csvHeadersTitle), systemImage: "tablecells")
                     .font(.footnote.weight(.medium))
-                Text(strings.t("csvHeaders.columns", ["n": String(preview.headers.count)]))
+                Text(strings.t(.csvHeadersColumns, ["n": String(preview.headers.count)]))
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                 if let detected {
-                    Text(strings.t("csvHeaders.delimiterDetected", ["sep": CSVSeparator.symbol(detected)]))
+                    Text(strings.t(.csvHeadersDelimiterDetected, ["sep": CSVSeparator.symbol(detected)]))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -377,7 +377,7 @@ struct ImportHeadersPanel: View {
                     sampleTable(preview, highlighted: highlighted)
                         .padding(.top, 6)
                 } label: {
-                    Text(strings.t("csvHeaders.sampleRows"))
+                    Text(strings.t(.csvHeadersSampleRows))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(theme.secondaryLabel)
                 }
@@ -479,10 +479,10 @@ struct ImportHistoryCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t("importHistory.title"))
+                        Text(strings.t(.importHistoryTitle))
                             .font(.visionCardTitle)
                             .accessibilityAddTraits(.isHeader)
-                        Text(strings.t("importHistory.desc"))
+                        Text(strings.t(.importHistoryDesc))
                             .font(.body)
                             .foregroundStyle(theme.secondaryLabel)
                     }
@@ -495,8 +495,8 @@ struct ImportHistoryCard: View {
                     }
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .disabled(model.isHistoryFetching)
-                    .accessibilityLabel(strings.t("common.refresh"))
-                    .visionTooltip(strings.t("common.refresh"))
+                    .accessibilityLabel(strings.t(.commonRefresh))
+                    .visionTooltip(strings.t(.commonRefresh))
                 }
                 content
             }
@@ -511,7 +511,7 @@ struct ImportHistoryCard: View {
                 .frame(maxWidth: .infinity, minHeight: 80)
         } else if model.historyBatches.isEmpty {
             VisionEmptyState(
-                symbol: "clock.arrow.circlepath", title: strings.t("importHistory.empty"), compact: true
+                symbol: "clock.arrow.circlepath", title: strings.t(.importHistoryEmpty), compact: true
             ) { EmptyView() }
         } else {
             VStack(spacing: 0) {
@@ -530,11 +530,11 @@ struct ImportHistoryCard: View {
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
                     Spacer()
-                    Button(strings.t("common.previous")) {
+                    Button(strings.t(.commonPrevious)) {
                         Task { await model.showPreviousPage(strings: strings) }
                     }
                     .disabled(!model.canShowPreviousPage)
-                    Button(strings.t("common.next")) {
+                    Button(strings.t(.commonNext)) {
                         Task { await model.showNextPage(strings: strings) }
                     }
                     .disabled(!model.canShowNextPage)
@@ -559,18 +559,18 @@ struct ImportHistoryCard: View {
                 FlowLayout(spacing: 12) {
                     Text(verbatim: batch.adapterName)
                     Text(verbatim: batch.startedText())
-                    Text(strings.t("importPage.imported", ["n": String(batch.rowsImported)]))
+                    Text(strings.t(.importPageImported, ["n": String(batch.rowsImported)]))
                         .foregroundStyle(theme.success)
                     if batch.rowsDuplicate > 0 {
-                        Text(strings.t("importPage.duplicates", ["n": String(batch.rowsDuplicate)]))
+                        Text(strings.t(.importPageDuplicates, ["n": String(batch.rowsDuplicate)]))
                             .foregroundStyle(theme.warning)
                     }
                     if batch.rowsError > 0 {
-                        Text(strings.t("importPage.errors", ["n": String(batch.rowsError)]))
+                        Text(strings.t(.importPageErrors, ["n": String(batch.rowsError)]))
                             .foregroundStyle(theme.destructive)
                     }
                     if batch.transactionsRemaining > 0 {
-                        Text(strings.t("importHistory.remaining", ["n": String(batch.transactionsRemaining)]))
+                        Text(strings.t(.importHistoryRemaining, ["n": String(batch.transactionsRemaining)]))
                     }
                 }
                 .font(.footnote)
@@ -588,7 +588,7 @@ struct ImportHistoryCard: View {
                 Button {
                     resumeReview(id)
                 } label: {
-                    Label(strings.t("importHistory.resumeReview"), systemImage: "doc.text.magnifyingglass")
+                    Label(strings.t(.importHistoryResumeReview), systemImage: "doc.text.magnifyingglass")
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
             }
@@ -600,10 +600,10 @@ struct ImportHistoryCard: View {
                     if rolling {
                         HStack(spacing: 4) {
                             ProgressView().controlSize(.mini)
-                            Text(strings.t("importHistory.rollback"))
+                            Text(strings.t(.importHistoryRollback))
                         }
                     } else {
-                        Label(strings.t("importHistory.rollback"), systemImage: "arrow.uturn.backward")
+                        Label(strings.t(.importHistoryRollback), systemImage: "arrow.uturn.backward")
                     }
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))

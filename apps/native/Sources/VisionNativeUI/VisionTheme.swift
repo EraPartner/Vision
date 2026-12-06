@@ -1,5 +1,5 @@
-import SwiftUI
-import VisionNativeCore
+public import SwiftUI
+public import VisionNativeCore
 
 /// The web app's active theme for SwiftUI: the generated palette of the variant and
 /// appearance the page last reported (`ThemeSelection`, from `splashTheme`).

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Local-only investigations (ADR-229): the route is fixed to the configured Ollama endpoint, so there is

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Observation
 
 /// Year selection and request state. Every displayed tax figure comes from the backend.

@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// Probes the backend's `/health` endpoint so the app can say when it is not running.
 public enum BackendHealth {

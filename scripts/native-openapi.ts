@@ -1919,7 +1919,7 @@ export function generateAPI(
 
   const modelsFile = [
     generatedHeader(SOURCE, COMMAND),
-    "import Foundation",
+    "public import Foundation",
     "",
     "/// The OpenAPI component schemas the allow-listed operations use",
     `/// (\`${ALLOW_LIST}\`). Calendar days are \`CalendarDay\` and timestamps \`Instant\`; numbers are`,
@@ -1935,7 +1935,7 @@ export function generateAPI(
 
   const operationsFile = [
     generatedHeader(SOURCE, COMMAND),
-    "import Foundation",
+    "public import Foundation",
     "",
     "/// One struct per operationId in `" + ALLOW_LIST + "`, in its order.",
     "public enum OpenAPIOperations {",

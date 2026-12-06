@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public struct InsightForecast: Decodable, Equatable, Sendable {
     public struct Actual: Decodable, Equatable, Sendable {

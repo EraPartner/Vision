@@ -1,5 +1,5 @@
+public import SwiftUI
 import AppKit
-import SwiftUI
 
 /// Hosts frozen SwiftUI print content. NSHostingView renders through its layer
 /// tree, which NSPrintOperation does not capture, so printed and PDF output stayed

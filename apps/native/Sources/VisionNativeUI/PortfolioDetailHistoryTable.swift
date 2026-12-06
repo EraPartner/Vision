@@ -18,13 +18,13 @@ struct PortfolioDetailHistoryTable: View {
             if model.historyLoading { ProgressView().frame(maxWidth: .infinity).padding(16) }
             if let error = model.historyError {
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t("common.retry")) { Task { await model.openDetail(id: holding.id) } }
+                Button(strings.t(.commonRetry)) { Task { await model.openDetail(id: holding.id) } }
                     .buttonStyle(.visionOutline)
             }
             if model.historyComplete && model.transactions.isEmpty {
-                VisionEmptyState(symbol: "list.bullet.rectangle", title: strings.t("invDetail.noTransactions")) {
+                VisionEmptyState(symbol: "list.bullet.rectangle", title: strings.t(.invDetailNoTransactions)) {
                     if holding.isActive, let investment = model.investment(id: holding.id) {
-                        Button(strings.t("form.addTransaction.title")) {
+                        Button(strings.t(.formAddTransactionTitle)) {
                             editing.bindTransactions(model.transactions)
                             editing.beginAddTransaction(investment: investment, bookingCurrency: holding.currency)
                         }.buttonStyle(.visionPrimary)
@@ -42,7 +42,7 @@ struct PortfolioDetailHistoryTable: View {
                             LocalTableQuery.uniqueValues(model.transactions, key: key, value: rawValue)
                         }, strings: strings
                     ) {
-                        Text(strings.t("table.noFilterResults"))
+                        Text(strings.t(.tableNoFilterResults))
                     }
                     .bodyMaxHeight(400)
                 }
@@ -52,7 +52,7 @@ struct PortfolioDetailHistoryTable: View {
     private var columns: [LocalDataColumn<PortfolioTransaction>] {
         [
             LocalDataColumn(
-                key: "type", title: strings.t("addPortTxn.type"), width: 170, minWidth: 130,
+                key: "type", title: strings.t(.addPortTxnType), width: 170, minWidth: 130,
                 cell: { transaction in
                     VStack(alignment: .leading, spacing: 5) {
                         VisionBadge(
@@ -64,7 +64,7 @@ struct PortfolioDetailHistoryTable: View {
                     }
                 }),
             LocalDataColumn(
-                key: "note", title: strings.t("addPortTxn.note"), width: 260, minWidth: 180, flexible: true,
+                key: "note", title: strings.t(.addPortTxnNote), width: 260, minWidth: 180, flexible: true,
                 cell: { transaction in
                     VStack(alignment: .leading, spacing: 5) {
                         if let units = transaction.units {
@@ -81,13 +81,13 @@ struct PortfolioDetailHistoryTable: View {
                         }
                         if let note = transaction.note { Text(note).font(.callout).textSelection(.enabled) }
                         if transaction.incomeRecognitionRole == .includedInUnits {
-                            Text(strings.t("portfolio.inKindIncome")).font(.caption).foregroundStyle(
+                            Text(strings.t(.portfolioInKindIncome)).font(.caption).foregroundStyle(
                                 theme.secondaryLabel)
                         }
                     }
                 }),
             LocalDataColumn(
-                key: "amount", title: strings.t("form.addTransaction.amount"), width: 180, minWidth: 150,
+                key: "amount", title: strings.t(.formAddTransactionAmount), width: 180, minWidth: 150,
                 alignment: .trailing,
                 cell: { transaction in
                     let debit = [.buy, .fee, .tax].contains(transaction.type)
@@ -99,12 +99,12 @@ struct PortfolioDetailHistoryTable: View {
                                     ? theme.secondaryLabel : debit ? theme.loss : theme.gain)
                         if let fees = transaction.fees, fees > 0 {
                             Text(
-                                strings.t("invDetail.fee", ["amount": money(fees, currency: transaction.currency)])
+                                strings.t(.invDetailFee, ["amount": money(fees, currency: transaction.currency)])
                             ).font(.caption).foregroundStyle(theme.secondaryLabel)
                         }
                         if let taxes = transaction.taxes, taxes > 0 {
                             Text(
-                                strings.t("invDetail.tax", ["amount": money(taxes, currency: transaction.currency)])
+                                strings.t(.invDetailTax, ["amount": money(taxes, currency: transaction.currency)])
                             ).font(.caption).foregroundStyle(theme.secondaryLabel)
                         }
                     }
@@ -120,7 +120,7 @@ struct PortfolioDetailHistoryTable: View {
                                 Image(systemName: "pencil")
                             }.buttonStyle(.vision(.ghost, size: .iconSm))
                                 .accessibilityLabel(
-                                    strings.t("aria.editTransaction") + ": " + label(transaction.type.rawValue) + " · "
+                                    strings.t(.ariaEditTransaction) + ": " + label(transaction.type.rawValue) + " · "
                                         + VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)
                                 )
                                 .disabled(!model.historyComplete || model.historyLoading)
@@ -130,7 +130,7 @@ struct PortfolioDetailHistoryTable: View {
                                 Image(systemName: "trash")
                             }
                             .buttonStyle(.vision(.ghost, size: .iconSm)).accessibilityLabel(
-                                strings.t("aria.deleteTransaction") + ": " + label(transaction.type.rawValue) + " · "
+                                strings.t(.ariaDeleteTransaction) + ": " + label(transaction.type.rawValue) + " · "
                                     + VisionFormat.appDate(transaction.date, format: shell.settings.dateFormat)
                             )
                             .disabled(!model.historyComplete || model.historyLoading)

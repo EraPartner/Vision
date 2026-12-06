@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// The API calls of the Import & export page (apps/frontend/src/lib/api/imports.ts and
 /// info.ts), so tests can use a fake.

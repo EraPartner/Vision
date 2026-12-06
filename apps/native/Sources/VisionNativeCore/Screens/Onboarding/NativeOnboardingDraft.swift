@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum NativeOnboardingStep: String, Codable, CaseIterable, Sendable {
     case welcome, overview, categories, bank

@@ -17,15 +17,15 @@ struct NativeShellUnavailableView: View {
                 // print/PDF renderer (and its structure test) always captures.
                 VStack(spacing: 8) {
                     ProgressView().accessibilityHidden(true)
-                    Text(strings.t("common.loading"))
+                    Text(strings.t(.commonLoading))
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                Text(strings.t("common.error")).font(.title3).accessibilityAddTraits(.isHeader)
+                Text(strings.t(.commonError)).font(.title3).accessibilityAddTraits(.isHeader)
                 // ErrorBoundary's fallback: Retry, then Reload page.
                 HStack(spacing: 8) {
-                    if let retry { Button(strings.t("common.retry"), action: retry).buttonStyle(.visionPrimary) }
-                    if let reload { Button(strings.t("common.reload"), action: reload).buttonStyle(.visionOutline) }
+                    if let retry { Button(strings.t(.commonRetry), action: retry).buttonStyle(.visionPrimary) }
+                    if let reload { Button(strings.t(.commonReload), action: reload).buttonStyle(.visionOutline) }
                 }
             }
         }

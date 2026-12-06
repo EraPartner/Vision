@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum RebalancePreset: String, CaseIterable, Codable, Sendable {
     case sixtyForty = "sixty_forty"
