@@ -69,7 +69,7 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     private var restoreSwitchOwnedThisLaunch = false
     /// `startupRestoreRecovery`: the one coordinated recovery per launch. A failure stays
     /// memoized, so every later start fails closed too.
-    private var startupRestoreRecovery: Task<Void, Error>?
+    private var startupRestoreRecovery: Task<Void, any Error>?
 
     public init(
         layout: RuntimeLayout,

@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// A request-body field that distinguishes "leave unchanged" (`absent`, the key is omitted)
 /// from "clear the stored value" (`null`, an explicit JSON `null`) and "set" (`value`).

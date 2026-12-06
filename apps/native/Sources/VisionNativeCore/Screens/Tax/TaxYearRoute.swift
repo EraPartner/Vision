@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The tax-only URL adoption and mirror rules from useTaxYearParam.ts.
 public enum TaxYearRoute {

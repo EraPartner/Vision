@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The sorted distinct x keys of a set of chart series, and each key's position. Charts need
 /// both on every body pass and on every pointer move, and building them sorts every key, so a

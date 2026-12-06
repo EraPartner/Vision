@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public enum TaxProfileStep: String, CaseIterable, Sendable {
     case household, income, home, incomeSources, exemptions, region

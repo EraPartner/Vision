@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// A database connection the app opens besides the Bun backend's: the in-process Swift
 /// backend's (ADR-270). `NativeRuntime` treats it as a second writer of the database file:

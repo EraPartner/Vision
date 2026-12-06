@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Sankey layout, a port of the web app's `sankeyLayout.ts` (ADR-245), itself a port of
 /// d3-sankey 0.12.3's `sankey()` with `justify` alignment, default node and link order and six

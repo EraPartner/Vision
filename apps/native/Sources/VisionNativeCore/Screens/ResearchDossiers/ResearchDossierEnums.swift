@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// How a piece of evidence relates to the thesis. The dossier decoder rejects `.unknown`, as it always rejected other values.
 public enum ResearchDossierStance: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {

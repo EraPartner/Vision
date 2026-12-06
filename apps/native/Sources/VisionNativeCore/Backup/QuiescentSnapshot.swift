@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The runtime half a consistent backup capture drives (`SnapshotRuntime` in
 /// `packaging/electron/backup/quiescent-snapshot.ts`).
@@ -17,7 +17,7 @@ public enum QuiescentSnapshot {
     public static func capture<T: Sendable>(
         _ runtime: any SnapshotRuntime, _ capture: @Sendable () async throws -> T
     ) async throws -> T {
-        let captured: Result<T, Error>
+        let captured: Result<T, any Error>
         do {
             try await runtime.stop()
             captured = .success(try await capture())

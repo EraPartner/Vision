@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The original localStorage values; SDK callers supply the retained web-storage bridge.
 @MainActor public struct NativeShellNotificationStorage {

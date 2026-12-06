@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public protocol ResearchChartBuilderService: ResearchService {
     func researchMacroSearch(query: String) async throws -> ResearchSnapshot<ResearchMacroSearchData>

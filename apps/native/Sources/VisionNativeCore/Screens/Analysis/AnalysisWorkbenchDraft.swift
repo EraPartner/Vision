@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Editable extension-pack structure. Expressions and all numeric input text are sent to
 /// the TypeScript evaluator unchanged; this type only assembles and validates controls.

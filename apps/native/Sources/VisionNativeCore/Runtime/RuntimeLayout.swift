@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Vision Native's application-data layout. Below the data directory it is the same as
 /// `createNativeRuntime` in `packaging/electron/runtime/native.ts` (`NativeRuntimePaths`),

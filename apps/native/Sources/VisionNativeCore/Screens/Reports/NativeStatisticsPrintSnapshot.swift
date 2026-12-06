@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public struct NativeStatisticsPrintLocalState: Equatable, Sendable {
     public var rollingAverage = false

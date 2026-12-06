@@ -13,7 +13,7 @@ import Observation
     public var didError: (@MainActor (any Error) -> Void)?
     @ObservationIgnored private let service: any AIChatService
     @ObservationIgnored private let now: @Sendable () -> Date
-    @ObservationIgnored private var tasks: [AiConversationID: Task<AIChatComplete, Error>] = [:]
+    @ObservationIgnored private var tasks: [AiConversationID: Task<AIChatComplete, any Error>] = [:]
     @ObservationIgnored private var generations: [AiConversationID: UUID] = [:]
     @ObservationIgnored private var revisions: [AiConversationID: Int] = [:]
     @ObservationIgnored private var detailUse: [AiConversationID: Int] = [:]
@@ -197,7 +197,7 @@ import Observation
             didError?(error)
         }
     }
-    private static func isAlreadyComplete(_ error: Error) -> Bool {
+    private static func isAlreadyComplete(_ error: any Error) -> Bool {
         if case .terminal(_, let code) = error as? AIChatStreamError { return code == "TURN_ALREADY_COMPLETE" }
         if case .client(let value) = error as? APIError { return value.code.rawValue == "TURN_ALREADY_COMPLETE" }
         return false

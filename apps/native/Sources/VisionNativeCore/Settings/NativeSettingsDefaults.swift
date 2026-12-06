@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public enum NativeSettingsDefaults {
     /// About Reset replaces these envelopes, including dropping unknown fields, just like the source store.

@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// An ISO 4217 style currency code: exactly three ASCII capital letters (`^[A-Z]{3}$`, the
 /// pattern of `CurrencyCode` in `packages/types/src/brands.ts`). Decoding rejects anything

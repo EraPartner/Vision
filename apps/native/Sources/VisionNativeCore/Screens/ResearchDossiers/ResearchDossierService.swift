@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public protocol DossiersService: Sendable {
     func listDossiers(offset: Int) async throws -> ResearchDossierListPage

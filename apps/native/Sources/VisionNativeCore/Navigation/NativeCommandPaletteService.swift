@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public protocol NativeCommandPaletteService: Sendable {
     func paletteRecipients(query: String) async throws -> [OpenAPI.Recipient]

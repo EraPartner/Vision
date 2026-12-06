@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public protocol NativeSettingsAIService: Sendable {
     func settingsAIInvalidateReads(_ keys: [String]) async

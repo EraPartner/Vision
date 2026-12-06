@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Forecast-specific additions leave existing ResearchService implementations unchanged.
 public protocol ForecastService: ResearchService {

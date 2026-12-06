@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public enum AnalysisValueDisplayMode: String, CaseIterable, Sendable {
     case exact, formatted, raw

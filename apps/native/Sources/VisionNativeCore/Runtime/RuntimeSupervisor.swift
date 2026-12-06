@@ -82,7 +82,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     private let logger: any RuntimeLogging
     public private(set) var phase: RuntimePhase = .idle
     private var runtime: NativeRuntime?
-    private var launchTask: Task<URL, Error>?
+    private var launchTask: Task<URL, any Error>?
     /// Whether the in-process backend's background work has started; it starts once per
     /// process, on the first launch that opened the database.
     private var backgroundWorkStarted = false
@@ -170,7 +170,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
                 logger.log("log", "[runtime] launch interrupted by quit: \(error)")
                 throw Self.shuttingDownError
             }
-            let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            let reason = (error as? any LocalizedError)?.errorDescription ?? error.localizedDescription
             logger.log("error", "[runtime] launch failed: \(error)")
             enter(.failed(reason))
             throw error

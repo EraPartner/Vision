@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public protocol PortfolioService: PortfolioWidgetService {
     func portfolioSummary(currency: CurrencyCode, includeArchived: Bool) async throws -> PortfolioSummaryData

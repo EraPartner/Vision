@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// A one-tap chart builder arrangement. A preset this client does not know changes nothing.
 public enum ResearchChartBuilderPreset: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {

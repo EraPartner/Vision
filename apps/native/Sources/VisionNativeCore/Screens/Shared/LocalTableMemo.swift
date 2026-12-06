@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Keeps the rows a `LocalTableQuery` produced (searched, filtered and sorted) while the source
 /// rows, the query and the caller's context are unchanged. A table asks for its rows on every

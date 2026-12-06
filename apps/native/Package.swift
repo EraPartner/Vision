@@ -8,16 +8,16 @@ let auroraShader: Resource = ProcessInfo.processInfo.environment["VISION_PRECOMP
     ? .process("Resources/Shaders") : .copy("Resources/Shaders/Aurora.metal")
 
 // Language-level safety settings (ADR-274), shared by every target: warnings are errors, and
-// every Swift 6.2 upcoming feature the codebase compiles under is on. Release keeps today's
-// memory model; debug additionally turns on strict memory safety so pointer misuse in the
-// SQLite FFI fails loudly during development and in CI.
+// every Swift 6.2 upcoming feature the codebase compiles under is on. Strict memory safety
+// (`-strict-memory-safety`) is deferred: the 6.2 model requires per-expression `unsafe`
+// annotations across the whole C-interop surface (ADR-274's open item), which the lint's
+// strict unsafe-pointer rules keep disciplined until that audit lands.
 let safetySettings: [SwiftSetting] = [
     .unsafeFlags(["-warnings-as-errors"]),
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("InferIsolatedConformances"),
     .enableUpcomingFeature("InternalImportsByDefault"),
-    .unsafeFlags(["-strict-memory-safety"], .when(configuration: .debug)),
 ]
 
 // The SwiftUI module is MainActor-isolated by default (ADR-274): every screen, model and

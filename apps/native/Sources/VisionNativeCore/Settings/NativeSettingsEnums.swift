@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 // The string-valued `app_settings` fields as types. Each keeps the raw value the web app stores, so a
 // persisted settings document is unchanged, and decodes any other value to `.unknown` instead of

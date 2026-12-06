@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The `t(key, vars)` of the web app for native screens. `VisionNativeUI.CatalogStrings`
 /// reads the generated String Catalog; tests use a dictionary.

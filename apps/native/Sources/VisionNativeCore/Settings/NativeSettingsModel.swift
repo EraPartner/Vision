@@ -52,7 +52,7 @@ public final class NativeSettingsModel {
     @ObservationIgnored private var recipientsFetchedAt: Date?
     @ObservationIgnored private var timers: [SettingKey: Task<Void, Never>] = [:]
     @ObservationIgnored private var pendingDrafts: [SettingKey: TaxValue] = [:]
-    @ObservationIgnored private var acceptedWrites: [UUID: Task<NativeSettingsRecord, Error>] = [:]
+    @ObservationIgnored private var acceptedWrites: [UUID: Task<NativeSettingsRecord, any Error>] = [:]
     @ObservationIgnored private var restoreDrain: Task<Void, Never>?
     @ObservationIgnored private var restoreResume: Task<Void, Never>?
     @ObservationIgnored private var retired = false

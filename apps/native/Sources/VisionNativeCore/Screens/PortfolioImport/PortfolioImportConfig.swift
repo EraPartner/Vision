@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The specialised statement formats the server's portfolio parser knows (`portfolio_format`).
 public enum PortfolioImportFormat: String, Codable, CaseIterable, Sendable {

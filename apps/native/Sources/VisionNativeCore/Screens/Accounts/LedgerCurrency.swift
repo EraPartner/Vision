@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Currency helpers the ledger screens (accounts, transactions, planned payments, owes,
 /// categories, recipients, exchange rates, home, net worth, statistics) share.

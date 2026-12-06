@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public enum ResearchMarketRegion: String, CaseIterable, Sendable, Identifiable {
     case worldwide, usa, europe, asia, japan, latam

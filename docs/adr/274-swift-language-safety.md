@@ -84,10 +84,12 @@ cannot enforce. This ADR flips every remaining switch, one build configuration a
    targets stay nonisolated by default: their types are shared across executors by design,
    and inferring MainActor there would fight the backend's serialized actor. A further
    migration would need its own pass per target.
-   **Strict memory safety is a debug-only setting**: `-strict-memory-safety` through
-   `.unsafeFlags(..., .when(configuration: .debug))`, so pointer misuse in the FFI fails
-   loudly in development, tests and CI; release keeps today's memory model. The flags are
-   per-target in the manifest, so the manifest is the source of truth.
+   **Strict memory safety is deferred with a reason**: `-strict-memory-safety` does not
+   compile — the 6.2 model requires per-expression `unsafe` annotations across the whole
+   C-interop surface (CommonCrypto/scrypt, the SQLite FFI, getaddrinfo/getifaddrs; hundreds
+   of sites in ~40 files), an audit this pass does not do blind. The strict unsafe-pointer
+   lint rules (item 6) carry the containment discipline; the follow-up marks the FFI's
+   declarations `unsafe` file by file and then turns the flag on, debug-only.
    The `sending`, `isolated` and `@concurrent` parameter modifiers are adopted where the
    code already needed them for region reasoning; no untyped executor hop was added.
 
@@ -191,8 +193,8 @@ cannot enforce. This ADR flips every remaining switch, one build configuration a
   and in the pre-commit hook.
 - VisionNativeUI compiles as a MainActor-isolated module; adding cross-executor work there
   now reads as an explicit `nonisolated` opt-out instead of an implicit default.
-- Debug builds (development, tests, CI) enforce strict memory safety; release builds are
-  byte-for-byte what they were.
+- Strict memory safety stays deferred (the one flag this ADR could not adopt); the `unsafe`
+  marker audit of the C-interop surface is the follow-up that unlocks it, debug-only.
 - The baseline entries of item 12 are debt with a direction: down. Lower them with
   `bun scripts/native-lint.ts --update-baseline` as sites are converted.
 - The TSan job is required on every Swift diff, so a CI-green PR has both the static

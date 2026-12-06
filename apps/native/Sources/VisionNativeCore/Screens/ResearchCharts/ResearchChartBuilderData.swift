@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public struct ResearchMacroSearchItem: Codable, Equatable, Sendable, Identifiable {
     public let raw: TaxValue

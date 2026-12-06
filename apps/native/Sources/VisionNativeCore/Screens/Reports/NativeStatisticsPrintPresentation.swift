@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// An isolated graph holding captured values. Preparation never invokes a service or rebuilds
 /// a saved-chart dataset; the renderer receives no references to the active page's models.

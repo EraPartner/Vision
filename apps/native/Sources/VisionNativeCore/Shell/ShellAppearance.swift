@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// An HSL colour from CSS component strings ("158 64% 52%").
 public struct HSLColor: Equatable, Sendable {

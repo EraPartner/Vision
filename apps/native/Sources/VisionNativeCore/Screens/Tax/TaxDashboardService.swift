@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public protocol TaxDashboardService: Sendable {
     func homeExclusions(scope: String) async throws -> InsightExclusions

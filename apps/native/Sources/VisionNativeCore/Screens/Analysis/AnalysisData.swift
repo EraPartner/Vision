@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public typealias AnalysisValue = TaxValue
 public typealias AnalysisRow = [String: AnalysisValue]

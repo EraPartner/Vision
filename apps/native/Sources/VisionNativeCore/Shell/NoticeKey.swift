@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The notices that replace their predecessor instead of stacking (`NativeNoticeCenter.publish`'s
 /// `replacementKey`), the native counterpart of Sonner's toast `id`. The raw values are the ids the

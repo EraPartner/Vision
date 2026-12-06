@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 extension JSONValue {
     /// Single-line JSON with sorted keys, for replies and persisted payloads.

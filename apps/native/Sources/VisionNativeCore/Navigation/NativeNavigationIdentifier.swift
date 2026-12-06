@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// `Number(useParams().id)` for the opt-in native router. Binary64 coercion is
 /// confined to route identifier text; financial values continue to use Decimal.

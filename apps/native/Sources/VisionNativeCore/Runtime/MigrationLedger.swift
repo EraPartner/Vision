@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The migration version of a payload and of a database, ported from
 /// `packagedMigrationVersion` and `PendingSchemaUpgrade` in

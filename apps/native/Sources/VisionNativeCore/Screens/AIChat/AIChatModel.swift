@@ -479,7 +479,7 @@ import Observation
         placeholderDetail = nil
         mode = .chat
     }
-    private func showNotice(_ key: String, error: Error? = nil) {
+    private func showNotice(_ key: String, error: any Error? = nil) {
         noticeID += 1
         notice = .init(
             id: noticeID, kind: error == nil ? .success : .error, key: key, detail: error?.localizedDescription)

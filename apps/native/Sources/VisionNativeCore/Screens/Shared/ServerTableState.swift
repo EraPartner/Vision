@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The server-mode parts of `VirtualDataTable` (apps/frontend/src/components/shared/
 /// VirtualDataTable.tsx) that later server-paged screens share: the sort cycle sent to the

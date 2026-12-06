@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Isolated presentation graph for existing section views. Its only services return frozen values;
 /// the inert API client has no backend URL, and local dismissal storage is in memory.

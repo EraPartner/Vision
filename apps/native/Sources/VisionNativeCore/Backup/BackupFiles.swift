@@ -16,17 +16,17 @@ public struct BackupFailure: Error, Equatable, Sendable, LocalizedError, CustomS
 }
 
 /// `String(err)` for the `error` field of a `{ success: false, error }` result.
-public func backupErrorString(_ error: Error) -> String {
+public func backupErrorString(_ error: any Error) -> String {
     "Error: \(backupErrorMessage(error))"
 }
 
 /// `err.message`.
-public func backupErrorMessage(_ error: Error) -> String {
+public func backupErrorMessage(_ error: any Error) -> String {
     switch error {
     case let failure as BackupFailure: return failure.message
     case let runtime as NativeRuntimeError: return runtime.message
     case let process as ProcessRunError: return process.message
-    case let localized as LocalizedError: return localized.errorDescription ?? String(describing: error)
+    case let localized as any LocalizedError: return localized.errorDescription ?? String(describing: error)
     default: return (error as NSError).localizedDescription
     }
 }

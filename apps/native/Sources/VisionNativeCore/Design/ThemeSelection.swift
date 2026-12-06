@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The web app's active theme as native screens use it: the variant and the resolved
 /// appearance, plus the colorblind-safe gain/loss skin from `app_settings`.

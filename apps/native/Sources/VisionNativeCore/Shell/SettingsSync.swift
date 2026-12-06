@@ -65,7 +65,7 @@ public struct SettingsResponse: Equatable, Sendable {
 public actor SettingsWriter {
     private let transport: any SettingsTransport
     private var baselines: [SettingKey: JSONValue] = [:]
-    private var pending: [SettingKey: Task<JSONValue, Error>] = [:]
+    private var pending: [SettingKey: Task<JSONValue, any Error>] = [:]
     private enum Lifetime: Equatable { case active, suspended, retired }
     private var lifetime = Lifetime.active
     private var permissions: [UUID: CheckedContinuation<Void, any Error>] = [:]

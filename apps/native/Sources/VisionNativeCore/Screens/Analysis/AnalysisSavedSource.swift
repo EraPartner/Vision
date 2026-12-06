@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public struct AnalysisSavedSource: Equatable, Sendable {
     public let mode: AnalysisMode

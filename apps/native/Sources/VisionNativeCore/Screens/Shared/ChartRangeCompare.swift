@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The range of a chart's range compare, normalized so it always reads earlier to later.
 public struct ChartScrubRange: Equatable, Sendable {

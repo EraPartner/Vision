@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 public enum AnalysisMonitorInput: String, Sendable { case title, target, field, threshold, interval, cooldown }
 public struct AnalysisMonitorDraft: Equatable, Sendable {

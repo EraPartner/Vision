@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The shared TypeScript engine owns every calculation, including per-partner assessment.
 public protocol TaxComputationService: Sendable {

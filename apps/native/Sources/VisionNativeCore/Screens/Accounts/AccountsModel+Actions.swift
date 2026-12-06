@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 // The dialogs of `/accounts` and `/accounts/:id` and their writes.
 extension AccountsModel {
