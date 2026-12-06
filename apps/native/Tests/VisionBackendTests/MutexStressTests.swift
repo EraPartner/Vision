@@ -51,7 +51,8 @@ import VisionNativeCore
             for _ in 0..<10 {
                 group.addTask {
                     for pattern in patterns {
-                        #expect(try SQLText.regexpMatch(pattern, pattern))
+                        let matched = try SQLText.regexpMatch(pattern, pattern)
+                        #expect(matched)
                     }
                 }
             }
@@ -65,7 +66,8 @@ import VisionNativeCore
             for _ in 0..<10 {
                 group.addTask {
                     for query in queries {
-                        #expect(try SQLFullText.match("needle text", query))
+                        let parsed = try SQLFullText.match("needle text", query)
+                        #expect(parsed)
                     }
                 }
             }
