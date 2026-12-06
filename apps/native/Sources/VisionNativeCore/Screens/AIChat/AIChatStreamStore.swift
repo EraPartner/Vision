@@ -160,8 +160,8 @@ import Observation
         touch(id)
         synchronizeActiveIDs()
         let service = service
-        let task = Task { [weak self] in
-            try await service.chatStream(request) { event in
+        let task = Task { [self] in
+            try await service.chatStream(request) { [weak self] event in
                 await self?.receive(event, id: id, generation: generation)
             }
         }

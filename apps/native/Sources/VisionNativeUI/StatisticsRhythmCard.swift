@@ -67,7 +67,7 @@ struct StatisticsRhythmCard: View {
             }
             .padding(.top, 12)
             Text(
-                "\(Text(strings.t("statsPage.rhythm.netIn", ["month": label(shown.id)]))\(Text(previous == nil ? "" : " · " + strings.t("statsPage.rhythm.vsPrevious")).foregroundStyle(theme.tertiaryLabel)))"
+                "\(Text(strings.t("statsPage.rhythm.netIn", ["month": label(shown.id)])))\(Text(previous == nil ? "" : " · " + strings.t("statsPage.rhythm.vsPrevious")).foregroundStyle(theme.tertiaryLabel)))"
             )
                 .font(.callout)
                 .foregroundStyle(theme.secondaryLabel)
