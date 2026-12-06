@@ -177,6 +177,25 @@ import Testing
         }
     }
 
+    /// Through the linked SQLite: a double bound to a TEXT column via `textAffinity` stores the
+    /// recorder's text whatever the system SQLite renders; other values bind unchanged.
+    @Test func textAffinityStoresTheRecordersText() throws {
+        let connection = try SQLiteConnection(path: ":memory:")
+        try connection.execute("CREATE TABLE t (v TEXT)")
+        let cases: [(SQLValue, SQLValue)] = [
+            (.real(9_007_199_254_740_992), .text("9007199254740992.0")),
+            (.real(0.1 + 0.2), .text("0.30000000000000004")),
+            (.real(5e-324), .text("4.9406564584124654e-324")),
+            (.real(7), .text("7.0")),
+            (.text("memo"), .text("memo")),
+            (.null, .null),
+        ]
+        for (bound, stored) in cases {
+            let rows = try connection.query("INSERT INTO t VALUES (?) RETURNING v", [SQLiteRealText.textAffinity(bound)])
+            #expect(rows.first?.first == stored, "\(bound)")
+        }
+    }
+
     @Test func refusesNonFiniteValues() {
         #expect(SQLiteRealText.render(.nan) == nil)
         #expect(SQLiteRealText.render(.infinity) == nil)

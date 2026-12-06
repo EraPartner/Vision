@@ -9,6 +9,13 @@ enum SQLiteRealText {
     private static let zero: Character = "0"
     private static let point: Character = "."
 
+    /// A value bound to a column of TEXT affinity: a double becomes the text SQLite 3.53 stores
+    /// for it, anything else is bound as it is.
+    static func textAffinity(_ value: SQLValue) -> SQLValue {
+        if case .real(let number) = value, let text = render(number) { return .text(text) }
+        return value
+    }
+
     /// `%!.17g` of a finite double; nil for NaN and the infinities.
     static func render(_ value: Double) -> String? {
         guard value.isFinite else { return nil }

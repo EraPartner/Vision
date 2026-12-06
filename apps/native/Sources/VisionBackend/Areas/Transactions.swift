@@ -883,11 +883,11 @@ enum TransactionsArea {
                     .integer(Int64(account)),
                     looseSQL(data["recipient_id"]),
                     decimalText(data["amount"]),
-                    looseSQL(try uppercasedText(data["memo"]) ?? .null),
+                    textSQL(try uppercasedText(data["memo"]) ?? .null),
                     looseSQL(orNull(data["currency"]).map { .string($0.javaScriptString.uppercased()) }
                         ?? .string("EUR")),
                     looseSQL(data["category_id"]),
-                    looseSQL(data["comment"]),
+                    textSQL(data["comment"]),
                 ])
             guard let inserted else { throw UnhandledJSError("Transaction insert did not return a row") }
             let id = TransactionID(rawValue: try inserted.integerId("id"))
@@ -954,6 +954,15 @@ enum TransactionsArea {
     }
 
     // MARK: - PATCH /:id (update, port 11)
+
+    /// The updatable columns of TEXT affinity that bind the raw value.
+    static let textColumns: Set<String> = ["memo", "currency", "comment"]
+
+    /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
+    /// it, so the stored text does not depend on the system SQLite version.
+    static func textSQL(_ value: JSValue?) throws -> SQLValue {
+        SQLiteRealText.textAffinity(try looseSQL(value))
+    }
 
     /// The columns `sanitizeUpdateFields("transactions", …)` allows.
     static let updatableColumns: Set<String> = [
@@ -1168,10 +1177,10 @@ enum TransactionsArea {
                     if let text = value.stringValue {
                         changes.append((column, .text(try session.time.dateInputText(text))))
                     } else {
-                        changes.append((column, try looseSQL(value)))
+                        changes.append((column, try textSQL(value)))
                     }
                 } else {
-                    changes.append((column, try looseSQL(value)))
+                    changes.append((column, try textColumns.contains(column) ? textSQL(value) : looseSQL(value)))
                 }
             }
             if !changes.isEmpty {

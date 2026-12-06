@@ -317,11 +317,10 @@ enum InvestmentWrites {
         }
     }
 
-    /// A raw value bound to a TEXT column: `looseSQL`, except a number binds the text SQLite 3.53
-    /// stores for a double, so the stored text does not depend on the system SQLite version.
+    /// A raw value bound to a TEXT column: `looseSQL`, except a double binds the text SQLite 3.53
+    /// stores for it, so the stored text does not depend on the system SQLite version.
     static func textSQL(_ value: JSValue?) throws -> SQLValue {
-        if case .number(let number)? = value, let text = SQLiteRealText.render(number) { return .text(text) }
-        return try PlannedArea.looseSQL(value)
+        SQLiteRealText.textAffinity(try PlannedArea.looseSQL(value))
     }
 
     /// The write plugin's `canonicalDecimal` for a NUMERIC(p, s) column: a number prints as
