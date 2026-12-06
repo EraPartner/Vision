@@ -42,13 +42,12 @@ struct VisionFieldChrome<Content: View>: View {
 
 /// `VisionFieldChrome` as a modifier, for `TextFieldStyle._body`, which cannot hand its
 /// configuration to a view-builder closure without sending it across isolation.
-nonisolated struct VisionFieldChromeModifier: ViewModifier {
+struct VisionFieldChromeModifier: ViewModifier {
     var isFocused: Bool?
     var horizontalPadding: CGFloat = VisionControlMetrics.fieldHorizontalPadding
     var verticalPadding: CGFloat = 0
     var minHeight: CGFloat = VisionControlMetrics.fieldHeight
     var alignment: Alignment = .leading
-
 
     @Environment(\.visionTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
