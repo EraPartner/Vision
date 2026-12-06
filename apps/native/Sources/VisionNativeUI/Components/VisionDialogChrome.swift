@@ -49,6 +49,22 @@ struct VisionFieldChromeModifier: ViewModifier {
     var minHeight: CGFloat = VisionControlMetrics.fieldHeight
     var alignment: Alignment = .leading
 
+    /// `TextFieldStyle._body` is nonisolated, so the style builds this modifier off the
+    /// main actor; the stored geometry defaults are plain `Sendable` constants.
+    nonisolated init(
+        isFocused: Bool? = nil,
+        horizontalPadding: CGFloat = VisionControlMetrics.fieldHorizontalPadding,
+        verticalPadding: CGFloat = 0,
+        minHeight: CGFloat = VisionControlMetrics.fieldHeight,
+        alignment: Alignment = .leading
+    ) {
+        self.isFocused = isFocused
+        self.horizontalPadding = horizontalPadding
+        self.verticalPadding = verticalPadding
+        self.minHeight = minHeight
+        self.alignment = alignment
+    }
+
     @Environment(\.visionTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var environmentFocus
@@ -108,7 +124,7 @@ struct VisionFieldChromeModifier: ViewModifier {
 /// per prompt with `Text.visionPlaceholder(theme:)`, since a style cannot reach it.
 struct VisionTextFieldStyle: TextFieldStyle {
     // swiftlint:disable:next identifier_name
-    @MainActor func _body(configuration: TextField<Self._Label>) -> some View {
+    func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.textFieldStyle(.plain).modifier(VisionFieldChromeModifier())
     }
 }

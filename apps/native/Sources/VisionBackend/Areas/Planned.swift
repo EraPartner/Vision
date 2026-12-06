@@ -472,7 +472,7 @@ enum PlannedArea {
         var rows = try page.map(PlannedRow.init)
         var total = 0
         if let count = page.first.flatMap({ try? $0.optionalText("total_count") }) {
-            total = JavaScriptInteger.parse(count)
+            total = Int(JavaScriptInteger.parse(count) ?? 0)
         } else if page.isEmpty {
             if let row = try session.row(
                 """
@@ -481,7 +481,7 @@ enum PlannedArea {
                 """, clause.arguments),
                 let count = try row.optionalText("count")
             {
-                total = JavaScriptInteger.parse(count)
+                total = Int(JavaScriptInteger.parse(count) ?? 0)
             }
         }
         if rows.isEmpty { return (rows, total) }
