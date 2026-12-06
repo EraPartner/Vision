@@ -17,6 +17,7 @@ struct LocalDataColumn<Row>: Identifiable {
     var plainHeader: String?
     /// A titled column that only labels its cells, as the "#" rank column: a plain header
     /// without the sort and filter buttons or the resize handle.
+    var sortable = true
     let cell: (Row) -> AnyView
 
     init<Cell: View>(
