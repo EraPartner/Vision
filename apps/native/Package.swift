@@ -16,10 +16,7 @@ let safetySettings: [SwiftSetting] = [
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("InferIsolatedConformances"),
-    .enableUpcomingFeature("InferSendableFromCaptures"),
-    .enableUpcomingFeature("DisableOutwardActorInference"),
     .enableUpcomingFeature("InternalImportsByDefault"),
-    .enableUpcomingFeature("GlobalActorIsolatedTypesUsability"),
     .unsafeFlags(["-strict-memory-safety"], .when(configuration: .debug)),
 ]
 
