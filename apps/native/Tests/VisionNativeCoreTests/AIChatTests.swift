@@ -45,7 +45,7 @@ struct AIChatTests {
     @Test func actualTypedAdaptersSendExactPageCreatePatchDeleteAndStreamBodies() async throws {
         let transport = ChatWireTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         _ = try await client.chatStatus()
         _ = try await client.chatModels()
         _ = try await client.chatConversations(offset: 50)
@@ -299,7 +299,7 @@ struct AIChatTests {
     @Test func coordinatorOfflineGatesBothStatusLanesButKeepsManualDocumentReadAndRetiresRefresh() async throws {
         let transport = ChatWireTransport()
         let screens = AIChatScreens(
-            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         )
         screens.isOnline = false
         await screens.load(route: NativeRoute(path: "/ai-chat"))
@@ -313,7 +313,7 @@ struct AIChatTests {
     @Test func cancelledCoordinatorEntryDoesNotStartLatePageReadsOrReactivateChildren() async throws {
         let transport = ChatWireTransport()
         let screens = AIChatScreens(
-            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         )
         let entering = Task { await screens.load(route: NativeRoute(path: "/ai-chat")) }
         entering.cancel()

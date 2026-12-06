@@ -11,28 +11,9 @@ enum ShellState: Equatable, Sendable {
 }
 
 enum ShellResolver {
-    /// The debug build's loopback backend override, when one is set and honoured.
-    static var developerOverrideURL: URL? {
-        guard
-            case .use(let url) = BackendLocator.developerOverride(
-                environment: ProcessInfo.processInfo.environment, allowOverride: AppRuntime.isDebugBuild)
-        else { return nil }
-        return url
-    }
-
-    /// Debug builds honour a loopback `VISION_NATIVE_BACKEND_URL` and skip supervision;
-    /// otherwise Vision Native starts its own backend and waits until it is ready.
+    /// Vision Native starts and supervises its own in-process runtime and waits until it is
+    /// ready (ADR-272, ADR-275: no build is pointed at another backend).
     static func resolve(strings: ShellStrings?) async -> ShellState {
-        switch BackendLocator.developerOverride(
-            environment: ProcessInfo.processInfo.environment, allowOverride: AppRuntime.isDebugBuild)
-        {
-        case .use(let url):
-            return await checkOverride(url)
-        case .ignored(let reason):
-            AppRuntime.logger.warning("\(reason, privacy: .public)")
-        case .none:
-            break
-        }
         do {
             let url = try await AppRuntime.supervisor.launch()
             return .ready(url)
@@ -49,22 +30,6 @@ enum ShellResolver {
             return message
         }
         return strings?.t("app.preMigrationBackupFailed", ["error": message], fallback: message) ?? message
-    }
-
-    /// The developer override must answer `GET /health` with 200.
-    private static func checkOverride(_ baseURL: URL) async -> ShellState {
-        let healthURL = BackendHealth.healthURL(baseURL: baseURL)
-        do {
-            let status = try await BackendHealth.status(baseURL: baseURL)
-            guard status == 200 else {
-                return .unavailable("\(healthURL.absoluteString) answered HTTP \(status).")
-            }
-            return .ready(baseURL)
-        } catch {
-            return .unavailable(
-                "The backend is not running at \(healthURL.absoluteString): \(error.localizedDescription)"
-            )
-        }
     }
 }
 

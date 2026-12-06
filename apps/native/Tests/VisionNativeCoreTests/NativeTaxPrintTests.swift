@@ -96,7 +96,7 @@ private actor NativeTaxPrintTransport: APITransport {
     }
     @Test func captureUsesActiveLoadedYearWidgetsAndLocalViewStateWithoutNewReads() async throws {
         let transport = NativeTaxPrintTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
         let tax = TaxScreens(client: client)
         let shell = NativeShellModelTests().makeModel(recorder: ShellRecorder(), tax: tax)
         shell.show(NativeRoute("/tax?year=2025")!)

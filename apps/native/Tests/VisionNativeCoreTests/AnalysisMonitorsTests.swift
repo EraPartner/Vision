@@ -92,9 +92,9 @@ struct AnalysisMonitorsDataTests {
         #expect(body == .object(["enabled": .bool(false)]))
         #expect(requests[5].method == .patch && requests[6].method == .post && requests[8].method == .delete)
     }
-    @Test func postCreateIsNotAutomaticallyRetriedAfterALostAcknowledgement() async throws {
+    @Test func postCreateSendsOneRequestAfterALostAcknowledgement() async throws {
         let transport = MonitorTestTransport(loseCreate: true)
-        let client = monitorClient(transport, retries: 3)
+        let client = monitorClient(transport)
         var draft = AnalysisMonitorDraft()
         draft.title = "Rule"
         draft.savedAnalysisId = monitorTargetID
@@ -397,8 +397,8 @@ private func monitorAnalysisValue() -> TaxValue {
         ]),
     ])
 }
-private func monitorClient(_ transport: MonitorTestTransport, retries: Int = 0) -> APIClient {
-    APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: retries)
+private func monitorClient(_ transport: MonitorTestTransport) -> APIClient {
+    APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
 }
 private func monitorPage(_ items: [TaxValue], offset: Int = 0, limit: Int = 200, unread: Int? = nil) -> TaxValue {
     var value: TaxValue = .object([

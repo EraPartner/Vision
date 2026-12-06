@@ -160,7 +160,7 @@ struct AnalysisWorkbenchTests {
         -> AnalysisWorkbenchModel
     {
         AnalysisWorkbenchModel(
-            service: APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0),
+            service: APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport),
             previewDelay: delay)
     }
     private func configure(_ model: AnalysisWorkbenchModel, result: AnalysisResult, stale: Bool = false) {

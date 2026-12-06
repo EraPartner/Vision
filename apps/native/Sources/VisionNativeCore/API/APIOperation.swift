@@ -10,13 +10,6 @@ public enum HTTPMethod: String, Sendable, CaseIterable {
     case head = "HEAD"
     case options = "OPTIONS"
 
-    /// The methods `apiRequest` in apps/frontend/src/lib/api/client.ts retries.
-    public var isIdempotent: Bool {
-        switch self {
-        case .get, .put, .delete, .head, .options: return true
-        case .post, .patch: return false
-        }
-    }
 }
 
 /// One OpenAPI operation. `scripts/native-openapi.ts` generates a conforming struct per

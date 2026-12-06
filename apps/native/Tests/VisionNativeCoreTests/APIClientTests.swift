@@ -29,25 +29,14 @@ actor FakeTransport: APITransport {
     }
 }
 
-/// Records the backoff delays instead of sleeping.
-actor SleepRecorder {
-    private(set) var delays: [Duration] = []
-    func record(_ delay: Duration) { delays.append(delay) }
-}
-
 @Suite struct APIClientTests {
     static let base = URL(string: "http://127.0.0.1:54331")!
     static let ratesBody = #"""
         {"ok":true,"data":{"total_rates":2,"rates":[{"currency":"USD","rate_to_eur":0.92,"rate_date":"2026-10-09","fetched_at":"2026-10-09T15:05:00.000Z"}],"fallback_rates":{"EUR":1,"USD":0.9},"source":"database","is_stale":false,"last_fetched_at":"2026-10-09T15:05:00.000Z"}}
         """#
 
-    func client(
-        _ transport: FakeTransport, sleeper: SleepRecorder = SleepRecorder(),
-        base: URL? = APIClientTests.base
-    ) -> APIClient {
-        APIClient(
-            baseURL: { base }, transport: transport,
-            sleep: { await sleeper.record($0) }, jitter: { 0.5 }, requestId: { "req-1" })
+    func client(_ transport: FakeTransport, base: URL? = APIClientTests.base) -> APIClient {
+        APIClient(baseURL: { base }, transport: transport, requestId: { "req-1" })
     }
 
     @Test func sendsTheHeadersOfApiRequestAndUnwrapsTheEnvelope() async throws {
@@ -65,25 +54,21 @@ actor SleepRecorder {
         #expect(request.headers["Content-Type"] == "application/json")
         #expect(request.headers["X-Request-Id"] == "req-1")
         #expect(request.headers["Authorization"] == nil)
-        #expect(request.timeout == 30)
         #expect(request.body == nil)
     }
 
-    @Test func metadataSurvivesAnIdempotentRetryWithoutChangingTheDataContract() async throws {
+    @Test func metadataSurvivesOnTheSnapshotWithoutChangingTheDataContract() async throws {
         let body =
             #"{"ok":true,"data":{"key":"synthetic","value":1,"expected":{"exists":false}},"meta":{"provider":null,"source":"cache","requestId":"r2","future":{"status":"partial","missing":["volume"]}}}"#
-        let transport = FakeTransport([.response(503, ""), .response(200, body)])
-        let sleeper = SleepRecorder()
-        let snapshot = try await client(transport, sleeper: sleeper).sendWithMeta(
+        let transport = FakeTransport([.response(200, body)])
+        let snapshot = try await client(transport).sendWithMeta(
             OpenAPIOperations.GetSetting(key: "synthetic"))
         #expect(snapshot.data.key == "synthetic")
         #expect(snapshot.meta?["provider"] == .null)
         #expect(snapshot.meta?["source"] == .string("cache"))
         #expect(snapshot.meta?["requestId"] == .string("r2"))
         #expect(snapshot.meta?["future"]?["missing"] == .array([.string("volume")]))
-        #expect(await transport.requests.count == 2)
-        #expect(await sleeper.delays == [.milliseconds(600)])
-        #expect(Set(await transport.requests.compactMap { $0.headers["X-Request-Id"] }) == ["req-1"])
+        #expect(await transport.requests.count == 1)
     }
 
     @Test func rawResponsesHaveNoEnvelopeMetadataAndExplicitNullIsRetained() async throws {
@@ -99,12 +84,12 @@ actor SleepRecorder {
         #expect(null.meta == .null)
     }
 
-    @Test func requestingMetadataNeverRetriesAnAmbiguousMutation() async {
+    @Test func aFailedMutationFailsOnItsOneAttempt() async {
         let transport = FakeTransport([
-            .failure(.timedOut), .response(200, #"{"ok":true,"data":{"message":"ok"},"meta":{"source":"live"}}"#),
+            .failure(.network("offline")), .response(200, #"{"ok":true,"data":{"message":"ok"}}"#),
         ])
-        await #expect(throws: APIError.timedOut) {
-            _ = try await client(transport).sendWithMeta(OpenAPIOperations.RefreshExchangeRates())
+        await #expect(throws: APIError.self) {
+            _ = try await client(transport).send(OpenAPIOperations.RefreshExchangeRates())
         }
         #expect(await transport.requests.count == 1)
     }
@@ -162,7 +147,7 @@ actor SleepRecorder {
         ) {
             _ = try await client(transport).send(OpenAPIOperations.GetExchangeRates())
         }
-        // A contract error is never retried.
+        // A contract error fails on its one attempt.
         #expect(await transport.requests.count == 1)
     }
 
@@ -188,10 +173,6 @@ actor SleepRecorder {
         #expect(value == "v")
     }
 
-    @Test func theTransportKeepsNoResponseCache() {
-        #expect(URLSessionAPITransport.configuration.urlCache == nil)
-    }
-
     @Test func aMissingFieldIsRequired() async {
         let body = #"{"ok":true,"data":{"rates":[],"fallback_rates":{},"source":"database","is_stale":false}}"#
         let transport = FakeTransport([.response(200, body)])
@@ -203,70 +184,15 @@ actor SleepRecorder {
         }
     }
 
-    @Test func idempotentRequestsRetryRetryableStatusesWithBackoff() async throws {
-        let sleeper = SleepRecorder()
-        let transport = FakeTransport([.response(503, ""), .response(502, ""), .response(200, Self.ratesBody)])
-        let rates = try await client(transport, sleeper: sleeper).send(OpenAPIOperations.GetExchangeRates())
-        #expect(rates.totalRates == 2)
-        let requests = await transport.requests
-        #expect(requests.count == 3)
-        // One correlation id for every attempt.
-        #expect(Set(requests.compactMap { $0.headers["X-Request-Id"] }) == ["req-1"])
-        #expect(await sleeper.delays == [.milliseconds(600), .milliseconds(1100)])
-    }
-
-    @Test func retriesStopAfterMaxRetries() async {
-        let transport = FakeTransport([.response(503, ""), .response(503, ""), .response(503, "")])
+    @Test func aRetryableStatusFailsAsAClientErrorAfterOneAttempt() async {
+        let transport = FakeTransport([.response(503, ""), .response(200, Self.ratesBody)])
         await #expect(
             throws: APIError.client(
                 APIClientError(status: 503, code: .serviceUnavailable, message: "Request failed (status 503)"))
         ) {
             _ = try await client(transport).send(OpenAPIOperations.GetExchangeRates())
         }
-        #expect(await transport.requests.count == 3)
-    }
-
-    @Test func explicitZeroRetryDoesNotReplayAConditionalSettingsPut() async throws {
-        let transport = FakeTransport([
-            .response(503, ""),
-            .response(200, #"{"ok":true,"data":{"key":"app_settings","value":{"language":"nl"}}}"#),
-        ])
-        let operation = OpenAPIOperations.SaveSetting(
-            key: "app_settings",
-            body: .init(value: .object(["language": .string("nl")]), expected: try .init(json: .object(["exists": .bool(false)]))))
-        await #expect(
-            throws: APIError.client(
-                APIClientError(status: 503, code: .serviceUnavailable, message: "Request failed (status 503)"))
-        ) {
-            _ = try await client(transport).send(operation, retries: 0)
-        }
-        let requests = await transport.requests
-        #expect(requests.count == 1)
-        #expect(requests.first?.method == .put)
-        #expect(requests.first?.url.path == "/api/settings/app_settings")
-    }
-
-    @Test func nonIdempotentRequestsAreNotRetried() async {
-        let transport = FakeTransport([.response(503, ""), .response(200, #"{"ok":true,"data":{"message":"ok"}}"#)])
-        await #expect(throws: APIError.self) {
-            _ = try await client(transport).send(OpenAPIOperations.RefreshExchangeRates())
-        }
         #expect(await transport.requests.count == 1)
-    }
-
-    @Test func networkErrorsAndTimeoutsAreRetriedButNonRetryableCodesAreNot() async throws {
-        let transport = FakeTransport([
-            .failure(.timedOut), .failure(.network("offline")), .response(200, Self.ratesBody),
-        ])
-        _ = try await client(transport).send(OpenAPIOperations.GetExchangeRates())
-        #expect(await transport.requests.count == 3)
-
-        let forbidden = #"{"ok":false,"error":{"code":"FORBIDDEN","message":"Admin only"}}"#
-        let refused = FakeTransport([.response(500, forbidden), .response(200, Self.ratesBody)])
-        await #expect(throws: APIError.self) {
-            _ = try await client(refused).send(OpenAPIOperations.GetExchangeRates())
-        }
-        #expect(await refused.requests.count == 1)
     }
 
     @Test func cancellationIsNotWrapped() async {
@@ -282,21 +208,6 @@ actor SleepRecorder {
             _ = try await client(transport, base: nil).send(OpenAPIOperations.GetExchangeRates())
         }
         #expect(await transport.requests.isEmpty)
-    }
-
-    @Test func backoffDoublesAddsJitterAndCaps() {
-        #expect(APIClient.backoff(attempt: 0, jitter: 0) == .milliseconds(500))
-        #expect(APIClient.backoff(attempt: 1, jitter: 1) == .milliseconds(1200))
-        #expect(APIClient.backoff(attempt: 10, jitter: 1) == .milliseconds(30_000))
-    }
-
-    @Test func retryableErrorsFollowTheNonRetryableCodes() {
-        for code in [APIErrorCode.validationError, .rateLimited, .unauthorized, .forbidden, .notFound, .conflict] {
-            #expect(!APIError.client(APIClientError(status: 400, code: code, message: "x")).isRetryable)
-        }
-        #expect(APIError.client(APIClientError(status: 500, code: .internalServerError, message: "x")).isRetryable)
-        #expect(APIError.timedOut.isRetryable)
-        #expect(!APIError.contract(APIContractError(endpoint: "x", issues: [])).isRetryable)
     }
 
     @Test func appSettingsAreMigratedFieldByField() async throws {

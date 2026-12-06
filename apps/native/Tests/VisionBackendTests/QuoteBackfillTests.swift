@@ -36,7 +36,7 @@ import VisionNativeCore
         let url = try #require(URL(string: "http://127.0.0.1:3001" + path))
         let request = APIRequest(
             method: method, url: url, headers: body == nil ? [:] : ["Content-Type": "application/json"],
-            body: body.map { Data($0.utf8) }, timeout: 30)
+            body: body.map { Data($0.utf8) })
         return try await transport.send(request).status
     }
 
@@ -78,9 +78,7 @@ import VisionNativeCore
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let database = BackendDatabase(
             path: file.path, attachmentsDirectory: file.deletingLastPathComponent().path + "/attachments")
-        let transport = RoutingAPITransport(
-            backend: .live(database: database, fetcher: HistoryFetcher()),
-            fallback: ParityTests.NoFallback(), streamFallback: ParityTests.NoFallback())
+        let transport = RoutingAPITransport(backend: .live(database: database, fetcher: HistoryFetcher()))
 
         // Create: the open window from 2026-01-15 is backfilled, the spike sanitized, the
         // close outside the window deleted.

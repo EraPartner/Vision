@@ -1,9 +1,9 @@
 public import Foundation
 public import VisionNativeCore
 
-/// The operations the Swift backend serves in-process (ADR-270 decision 2). Moving an
-/// operation is one reviewed change: its id here and its handler in `InProcessBackend.live`.
-/// Every other operation still goes to the Bun backend.
+/// The operations the Swift backend serves in-process (ADR-270, ADR-272): every operation the
+/// app calls. Moving an operation is one reviewed change: its id here and its handler in
+/// `InProcessBackend.live`. A request no operation serves fails as backend-unavailable.
 public enum PortedOperations {
     public static let ids: Set<String> = [
         "getTags", "createTag", "getSettings", "getSetting", "saveSetting", "saveSettings", "getExchangeRates",
@@ -172,8 +172,8 @@ public struct InProcessBackend: Sendable {
     }
 
     private(set) var routes: [Route] = []
-    /// Whether the handlers can run: false while the app has no database file of its own (a
-    /// debug build pointed at another backend), and every request then goes to the fallback.
+    /// Whether the handlers can run: false while the app has no database file of its own, and
+    /// every request then fails as backend-unavailable.
     let isActive: @Sendable () async -> Bool
 
     public init(isActive: @escaping @Sendable () async -> Bool = { true }) {
@@ -296,12 +296,12 @@ public struct InProcessBackend: Sendable {
         }.joined(separator: "/")
     }
 
-    /// Literal paths the TypeScript backend serves beside a ported `{id}` route of the same
-    /// method and depth. Express registers them first, so they win there; here they must not
-    /// reach the ID handler (Astra report 1, finding 16) and go to the fallback, which in the
-    /// app finds no backend (ADR-272). `RoutingTests` checks this list against `openapi.yaml`;
-    /// drop an entry when its operation is ported.
-    static let bunStaticPaths: Set<String> = [
+    /// Spec literal paths with no ported operation, beside a ported `{id}` route of the same
+    /// method and depth. They must not reach the ID handler as a path parameter (Astra report 1,
+    /// finding 16); with no operation serving them, the request fails as backend-unavailable
+    /// (ADR-272). `RoutingTests` checks this list against `openapi.yaml`; drop an entry when its
+    /// operation is ported.
+    static let unportedLiteralPaths: Set<String> = [
         "GET /api/transactions/transfer-suggestions",
         "GET /api/recipients/clusters",
     ]
@@ -313,7 +313,7 @@ public struct InProcessBackend: Sendable {
         guard let components = URLComponents(url: request.url, resolvingAgainstBaseURL: false) else { return nil }
         let path = Self.segments(components.percentEncodedPath)
         let literalPath = "\(request.method.rawValue) /" + path.joined(separator: "/")
-        if Self.bunStaticPaths.contains(literalPath) { return nil }
+        if Self.unportedLiteralPaths.contains(literalPath) { return nil }
         var best: (route: Route, parameters: [String: String], literals: [Bool])?
         for route in routes where route.method == request.method && route.segments.count == path.count {
             var parameters: [String: String] = [:]
@@ -348,26 +348,19 @@ public struct InProcessBackend: Sendable {
     }
 }
 
-/// The app's API transport: ported operations run in-process. The rest go to `fallback`:
-/// `UnavailableAPITransport` in the app (ADR-272), or loopback HTTP for a debug build
-/// pointed at another backend.
+/// The app's API transport: every operation runs in-process (ADR-272, ADR-275). A request no
+/// operation serves — or one sent before the database is open — throws `APIError.backendUnavailable`.
 public struct RoutingAPITransport: APITransport, APIStreamTransport {
     private let backend: InProcessBackend
-    private let fallback: any APITransport
-    private let streamFallback: any APIStreamTransport
 
-    public init(
-        backend: InProcessBackend, fallback: any APITransport, streamFallback: any APIStreamTransport
-    ) {
+    public init(backend: InProcessBackend) {
         self.backend = backend
-        self.fallback = fallback
-        self.streamFallback = streamFallback
     }
 
     public func send(_ request: APIRequest) async throws -> APIResponse {
         let startedMs = AdminRequestMetrics.nowMs()
         guard let (route, parameters) = backend.match(request), await backend.isActive() else {
-            return try await fallback.send(request)
+            throw APIError.backendUnavailable
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
         let items = NodeQueryString.parse(query)
@@ -384,10 +377,11 @@ public struct RoutingAPITransport: APITransport, APIStreamTransport {
     }
 
     /// A ported event-stream operation answers its whole event text at once; the client's
-    /// reader gets it fed in one chunk. Everything else streams from Bun.
+    /// reader gets it fed in one chunk. A request no operation serves throws
+    /// `APIError.backendUnavailable`.
     public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
         guard let matched = backend.match(request), await backend.isActive() else {
-            return try await streamFallback.stream(request, receive: receive)
+            throw APIError.backendUnavailable
         }
         _ = matched
         let response = try await send(request)

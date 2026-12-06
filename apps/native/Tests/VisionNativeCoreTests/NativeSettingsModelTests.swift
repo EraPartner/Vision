@@ -604,9 +604,7 @@ struct NativeSettingsModelTests {
 }
 
 private func settingsClient(_ transport: NativeSettingsFixture) -> APIClient {
-    APIClient(
-        baseURL: { URL(string: "http://fixture.invalid")! }, transport: transport,
-        sleep: { _ in }, jitter: { 0 }, maxRetries: 2)
+    APIClient(baseURL: { URL(string: "http://fixture.invalid")! }, transport: transport)
 }
 @MainActor private final class FlushProbe { var done = false }
 @MainActor private func settingsModel(_ transport: NativeSettingsFixture) -> NativeSettingsModel {

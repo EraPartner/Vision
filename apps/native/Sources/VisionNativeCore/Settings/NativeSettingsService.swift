@@ -64,7 +64,7 @@ extension APIClient: NativeSettingsService {
         try await send(
             ResearchRequest<OpenAPIOperations.SaveSetting, NativeSettingsRecord>(
                 OpenAPIOperations.SaveSetting.self, parameters: ["key": key.rawValue],
-                body: .object(["value": value, "expected": expected])), retries: 0)
+                body: .object(["value": value, "expected": expected])))
     }
     public func nativeSettingsCategories() async throws -> [OpenAPI.CategoryNode] {
         try await send(CategoryTreeRequest()).items

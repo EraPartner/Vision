@@ -178,16 +178,7 @@ public enum APIErrorMessage {
             return strings.t(key(for: failure.code) ?? (failure.status >= 500 ? "apiError.server" : "apiError.unknown"))
         case .contract:
             return strings.t(.apiErrorServer)
-        case .timedOut:
-            return strings.t(.apiErrorTimeout)
-        case .network(let message):
-            // The retry-exhaustion sentinel of `apiRequest`.
-            if let range = message.range(of: "^Server returned (\\d{3})$", options: .regularExpression),
-                let status = Int(message[range].suffix(3))
-            {
-                if status == 429 { return strings.t(.apiErrorRateLimited) }
-                return strings.t(status >= 500 ? "apiError.server" : "apiError.unknown")
-            }
+        case .network:
             return strings.t(.apiErrorNetwork)
         case .backendUnavailable:
             return strings.t(.apiErrorNetwork)

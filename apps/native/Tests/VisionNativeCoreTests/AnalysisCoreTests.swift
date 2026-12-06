@@ -610,7 +610,7 @@ private actor AnalysisFixtureService: AnalysisService {
     }
 }
 private func analysisClient(_ transport: AnalysisRequestTransport) -> APIClient {
-    .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+    .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
 }
 private actor AnalysisRequestTransport: APITransport {
     var requests: [APIRequest] = []

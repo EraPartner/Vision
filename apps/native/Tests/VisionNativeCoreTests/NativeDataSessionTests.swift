@@ -71,7 +71,7 @@ private struct NativeSessionTestTransport: APITransport, APIStreamTransport {
 @Suite struct NativeDataSessionTests {
     private func request(_ method: HTTPMethod, _ path: String = "/synthetic") -> APIRequest {
         APIRequest(
-            method: method, url: URL(string: "http://127.0.0.1:1\(path)")!, headers: [:], body: nil, timeout: 30)
+            method: method, url: URL(string: "http://127.0.0.1:1\(path)")!, headers: [:], body: nil)
     }
 
     private func transport(_ session: NativeDataSession, _ ledger: NativeSessionLedger) -> NativeSessionAPITransport {

@@ -8,7 +8,7 @@ struct PortfolioImportTests {
     @Test func terminalLessSSEAndDuplicateTerminalsCannotInventSuccessfulImport() async throws {
         let transport = ImportReceiptTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0,
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport,
             streamTransport: transport)
         await #expect(throws: PortfolioImportFailure.self) {
             try await client.importStream(
@@ -34,7 +34,7 @@ struct PortfolioImportTests {
     @Test func actualParserAPIUsesCompleteUnknownPreservingJSONAndProbeUsesCamelSkipRows() async throws {
         let transport = ImportReceiptTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0,
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport,
             streamTransport: transport)
         var config = PortfolioImportConfig.preset("ibkr")!
         config.accountId = 42
@@ -62,7 +62,7 @@ struct PortfolioImportTests {
     @Test func bulkResolutionSendsBigintStringsAndRejectsUnverifiedCount() async throws {
         let transport = ImportReceiptTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         try await client.importOverride(batchId: 7, rowIds: ["9007199254740993"], investmentId: 8, createNew: false)
         let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.last?.body))
         #expect(body["row_ids"] == .array([.string("9007199254740993")]))
@@ -382,7 +382,7 @@ struct PortfolioImportTests {
     @Test func reconciliationRequestsCarryNoRemovedFieldsAndEchoTheOwnersAnswers() async throws {
         let transport = ImportReceiptTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0,
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport,
             streamTransport: transport)
         let scope = PortfolioImportReconciliationScope(
             batchIds: [7], adoptPolicy: .preserveExisting,

@@ -11,7 +11,7 @@ struct AnalysisSQLHistoryIntegrationTests {
         let queries = (0..<12).map { "SELECT synthetic_\($0)" }
         await store.write(queries)
         #expect(try JSONDecoder().decode([String].self, from: persisted) == Array(queries.prefix(10)))
-        let client = APIClient(baseURL: { nil }, maxRetries: 0)
+        let client = APIClient(baseURL: { nil })
         let screens = AnalysisScreens(client: client, sqlRead: { persisted }, sqlWrite: { persisted = $0 })
         let shell = NativeShellModelTests().makeModel(
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(), analysis: screens)

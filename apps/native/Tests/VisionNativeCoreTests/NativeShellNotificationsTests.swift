@@ -28,9 +28,9 @@ struct NativeShellNotificationsTests {
         #expect(await service.refreshes == 1)
     }
 
-    @Test func passiveFXReadUsesOnlyStoredRatesAndDoesNotRetry() async {
+    @Test func passiveFXReadFailsInsteadOfServingStaleData() async {
         let transport = FakeTransport([.response(503, ""), .response(200, APIClientTests.ratesBody)])
-        let client = APIClient(baseURL: { APIClientTests.base }, transport: transport, sleep: { _ in })
+        let client = APIClient(baseURL: { APIClientTests.base }, transport: transport)
         do {
             _ = try await client.notificationExchangeRates()
             Issue.record("A failed passive read must remain a failure")

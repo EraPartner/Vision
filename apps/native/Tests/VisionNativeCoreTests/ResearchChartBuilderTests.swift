@@ -522,7 +522,7 @@ private func chartLargeUnicodeState() -> ResearchChartBuilderState {
 ) -> ResearchChartBuilderModel {
     .init(
         service: PresentationStubService(
-            base: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0),
+            base: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport),
             presentation: { try await transport.presentation($0) }),
         store: store, cache: ResearchReadCache(now: { clock.date }), now: { clock.date }, debounceMilliseconds: 1)
 }

@@ -5,8 +5,8 @@ import VisionNativeCore
 
 /// Process-wide runtime objects.
 enum AppRuntime {
-    /// Debug builds honour the developer overrides (`VISION_NATIVE_BACKEND_URL` and
-    /// `VISION_NATIVE_RUNTIME_DIR`); Release builds ignore them.
+    /// Debug builds honour the payload override (`VISION_NATIVE_RUNTIME_DIR`); Release builds
+    /// ignore it.
     #if DEBUG
         static let isDebugBuild = true
     #else

@@ -405,12 +405,12 @@ these steps touches Electron Vision or its data.
     dialog; exercise its three report types and cancel/download, then confirm the native tab and
     window return. Repeat in Dutch. These Mac checks remain unperformed in the Linux workspace.
 
-## Developer backend override
+## Developer runtime override
 
-In Debug builds only, `VISION_NATIVE_BACKEND_URL` skips supervision and loads a backend that is
-already running, for example `http://localhost:3002`. The host must be `localhost`, `127.0.0.1` or
-`::1`. Other hosts, malformed values and the variable in a Release build are ignored with a logged
-reason, and the app starts its own runtime.
+In Debug builds only, `VISION_NATIVE_RUNTIME_DIR` points the app at a prepared `native-runtime`
+directory instead of the app bundle's. There is no backend override: since
+[[docs/adr/275-de-website-the-native-app|ADR-275]] every build starts its own in-process runtime,
+and no request leaves the process.
 
 17. **Taxes (phase 3h, pending Mac review).** Open Tax in EN and NL and choose live, saved,
     frozen, and filed years. Check masthead status, disclosures, chart hover/keyboard readouts,
@@ -421,8 +421,8 @@ reason, and the app starts its own runtime.
     export, then cancel: the selected `year` must survive and the native screen must return.
     A stale response or a failed year/currency change must not relabel prior tax amounts.
 
-Apps launched from Finder or the Dock do not inherit your shell environment. Set both variables in
-the Xcode scheme, or pass them with `open`:
+Apps launched from Finder or the Dock do not inherit your shell environment. Set the variable in
+the Xcode scheme, or pass it with `open`:
 
 ```bash
 open --env VISION_NATIVE_RUNTIME_DIR="$PWD/apps/native/build/payload/native-runtime" \

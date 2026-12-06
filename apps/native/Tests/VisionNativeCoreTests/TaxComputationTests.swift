@@ -9,7 +9,7 @@ struct TaxComputationTests {
         let fixture = try taxOverviewFixture(year: 2024, frozen: true)
         let data = try APIBody.encode(fixture)
         let transport = TaxFixtureTransport(body: "{\"ok\":true,\"data\":\(String(decoding: data, as: UTF8.self))}")
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let result = try await client.taxOverview(year: 2024)
         #expect(result.calculation.totalPIT == Decimal(string: "123.4567"))
         #expect(result.calculation.grossIncome == nil)
@@ -24,7 +24,7 @@ struct TaxComputationTests {
         let household = try JSONDecoder().decode(
             OpenAPI.BelgianTaxHouseholdInput.self, from: Data(taxHouseholdFixture.utf8))
         let transport = TaxFixtureTransport(body: taxComputationFixture)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let data = try await client.computeTax(household: household)
         #expect(data.result.engineVersion == 2)
         #expect(data.result.incomeYear == 2025)
@@ -44,7 +44,7 @@ struct TaxComputationTests {
         let household = try JSONDecoder().decode(
             OpenAPI.BelgianTaxHouseholdInput.self, from: Data(taxHouseholdFixture.utf8))
         let transport = TaxFixtureTransport(body: #"{"ok":true,"data":{"result":{},"calculation":{}}}"#)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         do {
             _ = try await client.computeTax(household: household)
             Issue.record("Incomplete results must not appear as a zero-tax success")

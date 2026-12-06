@@ -1,19 +1,17 @@
 public import Foundation
 
-/// One HTTP exchange, as the transport sees it.
+/// One request to the in-process backend, as the routing transport sees it.
 public struct APIRequest: Equatable, Sendable {
     public var method: HTTPMethod
     public var url: URL
     public var headers: [String: String]
     public var body: Data?
-    public var timeout: TimeInterval
 
-    public init(method: HTTPMethod, url: URL, headers: [String: String], body: Data?, timeout: TimeInterval) {
+    public init(method: HTTPMethod, url: URL, headers: [String: String], body: Data?) {
         self.method = method
         self.url = url
         self.headers = headers
         self.body = body
-        self.timeout = timeout
     }
 }
 
@@ -41,14 +39,14 @@ public struct APIDataSnapshot<Value: Sendable>: Sendable {
     }
 }
 
-/// Sends one request. Tests use a fake; the app uses `URLSessionAPITransport`.
+/// Sends one request. Tests use a fake; the app routes to the in-process backend.
 public protocol APITransport: Sendable {
-    /// Throws `APIError.timedOut`, `APIError.network` or `CancellationError`.
+    /// Throws `APIError` or `CancellationError`.
     func send(_ request: APIRequest) async throws -> APIResponse
 }
 
-/// The fallback behind the in-process backend once no Bun backend runs (ADR-272): a request
-/// no ported operation serves, or one sent before the database is open, finds no backend.
+/// A request no ported operation serves, or one sent before the database is open, finds no
+/// backend (ADR-272, ADR-275); nothing else is sent anywhere.
 public struct UnavailableAPITransport: APITransport, APIStreamTransport {
     public init() {}
 
@@ -58,50 +56,6 @@ public struct UnavailableAPITransport: APITransport, APIStreamTransport {
 
     public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
         throw APIError.backendUnavailable
-    }
-}
-
-public struct URLSessionAPITransport: APITransport {
-    let session: URLSession
-
-    public init(session: URLSession = URLSession(configuration: URLSessionAPITransport.configuration)) {
-        self.session = session
-    }
-
-    /// Every request already ignores the local cache (`reloadIgnoringLocalCacheData`) and the
-    /// loopback backend sends no cache validators, so the session keeps no response cache: it
-    /// would only hold a second in-memory copy of each answer.
-    public static var configuration: URLSessionConfiguration {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return configuration
-    }
-
-    public func send(_ request: APIRequest) async throws -> APIResponse {
-        var urlRequest = URLRequest(url: request.url)
-        urlRequest.httpMethod = request.method.rawValue
-        urlRequest.timeoutInterval = request.timeout
-        urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
-        for (field, value) in request.headers {
-            urlRequest.setValue(value, forHTTPHeaderField: field)
-        }
-        urlRequest.httpBody = request.body
-        do {
-            let (data, response) = try await session.data(for: urlRequest)
-            guard let http = response as? HTTPURLResponse else { throw APIError.network("Invalid response") }
-            var headers: [String: String] = [:]
-            for (name, value) in http.allHeaderFields {
-                headers[String(describing: name).lowercased()] = String(describing: value)
-            }
-            return APIResponse(status: http.statusCode, body: data, headers: headers)
-        } catch let error as URLError {
-            switch error.code {
-            case .timedOut: throw APIError.timedOut
-            case .cancelled: throw CancellationError()
-            default: throw APIError.network(error.localizedDescription)
-            }
-        }
     }
 }
 
@@ -152,9 +106,8 @@ public struct APIContractError: Error, Equatable, Sendable {
 public enum APIError: Error, Equatable, Sendable, LocalizedError {
     case client(APIClientError)
     case contract(APIContractError)
-    case timedOut
     case network(String)
-    /// No backend URL yet: the runtime is still starting or failed.
+    /// No backend: the request reached no operation (ADR-272, ADR-275).
     case backendUnavailable
     case invalidRequest(String)
 
@@ -163,78 +116,36 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
         case .client(let error): return error.message
         case .contract(let error):
             return "Response contract violation for \(error.endpoint): \(error.issues.joined(separator: "; "))"
-        case .timedOut: return "Request timed out"
         case .network(let message): return message
         case .backendUnavailable: return "The Vision backend is not running."
         case .invalidRequest(let label): return "Invalid request: \(label)"
         }
     }
-
-    /// The `nonRetryable` rule of `apiRequest`: contract errors and client errors whose
-    /// code says that repeating the request cannot help.
-    public var isRetryable: Bool {
-        switch self {
-        case .contract, .backendUnavailable, .invalidRequest:
-            return false
-        case .client(let error):
-            switch error.code {
-            case .validationError, .rateLimited, .unauthorized, .forbidden, .notFound, .conflict: return false
-            default: return true
-            }
-        case .timedOut, .network:
-            return true
-        }
-    }
 }
 
 /// The Swift counterpart of `apiRequest` in apps/frontend/src/lib/api/client.ts: the same
-/// headers, envelope unwrapping, error shape, timeout and retry policy, over the
-/// generated `APIOperation`s.
+/// headers, envelope unwrapping and error shape, over the generated `APIOperation`s. The
+/// transport is in-process (ADR-272): one attempt per request, no retry, no timeout.
 public struct APIClient: Sendable {
-    /// `DEFAULT_TIMEOUT_MS`.
-    public static let defaultTimeout: TimeInterval = 30
-    /// `MAX_RETRIES`.
-    public static let defaultMaxRetries = 2
-    /// `RETRYABLE_STATUS_CODES`.
-    public static let retryableStatuses: Set<Int> = [408, 429, 502, 503, 504]
-
     private let baseURL: @Sendable () async -> URL?
     private let transport: any APITransport
     private let sharedAIReadFlights = NativeSettingsAIReadFlights()
     private let streamTransport: any APIStreamTransport
-    private let sleep: @Sendable (Duration) async throws -> Void
-    private let jitter: @Sendable () -> Double
     private let makeRequestId: @Sendable () -> String
-    public let maxRetries: Int
-    public let timeout: TimeInterval
 
     /// - Parameters:
-    ///   - baseURL: the running backend's origin; `nil` while it is not ready.
-    ///   - jitter: a value in `0..<1`, scaled to the 200 ms backoff jitter.
+    ///   - baseURL: the backend origin, kept as the app's stable origin (ADR-272); `nil` until
+    ///     the runtime is ready.
     public init(
         baseURL: @escaping @Sendable () async -> URL?,
-        transport: any APITransport = URLSessionAPITransport(),
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        jitter: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
+        transport: any APITransport = UnavailableAPITransport(),
         requestId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
-        maxRetries: Int = APIClient.defaultMaxRetries,
-        timeout: TimeInterval = APIClient.defaultTimeout,
-        streamTransport: any APIStreamTransport = URLSessionAPITransport()
+        streamTransport: any APIStreamTransport = UnavailableAPITransport()
     ) {
         self.baseURL = baseURL
         self.transport = transport
         self.streamTransport = streamTransport
-        self.sleep = sleep
-        self.jitter = jitter
         self.makeRequestId = requestId
-        self.maxRetries = maxRetries
-        self.timeout = timeout
-    }
-
-    /// `backoffDelay`: 500 ms × 2^attempt plus up to 200 ms of jitter, at most 30 s.
-    public static func backoff(attempt: Int, jitter: Double) -> Duration {
-        let milliseconds = min(500 * pow(2, Double(attempt)) + max(0, min(1, jitter)) * 200, 30_000)
-        return .milliseconds(Int(milliseconds.rounded()))
     }
 
     /// `${API_BASE_URL}${endpoint}`: the path is appended to the base URL's path, and query
@@ -281,13 +192,7 @@ public struct APIClient: Sendable {
         try await perform(operation, preservingMeta: false).data
     }
 
-    /// Source mutations such as conditional Settings PUTs disable retries: a lost
-    /// acknowledgement must not replay a write against a baseline that may be stale.
-    public func send<Operation: APIOperation>(_ operation: Operation, retries: Int) async throws -> Operation.Response {
-        try await perform(operation, preservingMeta: false, retryLimit: retries).data
-    }
-
-    /// Retains metadata from a success envelope with the same transport, decoding and retry policy.
+    /// Retains metadata from a success envelope with the same transport and decoding.
     public func sendWithMeta<Operation: APIOperation>(_ operation: Operation) async throws
         -> APIDataSnapshot<Operation.Response>
     {
@@ -295,7 +200,7 @@ public struct APIClient: Sendable {
     }
 
     private func perform<Operation: APIOperation>(
-        _ operation: Operation, preservingMeta: Bool, retryLimit: Int? = nil
+        _ operation: Operation, preservingMeta: Bool
     ) async throws
         -> APIDataSnapshot<Operation.Response>
     {
@@ -311,43 +216,29 @@ public struct APIClient: Sendable {
         } catch {
             throw APIError.invalidRequest(label)
         }
-        // One correlation id for every attempt, like `apiRequest`.
+        // One correlation id for the request, like `apiRequest`.
         let headers = requestHeaders(contentType: operation.contentType)
-        let request = APIRequest(method: method, url: url, headers: headers, body: body, timeout: timeout)
-        let retries = method.isIdempotent ? max(0, retryLimit ?? maxRetries) : 0
-        var lastError = APIError.network("Request failed")
-
-        for attempt in 0...retries {
-            if attempt > 0 {
-                try await sleep(Self.backoff(attempt: attempt - 1, jitter: jitter()))
-            }
-            let outcome: Result<APIDataSnapshot<Operation.Response>, APIError>
-            do {
-                let response = try await transport.send(request)
-                if Self.retryableStatuses.contains(response.status), attempt < retries {
-                    lastError = .network("Server returned \(response.status)")
-                    continue
-                }
-                outcome = Self.decodeSnapshot(
-                    response, as: Operation.Response.self, label: label, preservingMeta: preservingMeta)
-            } catch let error as APIError {
-                outcome = .failure(error)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                outcome = .failure(.network(error.localizedDescription))
-            }
-            switch outcome {
-            case .success(let value):
-                // The answer's buffers are free by now; relieve once the app goes quiet.
-                MemoryRelief.shared.request()
-                return value
-            case .failure(let error):
-                lastError = error
-                if !error.isRetryable || attempt >= retries { throw error }
-            }
+        let request = APIRequest(method: method, url: url, headers: headers, body: body)
+        let outcome: Result<APIDataSnapshot<Operation.Response>, APIError>
+        do {
+            let response = try await transport.send(request)
+            outcome = Self.decodeSnapshot(
+                response, as: Operation.Response.self, label: label, preservingMeta: preservingMeta)
+        } catch let error as APIError {
+            outcome = .failure(error)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            outcome = .failure(.network(error.localizedDescription))
         }
-        throw lastError
+        switch outcome {
+        case .success(let value):
+            // The answer's buffers are free by now; relieve once the app goes quiet.
+            MemoryRelief.shared.request()
+            return value
+        case .failure(let error):
+            throw error
+        }
     }
 
     /// `requestBlob`: a file the endpoint answers with (an export) instead of a JSON envelope.
@@ -376,7 +267,7 @@ public struct APIClient: Sendable {
             throw APIError.invalidRequest(label)
         }
         let headers = requestHeaders(contentType: operation.contentType)
-        let request = APIRequest(method: Operation.method, url: url, headers: headers, body: body, timeout: timeout)
+        let request = APIRequest(method: Operation.method, url: url, headers: headers, body: body)
         let response: APIResponse
         do {
             response = try await transport.send(request)
@@ -393,10 +284,6 @@ public struct APIClient: Sendable {
         }
         return response
     }
-
-    /// The idle timeout of an event stream: the web's stream `fetch` has none, and a large
-    /// file can stage for a while between progress events.
-    public static let streamTimeout: TimeInterval = 600
 
     /// A `POST` whose answer is a Server-Sent Events stream (`readSseStream`): each event goes
     /// to `onEvent` as it arrives. A non-2xx answer throws its failure envelope with
@@ -431,8 +318,7 @@ public struct APIClient: Sendable {
         guard let url = Self.url(base: base, path: path, queryItems: []) else { throw APIError.invalidRequest(label) }
         var headers = requestHeaders(contentType: contentType)
         headers["Accept"] = "text/event-stream"
-        let request = APIRequest(
-            method: .post, url: url, headers: headers, body: body, timeout: Self.streamTimeout)
+        let request = APIRequest(method: .post, url: url, headers: headers, body: body)
         var parser = ServerSentEventParser()
         // The transport maps its own failures to `APIError` or `CancellationError`; an error
         // `onEvent` throws passes through.

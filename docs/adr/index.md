@@ -302,6 +302,19 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 > ADR-213 after merging `main`, which already uses ADR-206 to ADR-208 (bank chronology,
 > coordinated native recovery, bounded report pipeline).
 
+### 2026-12-06: De-website the native app (accepted)
+
+[[docs/adr/275-de-website-the-native-app|ADR-275]] removes the residual web/JavaScript architecture between
+the native app's modules: screens reach typed area services over Swift values with a typed domain error, the
+generated OpenAPI client is demoted to the parity harness and external-contract check, navigation becomes a
+typed destination with one URL edge codec for deep links/share links/restore, shell state becomes a typed
+settings model with the legacy `localStorage` key list kept as a backup-format codec, and the ported JS
+runtime primitives (`JSValue`, `Zod`, Node `querystring`, JS-`Date` epoch milliseconds) shrink to explicit
+compatibility edges or are deleted. Supersedes ADR-270 decision 2 and the debug loopback override of
+ADR-272 decision 2; `openapi.yaml` and the parity corpus stay the external contract.
+
+---
+
 ### 2026-12-08: Maximal Swift language-level safety (accepted)
 
 [[docs/adr/274-swift-language-safety|ADR-274]] turns on every language-level safety feature the Swift 6.2

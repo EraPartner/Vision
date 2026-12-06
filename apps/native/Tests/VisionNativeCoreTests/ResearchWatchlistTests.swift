@@ -131,7 +131,7 @@ import Testing
         await transport.loseCreateAcknowledgement()
         let model = ResearchWatchlistAddModel(
             service: APIClient(
-                baseURL: { URL(string: "http://fixture.test") }, transport: transport, maxRetries: 3))
+                baseURL: { URL(string: "http://fixture.test") }, transport: transport))
         var callbacks = 0
         model.didMutate = { callbacks += 1 }
         model.begin(prefill: .init(symbol: "AAA", name: "Alpha", price: 100), numberFormat: .us)
@@ -345,7 +345,7 @@ import Testing
 
     private func client(_ transport: WatchlistTransport) -> PresentationStubService {
         PresentationStubService(
-            base: APIClient(baseURL: { URL(string: "http://fixture.test") }, transport: transport, maxRetries: 0),
+            base: APIClient(baseURL: { URL(string: "http://fixture.test") }, transport: transport),
             presentation: { try await transport.presentation($0) })
     }
     private func eventually(_ predicate: () -> Bool) async {

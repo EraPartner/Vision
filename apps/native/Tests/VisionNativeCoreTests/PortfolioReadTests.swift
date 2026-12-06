@@ -489,7 +489,7 @@ struct PortfolioReadTests {
 }
 
 private func portfolioReadClient(_ transport: PortfolioReadTransport) -> APIClient {
-    APIClient(baseURL: { URL(string: "http://127.0.0.1:3200") }, transport: transport, maxRetries: 0)
+    APIClient(baseURL: { URL(string: "http://127.0.0.1:3200") }, transport: transport)
 }
 private func portfolioQuery(_ request: APIRequest, _ name: String) -> String? {
     URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value

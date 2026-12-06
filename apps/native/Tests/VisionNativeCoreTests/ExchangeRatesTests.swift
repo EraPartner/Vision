@@ -51,7 +51,7 @@ final class TestClock: @unchecked Sendable {
 
     @Test func aFailedLoadShowsTheErrorAndRetryRecovers() async {
         let service = FakeExchangeRatesService(
-            rates: [.failure(.timedOut), .success(RatesFixture.rates())])
+            rates: [.failure(.network("fixture: timed out")), .success(RatesFixture.rates())])
         let model = ExchangeRatesModel(service: service)
         await model.appear()
         #expect(model.phase == .failed)

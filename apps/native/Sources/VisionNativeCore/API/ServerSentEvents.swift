@@ -91,49 +91,10 @@ public struct ServerSentEventParser: Sendable {
 }
 
 /// Sends one request whose answer is read as it arrives (an event stream). Tests use a fake
-/// that hands over scripted chunks; the app uses `URLSessionAPITransport`.
+/// that hands over scripted chunks; the app routes to the in-process backend.
 public protocol APIStreamTransport: Sendable {
     /// For a 2xx answer, hands each chunk of the body to `receive` as it arrives and returns
     /// the status with an empty body; for any other status, returns the whole body unread.
-    /// Throws `APIError.timedOut`, `APIError.network`, `CancellationError`, or what `receive`
-    /// throws.
+    /// Throws `APIError`, `CancellationError`, or what `receive` throws.
     func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse
-}
-
-extension URLSessionAPITransport: APIStreamTransport {
-    public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-        var urlRequest = URLRequest(url: request.url)
-        urlRequest.httpMethod = request.method.rawValue
-        urlRequest.timeoutInterval = request.timeout
-        urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
-        for (field, value) in request.headers {
-            urlRequest.setValue(value, forHTTPHeaderField: field)
-        }
-        urlRequest.httpBody = request.body
-        do {
-            let (bytes, response) = try await session.bytes(for: urlRequest)
-            guard let http = response as? HTTPURLResponse else { throw APIError.network("Invalid response") }
-            var pending = Data()
-            guard (200..<300).contains(http.statusCode) else {
-                for try await byte in bytes { pending.append(byte) }
-                return APIResponse(status: http.statusCode, body: pending)
-            }
-            // One chunk per line keeps the parser's work small and the events prompt.
-            for try await byte in bytes {
-                pending.append(byte)
-                if byte == 0x0A {
-                    try await receive(pending)
-                    pending.removeAll(keepingCapacity: true)
-                }
-            }
-            if !pending.isEmpty { try await receive(pending) }
-            return APIResponse(status: http.statusCode, body: Data())
-        } catch let error as URLError {
-            switch error.code {
-            case .timedOut: throw APIError.timedOut
-            case .cancelled: throw CancellationError()
-            default: throw APIError.network(error.localizedDescription)
-            }
-        }
-    }
 }

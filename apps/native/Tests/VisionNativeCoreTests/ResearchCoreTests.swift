@@ -349,7 +349,7 @@ struct ResearchCoreTests {
     }
 }
 private func researchCoreClient(_ transport: ResearchCoreTransport) -> APIClient {
-    .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport, maxRetries: 0)
+    .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
 }
 private func researchWatchlistFixture(id: Int = 1, symbol: String = "SYNTH") -> TaxValue {
     .object([

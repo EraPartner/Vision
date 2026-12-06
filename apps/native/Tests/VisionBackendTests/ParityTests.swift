@@ -142,14 +142,6 @@ import VisionNativeCore
     static let recorderTime = SQLTimestamps(timeZone: TimeZone(identifier: "Europe/Brussels") ?? .current)
     static let todayToken = "{{today}}"
 
-    struct NoFallback: APITransport, APIStreamTransport {
-        struct Unrouted: Error { let path: String }
-        func send(_ request: APIRequest) async throws -> APIResponse { throw Unrouted(path: request.url.path) }
-        func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-            throw Unrouted(path: request.url.path)
-        }
-    }
-
     static let corpusDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("parity")
@@ -325,7 +317,7 @@ import VisionNativeCore
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
         let fetcher = StubFetcher(stubs: corpus.fetch ?? [:])
         let backend = InProcessBackend.live(database: database, fetcher: fetcher)
-        let transport = RoutingAPITransport(backend: backend, fallback: NoFallback(), streamFallback: NoFallback())
+        let transport = RoutingAPITransport(backend: backend)
         let seedTimes = seedTimestamps(corpus.seed)
         // The bodies go out as `JSON.stringify` wrote them: key order decides issue order.
         guard case .array(let rawSteps)? = JSValue.parse(data)?.objectValue?["steps"] else {
@@ -347,10 +339,10 @@ import VisionNativeCore
             } else if step.hasBody {
                 body = rawSteps[index].objectValue?["body"].map { Data($0.jsonText.utf8) }
             }
-            var request = APIRequest(method: method, url: url, headers: headers, body: body, timeout: 30)
+            var request = APIRequest(method: method, url: url, headers: headers, body: body)
             // Express routes non-strictly: an empty trailing `{id}` (`/items/`) is the parent
-            // path `/items`, so a fuzzed empty id can land on the list route. The native app
-            // leaves such a path to its fallback; the replay serves the parent route Express ran.
+            // path `/items`, so a fuzzed empty id can land on the list route. The replay serves
+            // the parent route Express ran.
             var expectedOperationId = step.operationId
             var parentLeftToFallback = false
             if backend.match(request) == nil, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -358,12 +350,13 @@ import VisionNativeCore
             {
                 parts.percentEncodedPath.removeLast()
                 if let parentURL = parts.url {
-                    let parent = APIRequest(method: method, url: parentURL, headers: headers, body: body, timeout: 30)
+                    let parent = APIRequest(method: method, url: parentURL, headers: headers, body: body)
                     if let parentMatch = backend.match(parent) {
                         request = parent
                         expectedOperationId = parentMatch.0.operationId
                     } else {
-                        // Neither the path nor its parent is ported: Bun answers it on both sides.
+                        // Neither the path nor its parent is served: the request fails as
+                        // backend-unavailable in the app.
                         parentLeftToFallback = true
                     }
                 }
@@ -371,7 +364,7 @@ import VisionNativeCore
             guard let matched = backend.match(request) else {
                 if parentLeftToFallback, step.status != 404 { continue }
                 // Express's own "Not Found" for a path no route template serves (an empty id):
-                // no handler answers it on either side, and the app's fallback carries it.
+                // no handler answers it on either side, and no operation serves it in the app.
                 let recorded = rawSteps[index].objectValue?["response"]?.objectValue?["error"]?.objectValue
                 let expressNotFound = step.status == 404
                     && (recorded?["message"]?.stringValue ?? "").hasPrefix("Not Found: ")
@@ -708,9 +701,9 @@ import VisionNativeCore
             Corpus.self, from: Data(contentsOf: Self.corpusDirectory.appendingPathComponent("exchange-rates.json")))
         let database = BackendDatabase(path: file.path, time: Self.recorderTime)
         let backend = InProcessBackend.live(database: database, fetcher: StubFetcher(stubs: corpus.fetch ?? [:]))
-        let transport = RoutingAPITransport(backend: backend, fallback: NoFallback(), streamFallback: NoFallback())
+        let transport = RoutingAPITransport(backend: backend)
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/info/exchange-rates"))
-        let response = try await transport.send(APIRequest(method: .get, url: url, headers: [:], body: nil, timeout: 30))
+        let response = try await transport.send(APIRequest(method: .get, url: url, headers: [:], body: nil))
         #expect(response.status == 200)
         var stored = 0
         for _ in 0..<200 {

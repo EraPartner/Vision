@@ -24,12 +24,10 @@ import VisionNativeCore
         let (database, file) = try Self.database()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let backend = InProcessBackend.live(database: database)
-        let transport = RoutingAPITransport(
-            backend: backend, fallback: ParityTests.NoFallback(),
-            streamFallback: ParityTests.NoFallback())
+        let transport = RoutingAPITransport(backend: backend)
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/admin/endpoints"))
         let response = try await transport.send(
-            APIRequest(method: .get, url: url, headers: [:], body: nil, timeout: 30))
+            APIRequest(method: .get, url: url, headers: [:], body: nil))
         #expect(response.status == 200)
         let body = try JSONDecoder().decode(JSONValue.self, from: response.body)
         guard case .object(let data)? = body.objectValue?["data"],

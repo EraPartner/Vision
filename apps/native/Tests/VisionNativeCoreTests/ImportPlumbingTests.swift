@@ -50,8 +50,7 @@ enum PlumbingFixture {
         stream: FakeStreamTransport = FakeStreamTransport(), transport: FakeTransport = FakeTransport([])
     ) -> APIClient {
         APIClient(
-            baseURL: { base }, transport: transport, sleep: { _ in }, jitter: { 0 },
-            requestId: { "req-1" }, streamTransport: stream)
+            baseURL: { base }, transport: transport, requestId: { "req-1" }, streamTransport: stream)
     }
 
     static let file = ImportFile(name: "bank.csv", data: Data("Date,Payee,Amount\n".utf8), mimeType: "text/csv")
@@ -238,7 +237,6 @@ enum PlumbingFixture {
         #expect(request.headers["Authorization"] == nil)
         #expect(request.headers["X-Request-Id"] == "req-1")
         #expect(request.body == form.encoded())
-        #expect(request.timeout == APIClient.streamTimeout)
     }
 
     @Test func aFailedAnswerThrowsItsEnvelope() async {

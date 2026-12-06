@@ -124,7 +124,7 @@ struct ResearchForecastTests {
         #expect(screens.model.contributionText.isEmpty)
     }
     private func client(_ transport: ForecastTransport) -> APIClient {
-        .init(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        .init(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
     }
 }
 

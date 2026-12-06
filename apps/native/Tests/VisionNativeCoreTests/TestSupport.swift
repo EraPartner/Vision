@@ -728,3 +728,9 @@ struct FakeDatabaseFiles: DatabaseFileOperations {
         try harness.migrate(databaseFile: databaseFile, migrationsDirectory: migrationsDirectory)
     }
 }
+
+/// Records the delays a screen model asks to sleep instead of sleeping.
+actor SleepRecorder {
+    private(set) var delays: [Duration] = []
+    func record(_ delay: Duration) { delays.append(delay) }
+}

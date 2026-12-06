@@ -38,7 +38,6 @@ string-literal-compare	apps/native/Sources/VisionBackend/Tax/BelgianTaxMigration
 string-literal-compare	apps/native/Sources/VisionBackend/Tax/PortfolioTaxDashboard.swift	8
 string-literal-compare	apps/native/Sources/VisionBackend/Workbook/XLSXWorkbook.swift	7
 string-literal-compare	apps/native/Sources/VisionNativeCore/API/ServerSentEvents.swift	1
-string-literal-compare	apps/native/Sources/VisionNativeCore/BackendLocator.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Backup/ZipArchive.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeNavigationHistory.swift	8
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeNavigationIdentifier.swift	1
@@ -455,8 +454,6 @@ switch-default	apps/native/Sources/VisionBackend/Tax/BelgianTaxTable.swift	1
 switch-default	apps/native/Sources/VisionBackend/Tax/PortfolioTaxDashboard.swift	2
 switch-default	apps/native/Sources/VisionBackend/Workbook/RawInflate.swift	2
 switch-default	apps/native/Sources/VisionBackend/Workbook/XLSXWorkbook.swift	2
-switch-default	apps/native/Sources/VisionNativeCore/API/APIClient.swift	2
-switch-default	apps/native/Sources/VisionNativeCore/API/ServerSentEvents.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/API/Types/CalendarDay.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/API/Types/Instant.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Backup/BackupBundle.swift	1
@@ -583,12 +580,10 @@ public-sendable	apps/native/Sources/VisionBackend/Startup/WarmupAdapters.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Startup/WarmupTasks.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Tax/BelgianInflation.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Tax/BelgianInflationService.swift	1
-public-sendable	apps/native/Sources/VisionNativeCore/API/APIClient.swift	2
+public-sendable	apps/native/Sources/VisionNativeCore/API/APIClient.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/API/APIOperation.swift	3
 public-sendable	apps/native/Sources/VisionNativeCore/API/NativeAPIInspector.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/API/NativeDataSession.swift	2
-public-sendable	apps/native/Sources/VisionNativeCore/BackendHealth.swift	1
-public-sendable	apps/native/Sources/VisionNativeCore/BackendLocator.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Backup/BackupBundle.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Backup/BackupCrypto.swift	5
 public-sendable	apps/native/Sources/VisionNativeCore/Backup/BackupFiles.swift	1

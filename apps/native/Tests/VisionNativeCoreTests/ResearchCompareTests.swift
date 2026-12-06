@@ -148,7 +148,7 @@ struct ResearchCompareTests {
     private func compareModel(_ transport: CompareTransport) -> ResearchCompareModel {
         ResearchCompareModel(
             service: PresentationStubService(
-                base: APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0),
+                base: APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport),
                 presentation: { try await transport.presentation($0) }))
     }
 }

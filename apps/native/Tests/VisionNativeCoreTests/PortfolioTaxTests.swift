@@ -111,7 +111,7 @@ struct PortfolioTaxDataTests {
     }
     @Test func transportKeepsGeneratedPathQueryAtomicBodyAndDecimalAmounts() async throws {
         let transport = PortfolioTaxTestTransport()
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         let value = try await client.portfolioTaxDashboard(year: 2025, currency: "EUR")
         var draft = try PortfolioTaxSettingsDraft(records: value.records)
         var row = PortfolioTaxAdjustmentDraft(investment: value.summaries[0], year: 2026, values: draft, format: .us)
@@ -132,7 +132,7 @@ struct PortfolioTaxDataTests {
     }
     @Test func transportRejectsCurrencyMismatchAndPartialSaveAcknowledgement() async {
         let transport = PortfolioTaxTestTransport(wrongCurrency: true, savedCount: 1)
-        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport, maxRetries: 0)
+        let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         await #expect(throws: APIError.self) { try await client.portfolioTaxDashboard(year: 2025, currency: "EUR") }
         await #expect(throws: APIError.self) {
             let draft = try PortfolioTaxSettingsDraft(records: portfolioTaxFixture().records)
