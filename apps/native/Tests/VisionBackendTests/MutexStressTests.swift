@@ -13,12 +13,12 @@ import VisionNativeCore
     /// ToolCache: one memoized value per key survives a concurrent producer/consumer burst.
     @Test func toolCacheMemoizesConcurrentValues() async throws {
         let cache = AiChatTools.ToolCache()
-        let connection = try SQLiteConnection(path: ":memory:", role: .inspect)
-        let session = BackendSession(
-            connection: connection, clock: SQLConnectionClock(), time: SQLTimestamps())
         await withTaskGroup(of: Void.self) { group in
             for key in 0..<10 {
                 group.addTask {
+                    let connection = try SQLiteConnection(path: ":memory:", role: .inspect)
+                    let session = BackendSession(
+                        connection: connection, clock: SQLConnectionClock(), time: SQLTimestamps())
                     for _ in 0..<Self.iterations {
                         let value = cache.memoize("k\(key)", { _ in key * 7 }, session)
                         #expect(value == key * 7)

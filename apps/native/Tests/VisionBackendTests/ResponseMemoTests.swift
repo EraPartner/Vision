@@ -107,9 +107,9 @@ import VisionNativeCore
             loads.withLock { $0 += 1 }
             return 3
         }
-        let closure101 = try memo.resolve(key: "a", ttlMs: 60_000, nowMs: 0, stamp: nil) { 1 }
+        let closure101 = memo.resolve(key: "a", ttlMs: 60_000, nowMs: 0, stamp: nil) { 1 }
         #expect(closure101 == 1)
-        let closure102 = try memo.resolve(key: "b", ttlMs: 60_000, nowMs: 0, stamp: nil) { 2 }
+        let closure102 = memo.resolve(key: "b", ttlMs: 60_000, nowMs: 0, stamp: nil) { 2 }
         #expect(closure102 == 2)
         let resolved12 = try memo.resolve(key: "c", ttlMs: 60_000, nowMs: 0, stamp: nil, load)
         #expect(resolved12 == 3)
@@ -122,9 +122,9 @@ import VisionNativeCore
 
     @Test func distinctKeysLoadSeparately() throws {
         let memo = ResponseMemo<Int>()
-        let closure103 = try memo.resolve(key: "a", ttlMs: 60_000, nowMs: 0, stamp: nil) { 1 }
+        let closure103 = memo.resolve(key: "a", ttlMs: 60_000, nowMs: 0, stamp: nil) { 1 }
         #expect(closure103 == 1)
-        let closure104 = try memo.resolve(key: "b", ttlMs: 60_000, nowMs: 0, stamp: nil) { 2 }
+        let closure104 = memo.resolve(key: "b", ttlMs: 60_000, nowMs: 0, stamp: nil) { 2 }
         #expect(closure104 == 2)
     }
 }
