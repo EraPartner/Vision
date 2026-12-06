@@ -1,6 +1,6 @@
 import AppKit
-import VisionNativeCore
-import WebKit
+public import VisionNativeCore
+public import WebKit
 
 /// The desktop shell's `printToPdf` (ADR-234, `packaging/electron/report-pdf.ts`) for the native
 /// app: the report document is loaded into an off-screen WebKit view without JavaScript and

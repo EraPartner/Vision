@@ -1,5 +1,5 @@
 public import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The web app's `t()` over the generated string tables (`Resources/Strings/<language>.json`,
 /// built by scripts/native-strings.ts from i18n/source). A key the table lacks renders as

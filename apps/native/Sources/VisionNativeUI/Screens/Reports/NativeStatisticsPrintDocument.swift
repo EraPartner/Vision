@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The current tab, rendered from an isolated snapshot graph. No page loaders, appearance
 /// tasks, report export machinery, interactive menus or live model references are mounted.

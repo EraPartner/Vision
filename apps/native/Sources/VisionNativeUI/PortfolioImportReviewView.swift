@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// Server-staged rows stay immutable: this review maps complete instrument groups.
 public struct PortfolioImportReviewView: View {

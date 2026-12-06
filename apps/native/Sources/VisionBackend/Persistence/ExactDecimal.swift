@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// A failure that carries PostgreSQL's SQLSTATE for the same failure (ADR-263): `NumericError`,
 /// `TimeError` and the other errors of the SQL functions. Inside SQLite it travels as a

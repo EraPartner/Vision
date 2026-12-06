@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 public struct StatisticsView: View {
     let screens: StatisticsScreens

@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// `/owes` (apps/frontend/src/pages/OwesPage.tsx) in SwiftUI: the total outstanding and the
 /// people who owe you; a person opens their detail (`RecipientOwesDetail`) with Back, Export

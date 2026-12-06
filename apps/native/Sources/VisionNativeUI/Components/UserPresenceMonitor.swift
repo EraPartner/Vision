@@ -9,7 +9,7 @@ import VisionNativeCore
     static func run(presence: UserPresence = .shared) async {
         let distributed = DistributedNotificationCenter.default()
         let workspace = NSWorkspace.shared.notificationCenter
-        var observers: [(NotificationCenter, NSObjectProtocol)] = []
+        var observers: [(NotificationCenter, any NSObjectProtocol)] = []
         func observe(
             _ center: NotificationCenter, _ name: String, _ action: @escaping @MainActor @Sendable () -> Void
         ) {

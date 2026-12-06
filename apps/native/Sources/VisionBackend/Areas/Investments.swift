@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import VisionNativeCore
 
 /// A `portfolio_transactions` row as `mapPortfolioTxRow` emits it (`portfolioTxRepo.reads.ts`):

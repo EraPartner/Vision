@@ -21,7 +21,7 @@ enum SavedAnalysisRuns {
     /// (`tagWithMonitor`); the production handler answers the cause generically, the
     /// monitor check reads the run it left behind.
     struct TaggedRunFailure: Error {
-        let cause: Error
+        let cause: any Error
         let runId: String  // lint:allow raw-id the saved analysis run id the monitor check reads
     }
 
@@ -112,7 +112,7 @@ enum SavedAnalysisRuns {
 
     /// `errorMessage(caught)`: the message of an execution failure, the cause of a
     /// tagged one included.
-    static func failureMessage(_ error: Error) -> String {
+    static func failureMessage(_ error: any Error) -> String {
         if let tagged = error as? TaggedRunFailure { return failureMessage(tagged.cause) }
         return (error as? Failure)?.message
             ?? (error as? AnalysisExecutor.Failure)?.message

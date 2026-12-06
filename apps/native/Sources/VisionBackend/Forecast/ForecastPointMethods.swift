@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The point forecast methods of `calculations/forecast/methods`: each answers one value per
 /// forecast date from the daily history.

@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// `/admin/providers` (apps/frontend/src/pages/admin/ProviderHealthPage.tsx) in SwiftUI.
 public struct ProviderHealthView: View {

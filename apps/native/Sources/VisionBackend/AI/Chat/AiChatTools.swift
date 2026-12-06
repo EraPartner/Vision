@@ -264,7 +264,7 @@ enum AiChatTools {
     }
 
     /// `formatError`: the envelope a tool failure becomes, the shape the model retries with.
-    static func formatError(_ error: Error) -> JSValue {
+    static func formatError(_ error: any Error) -> JSValue {
         if let validation = error as? ToolValidationError {
             return .object(JSObject([
                 ("ok", .bool(false)),
@@ -276,10 +276,10 @@ enum AiChatTools {
             ]))
         }
         let message = (error as? ToolValidationError)?.message
-            ?? (error as? ProviderFailure).map { $0.failureMessage }
+            ?? (error as? any ProviderFailure).map { $0.failureMessage }
             ?? (error as? OllamaError).map { $0.message }
             ?? (error as? BackendHTTPError).map { $0.message }
-            ?? (error as CustomStringConvertible).description
+            ?? (error as any CustomStringConvertible).description
         return .object(JSObject([
             ("ok", .bool(false)),
             ("error", .object(JSObject([

@@ -493,7 +493,7 @@ enum AnalysisSandbox {
     }
 
     /// `failure`: the message for a failed statement, a SQLSTATE where one applies.
-    private static func failure(_ caught: Error) -> AnalysisSandboxMessage {
+    private static func failure(_ caught: any Error) -> AnalysisSandboxMessage {
         if let sandbox = caught as? SandboxError {
             return .failure(sandbox.message, code: sandbox.code)
         }
@@ -509,7 +509,7 @@ enum AnalysisSandbox {
         return .failure(error.message, code: nil)
     }
 
-    private static func describe(_ error: Error) -> String {
+    private static func describe(_ error: any Error) -> String {
         (error as? DatabaseError)?.message ?? String(describing: error)
     }
 }

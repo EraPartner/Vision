@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 extension SQLiteConnection {
     /// The text, jsonb, UUID, GREATEST/LEAST, trim and math functions of functions.ts.

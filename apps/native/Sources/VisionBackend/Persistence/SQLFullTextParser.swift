@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// PostgreSQL full-text search for SQLite (ADR-263), a port of fts.ts, replacing
 ///

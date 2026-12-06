@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import Synchronization
 
 /// The orchestration of `services/belgianInflationService.ts` around the already-ported
@@ -47,7 +47,7 @@ public enum BelgianInflationService {
     }
 
     /// `errorMessage`: an `Error`'s message, `undefined` for a thrown non-error.
-    static func message(_ error: Error) -> String {
+    static func message(_ error: any Error) -> String {
         if let inflation = error as? InflationError { return inflation.message }
         return String(describing: error)
     }
@@ -242,7 +242,7 @@ public enum BelgianInflationService {
 
     /// `fetchFromStatbel`: each candidate URL in turn, its attempts retried.
     private static func fetchFromStatbel(_ deps: Deps) async throws -> [BelgianInflation.Rate] {
-        var lastError: Error?
+        var lastError: (any Error)?
         for url in statbelCandidateUrls {
             do {
                 return try await fetchWithRetries(url, parse: .statbel, deps: deps)
@@ -289,7 +289,7 @@ public enum BelgianInflationService {
         _ urlString: String, parse: PayloadParser, deps: Deps
     ) async throws -> [BelgianInflation.Rate] {
         let url = URL(string: urlString) ?? URL(fileURLWithPath: urlString)
-        var lastError: Error?
+        var lastError: (any Error)?
         for attempt in 0...maxRetriesPerUrl {
             do {
                 let response = try await deps.fetcher.get(url, timeout: requestTimeout)

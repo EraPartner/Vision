@@ -1,6 +1,6 @@
 import CryptoKit
 public import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The database-file operations of `apps/node-backend/scripts/db-file.ts` (the payload's
 /// `tools/db-file.js`), in-process (P29, ADR-272). The commands, checks, messages and report

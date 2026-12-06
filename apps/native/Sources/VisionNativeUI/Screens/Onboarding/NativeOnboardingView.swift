@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// Native setup keeps the seven source steps, resource receipts and v1 resumable draft.
 public struct NativeOnboardingView: View {

@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 public struct RebalanceView: View {
     @Bindable var model: RebalanceModel

@@ -47,7 +47,7 @@ enum AnalysisExecutionArea {
         var position: String?
     }
 
-    private static func failure(_ error: Error) -> AnalysisFailure {
+    private static func failure(_ error: any Error) -> AnalysisFailure {
         if let failure = error as? AnalysisExecutor.Failure {
             return AnalysisFailure(message: failure.message, status: nil, code: failure.code, position: failure.position)
         }
@@ -92,7 +92,7 @@ enum AnalysisExecutionArea {
 
     /// The execute route's catch: a cancel or timeout answers 408, anything else the
     /// route did not reject itself is a rejected analysis.
-    private static func executionRejected(_ error: Error) -> Error {
+    private static func executionRejected(_ error: any Error) -> any Error {
         let failure = failure(error)
         if isServerFault(failure) { return error }
         let status = failure.code == "57014" ? 408 : 400  // lint:allow string-literal-compare the TypeScript analysis routes' own mode, status and scope spellings
@@ -106,7 +106,7 @@ enum AnalysisExecutionArea {
 
     /// `inputError`: a service error the route answers as an invalid analysis request.
     /// An error that already carries its HTTP status and code (an `AppError`) keeps them.
-    static func inputError(_ error: Error) -> Error {
+    static func inputError(_ error: any Error) -> any Error {
         if error is BackendHTTPError { return error }
         let failure = failure(error)
         if isServerFault(failure) { return error }

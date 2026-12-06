@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The column names of a statement's result, shared by its rows.
 public final class SQLColumns: Sendable {

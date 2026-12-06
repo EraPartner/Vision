@@ -1,6 +1,6 @@
 public import Foundation
 import Synchronization
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The route manifest of the in-process backend, for `GET /api/admin/endpoints`
 /// (`services/routeManifest.ts`). The TypeScript backend scans its Express app after every
@@ -417,7 +417,7 @@ enum AdminMonitoringArea {
             // `err instanceof Error ? err.message : String(err)`: the fetcher's own
             // failure text, as the recorder's TypeError message reaches the answer.
             throw ProbeError(
-                message: (error as? ProviderFailure)?.failureMessage ?? String(describing: error))
+                message: (error as? any ProviderFailure)?.failureMessage ?? String(describing: error))
         }
     }
 }

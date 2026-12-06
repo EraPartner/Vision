@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// `/transactions` (apps/frontend/src/pages/TransactionsPage.tsx, ADR-181) in SwiftUI: the
 /// header with Import and Add transaction, the filter toolbar, the filter banner with its

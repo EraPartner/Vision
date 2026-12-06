@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 public struct ResearchCompareView: View {
     @Bindable var model: ResearchCompareModel

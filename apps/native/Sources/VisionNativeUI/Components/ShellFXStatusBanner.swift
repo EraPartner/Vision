@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 public struct ShellFXStatusBanner: View {
     let model: ShellFXStatusModel

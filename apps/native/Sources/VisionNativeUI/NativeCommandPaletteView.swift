@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// An overlay over the retained native route. Root owns the scrim, presentation and
 /// action dispatch, so opening the palette never remounts the underlying screen.

@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// `/admin/exchange-rates` (apps/frontend/src/pages/admin/ExchangeRatesPage.tsx) in
 /// SwiftUI, with the parity rows of docs/reference/native-parity/admin.md.

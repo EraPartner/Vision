@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import SQLite3
 
 /// A SQLite value as a statement returns it or a function receives it.

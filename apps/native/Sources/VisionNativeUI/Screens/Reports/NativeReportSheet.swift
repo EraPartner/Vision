@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// Shared native equivalent of features/reports/ExportDialog.tsx.
 public struct NativeReportSheet: View {

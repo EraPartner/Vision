@@ -70,7 +70,7 @@ struct ContextTuner: Sendable {
     final class TunerState: Sendable {
         struct Entry: Sendable {
             var at: Date
-            var profile: Task<ModelProfile?, Error>
+            var profile: Task<ModelProfile?, any Error>
         }
 
         private struct State: Sendable {
@@ -81,7 +81,7 @@ struct ContextTuner: Sendable {
 
         private let mutex = Mutex<State>(State())
 
-        func cachedProfile(_ model: String, now: Date, ttl: TimeInterval, load: @escaping @Sendable (String) async throws -> ModelProfile?) -> Task<ModelProfile?, Error> {
+        func cachedProfile(_ model: String, now: Date, ttl: TimeInterval, load: @escaping @Sendable (String) async throws -> ModelProfile?) -> Task<ModelProfile?, any Error> {
             mutex.withLock { state in
                 if let entry = state.profiles[model], now.timeIntervalSince(entry.at) * 1000 < ttl {
                     return entry.profile

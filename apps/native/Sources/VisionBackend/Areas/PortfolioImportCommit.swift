@@ -1243,7 +1243,7 @@ extension PortfolioImportCommitArea {
     }
 
     /// `truncatedErrorMessage`: `err?.message?.slice(0, 500)` of a caught error.
-    static func truncatedErrorMessage(_ error: Error) -> String? {
+    static func truncatedErrorMessage(_ error: any Error) -> String? {
         if let http = error as? BackendHTTPError {
             return String(http.message.prefix(500))
         }

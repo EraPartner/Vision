@@ -423,7 +423,7 @@ enum SavedChartsArea {
     /// PostgreSQL's foreign-key SQLSTATE, which `translateMembershipError` matches.
     static let foreignKey = "23503"
 
-    static func membershipError(_ error: Error) -> Error {
+    static func membershipError(_ error: any Error) -> any Error {
         if let error = error as? DatabaseError, error.code == Self.foreignKey {
             return BackendHTTPError.validation("One or more selected saved-chart filters no longer exist.")
         }

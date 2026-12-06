@@ -1,5 +1,5 @@
 public import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// `routes/portfolioImportRoutes.ts`'s upload half (ADR-270): the two hand-written
 /// multipart endpoints that run the portfolio import pipeline — `POST /csv/custom`

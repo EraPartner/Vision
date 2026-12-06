@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 // The centred glass dialog primitive and its migration helpers (phase 2a, package B).
 //

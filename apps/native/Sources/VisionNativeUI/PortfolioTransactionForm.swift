@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 struct PortfolioTransactionForm: View {
     /// The focus and scroll id of the free-text field, which issues can target.

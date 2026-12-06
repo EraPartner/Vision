@@ -1,5 +1,5 @@
 public import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The operations the Swift backend serves in-process (ADR-270 decision 2). Moving an
 /// operation is one reviewed change: its id here and its handler in `InProcessBackend.live`.

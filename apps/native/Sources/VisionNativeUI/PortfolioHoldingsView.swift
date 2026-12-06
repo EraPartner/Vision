@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// The five asset pages share actions but retain table, property and deposit layouts.
 public struct PortfolioHoldingsView: View {

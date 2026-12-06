@@ -1,5 +1,5 @@
 public import Foundation
-import VisionNativeCore
+public import VisionNativeCore
 
 /// An error the TypeScript backend raises as an `AppError` subclass
 /// (`middleware/errorHandler.ts`): its status, code and message reach the client.

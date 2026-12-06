@@ -25,7 +25,7 @@ struct WindowLivenessProbe: NSViewRepresentable {
 
 @MainActor final class WindowLivenessView: NSView {
     var onChange: @MainActor (Bool) -> Void = { _ in }
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [any NSObjectProtocol] = []
     private var lastReported: Bool?
 
     override func viewDidMoveToWindow() {

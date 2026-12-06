@@ -1,6 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionNativeCore
+public import VisionNativeCore
 
 public struct AnalysisInterchangeView: View {
     let model: AnalysisWorkspaceModel
@@ -69,7 +69,7 @@ public struct AnalysisInterchangeView: View {
         localError = nil
         if workbook { workbookPicker = true } else { csvPicker = true }
     }
-    private func selected(_ selection: Result<[URL], Error>, format: AnalysisInterchangeFormat) {
+    private func selected(_ selection: Result<[URL], any Error>, format: AnalysisInterchangeFormat) {
         guard case .success(let urls) = selection, let url = urls.first else { return }
         Task {
             let scoped = url.startAccessingSecurityScopedResource()

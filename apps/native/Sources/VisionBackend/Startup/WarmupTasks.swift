@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import Synchronization
 
 /// The mutable `warmupStatus` record `main.ts` owns: a tri-state flag per warm task
@@ -99,17 +99,17 @@ public protocol WarmupTimerHandle: Sendable {}
 /// parity test's adapter stores the ticks and fires them as the corpus scripts.
 public struct WarmupScheduler: Sendable {
     public var interval:
-        @Sendable (_ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void) -> WarmupTimerHandle?
+        @Sendable (_ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void) -> (any WarmupTimerHandle)?
     public var timeout:
-        @Sendable (_ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void) -> WarmupTimerHandle?
+        @Sendable (_ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void) -> (any WarmupTimerHandle)?
 
     public init(
         interval: @escaping @Sendable (
             _ name: String, _ ms: Double, _ tick: @escaping @Sendable () async -> Void
-        ) -> WarmupTimerHandle?,
+        ) -> (any WarmupTimerHandle)?,
         timeout: @escaping @Sendable (
             _ name: String, _ ms: Double, _ run: @escaping @Sendable () async -> Void
-        ) -> WarmupTimerHandle?
+        ) -> (any WarmupTimerHandle)?
     ) {
         self.interval = interval
         self.timeout = timeout
@@ -170,19 +170,19 @@ public enum WarmupTasks {
     /// The warmup run's answer: the interval handles, as `runWarmupTasks` returns them,
     /// and a task that settles once every warm chain (and its catch-up tick) finished.
     public struct WarmupPlanHandle: Sendable {
-        public var exchangeRateRefresh: WarmupTimerHandle?
-        public var quotesRefresh: WarmupTimerHandle?
-        public var cashflowForecastRefresh: WarmupTimerHandle?
-        public var holdingGapBackfill: WarmupTimerHandle?
-        public var startupPriceRefreshTimer: WarmupTimerHandle?
+        public var exchangeRateRefresh: (any WarmupTimerHandle)?
+        public var quotesRefresh: (any WarmupTimerHandle)?
+        public var cashflowForecastRefresh: (any WarmupTimerHandle)?
+        public var holdingGapBackfill: (any WarmupTimerHandle)?
+        public var startupPriceRefreshTimer: (any WarmupTimerHandle)?
         public var settle: Task<Void, Never>
 
         public init(
-            exchangeRateRefresh: WarmupTimerHandle?,
-            quotesRefresh: WarmupTimerHandle?,
-            cashflowForecastRefresh: WarmupTimerHandle?,
-            holdingGapBackfill: WarmupTimerHandle?,
-            startupPriceRefreshTimer: WarmupTimerHandle?,
+            exchangeRateRefresh: (any WarmupTimerHandle)?,
+            quotesRefresh: (any WarmupTimerHandle)?,
+            cashflowForecastRefresh: (any WarmupTimerHandle)?,
+            holdingGapBackfill: (any WarmupTimerHandle)?,
+            startupPriceRefreshTimer: (any WarmupTimerHandle)?,
             settle: Task<Void, Never>
         ) {
             self.exchangeRateRefresh = exchangeRateRefresh
@@ -349,7 +349,7 @@ public enum WarmupTasks {
         // once; every part of it must settle fulfilled.
         @Sendable func runStartupPriceWork() async -> Bool {
             event("price", "price-work")
-            let results = await withTaskGroup(of: (Int, Error?).self) { group -> [(Int, Error?)] in
+            let results = await withTaskGroup(of: (Int, (any Error)?).self) { group -> [(Iany nt, Error?)] in
                 group.addTask {
                     do {
                         try await effects.backfillHistoricalAssetQuotes()
@@ -362,7 +362,7 @@ public enum WarmupTasks {
                         return (1, nil)
                     } catch { return (1, error) }
                 }
-                var collected: [(Int, Error?)] = []
+                var collected: [(Int, (any Error)?)] = []
                 for await item in group { collected.append(item) }
                 return collected.sorted { $0.0 < $1.0 }
             }
@@ -392,7 +392,7 @@ public enum WarmupTasks {
 
         // The delayed launch price work, or its skip with the logged reason.
         let launchPriceDispatch = Warmup.startupPriceDispatch(online, policy)
-        var startupPriceRefreshTimer: WarmupTimerHandle?
+        var startupPriceRefreshTimer: (any WarmupTimerHandle)?
         if launchPriceDispatch != nil {
             startupPriceRefreshTimer = scheduler.timeout(
                 "startupPriceRefresh", startupPriceRefreshDelayMs

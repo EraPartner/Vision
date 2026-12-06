@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 extension SnapshotBuilder {
     /// `BATCH_SIZE`: rows per upsert statement.

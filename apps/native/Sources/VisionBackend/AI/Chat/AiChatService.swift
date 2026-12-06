@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import Synchronization
 import VisionNativeCore
 
@@ -91,14 +91,14 @@ struct AiChatService {
     /// the original request is still completing re-reads history after the original append.
     /// The in-process backend has no request aborts, so the queue only orders the bodies.
     final class TurnQueue: Sendable {
-        private let tails = Mutex<[String: Task<Void, Error>]>([:])
+        private let tails = Mutex<[String: Task<Void, any Error>]>([:])
 
         func run<T: Sendable>(
             _ conversationId: String, _ body: @escaping @Sendable () async throws -> T  // lint:allow raw-id a conversation UUID, not an entity identifier
         ) async throws -> T {
-            let task: Task<T, Error> = tails.withLock { tails in
+            let task: Task<T, any Error> = tails.withLock { tails in
                 let previous = tails[conversationId]
-                let task = Task<T, Error> {
+                let task = Task<T, any Error> {
                     _ = try? await previous?.value
                     return try await body()
                 }

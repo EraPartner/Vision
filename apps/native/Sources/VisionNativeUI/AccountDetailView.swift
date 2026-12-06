@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// `/accounts/:id` (apps/frontend/src/pages/AccountDetailPage.tsx) in SwiftUI: the header with
 /// All accounts and the Account actions menu, the Balance card with its drift chip and

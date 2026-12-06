@@ -1,5 +1,5 @@
 import SwiftUI
-import VisionNativeCore
+public import VisionNativeCore
 
 /// Renders validated backend evidence; financial decisions and amounts remain server-owned.
 public struct PortfolioImportReconciliationView: View {

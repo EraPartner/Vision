@@ -143,7 +143,7 @@ struct PageScrollObserver: NSViewRepresentable {
 
     final class ObserverView: NSView {
         var onChange: ((CGFloat) -> Void)?
-        private var observer: NSObjectProtocol?
+        private var observer: (any NSObjectProtocol)?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

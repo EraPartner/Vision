@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import VisionNativeCore
 
 /// The AI investigations of `services/aiInvestigationService.ts` and `@vision/types/aiResearch`:

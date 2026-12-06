@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 import Synchronization
 
 /// The slice of the settings store `createDailyJob` reads and writes, the same shape as
@@ -91,14 +91,14 @@ public struct PrepareViewsEffects: Sendable {
     public var prepare: @Sendable () async throws -> Void
     public var backfill: @Sendable () async throws -> Bool
     public var refresh: @Sendable () async throws -> Void
-    public var backfillFailed: @Sendable (Error) -> Void
+    public var backfillFailed: @Sendable (any Error) -> Void
     public var readable: (@Sendable () -> Void)?
 
     public init(
         prepare: @escaping @Sendable () async throws -> Void,
         backfill: @escaping @Sendable () async throws -> Bool,
         refresh: @escaping @Sendable () async throws -> Void,
-        backfillFailed: @escaping @Sendable (Error) -> Void,
+        backfillFailed: @escaping @Sendable (any Error) -> Void,
         readable: (@Sendable () -> Void)? = nil,
     ) {
         self.prepare = prepare
@@ -117,15 +117,15 @@ public struct PrepareViewsEffects: Sendable {
 /// preparation's error is rethrown last, as the JavaScript rethrows `prepared.reason`.
 public func prepareViewsAfterBackfill(_ effects: PrepareViewsEffects) async throws {
     let settled = await withTaskGroup(
-        of: (Int, Result<Bool, Error>).self
-    ) { group -> [Int: Result<Bool, Error>] in
-        group.addTask { () -> (Int, Result<Bool, Error>) in
+        of: (Int, Result<Bool, any Error>).self
+    ) { group -> [Int: Result<Bool, any Error>] in
+        group.addTask { () -> (Int, Result<Bool, any Error>) in
             do { try await effects.prepare(); return (0, .success(false)) } catch { return (0, .failure(error)) }
         }
-        group.addTask { () -> (Int, Result<Bool, Error>) in
+        group.addTask { () -> (Int, Result<Bool, any Error>) in
             do { return (1, .success(try await effects.backfill())) } catch { return (1, .failure(error)) }
         }
-        var collected: [Int: Result<Bool, Error>] = [:]
+        var collected: [Int: Result<Bool, any Error>] = [:]
         for await (which, result) in group { collected[which] = result }
         return collected
     }

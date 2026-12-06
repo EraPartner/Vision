@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// What `now()` reads (`ConnectionClock` of functions.ts): the transaction start inside a
 /// transaction, else the statement start, else the current time.

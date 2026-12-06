@@ -1,3 +1,4 @@
+import VisionNativeCore
 import Foundation
 
 /// The expense-domain tools of `services/aiChat/tools/expenses.ts`: thin aggregators over
