@@ -309,7 +309,7 @@ public final class ZipWriter {
                 compressed += UInt64(chunk.count)
             }
         } else {
-            var pendingError: any Error?
+            var pendingError: (any Error)?
             let filter = try OutputFilter(.compress, using: .zlib, bufferCapacity: 65_536) { [self] output in
                 guard let output, !output.isEmpty else { return }
                 do {
@@ -662,7 +662,7 @@ private final class ExtractionSink {
     let onBytes: (Int) throws -> Void
     var crc = CRC32()
     var written: UInt64 = 0
-    var failure: any Error?
+    var failure: (any Error)?
 
     init(output: FileHandle, entry: ZipEntry, onBytes: @escaping (Int) throws -> Void) {
         self.output = output

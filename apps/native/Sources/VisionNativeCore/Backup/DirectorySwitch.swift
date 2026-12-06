@@ -1,6 +1,6 @@
 import CryptoKit
 import Darwin
-public import Foundation
+import Foundation
 
 /// One file of a directory fingerprint.
 public struct FingerprintEntry: Codable, Equatable, Sendable {

@@ -175,7 +175,7 @@ public enum ApplicationMenu {
             .item(MenuItemModel("Select All", .selectAll, KeyEquivalent("a"))),
         ]
         let appearance: [MenuEntry] = themeModes.map { mode in
-            .item(MenuItemModel(t(mode.titleKey), .action(.setTheme(mode.id))))
+            .item(MenuItemModel(strings.t(mode.titleKey), .action(.setTheme(mode.id))))
         }
         let view: [MenuEntry] = [
             .item(
@@ -195,7 +195,7 @@ public enum ApplicationMenu {
             .item(MenuItemModel("Toggle Full Screen", .toggleFullScreen, KeyEquivalent("f", [.command, .control]))),
         ]
         let go: [MenuEntry] = goRoutes.enumerated().map { index, route in
-            .item(MenuItemModel(t(route.titleKey), .action(.navigate(route.path)), KeyEquivalent("\(index + 1)")))
+            .item(MenuItemModel(strings.t(route.titleKey), .action(.navigate(route.path)), KeyEquivalent("\(index + 1)")))
         }
         let window: [MenuEntry] = [
             .item(MenuItemModel("Minimize", .minimize, KeyEquivalent("m"))),
