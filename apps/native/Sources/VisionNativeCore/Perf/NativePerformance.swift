@@ -1,4 +1,4 @@
-import os
+public import os
 
 /// Instruments intervals contain static operation names only, never financial values or queries.
 /// End a started interval with `defer`, including failed or cancelled work. These measure CPU/data
