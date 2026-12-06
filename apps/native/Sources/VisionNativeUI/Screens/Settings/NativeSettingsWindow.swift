@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// scrim) comes from `VisionGlassDialog`; this view fills it.
 public struct NativeSettingsWindow: View {
     /// Geometry and alphas of DashboardSettingsDialog.tsx; none has a design token.
-    enum Layout {
+    nonisolated enum Layout {
         /// `max-w-4xl`.
         static let maxWidth: CGFloat = 896
         /// `h-[82vh]`.
