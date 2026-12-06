@@ -59,15 +59,17 @@ import VisionNativeCore
         }
     }
 
-    /// QueryCache (through `tsMatch`): concurrent parses of many queries all match.
+    /// QueryCache (through `match`): concurrent parses and lookups of matching queries.
     @Test func queryCacheServesConcurrentParses() async throws {
-        let queries = (0..<20).map { "\"needle\(String(repeating: "x", count: $0 % 4))\"" }
+        let queries = ["needle", "text", "\"needle text\"", "text needle"]
         await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<10 {
                 group.addTask {
-                    for query in queries {
-                        let parsed = try SQLFullText.match("needle text", query)
-                        #expect(parsed)
+                    for _ in 0..<50 {
+                        for query in queries {
+                            let parsed = try SQLFullText.match("needle text", query)
+                            #expect(parsed)
+                        }
                     }
                 }
             }
