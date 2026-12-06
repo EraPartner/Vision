@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // to_tsvector('simple'), websearch_to_tsquery('simple'), `@@` and ts_rank_cd (fts.ts).
 extension SQLFullText {
@@ -595,18 +596,16 @@ extension SQLFullText {
 }
 
 /// Parsed queries, cleared when the cache grows past 500 like the original.
-// lint:allow unchecked-sendable every access holds the lock
-private final class QueryCache: @unchecked Sendable {
+private final class QueryCache: Sendable {
     static let shared = QueryCache()
-    private let lock = NSLock()
-    private var entries: [String: SQLFullText.TsQuery?] = [:]
+    private let entries = Mutex<[String: SQLFullText.TsQuery?]>([:])
 
     func query(_ text: String) throws -> SQLFullText.TsQuery? {
-        if let cached = lock.withLock({ entries[text] }) { return cached }
+        if let cached = entries.withLock({ $0[text] }) { return cached }
         let parsed = try SQLFullText.websearchToTsquery(text)
-        lock.withLock {
-            if entries.count > 500 { entries.removeAll() }
-            entries[text] = .some(parsed)
+        entries.withLock {
+            if $0.count > 500 { $0.removeAll() }
+            $0[text] = .some(parsed)
         }
         return parsed
     }

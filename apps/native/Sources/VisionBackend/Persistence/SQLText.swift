@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Text functions with PostgreSQL semantics for Vision's C-locale database: a port of
 /// `apps/node-backend/src/database/sqlite/text.ts` (ADR-263, ADR-270). LIKE/ILIKE, POSIX
@@ -487,19 +488,17 @@ public enum SQLText {
 }
 
 /// A bounded cache of compiled patterns, cleared when it grows past 2000 like the original.
-// lint:allow unchecked-sendable every access holds the lock
-private final class RegexCache: @unchecked Sendable {
-    private let lock = NSLock()
-    private var entries: [String: NSRegularExpression] = [:]
+private final class RegexCache: Sendable {
+    private let entries = Mutex<[String: NSRegularExpression]>([:])
 
     func get(_ key: String) -> NSRegularExpression? {
-        lock.withLock { entries[key] }
+        entries.withLock { $0[key] }
     }
 
     func set(_ key: String, _ value: NSRegularExpression) {
-        lock.withLock {
-            if entries.count > 2000 { entries.removeAll() }
-            entries[key] = value
+        entries.withLock {
+            if $0.count > 2000 { $0.removeAll() }
+            $0[key] = value
         }
     }
 }

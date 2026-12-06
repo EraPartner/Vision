@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The per-request Ollama sizing of `integrations/ollama/tuning.ts`: pick `num_ctx` from the
 /// prompt, the model and the Mac's memory instead of one fixed window, with buckets so small
@@ -62,66 +63,65 @@ struct ContextTuner: Sendable {
     private let fixedNumCtx: Int?
     private let now: @Sendable () -> Date
     /// The process-wide tuner's state, shared by every AI path (mutex-guarded).
-    private let state = TunerState()
+    let state = TunerState()
 
     /// The profile cache and the loaded-window memory `createContextTuner` holds.
-    // lint:allow unchecked-sendable a mutex-guarded cache, every field behind the lock
-    final class TunerState: @unchecked Sendable {
-        struct Entry {
+    /// Checked Sendable: every field lives behind one `Mutex` (ADR-274).
+    final class TunerState: Sendable {
+        struct Entry: Sendable {
             var at: Date
             var profile: Task<ModelProfile?, Error>
         }
 
-        private var mutex = NSLock()
-        private var profiles: [String: Entry] = [:]
-        private var loadedWindows: [String: Int] = [:]
-        private var residentModels: [String] = []
+        private struct State: Sendable {
+            var profiles: [String: Entry] = [:]
+            var loadedWindows: [String: Int] = [:]
+            var residentModels: [String] = []
+        }
+
+        private let mutex = Mutex<State>(State())
 
         func cachedProfile(_ model: String, now: Date, ttl: TimeInterval, load: @escaping @Sendable (String) async throws -> ModelProfile?) -> Task<ModelProfile?, Error> {
-            mutex.lock()
-            defer { mutex.unlock() }
-            if let entry = profiles[model], now.timeIntervalSince(entry.at) * 1000 < ttl {
-                return entry.profile
+            mutex.withLock { state in
+                if let entry = state.profiles[model], now.timeIntervalSince(entry.at) * 1000 < ttl {
+                    return entry.profile
+                }
+                let task = Task { try await load(model) }
+                state.profiles[model] = Entry(at: now, profile: task)
+                return task
             }
-            let task = Task { try await load(model) }
-            profiles[model] = Entry(at: now, profile: task)
-            return task
         }
 
         func loadedWindow(_ model: String) -> Int? {
-            mutex.lock()
-            defer { mutex.unlock() }
-            return loadedWindows[model]
+            mutex.withLock { $0.loadedWindows[model] }
         }
 
         func setLoadedWindow(_ model: String, _ window: Int?) {
-            mutex.lock()
-            defer { mutex.unlock() }
-            if let window { loadedWindows[model] = window } else { loadedWindows[model] = nil }
+            mutex.withLock { state in
+                if let window { state.loadedWindows[model] = window } else { state.loadedWindows[model] = nil }
+            }
         }
 
         func addResident(_ model: String) {
-            mutex.lock()
-            defer { mutex.unlock() }
-            if !residentModels.contains(model) { residentModels.append(model) }
+            mutex.withLock { state in
+                if !state.residentModels.contains(model) { state.residentModels.append(model) }
+            }
         }
 
         var resident: [String] {
-            mutex.lock()
-            defer { mutex.unlock() }
-            return residentModels
+            mutex.withLock { $0.residentModels }
         }
 
         func forget(_ model: String?) {
-            mutex.lock()
-            defer { mutex.unlock() }
-            guard let model else {
-                loadedWindows.removeAll()
-                residentModels.removeAll()
-                return
+            mutex.withLock { state in
+                guard let model else {
+                    state.loadedWindows.removeAll()
+                    state.residentModels.removeAll()
+                    return
+                }
+                state.loadedWindows[model] = nil
+                state.residentModels.removeAll { $0 == model }
             }
-            loadedWindows[model] = nil
-            residentModels.removeAll { $0 == model }
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The tool registry, the arg validators and the dispatcher of `services/aiChat/tools`
 /// (`_validate.ts` and `index.ts`): the single coercion point for model-emitted arguments,
@@ -12,20 +13,17 @@ enum AiChatTools {
 
     /// The per-turn memoization of `toolCache.ts` (`memoizeAsync`): one value per key, the
     /// first fetch of the turn shared by every caller.
-    final class ToolCache: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded cache, every access behind the lock
-        // lint:allow unchecked-sendable a mutex-guarded value cache, every entry behind the lock
-        private var mutex = NSLock()
-        private var entries: [String: any Sendable] = [:]
+    /// Checked Sendable: the map lives behind a `Mutex` (ADR-274).
+    final class ToolCache: Sendable {
+        private let entries = Mutex<[String: any Sendable]>([:])
 
         /// `memoizeAsync`: the cached value when one exists, else the factory's.
         func memoize<T: Sendable>(
             _ key: String, _ factory: @Sendable (BackendSession) throws -> T, _ session: BackendSession
         ) rethrows -> T {
-            mutex.lock()
-            defer { mutex.unlock() }
-            if let value = entries[key] as? T { return value }
+            if let value = entries.withLock({ $0[key] }) as? T { return value }
             let value = try factory(session)
-            entries[key] = value
+            entries.withLock { $0[key] = value }
             return value
         }
     }
@@ -51,35 +49,41 @@ enum AiChatTools {
         var market: MarketLookupService?
 
         /// `{searches, pages}` of the ToolContext, mutated in place as the web tools spend it.
-        final class Budget: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded budget, every access behind the lock
-            // lint:allow unchecked-sendable a mutex-guarded counter pair
-            private var mutex = NSLock()
-            private(set) var searches = 0
-            private(set) var pages = 0
+        /// Checked Sendable: the counter pair lives behind a `Mutex` (ADR-274).
+        final class Budget: Sendable {
+            private struct Counters: Sendable {
+                var searches = 0
+                var pages = 0
+            }
+
+            private let counters = Mutex<Counters>(Counters())
+
+            var searches: Int { counters.withLock { $0.searches } }
+            var pages: Int { counters.withLock { $0.pages } }
 
             func spendSearch() -> Int {
-                mutex.lock()
-                defer { mutex.unlock() }
-                let spent = searches
-                searches += 1
-                return spent
+                counters.withLock {
+                    let spent = $0.searches
+                    $0.searches += 1
+                    return spent
+                }
             }
 
             func spendPage() -> Int {
-                mutex.lock()
-                defer { mutex.unlock() }
-                let spent = pages
-                pages += 1
-                return spent
+                counters.withLock {
+                    let spent = $0.pages
+                    $0.pages += 1
+                    return spent
+                }
             }
 
             /// The budget an investigation resumes with: the web steps' prior attempts,
             /// `runInvestigationJob`'s `researchBudget` rebuild from the stored step rows.
             func restore(searches: Int, pages: Int) {
-                mutex.lock()
-                defer { mutex.unlock() }
-                self.searches = searches
-                self.pages = pages
+                counters.withLock {
+                    $0.searches = searches
+                    $0.pages = pages
+                }
             }
         }
 
