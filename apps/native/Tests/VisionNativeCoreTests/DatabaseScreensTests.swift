@@ -734,7 +734,7 @@ enum DatabaseFixture {
         await model.preview(strings: strings)
         #expect(!model.isReviewPresented)
         #expect(model.notice?.key == "dbEditor.previewFailed")
-        #expect(model.notice?.detail == "apiError.timeout")
+        #expect(model.notice?.detail == "apiError.network")
         await service.setMutations([.success(OpenAPI.DbEditorMutationResult(dryRun: true, count: 0, statements: []))])
         await model.preview(strings: strings)
         #expect(model.isReviewPresented)
