@@ -1,5 +1,5 @@
 public import AppKit
-import SwiftUI
+public import SwiftUI
 
 /// Hosted in an `NSHostingView` (not a SwiftUI scene), `NavigationSplitView` ignores its
 /// sidebar column's `min`/`ideal` widths on first layout and can start far narrower, which

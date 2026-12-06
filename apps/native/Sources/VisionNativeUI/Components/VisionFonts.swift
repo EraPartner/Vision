@@ -17,7 +17,7 @@ enum VisionFonts {
     ]
 
     /// The bundled faces that are usable by PostScript name, after registering the files once.
-    private static let registered: Set<String> = {
+    private nonisolated static let registered: Set<String> = {
         var available = Set<String>()
         for name in bundledFaces {
             guard let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
@@ -40,7 +40,7 @@ enum VisionFonts {
     }
 
     /// The Inter face for a CSS weight (400, 500, 600 and 700 are bundled; others round to them).
-    static func bodyFaceName(weight: Int) -> String {
+    nonisolated static func bodyFaceName(weight: Int) -> String {
         switch weight {
         case ..<450: return "Inter-Regular"
         case ..<550: return "Inter-Medium"
@@ -68,7 +68,7 @@ enum VisionFonts {
         }
     }
 
-    private static func systemWeight(_ weight: Int) -> Font.Weight {
+    private nonisolated static func systemWeight(_ weight: Int) -> Font.Weight {
         switch weight {
         case ..<450: return .regular
         case ..<550: return .medium

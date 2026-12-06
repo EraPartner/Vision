@@ -283,36 +283,33 @@ public final class SQLiteConnection {
     ) throws(DatabaseError) {
         let cached = try prepared(sql)
         let statement = cached.statement
-        do {
-            for (offset, argument) in arguments.enumerated() {
-                let status = Self.bind(argument, to: statement, at: Int32(offset + 1))
-                guard status == SQLITE_OK else {
-                    throw DatabaseError.translate(
-                        sqliteCode: status, message: String(cString: sqlite3_errmsg(handle)))
-                }
-            }
-            let count = sqlite3_column_count(statement)
-            while true {
-                let status = sqlite3_step(statement)
-                if status == SQLITE_DONE { break }
-                guard status == SQLITE_ROW else {
-                    throw DatabaseError.translate(
-                        sqliteCode: sqlite3_extended_errcode(handle),
-                        message: String(cString: sqlite3_errmsg(handle)),
-                        resolveUnique: self.uniqueIndexName)
-                }
-                var row: [SQLValue] = []
-                row.reserveCapacity(Int(count))
-                for column in 0..<count { row.append(Self.columnValue(statement, column)) }
-                body(cached.columns, row)
-            }
-        } catch let failure as DatabaseError {
+        // A statement returns to the cache reset and cleared on every path (ADR-274).
+        defer {
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
-            throw failure
         }
-        sqlite3_reset(statement)
-        sqlite3_clear_bindings(statement)
+        for (offset, argument) in arguments.enumerated() {
+            let status = Self.bind(argument, to: statement, at: Int32(offset + 1))
+            guard status == SQLITE_OK else {
+                throw DatabaseError.translate(
+                    sqliteCode: status, message: String(cString: sqlite3_errmsg(handle)))
+            }
+        }
+        let count = sqlite3_column_count(statement)
+        while true {
+            let status = sqlite3_step(statement)
+            if status == SQLITE_DONE { break }
+            guard status == SQLITE_ROW else {
+                throw DatabaseError.translate(
+                    sqliteCode: sqlite3_extended_errcode(handle),
+                    message: String(cString: sqlite3_errmsg(handle)),
+                    resolveUnique: self.uniqueIndexName)
+            }
+            var row: [SQLValue] = []
+            row.reserveCapacity(Int(count))
+            for column in 0..<count { row.append(Self.columnValue(statement, column)) }
+            body(cached.columns, row)
+        }
     }
 
     /// The rows the last INSERT, UPDATE or DELETE changed directly (`sqlite3_changes`).

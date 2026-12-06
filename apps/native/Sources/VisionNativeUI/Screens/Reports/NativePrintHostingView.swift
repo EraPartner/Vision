@@ -1,4 +1,4 @@
-import SwiftUI
+public import SwiftUI
 public import AppKit
 
 /// Hosts frozen SwiftUI print content. NSHostingView renders through its layer
