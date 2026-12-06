@@ -156,7 +156,7 @@ enum InvestmentWrites {
         /// `value || null`.
         func orNull(_ value: JSValue?) throws -> SQLValue {
             guard isTruthy(value) else { return .null }
-            return try PlannedArea.looseSQL(value)
+            return try textSQL(value)
         }
         /// `blankOrZeroToNull`, then the plugin's canonical decimal.
         func blankOrZero(_ value: JSValue?, _ precision: Int, _ scale: Int) throws -> SQLValue {
@@ -170,12 +170,12 @@ enum InvestmentWrites {
             maturity = try orNull(fields["maturity_date"])
         }
         // `currency = EUR` applies only to an absent key; the schema left a valid code otherwise.
-        let currency = try fields["currency"].map { try PlannedArea.looseSQL($0) } ?? .text("EUR")
+        let currency = try fields["currency"].map { try textSQL($0) } ?? .text("EUR")
         // `price_provider || "manual"`, bound raw: the CHECK refuses an unknown provider.
         var provider = SQLValue.text("manual")
-        if isTruthy(fields["price_provider"]) { provider = try PlannedArea.looseSQL(fields["price_provider"]) }
+        if isTruthy(fields["price_provider"]) { provider = try textSQL(fields["price_provider"]) }
         let columns: [(String, SQLValue)] = [
-            ("name", try PlannedArea.looseSQL(name)),
+            ("name", try textSQL(name)),
             ("symbol", try orNull(symbol)),
             ("asset_class", .text(assetClass)),
             ("currency", currency),
@@ -215,6 +215,9 @@ enum InvestmentWrites {
         "price_provider_history_url", "price_provider_history_path", "price_provider_history_ts_path",
         "price_provider_history_price_path", "price_updated_at",
     ]
+
+    /// The one updatable column without TEXT affinity besides the decimals and `price_updated_at`.
+    static let integerColumns: Set<String> = ["is_active"]
 
     /// `INVESTMENT_DECIMAL_COLUMNS`.
     static let decimalColumns: [String: (Int, Int)] = [
@@ -262,7 +265,7 @@ enum InvestmentWrites {
                 arguments.append(try PlannedArea.looseSQL(value))
             } else {
                 clauses.append("\(column) = ?")
-                arguments.append(try PlannedArea.looseSQL(value))
+                arguments.append(try integerColumns.contains(column) ? PlannedArea.looseSQL(value) : textSQL(value))
             }
         }
         if clauses.isEmpty {
@@ -304,7 +307,7 @@ enum InvestmentWrites {
         _ session: BackendSession, _ symbol: JSValue?, excluding id: InvestmentID?
     ) throws {
         var sql = "SELECT id FROM investments WHERE LOWER(symbol) = LOWER(?)"
-        var arguments = [try PlannedArea.looseSQL(symbol)]
+        var arguments = [try textSQL(symbol)]
         if let id {
             sql += " AND id <> ?"
             arguments.append(idValue(id))
@@ -312,6 +315,13 @@ enum InvestmentWrites {
         if try session.row(sql + " LIMIT 1", arguments) != nil {
             throw BackendHTTPError.validation("symbol must be unique")
         }
+    }
+
+    /// A raw value bound to a TEXT column: `looseSQL`, except a number binds the text SQLite 3.53
+    /// stores for a double, so the stored text does not depend on the system SQLite version.
+    static func textSQL(_ value: JSValue?) throws -> SQLValue {
+        if case .number(let number)? = value, let text = SQLiteRealText.render(number) { return .text(text) }
+        return try PlannedArea.looseSQL(value)
     }
 
     /// The write plugin's `canonicalDecimal` for a NUMERIC(p, s) column: a number prints as
