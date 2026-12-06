@@ -1300,7 +1300,7 @@ extension AdminDatabaseArea {
             return .object(answer)
         }
         let after = try readBack(session, table, row, info)
-        var answer: [String: JSONValue] = [
+        let answer: [String: JSONValue] = [
             "op": .string("update"),
             "pk": (change.pk ?? JSObject()).envelopeValue,
             "after": after ?? .null,

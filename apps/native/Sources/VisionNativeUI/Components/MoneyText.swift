@@ -89,20 +89,20 @@ struct MoneyText: View {
             switch roles[start] {
             // Every run takes `color`: a caller that styled only the fraction showed "+27.000" in
             // the label colour and ",00 €" in gain gold.
-            case .plain: result = result + run.foregroundStyle(color)
+            case .plain: result = Text("\(result)\(run.foregroundStyle(color))")
             case .currency:
                 if let display {
-                    result = result + run.font(display.font(scale: MoneyDisplaySize.currencyScale))
-                        .foregroundStyle(color.opacity(0.85))
+                    result = Text(
+                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.currencyScale)).foregroundStyle(color.opacity(0.85)))")
                 } else {
-                    result = result + run.fontWeight(.medium).textScale(.secondary).foregroundStyle(color.opacity(0.85))
+                    result = Text("\(result)\(run.fontWeight(.medium).textScale(.secondary).foregroundStyle(color.opacity(0.85)))")
                 }
             case .minor:
                 if let display {
-                    result = result + run.font(display.font(scale: MoneyDisplaySize.fractionScale))
-                        .foregroundStyle(color.opacity(0.75))
+                    result = Text(
+                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.fractionScale)).foregroundStyle(color.opacity(0.75)))")
                 } else {
-                    result = result + run.textScale(.secondary).foregroundStyle(color.opacity(0.75))
+                    result = Text("\(result)\(run.textScale(.secondary).foregroundStyle(color.opacity(0.75)))")
                 }
             }
             start = end

@@ -362,7 +362,7 @@ extension SnapshotBuilder {
                         lastKnownPrice[tx.investmentId] = txFallbackPrice(tx, inv?.currency, day)
                     }
 
-                    if let inv, tx.amount.gt(.zero) {
+                    if inv != nil, tx.amount.gt(.zero) {
                         var states = neutralPartitions(tx.investmentId)
                         var fxs = states[key] ?? FxNeutral(weight: .zero, weightedRate: .zero)
                         fxs.weight = fxs.weight.plus(tx.amount)

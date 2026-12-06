@@ -1874,7 +1874,7 @@ extension PortfolioTransactionsArea {
                         } else if target == "EUR", fxEur.isFinite, fxEur > 0 {  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
                             fxMultiplier = fxEur
                         } else {
-                            fxMultiplier = (sourceRate ?? Double.nan) / (targetRate ?? Double.nan)
+                            fxMultiplier = sourceRate / (targetRate ?? Double.nan)
                         }
                         guard fxMultiplier.isFinite, fxMultiplier > 0 else {
                             throw BackendHTTPError.validation(

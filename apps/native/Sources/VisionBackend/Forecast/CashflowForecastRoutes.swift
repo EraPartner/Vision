@@ -90,7 +90,7 @@ extension CashflowForecast {
         _ session: BackendSession, _ rows: [DayRow], target: String, tally: inout AggregationsArea.UnconvertedTally
     ) throws -> [DayRow] {
         let converter = try AggregationsArea.RateConverter(session, target: target, currencies: rows.map { $0.currency })
-        return try rows.map { row in
+        return rows.map { row in
             var next = row
             next.amountEur = converter.convert(row.amount, from: row.currency, on: row.date)
             if next.amountEur == nil { tally.note(row.currency, row.count) }

@@ -154,7 +154,7 @@ public struct AnalysisInterchangeView: View {
         return options
     }
     private func joinSelect(
-        _ key: String, selection: String, options: [VisionSelectOption<String>], set: @escaping (String) -> Void
+        _ key: String, selection: String, options: [VisionSelectOption<String>], set: @escaping @MainActor (String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.t(key)).font(.callout)

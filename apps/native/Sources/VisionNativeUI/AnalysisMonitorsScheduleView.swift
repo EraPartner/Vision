@@ -32,7 +32,7 @@ struct AnalysisMonitorsScheduleView: View {
         }
     }
     private func field(
-        _ key: String, value: String, input: AnalysisMonitorInput, range: String, set: @escaping (String) -> Void
+        _ key: String, value: String, input: AnalysisMonitorInput, range: String, set: @escaping @MainActor (String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(strings.t(key)).font(.caption)

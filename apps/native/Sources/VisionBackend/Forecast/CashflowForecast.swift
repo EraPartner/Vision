@@ -177,7 +177,7 @@ enum CashflowForecast {
                 guard let amount = row.amountEur, cutoff?(row.date) ?? true else { continue }
                 if byDate[row.date] == nil { order.append(row.date) }
                 let sum = byDate[row.date] ?? DecimalJS.zero
-                byDate[row.date] = (try? sum.plus(try DecimalJS(amount))) ?? sum
+                byDate[row.date] = (try? sum.plus(DecimalJS(amount))) ?? sum
             }
             return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
                 .compactMap { date in byDate[date].map { DailyNet(date: date, net: $0.toNumber) } }

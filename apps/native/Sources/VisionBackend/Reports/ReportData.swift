@@ -127,14 +127,14 @@ enum ReportData {
 
         var data = JSObject()
         data["monthly"] =
-            try want("monthly")
+            want("monthly")
             ? .object(
                 try AggregationsArea.monthlySummaryData(
                     session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
                     startDate: startDate, endDate: endDate, allTime: false
                 ).data) : .null
         data["filteredMonthly"] =
-            try hasExclusions && want("filteredMonthly")
+            hasExclusions && want("filteredMonthly")
             ? .object(
                 try AggregationsArea.monthlySummaryData(
                     session, target: currency, excludedCategoryIds: excludedCategoryIds,
@@ -142,37 +142,37 @@ enum ReportData {
                     allTime: false
                 ).data) : .null
         data["categories"] =
-            try want("categories")
+            want("categories")
             ? .object(
                 try categoryBreakdown(
                     session, target: currency, startDate: startDate, endDate: endDate, excludedCategoryIds: [],
                     excludedRecipientIds: [])) : .null
         data["recipients"] =
-            try want("recipients")
+            want("recipients")
             ? .object(
                 try AggregationsArea.recipientInsightsData(
                     session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
                     startDate: startDate, endDate: endDate)) : .null
         data["filteredCategories"] =
-            try hasExclusions && want("categories")
+            hasExclusions && want("categories")
             ? .object(
                 try categoryBreakdown(
                     session, target: currency, startDate: startDate, endDate: endDate,
                     excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)) : .null
         data["filteredRecipients"] =
-            try hasExclusions && want("recipients")
+            hasExclusions && want("recipients")
             ? .object(
                 try AggregationsArea.recipientInsightsData(
                     session, target: currency, excludedCategoryIds: excludedCategoryIds,
                     excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)) : .null
         data["banks"] =
-            try want("banks")
+            want("banks")
             ? envelopeData(try AggregationsArea.bankBalances(session, request: request("getBankBalances"))) : .null
         data["averages"] =
-            try want("averages")
+            want("averages")
             ? envelopeData(try AggregationsArea.averageVsCurrent(session, request: request("getAverageVsCurrent")))
             : .null
-        data["planned"] = try want("planned") ? .object(try plannedNextMonth(session, target: currency)) : .null
+        data["planned"] = want("planned") ? .object(try plannedNextMonth(session, target: currency)) : .null
         data["exclusions"] = .object(
             JSObject([
                 ("categoryIds", .array(excludedCategoryIds.map { .number(Double($0)) })),

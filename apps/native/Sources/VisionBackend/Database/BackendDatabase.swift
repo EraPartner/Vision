@@ -75,6 +75,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
 
     /// Runs `body` on the connection. Throws `APIError.backendUnavailable` while suspended,
     /// as a request to the stopped Bun backend fails.
+    @discardableResult
     public func run<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
         try body(try openSession())
     }
@@ -128,12 +129,14 @@ public final class BackendSession {
     }
 
     /// The rows of one statement.
+    @discardableResult
     public func rows(_ sql: String, _ arguments: [SQLValue] = []) throws -> [SQLRow] {
         try statement { try connection.rows(sql, arguments) }
     }
 
     /// Runs one write statement and answers the rows it changed, without materializing any
     /// row (the affected-row count the TypeScript repositories read).
+    @discardableResult
     public func write(_ sql: String, _ arguments: [SQLValue] = []) throws -> Int {
         try statement {
             try connection.query(sql, arguments)
@@ -142,6 +145,7 @@ public final class BackendSession {
     }
 
     /// The first row of one statement, or nil.
+    @discardableResult
     public func row(_ sql: String, _ arguments: [SQLValue] = []) throws -> SQLRow? {
         try rows(sql, arguments).first
     }

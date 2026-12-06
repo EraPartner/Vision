@@ -643,7 +643,7 @@ enum PortfolioCore {
             return left.offset < right.offset
         }.map(\.element)
         let lastInterestTxn = sortedDesc.first { $0.kind == .interest }
-        var sortedAsc = stableDateSort(txns).filter { $0.kind == .buy }
+        let sortedAsc = stableDateSort(txns).filter { $0.kind == .buy }
         guard let startRaw = lastInterestTxn?.date ?? sortedAsc.first?.date else { return 0 }
         let startDate = ymdOf(startRaw)
 

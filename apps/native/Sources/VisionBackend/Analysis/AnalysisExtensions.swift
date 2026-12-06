@@ -194,7 +194,7 @@ enum AnalysisExtensions {
             !groups.contains("investment_id"),
             measureIds.contains(where: { id in
                 id.contains("units")
-                    || (try? unitField(unit(try field(columns, id)), "kind")) == .string("quantity")
+                    || (try? unitField(unit(field(columns, id)), "kind")) == .string("quantity")
             }),
             Set(
                 rows.compactMap { $0["investment_id"] }.filter { $0 != .null }.map(\.javaScriptString)

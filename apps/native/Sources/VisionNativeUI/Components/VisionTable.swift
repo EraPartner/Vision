@@ -82,7 +82,7 @@ struct VisionTableRowSpan: Equatable {
 /// Where the pointer is over a `VisionTable`. The layout records where its cell rows are and the
 /// hover handler turns the pointer's y into one of them; `band` changes only when the pointer
 /// crosses into another row, and only `VisionTableHoverBand` observes it.
-@Observable
+@MainActor @Observable
 final class VisionTableHover {
     /// The row under the pointer; nil hides the band.
     private(set) var band: VisionTableRowSpan?

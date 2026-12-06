@@ -119,11 +119,9 @@ private struct PortfolioNewsRow: View {
                     .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    (Text(article.title ?? "—")
-                        + (link == nil
-                            ? Text(verbatim: "")
-                            : Text(verbatim: " ") + Text(Image(systemName: "arrow.up.forward.square")).font(.caption)
-                                .foregroundStyle(theme.foreground.opacity(hot ? 0.6 : 0))))
+                    Text(
+                        "\(Text(article.title ?? "—"))\(link == nil ? Text(verbatim: "") : Text(" \(Image(systemName: "arrow.up.forward.square"))").font(.caption).foregroundStyle(theme.foreground.opacity(hot ? 0.6 : 0)))"
+                    )
                         .font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                         .foregroundStyle(hot ? theme.primary : theme.foreground)
                     HStack(spacing: 8) {

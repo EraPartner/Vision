@@ -324,7 +324,7 @@ private struct ResearchChartBuilderMarkLayer: View, Equatable {
             }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
-    private func time(_ row: AnalysisRow?) -> Double? {
+    private nonisolated func time(_ row: AnalysisRow?) -> Double? {
         row?["time"]?.decimalValue.map { NSDecimalNumber(decimal: $0).doubleValue }
     }
     private func segments(

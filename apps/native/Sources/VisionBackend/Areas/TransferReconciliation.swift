@@ -228,7 +228,7 @@ final class LedgerFollowUps: Sendable {
                     return true
                 }
                 guard fire else { return }
-                try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
+                _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
                 self.scheduleAggregationRefresh()
             }
         }

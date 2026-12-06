@@ -1176,7 +1176,7 @@ enum ImportUploadsArea {
     static func importRecipientsCSV(
         _ session: BackendSession, bytes: [UInt8], separator: String, encoding: String
     ) throws -> SimpleImportResults {
-        let content = try Text.decode(bytes, try Text.encoding(encoding))
+        let content = Text.decode(bytes, try Text.encoding(encoding))
         var results = SimpleImportResults()
         let parsed: (records: [CSVParse.Record], columns: [String?])
         do {
@@ -1223,7 +1223,7 @@ enum ImportUploadsArea {
     static func importCategoriesCSV(
         _ session: BackendSession, bytes: [UInt8], separator: String, encoding: String
     ) throws -> SimpleImportResults {
-        let content = try Text.decode(bytes, try Text.encoding(encoding))
+        let content = Text.decode(bytes, try Text.encoding(encoding))
         var results = SimpleImportResults()
         let parsed: (records: [CSVParse.Record], columns: [String?])
         do {
@@ -1672,7 +1672,7 @@ enum ImportIdentity {
 
     /// `normalizeIdentityText`: NFKC, JS trim, collapsed whitespace, upper case.
     static func normalizeIdentityText(_ text: String) -> String {
-        var normalized = JavaScriptWhitespace.trim(text.precomposedStringWithCompatibilityMapping)
+        let normalized = JavaScriptWhitespace.trim(text.precomposedStringWithCompatibilityMapping)
         var collapsed = ""
         var inRun = false
         for scalar in normalized.unicodeScalars {

@@ -108,7 +108,7 @@ struct VisionFieldChromeModifier: ViewModifier {
 /// per prompt with `Text.visionPlaceholder(theme:)`, since a style cannot reach it.
 struct VisionTextFieldStyle: TextFieldStyle {
     // swiftlint:disable:next identifier_name
-    func _body(configuration: TextField<Self._Label>) -> some View {
+    @MainActor func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.textFieldStyle(.plain).modifier(VisionFieldChromeModifier())
     }
 }

@@ -204,8 +204,7 @@ public struct PortfolioOverviewView: View {
                     // explanation.
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "info.circle").accessibilityHidden(true)
-                        (Text(strings.t("performance.latestSnapshotProvisional")).foregroundStyle(theme.foreground)
-                            + Text(" " + strings.t("performance.latestSnapshotProvisionalDescription")))
+                        Text("\(Text(strings.t("performance.latestSnapshotProvisional")).foregroundStyle(theme.foreground))\(Text(" " + strings.t("performance.latestSnapshotProvisionalDescription")))")
                     }
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
                     .accessibilityElement(children: .combine)
@@ -376,8 +375,7 @@ public struct PortfolioOverviewView: View {
     }
     private func subtotal(_ key: String, _ amount: Decimal, signed: Bool = false) -> some View {
         let tone = signed ? (amount >= 0 ? theme.gain : theme.loss) : theme.foreground
-        return (Text(strings.t(key) + " ")
-            + Text(money(amount, signed: signed)).foregroundStyle(tone))
+        return Text("\(Text(strings.t(key) + " "))\(Text(money(amount, signed: signed)).foregroundStyle(tone))")
     }
     @ViewBuilder private func holdingRow(_ holding: PortfolioHolding) -> some View {
         VStack(spacing: 0) {

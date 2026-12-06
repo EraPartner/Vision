@@ -91,6 +91,8 @@ struct InsightRankedChart: View {
     /// The bottom value axis: five d3 ticks, compact amounts, centred under their positions.
     private func valueAxis(domainMax: Double) -> some View {
         let ticks = ChartAxisTicks.ticks(0, domainMax, count: 5)
+        let gutter = Self.gutter
+        let width = plotWidth
         return ZStack(alignment: .topLeading) {
             ForEach(ticks, id: \.self) { tick in
                 Text(
@@ -102,7 +104,7 @@ struct InsightRankedChart: View {
                 .foregroundStyle(theme.secondaryLabel)
                 .fixedSize()
                 .alignmentGuide(.leading) { dimensions in
-                    dimensions.width / 2 - (Self.gutter + plotWidth * CGFloat(tick / domainMax))
+                    dimensions.width / 2 - (gutter + width * CGFloat(tick / domainMax))
                 }
             }
         }

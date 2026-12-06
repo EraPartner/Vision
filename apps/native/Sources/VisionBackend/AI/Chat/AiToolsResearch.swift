@@ -358,7 +358,7 @@ enum AiToolsResearch {
             throw AiChatTools.ToolValidationError(
                 message: "Public web search limit reached", field: "query")
         }
-        budget.spendSearch()
+        _ = budget.spendSearch()
         // The Brave-backed web search itself stays with the research sub-phase's port; the
         // chat context never enables web research, so the disabled paths above answer here.
         throw AiChatTools.ToolValidationError(message: "Tool execution failed", field: nil)
@@ -389,7 +389,7 @@ enum AiToolsResearch {
             throw AiChatTools.ToolValidationError(
                 message: "Public page retrieval limit reached", field: "url")
         }
-        budget.spendPage()
+        _ = budget.spendPage()
         throw AiChatTools.ToolValidationError(message: "Tool execution failed", field: nil)
     }
 

@@ -50,7 +50,7 @@ enum AiChatArea {
                     throw BackendHTTPError.notFound("Conversation not found")
                 }
                 let messages = try AiChatRepository.getMessages(session, conversationId: id)
-                    .map { try $0.json() }
+                    .map { $0.json() }
                 return HandlerResult(
                     data: .object([
                         "conversation": try AiChatRepository.conversationJSON(row),

@@ -832,7 +832,7 @@ public final class TransactionsModel {
         if let rows {
             selection.keep(only: Set(rows.map(\.id)))
         }
-        guard let selectedId else { return }
+        guard selectedId != nil else { return }
         if let row = selectedRow {
             makeInspector(for: row)
         } else if !isLoading, !(rows ?? []).isEmpty {

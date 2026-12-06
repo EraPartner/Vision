@@ -173,13 +173,13 @@ struct StatisticsFlowView: View {
     }
 
     /// The node's rectangle in view coordinates; at least 1 pt tall, as on the web.
-    private static func rect(_ node: StatisticsFlowNodeLayout, margin: CGFloat) -> CGRect {
+    private nonisolated static func rect(_ node: StatisticsFlowNodeLayout, margin: CGFloat) -> CGRect {
         CGRect(
             x: margin + CGFloat(node.x0), y: margin + CGFloat(node.y0),
             width: CGFloat(node.x1 - node.x0), height: max(1, CGFloat(node.y1 - node.y0)))
     }
     /// The link's centre line: the web `sankeyLinkPath` curve, M sx,y0 C mx,y0 mx,y1 tx,y1.
-    private static func curve(_ link: StatisticsFlowLinkLayout, margin: CGFloat) -> Path {
+    private nonisolated static func curve(_ link: StatisticsFlowLinkLayout, margin: CGFloat) -> Path {
         let sx = margin + CGFloat(link.sourceX)
         let tx = margin + CGFloat(link.targetX)
         let mx = (sx + tx) / 2

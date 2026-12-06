@@ -117,8 +117,8 @@ struct JavaScriptInteger: Equatable, Sendable {
     /// `Int(value)` without the trap on NaN, infinities and values beyond the `Int` range.
     static func saturating(_ value: Double) -> Int {
         if value.isNaN { return 0 }
-        if value >= 9_223_372_036_854_775_807 { return Int.max }
-        if value <= -9_223_372_036_854_775_808 { return Int.min }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
         return Int(value)
     }
 

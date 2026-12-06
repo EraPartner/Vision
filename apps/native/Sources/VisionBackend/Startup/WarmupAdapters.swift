@@ -120,14 +120,14 @@ public enum WarmupAdapters {
                 var text = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
                 var raw = inetAddress.pointee.sin_addr
                 inet_ntop(AF_INET, &raw, &text, socklen_t(INET_ADDRSTRLEN))
-                let addressText = String(cString: text)
+                let addressText = String(decoding: text.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self)
                 if !addressText.hasPrefix("169.254.") { return true }
             } else if address.pointee.sa_family == UInt8(AF_INET6) {
                 let inetAddress = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0 }
                 var text = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
                 var raw = inetAddress.pointee.sin6_addr
                 inet_ntop(AF_INET6, &raw, &text, socklen_t(INET6_ADDRSTRLEN))
-                let addressText = String(cString: text).lowercased()
+                let addressText = String(decoding: text.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }, as: UTF8.self).lowercased()
                 if !addressText.hasPrefix("fe8")
                     && !addressText.hasPrefix("fe9")
                     && !addressText.hasPrefix("fea")
@@ -383,7 +383,7 @@ public enum WarmupAdapters {
             isInternetReachable: { await internetReachable(database: database) },
             getNetworkPolicy: { await networkPolicy(database: database) },
             warmExchangeRateCache: {
-                _ = try await ExchangeRatesArea.refresh(database: database, fetcher: ratesFetcher)
+                _ = await ExchangeRatesArea.refresh(database: database, fetcher: ratesFetcher)
             },
             clearExchangeRateCache: {
                 // Bun's in-process rate cache; the Swift backend keeps none (its port note).
