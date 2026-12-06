@@ -5,13 +5,15 @@ import VisionNativeCore
 /// canonical aggregation routes (ADR-010), each answering `{ data, meta }` inside the unified
 /// envelope, with `meta.source` marking a materialized-view read (`mv`) or a live computation
 /// (`live`). The Bun caches over these reads (`bankBalancesResponseCache` and friends of
-/// `services/info/cache.ts`) only reuse an answer the same data gives again, they re-validate on
-/// `PRAGMA data_version` (ADR-270 decision 4), and Swift computes on every request.
+/// `services/info/cache.ts`) port as the response caches of ADR-273: a hit needs its TTL unexpired
+/// and the write stamp unchanged, so an answer is reused only while the same data holds.
 enum AggregationsArea {
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetBankBalances.self) { request in
             try await database.run { session in
-                try AggregationsArea.bankBalances(session, request: request)
+                try AggregationsArea.bankBalances(session, request: request, caches: caches)
             }
         }
         backend.serve(OpenAPIOperations.GetMonthlySummary.self) { request in
@@ -31,22 +33,22 @@ enum AggregationsArea {
         }
         backend.serve(OpenAPIOperations.GetCategoryPivot.self) { request in
             try await database.run { session in
-                try AggregationsArea.categoryPivot(session, request: request)
+                try AggregationsArea.categoryPivot(session, request: request, caches: caches)
             }
         }
         backend.serve(OpenAPIOperations.GetRecipientByYear.self) { request in
             try await database.run { session in
-                try AggregationsArea.recipientByYear(session, request: request)
+                try AggregationsArea.recipientByYear(session, request: request, caches: caches)
             }
         }
         backend.serve(OpenAPIOperations.GetRecipientPivot.self) { request in
             try await database.run { session in
-                try AggregationsArea.recipientPivot(session, request: request)
+                try AggregationsArea.recipientPivot(session, request: request, caches: caches)
             }
         }
         backend.serve(OpenAPIOperations.GetTagPivot.self) { request in
             try await database.run { session in
-                try AggregationsArea.tagPivot(session, request: request)
+                try AggregationsArea.tagPivot(session, request: request, caches: caches)
             }
         }
     }
@@ -175,230 +177,239 @@ enum AggregationsArea {
     /// hub, plus the daily balance history of the last 12 months. Each currency partition converts
     /// at the rate of the day it represents (the headline at today); a partition without a stored
     /// rate is left out of the balances and the history and counted as unconverted.
-    static func bankBalances(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func bankBalances(
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let target = targetCurrency(request)
-        let todayYmd = session.today()
-        let asOf = "'\(todayYmd)'"
-        let holdingsOnly = "'crypto_exchange', 'wallet'"
+        let build = { () throws -> HandlerResult in
+            let todayYmd = session.today()
+            let asOf = "'\(todayYmd)'"
+            let holdingsOnly = "'crypto_exchange', 'wallet'"
 
-        let latestRows = try session.rows(
-            """
-            SELECT a.id AS account_id,
-                   a.name AS bank_account,
-                   COALESCE(a.display_name, a.name) AS display_name,
-                   bal.currency,
-                   bal.balance,
-                   COALESCE((
-                     SELECT json_group_array(json_object(
-                              'currency', s.currency,
-                              'balance', json(s.balance),
-                              'balance_date', to_char(s.balance_date, 'YYYY-MM-DD')
-                            ))
-                       FROM (
-                         SELECT s0.currency, s0.balance, s0.balance_date
-                           FROM account_statement_balances s0
-                          WHERE s0.account_id = a.id
-                          ORDER BY s0.currency
-                       ) s
-                   ), '[]') AS statement_balances,
-                   COALESCE(a.currency, 'EUR') AS account_currency,
-                   lb.anchor_date,
-                   lb.post_anchor_count AS post_anchor_count,
-                   to_char(\(asOf), 'YYYY-MM-DD') AS date,
-                   tx.transaction_count AS transaction_count,
-                   tx.first_transaction AS first_transaction,
-                   tx.last_transaction AS last_transaction
-            FROM accounts a
-            \(AccountBalanceSQL.provenanceJoin(asOfDate: asOf))
-            \(AccountBalanceSQL.balancePartitionsJoin(asOfDate: asOf))
-            JOIN (
-              SELECT tx_acc.id AS tx_account_id,
-                     (SELECT COUNT(*) FROM transactions t
-                       WHERE t.account_id = tx_acc.id AND t.is_active = 1) AS transaction_count,
-                     (SELECT MIN(t.date) FROM transactions t
-                       WHERE t.account_id = tx_acc.id AND t.is_active = 1) AS first_transaction,
-                     (SELECT MAX(t.date) FROM transactions t
-                       WHERE t.account_id = tx_acc.id AND t.is_active = 1) AS last_transaction
-              FROM accounts tx_acc
-            ) tx ON tx.tx_account_id = a.id
-            WHERE a.type <> 'liability'
-              AND a.type NOT IN (\(holdingsOnly))
-              AND a.in_net_worth = 1
-              AND tx.transaction_count > 0
-            ORDER BY a.name, bal.currency
-            """)
+            let latestRows = try session.rows(
+                """
+                SELECT a.id AS account_id,
+                       a.name AS bank_account,
+                       COALESCE(a.display_name, a.name) AS display_name,
+                       bal.currency,
+                       bal.balance,
+                       COALESCE((
+                         SELECT json_group_array(json_object(
+                                  'currency', s.currency,
+                                  'balance', json(s.balance),
+                                  'balance_date', to_char(s.balance_date, 'YYYY-MM-DD')
+                                ))
+                           FROM (
+                             SELECT s0.currency, s0.balance, s0.balance_date
+                               FROM account_statement_balances s0
+                              WHERE s0.account_id = a.id
+                              ORDER BY s0.currency
+                           ) s
+                       ), '[]') AS statement_balances,
+                       COALESCE(a.currency, 'EUR') AS account_currency,
+                       lb.anchor_date,
+                       lb.post_anchor_count AS post_anchor_count,
+                       to_char(\(asOf), 'YYYY-MM-DD') AS date,
+                       tx.transaction_count AS transaction_count,
+                       tx.first_transaction AS first_transaction,
+                       tx.last_transaction AS last_transaction
+                FROM accounts a
+                \(AccountBalanceSQL.provenanceJoin(asOfDate: asOf))
+                \(AccountBalanceSQL.balancePartitionsJoin(asOfDate: asOf))
+                JOIN (
+                  SELECT tx_acc.id AS tx_account_id,
+                         (SELECT COUNT(*) FROM transactions t
+                           WHERE t.account_id = tx_acc.id AND t.is_active = 1) AS transaction_count,
+                         (SELECT MIN(t.date) FROM transactions t
+                           WHERE t.account_id = tx_acc.id AND t.is_active = 1) AS first_transaction,
+                         (SELECT MAX(t.date) FROM transactions t
+                           WHERE t.account_id = tx_acc.id AND t.is_active = 1) AS last_transaction
+                  FROM accounts tx_acc
+                ) tx ON tx.tx_account_id = a.id
+                WHERE a.type <> 'liability'
+                  AND a.type NOT IN (\(holdingsOnly))
+                  AND a.in_net_worth = 1
+                  AND tx.transaction_count > 0
+                ORDER BY a.name, bal.currency
+                """)
 
-        let historyRows = try session.rows(
-            """
-            WITH RECURSIVE bounds AS (
-              SELECT add_months(\(asOf), -12) AS start_date, \(asOf) AS end_date
-            ),
-            days(day) AS (
-              SELECT start_date FROM bounds WHERE start_date <= end_date
-              UNION ALL
-              SELECT add_days(d.day, 1)
-              FROM days d, bounds b
-              WHERE add_days(d.day, 1) <= b.end_date
-            ),
-            account_list AS (
-              SELECT a.id AS account_id, a.name AS bank_account
-              FROM accounts a
-              WHERE a.type <> 'liability'
-                AND a.type NOT IN (\(holdingsOnly))
-                AND a.in_net_worth = 1
-                AND a.id IN (
-                  SELECT t.account_id FROM transactions t
-                   WHERE t.is_active = 1 AND t.account_id IS NOT NULL
-                )
-            ),
-            \(AccountBalanceSQL.balanceSeriesCtes(byCurrency: true))
-            SELECT
-              a.bank_account,
-              s.day AS day,
-              s.currency,
-              s.balance
-            FROM balance_series s
-            JOIN account_list a ON a.account_id = s.account_id
-            ORDER BY s.account_id, s.day, s.currency
-            """)
+            let historyRows = try session.rows(
+                """
+                WITH RECURSIVE bounds AS (
+                  SELECT add_months(\(asOf), -12) AS start_date, \(asOf) AS end_date
+                ),
+                days(day) AS (
+                  SELECT start_date FROM bounds WHERE start_date <= end_date
+                  UNION ALL
+                  SELECT add_days(d.day, 1)
+                  FROM days d, bounds b
+                  WHERE add_days(d.day, 1) <= b.end_date
+                ),
+                account_list AS (
+                  SELECT a.id AS account_id, a.name AS bank_account
+                  FROM accounts a
+                  WHERE a.type <> 'liability'
+                    AND a.type NOT IN (\(holdingsOnly))
+                    AND a.in_net_worth = 1
+                    AND a.id IN (
+                      SELECT t.account_id FROM transactions t
+                       WHERE t.is_active = 1 AND t.account_id IS NOT NULL
+                    )
+                ),
+                \(AccountBalanceSQL.balanceSeriesCtes(byCurrency: true))
+                SELECT
+                  a.bank_account,
+                  s.day AS day,
+                  s.currency,
+                  s.balance
+                FROM balance_series s
+                JOIN account_list a ON a.account_id = s.account_id
+                ORDER BY s.account_id, s.day, s.currency
+                """)
 
-        let parts = try latestRows.map { row -> BankPartRow in
-            BankPartRow(
-                accountId: AccountID(rawValue: try row.integerId("account_id")),
-                bankAccount: try row.text("bank_account"),
-                displayName: try row.optionalText("display_name"),
-                currency: (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR",
-                balance: PortfolioSummaryResponse.decimal(try row.optionalText("balance")),
-                statementBalances: try statementBalances(try row.optionalText("statement_balances")),
-                accountCurrency: try row.text("account_currency"),
-                anchorDate: try row.optionalText("anchor_date"),
-                postAnchorCount: try row.optionalText("post_anchor_count"),
-                transactionCount: try row.int64("transaction_count"),
-                firstTransaction: try row.optionalText("first_transaction"),
-                lastTransaction: try row.optionalText("last_transaction"),
-                date: try row.text("date"))
-        }
-
-        // `batchConvertGroupsWithHistoricalRateFallback`: the current partitions anchor on the
-        // query's `date` (today), the history rows carry none and fall back to `day`.
-        let converter = try RateConverter(
-            session, target: target,
-            currencies: parts.map { $0.currency } + historyRows.compactMap { try? $0.optionalText("currency") })
-
-        var converted: [AccountID: [String: Double]] = [:]
-        var unconverted = (count: 0, currencies: Set<String>())
-        for part in parts {
-            let amount = part.balance.toNumber
-            if let value = converter.convert(amount, from: part.currency, on: part.date) {
-                converted[part.accountId, default: [:]][part.currency] = value
+            let parts = try latestRows.map { row -> BankPartRow in
+                BankPartRow(
+                    accountId: AccountID(rawValue: try row.integerId("account_id")),
+                    bankAccount: try row.text("bank_account"),
+                    displayName: try row.optionalText("display_name"),
+                    currency: (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR",
+                    balance: PortfolioSummaryResponse.decimal(try row.optionalText("balance")),
+                    statementBalances: try statementBalances(try row.optionalText("statement_balances")),
+                    accountCurrency: try row.text("account_currency"),
+                    anchorDate: try row.optionalText("anchor_date"),
+                    postAnchorCount: try row.optionalText("post_anchor_count"),
+                    transactionCount: try row.int64("transaction_count"),
+                    firstTransaction: try row.optionalText("first_transaction"),
+                    lastTransaction: try row.optionalText("last_transaction"),
+                    date: try row.text("date"))
             }
-        }
 
-        // One entry per account: every partition keeps the account in the list, only the
-        // converted partitions add to its balance.
-        var accounts: [BankAccountEntry] = []
-        var accountsByName: [String: Int] = [:]
-        var balances: [Int: DecimalJS] = [:]
-        for part in parts {
-            let index: Int
-            if let known = accountsByName[part.bankAccount] {
-                index = known
-            } else {
-                index = accounts.count
-                accountsByName[part.bankAccount] = index
-                let displayName = part.displayName ?? ""
-                accounts.append(BankAccountEntry(
-                    accountId: part.accountId,
-                    bankAccount: part.bankAccount,
-                    displayName: displayName.isEmpty ? part.bankAccount : displayName,
-                    statementBalances: part.statementBalances,
-                    accountCurrency: part.accountCurrency,
-                    anchorDate: part.anchorDate,
-                    postAnchorCount: part.postAnchorCount.flatMap { JavaScriptInteger.parse($0) },
-                    transactionCount: Double(part.transactionCount),
-                    firstTransaction: part.firstTransaction,
-                    lastTransaction: part.lastTransaction))
+            // `batchConvertGroupsWithHistoricalRateFallback`: the current partitions anchor on the
+            // query's `date` (today), the history rows carry none and fall back to `day`.
+            let converter = try RateConverter(
+                session, target: target,
+                currencies: parts.map { $0.currency } + historyRows.compactMap { try? $0.optionalText("currency") })
+
+            var converted: [AccountID: [String: Double]] = [:]
+            var unconverted = (count: 0, currencies: Set<String>())
+            for part in parts {
+                let amount = part.balance.toNumber
+                if let value = converter.convert(amount, from: part.currency, on: part.date) {
+                    converted[part.accountId, default: [:]][part.currency] = value
+                }
             }
-            accounts[index].parts.append(AccountsArea.Partition(currency: part.currency, balance: part.balance))
-            if let amount = converted[part.accountId]?[part.currency] {
-                balances[index] = (balances[index] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(amount))
-            } else {
-                unconverted.count += 1
-                unconverted.currencies.insert(AccountsArea.storedCurrencyCode(part.currency))
-                accounts[index].unconvertedCurrencies.append(AccountsArea.storedCurrencyCode(part.currency))
+
+            // One entry per account: every partition keeps the account in the list, only the
+            // converted partitions add to its balance.
+            var accounts: [BankAccountEntry] = []
+            var accountsByName: [String: Int] = [:]
+            var balances: [Int: DecimalJS] = [:]
+            for part in parts {
+                let index: Int
+                if let known = accountsByName[part.bankAccount] {
+                    index = known
+                } else {
+                    index = accounts.count
+                    accountsByName[part.bankAccount] = index
+                    let displayName = part.displayName ?? ""
+                    accounts.append(BankAccountEntry(
+                        accountId: part.accountId,
+                        bankAccount: part.bankAccount,
+                        displayName: displayName.isEmpty ? part.bankAccount : displayName,
+                        statementBalances: part.statementBalances,
+                        accountCurrency: part.accountCurrency,
+                        anchorDate: part.anchorDate,
+                        postAnchorCount: part.postAnchorCount.flatMap { JavaScriptInteger.parse($0) },
+                        transactionCount: Double(part.transactionCount),
+                        firstTransaction: part.firstTransaction,
+                        lastTransaction: part.lastTransaction))
+                }
+                accounts[index].parts.append(AccountsArea.Partition(currency: part.currency, balance: part.balance))
+                if let amount = converted[part.accountId]?[part.currency] {
+                    balances[index] = (balances[index] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(amount))
+                } else {
+                    unconverted.count += 1
+                    unconverted.currencies.insert(AccountsArea.storedCurrencyCode(part.currency))
+                    accounts[index].unconvertedCurrencies.append(AccountsArea.storedCurrencyCode(part.currency))
+                }
             }
-        }
-        for index in accounts.indices {
-            accounts[index].balance = balances[index] ?? DecimalJS.zero
-        }
-
-        var totalNetPosition = DecimalJS.zero
-        for index in accounts.indices {
-            accounts[index].balance = PortfolioSummaryResponse.decimal(PortfolioSummaryResponse.round(accounts[index].balance))
-            let base = statementPartition(accounts[index].parts, accountCurrency: accounts[index].accountCurrency)
-            let statement = accounts[index].statementBalances.first { $0.currency == base.currency }?.balance
-            accounts[index].drift = statement.map { value in
-                PortfolioSummaryResponse.round(PortfolioSummaryResponse.decimal(value).minus(base.balance))
+            for index in accounts.indices {
+                accounts[index].balance = balances[index] ?? DecimalJS.zero
             }
-            totalNetPosition = totalNetPosition.plus(accounts[index].balance)
-        }
 
-        // The history: one converted point per (account, day), the multi-currency partitions
-        // summed after conversion.
-        var historyByDay: [String: [String: DecimalJS]] = [:]
-        for row in historyRows {
-            guard let bankAccount = try row.optionalText("bank_account"), !bankAccount.isEmpty else { continue }
-            guard let day = try row.optionalText("day") else { continue }
-            let currency = (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR"
-            let amount = PortfolioSummaryResponse.decimal(try row.optionalText("balance")).toNumber
-            guard let value = converter.convert(amount, from: currency, on: day) else { continue }
-            let previous = historyByDay[bankAccount]?[day] ?? DecimalJS.zero
-            historyByDay[bankAccount, default: [:]][day] = previous.plus(PortfolioSummaryResponse.decimal(value))
-        }
-
-        var history: [String: [[String: JSONValue]]] = [:]
-        var totalsByDate: [String: DecimalJS] = [:]
-        for (bankAccount, dayTotals) in historyByDay {
-            let days = dayTotals.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-            let points: [[String: JSONValue]] = days.map { day in
-                let balance = PortfolioSummaryResponse.round(dayTotals[day] ?? DecimalJS.zero)
-                totalsByDate[day] = (totalsByDate[day] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(balance))
-                return ["date": .string(day), "balance": AccountsArea.number(balance)]
+            var totalNetPosition = DecimalJS.zero
+            for index in accounts.indices {
+                accounts[index].balance = PortfolioSummaryResponse.decimal(PortfolioSummaryResponse.round(accounts[index].balance))
+                let base = statementPartition(accounts[index].parts, accountCurrency: accounts[index].accountCurrency)
+                let statement = accounts[index].statementBalances.first { $0.currency == base.currency }?.balance
+                accounts[index].drift = statement.map { value in
+                    PortfolioSummaryResponse.round(PortfolioSummaryResponse.decimal(value).minus(base.balance))
+                }
+                totalNetPosition = totalNetPosition.plus(accounts[index].balance)
             }
-            history[bankAccount] = points
-        }
 
-        let totalHistory: [[String: JSONValue]] = totalsByDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { day in
-            ["date": .string(day), "balance": AccountsArea.number(PortfolioSummaryResponse.round(totalsByDate[day] ?? DecimalJS.zero))]
-        }
+            // The history: one converted point per (account, day), the multi-currency partitions
+            // summed after conversion.
+            var historyByDay: [String: [String: DecimalJS]] = [:]
+            for row in historyRows {
+                guard let bankAccount = try row.optionalText("bank_account"), !bankAccount.isEmpty else { continue }
+                guard let day = try row.optionalText("day") else { continue }
+                let currency = (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR"
+                let amount = PortfolioSummaryResponse.decimal(try row.optionalText("balance")).toNumber
+                guard let value = converter.convert(amount, from: currency, on: day) else { continue }
+                let previous = historyByDay[bankAccount]?[day] ?? DecimalJS.zero
+                historyByDay[bankAccount, default: [:]][day] = previous.plus(PortfolioSummaryResponse.decimal(value))
+            }
 
-        let unconvertedCurrencies = unconverted.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-        var accountsJSON: [JSONValue] = []
-        for account in accounts {
-            var json: [String: JSONValue] = [
-                "account_id": .int(account.accountId.rawValue),
-                "bank_account": .string(account.bankAccount),
-                "display_name": .string(account.displayName),
-                "balance": AccountsArea.number(account.balance.toNumber),
-                "transaction_count": JSValue.number(account.transactionCount).envelopeValue,
-                "first_transaction": account.firstTransaction.map(JSONValue.string) ?? .null,
-                "last_transaction": account.lastTransaction.map(JSONValue.string) ?? .null,
-                "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
-            ]
-            if let anchorDate = account.anchorDate { json["anchor_date"] = .string(anchorDate) }
-            if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = JSValue.number(postAnchorCount).envelopeValue }
-            if let drift = account.drift { json["drift"] = AccountsArea.number(drift) }
-            accountsJSON.append(.object(json))
-        }
+            var history: [String: [[String: JSONValue]]] = [:]
+            var totalsByDate: [String: DecimalJS] = [:]
+            for (bankAccount, dayTotals) in historyByDay {
+                let days = dayTotals.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+                let points: [[String: JSONValue]] = days.map { day in
+                    let balance = PortfolioSummaryResponse.round(dayTotals[day] ?? DecimalJS.zero)
+                    totalsByDate[day] = (totalsByDate[day] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(balance))
+                    return ["date": .string(day), "balance": AccountsArea.number(balance)]
+                }
+                history[bankAccount] = points
+            }
 
-        return try envelope(session, data: .object([
-            "accounts": .array(accountsJSON),
-            "total_net_position": AccountsArea.number(PortfolioSummaryResponse.round(totalNetPosition)),
-            "history": .object(history.mapValues { .array($0.map(JSONValue.object)) }),
-            "total_history": .array(totalHistory.map(JSONValue.object)),
-            "unconverted_count": .int(unconverted.count),
-            "unconverted_currencies": .array(unconvertedCurrencies.map(JSONValue.string)),
-        ]))
+            let totalHistory: [[String: JSONValue]] = totalsByDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { day in
+                ["date": .string(day), "balance": AccountsArea.number(PortfolioSummaryResponse.round(totalsByDate[day] ?? DecimalJS.zero))]
+            }
+
+            let unconvertedCurrencies = unconverted.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+            var accountsJSON: [JSONValue] = []
+            for account in accounts {
+                var json: [String: JSONValue] = [
+                    "account_id": .int(account.accountId.rawValue),
+                    "bank_account": .string(account.bankAccount),
+                    "display_name": .string(account.displayName),
+                    "balance": AccountsArea.number(account.balance.toNumber),
+                    "transaction_count": JSValue.number(account.transactionCount).envelopeValue,
+                    "first_transaction": account.firstTransaction.map(JSONValue.string) ?? .null,
+                    "last_transaction": account.lastTransaction.map(JSONValue.string) ?? .null,
+                    "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
+                ]
+                if let anchorDate = account.anchorDate { json["anchor_date"] = .string(anchorDate) }
+                if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = JSValue.number(postAnchorCount).envelopeValue }
+                if let drift = account.drift { json["drift"] = AccountsArea.number(drift) }
+                accountsJSON.append(.object(json))
+            }
+
+            return try envelope(session, data: .object([
+                "accounts": .array(accountsJSON),
+                "total_net_position": AccountsArea.number(PortfolioSummaryResponse.round(totalNetPosition)),
+                "history": .object(history.mapValues { .array($0.map(JSONValue.object)) }),
+                "total_history": .array(totalHistory.map(JSONValue.object)),
+                "unconverted_count": .int(unconverted.count),
+                "unconverted_currencies": .array(unconvertedCurrencies.map(JSONValue.string)),
+            ]))
+
+        }
+        guard let caches else { return try build() }
+        return try caches.bankBalances.resolve(
+            key: target, ttlMs: 60_000,
+            nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
     /// The `statement_balances` JSON: `[{ currency, balance, balance_date }]`, the balance a JSON

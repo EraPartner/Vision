@@ -54,6 +54,10 @@ public final class SQLiteConnection {
     /// False while a transaction is open (`db.isTransaction` of node:sqlite, negated).
     public var isAutocommit: Bool { sqlite3_get_autocommit(handle) != 0 }
 
+    /// `sqlite3_total_changes`: every row this connection's statements have changed since it
+    /// opened, the write stamp of the response caches (ADR-273).
+    public var totalChanges: Int64 { Int64(sqlite3_total_changes(handle)) }
+
     public init(path: String, role: Role = .writer) throws {
         guard sqlite3_libversion_number() >= Self.minimumVersionNumber else {
             throw DatabaseError(

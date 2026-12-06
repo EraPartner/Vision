@@ -13,7 +13,9 @@ enum InfoArea {
 
     // MARK: - Register
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, caches: BackendResponseCaches? = nil
+    ) {
         backend.serve(OpenAPIOperations.GetSupportedAdapters.self) { request in
             try await database.run { session in try InfoArea.supportedAdapters(session, request: request) }
         }
@@ -21,7 +23,9 @@ enum InfoArea {
             try await database.run { session in try InfoArea.banks(session, request: request) }
         }
         backend.serve(OpenAPIOperations.GetRecurringPatterns.self) { request in
-            try await database.run { session in try InfoArea.recurringPatterns(session, request: request) }
+            try await database.run { session in
+                try InfoArea.recurringPatterns(session, request: request, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetTransactionCount.self) { request in
             try await database.run { session in try InfoArea.transactionCount(session, request: request) }
@@ -254,10 +258,10 @@ enum InfoArea {
     /// `GET /recurring-patterns` with the route's intentional graceful degradation: a failed
     /// detection answers the successful empty result, so the page stays usable.
     static func recurringPatterns(
-        _ session: BackendSession, request: InProcessRequest
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         do {
-            return try detectRecurringPatterns(session, request: request)
+            return try detectRecurringPatterns(session, request: request, caches: caches)
         } catch {
             return HandlerResult(data: .object(["patterns": .array([]), "total": .int(0)]))
         }
@@ -266,158 +270,164 @@ enum InfoArea {
     /// `detectRecurringPatterns`: groups the last three years of transactions by resolved
     /// recipient and flow direction, detects the interval cadence, and answers the patterns.
     static func detectRecurringPatterns(
-        _ session: BackendSession, request: InProcessRequest
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
-        // The compiled Kysely query: one big join, the effective category as the canonical
-        // three-level resolution, bounded by `sub_interval(today(), '3 years')`.
-        let rows = try session.rows(
-            """
-            select "t"."id", "t"."date", "t"."amount", "t"."currency", "t"."memo", "t"."account_id",
-                   "acct"."name" as "bank_account",
-                   coalesce("r"."primary_recipient_id", "t"."recipient_id") as "recipient_id",
-                   coalesce("pr"."name", "r"."name") as "recipient_name",
-                   coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") as "effective_category_id",
-                   "c"."path_name" as "category_name"
-            from "transactions" as "t"
-            left join "accounts" as "acct" on "t"."account_id" = "acct"."id"
-            left join "recipients" as "r" on "t"."recipient_id" = "r"."id"
-            left join "recipients" as "pr" on "r"."primary_recipient_id" = "pr"."id"
-            left join "categories" as "c" on coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") = "c"."id"
-            where "t"."is_active" = ? and "t"."recipient_id" is not null and "t"."date" >= sub_interval(today(), '3 years')
-            order by coalesce("r"."primary_recipient_id", "t"."recipient_id"), "t"."date"
-            """,
-            [.integer(1)])
-        let candidates: [Candidate] = try rows.map { row in
-            Candidate(
-                id: Int(try row.int64("id")),
-                date: try row.optionalText("date"),
-                amountText: try row.text("amount"),
-                currency: try row.optionalText("currency"),
-                accountId: try row.optionalInt64("account_id").map { AccountID(rawValue: Int($0)) },
-                bankAccount: try row.optionalText("bank_account"),
-                recipientId: RecipientID(rawValue: Int(try row.int64("recipient_id"))),
-                recipientName: try row.optionalText("recipient_name"),
-                effectiveCategoryId: try row.optionalInt64("effective_category_id").map { CategoryID(rawValue: Int($0)) },
-                categoryName: try row.optionalText("category_name"))
-        }
-
-        // Group by recipient AND flow direction, in first-seen order.
-        struct Group: Sendable {
-            var recipient: RecipientID
-            var recipientName: String
-            var income: Bool
-            var transactions: [Candidate]
-        }
-        var groups: [String: Group] = [:]
-        var groupOrder: [String] = []
-        for candidate in candidates {
-            let amount = (try? DecimalMoney.numericColumn(candidate.amountText)) ?? nil ?? 0
-            let income = amount >= 0
-            let key = "\(candidate.recipientId.rawValue):\(income ? "income" : "expense")"
-            if groups[key] == nil {
-                groups[key] = Group(
-                    recipient: candidate.recipientId,
-                    recipientName: candidate.recipientName ?? "Unknown",
-                    income: income, transactions: [])
-                groupOrder.append(key)
-            }
-            groups[key]?.transactions.append(candidate)
-        }
-
-        // The planned-recipient probe: which recipients an active planned payment already covers.
-        var plannedIds = Set<RecipientID>()
-        let existsRows = try session.rows(
-            "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table'"
-                + " AND name = 'planned_transactions') AS \"exists::bool\"")
-        let plannedTableExists = existsRows.first.map { (try? $0.int64("exists::bool")) ?? 0 } == 1
-        var uniqueIds: [RecipientID] = []
-        for key in groupOrder {
-            if let id = groups[key]?.recipient, !uniqueIds.contains(id) { uniqueIds.append(id) }
-        }
-        if plannedTableExists, !uniqueIds.isEmpty {
-            let plannedRows = try session.rows(
+        let detect = { () throws -> HandlerResult in
+            // The compiled Kysely query: one big join, the effective category as the canonical
+            // three-level resolution, bounded by `sub_interval(today(), '3 years')`.
+            let rows = try session.rows(
                 """
-                select distinct coalesce("r"."primary_recipient_id", "pt"."recipient_id") as "recipient_id"
-                from "planned_transactions" as "pt"
-                left join "recipients" as "r" on "pt"."recipient_id" = "r"."id"
-                where COALESCE(r.primary_recipient_id, pt.recipient_id) IN (SELECT value FROM json_each(?))
-                  and "pt"."is_active" = ?
+                select "t"."id", "t"."date", "t"."amount", "t"."currency", "t"."memo", "t"."account_id",
+                       "acct"."name" as "bank_account",
+                       coalesce("r"."primary_recipient_id", "t"."recipient_id") as "recipient_id",
+                       coalesce("pr"."name", "r"."name") as "recipient_name",
+                       coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") as "effective_category_id",
+                       "c"."path_name" as "category_name"
+                from "transactions" as "t"
+                left join "accounts" as "acct" on "t"."account_id" = "acct"."id"
+                left join "recipients" as "r" on "t"."recipient_id" = "r"."id"
+                left join "recipients" as "pr" on "r"."primary_recipient_id" = "pr"."id"
+                left join "categories" as "c" on coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") = "c"."id"
+                where "t"."is_active" = ? and "t"."recipient_id" is not null and "t"."date" >= sub_interval(today(), '3 years')
+                order by coalesce("r"."primary_recipient_id", "t"."recipient_id"), "t"."date"
                 """,
-                [.text(JSValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
-            for row in plannedRows {
-                plannedIds.insert(RecipientID(rawValue: Int(try row.int64("recipient_id"))))
+                [.integer(1)])
+            let candidates: [Candidate] = try rows.map { row in
+                Candidate(
+                    id: Int(try row.int64("id")),
+                    date: try row.optionalText("date"),
+                    amountText: try row.text("amount"),
+                    currency: try row.optionalText("currency"),
+                    accountId: try row.optionalInt64("account_id").map { AccountID(rawValue: Int($0)) },
+                    bankAccount: try row.optionalText("bank_account"),
+                    recipientId: RecipientID(rawValue: Int(try row.int64("recipient_id"))),
+                    recipientName: try row.optionalText("recipient_name"),
+                    effectiveCategoryId: try row.optionalInt64("effective_category_id").map { CategoryID(rawValue: Int($0)) },
+                    categoryName: try row.optionalText("category_name"))
             }
-        }
 
-        var patterns: [JSONValue] = []
-        for key in groupOrder {
-            guard let group = groups[key] else { continue }
-            let txns = group.transactions
-            guard txns.count >= 3, let first = txns.first, let latest = txns.last else { continue }
-
-            // The intervals between consecutive transactions, in days, positive only.
-            var intervals: [Double] = []
-            for pair in zip(txns, txns.dropFirst()) {
-                let distance = (try? CalendarDays.difference(from: pair.0.date ?? "", to: pair.1.date ?? "")) ?? 0
-                if distance > 0 { intervals.append(Double(distance)) }
+            // Group by recipient AND flow direction, in first-seen order.
+            struct Group: Sendable {
+                var recipient: RecipientID
+                var recipientName: String
+                var income: Bool
+                var transactions: [Candidate]
             }
-            guard intervals.count >= 2 else { continue }
-            guard let detected = detectInterval(intervals) else { continue }
-
-            // The amounts as decimals: the average then, the latest amount, in half-even.
-            let amounts = try txns.map { try DecimalJS($0.amountText).abs }
-            let average = DecimalMoney.roundMoney(
-                try DecimalMoney.addAll(amounts).dividedBy(DecimalJS(Double(amounts.count))))
-            let latestAmount = DecimalMoney.roundMoney(try DecimalJS(latest.amountText).abs)
-            let currency = first.currency ?? "EUR"
-
-            let amountChanges = detectAmountChanges(txns)
-            guard let lastSeen = latest.date else { continue }
-            let next = try CalendarDays.adding(detected.medianDays, to: lastSeen)
-
-            let confidence: Int = Int(min(100, JavaScriptNumber.round(
-                Double(detected.consistency) * 0.5
-                    + (min(Double(txns.count), 12) / 12) * 30
-                    + (amountChanges.isEmpty ? 20 : 10))))
-            let item: [String: JSONValue] = [
-                "recipientId": .int(group.recipient.rawValue),
-                "recipientName": .string(group.recipientName),
-                "direction": .string(group.income ? "income" : "expense"),
-                "detectedPattern": .string(detected.pattern),
-                "intervalDays": .int(detected.medianDays),
-                "consistency": .int(detected.consistency),
-                "occurrences": .int(txns.count),
-                "averageAmount": number(average),
-                "latestAmount": number(latestAmount),
-                "currency": .string(currency),
-                "categoryId": latest.effectiveCategoryId.map { JSONValue.int($0.rawValue) } ?? .null,
-                "categoryName": latest.categoryName.map { JSONValue.string($0) } ?? .null,
-                "bankAccount": latest.bankAccount.map { JSONValue.string($0) } ?? .null,
-                "accountId": latest.accountId.map { JSONValue.int($0.rawValue) } ?? .null,
-                "firstSeen": first.date.map { JSONValue.string($0) } ?? .null,
-                "lastSeen": .string(lastSeen),
-                "predictedNext": .string(next),
-                "amountChanges": .array(amountChanges.map { $0.json }),
-                "isAlreadyPlanned": .bool(plannedIds.contains(group.recipient)),
-                "confidence": .int(confidence),
-            ]
-            patterns.append(.object(item))
-        }
-
-        // `patterns.sort((a, b) => b.confidence - a.confidence)`: a stable descending sort.
-        patterns = Array(
-            patterns
-                .enumerated()
-                .sorted { a, b in
-                    let left = a.element.objectValue?["confidence"]?.intValue ?? 0
-                    let right = b.element.objectValue?["confidence"]?.intValue ?? 0
-                    return left == right ? a.offset < b.offset : left > right
+            var groups: [String: Group] = [:]
+            var groupOrder: [String] = []
+            for candidate in candidates {
+                let amount = (try? DecimalMoney.numericColumn(candidate.amountText)) ?? nil ?? 0
+                let income = amount >= 0
+                let key = "\(candidate.recipientId.rawValue):\(income ? "income" : "expense")"
+                if groups[key] == nil {
+                    groups[key] = Group(
+                        recipient: candidate.recipientId,
+                        recipientName: candidate.recipientName ?? "Unknown",
+                        income: income, transactions: [])
+                    groupOrder.append(key)
                 }
-                .map { $0.element })
+                groups[key]?.transactions.append(candidate)
+            }
 
-        return HandlerResult(data: .object([
-            "patterns": .array(patterns), "total": .int(patterns.count),
-        ]))
+            // The planned-recipient probe: which recipients an active planned payment already covers.
+            var plannedIds = Set<RecipientID>()
+            let existsRows = try session.rows(
+                "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table'"
+                    + " AND name = 'planned_transactions') AS \"exists::bool\"")
+            let plannedTableExists = existsRows.first.map { (try? $0.int64("exists::bool")) ?? 0 } == 1
+            var uniqueIds: [RecipientID] = []
+            for key in groupOrder {
+                if let id = groups[key]?.recipient, !uniqueIds.contains(id) { uniqueIds.append(id) }
+            }
+            if plannedTableExists, !uniqueIds.isEmpty {
+                let plannedRows = try session.rows(
+                    """
+                    select distinct coalesce("r"."primary_recipient_id", "pt"."recipient_id") as "recipient_id"
+                    from "planned_transactions" as "pt"
+                    left join "recipients" as "r" on "pt"."recipient_id" = "r"."id"
+                    where COALESCE(r.primary_recipient_id, pt.recipient_id) IN (SELECT value FROM json_each(?))
+                      and "pt"."is_active" = ?
+                    """,
+                    [.text(JSValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
+                for row in plannedRows {
+                    plannedIds.insert(RecipientID(rawValue: Int(try row.int64("recipient_id"))))
+                }
+            }
+
+            var patterns: [JSONValue] = []
+            for key in groupOrder {
+                guard let group = groups[key] else { continue }
+                let txns = group.transactions
+                guard txns.count >= 3, let first = txns.first, let latest = txns.last else { continue }
+
+                // The intervals between consecutive transactions, in days, positive only.
+                var intervals: [Double] = []
+                for pair in zip(txns, txns.dropFirst()) {
+                    let distance = (try? CalendarDays.difference(from: pair.0.date ?? "", to: pair.1.date ?? "")) ?? 0
+                    if distance > 0 { intervals.append(Double(distance)) }
+                }
+                guard intervals.count >= 2 else { continue }
+                guard let detected = detectInterval(intervals) else { continue }
+
+                // The amounts as decimals: the average then, the latest amount, in half-even.
+                let amounts = try txns.map { try DecimalJS($0.amountText).abs }
+                let average = DecimalMoney.roundMoney(
+                    try DecimalMoney.addAll(amounts).dividedBy(DecimalJS(Double(amounts.count))))
+                let latestAmount = DecimalMoney.roundMoney(try DecimalJS(latest.amountText).abs)
+                let currency = first.currency ?? "EUR"
+
+                let amountChanges = detectAmountChanges(txns)
+                guard let lastSeen = latest.date else { continue }
+                let next = try CalendarDays.adding(detected.medianDays, to: lastSeen)
+
+                let confidence: Int = Int(min(100, JavaScriptNumber.round(
+                    Double(detected.consistency) * 0.5
+                        + (min(Double(txns.count), 12) / 12) * 30
+                        + (amountChanges.isEmpty ? 20 : 10))))
+                let item: [String: JSONValue] = [
+                    "recipientId": .int(group.recipient.rawValue),
+                    "recipientName": .string(group.recipientName),
+                    "direction": .string(group.income ? "income" : "expense"),
+                    "detectedPattern": .string(detected.pattern),
+                    "intervalDays": .int(detected.medianDays),
+                    "consistency": .int(detected.consistency),
+                    "occurrences": .int(txns.count),
+                    "averageAmount": number(average),
+                    "latestAmount": number(latestAmount),
+                    "currency": .string(currency),
+                    "categoryId": latest.effectiveCategoryId.map { JSONValue.int($0.rawValue) } ?? .null,
+                    "categoryName": latest.categoryName.map { JSONValue.string($0) } ?? .null,
+                    "bankAccount": latest.bankAccount.map { JSONValue.string($0) } ?? .null,
+                    "accountId": latest.accountId.map { JSONValue.int($0.rawValue) } ?? .null,
+                    "firstSeen": first.date.map { JSONValue.string($0) } ?? .null,
+                    "lastSeen": .string(lastSeen),
+                    "predictedNext": .string(next),
+                    "amountChanges": .array(amountChanges.map { $0.json }),
+                    "isAlreadyPlanned": .bool(plannedIds.contains(group.recipient)),
+                    "confidence": .int(confidence),
+                ]
+                patterns.append(.object(item))
+            }
+
+            // `patterns.sort((a, b) => b.confidence - a.confidence)`: a stable descending sort.
+            patterns = Array(
+                patterns
+                    .enumerated()
+                    .sorted { a, b in
+                        let left = a.element.objectValue?["confidence"]?.intValue ?? 0
+                        let right = b.element.objectValue?["confidence"]?.intValue ?? 0
+                        return left == right ? a.offset < b.offset : left > right
+                    }
+                    .map { $0.element })
+
+            return HandlerResult(data: .object([
+                "patterns": .array(patterns), "total": .int(patterns.count),
+            ]))
+        }
+        guard let caches else { return try detect() }
+        return try caches.recurringPatterns.resolve(
+            key: "patterns", ttlMs: 180_000,
+            nowMs: session.currentInstant().ms, stamp: nil, detect)
     }
 
     /// `detectInterval`: the most likely recurrence pattern of a series of intervals. The
