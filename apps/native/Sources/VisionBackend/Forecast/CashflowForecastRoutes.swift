@@ -425,16 +425,16 @@ extension CashflowForecast {
         // The payload memo (`payloadMemo` of forecast/index.ts, ADR-273): the key covers every
         // loaded input, so a write that changes the forecast misses it. The memo skips only the
         // simulation; the database cache write below still runs on a hit, as it does in Bun.
-        let memoKey = [
-            options.userId, hash, yyyymm, String(todayDay), String(options.mcPaths),
-            options.mcPercentiles.map(String.init).joined(separator: ","), String(options.includeBacktest),
-            inputs.history.map { "\($0.date):\($0.net)" }.joined(separator: ","),
-            inputs.currentActual.map { "\($0.date):\($0.net)" }.joined(separator: ","),
-            inputs.scheduledActual.map { "\($0.date):\($0.net)" }.joined(separator: ","),
-            inputs.plannedCurrent.map { "\($0.date):\($0.net)" }.joined(separator: ","),
-            String(inputs.unconvertedCount), inputs.unconvertedCurrencies.sorted().joined(separator: ","),
-            accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ","),
-        ].joined(separator: "|")
+        let seriesKey = inputs.history.map { "\($0.date):\($0.net)" }.joined(separator: ",")
+            + "|" + inputs.currentActual.map { "\($0.date):\($0.net)" }.joined(separator: ",")
+            + "|" + inputs.scheduledActual.map { "\($0.date):\($0.net)" }.joined(separator: ",")
+            + "|" + inputs.plannedCurrent.map { "\($0.date):\($0.net)" }.joined(separator: ",")
+        let accuracyKey = accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ",")
+        let memoKey = options.userId + "|" + hash + "|" + yyyymm + "|" + String(todayDay) + "|"
+            + String(options.mcPaths) + "|" + options.mcPercentiles.map(String.init).joined(separator: ",")
+            + "|" + String(options.includeBacktest) + "|" + seriesKey + "|"
+            + String(inputs.unconvertedCount) + "|" + inputs.unconvertedCurrencies.sorted().joined(separator: ",")
+            + "|" + accuracyKey
         let simulate = { () throws -> JSObject in
         let engine = try runEngineOptions(
             history: inputs.history, currentActual: inputs.currentActual,

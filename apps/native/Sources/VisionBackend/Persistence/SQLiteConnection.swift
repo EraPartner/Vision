@@ -56,7 +56,7 @@ public final class SQLiteConnection {
 
     /// `sqlite3_total_changes`: every row this connection's statements have changed since it
     /// opened, the write stamp of the response caches (ADR-273).
-    public var totalChanges: Int64 { sqlite3_total_changes(handle) }
+    public var totalChanges: Int64 { Int64(sqlite3_total_changes(handle)) }
 
     public init(path: String, role: Role = .writer) throws {
         guard sqlite3_libversion_number() >= Self.minimumVersionNumber else {

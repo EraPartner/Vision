@@ -742,7 +742,7 @@ extension AggregationsArea {
 
         }
         guard let caches else { return try build() }
-        return try caches.statistics.resolve(
+        return try caches.categoryPivotData.resolve(
             key: "cat|\(target)|c:\(statsKeyPart(excludedCategoryIds))|r:\(statsKeyPart(excludedRecipientIds))"
             + "|s:\(startDate ?? "")|e:\(endDate ?? "")", ttlMs: 300_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)

@@ -78,15 +78,17 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
 /// filled them, like the Bun module-scoped caches they port.
 public final class BackendResponseCaches: Sendable {
     /// `/portfolio-summary` (`PORTFOLIO_SUMMARY_CACHE_TTL_MS`, 1 minute).
-    public let portfolioSummary = ResponseMemo<JSObject>()
+    public let portfolioSummary = ResponseMemo<HandlerResult>()
     /// `/portfolio-performance` (`PERF_CACHE_TTL_MS`, 5 minutes).
     public let performance = ResponseMemo<HandlerResult>()
     /// `/net-worth` (`NET_WORTH_CACHE_TTL_MS`, 5 minutes), the unpaged series.
-    public let netWorth = ResponseMemo<JSObject>()
+    public let netWorth = ResponseMemo<[String: JSONValue]>()
     /// `/api/aggregations/bank-balances` (`BANK_BALANCES_CACHE_TTL_MS`, 1 minute).
     public let bankBalances = ResponseMemo<HandlerResult>()
     /// The statistics pivots (`STATISTICS_CACHE_TTL_MS`, a 5 minute safety net).
     public let statistics = ResponseMemo<HandlerResult>()
+    /// The category pivot's data (`STATISTICS_CACHE_TTL_MS`), for the tax dashboard's call too.
+    let categoryPivotData = ResponseMemo<JSObject>()
     /// The investments list's default request (`INVESTMENTS_CACHE_TTL_MS`, 1 minute).
     public let investmentsList = ResponseMemo<HandlerResult>()
     /// The bulk transactions answer of one composed key (`bulkTxnCache`, 1 minute).
@@ -96,7 +98,7 @@ public final class BackendResponseCaches: Sendable {
     public let recurringPatterns = ResponseMemo<HandlerResult>()
     /// The category-outlier detector's raw pre-suppression findings
     /// (`CATEGORY_OUTLIER_CACHE_TTL_MS`, 3 minutes), a single entry.
-    public let outlierFindings = ResponseMemo<[InsightsArea.OutlierFinding]>()
+    let outlierFindings = ResponseMemo<[InsightsArea.OutlierFinding]>()
     /// The month forecast's payload memo (`PAYLOAD_MEMO_MAX`, 8), keyed by its inputs.
     public let forecastPayload = ResponseMemo<JSObject>(maxEntries: 8)
 

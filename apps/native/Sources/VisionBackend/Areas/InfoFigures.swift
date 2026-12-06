@@ -63,15 +63,14 @@ enum InfoFiguresArea {
             throw BackendHTTPError.validation("Invalid option: expected one of \"true\"|\"false\"")
         }
         let all = active == "false"  // lint:allow string-literal-compare the zod enum values of the route
-        let build = { () throws -> JSObject in
-            try PortfolioSummaryResponse.build(
-                session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all).json
+        let build = { () throws -> HandlerResult in
+            HandlerResult(data: .object(try PortfolioSummaryResponse.build(
+                session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all).json))
         }
-        guard let caches else { return HandlerResult(data: .object(try build())) }
-        let data = try caches.portfolioSummary.resolve(
+        guard let caches else { return try build() }
+        return try caches.portfolioSummary.resolve(
             key: all ? "all:\(target)" : target, ttlMs: 60_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
-        return HandlerResult(data: .object(data))
     }
 
     // MARK: - GET /portfolio-performance
@@ -338,11 +337,11 @@ enum InfoFiguresArea {
         let page = PageParams.optional(
             limit: request.query("limit"), offset: request.query("offset"), maxLimit: 5000, defaultLimit: 50)
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
-        let build = { () throws -> JSObject in
+        let build = { () throws -> [String: JSONValue] in
             let live = try? PortfolioSummaryResponse.build(session, target: target)
             return try NetWorthSeries.build(session, target: target, liveInvestments: live?.totalPortfolioValue)
         }
-        let data: JSObject
+        let data: [String: JSONValue]
         if let caches {
             data = try caches.netWorth.resolve(
                 key: target, ttlMs: 300_000,
