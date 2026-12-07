@@ -3,9 +3,9 @@ public import VisionNativeCore
 
 /// The native splits service of ADR-275: the screens' `SplitsService` served from the
 /// in-process `SplitsArea` (and the transactions list behind the person detail) — Swift
-/// values in and out, `DomainError` failures, no envelope, no path, no status. The area's
-/// route parsers still read a request value the service builds from typed inputs
-/// (`NativeRequest`), until each gets its typed core.
+/// values in and out, `DomainError` failures, no envelope, no path, no status. The typed
+/// cores of ADR-276 take the screens' values directly; the wire schemas stay on the parity
+/// envelope.
 public struct BackendSplitsService: SplitsService, Sendable {
     private let database: BackendDatabase
 
@@ -15,42 +15,39 @@ public struct BackendSplitsService: SplitsService, Sendable {
 
     public func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetSplitsByTransaction(id: transactionId))
-            return try SplitsArea.splitsByTransaction(session, request: request).data
+            try SplitsArea.splitsByTransaction(session, transaction: transactionId, page: nil).data
                 .decode(OpenAPIOperations.GetSplitsByTransaction.Response.self).items
         }
     }
 
     public func createSplits(transactionId: TransactionID, shares: [SplitShare]) async throws {
-        let rows = shares.map { share in
-            OpenAPIOperations.CreateSplitBatch.Body.SplitsItem(
-                recipientId: share.recipientId, amount: share.amount, note: share.note)
+        guard !shares.isEmpty else {
+            throw DomainError.validation("Missing required fields: transaction_id, splits[]")
         }
-        let body = try NativeRequest.body(
-            OpenAPIOperations.CreateSplitBatch.Body(transactionId: transactionId, splits: rows))
+        let prepared = shares.map { share in
+            SplitsArea.PreparedSplit(
+                recipient: share.recipientId,
+                amount: NSDecimalNumber(decimal: share.amount).doubleValue,
+                note: share.note)
+        }
         try await call { session in
-            _ = try SplitsArea.createBatch(session, body: try Self.parsed(body))
+            _ = try SplitsArea.createBatch(session, transaction: transactionId, splits: prepared)
         }
     }
 
     public func bulkSplit(
         transactionIds: [TransactionID], recipientId: RecipientID, mode: BulkSplitMode
     ) async throws -> OpenAPI.BulkSplitResult {
-        let request = try NativeRequest.make(
-            OpenAPIOperations.CreateBulkSplits(
-                body: .init(
-                    transactionIds: transactionIds, recipientId: recipientId,
-                    mode: OpenAPIOperations.CreateBulkSplits.Body.Mode(rawValue: mode.rawValue))))
-        return try await call { session in
-            try SplitsArea.createBulk(session, body: try Self.parsed(request.body ?? Data())).data
-                .decode(OpenAPI.BulkSplitResult.self)
+        try await call { session in
+            try SplitsArea.createBulk(
+                session, transactions: transactionIds, recipient: recipientId, mode: mode.rawValue, note: nil)
+                .data.decode(OpenAPI.BulkSplitResult.self)
         }
     }
 
     public func owedSummary(currency: CurrencyCode) async throws -> OwedSummaryPage {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetSplitsOwed(currency: currency))
-            let page = try SplitsArea.owedSummaryResult(session, request: request).data
+            let page = try SplitsArea.owedSummaryResult(session, target: currency.rawValue, page: nil).data
                 .decode(OpenAPIOperations.GetSplitsOwed.Response.self)
             return OwedSummaryPage(items: page.items, summary: page.summary)
         }
@@ -58,18 +55,16 @@ public struct BackendSplitsService: SplitsService, Sendable {
 
     public func owed(recipientId: RecipientID, currency: CurrencyCode) async throws -> OwedDetailPage {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetSplitOwedByRecipient(id: recipientId, currency: currency))
-            let page = try SplitsArea.owedByRecipientResult(session, request: request).data
-                .decode(OpenAPIOperations.GetSplitOwedByRecipient.Response.self)
+            let page = try SplitsArea.owedByRecipientResult(
+                session, recipient: recipientId, target: currency.rawValue, page: nil)
+                .data.decode(OpenAPIOperations.GetSplitOwedByRecipient.Response.self)
             return OwedDetailPage(items: page.items, summary: page.summary)
         }
     }
 
     public func exportOwedCsv(recipientId: RecipientID) async throws -> Data {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.ExportSplitsOwedCsv(id: recipientId))
-            guard let file = try SplitsArea.owedExport(session, request: request).file else {
+            guard let file = try SplitsArea.owedExport(session, recipient: recipientId).file else {
                 throw DomainError.internal("the owed export wrote no file")
             }
             return file
@@ -77,9 +72,9 @@ public struct BackendSplitsService: SplitsService, Sendable {
     }
 
     public func recordPayment(splitId: SplitID, amount: Decimal) async throws {
-        let body = try NativeRequest.body(OpenAPIOperations.PaySplit.Body(amount: amount))
         try await call { session in
-            _ = try SplitsArea.pay(session, id: splitId, body: try Self.parsed(body))
+            _ = try SplitsArea.pay(
+                session, id: splitId, amount: NSDecimalNumber(decimal: amount).doubleValue, note: nil, paidAt: nil)
         }
     }
 
@@ -126,10 +121,6 @@ public struct BackendSplitsService: SplitsService, Sendable {
         } catch let error as BackendHTTPError {
             throw DomainError(error)
         }
-    }
-
-    static func parsed(_ body: Data) throws -> JSValue? {
-        try RequestBody.parseJavaScript(body)
     }
 
     static func wholeNumber(_ value: JSONValue?) -> Int? {

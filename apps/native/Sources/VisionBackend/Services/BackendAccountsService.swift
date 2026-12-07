@@ -75,7 +75,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func createAccount(_ body: OpenAPI.AccountCreate) async throws -> AccountID {
-        let fields = try AccountsArea.sanitize(try Self.body(body), requireName: true)
+        let fields = try AccountsArea.sanitize(body)
         return try await call { session in
             let created = try AccountsArea.create(session, fields)
             return try created.data.decode(OpenAPIOperations.CreateAccount.Response.self).id
@@ -83,7 +83,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func updateAccount(id: AccountID, patch: AccountPatch) async throws {
-        let fields = try AccountsArea.sanitize(try Self.body(patch), requireName: false)
+        let fields = try AccountsArea.sanitize(patch)
         try await call { session in
             _ = try AccountsArea.update(session, id: id, fields)
         }
@@ -98,11 +98,9 @@ public struct BackendAccountsService: AccountsService, Sendable {
     public func setOpeningBalance(
         id: AccountID, balance: Decimal, date: String, currency: CurrencyCode
     ) async throws -> String? {
-        let body = try Self.body(
-            OpenAPIOperations.SetAccountOpeningBalance.Body(
-                balance: balance, date: CalendarDay(validating: date), currency: currency))
         let result = try await call { session in
-            try AccountsArea.openingBalance(session, id: id, body: body)
+            try AccountsArea.openingBalance(
+                session, id: id, balance: NSDecimalNumber(decimal: balance).doubleValue, day: date, currency: currency.rawValue)
         }
         followUps.scheduleAggregationRefresh()
         return result.data["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
@@ -111,19 +109,16 @@ public struct BackendAccountsService: AccountsService, Sendable {
     public func setStatementBalance(
         id: AccountID, currency: CurrencyCode, balance: Decimal, date: String
     ) async throws {
-        let body = try Self.body(
-            OpenAPIOperations.SetAccountStatementBalance.Body(
-                balance: balance, date: CalendarDay(validating: date)))
         try await call { session in
-            _ = try AccountsArea.setStatementBalance(session, id: id, currency: currency.rawValue, body: body)
+            _ = try AccountsArea.setStatementBalance(
+                session, id: id, currency: currency.rawValue,
+                balance: NSDecimalNumber(decimal: balance).doubleValue, date: date)
         }
     }
 
     public func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws {
-        let body = try Self.body(
-            OpenAPIOperations.ReconcileAccount.Body(mode: .init(rawValue: mode.rawValue), currency: currency))
         _ = try await call { session in
-            try AccountsArea.reconcile(session, id: id, body: body)
+            try AccountsArea.reconcile(session, id: id, mode: mode.rawValue, currency: currency.rawValue)
         }
         followUps.scheduleAggregationRefresh()
     }

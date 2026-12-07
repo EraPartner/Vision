@@ -423,8 +423,13 @@ enum SplitsArea {
     // MARK: - Read handlers
 
     static func owedSummaryResult(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let target = try owedCurrency(request)
-        let page = page(request)
+        try owedSummaryResult(session, target: try owedCurrency(request), page: page(request))
+    }
+
+    /// The typed core (ADR-276); the request parse stays for the parity envelope.
+    static func owedSummaryResult(_ session: BackendSession, target: String, page: PageParams?) throws
+        -> HandlerResult
+    {
         let (all, summary) = try owedSummary(session, target: target)
         let items = page.map { page -> [[String: JSONValue]] in
             let first = min(page.offset.intValue, all.count)
@@ -437,9 +442,15 @@ enum SplitsArea {
     }
 
     static func owedByRecipientResult(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let recipient = RecipientID(rawValue: try pathId(request))
-        let target = try owedCurrency(request)
-        let page = page(request)
+        try owedByRecipientResult(
+            session, recipient: RecipientID(rawValue: try pathId(request)),
+            target: try owedCurrency(request), page: page(request))
+    }
+
+    /// The typed core (ADR-276); the request parse stays for the parity envelope.
+    static func owedByRecipientResult(
+        _ session: BackendSession, recipient: RecipientID, target: String, page: PageParams?
+    ) throws -> HandlerResult {
         let splits = try owedByRecipient(session, recipient: recipient, page: page)
         let total = (try page.map { _ in try countOwed(session, recipient: recipient) }) ?? splits.count
         var body: [String: JSONValue] = ["items": .array(splits.map(JSONValue.object)), "total": .int(total)]
@@ -452,8 +463,13 @@ enum SplitsArea {
     }
 
     static func splitsByTransaction(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let transaction = TransactionID(rawValue: try pathId(request))
-        let page = page(request)
+        try splitsByTransaction(session, transaction: TransactionID(rawValue: try pathId(request)), page: page(request))
+    }
+
+    /// The typed core (ADR-276); the request parse stays for the parity envelope.
+    static func splitsByTransaction(
+        _ session: BackendSession, transaction: TransactionID, page: PageParams?
+    ) throws -> HandlerResult {
         var pageClause = ""
         var arguments: [SQLValue] = [.integer(Int64(transaction.rawValue))]
         if let page {
@@ -516,7 +532,11 @@ enum SplitsArea {
     /// `getOwedExportRowsByRecipient` + the route's CSV grid: only `amount` is recomputed
     /// (the split remaining), everything else is the stored column's text.
     static func owedExport(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let recipient = RecipientID(rawValue: try pathId(request))
+        try owedExport(session, recipient: RecipientID(rawValue: try pathId(request)))
+    }
+
+    /// The typed core (ADR-276); the request parse stays for the parity envelope.
+    static func owedExport(_ session: BackendSession, recipient: RecipientID) throws -> HandlerResult {
         let rows = try session.rows(
             """
             \(recipientGroup())
@@ -678,6 +698,13 @@ enum SplitsArea {
 
     static func createBatch(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
         let (transaction, prepared) = try batchFields(body)
+        return try createBatch(session, transaction: transaction, splits: prepared)
+    }
+
+    /// The typed core (ADR-276); the wire schema's checks stay on the parity envelope.
+    static func createBatch(
+        _ session: BackendSession, transaction: TransactionID, splits: [PreparedSplit]
+    ) throws -> HandlerResult {
         let items = try session.transaction { () throws -> [JSONValue] in
             guard let totals = try splitTotals(session, transaction) else {
                 throw BackendHTTPError.notFound("Transaction not found")
@@ -687,13 +714,13 @@ enum SplitsArea {
                     throw BackendHTTPError.validation("Split amount must be a positive number")
                 }
             }
-            let sum = try prepared.reduce(DecimalJS.zero) {
+            let sum = try splits.reduce(DecimalJS.zero) {
                 $0.plus(try storedAmount($1.amount))
             }
             try validateAllocation(new: sum, transactionTotal: totals.total, currentSplitTotal: totals.splits)
             var marks: [String] = []
             var arguments: [SQLValue] = []
-            for split in prepared {
+            for split in splits {
                 marks.append("(?, ?, vision_numeric(?, 18, 4), ?)")
                 arguments += [
                     .integer(Int64(transaction.rawValue)), .integer(Int64(split.recipient.rawValue)),
@@ -778,12 +805,19 @@ enum SplitsArea {
 
     static func createBulk(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
         let (ids, recipient, mode, note) = try bulkFields(body)
+        return try createBulk(session, transactions: ids, recipient: recipient, mode: mode, note: note)
+    }
+
+    /// The typed core (ADR-276); the wire schema's checks stay on the parity envelope.
+    static func createBulk(
+        _ session: BackendSession, transactions: [TransactionID], recipient: RecipientID, mode: String, note: String?
+    ) throws -> HandlerResult {
         let result = try session.transaction { () throws -> [String: JSONValue] in
             guard
                 try session.row("SELECT id FROM recipients WHERE id = ?", [.integer(Int64(recipient.rawValue))]) != nil
             else { throw BackendHTTPError.notFound("Recipient not found") }
             var seen: Set<TransactionID> = []
-            let ordered = ids.filter { seen.insert($0).inserted }.sorted { $0.rawValue < $1.rawValue }
+            let ordered = transactions.filter { seen.insert($0).inserted }.sorted { $0.rawValue < $1.rawValue }
             var items: [JSONValue] = []
             var split = 0
             var skippedAlready = 0
@@ -836,6 +870,16 @@ enum SplitsArea {
 
     static func pay(_ session: BackendSession, id: SplitID, body: JSValue?) throws -> HandlerResult {
         let input = try payFields(body)
+        return try pay(session, id: id, amount: input.amount, note: input.note, paidAt: input.paidAt)
+    }
+
+    /// The typed core (ADR-276); the wire schema's checks stay on the parity envelope.
+    static func pay(
+        _ session: BackendSession, id: SplitID, amount: Double, note: String?, paidAt: String?
+    ) throws -> HandlerResult {
+        guard amount.isFinite, amount > 0 else {
+            throw BackendHTTPError.validation("Payment amount must be a positive number")
+        }
         let payment = try session.transaction { () throws -> JSONValue in
             guard
                 let split = try session.row(
@@ -845,18 +889,18 @@ enum SplitsArea {
             if try split.bool("is_settled") {
                 throw BackendHTTPError.validation("Split is already settled")
             }
-            let amount = try storedAmount(input.amount)
-            guard amount.gt(.zero) else {
+            let exactAmount = try storedAmount(amount)
+            guard exactAmount.gt(.zero) else {
                 throw BackendHTTPError.validation("Payment amount must be a positive number")
             }
             let paidRow = try session.row(
                 "SELECT COALESCE(dec_sum(amount), '0') AS paid FROM split_payments WHERE split_id = ?",
                 [.integer(Int64(id.rawValue))])
             let alreadyPaid = try DecimalJS.from(try (paidRow?.text("paid")) ?? "0")
-            if alreadyPaid.plus(amount).gt(try DecimalJS.from(try split.text("amount")).toDecimalPlaces(4)) {
+            if alreadyPaid.plus(exactAmount).gt(try DecimalJS.from(try split.text("amount")).toDecimalPlaces(4)) {
                 throw BackendHTTPError.validation("Payment would exceed split outstanding balance")
             }
-            let paidAt = input.paidAt ?? session.today()
+            let paidDay = paidAt ?? session.today()
             guard
                 let row = try session.row(
                     """
@@ -865,8 +909,8 @@ enum SplitsArea {
                     RETURNING id, split_id, amount, paid_at, note, created_at
                     """,
                     [
-                        .integer(Int64(id.rawValue)), .text(SQLArguments.javaScriptText(input.amount)),
-                        input.note.map { SQLValue.text($0) } ?? .null, .text(paidAt),
+                        .integer(Int64(id.rawValue)), .text(SQLArguments.javaScriptText(exactAmount)),
+                        note.map { SQLValue.text($0) } ?? .null, .text(paidDay),
                     ])
             else { throw SQLRowDecodingError(column: "split_payments", problem: "payment INSERT returned no row") }
             _ = try session.rows(
