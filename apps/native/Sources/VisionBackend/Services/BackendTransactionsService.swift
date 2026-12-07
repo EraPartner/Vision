@@ -88,11 +88,12 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
         var patch = PayeePatch()
         patch.defaultCategoryId = .some(categoryId)
+        let body = patch
         try await call { session in
             let changes = try RecipientsArea.changes(
                 try RecipientsArea.parse(
                     RecipientsArea.updateSchema,
-                    try RequestBody.parseJavaScript(try NativeRequest.body(patch))))
+                    try RequestBody.parseJavaScript(try NativeRequest.body(body))))
             guard try RecipientsArea.update(session, recipientId, changes) != nil else {
                 throw BackendHTTPError.notFound("Recipient not found")
             }
