@@ -88,12 +88,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
         var patch = PayeePatch()
         patch.defaultCategoryId = .some(categoryId)
-        let body = patch
         try await call { session in
-            let changes = try RecipientsArea.changes(
-                try RecipientsArea.parse(
-                    RecipientsArea.updateSchema,
-                    try RequestBody.parseJavaScript(try APIBody.encode(body))))
+            let changes = try RecipientsArea.changes(patch)
             guard try RecipientsArea.update(session, recipientId, changes) != nil else {
                 throw BackendHTTPError.notFound("Recipient not found")
             }
@@ -145,9 +141,9 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            guard let valueJSON = JSValue.parse(try APIBody.encode(value)),
-                let expectedJSON = JSValue.parse(try APIBody.encode(expected)),
-                let baseline = SettingsArea.Expectation(expectedJSON)
+            let valueJSON = JSValue(value)
+            let expectedJSON = JSValue(expected)
+            guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
             guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
@@ -208,9 +204,10 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     public func createRecipient(name: String) async throws -> CreatedRecipient {
-        let body = try APIBody.encode(OpenAPI.RecipientCreate(name: name, notes: nil))
+        guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
+        let input = RecipientsArea.CreateInput(name: name)
         return try await call { session in
-            try RecipientsArea.create(session, try RecipientsArea.parse(RecipientsArea.createSchema, try Self.parsed(body))).data
+            try RecipientsArea.create(session, input).data
                 .decode(CreatedRecipient.self)
         }
     }

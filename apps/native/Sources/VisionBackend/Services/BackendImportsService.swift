@@ -236,13 +236,9 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.UpdateRecipient(
-                    id: recipientId, body: OpenAPI.RecipientUpdate(defaultCategoryId: .value(categoryId))))
-            let id = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(
-                RecipientsArea.updateSchema, try RequestBody.parseJavaScript(request.body))
-            guard (try RecipientsArea.update(session, id, RecipientsArea.changes(body))) != nil else {
+            var patch = PayeePatch()
+            patch.defaultCategoryId = .some(categoryId)
+            guard (try RecipientsArea.update(session, recipientId, try RecipientsArea.changes(patch))) != nil else {
                 throw BackendHTTPError.notFound("Recipient not found")
             }
         }

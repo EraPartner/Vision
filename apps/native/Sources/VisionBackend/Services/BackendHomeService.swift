@@ -262,9 +262,9 @@ public struct BackendHomeService: Sendable, HomeService {
     {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            guard let valueJSON = JSValue.parse(try APIBody.encode(value)),
-                let expectedJSON = JSValue.parse(try APIBody.encode(expected)),
-                let baseline = SettingsArea.Expectation(expectedJSON)
+            let valueJSON = JSValue(value)
+            let expectedJSON = JSValue(expected)
+            guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
             guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue

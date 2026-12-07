@@ -114,9 +114,6 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
 
     /// A screen's tax value as the area stores it.
     static func jsValue(_ value: TaxValue) throws -> JSValue {
-        guard let parsed = JSValue.parse(try APIBody.encode(value)) else {
-            throw DomainError.internal("a settings value did not encode as JSON")
-        }
-        return parsed
+        JSValue(value)
     }
 }

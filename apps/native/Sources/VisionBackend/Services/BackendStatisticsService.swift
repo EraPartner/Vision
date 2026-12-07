@@ -153,7 +153,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func dismissStatisticsInsight(_ body: JSONValue) async throws {
         try await call { session in
-            let input = try InsightsArea.dismissalInput(try RequestBody.parseJavaScript(try APIBody.encode(body)))
+            let input = try InsightsArea.dismissalInput(JSValue(body))
             _ = try InsightsArea.dismiss(session, body: input, caches: caches)
         }
     }
