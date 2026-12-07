@@ -102,6 +102,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The native shell service (ADR-275 phase 1): the shell's notifications and sidebar
+    /// badges read through the in-process areas.
+    private static func shellService() -> BackendShellService {
+        BackendShellService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The native planned-payments service (ADR-275 phase 1): the planned screens act
     /// through the in-process area.
     private static func plannedService() -> BackendPlannedService {
@@ -182,7 +188,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 try await self.writeNativeLocalValue(value, key: .paletteRecents, generation: settingsGeneration)
             })
         let notifications = NativeShellNotificationsModel(
-            client: client,
+            service: Self.shellService(),
             storage: NativeShellNotificationStorage(
                 read: { [weak self] key in
                     guard let self else { throw APIError.backendUnavailable }
@@ -530,7 +536,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         // `vision.sidebar.collapsed`: the sidebar comes back as it was left.
         if UserDefaults.standard.bool(forKey: Self.sidebarCollapsedKey) { model.setSidebarVisible(false) }
         model.reloadPage = { [weak self] in self?.run(.reload) }
-        model.sidebarBadges = NativeSidebarBadgesModel(service: client)
+        model.sidebarBadges = NativeSidebarBadgesModel(service: Self.shellService())
         model.updates = makeUpdateModel(notices: model.notices)
         model.apiInspector = apiInspector
         // The document start publishes readiness only after verifying this graph's generation.

@@ -31,12 +31,12 @@ enum NativeRequest {
     /// The request of an operation with its path already filled in: the body and the body's
     /// `Content-Type` (a multipart upload's boundary) travel with it.
     static func make<Operation: APIOperation>(
-        _ operation: Operation, body: Data? = nil
+        _ operation: Operation, body: Data? = nil, query: [URLQueryItem]? = nil
     ) throws -> InProcessRequest {
         let encoded = body ?? try operation.encodedBody()
         return try make(
             operationId: Operation.operationId, method: Operation.method, template: Operation.pathTemplate,
-            path: operation.path, query: operation.queryItems,
+            path: operation.path, query: query ?? operation.queryItems,
             body: encoded,
             headers: encoded == nil ? [:] : ["Content-Type": operation.contentType])
     }
