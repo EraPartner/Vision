@@ -47,6 +47,13 @@ final class RecordingLog: RuntimeLogging, @unchecked Sendable {
 
 private let bundleResources = "/Applications/Vision Native.app/Contents/Resources"
 
+/// The launch tests' hang guard. The ThreadSanitizer inflates wall-clock time (the CI job
+/// runs the package's suites in parallel inside one instrumented process), so the bound
+/// scales with it; uninstrumented runs keep the one-minute limit. The sanitizer's runtime
+/// is detected through its own initialization symbol.
+private let launchTimeLimit: TimeLimit =
+    dlsym(dlopen(nil, RTLD_LAZY), "__tsan_init") == nil ? .minutes(1) : .minutes(10)
+
 private func makeSupervisor(
     _ harness: Harness,
     environment: [String: String]? = nil,
@@ -171,7 +178,7 @@ private func makeSupervisor(
 
     /// The background work starts after the database opened, the launch waits for it (the
     /// materialized-view gate), and it starts once per process.
-    @Test(.timeLimit(.minutes(1))) func theLaunchWaitsForTheBackgroundWorkOnce() async throws {
+    @Test(.timeLimit(launchTimeLimit)) func theLaunchWaitsForTheBackgroundWorkOnce() async throws {
         let harness = try Harness()
         harness.installSeed()
         let entered = Latch()
@@ -199,7 +206,7 @@ private func makeSupervisor(
         #expect(calls.withLock { $0 } == 1)
     }
 
-    @Test(.timeLimit(.minutes(1))) func shutdownDuringDemoSeedingDropsTheStagingGeneration() async throws {
+    @Test(.timeLimit(launchTimeLimit)) func shutdownDuringDemoSeedingDropsTheStagingGeneration() async throws {
         let harness = try Harness()
         harness.installSeed()
         let verifying = DispatchSemaphore(value: 0)
