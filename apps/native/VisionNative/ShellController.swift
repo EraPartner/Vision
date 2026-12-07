@@ -102,6 +102,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The native transactions service (ADR-275 phase 1): the transactions screen's pages,
+    /// mutations, bulk actions and attachments act through the in-process areas.
+    private static func transactionsService() -> BackendTransactionsService {
+        BackendTransactionsService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The native recipients service (ADR-275 phase 1): the payees screens act through the
     /// in-process area.
     private static func recipientsService() -> BackendRecipientsService {
@@ -316,9 +322,10 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
         }
+        let transactionsClient = Self.transactionsService()
         let transactions = TransactionsModel(
-            service: client, attachments: client, pickers: pickers, bulk: client,
-            splits: Self.splitsService())
+            service: transactionsClient, attachments: transactionsClient, pickers: pickers,
+            bulk: transactionsClient, splits: Self.splitsService())
         // The filter banner's and the bulk bar's exports and the attachment downloads ask
         // where to save.
         transactions.save = { [weak self] data, name in

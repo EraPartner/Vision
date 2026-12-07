@@ -10,7 +10,7 @@ enum NativeRequest {
     static func make(
         // lint:allow raw-id an OpenAPI operationId, not an entity identifier
         operationId: String, method: HTTPMethod, template: String, path: String,
-        query: [URLQueryItem] = [], body: Data? = nil
+        query: [URLQueryItem] = [], body: Data? = nil, headers: [String: String] = [:]
     ) throws -> InProcessRequest {
         let templateSegments = template.split(separator: "/").map(String.init)
         let pathSegments = path.split(separator: "/").map(String.init)
@@ -25,17 +25,20 @@ enum NativeRequest {
         }
         return InProcessRequest(
             operationId: operationId, method: method, pathParameters: parameters, queryItems: query,
-            headers: [:], body: body)
+            headers: headers, body: body)
     }
 
-    /// The request of a generated operation with its path already filled in.
+    /// The request of an operation with its path already filled in: the body and the body's
+    /// `Content-Type` (a multipart upload's boundary) travel with it.
     static func make<Operation: APIOperation>(
         _ operation: Operation, body: Data? = nil
     ) throws -> InProcessRequest {
-        try make(
+        let encoded = body ?? try operation.encodedBody()
+        return try make(
             operationId: Operation.operationId, method: Operation.method, template: Operation.pathTemplate,
             path: operation.path, query: operation.queryItems,
-            body: body ?? try operation.encodedBody())
+            body: encoded,
+            headers: encoded == nil ? [:] : ["Content-Type": operation.contentType])
     }
 
     /// A JSON body as the area's JS schemas read it.
