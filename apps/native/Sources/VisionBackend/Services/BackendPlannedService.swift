@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// `PlannedEditingService` served from the in-process `PlannedArea` (with the recurring
 /// patterns of `InfoArea` and the link dialog's transaction search) — Swift values in and out,
 /// `DomainError` failures, no envelope, no path, no status. The area's route parsers still
-/// read a request value the service builds from typed inputs (`NativeRequest`), until each
+/// read a request value the service builds from typed inputs (`InProcessRequest.make`, ADR-276), until each
 /// gets its typed core.
 public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEditingService {
     private let database: BackendDatabase

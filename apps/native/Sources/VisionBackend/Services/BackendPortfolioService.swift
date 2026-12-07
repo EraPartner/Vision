@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// transactions, exposure, cross-workspace, figures, market and settings areas, sharing
 /// the routes' gated price fetchers and quote refresher — Swift values in and out,
 /// `DomainError` failures, no envelope, no path, no status. The areas' route parsers
-/// still read a request value the service builds from typed inputs (`NativeRequest`),
+/// still read a request value the service builds from typed inputs (`InProcessRequest.make`, ADR-276),
 /// until each gets its typed core.
 public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEditingService,
     RebalanceService, NetWorthService, PortfolioTaxService {
@@ -33,7 +33,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioSummary(currency: CurrencyCode, includeArchived: Bool) async throws -> PortfolioSummaryData {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetPortfolioSummary(),
                 query: Self.currencyItems(currency)
                     + (includeArchived ? [URLQueryItem(name: "active", value: "false")] : []))
@@ -44,7 +44,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioInvestments(limit: Int, offset: Int) async throws -> PortfolioPage<PortfolioInvestment> {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetInvestments(),
                 query: [
                     URLQueryItem(name: "limit", value: String(limit)),
@@ -61,7 +61,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         PortfolioTransaction
     > {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetInvestmentTransactions(id: id),
                 query: [
                     URLQueryItem(name: "limit", value: String(limit)),
@@ -84,7 +84,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> PortfolioPerformanceData
     {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetPortfolioPerformance(),
                 query: Self.currencyItems(currency) + [URLQueryItem(name: "period", value: period.rawValue)])
             return try InfoFiguresArea.performance(session, request: request, caches: caches).data
@@ -94,7 +94,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioBrokerPerformance(currency: CurrencyCode) async throws -> PortfolioBrokerPerformance {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetPortfolioPerformanceByBroker(), query: Self.currencyItems(currency))
             return try InfoArea.brokerPerformance(session, request: request).data
                 .decode(PortfolioBrokerPerformance.self)
@@ -103,7 +103,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioExposure(currency: CurrencyCode) async throws -> PortfolioExposureData {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetPortfolioExposure(), query: Self.currencyItems(currency))
             let target = try ExposureArea.currencyQuery(request)
             let summary = try PortfolioSummaryService.summary(session, target: target)
@@ -116,7 +116,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioQuotes(symbols: [String]) async throws -> [PortfolioQuote] {
         guard !symbols.isEmpty else { return [] }
         let joined = symbols.joined(separator: ",")
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             OpenAPIOperations.MarketQuote(symbols: joined),
             query: [
                 URLQueryItem(name: "symbols", value: joined),
@@ -135,7 +135,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioNews(symbols: [String]) async throws -> [PortfolioNewsArticle] {
         var query = [URLQueryItem(name: "count", value: "12")]
         if !symbols.isEmpty { query.append(URLQueryItem(name: "symbols", value: symbols.joined(separator: ","))) }
-        let request = try NativeRequest.make(OpenAPIOperations.MarketNews(), query: query)
+        let request = try InProcessRequest.make(OpenAPIOperations.MarketNews(), query: query)
         let news = await market.getNews(
             try MarketLookupArea.symbolList(request, "symbols") ?? "",
             count: try MarketLookupArea.text(request, "count"))
@@ -341,7 +341,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> OpenAPI.PortfolioExposureClassifications
     {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.SavePortfolioExposureClassifications(body: changes.body))
             let parsed = try ExposureArea.changesBody(try RequestBody.parseJavaScript(request.body))
             return try ExposureArea.save(session, parsed).data
@@ -354,7 +354,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func rebalance(_ request: RebalanceRequest) async throws -> RebalanceResult {
         let result: RebalanceResult = try await call { session in
             let body = try CrossWorkspaceArea.rebalanceBody(
-                try RequestBody.parseJavaScript(try NativeRequest.body(request)) ?? JSValue.object(JSObject()))
+                try RequestBody.parseJavaScript(try APIBody.encode(request)) ?? JSValue.object(JSObject()))
             return try CrossWorkspaceArea.rebalance(session, body).data.decode(RebalanceResult.self)
         }
         guard result.currency == request.currency,
@@ -370,7 +370,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         let body = RebalanceCashBody(currency: currency, reserveFloor: reserveFloor)
         let result: RebalanceCashProjection = try await call { session in
             let input = try CrossWorkspaceArea.commitmentAwareCashBody(
-                try RequestBody.parseJavaScript(try NativeRequest.body(body)) ?? JSValue.object(JSObject()))
+                try RequestBody.parseJavaScript(try APIBody.encode(body)) ?? JSValue.object(JSObject()))
             return try CrossWorkspaceArea.commitmentAwareCash(session, input).data
                 .decode(RebalanceCashProjection.self)
         }
@@ -406,7 +406,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func netWorth(currency: CurrencyCode, limit: Int?, offset: Int?) async throws -> OpenAPI.NetWorthResponse {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetNetWorth(currency: currency, limit: limit, offset: offset))
             return try InfoFiguresArea.netWorth(session, request: request).data
                 .decode(OpenAPI.NetWorthResponse.self)
@@ -415,7 +415,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func netWorthByAccount(currency: CurrencyCode) async throws -> OpenAPI.NetWorthByAccountResponse {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetNetWorthByAccount(currency: currency))
+            let request = try InProcessRequest.make(OpenAPIOperations.GetNetWorthByAccount(currency: currency))
             return try InfoFiguresArea.netWorthByAccount(session, request: request).data
                 .decode(OpenAPI.NetWorthByAccountResponse.self)
         }
@@ -427,7 +427,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         while true {
             let current = offset
             let page = try await call { session in
-                let request = try NativeRequest.make(
+                let request = try InProcessRequest.make(
                     OpenAPIOperations.GetInvestments(),
                     query: [
                         URLQueryItem(name: "active", value: "true"),
@@ -459,7 +459,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> VisionNativeCore.PortfolioTaxDashboard
     {
         let result: VisionNativeCore.PortfolioTaxDashboard = try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.GetBelgianPortfolioTaxDashboard(),
                 query: [
                     URLQueryItem(name: "year", value: String(year)),
@@ -474,7 +474,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func savePortfolioTaxSettings(_ patch: PortfolioTaxSettingsPatch) async throws {
-        let saved = try await bulkSaveSettings(try NativeRequest.body(patch))
+        let saved = try await bulkSaveSettings(try APIBody.encode(patch))
         guard saved == patch.settings.count else {
             throw DomainError.internal("the settings save lost some of its records")
         }
@@ -514,7 +514,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     {
         try await call { session in
             try SettingsArea.checkWriteKey(key)
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 OpenAPIOperations.SaveSetting(
                     key: SettingKey(rawValue: key) ?? .widgetVisibility,
                     body: OpenAPIOperations.SaveSetting.Body(
@@ -529,7 +529,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     /// `POST /api/settings`: the bulk save, answering how many records went in.
     private func bulkSaveSettings(_ body: Data) async throws -> Int {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 // lint:allow raw-id an OpenAPI operationId, not an entity identifier
                 operationId: "saveSettings", method: .post, template: "/api/settings", path: "/api/settings",
                 body: body)
@@ -559,7 +559,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         body: Data? = nil, query: [URLQueryItem] = []
     ) throws -> InProcessRequest {
         let encoded = try body ?? payload.map { try APIBody.encode($0) }
-        return try NativeRequest.make(
+        return try InProcessRequest.make(
             operationId: Operation.operationId, method: Operation.method, template: Operation.pathTemplate,
             path: path, query: query, body: encoded,
             headers: encoded == nil ? [:] : ["Content-Type": "application/json"])

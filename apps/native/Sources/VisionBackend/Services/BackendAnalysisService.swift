@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// execution, extensions, saved-analyses, proposals, monitors and dossier areas — Swift
 /// values in and out, `DomainError` failures, no envelope, no path, no status. The areas'
 /// route parsers still read a request value the service builds from typed inputs
-/// (`NativeRequest`), until each gets its typed core.
+/// (`InProcessRequest.make`, ADR-276), until each gets its typed core.
 public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitorsService {
     private let database: BackendDatabase
     private let stack: AiChatStack
@@ -30,7 +30,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisExecute(_ input: TaxValue) async throws -> AnalysisResult {
         let result: AnalysisResult = try await call { session in
-            let request = try NativeRequest.make(AnalysisRequest<OpenAPIOperations.ExecuteAnalysis, AnalysisResult>(OpenAPIOperations.ExecuteAnalysis.self, body: input))
+            let request = try InProcessRequest.make(AnalysisRequest<OpenAPIOperations.ExecuteAnalysis, AnalysisResult>(OpenAPIOperations.ExecuteAnalysis.self, body: input))
             return try AnalysisExecutionArea.execute(session, try RequestBody.parseJavaScript(request.body) ?? .null)
                 .envelopeValue.decode(AnalysisResult.self)
         }
@@ -46,7 +46,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     }
 
     public func analysisCancel(requestId: String) async throws -> TaxValue {  // lint:allow raw-id client-generated correlation token for an in-flight request, not a stored entity
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             AnalysisRequest<OpenAPIOperations.CancelAnalysis, TaxValue>(OpenAPIOperations.CancelAnalysis.self, parameters: ["requestId": requestId]))
         return try AnalysisExecutionArea.cancel(try AnalysisExecutionArea.cancelRequestId(request))
             .envelopeValue.decode(TaxValue.self)
@@ -57,7 +57,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "plan": try TaxValue(encoding: plan), "row": .object(row), "requestId": .string(requestId),
         ])
         let result: AnalysisResult = try await call { session in
-            let request = try NativeRequest.make(AnalysisRequest<OpenAPIOperations.DrillAnalysis, AnalysisResult>(OpenAPIOperations.DrillAnalysis.self, body: input))
+            let request = try InProcessRequest.make(AnalysisRequest<OpenAPIOperations.DrillAnalysis, AnalysisResult>(OpenAPIOperations.DrillAnalysis.self, body: input))
             return try AnalysisExecutionArea.drill(session, try RequestBody.parseJavaScript(request.body) ?? .null)
                 .envelopeValue.decode(AnalysisResult.self)
         }
@@ -75,14 +75,14 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "requestId": .string(requestId),
         ])
         return try await call { session in
-            let request = try NativeRequest.make(AnalysisRequest<OpenAPIOperations.ExecuteAnalysisPivot, AnalysisPivotResult>(OpenAPIOperations.ExecuteAnalysisPivot.self, body: body))
+            let request = try InProcessRequest.make(AnalysisRequest<OpenAPIOperations.ExecuteAnalysisPivot, AnalysisPivotResult>(OpenAPIOperations.ExecuteAnalysisPivot.self, body: body))
             return try AnalysisExecutionArea.pivot(session, try RequestBody.parseJavaScript(request.body) ?? .null)
                 .envelopeValue.decode(AnalysisPivotResult.self)
         }
     }
 
     public func evaluateExtension(_ input: TaxValue) async throws -> AnalysisExtensionOutput {
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             AnalysisRequest<OpenAPIOperations.EvaluateAnalysisExtension, AnalysisExtensionOutput>(OpenAPIOperations.EvaluateAnalysisExtension.self, body: input))
         return try AnalysisExtensionsArea.evaluate(try RequestBody.parseJavaScript(request.body) ?? .null)
             .envelopeValue.decode(AnalysisExtensionOutput.self)
@@ -91,7 +91,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisSaved(workspace: AnalysisWorkspace?) async throws -> [AnalysisSaved] {
         let result = try await call { session in
             let query = workspace.map { [URLQueryItem(name: "workspace", value: $0.rawValue)] } ?? []
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.ListSavedAnalyses, SavedCollection>(OpenAPIOperations.ListSavedAnalyses.self, query: query))
             return try SavedAnalysesArea.list(session, workspace: try SavedAnalysesArea.listQuery(request)).data
                 .decode(SavedCollection.self)
@@ -105,14 +105,14 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisSave(id: SavedAnalysisID?, input: TaxValue) async throws -> AnalysisSaved {
         try await call { session in
             if let id {
-                let request = try NativeRequest.make(
+                let request = try InProcessRequest.make(
                     AnalysisRequest<OpenAPIOperations.UpdateSavedAnalysis, AnalysisSaved>(OpenAPIOperations.UpdateSavedAnalysis.self, parameters: ["id": id.rawValue], body: input))
                 return try SavedAnalysesArea.update(
                     session, id: try SavedAnalysesArea.pathId(request),
                     body: try RequestBody.parseJavaScript(request.body) ?? .null
                 ).data.decode(AnalysisSaved.self)
             }
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.CreateSavedAnalysis, AnalysisSaved>(OpenAPIOperations.CreateSavedAnalysis.self, body: input))
             return try SavedAnalysesArea.create(
                 session, body: try RequestBody.parseJavaScript(request.body) ?? .null
@@ -122,7 +122,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisRunSaved(id: SavedAnalysisID) async throws -> AnalysisSaved {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.RunSavedAnalysis, AnalysisSaved>(OpenAPIOperations.RunSavedAnalysis.self, parameters: ["id": id.rawValue]))
             return try SavedAnalysisRuns.run(session, id: try SavedAnalysesArea.pathId(request))
                 .decode(AnalysisSaved.self)
@@ -131,7 +131,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisDeleteSaved(id: SavedAnalysisID) async throws {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.DeleteSavedAnalysis, JSONValue>(OpenAPIOperations.DeleteSavedAnalysis.self, parameters: ["id": id.rawValue]))
             _ = try SavedAnalysesArea.delete(session, id: try SavedAnalysesArea.pathId(request))
         }
@@ -139,7 +139,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisVersions(id: SavedAnalysisID) async throws -> [AnalysisSavedVersion] {
         let page = try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.ListSavedAnalysisVersions, SavedVersionCollection>(OpenAPIOperations.ListSavedAnalysisVersions.self, parameters: ["id": id.rawValue]))
             return try SavedAnalysesArea.versions(session, id: try SavedAnalysesArea.pathId(request)).data
                 .decode(SavedVersionCollection.self)
@@ -152,7 +152,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "version": .number(Decimal(version)), "expectedVersion": .number(Decimal(expectedVersion)),
         ])
         return try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.RestoreSavedAnalysisVersion, AnalysisSaved>(OpenAPIOperations.RestoreSavedAnalysisVersion.self, parameters: ["id": id.rawValue], body: body))
             return try SavedAnalysesArea.restore(
                 session, id: try SavedAnalysesArea.pathId(request),
@@ -163,7 +163,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisPreviewProposal(_ proposal: AnalysisEditProposal) async throws -> AnalysisProposalPreview {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.PreviewAnalysisProposal, AnalysisProposalPreview>(OpenAPIOperations.PreviewAnalysisProposal.self, body: try TaxValue(encoding: proposal)))
             return try AnalysisProposals.preview(
                 session, body: try RequestBody.parseJavaScript(request.body) ?? .null
@@ -173,7 +173,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisApplyProposal(_ proposal: AnalysisEditProposal) async throws -> AnalysisSaved {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.ApplyAnalysisProposal, AnalysisSaved>(OpenAPIOperations.ApplyAnalysisProposal.self, body: try TaxValue(encoding: proposal)))
             return try AnalysisProposals.applyProposal(
                 session, body: try RequestBody.parseJavaScript(request.body) ?? .null
@@ -186,7 +186,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     {
         var body: TaxValue = .object(["instruction": .string(instruction)])
         if let model { body["model"] = .string(model) }
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             AnalysisRequest<OpenAPIOperations.GenerateAnalysisProposal, TaxValue>(OpenAPIOperations.GenerateAnalysisProposal.self, parameters: ["id": id.rawValue], body: body))
         let (instruction, model) = try AnalysisProposals.generateBody(
             try RequestBody.parseJavaScript(request.body))
@@ -224,7 +224,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func monitorRules(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorRule> {
         let op = OpenAPIOperations.ListAnalysisMonitors(limit: 200, offset: offset)
         let value = try await call { session in
-            let request = try NativeRequest.make(op)
+            let request = try InProcessRequest.make(op)
             return try AnalysisMonitors.list(session, page: try AnalysisMonitors.page(request, name: "list")).data
                 .decode(AnalysisMonitorPage<AnalysisMonitorRule>.self)
         }
@@ -238,7 +238,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func monitorDossiers(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorDossier> {
         let op = OpenAPIOperations.ListResearchDossiers(limit: 500, offset: offset)
         let value = try await call { session in
-            let request = try NativeRequest.make(op)
+            let request = try InProcessRequest.make(op)
             let page = try ResearchDossiersArea.listPage(request)
             let rows = try session.rows(
                 """
@@ -279,7 +279,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     > {
         let op = OpenAPIOperations.ListAnalysisMonitorObservations(id: id, limit: 200, offset: offset)
         let value = try await call { session in
-            let request = try NativeRequest.make(op)
+            let request = try InProcessRequest.make(op)
             return try AnalysisMonitors.observations(
                 session, id: try AnalysisMonitors.uuidPath(request, "id"),
                 page: try AnalysisMonitors.page(request, name: "observations")
@@ -294,7 +294,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func monitorNotifications(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorNotification> {
         let op = OpenAPIOperations.ListAnalysisMonitorNotifications(limit: 200, offset: offset)
         let value = try await call { session in
-            let request = try NativeRequest.make(op)
+            let request = try InProcessRequest.make(op)
             return try AnalysisMonitors.notifications(
                 session, page: try AnalysisMonitors.page(request, name: "notifications")
             ).data.decode(AnalysisMonitorPage<AnalysisMonitorNotification>.self)
@@ -306,7 +306,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func monitorCreate(_ input: TaxValue) async throws -> AnalysisMonitorRule {
         try await call { session in
-            let request = try NativeRequest.make(AnalysisRequest<OpenAPIOperations.CreateAnalysisMonitor, AnalysisMonitorRule>(OpenAPIOperations.CreateAnalysisMonitor.self, body: input))
+            let request = try InProcessRequest.make(AnalysisRequest<OpenAPIOperations.CreateAnalysisMonitor, AnalysisMonitorRule>(OpenAPIOperations.CreateAnalysisMonitor.self, body: input))
             return try AnalysisMonitors.create(session, body: try RequestBody.parseJavaScript(request.body) ?? .null)
                 .data.decode(AnalysisMonitorRule.self)
         }
@@ -314,7 +314,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func monitorUpdate(id: AnalysisMonitorID, patch: TaxValue) async throws -> AnalysisMonitorRule {
         let value = try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.PatchAnalysisMonitor, AnalysisMonitorRule>(OpenAPIOperations.PatchAnalysisMonitor.self, parameters: ["id": id.rawValue], body: patch))
             return try AnalysisMonitors.patch(
                 session, id: try AnalysisMonitors.uuidPath(request, "id"),
@@ -327,14 +327,14 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func monitorDelete(id: AnalysisMonitorID) async throws {
         try await call { session in
-            let request = try NativeRequest.make(AnalysisRequest<OpenAPIOperations.DeleteAnalysisMonitor, JSONValue>(OpenAPIOperations.DeleteAnalysisMonitor.self, parameters: ["id": id.rawValue]))
+            let request = try InProcessRequest.make(AnalysisRequest<OpenAPIOperations.DeleteAnalysisMonitor, JSONValue>(OpenAPIOperations.DeleteAnalysisMonitor.self, parameters: ["id": id.rawValue]))
             _ = try AnalysisMonitors.delete(session, id: try AnalysisMonitors.uuidPath(request, "id"))
         }
     }
 
     public func monitorCheck(id: AnalysisMonitorID) async throws -> AnalysisMonitorObservation {
         let value = try await call { session in
-            let request = try NativeRequest.make(AnalysisRequest<OpenAPIOperations.CheckAnalysisMonitor, JSONValue>(OpenAPIOperations.CheckAnalysisMonitor.self, parameters: ["id": id.rawValue]))
+            let request = try InProcessRequest.make(AnalysisRequest<OpenAPIOperations.CheckAnalysisMonitor, JSONValue>(OpenAPIOperations.CheckAnalysisMonitor.self, parameters: ["id": id.rawValue]))
             guard let observation = try AnalysisMonitorChecks.check(
                 session, id: try AnalysisMonitors.uuidPath(request, "id"))
             else { throw AnalysisMonitors.failure(409) }
@@ -348,7 +348,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
         -> AnalysisMonitorNotification
     {
         let value = try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 AnalysisRequest<OpenAPIOperations.ReadAnalysisMonitorNotification, AnalysisMonitorNotification>(OpenAPIOperations.ReadAnalysisMonitorNotification.self, parameters: ["id": id.rawValue]))
             return try AnalysisMonitors.read(session, id: try AnalysisMonitors.uuidPath(request, "id")).data
                 .decode(AnalysisMonitorNotification.self)

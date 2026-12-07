@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// The native tax service of ADR-275: the Belgian tax screens' computation, dashboard,
 /// deductions, settings and widget-preference protocols served from the in-process
 /// `BelgianTax`, `DeductionCandidates` and `Settings` areas. The areas' route parsers
-/// still read a request value the service builds from typed inputs (`NativeRequest`),
+/// still read a request value the service builds from typed inputs (`InProcessRequest.make`, ADR-276),
 /// until each gets its typed core.
 extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDeductionsService,
     TaxSettingsService, TaxWidgetSettingsService {

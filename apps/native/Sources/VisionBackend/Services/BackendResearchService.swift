@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// in-process research, market, watchlist, mappings, prices, investments and dossier
 /// areas, sharing the routes' research stack and provider fetchers — Swift values in and
 /// out, `DomainError` failures, no envelope, no path, no status. The areas' route parsers
-/// still read a request value the service builds from typed inputs (`NativeRequest`),
+/// still read a request value the service builds from typed inputs (`InProcessRequest.make`, ADR-276),
 /// until each gets its typed core.
 public struct BackendResearchService: Sendable, ResearchService, ForecastService,
     ResearchChartBuilderService, DossiersService {
@@ -69,7 +69,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func marketNews(symbols: [String], count: Int) async throws -> [ResearchNewsArticle] {
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             ResearchRequest<OpenAPIOperations.MarketNews, JSONValue>(OpenAPIOperations.MarketNews.self, query: [
                 URLQueryItem(name: "count", value: String(count)),
             ] + (symbols.isEmpty ? [] : [URLQueryItem(name: "symbols", value: symbols.joined(separator: ","))])))
@@ -125,7 +125,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchWatchlist() async throws -> ResearchWatchlistPage {
         try await call { session in
-            let request = try NativeRequest.make(ResearchRequest<OpenAPIOperations.GetWatchlist, ResearchWatchlistPage>(OpenAPIOperations.GetWatchlist.self))
+            let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.GetWatchlist, ResearchWatchlistPage>(OpenAPIOperations.GetWatchlist.self))
             let page = PageParams(
                 limit: .clamped(request.query("limit"), min: 1, max: 5000, fallback: 50),
                 offset: .clamped(request.query("offset"), min: 0, fallback: 0))
@@ -137,7 +137,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchCreateWatchlist(_ input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
-            let request = try NativeRequest.make(ResearchRequest<OpenAPIOperations.AddToWatchlist, ResearchWatchlistItem>(OpenAPIOperations.AddToWatchlist.self, body: input))
+            let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.AddToWatchlist, ResearchWatchlistItem>(OpenAPIOperations.AddToWatchlist.self, body: input))
             return try WatchlistArea.create(
                 session, try WatchlistArea.parseCreate(try RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
             ).data.decode(ResearchWatchlistItem.self)
@@ -146,7 +146,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchUpdateWatchlist(id: WatchlistItemID, input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.UpdateWatchlistItem, ResearchWatchlistItem>(OpenAPIOperations.UpdateWatchlistItem.self, parameters: ["id": String(id.rawValue)], body: input))
             return try WatchlistArea.update(
                 session, id: try WatchlistArea.pathId(request),
@@ -157,7 +157,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchDeleteWatchlist(id: WatchlistItemID) async throws {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.DeleteWatchlistItem, JSONValue>(OpenAPIOperations.DeleteWatchlistItem.self, parameters: ["id": String(id.rawValue)]))
             _ = try WatchlistArea.delete(session, id: try WatchlistArea.pathId(request))
         }
@@ -165,7 +165,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchInvestments() async throws -> [PortfolioInvestment] {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.GetInvestments, ItemsCollection<PortfolioInvestment>>(
                     OpenAPIOperations.GetInvestments.self,
                     query: [
@@ -179,7 +179,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchPortfolioSummary(currency: CurrencyCode) async throws -> PortfolioSummaryData {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.GetPortfolioSummary, PortfolioSummaryData>(
                     OpenAPIOperations.GetPortfolioSummary.self,
                     query: [URLQueryItem(name: "currency", value: currency.rawValue)]))
@@ -191,7 +191,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchPriceHistory(id: InvestmentID, fromMs: Decimal, dbOnly: Bool) async throws
         -> ResearchPriceHistoryData
     {
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             ResearchRequest<OpenAPIOperations.GetInvestmentPriceHistory, ResearchPriceHistoryData>(
                 OpenAPIOperations.GetInvestmentPriceHistory.self, parameters: ["id": String(id.rawValue)],
                 query: [
@@ -215,7 +215,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchResolveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingResolveData> {
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             ResearchRequest<OpenAPIOperations.ResearchResolveMappings, JSONValue>(OpenAPIOperations.ResearchResolveMappings.self, body: input))
         let fields = ResearchMappingsArea.bodyFields(try RequestBody.parseJavaScript(request.body))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
@@ -236,7 +236,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchSaveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingsData> {
-        let request = try NativeRequest.make(ResearchRequest<OpenAPIOperations.ResearchSaveMappings, JSONValue>(OpenAPIOperations.ResearchSaveMappings.self, body: input))
+        let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.ResearchSaveMappings, JSONValue>(OpenAPIOperations.ResearchSaveMappings.self, body: input))
         let fields = ResearchMappingsArea.bodyFields(try RequestBody.parseJavaScript(request.body))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
@@ -255,7 +255,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchAuditMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingAuditData> {
-        let request = try NativeRequest.make(ResearchRequest<OpenAPIOperations.ResearchAuditMappings, JSONValue>(OpenAPIOperations.ResearchAuditMappings.self, body: input))
+        let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.ResearchAuditMappings, JSONValue>(OpenAPIOperations.ResearchAuditMappings.self, body: input))
         let fields = ResearchMappingsArea.bodyFields(try RequestBody.parseJavaScript(request.body))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
@@ -270,7 +270,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchCreateInvestment(_ input: TaxValue) async throws -> PortfolioInvestment {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.CreateInvestment, PortfolioInvestment>(OpenAPIOperations.CreateInvestment.self, body: input))
             let body = try InvestmentWrites.parseBody(try RequestBody.parseJavaScript(request.body))
             guard case .object(let fields)? = body else {
@@ -289,7 +289,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         -> PortfolioTransaction
     {
         let result: PortfolioTransaction = try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.CreateInvestmentTransaction, PortfolioTransaction>(
                     OpenAPIOperations.CreateInvestmentTransaction.self,
                     parameters: ["id": String(investmentId.rawValue)], body: input))
@@ -311,7 +311,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     // MARK: - ForecastService
 
     public func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData> {
-        let request = try NativeRequest.make(
+        let request = try InProcessRequest.make(
             ResearchRequest<OpenAPIOperations.ResearchPortfolioForecast, JSONValue>(
                 OpenAPIOperations.ResearchPortfolioForecast.self, body: ResearchForecastWire.body(input)))
         let parsed = try ResearchForecastArea.input(try RequestBody.parseJavaScript(request.body))
@@ -369,7 +369,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func listDossiers(offset: Int) async throws -> ResearchDossierListPage {
         try await call { session in
             let page = try ResearchDossiersArea.listPage(
-                try NativeRequest.make(
+                try InProcessRequest.make(
                     ResearchRequest<OpenAPIOperations.ListResearchDossiers, ResearchDossierListPage>(
                         OpenAPIOperations.ListResearchDossiers.self,
                         query: [
@@ -417,7 +417,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func createDossier(_ content: ResearchDossierContent) async throws -> ResearchDossier {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.CreateResearchDossier, JSONValue>(OpenAPIOperations.CreateResearchDossier.self, body: content.payload))
             var normalized = try ResearchDossiersArea.normalizeContent(
                 try RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
@@ -464,7 +464,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         body["expectedVersion"] = .number(Decimal(expectedVersion))
         let payload = body
         return try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.UpdateResearchDossier, JSONValue>(OpenAPIOperations.UpdateResearchDossier.self, parameters: ["id": id.rawValue], body: payload))
             guard var parsed = try ResearchDossiersArea.parse(
                 ResearchDossiersArea.updateSchema,
@@ -509,7 +509,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         -> ResearchDossier
     {
         try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.RestoreResearchDossier, JSONValue>(
                     OpenAPIOperations.RestoreResearchDossier.self, parameters: ["id": id.rawValue],
                     body: .object([
@@ -586,7 +586,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func dossierInvestments() async throws -> [ResearchDossierPickerItem<InvestmentID>] {
         let raw = try await call { session in
-            let request = try NativeRequest.make(
+            let request = try InProcessRequest.make(
                 ResearchRequest<OpenAPIOperations.GetInvestments, TaxValue>(
                     OpenAPIOperations.GetInvestments.self, query: [URLQueryItem(name: "limit", value: "1000")]))
             return try InvestmentsArea.list(session, try InvestmentsArea.listQuery(request)).data.decode(TaxValue.self)
