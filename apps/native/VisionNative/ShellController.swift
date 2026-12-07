@@ -174,6 +174,16 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendHomeService(dependencies: AppRuntime.appBackend)
     }
 
+    /// The native statistics service (ADR-275 phase 1): the Statistics page, its saved
+    /// charts and its digest read through the in-process areas.
+    private static func statisticsScreens() -> StatisticsScreens {
+        let service = Self.homeService()
+        return StatisticsScreens(
+            model: StatisticsModel(service: service),
+            saved: SavedChartsModel(service: service),
+            digest: StatisticsDigestModel(service: service))
+    }
+
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
     private static func pickerService(client: APIClient) -> any PickerDataService {
@@ -514,7 +524,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 writeLocal: { [weak self] key, value in
                     _ = await self?.homeLocalStorage(key: key, value: value, generation: settingsGeneration)
                 }),
-            statistics: StatisticsScreens(client: client),
+            statistics: Self.statisticsScreens(),
             tax: tax,
             portfolio: portfolio,
             portfolioImports: portfolioImports,
