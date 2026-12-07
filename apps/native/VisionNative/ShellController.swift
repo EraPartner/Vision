@@ -379,7 +379,10 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
         }
-        let tax = TaxScreens(client: client)
+        let taxService = Self.homeService()
+        let tax = TaxScreens(
+            computations: taxService, dashboard: taxService, settings: taxService, widgets: taxService,
+            deductions: taxService, categories: Self.categoriesService())
         let analysis = AnalysisScreens(
             client: client,
             sqlRead: { [weak self] in
