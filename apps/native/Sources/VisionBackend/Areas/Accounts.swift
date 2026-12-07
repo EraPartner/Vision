@@ -700,15 +700,11 @@ enum AccountsArea {
         let trimmedName = JavaScriptWhitespace.trim(body.name)
         guard !trimmedName.isEmpty else { throw BackendHTTPError.validation(nameMessage) }
         columns.append(("name", .text(trimmedName)))
-        if let displayName = body.displayName.wrapped {
+        if let displayName = body.displayName {
             columns.append(("display_name", .text(JavaScriptWhitespace.trim(displayName))))
-        } else if body.displayName.isNull {
-            columns.append(("display_name", .null))
         }
-        if let institution = body.institution.wrapped {
+        if let institution = body.institution {
             columns.append(("institution", .text(JavaScriptWhitespace.trim(institution))))
-        } else if body.institution.isNull {
-            columns.append(("institution", .null))
         }
         guard let currency = body.currency else {
             throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
@@ -724,7 +720,6 @@ enum AccountsArea {
             columns.append(("multi_currency_cash", .integer(multiCurrencyCash ? 1 : 0)))
         }
         if let hasCashSleeve = body.hasCashSleeve { columns.append(("has_cash_sleeve", .integer(hasCashSleeve ? 1 : 0))) }
-        if let isActive = body.isActive { columns.append(("is_active", .integer(isActive ? 1 : 0))) }
         if let funding = body.fundingAccountId { columns.append(("funding_account_id", .integer(Int64(funding.rawValue)))) }
         return Fields(columns: columns)
     }

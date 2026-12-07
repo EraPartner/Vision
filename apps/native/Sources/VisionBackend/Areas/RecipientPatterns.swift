@@ -284,10 +284,10 @@ enum RecipientPatterns {
                     "SELECT pattern, pattern_kind, case_sensitive FROM recipient_match_patterns WHERE id = ?",
                     [patternId.sqlValue])
             else { throw BackendHTTPError.notFound("Pattern \(patternId.rawValue) not found") }
-            let caseSensitive = input.caseSensitive ?? (try stored.bool("case_sensitive"))
+            let caseSensitive = try input.caseSensitive ?? stored.bool("case_sensitive")
             try validate(
-                pattern: input.pattern ?? (try stored.text("pattern")),
-                kind: (input.kind?.rawValue) ?? (try stored.text("pattern_kind")),
+                pattern: try input.pattern ?? stored.text("pattern"),
+                kind: try (input.kind?.rawValue) ?? stored.text("pattern_kind"),
                 caseSensitive: caseSensitive)
         }
         var changes: [(String, SQLValue)] = []

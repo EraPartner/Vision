@@ -342,7 +342,7 @@ enum ImportUploadsArea {
     static func recipients(
         _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
     ) throws -> HandlerResult {
-        let options = try csvImportOptions(["separator": .string(separator), "encoding": .string(encoding)])
+        let options = try csvImportOptions(JSObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
         let result = try importRecipientsCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
         let answer: [String: JSONValue] = [
@@ -370,7 +370,7 @@ enum ImportUploadsArea {
     static func categories(
         _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
     ) throws -> HandlerResult {
-        let options = try csvImportOptions(["separator": .string(separator), "encoding": .string(encoding)])
+        let options = try csvImportOptions(JSObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
         let result = try importCategoriesCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
         let answer: [String: JSONValue] = [

@@ -86,9 +86,9 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     public func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
-        var patch = PayeePatch()
-        patch.defaultCategoryId = .some(categoryId)
         try await call { session in
+            var patch = PayeePatch()
+            patch.defaultCategoryId = .some(categoryId)
             let changes = try RecipientsArea.changes(patch)
             guard try RecipientsArea.update(session, recipientId, changes) != nil else {
                 throw BackendHTTPError.notFound("Recipient not found")

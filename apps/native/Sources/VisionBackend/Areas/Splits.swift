@@ -709,7 +709,7 @@ enum SplitsArea {
             guard let totals = try splitTotals(session, transaction) else {
                 throw BackendHTTPError.notFound("Transaction not found")
             }
-            for split in prepared {
+            for split in splits {
                 guard split.amount > 0, try storedAmount(split.amount).gt(.zero) else {
                     throw BackendHTTPError.validation("Split amount must be a positive number")
                 }
@@ -848,7 +848,7 @@ enum SplitsArea {
                 split += 1
             }
             return [
-                "requested": .int(ids.count), "split": .int(split),
+                "requested": .int(transactions.count), "split": .int(split),
                 "skipped_already_split": .int(skippedAlready), "skipped_zero_amount": .int(skippedZero),
                 "skipped_missing": .int(skippedMissing), "items": .array(items),
             ]
@@ -909,7 +909,7 @@ enum SplitsArea {
                     RETURNING id, split_id, amount, paid_at, note, created_at
                     """,
                     [
-                        .integer(Int64(id.rawValue)), .text(SQLArguments.javaScriptText(exactAmount)),
+                        .integer(Int64(id.rawValue)), .text(SQLArguments.javaScriptText(amount)),
                         note.map { SQLValue.text($0) } ?? .null, .text(paidDay),
                     ])
             else { throw SQLRowDecodingError(column: "split_payments", problem: "payment INSERT returned no row") }
