@@ -1,15 +1,21 @@
 import Foundation
 
-/// A calendar-day helper refused its input (`TypeError` and `RangeError` in the TypeScript).
+/// A calendar-day helper refused its input (`TypeError` and `RangeError` in the ported
+/// TypeScript).
 struct CalendarDaysError: Error, Equatable, Sendable {
     let message: String
 }
 
-/// JavaScript's `Date.UTC` and the calendar-day helpers of `lib/timezone.ts` and
-/// `lib/dateFormat.ts` that involve no time zone. Instants are epoch milliseconds.
+/// Calendar-day math over `YYYY-MM-DD` text and day numbers, plus the JavaScript-epoch
+/// compatibility codec (ADR-276): `utc` (`Date.UTC`) and `utcDay(epochMilliseconds:)`
+/// produce the epoch-millisecond numbers the market/research corpus wires record, bounded by
+/// the JavaScript `Date` range, and exist only at those edges. Business math uses the
+/// calendar-day helpers (`epochDay`, `adding`, `firstOfMonth`, `carriedDayNumber`), never the
+/// epoch-millisecond form.
 enum CalendarDays {
     static let millisecondsPerDay = 86_400_000
-    /// The largest day number a JavaScript `Date` holds, either side of the epoch.
+    /// The largest day number a JavaScript `Date` holds, either side of the epoch — the range
+    /// bound of the epoch-millisecond codec, not of the calendar-day helpers.
     static let dayLimit = 100_000_000
     /// A day or instant outside what a JavaScript `Date` holds (its `RangeError`).
     static let outOfRange = CalendarDaysError(message: "Invalid Date")
@@ -19,14 +25,21 @@ enum CalendarDays {
         return value % divisor < 0 ? quotient - 1 : quotient
     }
 
-    /// `Date.UTC(year, monthIndex, day, hour, minute, second)`: fields past their range carry
-    /// over, and a year from 0 to 99 means 1900 to 1999.
+    /// `Date.UTC(year, monthIndex, day, hour, minute, second)`'s calendar: fields past their
+    /// range carry over, and a year from 0 to 99 means 1900 to 1999.
     static func utc(year: Int, monthIndex: Int, day: Int, hour: Int = 0, minute: Int = 0, second: Int = 0) -> Int {
+        let seconds = carriedDayNumber(year: year, monthIndex: monthIndex, day: day) * 86_400
+            + hour * 3600 + minute * 60 + second
+        return seconds * 1000
+    }
+
+    /// The carried civil day `Date.UTC`'s calendar lands on, as a day number since 1970-01-01:
+    /// month arithmetic without the epoch-millisecond representation (ADR-276).
+    static func carriedDayNumber(year: Int, monthIndex: Int, day: Int) -> Int {
         let fullYear = (0...99).contains(year) ? 1900 + year : year
         let carriedYear = fullYear + floorDivide(monthIndex, 12)
         let month = monthIndex - floorDivide(monthIndex, 12) * 12 + 1
-        let days = ImportInterop.daysFromCivil(year: carriedYear, month: month, day: 1) + day - 1
-        return (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000
+        return ImportInterop.daysFromCivil(year: carriedYear, month: month, day: 1) + day - 1
     }
 
     private static func digits(_ bytes: ArraySlice<UInt8>) -> Int? {
@@ -38,7 +51,7 @@ enum CalendarDays {
         return value
     }
 
-    /// `parseYmdParts(text)`: the three numbers of `YYYY-MM-DD`, not checked as a real date.
+    /// The three numbers of `YYYY-MM-DD`, not checked as a real date.
     static func parts(_ text: String) throws -> (year: Int, month: Int, day: Int) {
         let bytes = Array(text.utf8)
         guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-"),
@@ -47,20 +60,20 @@ enum CalendarDays {
         return (year, month, day)
     }
 
-    /// `ymdToEpochDay(text)`: the day number of a strict, real `YYYY-MM-DD`.
+    /// The day number of a strict, real `YYYY-MM-DD`.
     static func epochDay(_ text: String) throws -> Int {
         let (year, month, day) = try parts(text)
         guard ImportInterop.isCalendarDay(text) else { throw CalendarDaysError(message: "Invalid calendar date: \(text)") }
         return ImportInterop.daysFromCivil(year: year, month: month, day: day)
     }
 
-    /// `differenceInCalendarDaysYmd(from, to)`: positive when `to` is later.
+    /// Positive when `to` is later.
     static func difference(from: String, to: String) throws -> Int {
         let end = try epochDay(to)
         return end - (try epochDay(from))
     }
 
-    /// `new Date(dayNumber * 86_400_000).toISOString().slice(0, 10)`.
+    /// The day number's `YYYY-MM-DD`, within the range the epoch-millisecond codec holds.
     static func isoPrefix(dayNumber: Int) throws -> String {
         guard dayNumber.magnitude <= UInt(dayLimit) else { throw outOfRange }
         return FormulaSemantics.CalendarDay(dayNumber: dayNumber).isoPrefix
@@ -76,16 +89,15 @@ enum CalendarDays {
         return String(repeating: "0", count: Swift.max(0, width - text.count)) + text
     }
 
-    /// `firstOfMonthYmd(text, monthOffset)`: the first day of the month `monthOffset` months
-    /// from the one `text` names.
+    /// The first day of the month `monthOffset` months from the one `text` names.
     static func firstOfMonth(_ text: String, monthOffset: Int = 0) throws -> String {
         let (year, month, _) = try parts(text)
-        let instant = utc(year: year, monthIndex: month - 1 + monthOffset, day: 1)
-        let first = FormulaSemantics.CalendarDay(dayNumber: floorDivide(instant, millisecondsPerDay))
+        let dayNumber = carriedDayNumber(year: year, monthIndex: month - 1 + monthOffset, day: 1)
+        let first = FormulaSemantics.CalendarDay(dayNumber: dayNumber)
         return "\(padded(first.year, 4))-\(padded(first.month, 2))-01"
     }
 
-    /// `epochMsToUtcYmd(ms)`.
+    /// `epochMsToUtcYmd(ms)`: the epoch-millisecond codec's UTC day.
     static func utcDay(epochMilliseconds: Int) throws -> String {
         guard epochMilliseconds.magnitude <= UInt(dayLimit * millisecondsPerDay) else { throw outOfRange }
         return try isoPrefix(dayNumber: floorDivide(epochMilliseconds, millisecondsPerDay))
@@ -93,7 +105,8 @@ enum CalendarDays {
 }
 
 /// The zone business dates are computed in (`APP_TIMEZONE`, ADR-009): storage is UTC,
-/// business math uses this zone.
+/// business math uses this zone. The API is typed over `Date` (ADR-276); epoch milliseconds
+/// exist only at the persistence and JSON edges, converted where they are read.
 struct AppTimeZone: Equatable, Sendable {
     static let defaultIdentifier = "Europe/Brussels"
 
@@ -111,7 +124,7 @@ struct AppTimeZone: Equatable, Sendable {
         var message: String { "Invalid APP_TIMEZONE: \(identifier). Use an IANA zone name (e.g. Europe/Brussels)." }
     }
 
-    /// Wall-clock fields in the zone (`AppTzParts`); `month` is 1 to 12.
+    /// Wall-clock fields in the zone; `month` is 1 to 12.
     struct Parts: Equatable, Sendable {
         var year: Int
         var month: Int
@@ -123,18 +136,18 @@ struct AppTimeZone: Equatable, Sendable {
 
     let zone: TimeZone
 
-    /// `resolveZone()`: the configured zone, or Europe/Brussels when none is configured.
+    /// The configured zone, or the default when none is configured.
     init(identifier: String? = nil) throws {
         let name = identifier.flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultIdentifier
         guard let zone = TimeZone(identifier: name) else { throw Invalid(identifier: name) }
         self.zone = zone
     }
 
-    /// `toAppTz(date, zone)`: the wall clock in the zone. A year before 1 is the year of its
-    /// era, as the `Intl` formatter the TypeScript reads prints it.
-    func parts(atEpochMilliseconds instant: Int) -> Parts {
-        let seconds = CalendarDays.floorDivide(instant, 1000)
-        let local = seconds + zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(seconds)))
+    /// The wall clock in the zone. A year before 1 is the year of its era, as the formatter
+    /// the ported TypeScript read printed it.
+    func parts(at instant: Date) -> Parts {
+        let seconds = Int(instant.timeIntervalSince1970.rounded(.down))
+        let local = seconds + zone.secondsFromGMT(for: instant)
         let dayNumber = CalendarDays.floorDivide(local, 86_400)
         let secondOfDay = local - dayNumber * 86_400
         let day = FormulaSemantics.CalendarDay(dayNumber: dayNumber)
@@ -143,29 +156,32 @@ struct AppTimeZone: Equatable, Sendable {
             hour: secondOfDay / 3600, minute: secondOfDay % 3600 / 60, second: secondOfDay % 60)
     }
 
-    private static func utc(_ parts: Parts) -> Int {
+    private static func utcMilliseconds(_ parts: Parts) -> Int {
         CalendarDays.utc(
             year: parts.year, monthIndex: parts.month - 1, day: parts.day, hour: parts.hour, minute: parts.minute,
             second: parts.second)
     }
 
-    /// `toUtc(parts, zone)`: the instant of a wall clock in the zone, by the same two
-    /// corrections the TypeScript makes, so a time a clock change skips or repeats resolves
-    /// the same way.
-    func epochMilliseconds(_ parts: Parts) -> Int {
-        let target = Self.utc(parts)
-        var instant = target
+    /// The instant of a wall clock in the zone, by the same two corrections the ported
+    /// TypeScript made, so a time a clock change skips or repeats resolves the same way.
+    func instant(_ parts: Parts) -> Date {
+        let target = Self.utcMilliseconds(parts)
+        var milliseconds = target
         for _ in 0..<2 {
-            let difference = target - Self.utc(self.parts(atEpochMilliseconds: instant))
+            let difference = target - Self.utcMilliseconds(self.parts(at: Self.instant(milliseconds: milliseconds)))
             if difference == 0 { break }
-            instant += difference
+            milliseconds += difference
         }
-        return instant
+        return Self.instant(milliseconds: milliseconds)
     }
 
-    /// `toAppDateString(date, zone)`: the calendar day in the zone.
-    func day(atEpochMilliseconds instant: Int) -> String {
-        let parts = parts(atEpochMilliseconds: instant)
+    private static func instant(milliseconds: Int) -> Date {
+        Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    }
+
+    /// The calendar day in the zone.
+    func day(at instant: Date) -> String {
+        let parts = parts(at: instant)
         func padded(_ value: Int, _ width: Int) -> String {
             let text = String(value)
             return String(repeating: "0", count: Swift.max(0, width - text.count)) + text
@@ -173,14 +189,14 @@ struct AppTimeZone: Equatable, Sendable {
         return "\(padded(parts.year, 4))-\(padded(parts.month, 2))-\(padded(parts.day, 2))"
     }
 
-    /// `todayAppDateString(zone)`: the one sanctioned source of "today" for business logic.
+    /// The one sanctioned source of "today" for business logic.
     func today(now: Date = Date()) -> String {
-        day(atEpochMilliseconds: Int((now.timeIntervalSince1970 * 1000).rounded(.down)))
+        day(at: now)
     }
 
-    /// `appDateStringToUtc(text, zone)`: the instant the day starts in the zone.
-    func startOfDay(_ text: String) throws -> Int {
+    /// The instant the day starts in the zone.
+    func startOfDay(_ text: String) throws -> Date {
         let (year, month, day) = try CalendarDays.parts(text)
-        return epochMilliseconds(Parts(year: year, month: month, day: day))
+        return instant(Parts(year: year, month: month, day: day))
     }
 }

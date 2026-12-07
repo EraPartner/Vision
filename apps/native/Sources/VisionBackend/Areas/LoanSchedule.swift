@@ -81,12 +81,12 @@ enum LoanSchedule {
         let month = parts.count > 1 ? parts[1] : .nan
         guard month.isFinite, year.isFinite,
             let firstOfTargetDay = exactDay(
-                CalendarDays.utc(year: Int(year), monthIndex: Int(month) - 1 + monthOffset, day: 1))
+                CalendarDays.carriedDayNumber(year: Int(year), monthIndex: Int(month) - 1 + monthOffset, day: 1))
         else { return "Invalid Date" }
         // The last day of the target month is the 0th of the next.
         let lastDay: Int
         if let zeroth = exactDay(
-            CalendarDays.utc(year: firstOfTargetDay.year, monthIndex: firstOfTargetDay.month, day: 0))
+            CalendarDays.carriedDayNumber(year: firstOfTargetDay.year, monthIndex: firstOfTargetDay.month, day: 0))
         {
             lastDay = zeroth.day
         } else {
@@ -94,20 +94,18 @@ enum LoanSchedule {
         }
         let day = max(1, min(Int(LoanSchedule.nonZeroOr(Double(preferredDay), 1)), lastDay))
         guard let result = exactDay(
-            CalendarDays.utc(year: firstOfTargetDay.year, monthIndex: firstOfTargetDay.month - 1, day: day))
+            CalendarDays.carriedDayNumber(year: firstOfTargetDay.year, monthIndex: firstOfTargetDay.month - 1, day: day))
         else { return "Invalid Date" }
         return "\(String(format: "%04d", result.year))-\(String(format: "%02d", result.month))-\(String(format: "%02d", result.day))"
     }
 
-    /// A day number as an instant, or nil when the year and month cannot name one.
-    private static func exactDay(_ epochMilliseconds: Int) ->
+    /// A carried day number as a civil date, or nil when it falls outside the day grid a
+    /// JavaScript `Date` holds (the Invalid Date of the ported arithmetic).
+    private static func exactDay(_ dayNumber: Int) ->
         (year: Int, month: Int, day: Int)?
     {
-        guard epochMilliseconds.magnitude <= CalendarDays.dayLimit * CalendarDays.millisecondsPerDay else {
-            return nil
-        }
-        let day = FormulaSemantics.CalendarDay(
-            dayNumber: CalendarDays.floorDivide(epochMilliseconds, CalendarDays.millisecondsPerDay))
+        guard dayNumber.magnitude <= CalendarDays.dayLimit else { return nil }
+        let day = FormulaSemantics.CalendarDay(dayNumber: dayNumber)
         return (day.year, day.month, day.day)
     }
 

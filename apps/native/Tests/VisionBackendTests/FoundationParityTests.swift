@@ -13,6 +13,16 @@ import VisionNativeCore
 
     private struct UnknownOperation: Error { let name: String }
 
+    /// The corpus records epoch milliseconds (the wire form the TypeScript helpers used);
+    /// the typed time API takes a `Date` (ADR-276), so the harness converts at its edge.
+    private static func instant(milliseconds: Int) -> Date {
+        Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    }
+
+    private static func milliseconds(of instant: Date) -> Int {
+        Int((instant.timeIntervalSince1970 * 1000).rounded(.down))
+    }
+
     private static func evaluate(_ op: [JSValue]) throws -> JSValue {
         func text(_ index: Int) -> String { op.count > index ? op[index].stringValue ?? "" : "" }
         func number(_ index: Int) -> Double { op.count > index ? op[index].javaScriptNumber : .nan }
@@ -48,15 +58,15 @@ import VisionNativeCore
                     previous: number(1), current: number(2), next: number(3),
                     RobustStatistics.returnStatistics(numbers(from: 4))))
         case "zoneParts":
-            let parts = try zone(2).parts(atEpochMilliseconds: integer(1))
+            let parts = try zone(2).parts(at: instant(milliseconds: integer(1)))
             return .array([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second].map(JSValue.int))
         case "zoneInstant":
             let parts = AppTimeZone.Parts(
                 year: integer(2), month: integer(3), day: integer(4), hour: integer(5), minute: integer(6),
                 second: integer(7))
-            return .int(try zone(1).epochMilliseconds(parts))
-        case "zoneDay": return .string(try zone(2).day(atEpochMilliseconds: integer(1)))
-        case "startOfDay": return .int(try zone(2).startOfDay(text(1)))
+            return .int(milliseconds(of: try zone(1).instant(parts)))
+        case "zoneDay": return .string(try zone(2).day(at: instant(milliseconds: integer(1))))
+        case "startOfDay": return .int(milliseconds(of: try zone(2).startOfDay(text(1))))
         case "epochDay": return .int(try CalendarDays.epochDay(text(1)))
         case "differenceInDays": return .int(try CalendarDays.difference(from: text(1), to: text(2)))
         case "addDays": return .string(try CalendarDays.adding(integer(2), to: text(1)))

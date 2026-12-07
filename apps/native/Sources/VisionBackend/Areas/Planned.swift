@@ -1878,7 +1878,7 @@ enum PlannedArea {
         guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]),
             let day = Int(parts[2]), (1...12).contains(month), (1...31).contains(day)
         else { return nil }
-        return CalendarDays.utc(year: year, monthIndex: month - 1, day: day) / 86_400_000
+        return CalendarDays.carriedDayNumber(year: year, monthIndex: month - 1, day: day)
     }
 
     /// `autoLinkTransactions` for one freshly-created transaction: the auto-clear setting,

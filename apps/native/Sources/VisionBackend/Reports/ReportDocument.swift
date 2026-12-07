@@ -107,7 +107,7 @@ struct ReportDocument: Equatable, Sendable {
     static func periodText(_ context: ReportContext) -> String {
         switch context.period {
         case .yearToDate:
-            return "Year to Date (\(context.zone.parts(atEpochMilliseconds: context.nowMs).year))"
+            return "Year to Date (\(context.zone.parts(at: ReportFinancialSections.instant(milliseconds: context.nowMs)).year))"
         case .rolling(let months):
             return "Last \(JavaScriptNumber.text(months)) month\(months == 1 ? "" : "s")"
         case .custom(let from, let to):
@@ -303,7 +303,7 @@ struct ReportDocument: Equatable, Sendable {
         </div>
         <div class="cover-footer">
           <span class="cover-footer-brand">Vision</span>
-          <span>Confidential · \(zone.parts(atEpochMilliseconds: request.generatedAtMs).year)</span>
+          <span>Confidential · \(zone.parts(at: ReportFinancialSections.instant(milliseconds: request.generatedAtMs)).year)</span>
         </div>
       </div>
     </div>
@@ -329,7 +329,7 @@ struct ReportDocument: Equatable, Sendable {
 </html>
 """
         return ReportDocument(
-            filename: "vision-\(request.kind.rawValue)-\(request.context.zone.day(atEpochMilliseconds: request.generatedAtMs)).pdf",
+            filename: "vision-\(request.kind.rawValue)-\(request.context.zone.day(at: ReportFinancialSections.instant(milliseconds: request.generatedAtMs))).pdf",
             html: html, footerTemplate: footerTemplate(request.theme))
     }
 }

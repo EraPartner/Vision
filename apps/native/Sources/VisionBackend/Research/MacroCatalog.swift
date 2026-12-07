@@ -164,7 +164,7 @@ enum MacroCatalog {
         guard let range, range != "max", let last = points.last,
             let months = rangeMonths[range], months > 0
         else { return points }
-        let parts = AppTimeZone.app.parts(atEpochMilliseconds: Int(last.time))
+        let parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: last.time / 1000))
         let start = Double(
             CalendarDays.utc(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
         return points.filter { $0.time >= start }
