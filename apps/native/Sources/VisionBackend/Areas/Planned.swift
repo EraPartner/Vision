@@ -1498,7 +1498,11 @@ enum PlannedArea {
     static func update(
         _ session: BackendSession, id: PlannedTransactionID, request: InProcessRequest
     ) throws -> HandlerResult {
-        try update(session, id: id, fields: try patchFields(request))
+        // The route's own order: the row must exist before the body is validated.
+        guard try getById(session, id: id) != nil else {
+            throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found")
+        }
+        return try update(session, id: id, fields: try patchFields(request))
     }
 
     /// The typed update core (ADR-276): the normalized patch fields without the request parse;
