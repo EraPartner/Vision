@@ -47,6 +47,12 @@ enum InfoArea {
     static func supportedAdapters(
         _ session: BackendSession, request: InProcessRequest
     ) throws -> HandlerResult {
+        supportedAdapters(session)
+    }
+
+    /// The adapter list over no options (ADR-276): the native service needs no request
+    /// value; the parity envelope keeps the route shape above.
+    static func supportedAdapters(_ session: BackendSession) throws -> HandlerResult {
         let items = BankAdapters.Bank.allCases.map { bank in
             JSONValue.object(["key": .string(bank.rawValue), "name": .string(bank.displayName)])
         }
@@ -56,6 +62,12 @@ enum InfoArea {
     /// `GET /banks`: account names with at least one active transaction (the `info_get_banks`
     /// query), `a.name` ascending.
     static func banks(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+        try banks(session)
+    }
+
+    /// The bank labels over no options (ADR-276): the native service needs no request value;
+    /// the parity envelope keeps the route shape above.
+    static func banks(_ session: BackendSession) throws -> HandlerResult {
         let rows = try session.rows(
             "select \"a\".\"name\" as \"bank_account\" from \"accounts\" as \"a\" where \"a\".\"id\" in"
                 + " (select \"t\".\"account_id\" from \"transactions\" as \"t\" where \"t\".\"is_active\" = ?"

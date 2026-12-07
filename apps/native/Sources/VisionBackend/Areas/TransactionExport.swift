@@ -230,11 +230,39 @@ enum TransactionExportArea {
         _ session: BackendSession, request: InProcessRequest, format: String
     ) throws -> HandlerResult {
         let (selection, includeBalance) = try exportQuery(request)
+        return try export(session, selection: selection, includeBalance: includeBalance, format: format)
+    }
+
+    /// The export over a typed selection (ADR-276): the native service passes the export
+    /// screen's filters directly; the parity envelope keeps the query parse above.
+    static func export(
+        _ session: BackendSession, selection: TransactionWhere, includeBalance: Bool, format: String
+    ) throws -> HandlerResult {
         let (body, _) = try stream(session, selection: selection, format: format, includeBalance: includeBalance)
         return HandlerResult.fileAnswer(Data(body.utf8), headers: [
             "Content-Type": format == "csv" ? "text/csv" : "application/x-ndjson",  // lint:allow string-literal-compare the export format name is a fixed literal
             "Content-Disposition": "attachment; filename=\(filename(format: format))",
         ])
+    }
+
+    /// The export screen's typed selection (ADR-276): the same comma-join, trims and list
+    /// clamps the query parse applies, over the values the service already holds. The
+    /// days are the screen's `YYYY-MM-DD` values, the ids its category ids.
+    static func exportSelection(
+        startDate: String?, endDate: String?, bankAccounts: [String], categoryIds: [Int]
+    ) -> TransactionWhere {
+        var selection = TransactionWhere()
+        selection.startDate = startDate
+        selection.endDate = endDate
+        let joined = bankAccounts.joined(separator: ",")
+        if !joined.isEmpty {
+            let list = AccountsArea.looseText(JSValue.string(joined)).split(separator: ",")
+                .map { JavaScriptWhitespace.trim(String($0)) }
+                .filter { !$0.isEmpty }
+            selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
+        }
+        selection.categoryIds = categoryIds.isEmpty ? nil : categoryIds
+        return selection
     }
 
     /// `bulk-export`: the body of the bulk actions, the `format` shape and the selector

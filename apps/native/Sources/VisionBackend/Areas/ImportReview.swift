@@ -11,9 +11,15 @@ enum ImportReviewArea {
     /// `parseBatchRowIdParams`: both route params through `validateId` with the BIGSERIAL
     /// `MAX_SAFE_ID` bound, one shared message.
     static func batchRowIds(_ request: InProcessRequest) throws -> (batch: Int, row: Int) {
-        let batch = coercedId(request.pathParameters["id"] ?? "")
-        let row = coercedId(request.pathParameters["rowId"] ?? "")
-        guard let found = batch, let staged = row else {
+        try batchRowIds(batch: request.pathParameters["id"] ?? "", row: request.pathParameters["rowId"] ?? "")
+    }
+
+    /// The typed batch and row ids (ADR-276): the service's id strings become the route's
+    /// int4 ids through the same coercion; the parity envelope keeps the path parse.
+    static func batchRowIds(batch: String, row: String) throws -> (batch: Int, row: Int) {
+        let found = coercedId(batch)
+        let staged = coercedId(row)
+        guard let found, let staged else {
             throw BackendHTTPError.validation("Invalid batch or row id")
         }
         return (batch: found, row: staged)

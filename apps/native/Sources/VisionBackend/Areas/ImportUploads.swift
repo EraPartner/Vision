@@ -76,6 +76,20 @@ enum ImportUploadsArea {
         return hasCsvExtension && hasLikelyCsvMimeType
     }
 
+    /// The seam's typed upload payload (ADR-276): the service's file becomes the multer
+    /// guards' `UploadedFile` directly — no multipart encode, no request value. The guards
+    /// keep the form parse's order: the fileFilter, then the size limit.
+    static func uploadedFile(_ file: ImportFile) throws -> UploadedFile {
+        let contentType = file.mimeType ?? "application/octet-stream"
+        guard isLikelyCsvFile(name: file.name, contentType: contentType) else {
+            throw BackendHTTPError.validation("File must be a CSV")
+        }
+        guard file.data.count <= maxUploadBytes else {
+            throw BackendHTTPError.validation("File size exceeds maximum of 50MB")
+        }
+        return UploadedFile(originalName: file.name, mimetype: contentType, bytes: [UInt8](file.data))
+    }
+
     /// `csvUpload.single("file")`: the fileFilter runs while multer streams the part, so
     /// "File must be a CSV" precedes every route check.
     static func csvUpload(_ file: UploadedFile?) throws -> UploadedFile? {
@@ -214,6 +228,35 @@ enum ImportUploadsArea {
         return CustomSetup(adapterName: bankName, config: config)
     }
 
+    /// The custom import over the typed upload payload (ADR-276): the seam's file, bank
+    /// name and parser config become the route's form fields directly — no multipart
+    /// encode, no request value; the same field parse runs over them. The fields mirror
+    /// `ImportCsvCustomRequest`'s form, so the issues match the route's byte for byte.
+    static func custom(
+        _ session: BackendSession, file: ImportFile, bankName: String, config: CSVParserConfig,
+        views: MaterializedViewRefresher
+    ) throws -> HandlerResult {
+        let upload = try uploadedFile(file)
+        var fields = JSObject()
+        fields["bank_name"] = .string(bankName)
+        fields["date_format"] = .string(config.dateFormat)
+        fields["date_column"] = .string(config.dateColumn)
+        fields["recipient_column"] = .string(config.recipientColumn)
+        fields["amount_column"] = .string(config.amountColumn)
+        if !config.memoColumn.isEmpty { fields["memo_column"] = .string(config.memoColumn) }
+        fields["separator"] = .string(config.separator)
+        fields["encoding"] = .string(config.encoding)
+        fields["skip_rows"] = .string(String(config.skipRows))
+        fields["number_format"] = .string(config.numberFormat.rawValue)
+        let built = try buildCustomCsvConfig(fields)
+        return try pipelineAnswer {
+            let result = try runPipeline(
+                session, file: upload, adapterName: built.adapterName, customConfig: built.config,
+                filename: upload.originalName, size: upload.size, views: views, onProgress: nil)
+            return try pipelineResult(result)
+        }
+    }
+
     /// `runImportPipeline`'s flat `Error`s the route inspects.
     struct PipelineFailure: Error { let text: String }
 
@@ -290,6 +333,16 @@ enum ImportUploadsArea {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: false)
         let options = try csvImportOptions(form.fields)
+        return try recipients(
+            session, file: file, separator: options.separator, encoding: options.encoding)
+    }
+
+    /// The recipients import over the typed upload payload (ADR-276): the same options
+    /// parse over the seam's values — no multipart encode, no request value.
+    static func recipients(
+        _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
+    ) throws -> HandlerResult {
+        let options = try csvImportOptions(["separator": .string(separator), "encoding": .string(encoding)])
         let result = try importRecipientsCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
         let answer: [String: JSONValue] = [
@@ -308,6 +361,16 @@ enum ImportUploadsArea {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: false)
         let options = try csvImportOptions(form.fields)
+        return try categories(
+            session, file: file, separator: options.separator, encoding: options.encoding)
+    }
+
+    /// The categories import over the typed upload payload (ADR-276): the same options
+    /// parse over the seam's values — no multipart encode, no request value.
+    static func categories(
+        _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
+    ) throws -> HandlerResult {
+        let options = try csvImportOptions(["separator": .string(separator), "encoding": .string(encoding)])
         let result = try importCategoriesCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
         let answer: [String: JSONValue] = [

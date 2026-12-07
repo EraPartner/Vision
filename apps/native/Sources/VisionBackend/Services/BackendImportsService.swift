@@ -4,9 +4,9 @@ public import VisionNativeCore
 /// The native import service of ADR-275: the Import page's `ImportService`,
 /// `ImportExportService` and `ImportReviewService` served from the in-process import areas
 /// (uploads, parsers, batches, review, commit, the export pipeline and `InfoArea`) — Swift
-/// values in and out, `DomainError` failures, no envelope, no path, no status. The areas'
-/// route parsers still read a request value the service builds from typed inputs
-/// (`InProcessRequest.make`, ADR-276), until each gets its typed core.
+/// values in and out, `DomainError` failures, no envelope, no path, no status. The upload
+/// and body parses take the seam's typed values directly (ADR-276); the SSE stream parse
+/// stays for phase 3.
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
     private let database: BackendDatabase
     private let views: MaterializedViewRefresher
@@ -24,8 +24,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func supportedAdapters() async throws -> [ImportAdapter] {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetSupportedAdapters())
-            return try InfoArea.supportedAdapters(session, request: request).data
+            try InfoArea.supportedAdapters(session).data
                 .decode(OpenAPIOperations.GetSupportedAdapters.Response.self).items
         }
     }
@@ -39,9 +38,9 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func createCustomParser(name: String, config: CSVParserConfig) async throws -> OpenAPI.CustomParserConfig {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.CreateCustomParser(body: .init(name: name, config: config.payload)))
-            return try ImportParsersArea.create(session, try ImportParsersArea.createBody(request)).data
+            let body = try ImportParsersArea.createBody(
+                name: .string(name), config: JSValue(try JSONValue(encoding: config.payload)))
+            return try ImportParsersArea.create(session, body).data
                 .decode(OpenAPI.CustomParserConfig.self)
         }
     }
@@ -50,18 +49,16 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         -> OpenAPI.CustomParserConfig
     {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.UpdateCustomParser(id: id, body: .init(name: name, config: config.payload)))
-            return try ImportParsersArea.update(
-                session, id: try ImportParsersArea.pathId(request), try ImportParsersArea.updateBody(request)
-            ).data.decode(OpenAPI.CustomParserConfig.self)
+            let body = try ImportParsersArea.updateBody(
+                name: .string(name), config: JSValue(try JSONValue(encoding: config.payload)))
+            return try ImportParsersArea.update(session, id: id.rawValue, body)
+                .data.decode(OpenAPI.CustomParserConfig.self)
         }
     }
 
     public func deleteCustomParser(id: CustomParserConfigID) async throws {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.DeleteCustomParser(id: id))
-            _ = try ImportParsersArea.delete(session, id: try ImportParsersArea.pathId(request))
+            _ = try ImportParsersArea.delete(session, id: id.rawValue)
         }
     }
 
@@ -110,16 +107,8 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         -> ImportOutcome
     {
         try await call { session in
-            let request = try InProcessRequest.make(ImportCsvCustomRequest(file: file, bankName: bankName, config: config))
-            let form = try ImportUploadsArea.form(request)
-            let upload = try ImportUploadsArea.requireFile(try ImportUploadsArea.csvUpload(form.file), stream: false)
-            let built = try ImportUploadsArea.buildCustomCsvConfig(form.fields)
-            return try ImportUploadsArea.pipelineAnswer {
-                let result = try ImportUploadsArea.runPipeline(
-                    session, file: upload, adapterName: built.adapterName, customConfig: built.config,
-                    filename: upload.originalName, size: upload.size, views: views, onProgress: nil)
-                return try ImportUploadsArea.pipelineResult(result)
-            }.data.decode(ImportCsvResponse.self).outcome
+            try ImportUploadsArea.custom(session, file: file, bankName: bankName, config: config, views: views)
+                .data.decode(ImportCsvResponse.self).outcome
         }
     }
 
@@ -141,21 +130,11 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func exportTransactions(_ format: ExportFormat, filters: ExportFilters) async throws -> Data {
         try await call { session in
-            let request: InProcessRequest
-            switch format {
-            case .csv:
-                request = try InProcessRequest.make(
-                    OpenAPIOperations.ExportTransactionsCsv(
-                        startDate: filters.startDate?.calendarDay, endDate: filters.endDate?.calendarDay,
-                        bankAccounts: filters.bankAccountsParameter, categoryIds: filters.categoryIdsParameter))
-            case .json:
-                request = try InProcessRequest.make(
-                    OpenAPIOperations.ExportTransactionsJson(
-                        startDate: filters.startDate?.calendarDay, endDate: filters.endDate?.calendarDay,
-                        bankAccounts: filters.bankAccountsParameter, categoryIds: filters.categoryIdsParameter))
-            }
+            let selection = TransactionExportArea.exportSelection(
+                startDate: filters.startDate?.ymd, endDate: filters.endDate?.ymd,
+                bankAccounts: filters.bankAccounts, categoryIds: filters.categoryIds.map(\.rawValue))
             guard let file = try TransactionExportArea.export(
-                session, request: request, format: format.rawValue
+                session, selection: selection, includeBalance: false, format: format.rawValue
             ).file else { throw DomainError.internal("the export lost its file answer") }
             return file
         }
@@ -163,8 +142,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func bankAccountLabels() async throws -> [String] {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetInfoBanks())
-            return try InfoArea.banks(session, request: request).data
+            try InfoArea.banks(session).data
                 .decode(OpenAPIOperations.GetInfoBanks.Response.self).items
         }
     }
@@ -173,10 +151,10 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         -> SimpleImportResult
     {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ImportRecipientsRequest(file: file, separator: separator, encoding: encoding))
-            return try ImportUploadsArea.recipients(session, request: request).data
-                .decode(SimpleImportResult.self)
+            let upload = try ImportUploadsArea.uploadedFile(file)
+            return try ImportUploadsArea.recipients(
+                session, file: upload, separator: separator, encoding: encoding)
+                .data.decode(SimpleImportResult.self)
         }
     }
 
@@ -184,10 +162,10 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         -> SimpleImportResult
     {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ImportCategoriesRequest(file: file, separator: separator, encoding: encoding))
-            return try ImportUploadsArea.categories(session, request: request).data
-                .decode(SimpleImportResult.self)
+            let upload = try ImportUploadsArea.uploadedFile(file)
+            return try ImportUploadsArea.categories(
+                session, file: upload, separator: separator, encoding: encoding)
+                .data.decode(SimpleImportResult.self)
         }
     }
 
@@ -195,8 +173,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func importPreview(batchId: ImportBatchID) async throws -> ImportPreview {
         try await call { session in
-            let request = try InProcessRequest.make(ImportPreviewRequest(batchId: batchId))
-            let batch = try ImportBatchesArea.batchId(request)
+            let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
             guard (try session.row("SELECT id FROM import_batches WHERE id = ?", [.integer(Int64(batch))])) != nil
             else { throw BackendHTTPError.notFound("Import batch \(batch) not found") }
             return try ImportReviewArea.preview(session, batch: batch).data.decode(ImportPreview.self)
@@ -207,12 +184,10 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         batchId: ImportBatchID, rowId: ImportStagingRowID, recipientId: RecipientID?
     ) async throws {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ImportRowOverrideRequest(batchId: batchId, rowId: rowId, recipientId: recipientId))
-            let ids = try ImportReviewArea.batchRowIds(request)
-            let value = try ImportReviewArea.overrideBody(request, field: "recipient_id")
+            let ids = try ImportReviewArea.batchRowIds(batch: batchId.rawValue, row: rowId.rawValue)
             _ = try ImportReviewArea.override(
-                session, batch: ids.batch, row: ids.row, column: "user_override_recipient_id", value: value)
+                session, batch: ids.batch, row: ids.row, column: "user_override_recipient_id",
+                value: recipientId?.rawValue)
         }
     }
 
@@ -220,10 +195,8 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         batchId: ImportBatchID, rowId: ImportStagingRowID, categoryId: CategoryID?
     ) async throws {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ImportRowCategoryOverrideRequest(batchId: batchId, rowId: rowId, categoryId: categoryId))
-            let ids = try ImportReviewArea.batchRowIds(request)
-            let value = try ImportReviewArea.overrideBody(request, field: "category_id")
+            let ids = try ImportReviewArea.batchRowIds(batch: batchId.rawValue, row: rowId.rawValue)
+            let value = categoryId?.rawValue
             if let value {
                 guard (try session.row(
                     "SELECT id FROM categories WHERE id = ?", [.integer(Int64(value))])) != nil
@@ -247,8 +220,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func commitImportBatch(batchId: ImportBatchID) async throws -> ImportCommitResult {
         try await call { session in
-            let request = try InProcessRequest.make(ImportCommitRequest(batchId: batchId))
-            let batch = try ImportBatchesArea.batchId(request)
+            let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
             return try ImportCommitArea.commit(session, batch: batch, views: views).data
                 .decode(ImportCommitResult.self)
         }
@@ -273,8 +245,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     private static func deleteBatch(
         _ session: BackendSession, id: ImportBatchID, views: MaterializedViewRefresher
     ) throws -> HandlerResult {
-        let request = try InProcessRequest.make(OpenAPIOperations.DeleteImportBatch(id: id))
-        let result = try ImportBatchesArea.delete(session, id: try ImportBatchesArea.batchId(request))
+        let result = try ImportBatchesArea.delete(session, id: try ImportBatchesArea.batchInt(id.rawValue))
         let changed = TransactionBulkArea.count(result, "deleted") > 0
             || TransactionBulkArea.count(result, "recipientsRemoved") > 0
         LedgerFollowUps.afterImportRollback(session, changed: changed, views: views)

@@ -154,36 +154,48 @@ enum ImportParsersArea {
     /// `parseInput(bodySchemas.create, ...)`: both fields required, name first.
     static func createBody(_ request: InProcessRequest) throws -> (name: String, config: JSObject) {
         let object = try bodyObject(request)
+        return try createBody(name: object["name"], config: object["config"])
+    }
+
+    /// The create body's typed core (ADR-276): the native service crosses its name and its
+    /// parser config as values — no JSON text; the parity envelope keeps the schema parse.
+    static func createBody(name: JSValue?, config: JSValue?) throws -> (name: String, config: JSObject) {
         var issues: [String] = []
-        var name: String?
-        if let trimmed = try normalizeName(object["name"]) {
-            name = trimmed
+        var nameOut: String?
+        if let trimmed = try normalizeName(name) {
+            nameOut = trimmed
         } else {
             issues.append("Missing or invalid \"name\"")
         }
-        let config = try normalizeConfig(object["config"] ?? .null, issues: &issues)
-        guard issues.isEmpty, let name, let config else { throw validation(issues) }
-        return (name: name, config: config)
+        let configOut = try normalizeConfig(config ?? .null, issues: &issues)
+        guard issues.isEmpty, let nameOut, let configOut else { throw validation(issues) }
+        return (name: nameOut, config: configOut)
     }
 
     /// `parseInput(bodySchemas.update, ...)`: an absent field stays unchanged.
     static func updateBody(_ request: InProcessRequest) throws -> (name: String?, config: JSObject?) {
         let object = try bodyObject(request)
+        return try updateBody(name: object["name"], config: object["config"])
+    }
+
+    /// The update body's typed core (ADR-276): the native service crosses its name and its
+    /// parser config as values — no JSON text; the parity envelope keeps the schema parse.
+    static func updateBody(name: JSValue?, config: JSValue?) throws -> (name: String?, config: JSObject?) {
         var issues: [String] = []
-        var name: String?
-        if let rawName = object["name"] {
+        var nameOut: String?
+        if let rawName = name {
             if let trimmed = try normalizeName(rawName) {
-                name = trimmed
+                nameOut = trimmed
             } else {
                 issues.append("Missing or invalid \"name\"")
             }
         }
-        var config: JSObject?
-        if let rawConfig = object["config"] {
-            config = try normalizeConfig(rawConfig, issues: &issues)
+        var configOut: JSObject?
+        if let rawConfig = config {
+            configOut = try normalizeConfig(rawConfig, issues: &issues)
         }
         if !issues.isEmpty { throw validation(issues) }
-        return (name, config)
+        return (nameOut, configOut)
     }
 
     // MARK: - Rows
