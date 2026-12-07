@@ -57,7 +57,7 @@ enum ForecastRoutesArea {
             issues.append("days_back + days_forward must be <= 730")
         }
         try AggregationsArea.queryIssues(issues)
-        let rolling = CashflowForecast.RollingOptions(
+        let rollingOptions = CashflowForecast.RollingOptions(
             excludedCategoryIds: options.excludedCategoryIds,
             excludedRecipientIds: options.excludedRecipientIds,
             targetCurrency: options.targetCurrency,
@@ -69,7 +69,7 @@ enum ForecastRoutesArea {
             mcPercentiles: options.mcPercentiles,
             includeBacktest: options.includeBacktest,
             userId: options.userId)
-        return try rolling(session, options: rolling)
+        return try rolling(session, options: rollingOptions)
     }
 
     /// The rolling forecast over typed options (ADR-276): the native service passes the

@@ -47,7 +47,7 @@ enum InfoArea {
     static func supportedAdapters(
         _ session: BackendSession, request: InProcessRequest
     ) throws -> HandlerResult {
-        supportedAdapters(session)
+        try supportedAdapters(session)
     }
 
     /// The adapter list over no options (ADR-276): the native service needs no request
