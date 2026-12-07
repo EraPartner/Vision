@@ -161,6 +161,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendImportsService(dependencies: AppRuntime.appBackend)
     }
 
+    /// The native reports service (ADR-275 phase 1): report documents come from the
+    /// in-process reports area, behind its concurrency slots.
+    private static func reportsService() -> BackendReportsService {
+        BackendReportsService(
+            dependencies: AppRuntime.appBackend, render: { try await NativeReportHTMLPrinter.pdf(for: $0) })
+    }
+
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
     private static func pickerService(client: APIClient) -> any PickerDataService {
@@ -233,8 +240,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         let reportNoticeSource = UUID()
         let reports = NativeReportModel(
-            service: NativeReportsAPIService(
-                client: makeAPIClient(), render: { try await NativeReportHTMLPrinter.pdf(for: $0) }),
+            service: Self.reportsService(),
             callbacks: NativeReportCallbacks(
                 preferences: { [weak nativeSettings] in
                     guard let nativeSettings else { return .init() }
