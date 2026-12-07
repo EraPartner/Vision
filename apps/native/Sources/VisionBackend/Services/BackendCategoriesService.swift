@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native categories service of ADR-275: the screens' `CategoriesService` served from the

@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native reports service of ADR-275: the print pipeline's report document comes from the

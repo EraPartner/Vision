@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native settings service of ADR-275: the screens' `NativeSettingsService` served from
@@ -20,8 +20,7 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
                 let expected = listed.objectValue?["expected"]?.objectValue
             else { throw DomainError.internal("the settings list lost its shape") }
             return NativeSettingsSnapshot(
-                settings: try settings.mapValues(Self.taxValue),
-                expected: try expected.mapValues(Self.taxValue))
+                settings: try Self.taxValues(settings), expected: try Self.taxValues(expected))
         }
     }
 
@@ -102,6 +101,13 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
 
     /// A settings value as the screens hold it: the JS text the area stores, decoded as the
     /// exact-decimal tax JSON.
+    /// The listed settings' objects, each value as a tax value.
+    static func taxValues(_ object: JSObject) throws -> [String: TaxValue] {
+        var values: [String: TaxValue] = [:]
+        for (key, value) in object.entries { values[key] = try Self.taxValue(value) }
+        return values
+    }
+
     static func taxValue(_ value: JSValue) throws -> TaxValue {
         try JSONDecoder().decode(TaxValue.self, from: Data(value.jsonText.utf8))
     }

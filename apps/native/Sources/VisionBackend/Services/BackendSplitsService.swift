@@ -36,13 +36,13 @@ public struct BackendSplitsService: SplitsService, Sendable {
     public func bulkSplit(
         transactionIds: [TransactionID], recipientId: RecipientID, mode: BulkSplitMode
     ) async throws -> OpenAPI.BulkSplitResult {
-        let body = try NativeRequest.body(
+        let request = try NativeRequest.make(
             OpenAPIOperations.CreateBulkSplits(
                 body: .init(
                     transactionIds: transactionIds, recipientId: recipientId,
                     mode: OpenAPIOperations.CreateBulkSplits.Body.Mode(rawValue: mode.rawValue))))
         return try await call { session in
-            try SplitsArea.createBulk(session, body: try Self.parsed(body)).data
+            try SplitsArea.createBulk(session, body: try Self.parsed(request.body ?? Data())).data
                 .decode(OpenAPI.BulkSplitResult.self)
         }
     }

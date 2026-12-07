@@ -1,3 +1,4 @@
+import Foundation
 public import VisionNativeCore
 
 /// The native exchange-rates service of ADR-275: the screens' `ExchangeRatesService` served

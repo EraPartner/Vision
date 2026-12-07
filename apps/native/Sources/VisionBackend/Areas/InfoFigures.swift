@@ -62,7 +62,7 @@ enum InfoFiguresArea {
         guard active == "true" || active == "false" else {  // lint:allow string-literal-compare the zod enum values of the route
             throw BackendHTTPError.validation("Invalid option: expected one of \"true\"|\"false\"")
         }
-        try portfolioSummary(
+        return try portfolioSummary(
             session, target: target, all: active == "false", caches: caches)  // lint:allow string-literal-compare the zod enum values of the route
     }
 

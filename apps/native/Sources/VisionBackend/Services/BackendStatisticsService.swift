@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native statistics service of ADR-275: the Statistics screen's `StatisticsService`,
@@ -53,8 +53,8 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                     URLQueryItem(name: "year", value: String(year)),
                 ] + exclusions.queryItems)
             return try AggregationsArea.envelope(
-                session, data: .object(try SankeyArea.sankey(session, request: request)), source: "live")
-                .decode(AggregationEnvelope<StatisticsFlow>.self).data
+                session, data: .object(try SankeyArea.sankey(session, request: request)), source: "live"
+            ).data.decode(AggregationEnvelope<StatisticsFlow>.self).data
         }
     }
 

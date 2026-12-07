@@ -122,9 +122,9 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 URLQueryItem(name: "symbols", value: joined),
                 URLQueryItem(name: "detail", value: MarketLookupArea.basicDetail),
             ])
-        let basic = MarketLookupArea.text(request, "detail").map { JavaScriptWhitespace.trim($0) }
+        let basic = try MarketLookupArea.text(request, "detail").map { JavaScriptWhitespace.trim($0) }
             == MarketLookupArea.basicDetail
-        let list = MarketLookupArea.symbolList(request, "symbols")?
+        let list = try MarketLookupArea.symbolList(request, "symbols")?
             .split(separator: ",", omittingEmptySubsequences: false)
             .map { JavaScriptWhitespace.trim(String($0)) }
             .filter { !$0.isEmpty } ?? []
@@ -137,8 +137,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         if !symbols.isEmpty { query.append(URLQueryItem(name: "symbols", value: symbols.joined(separator: ","))) }
         let request = try NativeRequest.make(OpenAPIOperations.MarketNews(), query: query)
         let news = await market.getNews(
-            MarketLookupArea.symbolList(request, "symbols") ?? "",
-            count: MarketLookupArea.text(request, "count"))
+            try MarketLookupArea.symbolList(request, "symbols") ?? "",
+            count: try MarketLookupArea.text(request, "count"))
         return try JSONValue.object(news).decode(PortfolioPage<PortfolioNewsArticle>.self).items
     }
 
@@ -237,7 +237,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             let request = try Self.editingRequest(
                 OpenAPIOperations.DeletePortfolioTransaction.self,
                 path: "/api/investments/transactions/\(id.rawValue)")
-            try PortfolioTransactionsArea.removeRow(session, try PortfolioTransactionsArea.txnPathId(request))
+            return try PortfolioTransactionsArea.removeRow(
+                session, try PortfolioTransactionsArea.txnPathId(request))
         }
         quotes.schedule(investment: investment)
     }
@@ -259,17 +260,15 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         guard !investmentIds.isEmpty else { return [] }
         do {
             return try await call { session in
-                let request = try NativeRequest.make(
-                    PortfolioEditingRequest<
-                        OpenAPIOperations.GetBulkPortfolioTransactions, PortfolioPage<PortfolioTransaction>
-                    >(
-                        path: "/api/investments/transactions",
-                        queryItems: [
-                            URLQueryItem(
-                                name: "investment_ids",
-                                value: investmentIds.map { String($0.rawValue) }.joined(separator: ",")),
-                            URLQueryItem(name: "per_investment_limit", value: "1000"),
-                        ]))
+                let request = try Self.editingRequest(
+                    OpenAPIOperations.GetBulkPortfolioTransactions.self,
+                    path: "/api/investments/transactions",
+                    query: [
+                        URLQueryItem(
+                            name: "investment_ids",
+                            value: investmentIds.map { String($0.rawValue) }.joined(separator: ",")),
+                        URLQueryItem(name: "per_investment_limit", value: "1000"),
+                    ])
                 return try InvestmentsArea.bulk(session, try InvestmentsArea.bulkQuery(request), caches: caches).data
                     .decode(PortfolioPage<PortfolioTransaction>.self).items
             }
@@ -426,13 +425,14 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         var rows: [NetWorthInvestmentPrice] = []
         var offset = 0
         while true {
+            let current = offset
             let page = try await call { session in
                 let request = try NativeRequest.make(
                     OpenAPIOperations.GetInvestments(),
                     query: [
                         URLQueryItem(name: "active", value: "true"),
                         URLQueryItem(name: "limit", value: "1000"),
-                        URLQueryItem(name: "offset", value: String(offset)),
+                        URLQueryItem(name: "offset", value: String(current)),
                     ])
                 return try InvestmentsArea.list(session, try InvestmentsArea.listQuery(request)).data
                     .decode(NetWorthPricePage.self)

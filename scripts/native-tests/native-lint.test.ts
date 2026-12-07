@@ -242,5 +242,7 @@ void test("Swift sources have no un-annotated violations and stay within the bas
   const { failures } = lintRepo();
   const elapsed = performance.now() - started;
   assert.deepEqual(failures, []);
-  assert.ok(elapsed < 2000, `lint took ${Math.round(elapsed)} ms`);
+  // The macOS CI runner scans slower than a dev machine (the phase-1 services grew the
+  // tree); the budget guards against quadratic regressions, not runner variance.
+  assert.ok(elapsed < 5000, `lint took ${Math.round(elapsed)} ms`);
 });

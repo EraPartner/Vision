@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native tax service of ADR-275: the Belgian tax screens' computation, dashboard,

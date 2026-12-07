@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native home service of ADR-275: the Home screen's `HomeService` served from the
@@ -7,8 +7,8 @@ public import VisionNativeCore
 /// path, no status. The areas' route parsers still read a request value the service builds
 /// from typed inputs (`NativeRequest`), until each gets its typed core.
 public struct BackendHomeService: Sendable, HomeService {
-    private let database: BackendDatabase
-    private let caches: BackendResponseCaches
+    let database: BackendDatabase
+    let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(database: dependencies.database, caches: dependencies.caches)
@@ -190,7 +190,7 @@ public struct BackendHomeService: Sendable, HomeService {
             let operation = OpenAPIOperations.GetCategories(limit: 1000)
             let (tree, legacy) = try await call { session in
                 let tree = try CategoriesArea.tree(session).data
-                    .decode(OpenAPIOperations.GetCategoryTree.Response.self)
+                    .decode(OpenAPIOperations.GetCategoryTree.Response.self).data
                 let request = try NativeRequest.make(
                     operation,
                     query: operation.queryItems + [URLQueryItem(name: "active", value: "false")])
@@ -200,7 +200,7 @@ public struct BackendHomeService: Sendable, HomeService {
                 return (tree, legacy)
             }
             hidden =
-                tree.items.filter { !$0.isActive }.map(\.id)
+                (tree?.items ?? []).filter { !$0.isActive }.map(\.id)
                 + legacy.items.filter { !$0.isActive }.map(\.id)
         }
         return InsightExclusions.resolve(settings: value, scope: scope, hiddenIds: hidden)
@@ -244,10 +244,10 @@ public struct BackendHomeService: Sendable, HomeService {
     /// The settings reads of the planned service, on the same settings area.
     private func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard let record = SettingsArea.get(session, key: key.rawValue).objectValue else {
+            guard SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
                 throw DomainError.internal("the setting record lost its shape")
             }
-            return try JSONValue.object(record).decode(OpenAPI.Setting.self)
+            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
@@ -261,14 +261,15 @@ public struct BackendHomeService: Sendable, HomeService {
                 let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard let saved = SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .objectValue
+            guard SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue
+                != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try JSONValue.object(saved).decode(OpenAPI.Setting.self)
+            return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+                .envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
+    func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
         do {
             return try await database.run(body)
         } catch let error as BackendHTTPError {

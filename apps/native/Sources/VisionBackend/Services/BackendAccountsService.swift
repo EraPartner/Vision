@@ -105,7 +105,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
             try AccountsArea.openingBalance(session, id: id, body: body)
         }
         followUps.scheduleAggregationRefresh()
-        return result["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        return result.data["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     public func setStatementBalance(

@@ -198,7 +198,7 @@ public enum AnalysisMonitorPresentation {
     }
 }
 
-enum MonitorWire {
+public enum MonitorWire: Sendable {
     static func invalid(_ field: String) -> DecodingError {
         .dataCorrupted(.init(codingPath: [], debugDescription: "\(field): incomplete or invalid monitor contract"))
     }

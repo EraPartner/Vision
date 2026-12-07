@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native shell service of ADR-275: the shell's notification reads and the sidebar's badge

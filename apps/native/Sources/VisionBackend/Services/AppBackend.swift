@@ -1,5 +1,5 @@
-public import Foundation
-public import VisionNativeCore
+import Foundation
+import VisionNativeCore
 
 /// The app's live backend with the dependencies its native screen services share with the
 /// envelope routes (ADR-275): one response-cache set, one view refresher, one follow-ups
@@ -13,7 +13,7 @@ public extension InProcessBackend {
         public let caches: BackendResponseCaches
         public let views: MaterializedViewRefresher
         /// The provider fetcher the AI and market areas share with the envelope routes.
-        public let fetcher: any ProviderFetching
+        let fetcher: any ProviderFetching
 
         init(
             database: BackendDatabase, backend: InProcessBackend, followUps: LedgerFollowUps,

@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native recipients service of ADR-275: the screens' `RecipientsService` served from the
@@ -45,7 +45,8 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
             guard
                 try RecipientsArea.update(
                     session, id,
-                    try RecipientsArea.parse(RecipientsArea.updateSchema, try Self.parsed(body)).changes)
+                    try RecipientsArea.changes(
+                        try RecipientsArea.parse(RecipientsArea.updateSchema, try Self.parsed(body))))
                     != nil
             else { throw BackendHTTPError.notFound("Recipient not found") }
         }

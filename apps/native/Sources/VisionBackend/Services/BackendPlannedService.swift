@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 public import VisionNativeCore
 
 /// The native planned-payments service of ADR-275: the screens' `PlannedPaymentsService` and
@@ -63,7 +63,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func transaction(id: TransactionID) async throws -> OpenAPI.Transaction? {
         try await call { session in
             let request = try NativeRequest.make(
-                OpenAPIOperations.GetTransactions(transactionId: id, limit: 1))
+                OpenAPIOperations.GetTransactions(limit: 1, transactionId: id))
             return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
                 .decode(OpenAPI.TransactionList.self).items.first
         }
@@ -127,7 +127,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             return try await call { session in
                 let request = try NativeRequest.make(OpenAPIOperations.GetRecurringPatterns())
                 return try InfoArea.recurringPatterns(session, request: request, caches: caches).data
-                    .decode(JSONValue.self)
+                    .decode([PlannedRecurringPattern].self)
             }
         } catch is CancellationError {
             throw CancellationError()
@@ -150,10 +150,10 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard let record = SettingsArea.get(session, key: key.rawValue).objectValue else {
+            guard SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
                 throw DomainError.internal("the setting record lost its shape")
             }
-            return try JSONValue.object(record).decode(OpenAPI.Setting.self)
+            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
@@ -165,10 +165,11 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
                 let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard let saved = SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .objectValue
+            guard SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue
+                != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try JSONValue.object(saved).decode(OpenAPI.Setting.self)
+            return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+                .envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
