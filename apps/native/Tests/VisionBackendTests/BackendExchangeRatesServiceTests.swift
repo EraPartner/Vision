@@ -47,7 +47,10 @@ import VisionNativeCore
         let message = try await service.refreshExchangeRates()
         #expect(message.message == "Exchange rates refreshed from ECB")
         let rates = try await service.exchangeRates()
-        #expect(rates.rates.first { ($0.currency.rawValue == "USD") }?.rateToEur == Decimal(string: "1.0812"))
+        // The ECB quotes USD per 1 EUR, so the stored rate to EUR is the reciprocal.
+        #expect(
+            rates.rates.first { ($0.currency.rawValue == "USD") }?.rateToEur
+                == Decimal(string: "0.9248982612"))
     }
 
     @Test func aRefreshThatStoresNothingFails() async throws {
