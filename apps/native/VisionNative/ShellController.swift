@@ -168,6 +168,12 @@ final class ShellController: NSObject, NSWindowDelegate {
             dependencies: AppRuntime.appBackend, render: { try await NativeReportHTMLPrinter.pdf(for: $0) })
     }
 
+    /// The native home service (ADR-275 phase 1): the Home screen reads through the
+    /// in-process aggregation, forecast, figures, planned, transactions and settings areas.
+    private static func homeService() -> BackendHomeService {
+        BackendHomeService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
     private static func pickerService(client: APIClient) -> any PickerDataService {
@@ -501,7 +507,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             categories: CategoriesModel(service: Self.categoriesService()),
             recipients: RecipientsModel(service: Self.recipientsService()),
             home: HomeModel(
-                service: client,
+                service: Self.homeService(),
                 readLocal: { [weak self] key in
                     await self?.homeLocalStorage(key: key, generation: settingsGeneration)
                 },
