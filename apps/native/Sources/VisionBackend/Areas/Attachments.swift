@@ -35,7 +35,13 @@ enum AttachmentsArea {
 
     /// `entityIdParamsSchema`: the strict id parse of every path segment.
     static func pathId(_ request: InProcessRequest) throws -> Int {
-        guard let raw = request.pathParameters["id"], let id = RequestID.valid(.string(raw)) else {
+        try attachmentId(request.pathParameters["id"] ?? "")
+    }
+
+    /// The typed attachment id (ADR-276): the service's id string becomes the route's int4
+    /// id through the same validation; the parity envelope keeps the path parse above.
+    static func attachmentId(_ raw: String) throws -> Int {
+        guard let id = RequestID.valid(.string(raw)) else {
             throw BackendHTTPError.validation("id: must be a positive integer")
         }
         return Int(id)

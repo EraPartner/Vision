@@ -234,7 +234,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func downloadAttachment(id: AttachmentID) async throws -> Data {
         let root = await awaitSelfAttachmentsRoot()
         return try await call { session in
-            let result = try AttachmentsArea.download(session, id: id.rawValue, root: root)
+            let result = try AttachmentsArea.download(session, id: try AttachmentsArea.attachmentId(id.rawValue), root: root)
             guard let file = result.file else { throw DomainError.internal("the attachment wrote no file") }
             return file
         }
@@ -243,7 +243,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func deleteAttachment(id: AttachmentID) async throws {
         let root = await awaitSelfAttachmentsRoot()
         try await call { session in
-            _ = try AttachmentsArea.delete(session, id: id.rawValue, root: root)
+            _ = try AttachmentsArea.delete(session, id: try AttachmentsArea.attachmentId(id.rawValue), root: root)
         }
     }
 
