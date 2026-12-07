@@ -42,8 +42,7 @@ import VisionNativeCore
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let id = try await service.createAccount(
             OpenAPI.AccountCreate(
-                name: "Cash", currency: "EUR", type: .checking, owner: .me, liquidityClass: .liquid,
-                taxWrapper: .none))
+                name: "Cash", currency: .eur, type: .checking, liquidityClass: .liquid, owner: .me))
         #expect(id.rawValue > 0)
         var patch = AccountPatch()
         patch.displayName = .some("Pocket")
@@ -58,7 +57,7 @@ import VisionNativeCore
     @Test func totalsConvertIntoTheTargetCurrency() async throws {
         let (service, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let totals = try await service.accountTotals(currency: "EUR")
+        let totals = try await service.accountTotals(currency: .eur)
         #expect(totals.currency == "EUR")
         #expect(totals.netCash != nil)
     }
@@ -67,9 +66,9 @@ import VisionNativeCore
         let (service, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         try await service.setStatementBalance(
-            id: AccountID(rawValue: 1), currency: "EUR", balance: Decimal(string: "12.50"), date: "2025-03-02")
+            id: AccountID(rawValue: 1), currency: .eur, balance: Decimal(string: "12.50")!, date: "2025-03-02")
         let warning = try await service.setOpeningBalance(
-            id: AccountID(rawValue: 1), balance: Decimal(string: "10"), date: "2025-03-02", currency: "EUR")
+            id: AccountID(rawValue: 1), balance: Decimal(string: "10")!, date: "2025-03-02", currency: .eur)
         #expect(warning == nil)
         let all = try await service.accounts(active: "all")
         #expect(all.first { $0.id == AccountID(rawValue: 1) } != nil)

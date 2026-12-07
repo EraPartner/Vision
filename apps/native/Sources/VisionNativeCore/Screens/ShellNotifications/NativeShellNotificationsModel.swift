@@ -11,12 +11,21 @@ public import Foundation
             upcoming.isOnline = isOnline
         }
     }
-    public init(
+    public convenience init(
         client: APIClient, storage: NativeShellNotificationStorage = .unavailable,
         timeZone: TimeZone = .current, now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        fx = ShellFXStatusModel(service: client, storage: storage, now: now)
-        upcoming = ShellUpcomingPaymentsModel(service: client, storage: storage, timeZone: timeZone, now: now)
+        self.init(service: client, storage: storage, timeZone: timeZone, now: now)
+    }
+
+    /// The ADR-275 seam: the shell's notifications read through a typed service the shell
+    /// wires to the in-process areas.
+    public init(
+        service: any ShellNotificationsService, storage: NativeShellNotificationStorage = .unavailable,
+        timeZone: TimeZone = .current, now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        fx = ShellFXStatusModel(service: service, storage: storage, now: now)
+        upcoming = ShellUpcomingPaymentsModel(service: service, storage: storage, timeZone: timeZone, now: now)
     }
     public func load() async {
         guard active else { return }

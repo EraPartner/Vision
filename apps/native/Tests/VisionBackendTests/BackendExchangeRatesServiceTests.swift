@@ -30,7 +30,7 @@ import VisionNativeCore
         #expect(rates.source == .database)
         #expect(rates.isStale == false)
         #expect(rates.rates.count == 2)
-        #expect(rates.rates.first { $0.currency == "USD" }?.rateToEur == Decimal(string: "0.9123456789"))
+        #expect(rates.rates.first { ($0.currency.rawValue == "USD") }?.rateToEur == Decimal(string: "0.9123456789"))
     }
 
     @Test func refreshStoresTheProvidersAnswer() async throws {
@@ -47,7 +47,7 @@ import VisionNativeCore
         let message = try await service.refreshExchangeRates()
         #expect(message.message == "Exchange rates refreshed from ECB")
         let rates = try await service.exchangeRates()
-        #expect(rates.rates.first { $0.currency == "USD" }?.rateToEur == Decimal(string: "1.0812"))
+        #expect(rates.rates.first { ($0.currency.rawValue == "USD") }?.rateToEur == Decimal(string: "1.0812"))
     }
 
     @Test func aRefreshThatStoresNothingFails() async throws {
