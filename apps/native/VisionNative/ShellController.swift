@@ -102,6 +102,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The native planned-payments service (ADR-275 phase 1): the planned screens act
+    /// through the in-process area.
+    private static func plannedService() -> BackendPlannedService {
+        BackendPlannedService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The native transactions service (ADR-275 phase 1): the transactions screen's pages,
     /// mutations, bulk actions and attachments act through the in-process areas.
     private static func transactionsService() -> BackendTransactionsService {
@@ -465,7 +471,9 @@ final class ShellController: NSObject, NSWindowDelegate {
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
             admin: AdminScreens.make(service: client, database: client),
-            planned: PlannedPaymentsModel(service: client, editing: client, pickers: pickers, rates: rates),
+            planned: PlannedPaymentsModel(
+                service: Self.plannedService(), editing: Self.plannedService(), pickers: pickers,
+                rates: rates),
             imports: imports,
             transactions: transactions,
             // `/accounts` converts its subtotals with the same shared rates cache.

@@ -270,14 +270,7 @@ enum PlannedArea {
         }
         backend.serve(OpenAPIOperations.DeletePlannedTransaction.self) { request in
             let id = try PlannedArea.pathId(request)
-            return try await database.run { session in
-                let deleted = try session.row(
-                    "DELETE FROM planned_transactions WHERE id = ? RETURNING id", [PlannedArea.idValue(id)])
-                guard deleted != nil else {
-                    throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found")
-                }
-                return HandlerResult.noContent
-            }
+            return try await database.run { session in try PlannedArea.remove(session, id: id) }
         }
     }
 
@@ -1704,6 +1697,16 @@ enum PlannedArea {
     /// `executePlanned` of `plannedExecutionService.ts`: one write transaction around the
     /// state read, the replay check, the guards, the advance and the tag inheritance; a
     /// duplicate replay answers with the `Idempotent-Replay` header.
+    /// `DELETE /:id`: no row deleted is a 404 (the typed core behind the route, ADR-275).
+    static func remove(_ session: BackendSession, id: PlannedTransactionID) throws -> HandlerResult {
+        let deleted = try session.row(
+            "DELETE FROM planned_transactions WHERE id = ? RETURNING id", [PlannedArea.idValue(id)])
+        guard deleted != nil else {
+            throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found")
+        }
+        return HandlerResult.noContent
+    }
+
     static func execute(
         _ session: BackendSession, id: PlannedTransactionID, body: ExecuteBody
     ) throws -> HandlerResult {
