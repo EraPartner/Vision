@@ -102,6 +102,24 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The native recipients service (ADR-275 phase 1): the payees screens act through the
+    /// in-process area.
+    private static func recipientsService() -> BackendRecipientsService {
+        BackendRecipientsService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native categories service (ADR-275 phase 1): the categories screens act through
+    /// the in-process area.
+    private static func categoriesService() -> BackendCategoriesService {
+        BackendCategoriesService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native splits service (ADR-275 phase 1): the owes screens and the Split dialog
+    /// act through the in-process area.
+    private static func splitsService() -> BackendSplitsService {
+        BackendSplitsService(database: AppRuntime.backendDatabase)
+    }
+
     /// The native accounts service (ADR-275 phase 1): the accounts screens act through the
     /// in-process areas, sharing the routes' follow-ups and response caches.
     private static func accountsService() -> BackendAccountsService {
@@ -299,7 +317,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             return try await self.saveExport(data, suggestedName: name)
         }
         let transactions = TransactionsModel(
-            service: client, attachments: client, pickers: pickers, bulk: client, splits: client)
+            service: client, attachments: client, pickers: pickers, bulk: client,
+            splits: Self.splitsService())
         // The filter banner's and the bulk bar's exports and the attachment downloads ask
         // where to save.
         transactions.save = { [weak self] data, name in
@@ -444,8 +463,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             transactions: transactions,
             // `/accounts` converts its subtotals with the same shared rates cache.
             accounts: AccountsModel(service: Self.accountsService(), rates: rates),
-            categories: CategoriesModel(service: client),
-            recipients: RecipientsModel(service: client),
+            categories: CategoriesModel(service: Self.categoriesService()),
+            recipients: RecipientsModel(service: Self.recipientsService()),
             home: HomeModel(
                 service: client,
                 readLocal: { [weak self] key in

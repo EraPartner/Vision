@@ -37,10 +37,7 @@ enum RecipientPatterns {
         }
         backend.serve(OpenAPIOperations.DeleteRecipientPattern.self) { request in
             let patternId = try RecipientPatterns.patternParams(request)
-            return try await database.run { session in
-                _ = try session.rows("DELETE FROM recipient_match_patterns WHERE id = ?", [patternId.sqlValue])
-                return HandlerResult.noContent
-            }
+            return try await database.run { session in try RecipientPatterns.remove(session, patternId) }
         }
     }
 
@@ -201,6 +198,12 @@ enum RecipientPatterns {
     }
 
     /// `updatePattern`: a change to the definition is validated merged with the stored row.
+    /// `DELETE /:patternId` (the typed core behind the route, ADR-275).
+    static func remove(_ session: BackendSession, _ patternId: RecipientPatternID) throws -> HandlerResult {
+        _ = try session.rows("DELETE FROM recipient_match_patterns WHERE id = ?", [patternId.sqlValue])
+        return HandlerResult.noContent
+    }
+
     static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: JSObject) throws {
         if body.has("pattern") || body.has("pattern_kind") || body.has("case_sensitive") {
             guard

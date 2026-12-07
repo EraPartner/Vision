@@ -11,15 +11,17 @@ public extension InProcessBackend {
         public let backend: InProcessBackend
         public let followUps: LedgerFollowUps
         public let caches: BackendResponseCaches
+        public let views: MaterializedViewRefresher
 
         init(
             database: BackendDatabase, backend: InProcessBackend, followUps: LedgerFollowUps,
-            caches: BackendResponseCaches
+            caches: BackendResponseCaches, views: MaterializedViewRefresher
         ) {
             self.database = database
             self.backend = backend
             self.followUps = followUps
             self.caches = caches
+            self.views = views
         }
     }
 
@@ -32,6 +34,6 @@ public extension InProcessBackend {
         let backend = live(
             database: database, fetcher: fetcher ?? URLSessionProviderFetcher(), views: views, caches: caches)
         return AppDependencies(
-            database: database, backend: backend, followUps: followUps, caches: caches)
+            database: database, backend: backend, followUps: followUps, caches: caches, views: views)
     }
 }

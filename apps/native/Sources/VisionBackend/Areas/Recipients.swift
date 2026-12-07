@@ -99,12 +99,7 @@ enum RecipientsArea {
         }
         backend.serve(OpenAPIOperations.DeleteRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
-            let result = try await database.run { session in
-                guard try session.row("DELETE FROM recipients WHERE id = ? RETURNING id", [id.sqlValue]) != nil else {
-                    throw BackendHTTPError.notFound("Recipient not found")
-                }
-                return HandlerResult.noContent
-            }
+            let result = try await database.run { session in try RecipientsArea.remove(session, id) }
             views.schedule()
             return result
         }
@@ -124,14 +119,7 @@ enum RecipientsArea {
         }
         backend.serve(OpenAPIOperations.UnmergeRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
-            let result = try await database.run { session in
-                guard
-                    try session.row(
-                        "UPDATE recipients SET primary_recipient_id = NULL, updated_at = now() WHERE id = ? RETURNING id",
-                        [id.sqlValue]) != nil
-                else { throw BackendHTTPError.notFound("Recipient not found") }
-                return HandlerResult(data: .object(RecipientsArea.withLinks(try RecipientsArea.getById(session, id)?.json ?? [:])))
-            }
+            let result = try await database.run { session in try RecipientsArea.unmerge(session, id) }
             views.schedule()
             return result
         }
@@ -494,6 +482,24 @@ enum RecipientsArea {
 
     /// The update body as `recipientRepository.update` reads it: null name and is_active leave
     /// the column unchanged, a name also rewrites `normalized_name`.
+    /// `DELETE /:id`: no row deleted is a 404 (the typed core behind the route, ADR-275).
+    static func remove(_ session: BackendSession, _ id: RecipientID) throws -> HandlerResult {
+        guard try session.row("DELETE FROM recipients WHERE id = ? RETURNING id", [id.sqlValue]) != nil else {
+            throw BackendHTTPError.notFound("Recipient not found")
+        }
+        return HandlerResult.noContent
+    }
+
+    /// `POST /:id/unmerge` (the typed core behind the route, ADR-275).
+    static func unmerge(_ session: BackendSession, _ id: RecipientID) throws -> HandlerResult {
+        guard
+            try session.row(
+                "UPDATE recipients SET primary_recipient_id = NULL, updated_at = now() WHERE id = ? RETURNING id",
+                [id.sqlValue]) != nil
+        else { throw BackendHTTPError.notFound("Recipient not found") }
+        return HandlerResult(data: .object(withLinks(try getById(session, id)?.json ?? [:])))
+    }
+
     static func changes(_ body: JSObject) throws -> [(String, SQLValue)] {
         var changes: [(String, SQLValue)] = []
         if case .string(let name)? = body["name"] {
