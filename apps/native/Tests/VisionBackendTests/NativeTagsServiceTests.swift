@@ -28,7 +28,7 @@ import VisionNativeCore
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let tags = try await service.tags()
         #expect(tags.map(\.slug) == ["business", "holiday", "rome-2020"])
-        #expect(tags.allSatisfy(\.isActive))
+        #expect(tags.allSatisfy { $0.isActive })
         #expect(tags.first { $0.slug == "holiday" }?.color == "#00aaff")
     }
 
