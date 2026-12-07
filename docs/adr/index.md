@@ -297,6 +297,12 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-08: Swift-native engines and vocabulary — no JavaScript left in the native app (accepted)
+
+[[docs/adr/277-swift-native-engines-and-vocabulary|ADR-277]] extends the de-website refactor: phase 5 also renames the JS-cored-but-Swift helpers (`DecimalJS`, `JavaScriptNumber`, …) to native names with behavior-first docs, and phase 6 replaces the one remaining JavaScript engine — the JavaScriptCore-backed `JavaScriptRegExp` for user-authored recipient patterns — with Swift `Regex`, behind a one-time stored-pattern migration that re-compiles every saved pattern and flags behavior differences for review. The parity corpus stays the frozen wire contract, served by natively named codecs. Extends ADR-275 and ADR-276; the owner wants only Swift-native features and patterns in the app.
+
+---
+
 ### 2026-12-08: Native value primitives — the ported JavaScript runtime leaves the backend (accepted)
 
 [[docs/adr/276-native-value-primitives|ADR-276]] executes phase 2 of the de-website refactor
