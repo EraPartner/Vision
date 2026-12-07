@@ -181,6 +181,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendAnalysisService(dependencies: AppRuntime.appBackend)
     }
 
+    /// The native research service (ADR-275 phase 1): the research, forecast, chart-builder
+    /// and dossier screens act through the in-process areas, sharing the routes' research
+    /// stack, market service and gated price fetchers.
+    private static func researchService() -> BackendResearchService {
+        BackendResearchService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The native statistics service (ADR-275 phase 1): the Statistics page, its saved
     /// charts and its digest read through the in-process areas.
     private static func statisticsScreens() -> StatisticsScreens {
@@ -407,10 +414,10 @@ final class ShellController: NSObject, NSWindowDelegate {
                     key: "vision.analysis.sqlHistory", value: value, generation: settingsGeneration)
             })
         let analysisMonitors = AnalysisMonitorsModel(service: Self.analysisService())
-        let research = ResearchScreens(client: client)
-        let researchForecast = ResearchForecastScreens(client: client)
+        let research = ResearchScreens(service: Self.researchService())
+        let researchForecast = ResearchForecastScreens(service: Self.researchService())
         let researchCharts = ResearchChartBuilderModel(
-            client: client,
+            service: Self.researchService(),
             store: ResearchChartLayoutClosureStore(
                 read: { [weak self] in
                     guard let self else { throw APIError.backendUnavailable }
@@ -431,7 +438,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self, self.shellModel.route.path == route.path else { return }
             self.shellModel.replaceQuery(route.query)
         }
-        let dossiers = ResearchDossiersModel(client: client)
+        let dossiers = ResearchDossiersModel(service: Self.researchService())
         dossiers.saveExport = { [weak self] data, name in
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
