@@ -188,6 +188,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendResearchService(dependencies: AppRuntime.appBackend)
     }
 
+    /// The native portfolio service (ADR-275 phase 1): the portfolio, rebalance, net-worth
+    /// and portfolio-tax screens act through the in-process areas, sharing the routes'
+    /// gated price fetchers and quote refresher.
+    private static func portfolioService() -> BackendPortfolioService {
+        BackendPortfolioService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The native statistics service (ADR-275 phase 1): the Statistics page, its saved
     /// charts and its digest read through the in-process areas.
     private static func statisticsScreens() -> StatisticsScreens {
@@ -466,10 +473,10 @@ final class ShellController: NSObject, NSWindowDelegate {
             analysisMonitors?.invalidate()
             if self?.shellModel.route.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
         }
-        let portfolio = PortfolioScreens(client: client)
+        let portfolio = PortfolioScreens(service: Self.portfolioService())
         research.lookup.action.brokerContext = { [weak portfolio] investmentId in
             guard let portfolio else { return ResearchMarketBrokerContext(accounts: [], preferredBrokerId: nil) }
-            if let investments = try? await client.researchInvestments() {
+            if let investments = try? await Self.researchService().researchInvestments() {
                 portfolio.editing.bindInvestments(investments)
             }
             await portfolio.editing.loadOptions()
