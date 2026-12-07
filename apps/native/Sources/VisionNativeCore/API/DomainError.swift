@@ -1,3 +1,5 @@
+public import Foundation
+
 /// The typed failure cases with in-process meaning (ADR-275): a screen service reports one of
 /// these instead of an HTTP status or a web error code. The message is authored behaviour
 /// (the validation rule that rejected the input, the record that was not found), shown to the
