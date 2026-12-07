@@ -121,6 +121,14 @@ enum InfoFiguresArea {
             throw BackendHTTPError.validation("period must be one of \(performancePeriods.joined(separator: ", "))")
         }
         let period = (raw?.isEmpty ?? true) ? "all" : raw ?? "all"
+        return try performance(session, target: target, period: period, caches: caches)
+    }
+
+    /// The performance series over typed options (ADR-276): the native service passes the
+    /// target currency and period directly; the parity envelope keeps the query parse above.
+    static func performance(
+        _ session: BackendSession, target: String, period: String, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized target currency of the route
+    ) throws -> HandlerResult {
         let startDate = "2000-01-01"
         let build = { () throws -> HandlerResult in
             let endDate = session.today()
@@ -387,7 +395,12 @@ enum InfoFiguresArea {
     // MARK: - GET /net-worth/by-account
 
     static func netWorthByAccount(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let target = AccountsArea.storedCurrencyCode(try targetCurrency(request))
+        try netWorthByAccount(session, target: AccountsArea.storedCurrencyCode(try targetCurrency(request)))
+    }
+
+    /// The per-account net worth over a typed target currency (ADR-276): the native service
+    /// passes the code directly; the parity envelope keeps the query parse above.
+    static func netWorthByAccount(_ session: BackendSession, target: String) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
         let listed = try AccountsArea.list(session, active: nil, page: nil)
         let accounts = listed.data["items"]?.arrayValue ?? []
         let summary = try PortfolioSummaryResponse.build(session, target: target)

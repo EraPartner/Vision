@@ -127,8 +127,17 @@ enum InfoArea {
             }
             return raw
         }
-        let startDate = try dateParam(fromRaw, "from") ?? "2000-01-01"
-        let endDate = try dateParam(toRaw, "to") ?? session.today()
+        return try brokerPerformance(
+            session, target: target,
+            from: try dateParam(fromRaw, "from"), to: try dateParam(toRaw, "to"))
+    }
+
+    /// The broker performance over typed options (ADR-276): the native service passes the
+    /// target currency and the optional bounds directly; the parity envelope keeps the query
+    /// parse above.
+    static func brokerPerformance(_ session: BackendSession, target: String, from: String?, to: String?) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
+        let startDate = from ?? "2000-01-01"
+        let endDate = to ?? session.today()
         let rows = try session.rows(
             """
             SELECT snapshot_date, currency, account_key, account_id, account_name, value,
