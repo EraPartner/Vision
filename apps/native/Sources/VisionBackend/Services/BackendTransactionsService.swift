@@ -89,15 +89,13 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         var patch = PayeePatch()
         patch.defaultCategoryId = .some(categoryId)
         try await call { session in
-            guard
-                try RecipientsArea.update(
-                    session, recipientId,
-                    try RecipientsArea.changes(
-                        try RecipientsArea.parse(
-                            RecipientsArea.updateSchema,
-                            try RequestBody.parseJavaScript(try NativeRequest.body(patch))))
-                    != nil
-            else { throw BackendHTTPError.notFound("Recipient not found") }
+            let changes = try RecipientsArea.changes(
+                try RecipientsArea.parse(
+                    RecipientsArea.updateSchema,
+                    try RequestBody.parseJavaScript(try NativeRequest.body(patch))))
+            guard try RecipientsArea.update(session, recipientId, changes) != nil else {
+                throw BackendHTTPError.notFound("Recipient not found")
+            }
         }
         views.schedule()
     }

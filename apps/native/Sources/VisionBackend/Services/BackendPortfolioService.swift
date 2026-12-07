@@ -455,8 +455,10 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     // MARK: - PortfolioTaxService
 
-    public func portfolioTaxDashboard(year: Int, currency: CurrencyCode) async throws -> PortfolioTaxDashboard {
-        let result: PortfolioTaxDashboard = try await call { session in
+    public func portfolioTaxDashboard(year: Int, currency: CurrencyCode) async throws
+        -> VisionNativeCore.PortfolioTaxDashboard
+    {
+        let result: VisionNativeCore.PortfolioTaxDashboard = try await call { session in
             let request = try NativeRequest.make(
                 OpenAPIOperations.GetBelgianPortfolioTaxDashboard(),
                 query: [
@@ -465,7 +467,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 ])
             let (year, currency) = try BelgianTaxArea.portfolioOptions(request)
             return try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: currency)
-                .decode(PortfolioTaxDashboard.self)
+                .decode(VisionNativeCore.PortfolioTaxDashboard.self)
         }
         try result.validate(year: year, currency: currency)
         return result
