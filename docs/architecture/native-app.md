@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-08
 tags:
   [
     architecture,
@@ -731,7 +731,11 @@ numbers, byte-identical `JSON.stringify`), for routes that store or compare JSON
 settings baselines compared as canonical jsonb. `HTTP/Zod.swift` runs zod 4.6 schemas on it with
 zod's messages, issue order, abort rules and outputs; `Areas/SettingsSchemas.swift` declares the
 settings value schemas with it. A body with invalid UTF-8 or a lone surrogate escape is the one
-known difference: JavaScript keeps a lone surrogate, Swift reads U+FFFD.
+known difference: JavaScript keeps a lone surrogate, Swift reads U+FFFD. Under ADR-276 these are
+JS-compatibility codecs of the parity envelope and the stored-JSON byte contracts only: the
+screens' services call the areas' typed cores with typed inputs (the tags, categories, recipients
+and match-pattern services build them directly), and the zod/`JSValue` parse exists so the corpus
+replay reproduces the wire's validation messages.
 
 `BackendDatabase` is one actor over one writer connection, opened lazily after the runtime
 resumes it: the in-process migration runner applies pending migrations at start, and the ledger
@@ -1817,7 +1821,10 @@ as absent there, where the TypeScript reads the inherited function.
 build on: decimal.js at the money module's settings (`DecimalJS`, with powers, square roots and
 radix parsing), the money helpers of `packages/shared-utils/src/money.ts` (`DecimalMoney`, `MoneyAmount`),
 JavaScript number rendering (`JavaScriptNumber.toFixed`, `toPrecision`, `round`), `lib/math.ts`
-(`RobustStatistics`) and `lib/timezone.ts` (`AppTimeZone`, `CalendarDays`).
+(`RobustStatistics`) and `lib/timezone.ts` (`AppTimeZone`, `CalendarDays`). Under ADR-276 the
+time layer is typed over `Date`: `AppTimeZone` takes and returns instants as `Date`, and epoch
+milliseconds survive only at the persistence and JSON edges (the corpus's recorded epoch-ms, the
+market wires' JavaScript `Date` numbers) through the named codec functions.
 
 `VisionBackend/Tax/` holds the Belgian tax engine of `packages/shared-utils/src/belgianTax`: the
 household computation (`HouseholdTax.compute`, with assessment, exemptions, marital quotient, own-home
