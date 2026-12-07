@@ -155,6 +155,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendExchangeRatesService(database: AppRuntime.backendDatabase)
     }
 
+    /// The native imports service (ADR-275 phase 1): the Import page's uploads, parsers,
+    /// review, commit, rollback and export act through the in-process areas.
+    private static func importsService() -> BackendImportsService {
+        BackendImportsService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
     private static func pickerService(client: APIClient) -> any PickerDataService {
@@ -328,7 +334,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         // shared query key.
         let rates = ExchangeRatesModel(service: Self.exchangeRatesService())
         let pickers = Self.pickerService(client: client)
-        let imports = ImportsModel(service: client, exports: client, review: client, pickers: pickers)
+        let importsService = Self.importsService()
+        let imports = ImportsModel(
+            service: importsService, exports: importsService, review: importsService, pickers: pickers)
         // `downloadBlob`: the export asks where to save, under the web's file name.
         imports.export.save = { [weak self] data, name in
             guard let self else { return false }
