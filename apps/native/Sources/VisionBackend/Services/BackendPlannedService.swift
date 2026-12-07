@@ -42,11 +42,9 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, isActive: Bool
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.UpdatePlannedTransaction(
-                    id: id, body: OpenAPIOperations.UpdatePlannedTransaction.Body(isActive: isActive)))
-            return try PlannedArea.update(session, id: id, request: request).data
-                .decode(OpenAPI.PlannedTransaction.self)
+            try PlannedArea.update(
+                session, id: id, fields: JSObject([("is_active", .bool(isActive))]))
+                .data.decode(OpenAPI.PlannedTransaction.self)
         }
     }
 
@@ -72,8 +70,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         -> OpenAPI.PlannedTransaction
     {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.CreatePlannedTransaction(body: body))
-            return try PlannedArea.create(session, fields: try PlannedArea.createFields(request)).data
+            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).data
                 .decode(OpenAPI.PlannedTransaction.self)
         }
     }
@@ -82,16 +79,14 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, patch: PlannedPaymentPatch
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(PlannedPaymentPatchRequest(id: id, patch: patch))
-            return try PlannedArea.update(session, id: id, request: request).data
+            return try PlannedArea.update(session, id: id, fields: PlannedArea.patchFields(of: patch)).data
                 .decode(OpenAPI.PlannedTransaction.self)
         }
     }
 
     public func trackPlannedPayment(_ body: PlannedTrackBody) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(PlannedTrackRequest(body: body))
-            return try PlannedArea.create(session, fields: try PlannedArea.createFields(request)).data
+            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).data
                 .decode(OpenAPI.PlannedTransaction.self)
         }
     }
@@ -100,15 +95,11 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, transactionId: TransactionID, executionDate: String?
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.ExecutePlannedTransaction(
-                    id: id,
-                    body: OpenAPIOperations.ExecutePlannedTransaction.Body(
-                        executedTransactionId: transactionId,
-                        executionDate: executionDate.map { try CalendarDay(validating: $0) })))
-            return try PlannedArea.execute(
-                session, id: try PlannedArea.pathId(request), body: try PlannedArea.executeBody(request)
-            ).data.decode(OpenAPI.PlannedTransaction.self)
+            let body = PlannedArea.ExecuteBody(
+                executedTransactionId: transactionId,
+                executionDate: try executionDate.map { try CalendarDay(validating: $0).description })
+            return try PlannedArea.execute(session, id: id, body: body)
+                .data.decode(OpenAPI.PlannedTransaction.self)
         }
     }
 

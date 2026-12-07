@@ -171,6 +171,19 @@ enum DeductionCandidates {
     }
 
     /// The route: the validated (or defaulted) year, with the service's graceful degradation.
+    /// The typed read (ADR-276): the year the screen chose; the request parse stays for the
+    /// parity envelope.
+    static func deductionCandidates(_ session: BackendSession, year: Int) throws -> HandlerResult {
+        guard (1970...3000).contains(year) else {
+            throw BackendHTTPError.validation("year must be an integer between 1970 and 3000")
+        }
+        do {
+            return HandlerResult(data: try compute(session, year: year))
+        } catch {
+            return HandlerResult(data: emptyAnswer(year))
+        }
+    }
+
     static func deductionCandidates(
         _ session: BackendSession, request: InProcessRequest
     ) throws -> HandlerResult {

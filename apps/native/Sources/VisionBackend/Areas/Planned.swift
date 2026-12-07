@@ -1320,6 +1320,93 @@ enum PlannedArea {
         SQLiteRealText.textAffinity(try looseSQL(value))
     }
 
+    /// The typed create body as the normalized fields the writer reads (ADR-276): the same
+    /// values the wire schema's parse leaves — no JSON round-trip, no re-validation of typed
+    /// values. The parity envelope keeps `createFields(_:)`.
+    static func createFields(of body: OpenAPI.PlannedTransactionCreate) -> JSObject {
+        var object = JSObject()
+        object["planned_date"] = .string(body.plannedDate.description)
+        object["account_id"] = .number(Double(body.accountId.rawValue))
+        body.recipientId.map { object["recipient_id"] = .number(Double($0.rawValue)) }
+        body.memo.map { object["memo"] = .string($0) }
+        object["amount"] = .number(NSDecimalNumber(decimal: body.amount).doubleValue)
+        body.currency.map { object["currency"] = .string($0.rawValue) }
+        body.categoryId.map { object["category_id"] = .number(Double($0.rawValue)) }
+        body.comment.map { object["comment"] = .string($0) }
+        body.url.map { object["url"] = .string($0) }
+        body.isRecurring.map { object["is_recurring"] = .bool($0) }
+        body.recurrencePattern.map { object["recurrence_pattern"] = .string($0) }
+        body.recurrenceEndDate.map { object["recurrence_end_date"] = .string($0.description) }
+        body.maxOccurrences.map { object["max_occurrences"] = .number(Double($0)) }
+        body.isLoan.map { object["is_loan"] = .bool($0) }
+        body.loanType.map { object["loan_type"] = .string($0.rawValue) }
+        body.loanPrincipal.map { object["loan_principal"] = .number(NSDecimalNumber(decimal: $0).doubleValue) }
+        body.loanAnnualInterestRate.map {
+            object["loan_annual_interest_rate"] = .number(NSDecimalNumber(decimal: $0).doubleValue)
+        }
+        body.loanTermMonths.map { object["loan_term_months"] = .number(Double($0)) }
+        body.loanStartDate.map { object["loan_start_date"] = .string($0.description) }
+        body.loanPaymentDay.map { object["loan_payment_day"] = .number(Double($0)) }
+        body.tags.map { slugs in object["tags"] = .array(slugs.map(JSValue.string)) }
+        return object
+    }
+
+    /// The Track dialog's typed body as the normalized fields the writer reads (ADR-276): a
+    /// recurring payment with the given pattern.
+    static func createFields(of body: PlannedTrackBody) -> JSObject {
+        var object = JSObject()
+        object["planned_date"] = .string(body.plannedDate)
+        body.accountId.map { object["account_id"] = .number(Double($0.rawValue)) }
+        object["recipient_id"] = .number(Double(body.recipientId.rawValue))
+        object["memo"] = .string(body.memo)
+        object["amount"] = .number(NSDecimalNumber(decimal: body.amount).doubleValue)
+        object["currency"] = .string(body.currency.rawValue)
+        body.categoryId.map { object["category_id"] = .number(Double($0.rawValue)) }
+        object["is_recurring"] = .bool(body.isRecurring)
+        object["recurrence_pattern"] = .string(body.recurrencePattern)
+        return object
+    }
+
+    /// The screen patch as the normalized fields the writer reads (ADR-276): an absent field
+    /// leaves the column alone, an explicit `null` (`.some(nil)`) clears it. The parity
+    /// envelope keeps `patchFields(_:)`.
+    static func patchFields(of patch: PlannedPaymentPatch) -> JSObject {
+        var object = JSObject()
+        patch.plannedDate.map { object["planned_date"] = .string($0) }
+        patch.accountId.map { object["account_id"] = .number(Double($0.rawValue)) }
+        if let recipientId = patch.recipientId {
+            object["recipient_id"] = recipientId.map { .number(Double($0.rawValue)) } ?? .null
+        }
+        patch.memo.map { object["memo"] = .string($0) }
+        patch.amount.map { object["amount"] = .number(NSDecimalNumber(decimal: $0).doubleValue) }
+        patch.currency.map { object["currency"] = .string($0.rawValue) }
+        if let categoryId = patch.categoryId {
+            object["category_id"] = categoryId.map { .number(Double($0.rawValue)) } ?? .null
+        }
+        if let comment = patch.comment { object["comment"] = comment.map(JSValue.string) ?? .null }
+        if let url = patch.url { object["url"] = url.map(JSValue.string) ?? .null }
+        patch.isRecurring.map { object["is_recurring"] = .bool($0) }
+        patch.recurrencePattern.map { object["recurrence_pattern"] = .string($0) }
+        if let endDate = patch.recurrenceEndDate {
+            object["recurrence_end_date"] = endDate.map(JSValue.string) ?? .null
+        }
+        if let maxOccurrences = patch.maxOccurrences {
+            object["max_occurrences"] = maxOccurrences.map { .number(Double($0)) } ?? .null
+        }
+        patch.isActive.map { object["is_active"] = .bool($0) }
+        patch.isLoan.map { object["is_loan"] = .bool($0) }
+        patch.loanType.map { object["loan_type"] = .string($0.rawValue) }
+        patch.loanPrincipal.map { object["loan_principal"] = .number(NSDecimalNumber(decimal: $0).doubleValue) }
+        patch.loanAnnualInterestRate.map {
+            object["loan_annual_interest_rate"] = .number(NSDecimalNumber(decimal: $0).doubleValue)
+        }
+        patch.loanTermMonths.map { object["loan_term_months"] = .number(Double($0)) }
+        patch.loanStartDate.map { object["loan_start_date"] = .string($0) }
+        patch.loanPaymentDay.map { object["loan_payment_day"] = .number(Double($0)) }
+        patch.tags.map { slugs in object["tags"] = .array(slugs.map(JSValue.string)) }
+        return object
+    }
+
     /// `patchPlannedSchema`: the leaf checks in shape order, with transform coercions applied.
     static func patchFields(_ request: InProcessRequest) throws -> JSObject {
         let body = try RequestBody.parseJavaScript(request.body)
@@ -1411,10 +1498,18 @@ enum PlannedArea {
     static func update(
         _ session: BackendSession, id: PlannedTransactionID, request: InProcessRequest
     ) throws -> HandlerResult {
+        try update(session, id: id, fields: try patchFields(request))
+    }
+
+    /// The typed update core (ADR-276): the normalized patch fields without the request parse;
+    /// the parity envelope keeps the request version above.
+    static func update(_ session: BackendSession, id: PlannedTransactionID, fields patch: JSObject) throws
+        -> HandlerResult
+    {
         guard let existing = try getById(session, id: id) else {
             throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found")
         }
-        var fields = try patchFields(request)
+        var fields = patch
         for key in ["links", "id", "executions", "execution_count", "executed_transaction_id"] {
             fields[key] = nil
         }
