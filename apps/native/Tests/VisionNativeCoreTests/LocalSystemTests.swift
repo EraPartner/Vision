@@ -100,20 +100,24 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
     }
 
     @Test(.timeLimit(hangGuard(minutes: 1))) func timeoutEscalatesToKillAndBoundsInheritedPipes() async throws {
+        // 0.5 s timeout + 2 s kill grace + at most 2 s for the orphaned sleep's pipe. The
+        // bound only has to prove the kill and the drain finished before the child's own
+        // sleep ended: suites running in parallel delayed this to 29 s on the CI runner, and
+        // to 59 s under ThreadSanitizer, where the test's task waits for a pool thread. So the
+        // instrumented run sleeps longer and allows proportionally more, still well under
+        // its sleep; the uninstrumented run keeps its bound just under its one-minute limit.
+        let sleepSeconds = threadSanitizerIsActive ? 600 : 120
+        let bound: TimeInterval = threadSanitizerIsActive ? 300 : 55
         let started = Date()
         let error = await #expect(throws: ProcessRunError.self) {
             try await runner.run(
-                "/bin/sh", ["-c", "trap \"\" TERM; sleep 120"],
+                "/bin/sh", ["-c", "trap \"\" TERM; sleep \(sleepSeconds)"],
                 options: RunOptions(environment: childEnvironment, timeout: 0.5))
         }
         let elapsed = Date().timeIntervalSince(started)
         #expect(error?.message == "sh timed out")
         #expect(error?.exitStatus == 128 + SIGKILL)
-        // 0.5 s timeout + 2 s kill grace + at most 2 s for the orphaned sleep's pipe. The
-        // bound only has to prove the kill happened before the 120 s sleep ended on its own:
-        // suites running in parallel delayed this to 29 s on the CI runner, so the bound sits
-        // just under the test's one-minute limit.
-        #expect(elapsed < 55)
+        #expect(elapsed < bound)
     }
 
     @Test(.timeLimit(hangGuard(minutes: 1))) func cancellationTerminatesTheChild() async throws {
