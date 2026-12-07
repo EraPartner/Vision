@@ -32,11 +32,18 @@ enum ForecastRoutesArea {
     ) throws -> HandlerResult {
         var issues: [String] = []
         let options = try monthOptions(request, issues: &issues, includeBacktestDefault: true)
-        let includeBreakdown = AggregationsArea.boolean(request, "include_breakdown", default: false)
-        try AggregationsArea.queryIssues(issues)
         var month = options
-        month.includeBreakdown = includeBreakdown
-        let (payload, source) = try CashflowForecast.computeMonth(session, options: month, caches: caches)
+        month.includeBreakdown = AggregationsArea.boolean(request, "include_breakdown", default: false)
+        try AggregationsArea.queryIssues(issues)
+        return try methods(session, options: month, caches: caches)
+    }
+
+    /// The methods forecast over typed options (ADR-276): the native service passes the
+    /// values directly; the parity envelope keeps the query parse above.
+    static func methods(
+        _ session: BackendSession, options: CashflowForecast.MonthOptions, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
+        let (payload, source) = try CashflowForecast.computeMonth(session, options: options, caches: caches)
         return try AggregationsArea.envelope(session, data: .object(payload), source: source)
     }
 
@@ -62,7 +69,13 @@ enum ForecastRoutesArea {
             mcPercentiles: options.mcPercentiles,
             includeBacktest: options.includeBacktest,
             userId: options.userId)
-        let (payload, source) = try CashflowForecast.computeRolling(session, options: rolling)
+        return try rolling(session, options: rolling)
+    }
+
+    /// The rolling forecast over typed options (ADR-276): the native service passes the
+    /// values directly; the parity envelope keeps the query parse above.
+    static func rolling(_ session: BackendSession, options: CashflowForecast.RollingOptions) throws -> HandlerResult {
+        let (payload, source) = try CashflowForecast.computeRolling(session, options: options)
         return try AggregationsArea.envelope(session, data: .object(payload), source: source)
     }
 
@@ -92,8 +105,15 @@ enum ForecastRoutesArea {
     /// `forecastAccuracyQuery` and the route's grouping: every method's latest row plus its
     /// full history, newest month first.
     static func accuracy(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let limitMonths = AggregationsArea.clampedInt(request, "limit_months", max: 48, fallback: 24)
-        let userId = actor(request)
+        try accuracy(
+            session,
+            limitMonths: AggregationsArea.clampedInt(request, "limit_months", max: 48, fallback: 24),
+            userId: actor(request))
+    }
+
+    /// The accuracy history over typed options (ADR-276): the native service passes the
+    /// values directly; the parity envelope keeps the query parse above.
+    static func accuracy(_ session: BackendSession, limitMonths: Int, userId: String) throws -> HandlerResult {  // lint:allow raw-id the route's x-actor label, not an entity identifier
         let rows = try CashflowForecast.allAccuracyHistory(session, userId: userId, limitMonths: limitMonths)
 
         var byMethod: [String: [CashflowForecast.AccuracyHistoryRow]] = [:]

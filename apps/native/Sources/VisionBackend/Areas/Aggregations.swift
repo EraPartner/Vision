@@ -180,7 +180,14 @@ enum AggregationsArea {
     static func bankBalances(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
-        let target = targetCurrency(request)
+        try bankBalances(session, target: targetCurrency(request), caches: caches)
+    }
+
+    /// The bank balances over a typed target currency (ADR-276): the native service passes
+    /// the code directly; the parity envelope keeps the query parse above.
+    static func bankBalances(
+        _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized target currency of the route
+    ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
             let todayYmd = session.today()
             let asOf = "'\(todayYmd)'"

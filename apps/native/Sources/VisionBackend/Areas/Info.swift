@@ -193,6 +193,12 @@ enum InfoArea {
             }
             account = Int(id)
         }
+        return try transactionCount(session, account: account)
+    }
+
+    /// The count over the typed optional account filter (ADR-276): the native service passes
+    /// the value directly; the parity envelope keeps the query parse above.
+    static func transactionCount(_ session: BackendSession, account: Int?) throws -> HandlerResult {
         let rows: [SQLRow]
         if let account {
             rows = try session.rows(

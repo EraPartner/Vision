@@ -341,9 +341,18 @@ enum InfoFiguresArea {
     static func netWorth(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
-        let target = try targetCurrency(request)
-        let page = PageParams.optional(
-            limit: request.query("limit"), offset: request.query("offset"), maxLimit: 5000, defaultLimit: 50)
+        try netWorth(
+            session, target: try targetCurrency(request),
+            page: PageParams.optional(
+                limit: request.query("limit"), offset: request.query("offset"), maxLimit: 5000, defaultLimit: 50),
+            caches: caches)
+    }
+
+    /// The net-worth series over a typed target currency and page (ADR-276): the native
+    /// service passes the values directly; the parity envelope keeps the query parse above.
+    static func netWorth(
+        _ session: BackendSession, target: String, page: PageParams?, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized display currency
+    ) throws -> HandlerResult {
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
         let build = { () throws -> [String: JSONValue] in
             let live = try? PortfolioSummaryResponse.build(session, target: target)

@@ -419,7 +419,12 @@ extension AggregationsArea {
     /// observed calendar span (`countObservedMonths`), never the count of months that carry a
     /// row, and both averages divide the same numerator.
     static func averageVsCurrent(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let target = targetCurrency(request)
+        try averageVsCurrent(session, target: targetCurrency(request))
+    }
+
+    /// The pace over a typed target currency (ADR-276): the native service passes the code
+    /// directly; the parity envelope keeps the query parse above.
+    static func averageVsCurrent(_ session: BackendSession, target: String) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
         let todayYmd = session.today()
         let nowYear = Int(todayYmd.prefix(4)) ?? 1970
         let nowMonth = Int(todayYmd.dropFirst(5).prefix(2)) ?? 1
