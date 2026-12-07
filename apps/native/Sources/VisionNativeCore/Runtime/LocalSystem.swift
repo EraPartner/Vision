@@ -97,10 +97,10 @@ private final class PipeCollector: @unchecked Sendable {
 
     /// The output up to EOF, or up to `seconds` from now, whichever comes first.
     func collect(waitingAtMost seconds: TimeInterval) async -> Data {
-        let deadline = Task.detached { [weak self] in
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            self?.finish()
-        }
+        // A Dispatch deadline, not a task: a saturated cooperative pool must not hold the
+        // bound open (`finish()` is idempotent, so a late fire is harmless).
+        let deadline = DispatchWorkItem { [weak self] in self?.finish() }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds, execute: deadline)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let done = lock.withLock { () -> Bool in
                 if finished { return true }
@@ -161,12 +161,14 @@ public struct FoundationProcessRunner: ProcessRunning {
         let pid = process.processIdentifier
         let timedOut = LockedValue(false)
         let cancelled = LockedValue(false)
-        let timeoutNanoseconds = UInt64(max(options.timeout, 0.001) * 1_000_000_000)
-        let timer = Task.detached {
-            try await Task.sleep(nanoseconds: timeoutNanoseconds)
+        // The timeout runs on a Dispatch timer, not a sleeping task: when the cooperative
+        // pool is saturated, a task timer can fire only after the child already exited.
+        let timer = DispatchWorkItem {
             timedOut.withLock { $0 = true }
             Self.terminate(box, pid: pid)
         }
+        DispatchQueue.global(qos: .utility).asyncAfter(
+            deadline: .now() + max(options.timeout, 0.001), execute: timer)
         let status = await withTaskCancellationHandler {
             await waiter.wait()
         } onCancel: {
@@ -200,8 +202,7 @@ public struct FoundationProcessRunner: ProcessRunning {
     private static func terminate(_ box: UncheckedBox<Process>, pid: Int32) {
         guard box.value.isRunning else { return }
         box.value.terminate()
-        Task.detached {
-            try? await Task.sleep(nanoseconds: UInt64(Self.killGrace * 1_000_000_000))
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.killGrace) {
             if box.value.isRunning { _ = Darwin.kill(pid, SIGKILL) }
         }
     }
