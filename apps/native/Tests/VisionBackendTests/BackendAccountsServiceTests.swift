@@ -58,8 +58,8 @@ import VisionNativeCore
         let (service, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let totals = try await service.accountTotals(currency: .eur)
-        #expect(totals.currency == "EUR")
-        #expect(totals.netCash != nil)
+        #expect(totals.currency.rawValue == "EUR")
+        #expect(totals.netCash.total == 0)
     }
 
     @Test func statementBalancePersistsOnTheAccount() async throws {
