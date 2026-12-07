@@ -51,9 +51,10 @@ private let bundleResources = "/Applications/Vision Native.app/Contents/Resource
 /// runs the package's suites in parallel inside one instrumented process), so the bound
 /// scales with it; uninstrumented runs keep the one-minute limit. The sanitizer's runtime
 /// is detected through its own initialization symbol, searched across every loaded image
-/// because the test bundle, not the host executable, links it.
+/// because the test bundle, not the host executable, links it. Darwin's `RTLD_DEFAULT` is a
+/// C macro Swift does not import; its value is `(void *)-2`.
 private let launchTimeLimit: TimeLimitTrait.Duration =
-    dlsym(RTLD_DEFAULT, "__tsan_init") == nil ? .minutes(1) : .minutes(10)
+    dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__tsan_init") == nil ? .minutes(1) : .minutes(10)
 
 private func makeSupervisor(
     _ harness: Harness,
