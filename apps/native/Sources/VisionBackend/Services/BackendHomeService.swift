@@ -4,8 +4,8 @@ public import VisionNativeCore
 /// The native home service of ADR-275: the Home screen's `HomeService` served from the
 /// in-process aggregation, forecast, figures, planned, transactions, accounts, categories
 /// and settings areas — Swift values in and out, `DomainError` failures, no envelope, no
-/// path, no status. The areas' route parsers still read a request value the service builds
-/// from typed inputs (`NativeRequest`), until each gets its typed core.
+/// path, no status. The aggregation reads take their typed options directly (ADR-276); the
+/// query-item parses stay on the parity envelope.
 public struct BackendHomeService: Sendable, HomeService {
     let database: BackendDatabase
     let caches: BackendResponseCaches
@@ -25,37 +25,33 @@ public struct BackendHomeService: Sendable, HomeService {
         -> InsightMonthlySummary
     {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetMonthlySummary(),
-                query: Self.currencyItems(currency) + exclusions.queryItems)
-            return try AggregationsArea.monthlySummary(session, request: request).data
-                .decode(AggregationEnvelope<InsightMonthlySummary>.self).data
+            let (data, _) = try AggregationsArea.monthlySummaryData(
+                session, target: currency.rawValue,
+                excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
+                startDate: nil, endDate: nil, allTime: false)
+            return try JSValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
         }
     }
 
     public func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetAverageVsCurrent(), query: Self.currencyItems(currency))
-            return try AggregationsArea.averageVsCurrent(session, request: request).data
+            try AggregationsArea.averageVsCurrent(session, target: currency.rawValue).data
                 .decode(AggregationEnvelope<HomeSpendingPace>.self).data
         }
     }
 
     public func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetBankBalances(), query: Self.currencyItems(currency))
-            return try AggregationsArea.bankBalances(session, request: request, caches: caches).data
+            try AggregationsArea.bankBalances(session, target: currency.rawValue, caches: caches).data
                 .decode(AggregationEnvelope<HomeBankBalances>.self).data
         }
     }
 
     public func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetNetWorth(), query: Self.currencyItems(currency))
-            return try InfoFiguresArea.netWorth(session, request: request).data.decode(HomeNetWorth.self)
+            try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: nil, caches: caches).data
+                .decode(HomeNetWorth.self)
         }
     }
 
@@ -63,32 +59,46 @@ public struct BackendHomeService: Sendable, HomeService {
         currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions
     ) async throws -> InsightForecast {
         try await call { session in
-            let query = Self.currencyItems(currency) + exclusions.queryItems + options.queryItems
+            let includeBacktest = options.mode == .month || options.diagnostics
             if options.mode == .month {
-                let request = try NativeRequest.make(OpenAPIOperations.GetCashflowForecastMethods(), query: query)
-                return try ForecastRoutesArea.methods(session, request: request, caches: caches).data
+                let month = CashflowForecast.MonthOptions(
+                    excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
+                    excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
+                    targetCurrency: currency.rawValue,
+                    includePlanned: options.includePlanned,
+                    historyMonths: 36,
+                    mcPaths: 500,
+                    mcPercentiles: [25, 75],
+                    includeBacktest: includeBacktest)
+                return try ForecastRoutesArea.methods(session, options: month, caches: caches).data
                     .decode(AggregationEnvelope<InsightForecast>.self).data
             }
-            let request = try NativeRequest.make(OpenAPIOperations.GetCashflowForecastRolling(), query: query)
-            return try ForecastRoutesArea.rolling(session, request: request).data
+            let rolling = CashflowForecast.RollingOptions(
+                excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
+                targetCurrency: currency.rawValue,
+                includePlanned: options.includePlanned,
+                historyMonths: 36,
+                daysBack: options.rollingDays,
+                daysForward: options.rollingDays,
+                mcPaths: 500,
+                mcPercentiles: [25, 75],
+                includeBacktest: includeBacktest)
+            return try ForecastRoutesArea.rolling(session, options: rolling).data
                 .decode(AggregationEnvelope<InsightForecast>.self).data
         }
     }
 
     public func homeForecastAccuracy() async throws -> InsightForecastAccuracy {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetCashflowForecastAccuracy(),
-                query: [URLQueryItem(name: "limit_months", value: "24")])
-            return try ForecastRoutesArea.accuracy(session, request: request).data
+            try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").data  // lint:allow string-literal-compare the in-process caller's fixed actor label
                 .decode(AggregationEnvelope<InsightForecastAccuracy>.self).data
         }
     }
 
     public func homeTransactionCount() async throws -> Int {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetTransactionCount())
-            guard let count = try InfoArea.transactionCount(session, request: request).data
+            guard let count = try InfoArea.transactionCount(session, account: nil).data
                 .decode(JSONValue.self)["total_transactions"]?.intValue
             else { throw DomainError.internal("the transaction count lost its shape") }
             return count
@@ -97,17 +107,20 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeNeedsCategory() async throws -> Int {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetTransactions(limit: 1, active: true, uncategorised: true))
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
-                .decode(OpenAPI.TransactionList.self).total
+            var query = TransactionsArea.ListQuery()
+            query.filters.active = true
+            query.uncategorised = true
+            query.limit = JavaScriptInteger(value: 1)
+            return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
         }
     }
 
     public func homeTransactions(offset: Int, limit: Int) async throws -> HomeTransactionPage {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetTransactions(limit: limit, offset: offset))
-            let page = try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            var query = TransactionsArea.ListQuery()
+            query.limit = JavaScriptInteger(value: Double(limit))
+            query.offset = JavaScriptInteger(value: Double(offset))
+            let page = try TransactionsArea.list(session, query).data
                 .decode(OpenAPI.TransactionList.self)
             return HomeTransactionPage(items: page.items, total: page.total)
         }
@@ -124,34 +137,28 @@ public struct BackendHomeService: Sendable, HomeService {
         .PlannedTransaction]
     {
         try await call { session in
-            let operation = OpenAPIOperations.GetPlannedTransactions(limit: limit, active: true)
-            let request = try NativeRequest.make(
-                operation,
-                query: operation.queryItems + [
-                    URLQueryItem(name: "start_date", value: start),
-                    URLQueryItem(name: "end_date", value: end),
-                ])
-            let query = try PlannedArea.listQuery(request)
-            let clamped = JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
-            let offset = JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0)
-            let page = try PlannedArea.getAll(session, query, limit: clamped.intValue, offset: offset.intValue)
+            var issues: [String] = []
+            var filters = PlannedArea.Filters()
+            filters.startDate = TransactionsArea.ymd(start, "start_date", &issues)
+            filters.endDate = TransactionsArea.ymd(end, "end_date", &issues)
+            filters.active = true
+            if let issue = issues.first { throw BackendHTTPError.validation(issue) }
+            let clamped = min(max(limit, 1), 5000)
+            let page = try PlannedArea.getAll(session, filters, limit: clamped, offset: 0)
             return try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self).items
         }
     }
 
     public func homePlannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetPlannedTotals(currency: currency))
-            return try PlannedArea.totals(session, currency: try PlannedArea.totalsCurrency(request)).data
+            return try PlannedArea.totals(session, currency: currency.rawValue).data
                 .decode(OpenAPI.PlannedTotals.self)
         }
     }
 
     public func homeAccountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals? {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetAccountTotals(currency: currency))
-            return try AccountsArea.accountTotals(session, request: request).data
+            return try AccountsArea.accountTotals(session, target: currency.rawValue).data
                 .decode(OpenAPI.AccountTotals.self)
         }
     }
@@ -187,16 +194,14 @@ public struct BackendHomeService: Sendable, HomeService {
             && (value["excludeHiddenCategories"]?.boolValue ?? true)
         var hidden: [CategoryID] = []
         if needsHidden {
-            let operation = OpenAPIOperations.GetCategories(limit: 1000)
             let (tree, legacy) = try await call { session in
                 let tree = try CategoriesArea.tree(session).data
                     .decode(OpenAPIOperations.GetCategoryTree.Response.self).data
-                let request = try NativeRequest.make(
-                    operation,
-                    query: operation.queryItems + [URLQueryItem(name: "active", value: "false")])
-                let legacy = try CategoriesArea.list(
-                    session, try CategoriesArea.listFilters(request)
-                ).data.decode(OpenAPIOperations.GetCategories.Response.self)
+                let filters = CategoriesArea.ListFilters(
+                    general: nil, detail: nil, search: nil, active: false,
+                    page: PageParams(limit: JavaScriptInteger(value: 1000), offset: JavaScriptInteger(value: 0)))
+                let legacy = try CategoriesArea.list(session, filters)
+                    .data.decode(OpenAPIOperations.GetCategories.Response.self)
                 return (tree, legacy)
             }
             hidden =
@@ -215,10 +220,6 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     // MARK: - The seam's helpers
-
-    private static func currencyItems(_ code: CurrencyCode) -> [URLQueryItem] {
-        [URLQueryItem(name: "currency", value: code.rawValue)]
-    }
 
     private static func validWidgets(_ record: OpenAPI.Setting) throws -> OpenAPI.Setting {
         guard InsightWidgetVisibility.isValidSetting(record.value) else {
@@ -256,9 +257,9 @@ public struct BackendHomeService: Sendable, HomeService {
     {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            guard let valueJSON = JSValue.parse(try APIBody.encode(value)),
-                let expectedJSON = JSValue.parse(try APIBody.encode(expected)),
-                let baseline = SettingsArea.Expectation(expectedJSON)
+            let valueJSON = JSValue(value)
+            let expectedJSON = JSValue(expected)
+            guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
             guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue

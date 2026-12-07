@@ -47,6 +47,12 @@ enum InfoArea {
     static func supportedAdapters(
         _ session: BackendSession, request: InProcessRequest
     ) throws -> HandlerResult {
+        try supportedAdapters(session)
+    }
+
+    /// The adapter list over no options (ADR-276): the native service needs no request
+    /// value; the parity envelope keeps the route shape above.
+    static func supportedAdapters(_ session: BackendSession) throws -> HandlerResult {
         let items = BankAdapters.Bank.allCases.map { bank in
             JSONValue.object(["key": .string(bank.rawValue), "name": .string(bank.displayName)])
         }
@@ -56,6 +62,12 @@ enum InfoArea {
     /// `GET /banks`: account names with at least one active transaction (the `info_get_banks`
     /// query), `a.name` ascending.
     static func banks(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+        try banks(session)
+    }
+
+    /// The bank labels over no options (ADR-276): the native service needs no request value;
+    /// the parity envelope keeps the route shape above.
+    static func banks(_ session: BackendSession) throws -> HandlerResult {
         let rows = try session.rows(
             "select \"a\".\"name\" as \"bank_account\" from \"accounts\" as \"a\" where \"a\".\"id\" in"
                 + " (select \"t\".\"account_id\" from \"transactions\" as \"t\" where \"t\".\"is_active\" = ?"
@@ -115,8 +127,17 @@ enum InfoArea {
             }
             return raw
         }
-        let startDate = try dateParam(fromRaw, "from") ?? "2000-01-01"
-        let endDate = try dateParam(toRaw, "to") ?? session.today()
+        return try brokerPerformance(
+            session, target: target,
+            from: try dateParam(fromRaw, "from"), to: try dateParam(toRaw, "to"))
+    }
+
+    /// The broker performance over typed options (ADR-276): the native service passes the
+    /// target currency and the optional bounds directly; the parity envelope keeps the query
+    /// parse above.
+    static func brokerPerformance(_ session: BackendSession, target: String, from: String?, to: String?) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
+        let startDate = from ?? "2000-01-01"
+        let endDate = to ?? session.today()
         let rows = try session.rows(
             """
             SELECT snapshot_date, currency, account_key, account_id, account_name, value,
@@ -193,6 +214,12 @@ enum InfoArea {
             }
             account = Int(id)
         }
+        return try transactionCount(session, account: account)
+    }
+
+    /// The count over the typed optional account filter (ADR-276): the native service passes
+    /// the value directly; the parity envelope keeps the query parse above.
+    static func transactionCount(_ session: BackendSession, account: Int?) throws -> HandlerResult {
         let rows: [SQLRow]
         if let account {
             rows = try session.rows(
@@ -260,8 +287,15 @@ enum InfoArea {
     static func recurringPatterns(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
+        try recurringPatterns(session, caches: caches)
+    }
+
+    /// The typed read (ADR-276): the detector needs no request value.
+    static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws
+        -> HandlerResult
+    {
         do {
-            return try detectRecurringPatterns(session, request: request, caches: caches)
+            return try detectRecurringPatterns(session, caches: caches)
         } catch {
             return HandlerResult(data: .object(["patterns": .array([]), "total": .int(0)]))
         }
@@ -270,7 +304,7 @@ enum InfoArea {
     /// `detectRecurringPatterns`: groups the last three years of transactions by resolved
     /// recipient and flow direction, detects the interval cadence, and answers the patterns.
     static func detectRecurringPatterns(
-        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let detect = { () throws -> HandlerResult in
             // The compiled Kysely query: one big join, the effective category as the canonical

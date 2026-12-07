@@ -565,7 +565,7 @@ final class MarketLookupService: Sendable {
         -> [String: JSONValue]
     {
         let now = await now()
-        let parts = AppTimeZone.app.parts(atEpochMilliseconds: Int(now))
+        let parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: now / 1000))
         let period1 = Self.rangeToDate(
             range ?? "1mo", nowMs: now, parts: (parts.year, parts.month, parts.day))
         let payload = try await yahoo.chart(

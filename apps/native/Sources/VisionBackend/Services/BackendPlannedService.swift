@@ -4,9 +4,8 @@ public import VisionNativeCore
 /// The native planned-payments service of ADR-275: the screens' `PlannedPaymentsService` and
 /// `PlannedEditingService` served from the in-process `PlannedArea` (with the recurring
 /// patterns of `InfoArea` and the link dialog's transaction search) — Swift values in and out,
-/// `DomainError` failures, no envelope, no path, no status. The area's route parsers still
-/// read a request value the service builds from typed inputs (`NativeRequest`), until each
-/// gets its typed core.
+/// `DomainError` failures, no envelope, no path, no status; the wire parses stay on the
+/// parity envelope.
 public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEditingService {
     private let database: BackendDatabase
     private let caches: BackendResponseCaches
@@ -24,20 +23,16 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func plannedPayments(includePaused: Bool) async throws -> [OpenAPI.PlannedTransaction] {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetPlannedTransactions(limit: 1000, active: !includePaused))
-            let query = try PlannedArea.listQuery(request)
-            let limit = JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
-            let offset = JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0)
-            let page = try PlannedArea.getAll(session, query, limit: limit.intValue, offset: offset.intValue)
+            var filters = PlannedArea.Filters()
+            filters.active = !includePaused
+            let page = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
             return try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self).items
         }
     }
 
     public func plannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetPlannedTotals(currency: currency))
-            return try PlannedArea.totals(session, currency: try PlannedArea.totalsCurrency(request)).data
+            return try PlannedArea.totals(session, currency: currency.rawValue).data
                 .decode(OpenAPI.PlannedTotals.self)
         }
     }
@@ -46,11 +41,9 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, isActive: Bool
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.UpdatePlannedTransaction(
-                    id: id, body: OpenAPIOperations.UpdatePlannedTransaction.Body(isActive: isActive)))
-            return try PlannedArea.update(session, id: id, request: request).data
-                .decode(OpenAPI.PlannedTransaction.self)
+            try PlannedArea.update(
+                session, id: id, fields: JSObject([("is_active", .bool(isActive))]))
+                .data.decode(OpenAPI.PlannedTransaction.self)
         }
     }
 
@@ -62,9 +55,10 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func transaction(id: TransactionID) async throws -> OpenAPI.Transaction? {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetTransactions(limit: 1, transactionId: id))
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            var query = TransactionsArea.ListQuery()
+            query.filters.transactionId = id
+            query.limit = JavaScriptInteger(value: 1)
+            return try TransactionsArea.list(session, query).data
                 .decode(OpenAPI.TransactionList.self).items.first
         }
     }
@@ -75,8 +69,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         -> OpenAPI.PlannedTransaction
     {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.CreatePlannedTransaction(body: body))
-            return try PlannedArea.create(session, fields: try PlannedArea.createFields(request)).data
+            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).data
                 .decode(OpenAPI.PlannedTransaction.self)
         }
     }
@@ -85,16 +78,14 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, patch: PlannedPaymentPatch
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(PlannedPaymentPatchRequest(id: id, patch: patch))
-            return try PlannedArea.update(session, id: id, request: request).data
+            return try PlannedArea.update(session, id: id, fields: PlannedArea.patchFields(of: patch)).data
                 .decode(OpenAPI.PlannedTransaction.self)
         }
     }
 
     public func trackPlannedPayment(_ body: PlannedTrackBody) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(PlannedTrackRequest(body: body))
-            return try PlannedArea.create(session, fields: try PlannedArea.createFields(request)).data
+            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).data
                 .decode(OpenAPI.PlannedTransaction.self)
         }
     }
@@ -103,15 +94,11 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, transactionId: TransactionID, executionDate: String?
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.ExecutePlannedTransaction(
-                    id: id,
-                    body: OpenAPIOperations.ExecutePlannedTransaction.Body(
-                        executedTransactionId: transactionId,
-                        executionDate: executionDate.map { try CalendarDay(validating: $0) })))
-            return try PlannedArea.execute(
-                session, id: try PlannedArea.pathId(request), body: try PlannedArea.executeBody(request)
-            ).data.decode(OpenAPI.PlannedTransaction.self)
+            let body = PlannedArea.ExecuteBody(
+                executedTransactionId: transactionId,
+                executionDate: try executionDate.map { try CalendarDay(validating: $0).description })
+            return try PlannedArea.execute(session, id: id, body: body)
+                .data.decode(OpenAPI.PlannedTransaction.self)
         }
     }
 
@@ -125,8 +112,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func recurringPatterns() async throws -> [PlannedRecurringPattern] {
         do {
             return try await call { session in
-                let request = try NativeRequest.make(OpenAPIOperations.GetRecurringPatterns())
-                return try InfoArea.recurringPatterns(session, request: request, caches: caches).data
+                return try InfoArea.recurringPatterns(session, caches: caches).data
                     .decode([PlannedRecurringPattern].self)
             }
         } catch is CancellationError {
@@ -142,8 +128,27 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func linkCandidates(_ query: PlannedLinkQuery) async throws -> [OpenAPI.Transaction] {
         try await call { session in
-            let request = try NativeRequest.make(query.operation)
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            var list = TransactionsArea.ListQuery()
+            list.filters.startDate = CalendarDay(query.startDate)?.description
+            list.filters.endDate = CalendarDay(query.endDate)?.description
+            if !query.bankAccount.isEmpty { list.filters.bankAccount = query.bankAccount }
+            if let recipientId = query.recipientId {
+                list.filters.recipientId = recipientId
+            } else if !query.recipientName.isEmpty {
+                list.filters.recipientName = query.recipientName
+            } else if let paymentRecipient = query.paymentRecipient, !paymentRecipient.isEmpty {
+                list.filters.recipientName = paymentRecipient
+            }
+            if query.uncategorised {
+                list.uncategorised = true
+                list.filters.categoryId = nil
+                list.filters.categoryIds = nil
+                list.filters.active = true
+            } else {
+                list.filters.active = query.active
+            }
+            list.limit = JavaScriptInteger(value: 50)
+            return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).items
         }
     }
@@ -160,9 +165,9 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            guard let valueJSON = JSValue.parse(try APIBody.encode(value)),
-                let expectedJSON = JSValue.parse(try APIBody.encode(expected)),
-                let baseline = SettingsArea.Expectation(expectedJSON)
+            let valueJSON = JSValue(value)
+            let expectedJSON = JSValue(expected)
+            guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
             guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue

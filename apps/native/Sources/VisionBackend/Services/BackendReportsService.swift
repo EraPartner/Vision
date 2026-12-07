@@ -22,7 +22,7 @@ public struct BackendReportsService: Sendable, NativeReportService {
             guard let kind = ReportKind(rawValue: request.type.rawValue) else {
                 throw DomainError.notFound("No report of type \(request.type.rawValue)")
             }
-            let body = try ReportsArea.parseBody(try RequestBody.parseJavaScript(try NativeRequest.body(request.body)))
+            let body = try ReportsArea.parseBody(JSValue(request.body))
             let document = try ReportsArea.generate(session, kind: kind, body: body)
             return try document.envelopeValue.decode(NativeReportDocument.self)
         }

@@ -161,7 +161,7 @@ struct AIChatTests {
         #expect(store.details["a"]?.messages.last?.id == "done")
         #expect(await service.requests.count == 2)
     }
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(hangGuard(minutes: 1)))
     nonisolated func rawUnknownFramesResetStallWatchdogAndSilentStreamTimesOut() async throws {
         let clock = ChatWatchdogClock()
         let frames = AsyncStream<ServerSentEvent>.makeStream()

@@ -15,15 +15,23 @@ public enum StatisticsWindow: String, Sendable, CaseIterable {
 
     public func queryItems(now: Date, calendar zone: Calendar, includeAllTime: Bool = false) -> [URLQueryItem] {
         if self == .all { return includeAllTime ? [URLQueryItem(name: "all_time", value: "true")] : [] }
+        let (startDate, endDate) = dateBounds(now: now, calendar: zone)
+        return [
+            URLQueryItem(name: "start_date", value: startDate),
+            URLQueryItem(name: "end_date", value: endDate),
+        ]
+    }
+
+    /// The same window's typed bounds (ADR-275): the Gregorian `YYYY-MM-DD` period the
+    /// aggregation cores take directly, `nil` bounds for All time.
+    public func dateBounds(now: Date, calendar zone: Calendar) -> (startDate: String?, endDate: String?) {
+        if self == .all { return (nil, nil) }
         // The API takes Gregorian days whatever calendar the Mac uses (Astra report 1, finding 43).
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone.timeZone
         let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let start = calendar.date(byAdding: .month, value: -23, to: startOfMonth) ?? startOfMonth
-        return [
-            URLQueryItem(name: "start_date", value: Self.day(start, calendar: calendar)),
-            URLQueryItem(name: "end_date", value: Self.day(now, calendar: calendar)),
-        ]
+        return (Self.day(start, calendar: calendar), Self.day(now, calendar: calendar))
     }
     public static func day(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

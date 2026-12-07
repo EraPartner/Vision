@@ -171,7 +171,7 @@ private func makeSupervisor(
 
     /// The background work starts after the database opened, the launch waits for it (the
     /// materialized-view gate), and it starts once per process.
-    @Test(.timeLimit(.minutes(1))) func theLaunchWaitsForTheBackgroundWorkOnce() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func theLaunchWaitsForTheBackgroundWorkOnce() async throws {
         let harness = try Harness()
         harness.installSeed()
         let entered = Latch()
@@ -199,7 +199,7 @@ private func makeSupervisor(
         #expect(calls.withLock { $0 } == 1)
     }
 
-    @Test(.timeLimit(.minutes(1))) func shutdownDuringDemoSeedingDropsTheStagingGeneration() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func shutdownDuringDemoSeedingDropsTheStagingGeneration() async throws {
         let harness = try Harness()
         harness.installSeed()
         let verifying = DispatchSemaphore(value: 0)

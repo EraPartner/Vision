@@ -23,7 +23,12 @@ enum ImportBatchesArea {
 
     /// `parseBatchIdParam`: `validateId(value, "id", MAX_SAFE_ID)`, one message.
     static func batchId(_ request: InProcessRequest) throws -> Int {
-        let raw = request.pathParameters["id"] ?? ""
+        try batchInt(request.pathParameters["id"] ?? "")
+    }
+
+    /// The typed batch id (ADR-276): the service's id string becomes the route's int4 id
+    /// through the same digits-only validation; the parity envelope keeps the path parse.
+    static func batchInt(_ raw: String) throws -> Int {
         let bytes = Array(raw.utf8)
         guard !bytes.isEmpty, bytes.allSatisfy({ (48...57).contains($0) }) else {
             throw BackendHTTPError.validation("Invalid batch id")

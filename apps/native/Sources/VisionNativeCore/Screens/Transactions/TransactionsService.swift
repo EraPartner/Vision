@@ -226,11 +226,15 @@ public struct TransactionBulkCategoryRequest: APIOperation {
 
     public var path: String { Self.pathTemplate }
 
-    struct Body: Encodable {
-        struct Filter: Encodable {
-            let recipientId: RecipientID
-            let uncategorised = true
-            let active = true
+    public struct Body: Encodable, Sendable {
+        public struct Filter: Encodable, Sendable {
+            public let recipientId: RecipientID
+            public let uncategorised = true
+            public let active = true
+
+            public init(recipientId: RecipientID) {
+                self.recipientId = recipientId
+            }
 
             enum CodingKeys: String, CodingKey {
                 case recipientId = "recipient_id"
@@ -239,17 +243,27 @@ public struct TransactionBulkCategoryRequest: APIOperation {
             }
         }
 
-        struct Fields: Encodable {
-            let categoryId: CategoryID
+        public struct Fields: Encodable, Sendable {
+            public let categoryId: CategoryID
+
+            public init(categoryId: CategoryID) {
+                self.categoryId = categoryId
+            }
 
             enum CodingKeys: String, CodingKey {
                 case categoryId = "category_id"
             }
         }
 
-        let filter: Filter
-        let expectedCount: Int
-        let fields: Fields
+        public let filter: Filter
+        public let expectedCount: Int
+        public let fields: Fields
+
+        public init(filter: Filter, expectedCount: Int, fields: Fields) {
+            self.filter = filter
+            self.expectedCount = expectedCount
+            self.fields = fields
+        }
 
         enum CodingKeys: String, CodingKey {
             case filter

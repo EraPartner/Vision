@@ -1,11 +1,12 @@
 import Foundation
 import VisionNativeCore
 
-/// The transitional request value of ADR-275's migration: an area core that still parses a
-/// route request receives the same value the route parsed, built here from typed inputs —
-/// no URL, no envelope, no status, only the parser's input. Each area's typed core removes
-/// its builder call; nothing outside the backend sees this type.
-enum NativeRequest {
+/// The seam's request value (ADR-275/276): an area core that still parses a route request
+/// receives the same value the route parsed, built here from typed inputs — no URL, no
+/// envelope, no status, only the parser's input. The transitional `NativeRequest` builder is
+/// gone; the query-item and body parsing cores these feed are the parity envelope's own
+/// parsers, and each area's typed core removes its factory call.
+extension InProcessRequest {
     /// Parses `path` against `template`, capturing the `{name}` segments as parameters.
     static func make(
         // lint:allow raw-id an OpenAPI operationId, not an entity identifier
@@ -39,10 +40,5 @@ enum NativeRequest {
             path: operation.path, query: query ?? operation.queryItems,
             body: encoded,
             headers: encoded == nil ? [:] : ["Content-Type": operation.contentType])
-    }
-
-    /// A JSON body as the area's JS schemas read it.
-    static func body(_ value: some Encodable) throws -> Data {
-        try APIBody.encode(value)
     }
 }

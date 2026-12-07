@@ -580,7 +580,7 @@ enum AccountsArea {
     static let taxWrappers = ["none", "pension", "tax_advantaged"]
     static let owners = ["me", "partner", "joint"]
 
-    private static let nameMessage = "name is required and must be a non-empty string"
+    static let nameMessage = "name is required and must be a non-empty string"
 
     /// `nameField`: a string that is not blank, stored trimmed.
     static let nameField = Zod.transform(
@@ -690,6 +690,68 @@ enum AccountsArea {
             if case .integer(let id)? = self["funding_account_id"] { return AccountID(rawValue: Int(id)) }
             return nil
         }
+    }
+
+    /// `sanitize` for the typed create body (ADR-276): the same trims, checks and column
+    /// order as the wire schema, without the JSON round-trip. The parity envelope keeps the
+    /// schema parse below.
+    static func sanitize(_ body: OpenAPI.AccountCreate) throws -> Fields {
+        var columns: [(String, SQLValue)] = []
+        let trimmedName = JavaScriptWhitespace.trim(body.name)
+        guard !trimmedName.isEmpty else { throw BackendHTTPError.validation(nameMessage) }
+        columns.append(("name", .text(trimmedName)))
+        if let displayName = body.displayName {
+            columns.append(("display_name", .text(JavaScriptWhitespace.trim(displayName))))
+        }
+        if let institution = body.institution {
+            columns.append(("institution", .text(JavaScriptWhitespace.trim(institution))))
+        }
+        guard let currency = body.currency else {
+            throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
+        }
+        columns.append(("currency", .text(currency.rawValue)))
+        if let type = body.type { columns.append(("type", .text(type.rawValue))) }
+        if let liquidity = body.liquidityClass { columns.append(("liquidity_class", .text(liquidity.rawValue))) }
+        if let wrapper = body.taxWrapper { columns.append(("tax_wrapper", .text(wrapper.rawValue))) }
+        if let owner = body.owner { columns.append(("owner", .text(owner.rawValue))) }
+        if let spendable = body.spendable { columns.append(("spendable", .integer(spendable ? 1 : 0))) }
+        if let inNetWorth = body.inNetWorth { columns.append(("in_net_worth", .integer(inNetWorth ? 1 : 0))) }
+        if let multiCurrencyCash = body.multiCurrencyCash {
+            columns.append(("multi_currency_cash", .integer(multiCurrencyCash ? 1 : 0)))
+        }
+        if let hasCashSleeve = body.hasCashSleeve { columns.append(("has_cash_sleeve", .integer(hasCashSleeve ? 1 : 0))) }
+        if let funding = body.fundingAccountId { columns.append(("funding_account_id", .integer(Int64(funding.rawValue)))) }
+        return Fields(columns: columns)
+    }
+
+    /// `sanitize` for the screen patch (ADR-276): every field optional, an explicit `null`
+    /// display name or institution clears it.
+    static func sanitize(_ patch: AccountPatch) throws -> Fields {
+        var columns: [(String, SQLValue)] = []
+        if let name = patch.name {
+            let trimmed = JavaScriptWhitespace.trim(name)
+            guard !trimmed.isEmpty else { throw BackendHTTPError.validation(nameMessage) }
+            columns.append(("name", .text(trimmed)))
+        }
+        if let displayName = patch.displayName {
+            columns.append(("display_name", displayName.map { .text(JavaScriptWhitespace.trim($0)) } ?? .null))
+        }
+        if let institution = patch.institution {
+            columns.append(("institution", institution.map { .text(JavaScriptWhitespace.trim($0)) } ?? .null))
+        }
+        if let currency = patch.currency { columns.append(("currency", .text(currency.rawValue))) }
+        if let type = patch.type { columns.append(("type", .text(type.rawValue))) }
+        if let liquidity = patch.liquidityClass { columns.append(("liquidity_class", .text(liquidity.rawValue))) }
+        if let wrapper = patch.taxWrapper { columns.append(("tax_wrapper", .text(wrapper.rawValue))) }
+        if let owner = patch.owner { columns.append(("owner", .text(owner.rawValue))) }
+        if let spendable = patch.spendable { columns.append(("spendable", .integer(spendable ? 1 : 0))) }
+        if let inNetWorth = patch.inNetWorth { columns.append(("in_net_worth", .integer(inNetWorth ? 1 : 0))) }
+        if let multiCurrencyCash = patch.multiCurrencyCash {
+            columns.append(("multi_currency_cash", .integer(multiCurrencyCash ? 1 : 0)))
+        }
+        if let hasCashSleeve = patch.hasCashSleeve { columns.append(("has_cash_sleeve", .integer(hasCashSleeve ? 1 : 0))) }
+        if let isActive = patch.isActive { columns.append(("is_active", .integer(isActive ? 1 : 0))) }
+        return Fields(columns: columns)
     }
 
     /// `sanitize`: the schema's parse, or the 400 of its issues.
@@ -905,6 +967,22 @@ enum AccountsArea {
             balance = number
             date = day
         }
+        return try setStatementBalance(session, id: id, currency: code, balance: balance, date: date)
+    }
+
+    /// The typed statement-reading write (ADR-276); the parity envelope keeps the schema parse.
+    static func setStatementBalance(
+        _ session: BackendSession, id: AccountID, currency: String, balance: Double, date: String
+    ) throws -> HandlerResult {
+        guard try getById(session, id) != nil else {
+            throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
+        }
+        // `assertCurrency`: an empty code is the service's own refusal, with the same message.
+        let code = JavaScriptWhitespace.trim(currency.uppercased())
+        guard isCurrencyCode(code) else { throw BackendHTTPError.validation("currency must be a 3-letter ISO code") }
+        guard balance.isFinite, !date.isEmpty else {
+            throw BackendHTTPError.validation("balance and date are required")
+        }
         // `decimalText` then the writer's NUMERIC(18, 4) coercion.
         guard
             let row = try session.row(
@@ -995,11 +1073,13 @@ enum AccountsArea {
     static func close(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
         var rawHandling: JSValue = .string("")
         if let value = body?.objectValue?["balance_handling"], value != .null { rawHandling = value }
-        let balanceHandling = looseText(rawHandling)
-        let handling: String
-        if balanceHandling == "preserve" { handling = "preserve" }  // lint:allow string-literal-compare the two balance_handling labels of accountCloseService
-        else if balanceHandling == "adjustment" { handling = "adjustment" }  // lint:allow string-literal-compare the two balance_handling labels of accountCloseService
-        else {
+        return try close(session, id: id, handling: looseText(rawHandling))
+    }
+
+    /// The close over its typed balance handling (ADR-276): the native service passes the
+    /// label directly; the parity envelope keeps the body parse above.
+    static func close(_ session: BackendSession, id: AccountID, handling: String) throws -> HandlerResult {
+        guard handling == "preserve" || handling == "adjustment" else {  // lint:allow string-literal-compare the two balance_handling labels of accountCloseService
             throw BackendHTTPError.validation(
                 "balance_handling is required and must be 'preserve' or 'adjustment'")
         }
@@ -1407,44 +1487,50 @@ enum AccountsArea {
 
     /// `setOpeningBalance`: stamp or refresh the single opening-balance anchor of an account+currency.
     static func openingBalance(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
+        let object = body?.objectValue
+        var balance = Double.nan
+        if let value = object?["balance"], value != .null, value != .string(""), value.javaScriptNumber.isFinite {
+            balance = value.javaScriptNumber
+        }
+        let rawDate = object?["date"]
+        let day = (rawDate == nil || rawDate == .null) ? "" : looseText(rawDate)
+        var currency: String?
+        if let rawCurrency = object?["currency"], rawCurrency != .null, rawCurrency != .string("") {
+            currency = JavaScriptWhitespace.trim(rawCurrency.javaScriptString.uppercased())
+        }
+        return try openingBalance(session, id: id, balance: balance, day: day, currency: currency)
+    }
+
+    /// The typed opening-balance write (ADR-276): the wire schema's checks on typed values;
+    /// the parity envelope keeps the JSValue body parse above.
+    static func openingBalance(
+        _ session: BackendSession, id: AccountID, balance: Double, day: String, currency: String?
+    ) throws -> HandlerResult {
         guard let account = try getById(session, id) else {
             throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
         }
-        let object = body?.objectValue
         var issues: [String] = []
-        let rawBalance = object?["balance"]
-        var balance = 0.0
-        if let value = rawBalance, value != .null, value != .string(""), value.javaScriptNumber.isFinite {
-            balance = value.javaScriptNumber
-        } else {
-            issues.append("balance is required and must be a number")
-        }
-        let rawDate = object?["date"]
-        let dateText = (rawDate == nil || rawDate == .null) ? "" : looseText(rawDate)
-        var day = ""
-        if dateText.isEmpty {
+        if !balance.isFinite { issues.append("balance is required and must be a number") }
+        if day.isEmpty {
             issues.append("date is required and must be an ISO date (YYYY-MM-DD)")
-        } else if !TransactionsArea.isYmdShape(dateText) {
+        } else if !TransactionsArea.isYmdShape(day) {
             // `validateDateString`'s regex reject keeps its own wording before the
             // month/day range read adds "date is not a valid date".
             issues.append("date must be in YYYY-MM-DD format")
-        } else if openingBalanceDate(dateText) == nil {
+        } else if openingBalanceDate(day) == nil {
             issues.append("date is not a valid date")
-        } else {
-            day = dateText
         }
-        let rawCurrency = object?["currency"]
-        var currency: String?
-        if let rawCurrency, rawCurrency != .null, rawCurrency != .string("") {
-            let code = JavaScriptWhitespace.trim(rawCurrency.javaScriptString.uppercased())
-            if isCurrencyCode(code) {
-                currency = code
+        var code: String?
+        if let currency, !currency.isEmpty {
+            let upper = JavaScriptWhitespace.trim(currency.uppercased())
+            if isCurrencyCode(upper) {
+                code = upper
             } else {
                 issues.append("currency must be a 3-letter ISO code")
             }
         }
         if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
-        let anchorCurrency = currency ?? storedCurrencyCode(account.currency)
+        let anchorCurrency = code ?? storedCurrencyCode(account.currency)
         return try session.transaction {
             let earliest = try session.row(
                 """
@@ -1510,12 +1596,23 @@ enum AccountsArea {
     static func reconcile(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
         let object = body?.objectValue
         let mode = looseText(object?["mode"] ?? .string(""))
+        var currency: String?
+        if let rawCurrency = object?["currency"], rawCurrency != .null, rawCurrency != .string("") {
+            currency = JavaScriptWhitespace.trim(rawCurrency.javaScriptString.uppercased())
+        }
+        return try reconcile(session, id: id, mode: mode, currency: currency)
+    }
+
+    /// The typed reconcile core (ADR-276); the parity envelope keeps the JSValue body parse.
+    static func reconcile(_ session: BackendSession, id: AccountID, mode: String, currency: String?) throws
+        -> HandlerResult
+    {
         guard mode == "accept" || mode == "adjustment" else {  // lint:allow string-literal-compare the two reconcile modes of reconcileService
             throw BackendHTTPError.validation("mode is required and must be 'accept' or 'adjustment'")
         }
         var requestedCode: String?
-        if let rawCurrency = object?["currency"], rawCurrency != .null, rawCurrency != .string("") {
-            let code = JavaScriptWhitespace.trim(rawCurrency.javaScriptString.uppercased())
+        if let currency, !currency.isEmpty {
+            let code = JavaScriptWhitespace.trim(currency.uppercased())
             guard isCurrencyCode(code) else {
                 throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
             }

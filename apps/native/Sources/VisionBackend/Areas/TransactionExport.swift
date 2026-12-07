@@ -230,6 +230,14 @@ enum TransactionExportArea {
         _ session: BackendSession, request: InProcessRequest, format: String
     ) throws -> HandlerResult {
         let (selection, includeBalance) = try exportQuery(request)
+        return try export(session, selection: selection, includeBalance: includeBalance, format: format)
+    }
+
+    /// The export over a typed selection (ADR-276): the native service passes the export
+    /// screen's filters directly; the parity envelope keeps the query parse above.
+    static func export(
+        _ session: BackendSession, selection: TransactionWhere, includeBalance: Bool, format: String
+    ) throws -> HandlerResult {
         let (body, _) = try stream(session, selection: selection, format: format, includeBalance: includeBalance)
         return HandlerResult.fileAnswer(Data(body.utf8), headers: [
             "Content-Type": format == "csv" ? "text/csv" : "application/x-ndjson",  // lint:allow string-literal-compare the export format name is a fixed literal
@@ -237,10 +245,66 @@ enum TransactionExportArea {
         ])
     }
 
+    /// The transactions screen's typed selection (ADR-276): the same normalizations the
+    /// query parse applies — the 200-unit search slice, the unsigned absolute amounts — over
+    /// the URL export's filters, without the tag and Needs-category filters it drops.
+    static func exportSelection(filters: TransactionFilters, search: String) -> TransactionWhere {
+        var selection = TransactionWhere()
+        selection.transactionId = filters.transactionId
+        selection.startDate = filters.startDate.map(\.description)
+        selection.endDate = filters.endDate.map(\.description)
+        selection.accountId = filters.accountId
+        selection.bankAccount = filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
+        selection.categoryId = filters.categoryId
+        selection.categoryIds = filters.categoryIds.map { $0.map(\.rawValue) }
+        selection.recipientId = filters.recipientId
+        selection.search = search.isEmpty ? nil : String(decoding: Array(search.utf16.prefix(200)), as: UTF16.self)
+        selection.active = true
+        selection.transactionType = filters.transactionType?.rawValue
+        let signed = filters.amountSigned
+        selection.amountSigned = signed
+        if let min = filters.amountMin {
+            let number = NSDecimalNumber(decimal: min).doubleValue
+            selection.amountMin = signed ? number : abs(number)
+        }
+        if let max = filters.amountMax {
+            let number = NSDecimalNumber(decimal: max).doubleValue
+            selection.amountMax = signed ? number : abs(number)
+        }
+        return selection
+    }
+
+    /// The export screen's typed selection (ADR-276): the same comma-join, trims and list
+    /// clamps the query parse applies, over the values the service already holds. The
+    /// days are the screen's `YYYY-MM-DD` values, the ids its category ids.
+    static func exportSelection(
+        startDate: String?, endDate: String?, bankAccounts: [String], categoryIds: [Int]
+    ) -> TransactionWhere {
+        var selection = TransactionWhere()
+        selection.startDate = startDate
+        selection.endDate = endDate
+        let joined = bankAccounts.joined(separator: ",")
+        if !joined.isEmpty {
+            let list = AccountsArea.looseText(JSValue.string(joined)).split(separator: ",")
+                .map { JavaScriptWhitespace.trim(String($0)) }
+                .filter { !$0.isEmpty }
+            selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
+        }
+        selection.categoryIds = categoryIds.isEmpty ? nil : categoryIds
+        return selection
+    }
+
     /// `bulk-export`: the body of the bulk actions, the `format` shape and the selector
     /// resolution, answering with the `X-Exported-Count` of the selection.
     static func bulkExport(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let body = try TransactionBulkArea.bulkBody(request)
+        try bulkExport(session, body: try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The bulk export over the typed selector's value (ADR-276): the native service hands
+    /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
+    /// above.
+    static func bulkExport(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+        let body = try TransactionBulkArea.bulkBody(body)
         let raw = body.raw
         var format = "csv"
         if let value = raw["format"], value != .null {

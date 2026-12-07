@@ -57,7 +57,7 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
         #expect(posixMode(path) == 0o700)
     }
 
-    @Test(.timeLimit(.minutes(1))) func readNoFollowOnlyReadsRegularFiles() throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func readNoFollowOnlyReadsRegularFiles() throws {
         let directory = try makeScratchDirectory()
         defer { try? FileManager.default.removeItem(atPath: directory) }
         let file = directory + "/request.json"
@@ -99,7 +99,7 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
         #expect(error?.message == "broken")
     }
 
-    @Test(.timeLimit(.minutes(1))) func timeoutEscalatesToKillAndBoundsInheritedPipes() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func timeoutEscalatesToKillAndBoundsInheritedPipes() async throws {
         let started = Date()
         let error = await #expect(throws: ProcessRunError.self) {
             try await runner.run(
@@ -116,7 +116,7 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
         #expect(elapsed < 55)
     }
 
-    @Test(.timeLimit(.minutes(1))) func cancellationTerminatesTheChild() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func cancellationTerminatesTheChild() async throws {
         let runner = self.runner
         let task = Task {
             try await runner.run(

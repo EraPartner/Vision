@@ -3,17 +3,15 @@ public import VisionNativeCore
 
 /// The native tax service of ADR-275: the Belgian tax screens' computation, dashboard,
 /// deductions, settings and widget-preference protocols served from the in-process
-/// `BelgianTax`, `DeductionCandidates` and `Settings` areas. The areas' route parsers
-/// still read a request value the service builds from typed inputs (`NativeRequest`),
-/// until each gets its typed core.
+/// `BelgianTax`, `DeductionCandidates` and `Settings` areas — Swift values in and out; the
+/// wire parses stay on the parity envelope.
 extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDeductionsService,
     TaxSettingsService, TaxWidgetSettingsService {
     // MARK: - TaxComputationService
 
     public func taxOverview(year: Int?) async throws -> OpenAPI.BelgianTaxOverview {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetBelgianTaxOverview(year: year))
-            return try BelgianTaxArea.taxOverview(session, year: try BelgianTaxArea.overviewYear(request))
+            return try BelgianTaxArea.taxOverview(session, year: year)
                 .decode(OpenAPI.BelgianTaxOverview.self)
         }
     }
@@ -21,8 +19,11 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     public func computeTax(household: OpenAPI.BelgianTaxHouseholdInput) async throws
         -> OpenAPI.BelgianTaxComputation
     {
-        let request = try NativeRequest.make(OpenAPIOperations.ComputeBelgianTax(body: .init(household: household)))
-        let body = try BelgianTaxArea.computeBody(try RequestBody.parseJavaScript(request.body))
+        // The tax engine computes over its household object; the typed input crosses at this
+        // seam with one JSON encode (ADR-276).
+        let body = try BelgianTaxArea.computeBody(
+            try RequestBody.parseJavaScript(
+                try APIBody.encode(OpenAPIOperations.ComputeBelgianTax.Body(household: household))))
         return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
     }
 
@@ -32,7 +33,9 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
         try await call { session in
             var items = query.queryItems()
             if let year { items.append(URLQueryItem(name: "year", value: String(year))) }
-            let request = try NativeRequest.make(OpenAPIOperations.GetBelgianTaxDashboard(), query: items)
+            let request = InProcessRequest(
+                operationId: "getBelgianTaxDashboard", method: .get,
+                pathParameters: [:], queryItems: items, headers: [:], body: nil)
             let options = try BelgianTaxArea.dashboardOptions(request)
             return try BelgianTaxArea.taxDashboard(session, options: options)
                 .decode(TaxDashboardData.self)
@@ -43,8 +46,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
 
     public func deductionCandidates(year: Int) async throws -> TaxDeductionCandidates {
         let result: TaxDeductionCandidates = try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetDeductionCandidates(year: year))
-            return try DeductionCandidates.deductionCandidates(session, request: request).data
+            return try DeductionCandidates.deductionCandidates(session, year: year).data
                 .decode(TaxDeductionCandidates.self)
         }
         guard result.year == year else {
@@ -57,11 +59,8 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
 
     public func saveTaxSettings(_ patch: TaxSettingsPatch) async throws {
         let saved: Int = try await call { session in
-            let request = try NativeRequest.make(
-                // lint:allow raw-id an OpenAPI operationId, not an entity identifier
-                operationId: "saveSettings", method: .post, template: "/api/settings", path: "/api/settings",
-                body: try NativeRequest.body(patch))
-            let (settings, expected) = try SettingsArea.bulkBody(try RequestBody.parseJavaScript(request.body))
+            let (settings, expected) = try SettingsArea.bulkBody(
+                try RequestBody.parseJavaScript(try APIBody.encode(patch)))
             var validated = JSObject()
             for (key, value) in settings.entries {
                 validated[key] = try SettingsArea.validate(key: key, value: value)
@@ -87,12 +86,9 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
         try await call { session in
             let key = TaxWidgetsModel.settingsKey.rawValue
             try SettingsArea.checkWriteKey(key)
-            let request = try NativeRequest.make(
-                OpenAPIOperations.SaveSetting(
-                    key: TaxWidgetsModel.settingsKey,
-                    body: OpenAPIOperations.SaveSetting.Body(
-                        value: value, expected: try OpenAPI.SettingBaseline(json: expected))))
-            let (value, baseline) = try SettingsArea.putBody(try RequestBody.parseJavaScript(request.body))
+            let body = OpenAPIOperations.SaveSetting.Body(
+                value: value, expected: try OpenAPI.SettingBaseline(json: expected))
+            let (value, baseline) = try SettingsArea.putBody(try RequestBody.parseJavaScript(try APIBody.encode(body)))
             let validated = try SettingsArea.validate(key: key, value: value)
             return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
                 .envelopeValue.decode(OpenAPI.Setting.self)

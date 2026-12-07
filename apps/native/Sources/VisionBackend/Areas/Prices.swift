@@ -629,18 +629,27 @@ enum PricesArea {
     static func history(
         _ request: InProcessRequest, database: BackendDatabase, service: PricesService
     ) async throws -> HandlerResult {
-        let id = try InvestmentsArea.pathId(request)
+        try await history(
+            id: try InvestmentsArea.pathId(request),
+            from: queryMs(request, "from_ms"), to: queryMs(request, "to_ms"),
+            dbOnly: QueryInput.boolean(request.query("db_only"), default: true),
+            database: database, service: service)
+    }
+
+    /// The price history over typed options (ADR-276): the native service passes the
+    /// investment and its bounds directly; the parity envelope keeps the query parse above.
+    static func history(
+        id: InvestmentID, from: Double?, to: Double?, dbOnly: Bool, database: BackendDatabase, service: PricesService
+    ) async throws -> HandlerResult {
         let investment = try await database.run { session in
             try PricesArea.investment(session, id)
         }
         guard let investment else { throw BackendHTTPError.notFound("Investment not found") }
 
-        let from = queryMs(request, "from_ms")
-        let to = queryMs(request, "to_ms")
         let now = try await database.run { session in session.currentInstant() }
         let points = try await historicalPoints(
             investment, from: from, to: to,
-            dbOnly: QueryInput.boolean(request.query("db_only"), default: true),
+            dbOnly: dbOnly,
             force: false, now: Double(now.ms), database: database, service: service)
 
         return HandlerResult(data: .object([

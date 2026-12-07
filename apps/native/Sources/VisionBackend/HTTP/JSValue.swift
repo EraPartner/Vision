@@ -470,6 +470,42 @@ enum JavaScriptNumber {
 }
 
 extension JSValue {
+    /// A wire `JSONValue` as the JS-compatibility codecs hold it — the direct crossing for
+    /// typed seams that hand a dynamic value to a codec, with no JSON text round-trip
+    /// (ADR-276). Key order is the dictionary's, which no request parser reads; the byte
+    /// contracts keep the text path.
+    init(_ json: JSONValue) {
+        switch json {
+        case .null: self = .null
+        case .bool(let flag): self = .bool(flag)
+        case .int(let number): self = .number(Double(number))
+        case .double(let number): self = .number(number)
+        case .string(let text): self = .string(text)
+        case .array(let items): self = .array(items.map(JSValue.init))
+        case .object(let fields):
+            var object = JSObject()
+            for (key, value) in fields { object[key] = JSValue(value) }
+            self = .object(object)
+        }
+    }
+
+    /// A screen's tax value as the JS-compatibility codecs hold it — the direct crossing
+    /// with no JSON text round-trip (ADR-276); the number is the closest double, as the
+    /// JSON text path read it.
+    init(_ tax: TaxValue) {
+        switch tax {
+        case .null: self = .null
+        case .bool(let flag): self = .bool(flag)
+        case .number(let decimal): self = .number(NSDecimalNumber(decimal: decimal).doubleValue)
+        case .string(let text): self = .string(text)
+        case .array(let items): self = .array(items.map(JSValue.init))
+        case .object(let fields):
+            var object = JSObject()
+            for (key, value) in fields { object[key] = JSValue(value) }
+            self = .object(object)
+        }
+    }
+
     /// The value for the envelope's writer: an integral number in `Int` range as an integer,
     /// so the response text matches `JSON.stringify`.
     var envelopeValue: JSONValue {

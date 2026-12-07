@@ -114,6 +114,15 @@ enum TransfersArea {
     /// `markTransfer` and its write transaction.
     static func mark(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
         let (aId, bId) = try pair(request)
+        return try mark(session, aId: aId, bId: bId)
+    }
+
+    /// The transfer mark over its typed pair (ADR-276): the native service passes the two
+    /// legs directly; the parity envelope keeps the body parse above.
+    static func mark(_ session: BackendSession, aId: TransactionID, bId: TransactionID) throws -> HandlerResult {
+        guard aId != bId else {
+            throw BackendHTTPError.validation("aId and bId must be two distinct transaction ids")
+        }
         try session.transaction {
             let legs = try lockGraph(session, ids: [aId.rawValue, bId.rawValue])
             guard let a = legs.first(where: { $0.id == aId.rawValue }),

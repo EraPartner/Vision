@@ -33,8 +33,20 @@ enum SankeyArea {
         let yearText = AggregationsArea.singleString(request, "year", &issues)
         try AggregationsArea.queryIssues(issues)
         // Years up to 2000 and unparseable values mean "no year filter".
-        let year = JavaScriptInteger.parse(yearText ?? "").flatMap { Int(exactly: $0) }.flatMap { $0 > 2000 ? $0 : nil }
-            ?? (Int(session.today().prefix(4)) ?? 1970)
+        let yearFilter = JavaScriptInteger.parse(yearText ?? "").flatMap { Int(exactly: $0) }.flatMap { $0 > 2000 ? $0 : nil }
+        return try sankey(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, yearFilter: yearFilter)
+    }
+
+    /// The sankey graph over typed options (ADR-276): the native service passes the values
+    /// directly; the parity envelope keeps the query parse above. A `yearFilter` at or below
+    /// 2000 means the current year.
+    static func sankey(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        yearFilter: Int?
+    ) throws -> JSObject {
+        let year = yearFilter ?? (Int(session.today().prefix(4)) ?? 1970)
 
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let excl = AggregationsArea.ExclusionClauses.build(

@@ -337,7 +337,13 @@ enum AnalysisExecutionArea {
 
     /// `cancelParamsSchema`: the request id the registry is keyed by.
     static func cancelRequestId(_ request: InProcessRequest) throws -> String {
-        guard let requestId = request.pathParameters["requestId"], !requestId.isEmpty else {
+        try cancelRequestId(request.pathParameters["requestId"])
+    }
+
+    /// The typed request id (ADR-276): the native service passes its correlation token
+    /// directly; the parity envelope keeps the path parse above.
+    static func cancelRequestId(_ raw: String?) throws -> String {
+        guard let requestId = raw, !requestId.isEmpty else {
             throw BackendHTTPError.validation("requestId must be a non-empty string")
         }
         guard AnalysisFinancialDatasets.matchesRequestId(requestId) else {

@@ -40,23 +40,29 @@ enum ReportFinancialSections {
     private typealias M = ReportMarkup
     private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
 
+    /// The report's generated-at epoch milliseconds (a JSON wire value) as the typed instant
+    /// the zone math reads (ADR-276).
+    static func instant(milliseconds: Int) -> Date {
+        Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    }
+
     /// `filterMonthsByPeriod(months, period)`.
     static func months(_ months: JSValue?, in context: ReportContext) -> [JSValue] {
         let rows = months.items
         if rows.isEmpty { return [] }
-        let now = context.zone.parts(atEpochMilliseconds: context.nowMs)
+        let now = context.zone.parts(at: Self.instant(milliseconds: context.nowMs))
         switch context.period {
         case .yearToDate:
             return rows.filter { $0["year"].n == Double(now.year) }
         case .rolling(let count):
             // `Date.UTC` truncates its arguments; a month count that is not finite matches nothing.
             guard count.isFinite else { return [] }
-            let cutoff = CalendarDays.utc(year: now.year, monthIndex: now.month - Int(count), day: 1)
+            let cutoff = CalendarDays.carriedDayNumber(year: now.year, monthIndex: now.month - Int(count), day: 1)
             return rows.filter { row in
                 let year = row["year"].n
                 let month = row["month"].n
                 guard year.isFinite, month.isFinite else { return false }
-                return CalendarDays.utc(year: Int(year), monthIndex: Int(month) - 1, day: 1) >= cutoff
+                return CalendarDays.carriedDayNumber(year: Int(year), monthIndex: Int(month) - 1, day: 1) >= cutoff
             }
         case .custom(let from, let to):
             let lower = Array(from.utf16.prefix(7))

@@ -430,7 +430,7 @@ enum AiToolsInsights {
             args["minOccurrences"], "minOccurrences", min: 2, max: 20, defaultValue: 3) ?? 3
 
         return try await AiToolSupport.withSession(context) { session in
-            let answer = try InfoArea.detectRecurringPatterns(session, request: request())
+            let answer = try InfoArea.detectRecurringPatterns(session)
             let patterns = (data(answer)?["patterns"]?.arrayValue ?? []).compactMap { pattern -> JSValue? in
                 guard let object = pattern.objectValue else { return nil }
                 guard (object["occurrences"]?.javaScriptNumber ?? 0) >= Double(minOccurrences) else { return nil }
