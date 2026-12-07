@@ -209,10 +209,7 @@ enum InsightsArea {
     /// JavaScript values the route answers — the JSON text the handler's `res.json` writes,
     /// parsed back, the same round-trip the TypeScript service makes over the route's answer.
     static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [JSValue] {
-        let request = InProcessRequest(
-            operationId: "getRecurringPatterns", method: .get,
-            pathParameters: [:], queryItems: [], headers: [:], body: nil)
-        let result = try InfoArea.detectRecurringPatterns(session, request: request, caches: caches)
+        let result = try InfoArea.detectRecurringPatterns(session, caches: caches)
         guard let data = try? JSONEncoder().encode(result.data),
             case .object(let fields)? = JSValue.parse(data),
             case .array(let patterns)? = fields["patterns"]

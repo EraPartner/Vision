@@ -24,20 +24,16 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func plannedPayments(includePaused: Bool) async throws -> [OpenAPI.PlannedTransaction] {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetPlannedTransactions(limit: 1000, active: !includePaused))
-            let query = try PlannedArea.listQuery(request)
-            let limit = JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
-            let offset = JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0)
-            let page = try PlannedArea.getAll(session, query, limit: limit.intValue, offset: offset.intValue)
+            var filters = PlannedArea.Filters()
+            filters.active = !includePaused
+            let page = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
             return try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self).items
         }
     }
 
     public func plannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetPlannedTotals(currency: currency))
-            return try PlannedArea.totals(session, currency: try PlannedArea.totalsCurrency(request)).data
+            return try PlannedArea.totals(session, currency: currency.rawValue).data
                 .decode(OpenAPI.PlannedTotals.self)
         }
     }
@@ -62,9 +58,10 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func transaction(id: TransactionID) async throws -> OpenAPI.Transaction? {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetTransactions(limit: 1, transactionId: id))
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            var query = TransactionsArea.ListQuery()
+            query.filters.transactionId = id
+            query.limit = JavaScriptInteger(value: 1)
+            return try TransactionsArea.list(session, query).data
                 .decode(OpenAPI.TransactionList.self).items.first
         }
     }
@@ -125,8 +122,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func recurringPatterns() async throws -> [PlannedRecurringPattern] {
         do {
             return try await call { session in
-                let request = try NativeRequest.make(OpenAPIOperations.GetRecurringPatterns())
-                return try InfoArea.recurringPatterns(session, request: request, caches: caches).data
+                return try InfoArea.recurringPatterns(session, caches: caches).data
                     .decode([PlannedRecurringPattern].self)
             }
         } catch is CancellationError {
@@ -142,8 +138,27 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func linkCandidates(_ query: PlannedLinkQuery) async throws -> [OpenAPI.Transaction] {
         try await call { session in
-            let request = try NativeRequest.make(query.operation)
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            var list = TransactionsArea.ListQuery()
+            list.filters.startDate = CalendarDay(query.startDate)?.description
+            list.filters.endDate = CalendarDay(query.endDate)?.description
+            if !query.bankAccount.isEmpty { list.filters.bankAccount = query.bankAccount }
+            if let recipientId = query.recipientId {
+                list.filters.recipientId = recipientId
+            } else if !query.recipientName.isEmpty {
+                list.filters.recipientName = query.recipientName
+            } else if let paymentRecipient = query.paymentRecipient, !paymentRecipient.isEmpty {
+                list.filters.recipientName = paymentRecipient
+            }
+            if query.uncategorised {
+                list.uncategorised = true
+                list.filters.categoryId = nil
+                list.filters.categoryIds = nil
+                list.filters.active = true
+            } else {
+                list.filters.active = query.active
+            }
+            list.limit = JavaScriptInteger(value: 50)
+            return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).items
         }
     }

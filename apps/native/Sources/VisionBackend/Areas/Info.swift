@@ -260,8 +260,15 @@ enum InfoArea {
     static func recurringPatterns(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
+        try recurringPatterns(session, caches: caches)
+    }
+
+    /// The typed read (ADR-276): the detector needs no request value.
+    static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws
+        -> HandlerResult
+    {
         do {
-            return try detectRecurringPatterns(session, request: request, caches: caches)
+            return try detectRecurringPatterns(session, caches: caches)
         } catch {
             return HandlerResult(data: .object(["patterns": .array([]), "total": .int(0)]))
         }
@@ -270,7 +277,7 @@ enum InfoArea {
     /// `detectRecurringPatterns`: groups the last three years of transactions by resolved
     /// recipient and flow direction, detects the interval cadence, and answers the patterns.
     static func detectRecurringPatterns(
-        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let detect = { () throws -> HandlerResult in
             // The compiled Kysely query: one big join, the effective category as the canonical
