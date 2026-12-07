@@ -58,7 +58,7 @@ struct AIInvestigationTests {
         #expect(model.job?.id == "job1")
         model.didDisappear()
     }
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.timeLimit(hangGuard(minutes: 2)))
     func pollWaitsForSourceIntervalAndStopsAtWaitingWithoutReplacingCancelResponse() async throws {
         let service = InvestigationFixtureService()
         let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))
@@ -131,7 +131,7 @@ struct AIInvestigationTests {
         #expect(model.job == nil && model.question == "new visit" && !model.busy)
         model.didDisappear()
     }
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(hangGuard(minutes: 1)))
     func slowJobReadsOverlapAtSourceIntervalWithoutRestoringADeletedJob() async throws {
         let service = InvestigationFixtureService()
         let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))

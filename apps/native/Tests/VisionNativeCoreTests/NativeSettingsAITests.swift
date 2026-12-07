@@ -52,7 +52,7 @@ struct NativeSettingsAITests {
         #expect(model.ollamaStatus?.ok == false)
         model.didDisappear()
     }
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(hangGuard(minutes: 1)))
     func newerSiblingReceiptsResolvePausedSharedQueriesWithoutAForcedReread() async throws {
         let service = SettingsAIFixtureService()
         let date = Date(timeIntervalSince1970: 100)
@@ -77,7 +77,7 @@ struct NativeSettingsAITests {
         #expect(reads.providers == 1)
         #expect(model.providerStatuses != nil)
     }
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(hangGuard(minutes: 1)))
     func reconnectAndFocusCannotReplayALaneAlreadyResumedByTheReconnect() async throws {
         let service = SettingsAIFixtureService()
         let clock = SettingsAIClock(Date(timeIntervalSince1970: 100))
