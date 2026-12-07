@@ -185,7 +185,7 @@ enum AnalysisProposals {
     }
 
     /// `editable`: the saved analysis as the model edits it.
-    private static func editable(_ saved: SavedAnalysesArea.SavedJSON) -> JSValue {
+    static func editable(_ saved: SavedAnalysesArea.SavedJSON) -> JSValue {
         var json = JSObject()
         json["name"] = .string(saved.name)
         json["workspace"] = .string(saved.workspace)

@@ -92,7 +92,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// Every operation the app calls runs in-process (ADR-272, ADR-275); a request no
     /// operation serves fails as backend-unavailable.
     private static func routingTransport() -> RoutingAPITransport {
-        RoutingAPITransport(backend: InProcessBackend.live(database: AppRuntime.backendDatabase))
+        RoutingAPITransport(backend: AppRuntime.appBackend.backend)
     }
 
     private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
@@ -102,16 +102,125 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The native shell service (ADR-275 phase 1): the shell's notifications and sidebar
+    /// badges read through the in-process areas.
+    private static func shellService() -> BackendShellService {
+        BackendShellService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native planned-payments service (ADR-275 phase 1): the planned screens act
+    /// through the in-process area.
+    private static func plannedService() -> BackendPlannedService {
+        BackendPlannedService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native transactions service (ADR-275 phase 1): the transactions screen's pages,
+    /// mutations, bulk actions and attachments act through the in-process areas.
+    private static func transactionsService() -> BackendTransactionsService {
+        BackendTransactionsService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native recipients service (ADR-275 phase 1): the payees screens act through the
+    /// in-process area.
+    private static func recipientsService() -> BackendRecipientsService {
+        BackendRecipientsService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native categories service (ADR-275 phase 1): the categories screens act through
+    /// the in-process area.
+    private static func categoriesService() -> BackendCategoriesService {
+        BackendCategoriesService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native splits service (ADR-275 phase 1): the owes screens and the Split dialog
+    /// act through the in-process area.
+    private static func splitsService() -> BackendSplitsService {
+        BackendSplitsService(database: AppRuntime.backendDatabase)
+    }
+
+    /// The native accounts service (ADR-275 phase 1): the accounts screens act through the
+    /// in-process areas, sharing the routes' follow-ups and response caches.
+    private static func accountsService() -> BackendAccountsService {
+        BackendAccountsService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native settings service (ADR-275 phase 1): the settings screens read and write
+    /// through the in-process area, not the envelope.
+    private static func settingsService() -> BackendSettingsService {
+        BackendSettingsService(database: AppRuntime.backendDatabase)
+    }
+
+    /// The native exchange-rates service (ADR-275 phase 1).
+    private static func exchangeRatesService() -> BackendExchangeRatesService {
+        BackendExchangeRatesService(database: AppRuntime.backendDatabase)
+    }
+
+    /// The native imports service (ADR-275 phase 1): the Import page's uploads, parsers,
+    /// review, commit, rollback and export act through the in-process areas.
+    private static func importsService() -> BackendImportsService {
+        BackendImportsService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native reports service (ADR-275 phase 1): report documents come from the
+    /// in-process reports area, behind its concurrency slots.
+    private static func reportsService() -> BackendReportsService {
+        BackendReportsService(
+            dependencies: AppRuntime.appBackend, render: { try await NativeReportHTMLPrinter.pdf(for: $0) })
+    }
+
+    /// The native home service (ADR-275 phase 1): the Home screen reads through the
+    /// in-process aggregation, forecast, figures, planned, transactions and settings areas.
+    private static func homeService() -> BackendHomeService {
+        BackendHomeService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native analysis service (ADR-275 phase 1): the analysis workbench and its
+    /// monitors act through the in-process areas, with the AI proposal generator sharing
+    /// the routes' model stack.
+    private static func analysisService() -> BackendAnalysisService {
+        BackendAnalysisService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native research service (ADR-275 phase 1): the research, forecast, chart-builder
+    /// and dossier screens act through the in-process areas, sharing the routes' research
+    /// stack, market service and gated price fetchers.
+    private static func researchService() -> BackendResearchService {
+        BackendResearchService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native portfolio service (ADR-275 phase 1): the portfolio, rebalance, net-worth
+    /// and portfolio-tax screens act through the in-process areas, sharing the routes'
+    /// gated price fetchers and quote refresher.
+    private static func portfolioService() -> BackendPortfolioService {
+        BackendPortfolioService(dependencies: AppRuntime.appBackend)
+    }
+
+    /// The native statistics service (ADR-275 phase 1): the Statistics page, its saved
+    /// charts and its digest read through the in-process areas.
+    private static func statisticsScreens() -> StatisticsScreens {
+        let service = Self.homeService()
+        return StatisticsScreens(
+            model: StatisticsModel(service: service),
+            saved: SavedChartsModel(service: service),
+            digest: StatisticsDigestModel(service: service))
+    }
+
+    /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
+    /// service; the other lists still go through the generated client until their areas move.
+    private static func pickerService(client: APIClient) -> any PickerDataService {
+        ShellPickerService(client: client, tags: NativeTagsService(database: AppRuntime.backendDatabase))
+    }
+
     private func makeShellModel(initialRoute: NativeRoute = .home) -> NativeShellModel {
         hasMadeShellModel = true
         let client = apiClient
         let settingsGeneration = UUID()
         nativeSettingsGeneration = settingsGeneration
-        let nativeSettings = NativeSettingsModel(client: client)
+        let nativeSettings = NativeSettingsModel(service: Self.settingsService())
         let settingsAI = NativeSettingsAIModel(service: client)
         let desktopSettings = makeNativeSettingsDesktopCallbacks(generation: settingsGeneration)
         let settingsBackup = NativeSettingsBackupModel(service: desktopSettings)
-        let paletteRates = NativePaletteRates(load: { try await client.exchangeRates() })
+        let paletteRates = NativePaletteRates(load: { try await Self.exchangeRatesService().exchangeRates() })
         let commandPalette = NativeCommandPaletteModel(
             service: client,
             answers: NativeCommandPaletteAnswerProvider { [weak self] query, format, currency, decimals in
@@ -129,7 +238,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 try await self.writeNativeLocalValue(value, key: .paletteRecents, generation: settingsGeneration)
             })
         let notifications = NativeShellNotificationsModel(
-            client: client,
+            service: Self.shellService(),
             storage: NativeShellNotificationStorage(
                 read: { [weak self] key in
                     guard let self else { throw APIError.backendUnavailable }
@@ -168,8 +277,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         let reportNoticeSource = UUID()
         let reports = NativeReportModel(
-            service: NativeReportsAPIService(
-                client: makeAPIClient(), render: { try await NativeReportHTMLPrinter.pdf(for: $0) }),
+            service: Self.reportsService(),
             callbacks: NativeReportCallbacks(
                 preferences: { [weak nativeSettings] in
                     guard let nativeSettings else { return .init() }
@@ -267,15 +375,20 @@ final class ShellController: NSObject, NSWindowDelegate {
         let systemIsDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         // The rates page and the planned payments page share one rates cache, like the web's
         // shared query key.
-        let rates = ExchangeRatesModel(service: client)
-        let imports = ImportsModel(service: client, exports: client, review: client, pickers: client)
+        let rates = ExchangeRatesModel(service: Self.exchangeRatesService())
+        let pickers = Self.pickerService(client: client)
+        let importsService = Self.importsService()
+        let imports = ImportsModel(
+            service: importsService, exports: importsService, review: importsService, pickers: pickers)
         // `downloadBlob`: the export asks where to save, under the web's file name.
         imports.export.save = { [weak self] data, name in
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
         }
+        let transactionsClient = Self.transactionsService()
         let transactions = TransactionsModel(
-            service: client, attachments: client, pickers: client, bulk: client, splits: client)
+            service: transactionsClient, attachments: transactionsClient, pickers: pickers,
+            bulk: transactionsClient, splits: Self.splitsService())
         // The filter banner's and the bulk bar's exports and the attachment downloads ask
         // where to save.
         transactions.save = { [weak self] data, name in
@@ -287,9 +400,13 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
         }
-        let tax = TaxScreens(client: client)
+        let taxService = Self.homeService()
+        let tax = TaxScreens(
+            computations: taxService, dashboard: taxService, settings: taxService,
+            widgetService: taxService, deductionService: taxService,
+            categories: Self.categoriesService())
         let analysis = AnalysisScreens(
-            client: client,
+            service: Self.analysisService(),
             sqlRead: { [weak self] in
                 guard
                     let value = await self?.homeLocalStorage(
@@ -304,11 +421,11 @@ final class ShellController: NSObject, NSWindowDelegate {
                 _ = await self?.homeLocalStorage(
                     key: "vision.analysis.sqlHistory", value: value, generation: settingsGeneration)
             })
-        let analysisMonitors = AnalysisMonitorsModel(service: client)
-        let research = ResearchScreens(client: client)
-        let researchForecast = ResearchForecastScreens(client: client)
+        let analysisMonitors = AnalysisMonitorsModel(service: Self.analysisService())
+        let research = ResearchScreens(service: Self.researchService())
+        let researchForecast = ResearchForecastScreens(service: Self.researchService())
         let researchCharts = ResearchChartBuilderModel(
-            client: client,
+            service: Self.researchService(),
             store: ResearchChartLayoutClosureStore(
                 read: { [weak self] in
                     guard let self else { throw APIError.backendUnavailable }
@@ -329,7 +446,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self, self.shellModel.route.path == route.path else { return }
             self.shellModel.replaceQuery(route.query)
         }
-        let dossiers = ResearchDossiersModel(client: client)
+        let dossiers = ResearchDossiersModel(service: Self.researchService())
         dossiers.saveExport = { [weak self] data, name in
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
@@ -357,10 +474,10 @@ final class ShellController: NSObject, NSWindowDelegate {
             analysisMonitors?.invalidate()
             if self?.shellModel.route.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
         }
-        let portfolio = PortfolioScreens(client: client)
+        let portfolio = PortfolioScreens(service: Self.portfolioService())
         research.lookup.action.brokerContext = { [weak portfolio] investmentId in
             guard let portfolio else { return ResearchMarketBrokerContext(accounts: [], preferredBrokerId: nil) }
-            if let investments = try? await client.researchInvestments() {
+            if let investments = try? await Self.researchService().researchInvestments() {
                 portfolio.editing.bindInvestments(investments)
             }
             await portfolio.editing.loadOptions()
@@ -415,22 +532,24 @@ final class ShellController: NSObject, NSWindowDelegate {
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
             admin: AdminScreens.make(service: client, database: client),
-            planned: PlannedPaymentsModel(service: client, editing: client, pickers: client, rates: rates),
+            planned: PlannedPaymentsModel(
+                service: Self.plannedService(), editing: Self.plannedService(), pickers: pickers,
+                rates: rates),
             imports: imports,
             transactions: transactions,
             // `/accounts` converts its subtotals with the same shared rates cache.
-            accounts: AccountsModel(service: client, rates: rates),
-            categories: CategoriesModel(service: client),
-            recipients: RecipientsModel(service: client),
+            accounts: AccountsModel(service: Self.accountsService(), rates: rates),
+            categories: CategoriesModel(service: Self.categoriesService()),
+            recipients: RecipientsModel(service: Self.recipientsService()),
             home: HomeModel(
-                service: client,
+                service: Self.homeService(),
                 readLocal: { [weak self] key in
                     await self?.homeLocalStorage(key: key, generation: settingsGeneration)
                 },
                 writeLocal: { [weak self] key, value in
                     _ = await self?.homeLocalStorage(key: key, value: value, generation: settingsGeneration)
                 }),
-            statistics: StatisticsScreens(client: client),
+            statistics: Self.statisticsScreens(),
             tax: tax,
             portfolio: portfolio,
             portfolioImports: portfolioImports,
@@ -472,7 +591,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         // `vision.sidebar.collapsed`: the sidebar comes back as it was left.
         if UserDefaults.standard.bool(forKey: Self.sidebarCollapsedKey) { model.setSidebarVisible(false) }
         model.reloadPage = { [weak self] in self?.run(.reload) }
-        model.sidebarBadges = NativeSidebarBadgesModel(service: client)
+        model.sidebarBadges = NativeSidebarBadgesModel(service: Self.shellService())
         model.updates = makeUpdateModel(notices: model.notices)
         model.apiInspector = apiInspector
         // The document start publishes readiness only after verifying this graph's generation.

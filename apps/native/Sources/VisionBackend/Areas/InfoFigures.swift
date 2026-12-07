@@ -62,7 +62,15 @@ enum InfoFiguresArea {
         guard active == "true" || active == "false" else {  // lint:allow string-literal-compare the zod enum values of the route
             throw BackendHTTPError.validation("Invalid option: expected one of \"true\"|\"false\"")
         }
-        let all = active == "false"  // lint:allow string-literal-compare the zod enum values of the route
+        return try portfolioSummary(
+            session, target: target, all: active == "false", caches: caches)  // lint:allow string-literal-compare the zod enum values of the route
+    }
+
+    /// The summary over typed inputs (ADR-275): the target currency and whether archived
+    /// accounts join (`active=false` of the route).
+    static func portfolioSummary(
+        _ session: BackendSession, target: String, all: Bool, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
             HandlerResult(data: .object(try PortfolioSummaryResponse.build(
                 session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all).json))

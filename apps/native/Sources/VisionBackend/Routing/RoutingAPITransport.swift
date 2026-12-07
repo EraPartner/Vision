@@ -188,10 +188,11 @@ public struct InProcessBackend: Sendable {
     }
 
     static func live(
-        database: BackendDatabase, fetcher: any ProviderFetching, views: MaterializedViewRefresher
+        database: BackendDatabase, fetcher: any ProviderFetching, views: MaterializedViewRefresher,
+        caches: BackendResponseCaches? = nil
     ) -> InProcessBackend {
         var backend = InProcessBackend(isActive: { await database.isConfigured })
-        let caches = BackendResponseCaches()
+        let caches = caches ?? BackendResponseCaches()
         let followUps = LedgerFollowUps(database: database, views: views)
         TagsArea.register(&backend, database: database)
         SettingsArea.register(&backend, database: database)

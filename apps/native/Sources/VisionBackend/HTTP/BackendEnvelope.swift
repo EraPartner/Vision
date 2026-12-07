@@ -30,9 +30,38 @@ public struct BackendHTTPError: Error, Equatable, Sendable {
     public static func conflict(_ message: String) -> Self {
         Self(status: 409, code: "CONFLICT", message: message)
     }
+
+    /// A typed `DomainError` (ADR-275) in the envelope's failure shape, so the typed core's
+    /// errors keep their corpus parity. The masked 500 message matches `BackendEnvelope.failure`.
+    public init(_ error: DomainError) {
+        switch error {
+        case .validation(let message): self = .validation(message)
+        case .notFound(let message): self = .notFound(message)
+        case .conflict(let message): self = .conflict(message)
+        case .internal:
+            self = Self(
+                status: 500, code: "INTERNAL_SERVER_ERROR",
+                message: "An internal server error occurred. Please try again later.")
+        }
+    }
 }
 
-/// What a handler answers: the status and the success envelope's `data`.
+/// A typed `DomainError` (ADR-275) in the envelope's failure shape, so the typed core's
+/// errors keep their corpus parity. The masked 500 message matches `BackendEnvelope.failure`.
+public extension DomainError {
+    init(_ error: BackendHTTPError) {
+        if error.status == 400 || error.status == 422 {
+            self = .validation(error.message)
+        } else if error.status == 404 {
+            self = .notFound(error.message)
+        } else if error.status == 409 {
+            self = .conflict(error.message)
+        } else {
+            self = .internal(error.message)
+        }
+    }
+}
+
 public struct HandlerResult: Sendable, Equatable {
     public let status: Int
     public let data: JSONValue

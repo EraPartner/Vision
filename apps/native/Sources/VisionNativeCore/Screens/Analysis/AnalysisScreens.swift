@@ -24,13 +24,22 @@ public final class AnalysisScreens {
         client: APIClient, sqlRead: (@MainActor () async -> Data?)? = nil,
         sqlWrite: (@MainActor (Data) async -> Void)? = nil
     ) {
+        self.init(service: client, sqlRead: sqlRead, sqlWrite: sqlWrite)
+    }
+
+    /// The ADR-275 seam: the analysis reads and writes go through a typed service the shell
+    /// wires to the in-process areas.
+    public convenience init(
+        service: any AnalysisService, sqlRead: (@MainActor () async -> Data?)? = nil,
+        sqlWrite: (@MainActor (Data) async -> Void)? = nil
+    ) {
         let store: any AnalysisSQLHistoryStore
         if let sqlRead, let sqlWrite {
             store = AnalysisClosureSQLHistoryStore(read: sqlRead, write: sqlWrite)
         } else {
             store = AnalysisMemorySQLHistoryStore()
         }
-        self.init(service: client, historyStore: store)
+        self.init(service: service, historyStore: store)
     }
     public func load(route: NativeRoute? = nil, force: Bool = false) async {
         let firstVisit = !isActive

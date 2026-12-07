@@ -82,7 +82,7 @@ public struct PortfolioClassificationChanges: Equatable, Sendable {
         }
     }
 
-    var body: OpenAPI.PortfolioManualClassificationChanges {
+    public var body: OpenAPI.PortfolioManualClassificationChanges {
         OpenAPI.PortfolioManualClassificationChanges(
             set: self.set.map {
                 .init(

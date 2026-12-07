@@ -11,12 +11,18 @@ public final class PortfolioScreens {
     public let netWorth: NetWorthModel
     public let tax: PortfolioTaxModel
 
-    public init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
-        model = PortfolioModel(service: client, now: now)
-        editing = PortfolioEditingModel(service: client)
-        rebalance = RebalanceModel(service: client, now: now)
-        netWorth = NetWorthModel(service: client, now: now)
-        tax = PortfolioTaxModel(service: client, now: now)
+    public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.init(service: client, now: now)
+    }
+
+    /// The ADR-275 seam: every read and write goes through typed services the shell wires
+    /// to the in-process areas.
+    public init(service: any PortfolioService & PortfolioEditingService & RebalanceService & NetWorthService & PortfolioTaxService, now: @escaping @Sendable () -> Date = { Date() }) {
+        model = PortfolioModel(service: service, now: now)
+        editing = PortfolioEditingModel(service: service)
+        rebalance = RebalanceModel(service: service, now: now)
+        netWorth = NetWorthModel(service: service, now: now)
+        tax = PortfolioTaxModel(service: service, now: now)
         model.pricesDidChange = { [weak self] in
             guard let self else { return }
             netWorth.invalidate()

@@ -19,7 +19,8 @@ public final class TaxScreens {
     public private(set) var isExporting = false
     @ObservationIgnored public var save: (@MainActor (Data, String) async throws -> Bool)?
     @ObservationIgnored public var didInvalidate: (@MainActor () -> Void)?
-    @ObservationIgnored private let client: APIClient
+    @ObservationIgnored private let computations: any TaxComputationService
+    @ObservationIgnored private let settings: any TaxSettingsService
     @ObservationIgnored private var currency = CurrencyCode.eur
     @ObservationIgnored private var revision = UUID()
     @ObservationIgnored private var routeRevision = UUID()
@@ -28,17 +29,33 @@ public final class TaxScreens {
     @ObservationIgnored private var advanceTask: Task<Void, Never>?
     @ObservationIgnored private var liveYearAdvanced = false
 
-    public init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.client = client
+    public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.init(
+            computations: client, dashboard: client, settings: client, widgetService: client,
+            deductionService: client,
+            categories: client, now: now)
+    }
+
+    /// The ADR-275 seam: every read and write goes through typed services, the shell wires
+    /// to the in-process areas.
+    public init(
+        computations: any TaxComputationService, dashboard: any TaxDashboardService,
+        settings: any TaxSettingsService, widgetService: any TaxWidgetSettingsService,
+        deductionService: any TaxDeductionsService, categories: (any CategoriesService)? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.computations = computations
+        self.settings = settings
         self.now = now
-        let overview = TaxOverviewModel(service: client)
-        let dashboard = TaxDashboardModel(service: client)
+        let overview = TaxOverviewModel(service: computations)
+        let dashboard = TaxDashboardModel(service: dashboard)
         self.overview = overview
         self.dashboard = dashboard
-        profile = TaxProfileModel(service: client, settings: client, overview: overview, categories: client)
-        actions = TaxActionsModel(overview: overview, computations: client, settings: client)
-        widgets = TaxWidgetsModel(service: client)
-        deductions = TaxDeductionsModel(service: client)
+        profile = TaxProfileModel(
+            service: computations, settings: settings, overview: overview, categories: categories)
+        actions = TaxActionsModel(overview: overview, computations: computations, settings: settings)
+        widgets = TaxWidgetsModel(service: widgetService)
+        deductions = TaxDeductionsModel(service: deductionService)
         overview.onInvalidate = { [weak self, weak dashboard] in
             dashboard?.invalidate()
             self?.didInvalidate?()
@@ -66,10 +83,10 @@ public final class TaxScreens {
         let task = Task { [weak self] in
             guard let self else { return }
             do {
-                let source = try await client.taxOverview(year: nil)
+                let source = try await computations.taxOverview(year: nil)
                 let year = Calendar.current.component(.year, from: now())
                 if let patch = try TaxYearMutation.advanceLiveYear(overview: source, to: year, at: now()) {
-                    try await client.saveTaxSettings(patch)
+                    try await settings.saveTaxSettings(patch)
                     // Retire reads of the old live year without cancelling a pending route load.
                     revision = UUID()
                     overview.invalidate()
@@ -105,7 +122,7 @@ public final class TaxScreens {
         overview.invalidate()
         deductions.invalidate()
         do {
-            let source = try await client.taxOverview(year: nil)
+            let source = try await computations.taxOverview(year: nil)
             guard token == routeRevision, !Task.isCancelled else { return nil }
             guard source.year == source.liveYear else { throw APIError.invalidRequest("Live tax year is unavailable") }
             let canonical = TaxYearRoute.canonicalRoute(
@@ -143,7 +160,7 @@ public final class TaxScreens {
         profileOpenError = nil
         defer { isOpeningProfile = false }
         do {
-            let live = try await client.taxOverview(year: nil)
+            let live = try await computations.taxOverview(year: nil)
             guard !Task.isCancelled else { return }
             guard live.year == live.liveYear else {
                 throw APIError.contract(
@@ -159,13 +176,13 @@ public final class TaxScreens {
     public func unfileProfileYear() async -> Bool {
         guard profile.isPresented, !profile.isSaving, !profile.hasPendingChanges else { return false }
         do {
-            let source = try await client.taxOverview(year: profile.year)
+            let source = try await computations.taxOverview(year: profile.year)
             guard source.year == profile.year else { throw APIError.invalidRequest("Wrong tax profile year") }
             guard await actions.perform(.unfile, source: source) else {
                 profile.reportActionError(actions.error)
                 return false
             }
-            let refreshed = try await client.taxOverview(year: profile.year)
+            let refreshed = try await computations.taxOverview(year: profile.year)
             profile.didUnfile(overview: refreshed)
             return !profile.isFiled
         } catch {
@@ -179,7 +196,7 @@ public final class TaxScreens {
         guard !profile.isPresented, !actions.isSaving, let source = overview.overview else { return false }
         let patch = try application.patch(overview: source)
         do {
-            try await client.saveTaxSettings(patch)
+            try await settings.saveTaxSettings(patch)
         } catch {
             await overview.refreshAfterWrite()
             throw error

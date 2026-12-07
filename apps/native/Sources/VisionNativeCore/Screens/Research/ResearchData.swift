@@ -564,7 +564,7 @@ public enum ResearchDecode {
         guard let value, value.objectValue != nil else { throw failure("Expected research object") }
         return value
     }
-    static func string(_ value: TaxValue?) throws -> String {
+    public static func string(_ value: TaxValue?) throws -> String {
         guard let value = value?.stringValue else { throw failure("Expected research string") }
         return value
     }
@@ -580,7 +580,7 @@ public enum ResearchDecode {
         guard let value, value != .null else { return nil }
         return try decimal(value)
     }
-    static func count(_ value: TaxValue?) throws -> Int {
+    public static func count(_ value: TaxValue?) throws -> Int {
         let number = try decimal(value)
         guard number >= 0, number <= 9_007_199_254_740_991 else { throw failure("Invalid research count") }
         let count = NSDecimalNumber(decimal: number).intValue
@@ -595,7 +595,7 @@ public enum ResearchDecode {
         guard let value, value != .null else { return nil }
         return try bool(value)
     }
-    static func required<T: Decodable>(_ value: TaxValue?, _ type: T.Type) throws -> T {
+    public static func required<T: Decodable>(_ value: TaxValue?, _ type: T.Type) throws -> T {
         guard let value else { throw failure("Missing research data") }
         return try value.decode(type)
     }
