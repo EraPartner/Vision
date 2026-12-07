@@ -3,7 +3,7 @@ title: CI/CD Pipelines
 type: guide
 status: active
 date: 2026-11-03
-updated: 2026-11-03
+updated: 2026-12-07
 tags:
   [
     guide,
@@ -31,7 +31,9 @@ publish a product container image. The required aggregate check remains **CI Com
 `.github/workflows/ci.yml` runs seven jobs
 ([[docs/adr/221-proportional-ci|ADR-221]]). `Detect Changes` classifies the diff with
 `scripts/ci-classify.ts`; `Repo Checks` and `CI Complete` run on every diff, and the four code
-jobs run only when the diff is classified as code:
+jobs run only when the diff is classified as code. A manual run (`workflow_dispatch`, Actions →
+CI → Run workflow on a branch) covers a PR run that cannot be retried, such as a startup failure;
+it has no commit range, so the classification fails safe to the full pipeline and the Swift jobs:
 
 | Job                                     | Runs on             | Evidence                                                                                                                                                                                                                                 |
 | --------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
