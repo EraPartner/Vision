@@ -1,4 +1,3 @@
-public import Foundation
 public import VisionNativeCore
 
 /// The native tags service of ADR-275: the screens' `TagsService` served straight from the
