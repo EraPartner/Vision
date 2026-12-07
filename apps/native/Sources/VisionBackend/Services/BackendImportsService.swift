@@ -5,8 +5,8 @@ public import VisionNativeCore
 /// `ImportExportService` and `ImportReviewService` served from the in-process import areas
 /// (uploads, parsers, batches, review, commit, the export pipeline and `InfoArea`) — Swift
 /// values in and out, `DomainError` failures, no envelope, no path, no status. The upload
-/// and body parses take the seam's typed values directly (ADR-276); the SSE stream parse
-/// stays for phase 3.
+/// and body parses take the seam's typed values directly (ADR-276), and the streamed import
+/// reads the run's typed events, not SSE text.
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
     private let database: BackendDatabase
     private let views: MaterializedViewRefresher
@@ -66,32 +66,22 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         file: ImportFile, bankName: String, onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> ImportOutcome {
         let run: (outcome: ImportOutcome, panels: [ImportProgress]) = try await call { session in
-            var form = MultipartFormData()
-            form.append(
-                file: "file", filename: file.name, contentType: file.mimeType ?? "application/octet-stream",
-                data: file.data)
-            form.append("bank_name", bankName)
-            let request = try InProcessRequest.make(
-                // lint:allow raw-id an OpenAPI operationId, not an entity identifier
-                operationId: "importCsvStream", method: .post, template: "/api/import/csv/stream",
-                path: "/api/import/csv/stream", body: form.encoded(), headers: ["Content-Type": form.contentType])
-            let answer = try ImportUploadsArea.stream(session, request: request, views: views)
-            guard let stream = answer.file else {
-                throw DomainError.internal("the import stream lost its answer")
+            let upload = try ImportUploadsArea.uploadedFile(file)
+            guard !bankName.isEmpty else {
+                throw BackendHTTPError.validation("Missing required parameter: bank_name")
             }
-            var parser = ServerSentEventParser()
-            var events = parser.feed(stream)
-            events.append(contentsOf: parser.finish())
+            let events = ImportUploadsArea.streamEvents(session, file: upload, bankName: bankName, views: views)
             var outcome: ImportOutcome?
             var panels: [ImportProgress] = []
             for event in events {
-                guard let next = try ImportStreamEvents.handle(event) else { continue }
-                switch next {
+                switch Self.step(event) {
                 case .progress(let progress):
                     panels.append(progress)
                 case .finished(let result, let panel):
                     outcome = result
                     panels.append(panel)
+                case .failed(let failure):
+                    throw failure
                 }
             }
             return (
@@ -242,6 +232,42 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     // MARK: - The seam's helpers
 
     /// `DELETE /batches/:id`: the rollback, its orphan cleanup and its follow-up tail.
+    /// What one typed stream event means to the Import card: a progress panel, the
+    /// terminal outcome with the panel it leaves, or the failure that ends the run (a
+    /// blank detail reads "Import failed").
+    enum StreamStep {
+        case progress(ImportProgress)
+        case finished(ImportOutcome, ImportProgress)
+        case failed(ImportStreamFailure)
+    }
+
+    static func step(_ event: ImportUploadsArea.StreamEvent) -> StreamStep {
+        switch event {
+        case .progress(let progress, let percent):
+            return .progress(
+                ImportProgress(
+                    phase: ImportPhase(rawValue: progress.phase), current: progress.current, total: progress.total,
+                    imported: progress.imported ?? 0, duplicates: progress.duplicates ?? 0,
+                    errors: progress.errors ?? 0, percent: percent))
+        case .reviewRequired(let batchId, _, _):
+            return .finished(
+                .reviewRequired(batchId: ImportBatchNumericID(batchId)), ImportProgress(phase: .reviewRequired, percent: 100))
+        case .complete(let result):
+            let imported = result.imported ?? 0
+            let duplicates = result.duplicates ?? 0
+            let errors = result.errors ?? 0
+            let completion = ImportCompletion(
+                total: result.total, imported: imported, duplicates: duplicates, errors: errors,
+                batchId: ImportBatchNumericID(result.batchId))
+            return .finished(
+                .completed(completion),
+                ImportProgress(phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100))
+        case .failure(let detail, _):
+            let blank = detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return .failed(ImportStreamFailure(detail: blank ? "Import failed" : detail))
+        }
+    }
+
     private static func deleteBatch(
         _ session: BackendSession, id: ImportBatchID, views: MaterializedViewRefresher
     ) throws -> HandlerResult {

@@ -408,69 +408,101 @@ enum ImportUploadsArea {
         return (JSValue.object(fields), Int(percent))
     }
 
-    /// `streamImport`: the SSE stream of one synchronous pipeline run. A validation
-    /// failure writes an `error` frame; the SSE headers commit only after multer and the
-    /// field checks passed, so those answer as envelopes.
+    /// One event of a streamed import run, in the order the run produces it: the
+    /// phase-banded progress, then exactly one terminal event (complete, parked for
+    /// review, or failed). The in-process service reads these values directly; the
+    /// route's SSE text is only their wire codec (`wireFrame`), which the corpus records.
+    enum StreamEvent: Sendable {
+        case progress(PipelineProgress, percent: Int)
+        case reviewRequired(batchId: Int, matchSourceCounts: MatchSourceCounts, percent: Int)  // lint:allow raw-id an import_batches id inside the pipeline's own result, ADR-252 has no dedicated type
+        case complete(PipelineResult)
+        /// A validation failure carries its message; anything else stays generic.
+        case failure(detail: String, code: String)
+
+        /// The event's SSE name and JSON payload, as `streamImport` writes them.
+        var wireFrame: (String, JSValue) {
+            switch self {
+            case .progress(let progress, _):
+                return ("progress", ImportUploadsArea.progressToPercent(progress).payload)
+            case .reviewRequired(let batchId, let counts, let percent):
+                // `skipped` is undefined for the transaction pipeline, so it never serialises.
+                var reviewFields = JSObject()
+                reviewFields["batch_id"] = .number(Double(batchId))
+                reviewFields["match_source_counts"] = ImportUploadsArea.matchSourceCountsJSValue(counts)
+                reviewFields["percent"] = .number(Double(percent))
+                return ("review_required", .object(reviewFields))
+            case .complete(let result):
+                var completeFields = JSObject()
+                completeFields["total_processed"] = .number(Double(result.total))
+                completeFields["imported"] = .number(Double(result.imported ?? 0))
+                completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
+                completeFields["errors"] = .number(Double(result.errors ?? 0))
+                completeFields["batch_id"] = .number(Double(result.batchId))
+                completeFields["auto_linked_count"] = .number(Double(result.autoLinkedCount ?? 0))
+                completeFields["status"] = .string((result.errors ?? 0) > 0 ? "completed_with_errors" : "completed")
+                completeFields["percent"] = .number(100)
+                return ("complete", .object(completeFields))
+            case .failure(let detail, let code):
+                var fields = JSObject()
+                fields["detail"] = .string(detail)
+                fields["code"] = .string(code)
+                return ("error", .object(fields))
+            }
+        }
+    }
+
+    /// `streamImport` over the wire: the form and field checks answer as envelopes (the
+    /// SSE headers commit only after multer and the field checks passed), then the run's
+    /// typed events are framed as SSE text.
     static func stream(
         _ session: BackendSession, request: InProcessRequest, views: MaterializedViewRefresher? = nil
     ) throws -> HandlerResult {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: true)
         let bankName = try bankName(form.fields, "Missing required parameter: bank_name")
-        var frames: [(String, JSValue)] = []
+        let events = streamEvents(session, file: file, bankName: bankName, views: views)
+        return HandlerResult.fileAnswer(
+            Data(sseText(events.map(\.wireFrame)).utf8), headers: ["Content-Type": "text/event-stream"])
+    }
+
+    /// One synchronous pipeline run as typed events: each progress step, then the
+    /// terminal event. A failure after some progress keeps the progress before it.
+    static func streamEvents(
+        _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher? = nil
+    ) -> [StreamEvent] {
+        var events: [StreamEvent] = []
         var percent = 0
         let result: PipelineResult
         do {
             result = try runPipeline(
                 session, file: file, adapterName: bankName, customConfig: nil,
                 filename: file.originalName, size: file.size, views: views, onProgress: { progress in
-                    let next = progressToPercent(progress)
-                    percent = next.percent
-                    frames.append(("progress", next.payload))
+                    let next = progressToPercent(progress).percent
+                    percent = next
+                    events.append(.progress(progress, percent: next))
                 })
         } catch let error as BackendHTTPError {
-            return errorFrame(error, after: frames)
+            events.append(failureEvent(error))
+            return events
         } catch {
-            return errorFrame(
-                BackendHTTPError(status: 500, code: "INTERNAL_SERVER_ERROR", message: "Import failed"),
-                after: frames)
+            events.append(.failure(detail: "Import failed", code: "INTERNAL_SERVER_ERROR"))
+            return events
         }
         if result.requiresReview {
-            // `skipped` is undefined for the transaction pipeline, so it never serialises.
-            var reviewFields = JSObject()
-            reviewFields["batch_id"] = .number(Double(result.batchId))
-            reviewFields["match_source_counts"] = matchSourceCountsJSValue(result.matchSourceCounts)
-            reviewFields["percent"] = .number(Double(percent))
-            frames.append(("review_required", .object(reviewFields)))
+            events.append(
+                .reviewRequired(batchId: result.batchId, matchSourceCounts: result.matchSourceCounts, percent: percent))
         } else {
-            var completeFields = JSObject()
-            completeFields["total_processed"] = .number(Double(result.total))
-            completeFields["imported"] = .number(Double(result.imported ?? 0))
-            completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
-            completeFields["errors"] = .number(Double(result.errors ?? 0))
-            completeFields["batch_id"] = .number(Double(result.batchId))
-            completeFields["auto_linked_count"] = .number(Double(result.autoLinkedCount ?? 0))
-            completeFields["status"] = .string((result.errors ?? 0) > 0 ? "completed_with_errors" : "completed")
-            completeFields["percent"] = .number(100)
-            frames.append(("complete", .object(completeFields)))
+            events.append(.complete(result))
         }
-        return HandlerResult.fileAnswer(
-            Data(sseText(frames).utf8), headers: ["Content-Type": "text/event-stream"])
+        return events
     }
 
-    /// `streamImport`'s error frame: a validation failure carries its message; anything
-    /// else stays generic. The progress frames the stream already wrote come first.
-    static func errorFrame(_ error: BackendHTTPError, after frames: [(String, JSValue)] = []) -> HandlerResult {
+    /// `streamImport`'s error event: only the typed validation error keeps its message.
+    static func failureEvent(_ error: BackendHTTPError) -> StreamEvent {
         let expected = error.status == 400 && error.code == "VALIDATION_ERROR"  // lint:allow string-literal-compare the typed ValidationError streamImport checks for
-        let detail = expected ? error.message : "Import failed"
-        let code = expected ? error.code : "INTERNAL_SERVER_ERROR"
-        var fields = JSObject()
-        fields["detail"] = .string(detail)
-        fields["code"] = .string(code)
-        let payload = JSValue.object(fields)
-        return HandlerResult.fileAnswer(
-            Data(sseText(frames + [("error", payload)]).utf8),
-            headers: ["Content-Type": "text/event-stream"])
+        return expected
+            ? .failure(detail: error.message, code: error.code)
+            : .failure(detail: "Import failed", code: "INTERNAL_SERVER_ERROR")
     }
 
     /// `createSseWriter`: the padding comment, then one `event:`/`data:` block per frame.
