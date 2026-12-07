@@ -108,6 +108,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendSettingsService(database: AppRuntime.backendDatabase)
     }
 
+    /// The native exchange-rates service (ADR-275 phase 1).
+    private static func exchangeRatesService() -> BackendExchangeRatesService {
+        BackendExchangeRatesService(database: AppRuntime.backendDatabase)
+    }
+
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
     private static func pickerService(client: APIClient) -> any PickerDataService {
@@ -123,7 +128,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let settingsAI = NativeSettingsAIModel(service: client)
         let desktopSettings = makeNativeSettingsDesktopCallbacks(generation: settingsGeneration)
         let settingsBackup = NativeSettingsBackupModel(service: desktopSettings)
-        let paletteRates = NativePaletteRates(load: { try await client.exchangeRates() })
+        let paletteRates = NativePaletteRates(load: { try await Self.exchangeRatesService().exchangeRates() })
         let commandPalette = NativeCommandPaletteModel(
             service: client,
             answers: NativeCommandPaletteAnswerProvider { [weak self] query, format, currency, decimals in
@@ -279,7 +284,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let systemIsDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         // The rates page and the planned payments page share one rates cache, like the web's
         // shared query key.
-        let rates = ExchangeRatesModel(service: client)
+        let rates = ExchangeRatesModel(service: Self.exchangeRatesService())
         let pickers = Self.pickerService(client: client)
         let imports = ImportsModel(service: client, exports: client, review: client, pickers: pickers)
         // `downloadBlob`: the export asks where to save, under the web's file name.
