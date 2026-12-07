@@ -14,7 +14,7 @@ related_code:
 
 # De-website phases 2–6 — execution state and backlog
 
-[[docs/adr/275-de-website-the-native-app|ADR-275]] defines the phases; [[docs/adr/276-native-value-primitives|ADR-276]] is phase 2's decision; [[docs/adr/277-swift-native-engines-and-vocabulary|ADR-277]] adds phase 6 and folds the JS→native renames into phase 5. This note records the execution state so work continues from the repository alone. The owner wants phases 2–6 in **one PR (#563, branch `vibe/de-website-phase2-js-runtime-920814`)**.
+[[docs/adr/275-de-website-the-native-app|ADR-275]] defines the phases; [[docs/adr/276-native-value-primitives|ADR-276]] is phase 2's decision; [[docs/adr/277-swift-native-engines-and-vocabulary|ADR-277]] adds phase 6 and folds the JS→native renames into phase 5. This note records the execution state so work continues from the repository alone. Phase 2 merged as #563. Phases 3–6 run on **one PR (#564, branch `vibe/de-website-phases3-6-667963`)**, with an owner review after each phase's green CI.
 
 ## The migration pattern (established in phase 2)
 
@@ -32,6 +32,27 @@ Remaining under phase 2:
 1. The dynamic-document engines still compute over dynamic values — the Belgian tax engine, the planned writer's `JSObject` flows, the saved-chart drafts' zod schemas, the analysis execution bodies, the research/portfolio `parseBody` cores — stay as the parity-shared adapters by design (ADR-276 decision 1); the services now cross them as values (`JSValue(_ json: JSONValue)` / `JSValue(_ tax: TaxValue)`, no JSON text). Their fully typed rewrites are follow-up work.
 2. `Nullable` stays only in `Generated/OpenAPIModels.swift` (PATCH explicit-null wire edge) — documented, not deleted.
 3. The lint ratchet was swept (`--update-baseline`, only lowers); no count changed.
+
+## Phase 3 status (PR #564)
+
+Done:
+- **Streams.** The client has no stream transport. Both stream readers (`ServerSentEvents.swift` and the `APIStreamTransport`/`streamTransport` seam) are deleted.
+  - **AI chat.** `AiChatService.Event` is a typed enum. `BackendAIChatTurns` yields `AsyncThrowingStream<AIChatEvent, any Error>`, and `AIChatStreamReader` reads it with the stall watchdog unchanged.
+  - **Bank import.** `ImportUploadsArea.StreamEvent` is typed, and the route's SSE text is built from it (`wireFrame`).
+- **Uploads.** `MultipartFormData.swift` is deleted. Each upload passes the typed file and setup through a native service: bank, custom, payee and category imports, attachments, onboarding (`BackendOnboardingService`), research documents (`BackendAIResearchDocumentUploads`), and the portfolio probe and run (`BackendPortfolioImportUploads`). `MultipartParts` and the SSE writer stay route-side as the corpus codec.
+- **Read-only client wrappers.** APIClient no longer conforms to the chat, investigation, portfolio-import, import, import/export, attachment or onboarding protocols. The reads go through thin `*ClientService` wrappers over the generated client. The print shells use `NativePrintInertServices`.
+- **Printer.** `NativeReportHTMLPrinter` is **not ported**. The corpus has no report PDF, and WebKit/PDFKit output is not byte-reproducible (it embeds the creation date, font subsets and producer). So "byte-for-byte against the corpus" cannot be verified. The printer stays as is (WebKit, JavaScript off); porting it needs a frozen-PDF fixture strategy that the owner decides.
+
+Behaviour notes:
+- A typed upload passes the real UTF-8 file name.
+- Native services bypass the `NativeDataSession` admission fence, as the phase 1–2 services do.
+
+Deleted tests, each covering removed client code:
+- SSE parser and JSON-stream tests.
+- `MultipartFormData` byte tests and the upload request-descriptor tests.
+- The client import-stream tests and the `NativeDataSession` stream-admission tests.
+
+The typed step mapping is covered by `BackendStreamStepTests`.
 
 ## Phases 3–6 (same PR, after phase 2's backlog is empty)
 

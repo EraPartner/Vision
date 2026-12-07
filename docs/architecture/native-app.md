@@ -597,6 +597,16 @@ the tags (`TagsService`, served by `NativeTagsService` through `ShellPickerServi
 settings (`NativeSettingsService`, served by `BackendSettingsService`) and the exchange rates
 (`ExchangeRatesService`, served by `BackendExchangeRatesService`), with the generated client
 keeping the same areas for the parity replay.
+Since phase 3 the client has no stream transport, no event-stream reader and no form encoder
+(`ServerSentEvents.swift` and `MultipartFormData.swift` are deleted). The AI chat turn is an
+`AsyncThrowingStream` of typed `AIChatEvent`s (`AIChatTurnStreaming`, served by
+`BackendAIChatTurns`). The bank import, portfolio import probe and run, research document,
+attachment, onboarding and payee/category uploads take the typed file and setup directly
+(`BackendImportsService`, `BackendPortfolioImportUploads`, `BackendAIResearchDocumentUploads`,
+`BackendTransactionsService`, `BackendOnboardingService`). The areas return typed run events
+(`ImportUploadsArea.StreamEvent`, `PortfolioImportUploadsArea.StreamEvent`,
+`AiChatService.Event`). The event-stream text and `MultipartParts` stay route-side as the
+frozen wire codec the parity corpus replays.
 The paragraphs below record the port's order, when unported operations still went to Bun.
 The API inspector and the data-session fence sit above it, so both see in-process calls
 too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and
@@ -854,7 +864,7 @@ seeded side by side) replaces the usual mutations twin, and the plan corpus
 
 The attachment upload (`uploadAttachment`, the hand-written multipart `POST
 /api/attachments/transaction/:id`) runs in-process too: `HTTP/MultipartParts.swift` parses the
-multipart form the client's `MultipartFormData` writes, `AttachmentsArea.upload` answers multer's
+recorded multipart form for the parity replay (the app passes the typed file), `AttachmentsArea.upload` answers multer's
 own checks in stream order (the file filter, the size limit, an unexpected field, the missing file)
 and then the content verification (`fileSniff.ts`'s magic bytes, the extension match) before it
 writes the file under `BackendDatabase`'s `attachmentsDirectory` with a random-uuid name and
@@ -1301,8 +1311,8 @@ corpus stubs the loopback Ollama URL the way a deployment points `OLLAMA_URL` at
 
 The chat turn runs in-process (`Areas/AiChat.swift` over `AI/Chat/`, the third P25 sub-phase):
 `POST /api/ai/chat/stream` — the hand-written `AIChatStreamRequest`, an operation the generator
-has no route for and the client calls by path — answers the whole SSE text of one turn in one
-chunk, which `RoutingAPITransport.stream` feeds to the client reader. The area is
+has no route for and the client calls by path — answers the whole SSE text of one turn for the parity replay; the app's chat reads the same
+turn as typed events through `BackendAIChatTurns` (ADR-275 phase 3). The area is
 `routes/ai.ts` phase by phase: the chat body schema with its joined 400s before the headers, the
 `createSseWriter` frames after them (`user_message`, `token`, `tool_call`, `tool_result`,
 `complete`, `error`, with the flush padding first and the service failures riding the `error`
@@ -1733,8 +1743,8 @@ clear and MV refresh that follow have no answer the corpus observes, so they sta
 `dataImportService.ts` (`resolveRecipients`/`resolveCategories` with their alias join and
 raced re-select) folded per row: notes, bank accounts, default category in that order. The
 stream route answers the full SSE event text (`createSseWriter`'s padding, the percent
-banding of `progressToPercent`), and `RoutingAPITransport.stream` feeds a ported stream to
-the client reader in one chunk; the recorder holds the raw text, compared byte-for-byte.
+banding of `progressToPercent`) from the typed `StreamEvent`s the app's import reads directly;
+the recorder holds the raw text, compared byte-for-byte.
 The uploads' corpora are `importUploads` (10 steps) plus the seeded
 `importUploads-mutations` (516 steps, 590 KB with the batch reads kept to bounded
 pages), which mixes mutated multipart fields, file names, content types and CSV contents
@@ -2143,14 +2153,13 @@ parsers (one-minute stale time) and the history pages (ten per page, 30-second s
 with one request in flight. The Bank source starts on Detect automatically (ADR-268):
 `BankImportDetector` ports `bankImportDetection.ts`, reading the file's first 64 KiB against the
 built-in signatures and each saved parser's header row, and the card uses a single recognised
-source and waits for a choice on none or an ambiguous fit. A built-in bank streams
-`POST /api/import/csv/stream` through
-`APIClient.streamEvents`: a hand-written `multipart/form-data` body (`MultipartFormData`), the
-response read as Server-Sent Events (`ServerSentEventParser`, the web's `readSseFrames`) over the
-`APIStreamTransport` seam, and Cancel cancels the task, which closes the connection. A custom or
-saved parser posts one `POST /api/import/csv/custom` (`ImportCsvCustomRequest`). The generator
-writes JSON bodies only, so these two and the payee and category imports stay hand-written, as
-do the review's preview, override and commit requests (the override body sends an explicit `null`).
+source and waits for a choice on none or an ambiguous fit. A built-in bank runs the import
+pipeline through `BackendImportsService.importStream`: the typed file and bank name go in, the
+area's typed run events come back as progress panels and one terminal outcome (a failure throws
+`ImportStreamFailure`), and Cancel cancels the task. A custom or saved parser runs
+`importCustom` the same way. The payee and category imports also take the typed file. The
+review's preview, override and commit requests stay hand-written (the override body sends an
+explicit `null`).
 `CSVPreview` reads the detected columns and sample rows from the first 16 KB of the file on the
 Mac, like `useCsvPreview`. A batch that needs review navigates to its review route without the
 Leave this page? alert; when the import finishes after the user left `/import`, the shell stays
@@ -2752,7 +2761,8 @@ queries. Native overlays retain the screen; a real route exit retires page reads
 drafts. Full macOS package and synthetic Demo review remain pending.
 
 `AIChatModel`, `AIChatService` and `AIChatStreamStore` retain conversation paging, explicit
-create/rename/delete, the composer model/tools controls and existing JSON/SSE operations. Each
+create/rename/delete, the composer model/tools controls, the JSON operations and the typed turn
+stream. Each
 conversation’s stream generation protects tokens, tool messages and terminal receipts; the stream
 store remains separate from page-read lifetime. Leaving the page does not implicitly stop an
 ongoing chat turn. Stop keeps partial output, and Retry Last Turn remains explicit rather than
@@ -2796,8 +2806,8 @@ including hidden mode and offline/background intervals; failed polls are silent.
 not postpone later interval ticks; published snapshots restart the interval and retire older read
 authority. Polling stops at
 completed, failed, cancelled, partial or waiting. Resume uses the current scope and the source
-clarification. Cancel leaves local job state to any already-active poll. Document upload sends original
-multipart bytes; document deletion retains its confirmation. Job/history deletion keeps its
+clarification. Cancel leaves local job state to any already-active poll. Document upload passes the original
+file bytes and name to the in-process ingest; document deletion retains its confirmation. Job/history deletion keeps its
 immediate source action. Visit/write guards prevent late reads restoring deleted
 or departed state. No job recovery browser or additional provider request is added. See
 [[docs/api/ai-research|AI Research API]] and [[docs/features/ai-chat|AI Chat]].
