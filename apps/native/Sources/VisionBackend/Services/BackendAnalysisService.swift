@@ -201,7 +201,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
         let proposal = try AnalysisProposals.contractProposal(
             content, savedAnalysisId: id.rawValue, baseVersion: current.version)
         return try await call { session in
-            try AnalysisProposals.preview(session, proposal: proposal).data.decode(AnalysisProposalPreview.self)
+            try AnalysisProposals.preview(session, proposal).data.decode(AnalysisProposalPreview.self)
         }
     }
 

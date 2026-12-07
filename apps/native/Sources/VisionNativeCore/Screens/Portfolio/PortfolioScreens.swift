@@ -11,7 +11,7 @@ public final class PortfolioScreens {
     public let netWorth: NetWorthModel
     public let tax: PortfolioTaxModel
 
-    public init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
+    public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
         self.init(service: client, now: now)
     }
 

@@ -29,7 +29,7 @@ public final class TaxScreens {
     @ObservationIgnored private var advanceTask: Task<Void, Never>?
     @ObservationIgnored private var liveYearAdvanced = false
 
-    public init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
+    public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
         self.init(
             computations: client, dashboard: client, settings: client, widgets: client, deductions: client,
             categories: client, now: now)
@@ -39,8 +39,8 @@ public final class TaxScreens {
     /// to the in-process areas.
     public init(
         computations: any TaxComputationService, dashboard: any TaxDashboardService,
-        settings: any TaxSettingsService, widgets: any TaxWidgetSettingsService,
-        deductions: any TaxDeductionsService, categories: (any CategoriesService)? = nil,
+        settings: any TaxSettingsService, widgetService: any TaxWidgetSettingsService,
+        deductionService: any TaxDeductionsService, categories: (any CategoriesService)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.computations = computations
@@ -53,8 +53,8 @@ public final class TaxScreens {
         profile = TaxProfileModel(
             service: computations, settings: settings, overview: overview, categories: categories)
         actions = TaxActionsModel(overview: overview, computations: computations, settings: settings)
-        widgets = TaxWidgetsModel(service: widgets)
-        deductions = TaxDeductionsModel(service: deductions)
+        widgets = TaxWidgetsModel(service: widgetService)
+        deductions = TaxDeductionsModel(service: deductionService)
         overview.onInvalidate = { [weak self, weak dashboard] in
             dashboard?.invalidate()
             self?.didInvalidate?()

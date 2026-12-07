@@ -10,7 +10,6 @@ public import VisionNativeCore
 /// typed inputs (`NativeRequest`), until each gets its typed core.
 public struct BackendTransactionsService: Sendable, TransactionsService, TransactionBulkService,
     TransactionAttachmentsService {
-{
     private let database: BackendDatabase
     private let followUps: LedgerFollowUps
     private let views: MaterializedViewRefresher

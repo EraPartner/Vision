@@ -99,7 +99,6 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
             }
             return (
                 outcome ?? .completed(ImportCompletion(total: 0, imported: 0, duplicates: 0, errors: 0)), panels)
-            }
         }
         for progress in run.panels {
             await onProgress(progress)
