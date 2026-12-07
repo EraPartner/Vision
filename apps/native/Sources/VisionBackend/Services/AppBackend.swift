@@ -12,16 +12,19 @@ public extension InProcessBackend {
         public let followUps: LedgerFollowUps
         public let caches: BackendResponseCaches
         public let views: MaterializedViewRefresher
+        /// The provider fetcher the AI and market areas share with the envelope routes.
+        public let fetcher: any ProviderFetching
 
         init(
             database: BackendDatabase, backend: InProcessBackend, followUps: LedgerFollowUps,
-            caches: BackendResponseCaches, views: MaterializedViewRefresher
+            caches: BackendResponseCaches, views: MaterializedViewRefresher, fetcher: any ProviderFetching
         ) {
             self.database = database
             self.backend = backend
             self.followUps = followUps
             self.caches = caches
             self.views = views
+            self.fetcher = fetcher
         }
     }
 
@@ -34,6 +37,7 @@ public extension InProcessBackend {
         let backend = live(
             database: database, fetcher: fetcher ?? URLSessionProviderFetcher(), views: views, caches: caches)
         return AppDependencies(
-            database: database, backend: backend, followUps: followUps, caches: caches, views: views)
+            database: database, backend: backend, followUps: followUps, caches: caches, views: views,
+            fetcher: fetcher ?? URLSessionProviderFetcher())
     }
 }

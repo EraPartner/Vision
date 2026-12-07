@@ -66,7 +66,7 @@ enum SavedAnalysesArea {
     }
 
     /// The routes' `catch (error) { inputError(res, error) }` around the service call.
-    private static func inputErrors<Result>(_ body: () throws -> Result) throws -> Result {
+    static func inputErrors<Result>(_ body: () throws -> Result) throws -> Result {
         do { return try body() } catch { throw AnalysisExecutionArea.inputError(error) }
     }
 

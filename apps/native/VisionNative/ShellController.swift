@@ -174,6 +174,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendHomeService(dependencies: AppRuntime.appBackend)
     }
 
+    /// The native analysis service (ADR-275 phase 1): the analysis workbench and its
+    /// monitors act through the in-process areas, with the AI proposal generator sharing
+    /// the routes' model stack.
+    private static func analysisService() -> BackendAnalysisService {
+        BackendAnalysisService(dependencies: AppRuntime.appBackend)
+    }
+
     /// The native statistics service (ADR-275 phase 1): the Statistics page, its saved
     /// charts and its digest read through the in-process areas.
     private static func statisticsScreens() -> StatisticsScreens {
@@ -384,7 +391,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             computations: taxService, dashboard: taxService, settings: taxService, widgets: taxService,
             deductions: taxService, categories: Self.categoriesService())
         let analysis = AnalysisScreens(
-            client: client,
+            service: Self.analysisService(),
             sqlRead: { [weak self] in
                 guard
                     let value = await self?.homeLocalStorage(
@@ -399,7 +406,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 _ = await self?.homeLocalStorage(
                     key: "vision.analysis.sqlHistory", value: value, generation: settingsGeneration)
             })
-        let analysisMonitors = AnalysisMonitorsModel(service: client)
+        let analysisMonitors = AnalysisMonitorsModel(service: Self.analysisService())
         let research = ResearchScreens(client: client)
         let researchForecast = ResearchForecastScreens(client: client)
         let researchCharts = ResearchChartBuilderModel(
