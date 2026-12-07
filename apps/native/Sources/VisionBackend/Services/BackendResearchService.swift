@@ -5,9 +5,9 @@ public import VisionNativeCore
 /// `ForecastService`, `ResearchChartBuilderService` and `DossiersService` served from the
 /// in-process research, market, watchlist, mappings, prices, investments and dossier
 /// areas, sharing the routes' research stack and provider fetchers — Swift values in and
-/// out, `DomainError` failures, no envelope, no path, no status. The areas' route parsers
-/// still read a request value the service builds from typed inputs (`InProcessRequest.make`, ADR-276),
-/// until each gets its typed core.
+/// out, `DomainError` failures, no envelope, no path, no status. The reads take their
+/// typed options directly and the dynamic bodies cross as values (ADR-276); the wire
+/// parses stay on the parity envelope.
 public struct BackendResearchService: Sendable, ResearchService, ForecastService,
     ResearchChartBuilderService, DossiersService {
     private let database: BackendDatabase
@@ -69,13 +69,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func marketNews(symbols: [String], count: Int) async throws -> [ResearchNewsArticle] {
-        let request = try InProcessRequest.make(
-            ResearchRequest<OpenAPIOperations.MarketNews, JSONValue>(OpenAPIOperations.MarketNews.self, query: [
-                URLQueryItem(name: "count", value: String(count)),
-            ] + (symbols.isEmpty ? [] : [URLQueryItem(name: "symbols", value: symbols.joined(separator: ","))])))
         let news = await market.getNews(
-            try MarketLookupArea.symbolList(request, "symbols") ?? "",
-            count: try MarketLookupArea.text(request, "count"))
+            symbols.isEmpty ? "" : symbols.joined(separator: ","), count: String(count))
         return try JSONValue.object(news).decode(ItemsCollection<ResearchNewsArticle>.self).items
     }
 
@@ -125,81 +120,60 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchWatchlist() async throws -> ResearchWatchlistPage {
         try await call { session in
-            let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.GetWatchlist, ResearchWatchlistPage>(OpenAPIOperations.GetWatchlist.self))
             let page = PageParams(
-                limit: .clamped(request.query("limit"), min: 1, max: 5000, fallback: 50),
-                offset: .clamped(request.query("offset"), min: 0, fallback: 0))
-            return try WatchlistArea.list(
-                session, assetClass: try WatchlistArea.singleQuery(request, "asset_class"), page: page
-            ).data.decode(ResearchWatchlistPage.self)
+                limit: JavaScriptInteger.clamped(nil, min: 1, max: 5000, fallback: 50),
+                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0))
+            return try WatchlistArea.list(session, assetClass: nil, page: page)
+                .data.decode(ResearchWatchlistPage.self)
         }
     }
 
     public func researchCreateWatchlist(_ input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
-            let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.AddToWatchlist, ResearchWatchlistItem>(OpenAPIOperations.AddToWatchlist.self, body: input))
-            return try WatchlistArea.create(
-                session, try WatchlistArea.parseCreate(try RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
-            ).data.decode(ResearchWatchlistItem.self)
+            return try WatchlistArea.create(session, try WatchlistArea.parseCreate(JSValue(input)))
+                .data.decode(ResearchWatchlistItem.self)
         }
     }
 
     public func researchUpdateWatchlist(id: WatchlistItemID, input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.UpdateWatchlistItem, ResearchWatchlistItem>(OpenAPIOperations.UpdateWatchlistItem.self, parameters: ["id": String(id.rawValue)], body: input))
             return try WatchlistArea.update(
-                session, id: try WatchlistArea.pathId(request),
-                input: try WatchlistArea.parseUpdate(try RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
+                session, id: id.rawValue, input: try WatchlistArea.parseUpdate(JSValue(input))
             ).data.decode(ResearchWatchlistItem.self)
         }
     }
 
     public func researchDeleteWatchlist(id: WatchlistItemID) async throws {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.DeleteWatchlistItem, JSONValue>(OpenAPIOperations.DeleteWatchlistItem.self, parameters: ["id": String(id.rawValue)]))
-            _ = try WatchlistArea.delete(session, id: try WatchlistArea.pathId(request))
+            _ = try WatchlistArea.delete(session, id: id.rawValue)
         }
     }
 
     public func researchInvestments() async throws -> [PortfolioInvestment] {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.GetInvestments, ItemsCollection<PortfolioInvestment>>(
-                    OpenAPIOperations.GetInvestments.self,
-                    query: [
-                        URLQueryItem(name: "limit", value: "500"),
-                        URLQueryItem(name: "active", value: "false"),
-                    ]))
-            return try InvestmentsArea.list(session, try InvestmentsArea.listQuery(request), caches: caches).data
+            let options = InvestmentsArea.ListOptions(
+                limit: JavaScriptInteger.clamped("500", min: 1, max: 1000, fallback: 200),
+                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0),
+                assetClass: nil, active: false)
+            return try InvestmentsArea.list(session, options, caches: caches).data
                 .decode(ItemsCollection<PortfolioInvestment>.self).items
         }
     }
 
     public func researchPortfolioSummary(currency: CurrencyCode) async throws -> PortfolioSummaryData {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.GetPortfolioSummary, PortfolioSummaryData>(
-                    OpenAPIOperations.GetPortfolioSummary.self,
-                    query: [URLQueryItem(name: "currency", value: currency.rawValue)]))
-            return try InfoFiguresArea.portfolioSummary(session, request: request, caches: caches).data
-                .decode(PortfolioSummaryData.self)
+            try InfoFiguresArea.portfolioSummary(session, target: currency.rawValue, all: false, caches: caches)
+                .data.decode(PortfolioSummaryData.self)
         }
     }
 
     public func researchPriceHistory(id: InvestmentID, fromMs: Decimal, dbOnly: Bool) async throws
         -> ResearchPriceHistoryData
     {
-        let request = try InProcessRequest.make(
-            ResearchRequest<OpenAPIOperations.GetInvestmentPriceHistory, ResearchPriceHistoryData>(
-                OpenAPIOperations.GetInvestmentPriceHistory.self, parameters: ["id": String(id.rawValue)],
-                query: [
-                    URLQueryItem(name: "from_ms", value: NSDecimalNumber(decimal: fromMs).stringValue),
-                    URLQueryItem(name: "db_only", value: String(dbOnly)),
-                ]))
-        return try await PricesArea.history(request, database: database, service: prices).data
-            .decode(ResearchPriceHistoryData.self)
+        let result = try await PricesArea.history(
+            id: id, from: NSDecimalNumber(decimal: fromMs).doubleValue, to: nil, dbOnly: dbOnly,
+            database: database, service: prices)
+        return try result.data.decode(ResearchPriceHistoryData.self)
     }
 
     public func researchMappings(instrumentKey: String, keyType: String) async throws -> ResearchSnapshot<
@@ -215,9 +189,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchResolveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingResolveData> {
-        let request = try InProcessRequest.make(
-            ResearchRequest<OpenAPIOperations.ResearchResolveMappings, JSONValue>(OpenAPIOperations.ResearchResolveMappings.self, body: input))
-        let fields = ResearchMappingsArea.bodyFields(try RequestBody.parseJavaScript(request.body))
+        let fields = ResearchMappingsArea.bodyFields(JSValue(input))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
         let query = try ResearchMappingsArea.requiredQuery(fields?["query"])
@@ -236,8 +208,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchSaveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingsData> {
-        let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.ResearchSaveMappings, JSONValue>(OpenAPIOperations.ResearchSaveMappings.self, body: input))
-        let fields = ResearchMappingsArea.bodyFields(try RequestBody.parseJavaScript(request.body))
+        let fields = ResearchMappingsArea.bodyFields(JSValue(input))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
         let saved = try await mappings.save(
@@ -255,8 +226,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchAuditMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingAuditData> {
-        let request = try InProcessRequest.make(ResearchRequest<OpenAPIOperations.ResearchAuditMappings, JSONValue>(OpenAPIOperations.ResearchAuditMappings.self, body: input))
-        let fields = ResearchMappingsArea.bodyFields(try RequestBody.parseJavaScript(request.body))
+        let fields = ResearchMappingsArea.bodyFields(JSValue(input))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
         let result = try await mappings.audit(instrumentKey: instrumentKey, keyType: keyType)
@@ -270,9 +240,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchCreateInvestment(_ input: TaxValue) async throws -> PortfolioInvestment {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.CreateInvestment, PortfolioInvestment>(OpenAPIOperations.CreateInvestment.self, body: input))
-            let body = try InvestmentWrites.parseBody(try RequestBody.parseJavaScript(request.body))
+            let body = try InvestmentWrites.parseBody(JSValue(input))
             guard case .object(let fields)? = body else {
                 // `const { name, asset_class } = body` over an undefined body.
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
@@ -289,13 +257,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         -> PortfolioTransaction
     {
         let result: PortfolioTransaction = try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.CreateInvestmentTransaction, PortfolioTransaction>(
-                    OpenAPIOperations.CreateInvestmentTransaction.self,
-                    parameters: ["id": String(investmentId.rawValue)], body: input))
-            let id = try InvestmentsArea.pathId(request)
             return try PortfolioTransactionsArea.create(
-                session, Int(id.rawValue), try RequestBody.parseJavaScript(request.body)
+                session, investmentId.rawValue, JSValue(input)
             ).data.decode(PortfolioTransaction.self)
         }
         quotes.schedule(investment: Int(investmentId.rawValue))
@@ -311,10 +274,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     // MARK: - ForecastService
 
     public func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData> {
-        let request = try InProcessRequest.make(
-            ResearchRequest<OpenAPIOperations.ResearchPortfolioForecast, JSONValue>(
-                OpenAPIOperations.ResearchPortfolioForecast.self, body: ResearchForecastWire.body(input)))
-        let parsed = try ResearchForecastArea.input(try RequestBody.parseJavaScript(request.body))
+        let parsed = try ResearchForecastArea.input(JSValue(ResearchForecastWire.body(input)))
         let body = try await ResearchForecastArea.run(parsed, stack: stack)
         return try Self.snapshot(
             HandlerResult(data: JSValue.object(body).envelopeValue), ResearchForecastData.self)
@@ -368,14 +328,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func listDossiers(offset: Int) async throws -> ResearchDossierListPage {
         try await call { session in
-            let page = try ResearchDossiersArea.listPage(
-                try InProcessRequest.make(
-                    ResearchRequest<OpenAPIOperations.ListResearchDossiers, ResearchDossierListPage>(
-                        OpenAPIOperations.ListResearchDossiers.self,
-                        query: [
-                            URLQueryItem(name: "limit", value: "500"),
-                            URLQueryItem(name: "offset", value: String(offset)),
-                        ])))
+            let page = (limit: 500, offset: offset)
             let rows = try session.rows(
                 """
                 SELECT id, version, workspace, title,
@@ -417,10 +370,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func createDossier(_ content: ResearchDossierContent) async throws -> ResearchDossier {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.CreateResearchDossier, JSONValue>(OpenAPIOperations.CreateResearchDossier.self, body: content.payload))
-            var normalized = try ResearchDossiersArea.normalizeContent(
-                try RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
+            var normalized = try ResearchDossiersArea.normalizeContent(JSValue(content.payload))
             let id = ResearchDossiersArea.randomUUID()
             let created = try session.transaction { () throws -> SQLRow in
                 try ResearchDossiersArea.validateDocuments(&normalized, previous: nil, session)
@@ -464,11 +414,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         body["expectedVersion"] = .number(Decimal(expectedVersion))
         let payload = body
         return try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.UpdateResearchDossier, JSONValue>(OpenAPIOperations.UpdateResearchDossier.self, parameters: ["id": id.rawValue], body: payload))
             guard var parsed = try ResearchDossiersArea.parse(
-                ResearchDossiersArea.updateSchema,
-                try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+                ResearchDossiersArea.updateSchema, JSValue(payload)
             )?.objectValue else {
                 throw ResearchDossiersArea.invalidDossier(
                     "body: Invalid input: expected object, received undefined")
@@ -509,16 +456,12 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         -> ResearchDossier
     {
         try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.RestoreResearchDossier, JSONValue>(
-                    OpenAPIOperations.RestoreResearchDossier.self, parameters: ["id": id.rawValue],
-                    body: .object([
-                        "version": .number(Decimal(version)),
-                        "expectedVersion": .number(Decimal(expectedVersion)),
-                    ])))
             let parsed = try ResearchDossiersArea.parse(
                 Zod.strictObject([("version", ResearchDossiersArea.positiveInt), ("expectedVersion", ResearchDossiersArea.positiveInt)]),
-                try RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
+                JSValue(TaxValue.object([
+                    "version": .number(Decimal(version)),
+                    "expectedVersion": .number(Decimal(expectedVersion)),
+                ])))
             guard let object = parsed?.objectValue,
                 let version = ResearchDossiersArea.number(object["version"]),
                 let expected = ResearchDossiersArea.number(object["expectedVersion"])
@@ -586,10 +529,11 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func dossierInvestments() async throws -> [ResearchDossierPickerItem<InvestmentID>] {
         let raw = try await call { session in
-            let request = try InProcessRequest.make(
-                ResearchRequest<OpenAPIOperations.GetInvestments, TaxValue>(
-                    OpenAPIOperations.GetInvestments.self, query: [URLQueryItem(name: "limit", value: "1000")]))
-            return try InvestmentsArea.list(session, try InvestmentsArea.listQuery(request)).data.decode(TaxValue.self)
+            let options = InvestmentsArea.ListOptions(
+                limit: JavaScriptInteger.clamped("1000", min: 1, max: 1000, fallback: 200),
+                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0),
+                assetClass: nil, active: true)
+            return try InvestmentsArea.list(session, options).data.decode(TaxValue.self)
         }
         return try Self.pickerRows(raw).map {
             .init(id: InvestmentID(try ResearchDecode.count($0["id"])), label: try ResearchDecode.string($0["name"]))

@@ -4,9 +4,8 @@ public import VisionNativeCore
 /// The native planned-payments service of ADR-275: the screens' `PlannedPaymentsService` and
 /// `PlannedEditingService` served from the in-process `PlannedArea` (with the recurring
 /// patterns of `InfoArea` and the link dialog's transaction search) — Swift values in and out,
-/// `DomainError` failures, no envelope, no path, no status. The area's route parsers still
-/// read a request value the service builds from typed inputs (`InProcessRequest.make`, ADR-276), until each
-/// gets its typed core.
+/// `DomainError` failures, no envelope, no path, no status; the wire parses stay on the
+/// parity envelope.
 public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEditingService {
     private let database: BackendDatabase
     private let caches: BackendResponseCaches
