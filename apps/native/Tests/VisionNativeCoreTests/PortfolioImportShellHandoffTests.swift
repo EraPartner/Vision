@@ -14,7 +14,8 @@ import Testing
                     "status": .string("staged"), "accountId": .number(42), "batchId": .number(7),
                 ])
             ]))
-        let service = PortfolioImportClientService(client: APIClient(baseURL: { nil }))
+        let client = APIClient(baseURL: { nil })
+        let service = PortfolioImportClientService(client: client)
         let imports = PortfolioImportScreens(service: service, store: store)
         await imports.session.load()
         #expect(imports.session.ids == [7])
@@ -26,7 +27,7 @@ import Testing
         #expect(imports.advanced.file?.data == bytes && imports.isDirty)
         let shell = NativeShellModelTests().makeModel(
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(),
-            portfolio: PortfolioScreens(client: service), portfolioImports: imports)
+            portfolio: PortfolioScreens(client: client), portfolioImports: imports)
         shell.show(try #require(NativeRoute("/portfolio/import")))
         await shell.settingsSettled()
         #expect(shell.detail == .native(.portfolioImport))
