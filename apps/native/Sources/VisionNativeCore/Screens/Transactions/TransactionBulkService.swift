@@ -199,7 +199,7 @@ public struct BulkRequestBody: Encodable, Sendable {
         self.format = format
     }
 
-    func encode(to encoder: any Encoder) throws {
+    public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: BulkBodyKeys.self)
         try selector.encode(into: &container)
         if let fields {
