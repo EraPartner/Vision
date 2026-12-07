@@ -6,6 +6,10 @@ import JavaScriptCore
 /// syntax, the same matches and the same `SyntaxError` messages. Swift's own regex engines
 /// read a different dialect.
 ///
+/// A named JS-compatibility codec (ADR-276): the only remaining uses evaluate user-authored
+/// recipient patterns and the saved-chart date check, whose semantics are the stored contract
+/// the TypeScript evaluated in JavaScriptCore. It never enters the general request path.
+///
 /// One context serves every call, under a lock; patterns are compiled per call, as the
 /// TypeScript code builds a fresh `RegExp` for each validation and preview.
 // lint:allow unchecked-sendable every access to the engine holds the lock

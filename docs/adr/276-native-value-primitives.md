@@ -102,11 +102,13 @@ on the wire bytes it produces at real edges.
    explicit `null`s); the generator and the services use Swift optionals everywhere the
    distinction is not exercised, and the remaining explicit-null fields decode through the
    edge codec only.
-6. **JS regex differences are explicit and tested.** Where JS regex semantics were
-   load-bearing (CSV import parser rules), the port to `NSRegularExpression`/`Regex` keeps
-   behavior equal on the corpus inputs; every intentional difference (e.g. `Regex`'s atomic
-   groups, `NSRegularExpression`'s ICU unicode classes) is documented in the codec and covered
-   by a test.
+6. **The JS regex engine is a named compatibility codec, not a port.** Every remaining
+   `JavaScriptRegExp` use evaluates *user-authored* patterns — recipient match patterns (the
+   rule builder's compile check, the ReDoS guard, the preview's matches, the import's
+   `applyPatterns`) and the saved-chart date check — whose semantics are the stored contract
+   the TypeScript evaluated in Bun's JavaScriptCore. Porting them to `Regex`/
+   `NSRegularExpression` would change matching for already-stored user patterns, so the codec
+   is kept and named; it never enters the general request path.
 7. **The lint ratchet only tightens.** `scripts/native-lint.ts --update-baseline` runs at the
    end of the migration; rules that pass after an area's rewrite leave the baseline.
 
