@@ -593,8 +593,9 @@ calls (`APISettingsTransport`) take the same in-process
 path. Beside the envelope path, areas move onto native screen services
 ([[docs/adr/275-de-website-the-native-app|ADR-275]] phase 1): a typed `DomainError`
 (`validation`, `notFound`, `conflict`, `internal`), Swift values in and out, no envelope — so far
-the tags (`TagsService`, served by `NativeTagsService`; the app wires it through
-`ShellPickerService`), with the generated client keeping the same area for the parity replay.
+the tags (`TagsService`, served by `NativeTagsService` through `ShellPickerService`) and the
+settings (`NativeSettingsService`, served by `BackendSettingsService`), with the generated
+client keeping the same areas for the parity replay.
 The paragraphs below record the port's order, when unported operations still went to Bun.
 The API inspector and the data-session fence sit above it, so both see in-process calls
 too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and

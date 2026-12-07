@@ -102,6 +102,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The native settings service (ADR-275 phase 1): the settings screens read and write
+    /// through the in-process area, not the envelope.
+    private static func settingsService() -> BackendSettingsService {
+        BackendSettingsService(database: AppRuntime.backendDatabase)
+    }
+
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
     private static func pickerService(client: APIClient) -> any PickerDataService {
@@ -113,7 +119,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let client = apiClient
         let settingsGeneration = UUID()
         nativeSettingsGeneration = settingsGeneration
-        let nativeSettings = NativeSettingsModel(client: client)
+        let nativeSettings = NativeSettingsModel(service: Self.settingsService())
         let settingsAI = NativeSettingsAIModel(service: client)
         let desktopSettings = makeNativeSettingsDesktopCallbacks(generation: settingsGeneration)
         let settingsBackup = NativeSettingsBackupModel(service: desktopSettings)
