@@ -37,15 +37,12 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
 
     public func notificationUpcoming(start: String, end: String) async throws -> [OpenAPI.PlannedTransaction] {
         try await call { session in
-            let operation = OpenAPIOperations.GetPlannedTransactions(limit: 100, active: true)
-            let request = try NativeRequest.make(
-                operation,
-                query: operation.queryItems + [
-                    URLQueryItem(name: "start_date", value: start),
-                    URLQueryItem(name: "end_date", value: end),
-                ])
-            let query = try PlannedArea.listQuery(request)
-            let page = try PlannedArea.getAll(session, query, limit: 100, offset: 0)
+            var issues: [String] = []
+            var filters = PlannedArea.Filters()
+            filters.startDate = TransactionsArea.ymd(start, "start_date", &issues)
+            filters.endDate = TransactionsArea.ymd(end, "end_date", &issues)
+            if let issue = issues.first { throw BackendHTTPError.validation(issue) }
+            let page = try PlannedArea.getAll(session, filters, limit: 100, offset: 0)
             return try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self).items
         }
     }
@@ -54,10 +51,11 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
 
     public func sidebarNeedsCategoryCount() async throws -> Int {
         try await call { session in
-            let request = try NativeRequest.make(
-                OpenAPIOperations.GetTransactions(limit: 1, active: true, uncategorised: true))
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
-                .decode(OpenAPI.TransactionList.self).total
+            var query = TransactionsArea.ListQuery()
+            query.filters.active = true
+            query.uncategorised = true
+            query.limit = JavaScriptInteger(value: 1)
+            return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
         }
     }
 
@@ -72,9 +70,8 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
             let unreadCount: Int
         }
         return try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.ListAnalysisMonitorNotifications(offset: 0))
-            let page = try AnalysisMonitors.page(request, name: "notifications")
-            return try AnalysisMonitors.notifications(session, page: page).data.decode(Unread.self).unreadCount
+            try AnalysisMonitors.notifications(session, page: (limit: 50, offset: 0)).data
+                .decode(Unread.self).unreadCount
         }
     }
 

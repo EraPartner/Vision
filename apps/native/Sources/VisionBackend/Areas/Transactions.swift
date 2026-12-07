@@ -191,6 +191,22 @@ enum TransactionsArea {
 
     /// `assertYmd` (`validateDateString`): `YYYY-MM-DD` that JavaScriptCore's `Date` reads,
     /// which takes any month 1–12 and day 1–31.
+    /// The typed form of the same rule (ADR-276): a `YYYY-MM-DD` shape with a real month and
+    /// day-of-month range, as the typed services validate a date filter without the wire value.
+    static func ymd(_ text: String, _ field: String, _ issues: inout [String]) -> String? {
+        guard isYmdShape(text) else {
+            issues.append("\(field) must be in YYYY-MM-DD format")
+            return nil
+        }
+        let bytes = Array(text.utf8)
+        func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) } }
+        guard (1...12).contains(number(5..<7)), (1...31).contains(number(8..<10)) else {
+            issues.append("\(field) is not a valid date")
+            return nil
+        }
+        return text
+    }
+
     static func ymd(_ value: JSValue?, _ field: String, _ issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string(""), value != .bool(false) else { return nil }
         guard case .string(let text) = value, isYmdShape(text) else {

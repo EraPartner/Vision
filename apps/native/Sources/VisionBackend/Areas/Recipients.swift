@@ -404,18 +404,56 @@ enum RecipientsArea {
         }
     }
 
+    /// The typed create input (ADR-276): `createOrGet`'s body without the wire parse. The
+    /// absent/null/value triples stay: `.some(nil)` is the wire's explicit `null`, `nil` an
+    /// absent key.
+    struct CreateInput: Equatable, Sendable {
+        var name: String
+        var defaultCategoryId: CategoryID??
+        var notes: String??
+
+        init(name: String, defaultCategoryId: CategoryID?? = nil, notes: String?? = nil) {
+            self.name = name
+            self.defaultCategoryId = defaultCategoryId
+            self.notes = notes
+        }
+    }
+
+    /// The wire-parsed object as the typed input.
+    static func createInput(_ body: JSObject) -> CreateInput {
+        func category(_ value: JSValue?) -> CategoryID?? {
+            guard let value, value != .null, case .number(let number) = value, let raw = Int(exactly: number) else {
+                return value == nil ? nil : .some(nil)
+            }
+            return .some(CategoryID(rawValue: raw))
+        }
+        func notes(_ value: JSValue?) -> String?? {
+            guard let value else { return nil }
+            return value == .null ? .some(nil) : .some(value.stringValue)
+        }
+        return CreateInput(
+            name: body["name"]?.stringValue ?? "",
+            defaultCategoryId: category(body["default_category_id"]),
+            notes: notes(body["notes"]))
+    }
+
+    /// The wire-parsed object, as the routes read it (the parity path).
+    static func create(_ session: BackendSession, _ body: JSObject) throws -> HandlerResult {
+        try create(session, createInput(body))
+    }
+
     /// `createOrGet`, then the default category and notes; 201 when created. One transaction,
     /// so a refused category leaves no payee behind (finding 14); an existing payee only has
     /// an empty category or note filled, never overwritten (finding 53).
-    static func create(_ session: BackendSession, _ body: JSObject) throws -> HandlerResult {
-        let name = body["name"]?.stringValue ?? ""
+    static func create(_ session: BackendSession, _ input: CreateInput) throws -> HandlerResult {
+        let name = input.name
         let upperName = JavaScriptWhitespace.trim(name.uppercased())
         let normalized = RecipientText.normalizeForMatching(name)
         try assertNotSystem(name)
-        let category = body["default_category_id"]
-        let notes = body["notes"]
-        if let category, category != .null {
-            guard try session.row("SELECT id FROM categories WHERE id = ?", [sqlValue(category)]) != nil else {
+        let category = input.defaultCategoryId
+        let notes = input.notes
+        if let category, let category {
+            guard try session.row("SELECT id FROM categories WHERE id = ?", [category.sqlValue]) != nil else {
                 throw BackendHTTPError.validation("Default category not found")
             }
         }
@@ -428,16 +466,16 @@ enum RecipientsArea {
             var final: RecipientRow? = recipient
             var changes: [(String, SQLValue)] = []
             if created {
-                if (category != nil && category != .null) || (notes != nil && notes != .null) {
-                    if let category { changes.append(("default_category_id", sqlValue(category))) }
-                    if let notes { changes.append(("notes", sqlValue(notes))) }
+                if (category.map { $0 != nil } ?? false) || (notes.map { $0 != nil } ?? false) {
+                    if let category { changes.append(("default_category_id", category.map { $0.sqlValue } ?? .null)) }
+                    if let notes { changes.append(("notes", notes.map(SQLValue.text) ?? .null)) }
                 }
             } else {
-                if let category, category != .null, recipient.defaultCategoryId == nil {
-                    changes.append(("default_category_id", sqlValue(category)))
+                if let category, let category, recipient.defaultCategoryId == nil {
+                    changes.append(("default_category_id", category.sqlValue))
                 }
-                if let notes, notes != .null, JavaScriptWhitespace.trim(recipient.notes ?? "").isEmpty {
-                    changes.append(("notes", sqlValue(notes)))
+                if let notes, let notes, JavaScriptWhitespace.trim(recipient.notes ?? "").isEmpty {
+                    changes.append(("notes", .text(notes)))
                 }
             }
             if !changes.isEmpty { final = try update(session, recipient.id, changes) }
@@ -498,6 +536,24 @@ enum RecipientsArea {
                 [id.sqlValue]) != nil
         else { throw BackendHTTPError.notFound("Recipient not found") }
         return HandlerResult(data: .object(withLinks(try getById(session, id)?.json ?? [:])))
+    }
+
+    /// `recipientRepository.update`'s change list from the screen patch (ADR-276): an
+    /// explicit `null` default category clears it, an absent field leaves the column
+    /// unchanged, a name also rewrites `normalized_name`.
+    static func changes(_ patch: PayeePatch) throws -> [(String, SQLValue)] {
+        var changes: [(String, SQLValue)] = []
+        if let name = patch.name {
+            try assertNotSystem(name)
+            changes.append(("name", .text(JavaScriptWhitespace.trim(name.uppercased()))))
+            changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
+        }
+        if let category = patch.defaultCategoryId {
+            changes.append(("default_category_id", category.map { $0.sqlValue } ?? .null))
+        }
+        if let notes = patch.notes { changes.append(("notes", .text(notes))) }
+        if let flag = patch.isActive { changes.append(("is_active", .integer(flag ? 1 : 0))) }
+        return changes
     }
 
     static func changes(_ body: JSObject) throws -> [(String, SQLValue)] {

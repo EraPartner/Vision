@@ -175,14 +175,81 @@ enum RecipientPatterns {
         return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
     }
 
+    /// The typed create input (ADR-276): the form's rule without the wire parse; a nil note
+    /// stores none (the form's `null`), a nil priority the column's default.
+    struct CreateInput: Equatable, Sendable {
+        var pattern: String
+        var kind: MatchRuleKind
+        var caseSensitive: Bool
+        var priority: Int?
+        var notes: String?
+
+        init(pattern: String, kind: MatchRuleKind, caseSensitive: Bool, priority: Int? = nil, notes: String? = nil) {
+            self.pattern = pattern
+            self.kind = kind
+            self.caseSensitive = caseSensitive
+            self.priority = priority
+            self.notes = notes
+        }
+    }
+
+    /// The typed update input: a nil field is no change, `.some(nil)` notes clears the note.
+    struct UpdateInput: Equatable, Sendable {
+        var pattern: String?
+        var kind: MatchRuleKind?
+        var caseSensitive: Bool?
+        var priority: Int?
+        var notes: String??
+        var isActive: Bool?
+
+        init(
+            pattern: String? = nil, kind: MatchRuleKind? = nil, caseSensitive: Bool? = nil,
+            priority: Int? = nil, notes: String?? = nil, isActive: Bool? = nil
+        ) {
+            self.pattern = pattern
+            self.kind = kind
+            self.caseSensitive = caseSensitive
+            self.priority = priority
+            self.notes = notes
+            self.isActive = isActive
+        }
+    }
+
+    /// The wire-parsed object as the typed create input.
+    static func createInput(_ body: JSObject) -> CreateInput {
+        var priority: Int?
+        if case .number(let number)? = body["priority"] { priority = Int(number) }
+        return CreateInput(
+            pattern: body["pattern"]?.stringValue ?? "",
+            kind: (body["pattern_kind"]?.stringValue).flatMap { MatchRuleKind(rawValue: $0) } ?? .literalPrefix,
+            caseSensitive: body["case_sensitive"] == .bool(true),
+            priority: priority,
+            notes: body["notes"]?.stringValue)
+    }
+
+    /// The wire-parsed object as the typed update input.
+    static func updateInput(_ body: JSObject) -> UpdateInput {
+        func flag(_ key: String) -> Bool? {
+            if case .bool(let value)? = body[key] { return value }
+            return nil
+        }
+        var priority: Int?
+        if case .number(let number)? = body["priority"] { priority = Int(number) }
+        var notes: String??
+        if let value = body["notes"] { notes = value == .null ? .some(nil) : .some(value.stringValue) }
+        return UpdateInput(
+            pattern: body["pattern"]?.stringValue,
+            kind: (body["pattern_kind"]?.stringValue).flatMap { MatchRuleKind(rawValue: $0) },
+            caseSensitive: flag("case_sensitive"),
+            priority: priority,
+            notes: notes,
+            isActive: flag("is_active"))
+    }
+
     /// `createPattern`: 201 with the new id.
-    static func create(_ session: BackendSession, _ recipient: RecipientID, _ body: JSObject) throws -> HandlerResult {
-        let pattern = body["pattern"]?.stringValue ?? ""
-        let kind = body["pattern_kind"]?.stringValue ?? RecipientPatternKind.literalPrefix
-        let caseSensitive = body["case_sensitive"] == .bool(true)
-        try validate(pattern: pattern, kind: kind, caseSensitive: caseSensitive)
-        var priority = SQLValue.integer(100)
-        if case .number(let number)? = body["priority"] { priority = .integer(Int64(number)) }
+    static func create(_ session: BackendSession, _ recipient: RecipientID, _ input: CreateInput) throws -> HandlerResult {
+        try validate(pattern: input.pattern, kind: input.kind.rawValue, caseSensitive: input.caseSensitive)
+        let priority = SQLValue.integer(input.priority.map(Int64.init) ?? 100)
         guard
             let row = try session.row(
                 """
@@ -190,11 +257,17 @@ enum RecipientPatterns {
                   source, notes) VALUES (?, ?, ?, ?, ?, 'user', ?) RETURNING id
                 """,
                 [
-                    recipient.sqlValue, .text(pattern), .text(kind), .integer(caseSensitive ? 1 : 0), priority,
-                    body["notes"]?.stringValue.map(SQLValue.text) ?? .null,
+                    recipient.sqlValue, .text(input.pattern), .text(input.kind.rawValue),
+                    .integer(input.caseSensitive ? 1 : 0), priority,
+                    input.notes.map(SQLValue.text) ?? .null,
                 ])
         else { throw SQLRowDecodingError(column: "id", problem: "recipient pattern insert returned no row") }
         return HandlerResult(status: 201, data: .object(["id": .int(try row.integerId("id"))]))
+    }
+
+    /// The wire-parsed object, as the route reads it (the parity path).
+    static func create(_ session: BackendSession, _ recipient: RecipientID, _ body: JSObject) throws -> HandlerResult {
+        try create(session, recipient, createInput(body))
     }
 
     /// `updatePattern`: a change to the definition is validated merged with the stored row.
@@ -204,26 +277,34 @@ enum RecipientPatterns {
         return HandlerResult.noContent
     }
 
-    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: JSObject) throws {
-        if body.has("pattern") || body.has("pattern_kind") || body.has("case_sensitive") {
+    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ input: UpdateInput) throws {
+        if input.pattern != nil || input.kind != nil || input.caseSensitive != nil {
             guard
                 let stored = try session.row(
                     "SELECT pattern, pattern_kind, case_sensitive FROM recipient_match_patterns WHERE id = ?",
                     [patternId.sqlValue])
             else { throw BackendHTTPError.notFound("Pattern \(patternId.rawValue) not found") }
-            var caseSensitive = try stored.bool("case_sensitive")
-            if case .bool(let flag)? = body["case_sensitive"] { caseSensitive = flag }
+            let caseSensitive = input.caseSensitive ?? (try stored.bool("case_sensitive"))
             try validate(
-                pattern: body["pattern"]?.stringValue ?? (try stored.text("pattern")),
-                kind: body["pattern_kind"]?.stringValue ?? (try stored.text("pattern_kind")), caseSensitive: caseSensitive)
+                pattern: input.pattern ?? (try stored.text("pattern")),
+                kind: (input.kind?.rawValue) ?? (try stored.text("pattern_kind")),
+                caseSensitive: caseSensitive)
         }
         var changes: [(String, SQLValue)] = []
-        for column in ["pattern", "pattern_kind", "case_sensitive", "priority", "is_active", "notes"] {
-            if let value = body[column] { changes.append((column, RecipientsArea.sqlValue(value))) }
-        }
+        if let pattern = input.pattern { changes.append(("pattern", .text(pattern))) }
+        if let kind = input.kind { changes.append(("pattern_kind", .text(kind.rawValue))) }
+        if let caseSensitive = input.caseSensitive { changes.append(("case_sensitive", .integer(caseSensitive ? 1 : 0))) }
+        if let priority = input.priority { changes.append(("priority", .integer(Int64(priority)))) }
+        if let isActive = input.isActive { changes.append(("is_active", .integer(isActive ? 1 : 0))) }
+        if let notes = input.notes { changes.append(("notes", notes.map(SQLValue.text) ?? .null)) }
         if changes.isEmpty { return }
         _ = try session.rows(
             "UPDATE recipient_match_patterns SET \(changes.map { "\($0.0) = ?" }.joined(separator: ", ")), updated_at = now() WHERE id = ?",
             changes.map(\.1) + [patternId.sqlValue])
+    }
+
+    /// The wire-parsed object, as the route reads it (the parity path).
+    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: JSObject) throws {
+        try update(session, patternId, updateInput(body))
     }
 }
