@@ -4,41 +4,56 @@ public import VisionNativeCore
 /// The native statistics service of ADR-275: the Statistics screen's `StatisticsService`,
 /// `SavedChartsService` and `StatisticsDigestService` served from the in-process
 /// aggregation, sankey, saved-charts, tags and insights areas, on top of the home service's
-/// reads. The areas' route parsers still read a request value the service builds from typed
-/// inputs (`InProcessRequest.make`, ADR-276), until each gets its typed core.
+/// reads. The aggregation reads take their typed options directly (ADR-276); the saved-chart
+/// draft is a zod-validated user document and crosses as a value, without a request.
 extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsDigestService {
     // MARK: - StatisticsService
 
     public func statisticsMonthly(_ query: StatisticsQuery) async throws -> InsightMonthlySummary {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.GetMonthlySummary(), query: query.queryItems(includeAllTime: true))
-            return try AggregationsArea.monthlySummary(session, request: request).data
-                .decode(AggregationEnvelope<InsightMonthlySummary>.self).data
+            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let (data, _) = try AggregationsArea.monthlySummaryData(
+                session, target: query.currency.rawValue,
+                excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
+                startDate: startDate, endDate: endDate, allTime: query.window == .all)
+            return try JSValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
         }
     }
 
     public func statisticsCategories(_ query: StatisticsQuery) async throws -> StatisticsCategoryPivot {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetCategoryPivot(), query: query.queryItems())
-            return try AggregationsArea.categoryPivot(session, request: request, caches: caches).data
-                .decode(AggregationEnvelope<StatisticsCategoryPivot>.self).data
+            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let data = try AggregationsArea.categoryPivotData(
+                session, target: query.currency.rawValue,
+                excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
+                startDate: startDate, endDate: endDate, caches: caches)
+            return try JSValue.object(data).envelopeValue.decode(StatisticsCategoryPivot.self)
         }
     }
 
     public func statisticsRecipients(_ query: StatisticsQuery) async throws -> StatisticsRecipientInsights {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetRecipientInsights(), query: query.queryItems())
-            return try AggregationsArea.recipientInsights(session, request: request).data
-                .decode(AggregationEnvelope<StatisticsRecipientInsights>.self).data
+            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let data = try AggregationsArea.recipientInsightsData(
+                session, target: query.currency.rawValue,
+                excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
+                startDate: startDate, endDate: endDate)
+            return try JSValue.object(data).envelopeValue.decode(StatisticsRecipientInsights.self)
         }
     }
 
     public func statisticsRecipientYears(_ query: StatisticsQuery) async throws -> StatisticsRecipientYears {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetRecipientByYear(), query: query.queryItems())
-            return try AggregationsArea.recipientByYear(session, request: request, caches: caches).data
-                .decode(AggregationEnvelope<StatisticsRecipientYears>.self).data
+            let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
+            let result = try AggregationsArea.recipientByYear(
+                session, target: query.currency.rawValue,
+                excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
+                startDate: startDate, endDate: endDate, caches: caches)
+            return try result.data.decode(AggregationEnvelope<StatisticsRecipientYears>.self).data
         }
     }
 
@@ -46,15 +61,12 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
         -> StatisticsFlow
     {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.GetSankey(),
-                query: [
-                    URLQueryItem(name: "currency", value: currency.rawValue),
-                    URLQueryItem(name: "year", value: String(year)),
-                ] + exclusions.queryItems)
-            return try AggregationsArea.envelope(
-                session, data: .object(try SankeyArea.sankey(session, request: request)), source: "live"
-            ).data.decode(AggregationEnvelope<StatisticsFlow>.self).data
+            let data = try SankeyArea.sankey(
+                session, target: currency.rawValue,
+                excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
+                excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
+                yearFilter: year > 2000 ? year : nil)
+            return try JSValue.object(data).envelopeValue.decode(StatisticsFlow.self)
         }
     }
 
@@ -71,21 +83,13 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart {
         try await call { session in
-            let body = try APIBody.encode(draft)
+            let body = JSValue(try JSONValue(encoding: draft))
             let result: HandlerResult
             if let id {
-                let request = try InProcessRequest.make(
-                    OpenAPIOperations.UpdateSavedChart(id: id, body: OpenAPIOperations.UpdateSavedChart.Body()),
-                    body: body)
-                let input = try SavedChartsArea.updateInput(try RequestBody.parseJavaScript(request.body))
-                let id = try SplitsArea.pathId(request)
-                result = try Self.withMembershipError { try SavedChartsArea.update(session, id: id, input: input) }
+                let input = try SavedChartsArea.updateInput(body)
+                result = try Self.withMembershipError { try SavedChartsArea.update(session, id: id.rawValue, input: input) }
             } else {
-                let request = try InProcessRequest.make(
-                    OpenAPIOperations.CreateSavedChart(
-                        body: OpenAPIOperations.CreateSavedChart.Body(name: draft.name)),
-                    body: body)
-                let input = try SavedChartsArea.createInput(try RequestBody.parseJavaScript(request.body))
+                let input = try SavedChartsArea.createInput(body)
                 result = try Self.withMembershipError { try SavedChartsArea.create(session, input) }
             }
             return try result.data.decode(OpenAPI.SavedChart.self)
@@ -94,7 +98,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func deleteSavedChart(id: SavedChartID) async throws {
         try await call { session in
-            _ = try SavedChartsArea.delete(session, id: try Self.savedChartId(id))
+            _ = try SavedChartsArea.delete(session, id: id.rawValue)
         }
     }
 
@@ -102,33 +106,32 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
         -> CustomRecipientPivot
     {
         try await call { session in
-            var items = Self.customPivotQuery(currency: currency, draft: draft)
-            if !draft.allRecipients {
-                items += draft.recipientIds.map { URLQueryItem(name: "recipient_ids", value: String($0.rawValue)) }
-            }
-            let request = try InProcessRequest.make(OpenAPIOperations.GetRecipientPivot(), query: items)
-            return try AggregationsArea.recipientPivot(session, request: request, caches: caches).data
-                .decode(AggregationEnvelope<CustomRecipientPivot>.self).data
+            let result = try AggregationsArea.recipientPivot(
+                session, target: currency.rawValue, excludedRecipientIds: [],
+                recipientIds: draft.allRecipients ? [] : draft.recipientIds.map(\.rawValue),
+                bucketName: draft.timeBucket == .yearly ? "yearly" : "monthly",  // lint:allow string-literal-compare the bucket query's two fixed spellings
+                startDate: draft.dateRangeStart, endDate: draft.dateRangeEnd, caches: caches)
+            return try result.data.decode(AggregationEnvelope<CustomRecipientPivot>.self).data
         }
     }
 
     public func customTagPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomTagPivot {
         try await call { session in
-            var items = Self.customPivotQuery(currency: currency, draft: draft)
-            items.append(URLQueryItem(name: "all", value: draft.allTags ? "true" : "false"))
-            if !draft.allTags {
-                items += draft.tagIds.map { URLQueryItem(name: "tag_ids", value: String($0.rawValue)) }
-            }
-            let request = try InProcessRequest.make(OpenAPIOperations.GetTagPivot(), query: items)
-            return try AggregationsArea.tagPivot(session, request: request, caches: caches).data
-                .decode(AggregationEnvelope<CustomTagPivot>.self).data
+            let result = try AggregationsArea.tagPivot(
+                session, target: currency.rawValue, startDate: draft.dateRangeStart, endDate: draft.dateRangeEnd,
+                bucketName: draft.timeBucket == .yearly ? "yearly" : "monthly",  // lint:allow string-literal-compare the bucket query's two fixed spellings
+                tagIds: draft.allTags ? [] : draft.tagIds.map(\.rawValue), all: draft.allTags, caches: caches)
+            return try result.data.decode(AggregationEnvelope<CustomTagPivot>.self).data
         }
     }
 
     public func customChartRecipients() async throws -> [OpenAPI.Recipient] {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetRecipients(limit: 200, active: true))
-            return try RecipientsArea.list(session, try RecipientsArea.listFilters(request)).data
+            let filters = RecipientsArea.ListFilters(
+                limit: JavaScriptInteger(value: 200), offset: JavaScriptInteger(value: 0),
+                name: nil, search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil,
+                active: true, uncategorized: false)
+            return try RecipientsArea.list(session, filters).data
                 .decode(OpenAPIOperations.GetRecipients.Response.self).items
         }
     }
@@ -159,21 +162,6 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     }
 
     // MARK: - The seam's helpers
-
-    private static func customPivotQuery(currency: CurrencyCode, draft: CustomChartDraft) -> [URLQueryItem] {
-        var result = [
-            URLQueryItem(name: "currency", value: currency.rawValue),
-            URLQueryItem(name: "bucket", value: draft.timeBucket.rawValue),
-        ]
-        if let start = draft.dateRangeStart { result.append(URLQueryItem(name: "start_date", value: start)) }
-        if let end = draft.dateRangeEnd { result.append(URLQueryItem(name: "end_date", value: end)) }
-        return result
-    }
-
-    private static func savedChartId(_ id: SavedChartID) throws -> Int {
-        let request = try InProcessRequest.make(OpenAPIOperations.DeleteSavedChart(id: id))
-        return try SplitsArea.pathId(request)
-    }
 
     /// The routes' `membershipError` catch: a foreign-key failure becomes its typed message.
     private static func withMembershipError(_ work: () throws -> HandlerResult) throws -> HandlerResult {

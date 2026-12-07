@@ -82,7 +82,27 @@ extension AggregationsArea {
     /// conversion happens, so a heterogeneous view falls through to the live path), else the
     /// live month series with canonical exclusions and per-date conversion.
     static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let (data, source) = try monthlySummaryData(session, request: request)
+        var issues: [String] = []
+        let target = targetCurrency(request)
+        let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
+        let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
+        let (startDate, endDate) = dateRange(request, &issues)
+        let allTime = boolean(request, "all_time", default: false)
+        try queryIssues(issues)
+        return try monthlySummary(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, allTime: allTime)
+    }
+
+    /// The monthly summary over typed options (ADR-276): the native service passes the values
+    /// directly; the parity envelope keeps the query parse above.
+    static func monthlySummary(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?, allTime: Bool
+    ) throws -> HandlerResult {
+        let (data, source) = try monthlySummaryData(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, allTime: allTime)
         return try envelope(session, data: .object(data), source: source)
     }
 

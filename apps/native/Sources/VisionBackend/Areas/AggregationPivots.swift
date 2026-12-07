@@ -19,6 +19,17 @@ extension AggregationsArea {
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
         let (startDate, endDate) = dateRange(request, &issues)
         try queryIssues(issues)
+        return try recipientInsights(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)
+    }
+
+    /// The insights over typed options (ADR-276): the native service passes the values
+    /// directly; the parity envelope keeps the query parse above.
+    static func recipientInsights(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?
+    ) throws -> HandlerResult {
         let data = try recipientInsightsData(
             session, target: target, excludedCategoryIds: excludedCategoryIds,
             excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)
@@ -240,6 +251,17 @@ extension AggregationsArea {
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
         let (startDate, endDate) = dateRange(request, &issues)
         try queryIssues(issues)
+        return try recipientByYear(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches)
+    }
+
+    /// The per-year recipients over typed options (ADR-276): the native service passes the
+    /// values directly; the parity envelope keeps the query parse above.
+    static func recipientByYear(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
 
             let excl = ExclusionClauses.build(
@@ -404,6 +426,17 @@ extension AggregationsArea {
         let bucketName = bucket(request, "bucket")
         let (startDate, endDate) = dateRange(request, &issues)
         try queryIssues(issues)
+        return try recipientPivot(
+            session, target: target, excludedRecipientIds: excludedRecipientIds, recipientIds: recipientIds,
+            bucketName: bucketName, startDate: startDate, endDate: endDate, caches: caches)
+    }
+
+    /// The recipient pivot over typed options (ADR-276): the native service passes the
+    /// values directly; the parity envelope keeps the query parse above.
+    static func recipientPivot(
+        _ session: BackendSession, target: String, excludedRecipientIds: [Int], recipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        bucketName: String, startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
 
             let excl = ExclusionClauses.build(excludedCategoryIds: [], excludedRecipientIds: excludedRecipientIds)
@@ -498,6 +531,17 @@ extension AggregationsArea {
             issues.append("Use \"all\"; the \"all_tags\" query parameter is no longer supported")
         }
         try queryIssues(issues)
+        return try tagPivot(
+            session, target: target, startDate: startDate, endDate: endDate, bucketName: bucketName,
+            tagIds: tagIds, all: all, caches: caches)
+    }
+
+    /// The tag pivot over typed options (ADR-276): the native service passes the values
+    /// directly; the parity envelope keeps the query parse above.
+    static func tagPivot(
+        _ session: BackendSession, target: String, startDate: String?, endDate: String?,  // lint:allow raw-currency the normalized target currency of the route
+        bucketName: String, tagIds: [Int], all: Bool, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
 
             if !all && tagIds.isEmpty {
@@ -570,6 +614,20 @@ extension AggregationsArea {
             session, data: .object(categoryPivotData(session, request: request, caches: caches)), source: "live")
     }
 
+    /// The category pivot over typed options (ADR-276): the native service passes the values
+    /// directly; the parity envelope keeps the query parse above.
+    static func categoryPivot(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
+        try envelope(
+            session,
+            data: .object(try categoryPivotData(
+                session, target: target, excludedCategoryIds: excludedCategoryIds,
+                excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches)),
+            source: "live")
+    }
+
     /// The route's data alone, for the tax dashboard's in-process call.
     static func categoryPivotData(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
@@ -580,6 +638,17 @@ extension AggregationsArea {
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
         let (startDate, endDate) = dateRange(request, &issues)
         try queryIssues(issues)
+        return try categoryPivotData(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches)
+    }
+
+    /// The category pivot's data over typed options (ADR-276): the native service and the tax
+    /// dashboard pass the values directly; the parity envelope keeps the query parse above.
+    static func categoryPivotData(
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
+    ) throws -> JSObject {
         let build = { () throws -> JSObject in
 
             let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
