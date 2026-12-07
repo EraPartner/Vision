@@ -75,7 +75,7 @@ import VisionNativeCore
         let transport = RoutingAPITransport(backend: .live(database: database))
         try await service.createTag(slug: "Café İstanbul", color: nil)
         let native = try await service.tags().map(\.slug)
-        let url = try #require(URL(string: "http://127.0.0.1:3001/api/tags?active=all"))
+        let url = try #require(URL(string: "http://127.0.0.1:3001/api/tags?active=true"))
         let response = try await transport.send(
             APIRequest(method: .get, url: url, headers: [:], body: nil))
         let parsed = try JSONValue.parse(response.body)

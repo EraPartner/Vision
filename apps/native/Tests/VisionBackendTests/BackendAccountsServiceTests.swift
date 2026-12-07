@@ -32,7 +32,7 @@ import VisionNativeCore
         let (service, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let all = try await service.accounts(active: "all")
-        #expect(all.map(\.name) == ["Main", "Travel", "Old"])
+        #expect(all.map(\.name) == ["Main", "Old", "Travel"])
         let active = try await service.accounts(active: "true")
         #expect(active.map(\.id) == [1, 2].map(AccountID.init(rawValue:)))
     }
