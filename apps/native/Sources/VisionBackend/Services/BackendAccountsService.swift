@@ -154,10 +154,8 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func closeAccount(id: AccountID, balanceHandling: CloseBalanceHandling) async throws {
-        let body = try Self.body(
-            OpenAPIOperations.CloseAccount.Body(balanceHandling: .init(rawValue: balanceHandling.rawValue)))
         _ = try await call { session in
-            try AccountsArea.close(session, id: id, body: body)
+            try AccountsArea.close(session, id: id, handling: balanceHandling.rawValue)
         }
         followUps.scheduleAggregationRefresh()
     }
@@ -173,9 +171,13 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func retagLots(_ request: LotRetagRequest) async throws -> LotRetagReceipt {
-        let body = try Self.body(request)
+        let input = PortfolioTransactionsArea.RetagRequest(
+            transactionIds: request.transactionIds.map(\.rawValue),
+            fromAccountId: request.fromAccountId.rawValue,
+            toAccountId: request.toAccountId?.rawValue,
+            idempotencyKey: request.idempotencyKey)
         return try await call { session in
-            let receipt = try PortfolioTransactionsArea.retag(session, body).data
+            let receipt = try PortfolioTransactionsArea.retag(session, input).data
                 .decode(LotRetagOperation.Response.self)
             return LotRetagReceipt(movedCount: receipt.movedCount)
         }
@@ -194,10 +196,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     /// A typed request body as the area's JS schema reads it.
-    static func body(_ value: some Encodable) throws -> JSValue? {
-        try RequestBody.parseJavaScript(try APIBody.encode(value))
-    }
-
     static func items(of page: HandlerResult) throws -> JSONValue {
         guard let items = page.data["items"] else {
             throw DomainError.internal("the account page lost its shape")

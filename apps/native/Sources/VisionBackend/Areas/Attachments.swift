@@ -59,9 +59,17 @@ enum AttachmentsArea {
 
     /// `GET /transaction/:id`: newest first, unbounded without limit/offset.
     static func list(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let id = try pathId(request)
-        let page = PageParams.optional(
-            limit: request.query("limit"), offset: request.query("offset"), maxLimit: 1000)
+        try list(
+            session,
+            transactionId: try pathId(request),
+            page: PageParams.optional(
+                limit: request.query("limit"), offset: request.query("offset"), maxLimit: 1000))
+    }
+
+    /// The attachment list over its typed transaction and page (ADR-276): the native
+    /// service passes the values directly; the parity envelope keeps the path parse above.
+    static func list(_ session: BackendSession, transactionId: Int, page: PageParams?) throws -> HandlerResult {  // lint:allow raw-id the route's transaction path id, as the wire parse validated it
+        let id = transactionId
         var sql = "SELECT * FROM attachments WHERE transaction_id = ? ORDER BY created_at DESC"
         var arguments: [SQLValue] = [.integer(Int64(id))]
         if let page {
@@ -106,13 +114,11 @@ enum AttachmentsArea {
             guard part.name == "file" else {  // lint:allow string-literal-compare the upload form field name, as multer reads it
                 throw BackendHTTPError.validation("Upload error: Unexpected field")
             }
-            // The middleware's fileFilter: only images and PDFs.
+            // The middleware's fileFilter and `limits.fileSize` run per streamed part.
             guard part.contentType.hasPrefix("image/") || part.contentType == "application/pdf" else {  // lint:allow string-literal-compare the allowed MIME kinds, as the middleware filter reads them
                 throw BackendHTTPError.validation(
                     "Unsupported file type: \(part.contentType). Allowed: images and PDF.")
             }
-            // The middleware's `limits.fileSize`; busboy rejects the file while streaming it,
-            // after the filter has accepted the part.
             guard part.data.count <= maxUploadBytes else {
                 throw BackendHTTPError.validation("Upload error: File too large")
             }
@@ -121,7 +127,30 @@ enum AttachmentsArea {
             throw BackendHTTPError.validation(
                 "No file uploaded. Send a file as multipart/form-data with field name \"file\".")
         }
-        let filename = file.filename ?? ""
+        return try upload(
+            session, transactionId: TransactionID(rawValue: id),
+            file: AttachmentUpload(name: file.filename ?? "", contentType: file.contentType, data: file.data),
+            root: root)
+    }
+
+    /// The upload over the typed attachment payload (ADR-276): the seam's file runs the
+    /// same multer guards — the file filter, the size limit — without a multipart encode;
+    /// the parity envelope keeps the form parse above.
+    static func upload(
+        _ session: BackendSession, transactionId: TransactionID, file: AttachmentUpload, root: String?
+    ) throws -> HandlerResult {
+        // The middleware's fileFilter: only images and PDFs.
+        guard file.contentType.hasPrefix("image/") || file.contentType == "application/pdf" else {  // lint:allow string-literal-compare the allowed MIME kinds, as the middleware filter reads them
+            throw BackendHTTPError.validation(
+                "Unsupported file type: \(file.contentType). Allowed: images and PDF.")
+        }
+        // The middleware's `limits.fileSize`; busboy rejects the file while streaming it,
+        // after the filter has accepted the part.
+        guard file.data.count <= maxUploadBytes else {
+            throw BackendHTTPError.validation("Upload error: File too large")
+        }
+        let id = transactionId.rawValue
+        let filename = file.name
         let sniffed = try verifyAttachmentContent(bytes: file.data, filename: filename)
         guard
             try session.row("SELECT id FROM transactions WHERE id = ?", [.integer(Int64(id))]) != nil
@@ -237,7 +266,12 @@ enum AttachmentsArea {
     static func download(
         _ session: BackendSession, request: InProcessRequest, root: String?
     ) throws -> HandlerResult {
-        let id = try pathId(request)
+        try download(session, id: try pathId(request), root: root)
+    }
+
+    /// The download over its typed attachment id (ADR-276): the native service passes the
+    /// value directly; the parity envelope keeps the path parse above.
+    static func download(_ session: BackendSession, id: Int, root: String?) throws -> HandlerResult {
         guard let row = try session.row("SELECT * FROM attachments WHERE id = ?", [.integer(Int64(id))])
         else {
             throw BackendHTTPError.notFound("Attachment not found")
@@ -272,7 +306,12 @@ enum AttachmentsArea {
     static func delete(
         _ session: BackendSession, request: InProcessRequest, root: String?
     ) throws -> HandlerResult {
-        let id = try pathId(request)
+        try delete(session, id: try pathId(request), root: root)
+    }
+
+    /// The delete over its typed attachment id (ADR-276): the native service passes the
+    /// value directly; the parity envelope keeps the path parse above.
+    static func delete(_ session: BackendSession, id: Int, root: String?) throws -> HandlerResult {
         guard let row = try session.row("SELECT stored_path FROM attachments WHERE id = ?", [.integer(Int64(id))])
         else {
             throw BackendHTTPError.notFound("Attachment not found")

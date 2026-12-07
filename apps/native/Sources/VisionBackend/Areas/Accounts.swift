@@ -1073,11 +1073,13 @@ enum AccountsArea {
     static func close(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
         var rawHandling: JSValue = .string("")
         if let value = body?.objectValue?["balance_handling"], value != .null { rawHandling = value }
-        let balanceHandling = looseText(rawHandling)
-        let handling: String
-        if balanceHandling == "preserve" { handling = "preserve" }  // lint:allow string-literal-compare the two balance_handling labels of accountCloseService
-        else if balanceHandling == "adjustment" { handling = "adjustment" }  // lint:allow string-literal-compare the two balance_handling labels of accountCloseService
-        else {
+        return try close(session, id: id, handling: looseText(rawHandling))
+    }
+
+    /// The close over its typed balance handling (ADR-276): the native service passes the
+    /// label directly; the parity envelope keeps the body parse above.
+    static func close(_ session: BackendSession, id: AccountID, handling: String) throws -> HandlerResult {
+        guard handling == "preserve" || handling == "adjustment" else {  // lint:allow string-literal-compare the two balance_handling labels of accountCloseService
             throw BackendHTTPError.validation(
                 "balance_handling is required and must be 'preserve' or 'adjustment'")
         }

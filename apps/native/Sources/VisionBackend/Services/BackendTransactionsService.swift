@@ -6,8 +6,8 @@ public import VisionNativeCore
 /// areas — the pages and mutations of `TransactionsArea`, the bulk actions, the transfer mark,
 /// the exports and the attachments — Swift values in and out, `DomainError` failures, no
 /// envelope, no path, no status. The mutations schedule the routes' reconcile and view
-/// refills; the areas' route parsers still read a request value the service builds from
-/// typed inputs (`InProcessRequest.make`, ADR-276), until each gets its typed core.
+/// refills; the bodies cross as values at the seam (ADR-276) — the wire parses stay on the
+/// parity envelope.
 public struct BackendTransactionsService: Sendable, TransactionsService, TransactionBulkService,
     TransactionAttachmentsService {
     private let database: BackendDatabase
@@ -29,8 +29,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func transactionPage(_ query: TransactionListQuery, offset: Int) async throws -> TransactionPage {
         try await call { session in
-            let request = try InProcessRequest.make(query.operation(offset: offset))
-            let list = try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            let list = try TransactionsArea.list(session, Self.listQuery(query, offset: offset)).data
                 .decode(OpenAPI.TransactionList.self)
             return TransactionPage(items: list.items, total: list.total)
         }
@@ -38,18 +37,20 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func uncategorisedCount(recipientId: RecipientID?) async throws -> Int {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.GetTransactions(
-                    limit: 1, recipientId: recipientId, active: true, uncategorised: true))
-            return try TransactionsArea.list(session, try TransactionsArea.listQuery(request)).data
+            var list = TransactionsArea.ListQuery()
+            list.filters.recipientId = recipientId
+            list.filters.active = true
+            list.uncategorised = true
+            list.limit = JavaScriptInteger(value: 1)
+            return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).total
         }
     }
 
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         let updated = try await call { session in
-            let request = try InProcessRequest.make(TransactionPatchRequest(id: id, patch: patch))
-            return try TransactionsArea.update(session, id: id, request: request).data
+            let fields = try TransactionsArea.patchFields(JSValue(try JSONValue(encoding: patch)))
+            return try TransactionsArea.update(session, id: id, fields: fields).data
                 .decode(OpenAPI.Transaction.self)
         }
         followUps.scheduleReconcile()
@@ -58,8 +59,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
         let created = try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.CreateTransaction(body: body))
-            return try TransactionsArea.create(session, fields: try TransactionsArea.createFields(request)).data
+            let fields = try TransactionsArea.createFields(JSValue(try JSONValue(encoding: body)))
+            return try TransactionsArea.create(session, fields: fields).data
                 .decode(OpenAPI.Transaction.self)
         }
         followUps.scheduleReconcile()
@@ -78,10 +79,12 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int
     ) async throws -> BulkUpdateResult {
         try await call { session in
-            let request = try InProcessRequest.make(
-                TransactionBulkCategoryRequest(
-                    recipientId: recipientId, categoryId: categoryId, expectedCount: expectedCount))
-            return try TransactionBulkArea.update(session, request: request).data.decode(BulkUpdateResult.self)
+            let body = TransactionBulkCategoryRequest.Body(
+                filter: TransactionBulkCategoryRequest.Body.Filter(recipientId: recipientId),
+                expectedCount: expectedCount,
+                fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
+            return try TransactionBulkArea.update(session, body: JSValue(try JSONValue(encoding: body)))
+                .data.decode(BulkUpdateResult.self)
         }
     }
 
@@ -118,12 +121,10 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         _ format: ExportFormat, query: TransactionExportQuery
     ) async throws -> Data {
         try await call { session in
-            let request: InProcessRequest
-            switch format {
-            case .csv: request = try InProcessRequest.make(query.csv)
-            case .json: request = try InProcessRequest.make(query.json)
-            }
-            let result = try TransactionExportArea.export(session, request: request, format: format.rawValue)
+            let selection = TransactionExportArea.exportSelection(
+                filters: query.filters, search: query.search)
+            let result = try TransactionExportArea.export(
+                session, selection: selection, includeBalance: false, format: format.rawValue)
             guard let file = result.file else { throw DomainError.internal("the export wrote no file") }
             return file
         }
@@ -158,24 +159,24 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
         try await call { session in
-            let request = try InProcessRequest.make(TransactionBulkUpdateRequest(selector: selector, fields: fields))
-            return try TransactionBulkArea.update(session, request: request).data.decode(BulkUpdateResult.self)
+            let body = JSValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
+            return try TransactionBulkArea.update(session, body: body).data.decode(BulkUpdateResult.self)
         }
     }
 
     public func bulkDelete(_ selector: BulkSelector) async throws -> BulkDeleteResult {
         let root = await awaitSelfAttachmentsRoot()
         return try await call { session in
-            let request = try InProcessRequest.make(TransactionBulkDeleteRequest(selector: selector))
-            return try TransactionBulkArea.delete(session, request: request, root: root)
+            let body = JSValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
+            return try TransactionBulkArea.delete(session, body: body, root: root)
                 .data.decode(BulkDeleteResult.self)
         }
     }
 
     public func bulkExport(_ selector: BulkSelector, format: ExportFormat) async throws -> BulkExportFile {
         try await call { session in
-            let request = try InProcessRequest.make(TransactionBulkExportRequest(selector: selector, format: format))
-            let result = try TransactionExportArea.bulkExport(session, request: request)
+            let body = JSValue(try JSONValue(encoding: BulkRequestBody(selector: selector, format: format)))
+            let result = try TransactionExportArea.bulkExport(session, body: body)
             guard let file = result.file else { throw DomainError.internal("the export wrote no file") }
             let count = result.headers["X-Exported-Count"].flatMap {
                 Int($0.trimmingCharacters(in: .whitespaces))
@@ -186,19 +187,18 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func bulkTag(ids: [TransactionID], add: [String], remove: [String]) async throws -> OpenAPI.BulkTagResult {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.BulkTagTransactions(
-                    body: OpenAPI.BulkTagRequest(transactionIds: ids, addSlugs: add, removeSlugs: remove)))
-            return try TransactionBulkArea.tag(session, request: request).data
+            return try TransactionBulkArea.tag(
+                session,
+                ids: ids.map { JSValue.number(Double($0.rawValue)) },
+                add: add.map(JSValue.string),
+                remove: remove.map(JSValue.string)).data
                 .decode(OpenAPI.BulkTagResult.self)
         }
     }
 
     public func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws {
         try await call { session in
-            let request = try InProcessRequest.make(
-                OpenAPIOperations.MarkTransfer(body: .init(aId: first, bId: second)))
-            _ = try TransfersArea.mark(session, request: request)
+            _ = try TransfersArea.mark(session, aId: first, bId: second)
         }
         followUps.scheduleReconcile()
     }
@@ -216,8 +216,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func attachments(transactionId: TransactionID) async throws -> [OpenAPI.Attachment] {
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.GetTransactionAttachments(id: transactionId))
-            return try AttachmentsArea.list(session, request: request).data
+            try AttachmentsArea.list(session, transactionId: transactionId.rawValue, page: nil).data
                 .decode(OpenAPIOperations.GetTransactionAttachments.Response.self).items
         }
     }
@@ -227,17 +226,15 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     ) async throws -> OpenAPI.Attachment {
         let root = await awaitSelfAttachmentsRoot()
         return try await call { session in
-            let request = try InProcessRequest.make(AttachmentUploadRequest(transactionId: transactionId, file: file))
-            return try AttachmentsArea.upload(session, request: request, root: root).data
-                .decode(OpenAPI.Attachment.self)
+            return try AttachmentsArea.upload(session, transactionId: transactionId, file: file, root: root)
+                .data.decode(OpenAPI.Attachment.self)
         }
     }
 
     public func downloadAttachment(id: AttachmentID) async throws -> Data {
         let root = await awaitSelfAttachmentsRoot()
         return try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.DownloadAttachment(id: id))
-            let result = try AttachmentsArea.download(session, request: request, root: root)
+            let result = try AttachmentsArea.download(session, id: id.rawValue, root: root)
             guard let file = result.file else { throw DomainError.internal("the attachment wrote no file") }
             return file
         }
@@ -246,12 +243,59 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func deleteAttachment(id: AttachmentID) async throws {
         let root = await awaitSelfAttachmentsRoot()
         try await call { session in
-            let request = try InProcessRequest.make(OpenAPIOperations.DeleteAttachment(id: id))
-            _ = try AttachmentsArea.delete(session, request: request, root: root)
+            _ = try AttachmentsArea.delete(session, id: id.rawValue, root: root)
         }
     }
 
     // MARK: - The seam's helpers
+
+    /// The list query over the screen's typed filters (ADR-276): the same normalizations the
+    /// query parse applies — the 200-unit search slice, the slug list, the unsigned absolute
+    /// amounts, the Needs-category clearing — over the values the seam already holds.
+    private static func listQuery(_ query: TransactionListQuery, offset: Int) -> TransactionsArea.ListQuery {
+        var filters = TransactionWhere()
+        filters.transactionId = query.filters.transactionId
+        filters.startDate = query.filters.startDate.map(\.description)
+        filters.endDate = query.filters.endDate.map(\.description)
+        filters.accountId = query.filters.accountId
+        filters.bankAccount = query.filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
+        filters.categoryId = query.filters.categoryId
+        filters.categoryIds = query.filters.categoryIds.map { $0.map(\.rawValue) }
+        filters.recipientId = query.filters.recipientId
+        filters.search = query.search.isEmpty
+            ? nil : String(decoding: Array(query.search.utf16.prefix(200)), as: UTF16.self)
+        filters.active = !query.includeExcluded
+        filters.transactionType = query.filters.transactionType?.rawValue
+        let signed = query.filters.amountSigned
+        filters.amountSigned = signed
+        if let min = query.filters.amountMin {
+            let number = NSDecimalNumber(decimal: min).doubleValue
+            filters.amountMin = signed ? number : abs(number)
+        }
+        if let max = query.filters.amountMax {
+            let number = NSDecimalNumber(decimal: max).doubleValue
+            filters.amountMax = signed ? number : abs(number)
+        }
+        if let tags = query.filters.tags {
+            let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
+                .map { JavaScriptWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+            filters.tagSlugs = slugs.isEmpty ? nil : slugs
+        }
+        var list = TransactionsArea.ListQuery()
+        list.filters = filters
+        list.sortBy = query.sort?.key
+        list.sortDir = query.sort.map { $0.ascending ? "asc" : "desc" }
+        list.includeBalance = true
+        list.uncategorised = query.filters.uncategorised
+        list.limit = JavaScriptInteger(value: Double(query.pageSize))
+        list.offset = JavaScriptInteger(value: Double(offset))
+        if list.uncategorised {
+            list.filters.categoryId = nil
+            list.filters.categoryIds = nil
+            list.filters.active = true
+        }
+        return list
+    }
 
     private func awaitSelfAttachmentsRoot() async -> String? {
         await database.attachmentsDirectory
@@ -265,7 +309,4 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         }
     }
 
-    static func parsed(_ body: Data) throws -> JSValue? {
-        try RequestBody.parseJavaScript(body)
-    }
 }

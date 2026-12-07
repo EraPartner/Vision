@@ -245,6 +245,35 @@ enum TransactionExportArea {
         ])
     }
 
+    /// The transactions screen's typed selection (ADR-276): the same normalizations the
+    /// query parse applies — the 200-unit search slice, the unsigned absolute amounts — over
+    /// the URL export's filters, without the tag and Needs-category filters it drops.
+    static func exportSelection(filters: TransactionFilters, search: String) -> TransactionWhere {
+        var selection = TransactionWhere()
+        selection.transactionId = filters.transactionId
+        selection.startDate = filters.startDate.map(\.description)
+        selection.endDate = filters.endDate.map(\.description)
+        selection.accountId = filters.accountId
+        selection.bankAccount = filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
+        selection.categoryId = filters.categoryId
+        selection.categoryIds = filters.categoryIds.map { $0.map(\.rawValue) }
+        selection.recipientId = filters.recipientId
+        selection.search = search.isEmpty ? nil : String(decoding: Array(search.utf16.prefix(200)), as: UTF16.self)
+        selection.active = true
+        selection.transactionType = filters.transactionType?.rawValue
+        let signed = filters.amountSigned
+        selection.amountSigned = signed
+        if let min = filters.amountMin {
+            let number = NSDecimalNumber(decimal: min).doubleValue
+            selection.amountMin = signed ? number : abs(number)
+        }
+        if let max = filters.amountMax {
+            let number = NSDecimalNumber(decimal: max).doubleValue
+            selection.amountMax = signed ? number : abs(number)
+        }
+        return selection
+    }
+
     /// The export screen's typed selection (ADR-276): the same comma-join, trims and list
     /// clamps the query parse applies, over the values the service already holds. The
     /// days are the screen's `YYYY-MM-DD` values, the ids its category ids.
@@ -268,7 +297,14 @@ enum TransactionExportArea {
     /// `bulk-export`: the body of the bulk actions, the `format` shape and the selector
     /// resolution, answering with the `X-Exported-Count` of the selection.
     static func bulkExport(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let body = try TransactionBulkArea.bulkBody(request)
+        try bulkExport(session, body: try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The bulk export over the typed selector's value (ADR-276): the native service hands
+    /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
+    /// above.
+    static func bulkExport(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+        let body = try TransactionBulkArea.bulkBody(body)
         let raw = body.raw
         var format = "csv"
         if let value = raw["format"], value != .null {

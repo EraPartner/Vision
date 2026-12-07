@@ -680,7 +680,13 @@ enum TransactionsArea {
     /// `createTransactionSchema`: the leaf checks in shape order, then the superRefine
     /// checks (zod collects both, reading a failed leaf as undefined).
     static func createFields(_ request: InProcessRequest) throws -> JSObject {
-        let body = try RequestBody.parseJavaScript(request.body)
+        try createFields(try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The create body's typed crossing (ADR-276): the native service hands the encoded
+    /// body's value to the same parse — no JSON text; the parity envelope keeps the byte
+    /// parse above.
+    static func createFields(_ body: JSValue?) throws -> JSObject {
         guard case .object(var object)? = body ?? .object(JSObject()) else {
             throw BackendHTTPError.validation(
                 "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
@@ -989,7 +995,13 @@ enum TransactionsArea {
     /// `normalizeTransactionPatchFields` + `patchTransactionSchema`: the read-only keys
     /// strip, the `date` remap, then the leaf checks in shape order.
     static func patchFields(_ request: InProcessRequest) throws -> JSObject {
-        let body = try RequestBody.parseJavaScript(request.body)
+        try patchFields(try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The patch body's typed crossing (ADR-276): the native service hands the encoded
+    /// patch's value to the same parse — no JSON text; the parity envelope keeps the byte
+    /// parse above.
+    static func patchFields(_ body: JSValue?) throws -> JSObject {
         guard case .object(var object)? = body ?? .object(JSObject()) else {
             throw BackendHTTPError.validation(
                 "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
@@ -1067,7 +1079,15 @@ enum TransactionsArea {
     static func update(
         _ session: BackendSession, id: TransactionID, request: InProcessRequest
     ) throws -> HandlerResult {
-        var fields = try patchFields(request)
+        try update(session, id: id, fields: try patchFields(request))
+    }
+
+    /// The update over its typed patch fields (ADR-276): the native service hands the
+    /// parsed fields directly; the parity envelope keeps the body parse above.
+    static func update(
+        _ session: BackendSession, id: TransactionID, fields: JSObject
+    ) throws -> HandlerResult {
+        var fields = fields
         // `resolveRecipientIdByName` / `resolveCategoryIdByName` — only when the id is
         // nullish (not merely falsy), as the service reads it.
         if let name = orNull(fields["recipient_name"]), fields["recipient_id"] == nil

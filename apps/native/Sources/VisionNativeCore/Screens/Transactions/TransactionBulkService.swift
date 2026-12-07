@@ -188,10 +188,16 @@ public struct BulkUpdateFields: Equatable, Sendable {
 }
 
 /// The JSON of a bulk request: the selector and the action's own fields.
-struct BulkRequestBody: Encodable {
-    let selector: BulkSelector
-    var fields: BulkUpdateFields?
-    var format: ExportFormat?
+public struct BulkRequestBody: Encodable, Sendable {
+    public let selector: BulkSelector
+    public var fields: BulkUpdateFields?
+    public var format: ExportFormat?
+
+    public init(selector: BulkSelector, fields: BulkUpdateFields? = nil, format: ExportFormat? = nil) {
+        self.selector = selector
+        self.fields = fields
+        self.format = format
+    }
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: BulkBodyKeys.self)

@@ -1553,7 +1553,12 @@ extension PortfolioTransactionsArea {
 
     /// `retagPortfolioTransactions`: the compare-and-set write with both history guards.
     static func retag(_ session: BackendSession, _ body: JSValue?) throws -> HandlerResult {
-        let request = try parseRetagBody(body)
+        try retag(session, try parseRetagBody(body))
+    }
+
+    /// The re-tag over its typed request (ADR-276): the native service passes the ids and
+    /// accounts directly; the parity envelope keeps the body parse above.
+    static func retag(_ session: BackendSession, _ request: RetagRequest) throws -> HandlerResult {
         let receipt = try session.transaction { () throws -> JSONValue in
             let ids = request.transactionIds.sorted()
             // The destination must be an active portfolio account.

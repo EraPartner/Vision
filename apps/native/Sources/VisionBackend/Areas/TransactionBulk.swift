@@ -48,7 +48,13 @@ enum TransactionBulkArea {
     /// message; the slug arrays default to empty. A type-mismatch issue is fatal in zod 4 —
     /// it skips the superRefine; a length issue does not.
     static func tagBody(_ request: InProcessRequest) throws -> (ids: [JSValue], add: [JSValue], remove: [JSValue]) {
-        let body = try RequestBody.parseJavaScript(request.body)
+        try tagBody(try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The tag body's typed crossing (ADR-276): the native service hands the encoded body's
+    /// value to the same parse — no JSON text; the parity envelope keeps the byte parse
+    /// above.
+    static func tagBody(_ body: JSValue?) throws -> (ids: [JSValue], add: [JSValue], remove: [JSValue]) {
         guard case .object(let object)? = body else {
             throw BackendHTTPError.validation(
                 "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
@@ -106,6 +112,15 @@ enum TransactionBulkArea {
     /// transaction, with the junction counts the route answers.
     static func tag(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
         let (idValues, addSlugs, removeSlugs) = try tagBody(request)
+        return try tag(session, ids: idValues, add: addSlugs, remove: removeSlugs)
+    }
+
+    /// The bulk tag over its typed lists (ADR-276): the native service hands the ids and
+    /// slugs as values; the parity envelope keeps the body parse above.
+    static func tag(_ session: BackendSession, ids: [JSValue], add: [JSValue], remove: [JSValue]) throws -> HandlerResult {
+        let idValues = ids
+        let addSlugs = add
+        let removeSlugs = remove
 
         // `validateInt4Ids`: a non-id element fails the whole request before any write.
         var txIds: [Int] = []
@@ -194,9 +209,16 @@ enum TransactionBulkArea {
     /// The bulk body's raw object (`z.preprocess((body) => body ?? {})` then `z.object`): the
     /// ids, the filter and `expected_count` read as the TypeScript schema leaves them.
     static func bulkBody(_ request: InProcessRequest) throws -> (raw: JSObject, ids: JSValue?, filter: JSValue?, expected: JSValue?) {
+        try bulkBody(try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The bulk body's typed crossing (ADR-276): the native service hands the encoded
+    /// selector's value to the same read — no JSON text; the parity envelope keeps the byte
+    /// parse above.
+    static func bulkBody(_ body: JSValue?) throws -> (raw: JSObject, ids: JSValue?, filter: JSValue?, expected: JSValue?) {
         // `z.preprocess((body) => body ?? {})`: no body or a JSON null is an empty
         // selector, which the selector validation answers.
-        guard let body = try RequestBody.parseJavaScript(request.body) else {
+        guard let body else {
             return (JSObject(), nil, nil, nil)
         }
         guard case .object(let object) = body else {
@@ -281,7 +303,14 @@ enum TransactionBulkArea {
 
     /// `bulkUpdateTransactions`: FK checks up front, one shared SET in one write transaction.
     static func update(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let body = try bulkBody(request)
+        try update(session, body: try RequestBody.parseJavaScript(request.body))
+    }
+
+    /// The bulk update over the typed selector's value (ADR-276): the native service hands
+    /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
+    /// above.
+    static func update(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+        let body = try bulkBody(body)
         let fields = try updateFields(body.raw["fields"])
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
@@ -344,7 +373,14 @@ enum TransactionBulkArea {
     /// `bulkDeleteTransactions`: the planned-execution guard and the hard delete in one write
     /// transaction, with the attachment files removed best-effort after the commit.
     static func delete(_ session: BackendSession, request: InProcessRequest, root: String?) throws -> HandlerResult {
-        let body = try bulkBody(request)
+        try delete(session, body: try RequestBody.parseJavaScript(request.body), root: root)
+    }
+
+    /// The bulk delete over the typed selector's value (ADR-276): the native service hands
+    /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
+    /// above.
+    static func delete(_ session: BackendSession, body: JSValue?, root: String?) throws -> HandlerResult {
+        let body = try bulkBody(body)
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
             session, ids: body.ids, filter: body.filter, allowEmpty: expected != nil)
