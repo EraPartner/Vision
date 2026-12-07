@@ -16,6 +16,10 @@ enum AppRuntime {
     /// the `VISION_NATIVE_VARIANT` build setting writes.
     static let variant = NativeVariant.fromInfoPlist(
         Bundle.main.object(forInfoDictionaryKey: NativeVariant.infoPlistKey))
+    /// The app's in-process backend with the dependencies its native screen services share
+    /// with the envelope routes (ADR-275): one database, one response-cache set, one
+    /// view refresher, one follow-ups funnel.
+    static let appBackend = InProcessBackend.liveForApp(database: AppRuntime.backendDatabase)
     /// The in-process Swift backend's connection (ADR-270, ADR-272); the runtime suspends it
     /// while the database file is busy (migration, backup, restore) and resumes it afterwards.
     static let backendDatabase = BackendDatabase()

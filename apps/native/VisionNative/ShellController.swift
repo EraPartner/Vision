@@ -92,7 +92,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// Every operation the app calls runs in-process (ADR-272, ADR-275); a request no
     /// operation serves fails as backend-unavailable.
     private static func routingTransport() -> RoutingAPITransport {
-        RoutingAPITransport(backend: InProcessBackend.live(database: AppRuntime.backendDatabase))
+        RoutingAPITransport(backend: AppRuntime.appBackend.backend)
     }
 
     private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
@@ -100,6 +100,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         let inspected = NativeAPIInspectorTransport(base: transport, inspector: apiInspector)
         let fenced = NativeSessionAPITransport(base: inspected, streamBase: transport, session: session ?? dataSession)
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
+    }
+
+    /// The native accounts service (ADR-275 phase 1): the accounts screens act through the
+    /// in-process areas, sharing the routes' follow-ups and response caches.
+    private static func accountsService() -> BackendAccountsService {
+        BackendAccountsService(dependencies: AppRuntime.appBackend)
     }
 
     /// The native settings service (ADR-275 phase 1): the settings screens read and write
@@ -437,7 +443,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             imports: imports,
             transactions: transactions,
             // `/accounts` converts its subtotals with the same shared rates cache.
-            accounts: AccountsModel(service: client, rates: rates),
+            accounts: AccountsModel(service: Self.accountsService(), rates: rates),
             categories: CategoriesModel(service: client),
             recipients: RecipientsModel(service: client),
             home: HomeModel(

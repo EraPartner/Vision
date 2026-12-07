@@ -348,7 +348,12 @@ enum AccountsArea {
     /// subtotals (ledger cash plus the portfolio summary's position value) and the net-cash line.
     /// A partition without a rate is left out and its account is counted as unconverted.
     static func accountTotals(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let target = try totalsCurrency(request)
+        try accountTotals(session, target: try totalsCurrency(request))
+    }
+
+    /// The totals over a typed target currency (ADR-275): the route parses the query, the
+    /// native service passes the code.
+    static func accountTotals(_ session: BackendSession, target: String) throws -> HandlerResult {
         let rates = try latestRatesToEur(session)
         var accounts: [TotalsAccount] = []
         for row in try getAllRows(session, active: nil, page: nil) {
