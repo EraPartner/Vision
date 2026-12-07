@@ -402,8 +402,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         let taxService = Self.homeService()
         let tax = TaxScreens(
-            computations: taxService, dashboard: taxService, settings: taxService, widgets: taxService,
-            deductions: taxService, categories: Self.categoriesService())
+            computations: taxService, dashboard: taxService, settings: taxService,
+            widgetService: taxService, deductionService: taxService,
+            categories: Self.categoriesService())
         let analysis = AnalysisScreens(
             service: Self.analysisService(),
             sqlRead: { [weak self] in

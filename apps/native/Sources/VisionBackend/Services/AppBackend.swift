@@ -9,9 +9,9 @@ public extension InProcessBackend {
     struct AppDependencies: Sendable {
         public let database: BackendDatabase
         public let backend: InProcessBackend
-        public let followUps: LedgerFollowUps
+        let followUps: LedgerFollowUps
         public let caches: BackendResponseCaches
-        public let views: MaterializedViewRefresher
+        let views: MaterializedViewRefresher
         /// The provider fetcher the AI and market areas share with the envelope routes.
         let fetcher: any ProviderFetching
 

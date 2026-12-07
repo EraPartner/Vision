@@ -84,7 +84,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         -> ResearchSnapshot<ResearchChartData>
     {
         let result = Self.respond(
-            await stack.fetch(
+            try await stack.fetch(
                 .chart, symbol: symbol, assetClass: assetClass,
                 range: range.isEmpty ? "1mo" : range),
             empty: ResearchReadsArea.emptyChart)
@@ -96,7 +96,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     > {
         let fetched = await stack.fetchFundamentals(symbol: symbol, assetClass: assetClass)
         if fetched.source == .unavailable {
-            return .init(data: nil, meta: .init(raw: snapshotMeta(["provider": .null, "source": .string(
+            return .init(data: nil, meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
                 ResearchStack.Source.unavailable.rawValue)])))
         }
         let fundamentals = fetched.data ?? .null
@@ -115,12 +115,12 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchAnalyst(symbol: String) async throws -> ResearchSnapshot<ResearchAnalystData?> {
-        let result = Self.respond(await stack.fetch(.analyst, symbol: symbol, assetClass: nil), empty: nil)
+        let result = Self.respond(try await stack.fetch(.analyst, symbol: symbol, assetClass: nil), empty: nil)
         return try Self.snapshot(result, ResearchAnalystData?.self)
     }
 
     public func researchNews(symbol: String) async throws -> ResearchSnapshot<ResearchNewsData> {
-        let result = Self.respond(await stack.fetch(.news, symbol: symbol), empty: ResearchReadsArea.emptyNews)
+        let result = Self.respond(try await stack.fetch(.news, symbol: symbol), empty: ResearchReadsArea.emptyNews)
         return try Self.snapshot(result, ResearchNewsData.self)
     }
 
@@ -327,7 +327,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         guard !query.isEmpty else {
             return .init(
                 data: try JSONValue.object(["items": .array([])]).decode(ResearchMacroSearchData.self),
-                meta: .init(raw: snapshotMeta(["provider": .null, "source": .string(
+                meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
                     ResearchStack.Source.live.rawValue)])))
         }
         let result = await stack.searchMacro(query)
@@ -400,7 +400,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             }
             let total = try TagsArea.countValue(
                 try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"), "dossier count")
-            return HandlerResult(
+            return try HandlerResult(
                 data: .object([
                     "items": .array(items), "total": .int(total),
                     "limit": .int(page.limit), "offset": .int(page.offset),
@@ -410,7 +410,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func getDossier(id: ResearchDossierID) async throws -> ResearchDossier {
         try await call { session in
-            HandlerResult(data: .object(try ResearchDossiersArea.hydrate(
+            try HandlerResult(data: .object(try ResearchDossiersArea.hydrate(
                 session, try ResearchDossiersArea.getRow(session, id: id.rawValue)
             ))).data.decode(ResearchDossier.self)
         }
@@ -453,7 +453,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 try ResearchDossiersArea.replaceLinks(session, dossier: id, entries: entries)
                 return inserted
             }
-            return HandlerResult(data: .object(try ResearchDossiersArea.hydrate(session, created)))
+            return try HandlerResult(data: .object(try ResearchDossiersArea.hydrate(session, created)))
                 .data.decode(ResearchDossier.self)
         }
     }
@@ -463,9 +463,10 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     {
         var body = content.payload
         body["expectedVersion"] = .number(Decimal(expectedVersion))
+        let payload = body
         return try await call { session in
             let request = try NativeRequest.make(
-                ResearchRequest<OpenAPIOperations.UpdateResearchDossier, JSONValue>(OpenAPIOperations.UpdateResearchDossier.self, parameters: ["id": id.rawValue], body: body))
+                ResearchRequest<OpenAPIOperations.UpdateResearchDossier, JSONValue>(OpenAPIOperations.UpdateResearchDossier.self, parameters: ["id": id.rawValue], body: payload))
             guard var parsed = try ResearchDossiersArea.parse(
                 ResearchDossiersArea.updateSchema,
                 try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
@@ -479,7 +480,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             }
             parsed["expectedVersion"] = nil
             var normalized = try ResearchDossiersArea.normalizeContent(.object(parsed))
-            return HandlerResult(
+            return try HandlerResult(
                 data: .object(
                     try ResearchDossiersArea.writeVersion(
                         session, id: id.rawValue, expectedVersion: Int(expected), content: &normalized))
@@ -536,7 +537,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             else { throw ResearchDossiersArea.versionNotFound }
             var content = try ResearchDossiersArea.normalizeContent(
                 JSValue.parse(try snapshot.text("snapshot_json")))
-            return HandlerResult(
+            return try HandlerResult(
                 data: .object(
                     try ResearchDossiersArea.writeVersion(
                         session, id: id.rawValue, expectedVersion: Int(expected), content: &content))
@@ -549,7 +550,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             if let id {
                 let item = try ResearchDossiersArea.exportItem(
                     session, row: try ResearchDossiersArea.getRow(session, id: id.rawValue))
-                return HandlerResult(
+                return try HandlerResult(
                     data: .object([
                         "schemaVersion": .int(1),
                         "exportedAt": .string(AnalysisFinancialDatasets.nowISO(session)),
@@ -564,7 +565,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             let dossiers = try rows.map { row in
                 JSONValue.object(try ResearchDossiersArea.exportItem(session, row: row))
             }
-            return HandlerResult(
+            return try HandlerResult(
                 data: .object([
                     "schemaVersion": .int(1),
                     "exportedAt": .string(AnalysisFinancialDatasets.nowISO(session)),

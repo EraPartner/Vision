@@ -108,7 +108,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             let target = try ExposureArea.currencyQuery(request)
             let summary = try PortfolioSummaryService.summary(session, target: target)
             let stored = try ExposureArea.sources(session)
-            return HandlerResult(data: .object(try ExposureArea.aggregate(summary, stored))).data
+            return try HandlerResult(data: .object(try ExposureArea.aggregate(summary, stored))).data
                 .decode(PortfolioExposureData.self)
         }
     }
@@ -332,7 +332,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioClassifications() async throws -> OpenAPI.PortfolioExposureClassifications {
         try await call { session in
-            HandlerResult(data: .object(try ExposureArea.classifications(session))).data
+            try HandlerResult(data: .object(try ExposureArea.classifications(session))).data
                 .decode(OpenAPI.PortfolioExposureClassifications.self)
         }
     }
@@ -465,7 +465,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 ])
             let (year, currency) = try BelgianTaxArea.portfolioOptions(request)
             return try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: currency)
-                .decode(PortfolioTaxDashboard.self)
+                .envelopeValue.decode(PortfolioTaxDashboard.self)
         }
         try result.validate(year: year, currency: currency)
         return result

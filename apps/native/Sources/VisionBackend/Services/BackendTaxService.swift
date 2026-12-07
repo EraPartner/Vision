@@ -14,7 +14,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
         try await call { session in
             let request = try NativeRequest.make(OpenAPIOperations.GetBelgianTaxOverview(year: year))
             return try BelgianTaxArea.taxOverview(session, year: try BelgianTaxArea.overviewYear(request))
-                .decode(OpenAPI.BelgianTaxOverview.self)
+                .envelopeValue.decode(OpenAPI.BelgianTaxOverview.self)
         }
     }
 
@@ -23,7 +23,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     {
         let request = try NativeRequest.make(OpenAPIOperations.ComputeBelgianTax(body: .init(household: household)))
         let body = try BelgianTaxArea.computeBody(try RequestBody.parseJavaScript(request.body))
-        return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
+        return try BelgianTaxArea.compute(body).envelopeValue.decode(OpenAPI.BelgianTaxComputation.self)
     }
 
     // MARK: - TaxDashboardService
@@ -34,7 +34,8 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
             if let year { items.append(URLQueryItem(name: "year", value: String(year))) }
             let request = try NativeRequest.make(OpenAPIOperations.GetBelgianTaxDashboard(), query: items)
             let options = try BelgianTaxArea.dashboardOptions(request)
-            return try BelgianTaxArea.taxDashboard(session, options: options).decode(TaxDashboardData.self)
+            return try BelgianTaxArea.taxDashboard(session, options: options).envelopeValue
+                .decode(TaxDashboardData.self)
         }
     }
 

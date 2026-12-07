@@ -150,7 +150,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
+            guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
                 throw DomainError.internal("the setting record lost its shape")
             }
             return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
@@ -165,7 +165,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
                 let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue
+            guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue
                 != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
             return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
