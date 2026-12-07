@@ -52,6 +52,62 @@ enum TagsArea {
         }
     }
 
+    // MARK: - The typed core (ADR-275)
+
+    /// The create-or-reactivate outcome as typed values: the tag as the screens hold it, and
+    /// whether it was created or reactivated (an inactive tag that came back).
+    struct TagCreateResult: Equatable, Sendable {
+        let tag: TagRow
+        let created: Bool
+        let reactivated: Bool
+        /// The inactive tag's transaction references, reported when it reactivates.
+        let junctionCount: Int
+    }
+
+    /// The active tags, in the list's order (the picker's `useTags({ is_active: true })`).
+    static func activeTags(_ session: BackendSession) throws -> [TagRow] {
+        try session.rows("SELECT * FROM tags WHERE is_active = 1 ORDER BY slug").map(TagRow.init)
+    }
+
+    /// `createOrReactivate` as the typed core (ADR-275): the screens' create, without the
+    /// envelope. `DomainError.validation` for a slug that normalizes to nothing.
+    static func createTag(_ session: BackendSession, slug: String, color: String?) throws -> TagCreateResult {
+        let normalized = slugify(slug)
+        if normalized.isEmpty {
+            throw DomainError.validation("slug is empty after normalization")
+        }
+
+        let preexisting = try session.row("SELECT * FROM tags WHERE slug = ?", [.text(normalized)]).map(TagRow.init)
+        let wasInactive = preexisting.map { !$0.isActive } ?? false
+        var junctionCount = 0
+        if let preexisting, wasInactive {
+            let count = try session.row(
+                "SELECT CAST(COUNT(*) AS TEXT) AS count FROM transaction_tags WHERE tag_id = ?",
+                [.integer(Int64(preexisting.id.rawValue))])
+            junctionCount = try countValue(count, "tag reference count")
+        }
+
+        // `findOrCreateBySlug`: SQLite has no `xmax`, so the existence read runs first, in
+        // the same transaction as the upsert.
+        let (tag, existed) = try session.transaction { () throws -> (TagRow, Bool) in
+            let existing = try session.row("SELECT * FROM tags WHERE slug = ?", [.text(normalized)])
+            guard
+                let row = try session.row(
+                    """
+                    INSERT INTO tags (slug, color) VALUES (?, ?) ON CONFLICT (slug) DO UPDATE SET is_active = 1, \
+                    color = COALESCE(tags.color, EXCLUDED.color), updated_at = now() RETURNING *
+                    """,
+                    [.text(normalized), color.map(SQLValue.text) ?? .null])
+            else { throw SQLRowDecodingError(column: "tags", problem: "the tag upsert returned no row") }
+            return (try TagRow(row), existing != nil)
+        }
+
+        // `reactivated` is true only when an inactive tag came back; an already active tag is
+        // neither created nor reactivated (Astra report 1, finding 67).
+        return TagCreateResult(
+            tag: tag, created: !existed, reactivated: existed && wasInactive, junctionCount: junctionCount)
+    }
+
     // MARK: - GET /api/tags
 
     static func list(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> HandlerResult {
@@ -94,46 +150,21 @@ enum TagsArea {
         return OpenAPI.TagCreate(slug: slug, color: color)
     }
 
-    /// `createOrReactivate`: 201 for a new or a reactivated inactive tag, 200 for an active
-    /// one that already existed.
+    /// `createOrReactivate` over the typed core (ADR-275): 201 for a new or a reactivated
+    /// inactive tag, 200 for an active one that already existed.
     static func create(_ session: BackendSession, _ body: OpenAPI.TagCreate) throws -> HandlerResult {
-        let slug = slugify(body.slug)
-        if slug.isEmpty { throw BackendHTTPError.validation("slug is empty after normalization") }
-
-        let preexisting = try session.row("SELECT * FROM tags WHERE slug = ?", [.text(slug)]).map(TagRow.init)
-        let wasInactive = preexisting.map { !$0.isActive } ?? false
-        var junctionCount = 0
-        if let preexisting, wasInactive {
-            let count = try session.row(
-                "SELECT CAST(COUNT(*) AS TEXT) AS count FROM transaction_tags WHERE tag_id = ?",
-                [.integer(Int64(preexisting.id.rawValue))])
-            junctionCount = try countValue(count, "tag reference count")
+        let result: TagCreateResult
+        do {
+            result = try TagsArea.createTag(session, slug: body.slug, color: body.color)
+        } catch let domain as DomainError {
+            throw BackendHTTPError(domain)
         }
-
-        // `findOrCreateBySlug`: SQLite has no `xmax`, so the existence read runs first, in
-        // the same transaction as the upsert.
-        let (tag, existed) = try session.transaction { () throws -> (TagRow, Bool) in
-            let existing = try session.row("SELECT * FROM tags WHERE slug = ?", [.text(slug)])
-            guard
-                let row = try session.row(
-                    """
-                    INSERT INTO tags (slug, color) VALUES (?, ?) ON CONFLICT (slug) DO UPDATE SET is_active = 1, \
-                    color = COALESCE(tags.color, EXCLUDED.color), updated_at = now() RETURNING *
-                    """,
-                    [.text(slug), body.color.map(SQLValue.text) ?? .null])
-            else { throw SQLRowDecodingError(column: "tags", problem: "the tag upsert returned no row") }
-            let tag = try TagRow(row)
-            return (tag, existing != nil)
-        }
-
-        // `reactivated` is true only when an inactive tag came back; an already active tag is
-        // neither created nor reactivated (Astra report 1, finding 67).
-        var data = tag.json
-        data["reactivated"] = .bool(existed && wasInactive)
-        if existed && wasInactive { data["reactivated_junction_count"] = .int(junctionCount) }
-        data["created"] = .bool(!existed)
+        var data = result.tag.json
+        data["reactivated"] = .bool(result.reactivated)
+        if result.reactivated { data["reactivated_junction_count"] = .int(result.junctionCount) }
+        data["created"] = .bool(result.created)
         data["links"] = .array([])
-        return HandlerResult(status: existed && !wasInactive ? 200 : 201, data: .object(data))
+        return HandlerResult(status: result.created || result.reactivated ? 201 : 200, data: .object(data))
     }
 
     /// `parseInt(row.count, 10)` of a `CAST(COUNT(*) AS TEXT)` row.

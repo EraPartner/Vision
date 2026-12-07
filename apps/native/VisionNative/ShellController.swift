@@ -102,6 +102,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
     }
 
+    /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
+    /// service; the other lists still go through the generated client until their areas move.
+    private static func pickerService(client: APIClient) -> any PickerDataService {
+        ShellPickerService(client: client, tags: NativeTagsService(database: AppRuntime.backendDatabase))
+    }
+
     private func makeShellModel(initialRoute: NativeRoute = .home) -> NativeShellModel {
         hasMadeShellModel = true
         let client = apiClient
@@ -268,14 +274,15 @@ final class ShellController: NSObject, NSWindowDelegate {
         // The rates page and the planned payments page share one rates cache, like the web's
         // shared query key.
         let rates = ExchangeRatesModel(service: client)
-        let imports = ImportsModel(service: client, exports: client, review: client, pickers: client)
+        let pickers = Self.pickerService(client: client)
+        let imports = ImportsModel(service: client, exports: client, review: client, pickers: pickers)
         // `downloadBlob`: the export asks where to save, under the web's file name.
         imports.export.save = { [weak self] data, name in
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
         }
         let transactions = TransactionsModel(
-            service: client, attachments: client, pickers: client, bulk: client, splits: client)
+            service: client, attachments: client, pickers: pickers, bulk: client, splits: client)
         // The filter banner's and the bulk bar's exports and the attachment downloads ask
         // where to save.
         transactions.save = { [weak self] data, name in
@@ -415,7 +422,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
             admin: AdminScreens.make(service: client, database: client),
-            planned: PlannedPaymentsModel(service: client, editing: client, pickers: client, rates: rates),
+            planned: PlannedPaymentsModel(service: client, editing: client, pickers: pickers, rates: rates),
             imports: imports,
             transactions: transactions,
             // `/accounts` converts its subtotals with the same shared rates cache.

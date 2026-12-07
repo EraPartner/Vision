@@ -297,8 +297,28 @@ extension APIError {
     /// Any thrown error as an `APIError`, as `ScreenQuery` records it.
     static func wrapping(_ error: any Error) -> APIError {
         if let error = error as? APIError { return error }
+        if let domain = error as? DomainError { return APIError(domain) }
         if error is CancellationError { return .network("Request failed") }
         return .network(error.localizedDescription)
+    }
+
+    /// A typed `DomainError` (ADR-275) in the legacy error surface's terms, so the screens'
+    /// message mapping is unchanged while an area migrates onto its native service. The
+    /// adapter goes when the screen's whole service is native.
+    init(_ domain: DomainError) {
+        switch domain {
+        case .validation(let message):
+            self = .client(APIClientError(status: 400, code: .validationError, message: message))
+        case .notFound(let message):
+            self = .client(APIClientError(status: 404, code: .notFound, message: message))
+        case .conflict(let message):
+            self = .client(APIClientError(status: 409, code: .conflict, message: message))
+        case .internal:
+            self = .client(
+                APIClientError(
+                    status: 500, code: .internalServerError,
+                    message: "An internal server error occurred. Please try again later."))
+        }
     }
 }
 

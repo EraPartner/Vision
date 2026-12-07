@@ -1,9 +1,20 @@
 public import Foundation
 import Observation
 
+/// The tags of the tag picker (ADR-275's per-area seam): the active list and the
+/// create-or-reactivate. The OpenAPI client serves it over the envelope; the in-process
+/// backend area serves it natively (`NativeTagsService`).
+public protocol TagsService: Sendable {
+    /// `useTags({ is_active: true })`.
+    func tags() async throws -> [OpenAPI.Tag]
+    /// `createTag({ slug, color })`.
+    func createTag(slug: String, color: String?) async throws
+}
+
 /// The lists behind the shared pickers (`RecipientCombobox`, `CategoryCombobox`,
-/// `AccountCombobox`, `TagInput`), so tests can use a fake.
-public protocol PickerDataService: Sendable {
+/// `AccountCombobox`, `TagInput`), so tests can use a fake. The tag methods are the
+/// `TagsService` seam, which the app can serve natively before the other lists move.
+public protocol PickerDataService: TagsService {
     /// `useRecipients({ limit, active: false, search })`: the include-inactive page.
     func recipients(search: String?, limit: Int) async throws -> [OpenAPI.Recipient]
     /// `useRecipient(id)` / `getRecipient(id)`.
@@ -12,10 +23,6 @@ public protocol PickerDataService: Sendable {
     func accounts() async throws -> [OpenAPI.Account]
     /// `useCategoryTree()`: every node, assignable ancestors included.
     func categories() async throws -> [OpenAPI.CategoryNode]
-    /// `useTags({ is_active: true })`.
-    func tags() async throws -> [OpenAPI.Tag]
-    /// `createTag({ slug, color })`.
-    func createTag(slug: String, color: String?) async throws
 }
 
 extension APIClient: PickerDataService {
@@ -88,10 +95,13 @@ public final class PickerDataModel {
     public private(set) var isLoaded = false
 
     @ObservationIgnored private let service: any PickerDataService
+    /// The tags seam: the pickers' own service unless the app passes a native one (ADR-275).
+    @ObservationIgnored private let tagsService: any TagsService
     @ObservationIgnored private var loading: Task<Void, Never>?
 
-    public init(service: any PickerDataService) {
+    public init(service: any PickerDataService, tags: (any TagsService)? = nil) {
         self.service = service
+        self.tagsService = tags ?? service
     }
 
     /// Loads every list once; a second caller awaits the first.
@@ -116,9 +126,10 @@ public final class PickerDataModel {
 
     private func fetchAll() async {
         let service = service
+        let tagsService = tagsService
         async let accounts = service.accounts()
         async let categories = service.categories()
-        async let tags = service.tags()
+        async let tags = tagsService.tags()
         async let recipients = service.recipients(search: nil, limit: Self.baseRecipientLimit)
         self.accounts = (try? await accounts) ?? []
         self.categories = (try? await categories) ?? []
@@ -266,11 +277,11 @@ public final class PickerDataModel {
     public func createTag(slug: String, color: String?) async -> APIError? {
         var failure: APIError?
         do {
-            try await service.createTag(slug: slug, color: color)
+            try await tagsService.createTag(slug: slug, color: color)
         } catch {
             failure = APIError.wrapping(error)
         }
-        if let refreshed = try? await service.tags() {
+        if let refreshed = try? await tagsService.tags() {
             tags = refreshed
         }
         return failure
