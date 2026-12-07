@@ -465,7 +465,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 ])
             let (year, currency) = try BelgianTaxArea.portfolioOptions(request)
             return try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: currency)
-                .envelopeValue.decode(PortfolioTaxDashboard.self)
+                .decode(PortfolioTaxDashboard.self)
         }
         try result.validate(year: year, currency: currency)
         return result

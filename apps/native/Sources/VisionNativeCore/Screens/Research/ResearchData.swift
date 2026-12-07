@@ -595,7 +595,7 @@ public enum ResearchDecode {
         guard let value, value != .null else { return nil }
         return try bool(value)
     }
-    static func required<T: Decodable>(_ value: TaxValue?, _ type: T.Type) throws -> T {
+    public static func required<T: Decodable>(_ value: TaxValue?, _ type: T.Type) throws -> T {
         guard let value else { throw failure("Missing research data") }
         return try value.decode(type)
     }

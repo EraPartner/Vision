@@ -135,8 +135,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func customChartTags() async throws -> [OpenAPI.Tag] {
         try await call { session in
-            let request = try NativeRequest.make(OpenAPIOperations.GetTags(active: "true"))
-            return try TagsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil).data
+            try TagsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil).data
                 .decode(OpenAPIOperations.GetTags.Response.self).items
         }
     }

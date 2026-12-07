@@ -52,8 +52,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         guard !symbols.isEmpty else { throw DomainError.validation("symbols parameter required") }
         let basic = JavaScriptWhitespace.trim(detail) == MarketLookupArea.basicDetail
         let list = symbols
-            .split(separator: ",", omittingEmptySubsequences: false)
-            .map { JavaScriptWhitespace.trim(String($0)) }
+            .map { JavaScriptWhitespace.trim($0) }
             .filter { !$0.isEmpty }
         let quotes = await market.getQuotes(list, basic: basic)
         return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
@@ -75,8 +74,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 URLQueryItem(name: "count", value: String(count)),
             ] + (symbols.isEmpty ? [] : [URLQueryItem(name: "symbols", value: symbols.joined(separator: ","))])))
         let news = await market.getNews(
-            MarketLookupArea.symbolList(request, "symbols") ?? "",
-            count: MarketLookupArea.text(request, "count"))
+            try MarketLookupArea.symbolList(request, "symbols") ?? "",
+            count: try MarketLookupArea.text(request, "count"))
         return try JSONValue.object(news).decode(ItemsCollection<ResearchNewsArticle>.self).items
     }
 

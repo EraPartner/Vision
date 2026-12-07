@@ -67,8 +67,9 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     public func deleteTransaction(id: TransactionID) async throws {
+        let root = await awaitSelfAttachmentsRoot()
         try await call { session in
-            _ = try TransactionsArea.delete(session, id: id, root: awaitSelfAttachmentsRoot())
+            _ = try TransactionsArea.delete(session, id: id, root: root)
         }
         followUps.scheduleReconcile()
     }
@@ -91,9 +92,11 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             guard
                 try RecipientsArea.update(
                     session, recipientId,
-                    try RecipientsArea.parse(
-                        RecipientsArea.updateSchema, try RequestBody.parseJavaScript(try NativeRequest.body(patch))
-                    ).changes) != nil
+                    try RecipientsArea.changes(
+                        try RecipientsArea.parse(
+                            RecipientsArea.updateSchema,
+                            try RequestBody.parseJavaScript(try NativeRequest.body(patch))))
+                    != nil
             else { throw BackendHTTPError.notFound("Recipient not found") }
         }
         views.schedule()
@@ -120,8 +123,11 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         _ format: ExportFormat, query: TransactionExportQuery
     ) async throws -> Data {
         try await call { session in
-            let operation = format == .csv ? query.csv : query.json
-            let request = try NativeRequest.make(operation)
+            let request: InProcessRequest
+            switch format {
+            case .csv: request = try NativeRequest.make(query.csv)
+            case .json: request = try NativeRequest.make(query.json)
+            }
             let result = try TransactionExportArea.export(session, request: request, format: format.rawValue)
             guard let file = result.file else { throw DomainError.internal("the export wrote no file") }
             return file
@@ -130,10 +136,10 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard let record = SettingsArea.get(session, key: key.rawValue).objectValue else {
+            guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
                 throw DomainError.internal("the setting record lost its shape")
             }
-            return try JSONValue.object(record).decode(OpenAPI.Setting.self)
+            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
@@ -145,10 +151,11 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard let saved = SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .objectValue
+            guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+                .objectValue != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try JSONValue.object(saved).decode(OpenAPI.Setting.self)
+            return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+                .envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
@@ -162,9 +169,10 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     public func bulkDelete(_ selector: BulkSelector) async throws -> BulkDeleteResult {
-        try await call { session in
+        let root = await awaitSelfAttachmentsRoot()
+        return try await call { session in
             let request = try NativeRequest.make(TransactionBulkDeleteRequest(selector: selector))
-            return try TransactionBulkArea.delete(session, request: request, root: awaitSelfAttachmentsRoot())
+            return try TransactionBulkArea.delete(session, request: request, root: root)
                 .data.decode(BulkDeleteResult.self)
         }
     }
@@ -221,26 +229,29 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func uploadAttachment(
         transactionId: TransactionID, file: AttachmentUpload
     ) async throws -> OpenAPI.Attachment {
-        try await call { session in
+        let root = await awaitSelfAttachmentsRoot()
+        return try await call { session in
             let request = try NativeRequest.make(AttachmentUploadRequest(transactionId: transactionId, file: file))
-            return try AttachmentsArea.upload(session, request: request, root: awaitSelfAttachmentsRoot()).data
+            return try AttachmentsArea.upload(session, request: request, root: root).data
                 .decode(OpenAPI.Attachment.self)
         }
     }
 
     public func downloadAttachment(id: AttachmentID) async throws -> Data {
-        try await call { session in
+        let root = await awaitSelfAttachmentsRoot()
+        return try await call { session in
             let request = try NativeRequest.make(OpenAPIOperations.DownloadAttachment(id: id))
-            let result = try AttachmentsArea.download(session, request: request, root: awaitSelfAttachmentsRoot())
+            let result = try AttachmentsArea.download(session, request: request, root: root)
             guard let file = result.file else { throw DomainError.internal("the attachment wrote no file") }
             return file
         }
     }
 
     public func deleteAttachment(id: AttachmentID) async throws {
+        let root = await awaitSelfAttachmentsRoot()
         try await call { session in
             let request = try NativeRequest.make(OpenAPIOperations.DeleteAttachment(id: id))
-            _ = try AttachmentsArea.delete(session, request: request, root: awaitSelfAttachmentsRoot())
+            _ = try AttachmentsArea.delete(session, request: request, root: root)
         }
     }
 

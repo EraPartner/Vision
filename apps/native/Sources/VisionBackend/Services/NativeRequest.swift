@@ -1,5 +1,5 @@
-public import Foundation
-public import VisionNativeCore
+import Foundation
+import VisionNativeCore
 
 /// The transitional request value of ADR-275's migration: an area core that still parses a
 /// route request receives the same value the route parsed, built here from typed inputs —
@@ -33,7 +33,7 @@ enum NativeRequest {
     static func make<Operation: APIOperation>(
         _ operation: Operation, body: Data? = nil, query: [URLQueryItem]? = nil
     ) throws -> InProcessRequest {
-        let encoded = body ?? try operation.encodedBody()
+        let encoded = try body ?? operation.encodedBody()
         return try make(
             operationId: Operation.operationId, method: Operation.method, template: Operation.pathTemplate,
             path: operation.path, query: query ?? operation.queryItems,

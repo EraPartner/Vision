@@ -31,7 +31,8 @@ public final class TaxScreens {
 
     public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
         self.init(
-            computations: client, dashboard: client, settings: client, widgets: client, deductions: client,
+            computations: client, dashboard: client, settings: client, widgetService: client,
+            deductionService: client,
             categories: client, now: now)
     }
 
