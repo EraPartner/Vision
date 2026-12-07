@@ -33,7 +33,7 @@ import VisionNativeCore
     }
 
     @Test func createNormalizesTheSlugAndAnswersTheStoredTag() async throws {
-        let (service, database, file) = try Self.service()
+        let (service, _, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         try await service.createTag(slug: "  Groceries   Weekly!! ", color: "#ff0000")
         let tags = try await service.tags()
@@ -42,7 +42,7 @@ import VisionNativeCore
     }
 
     @Test func createOfAnActiveTagKeepsItAndDoesNotFail() async throws {
-        let (service, database, file) = try Self.service()
+        let (service, _, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         try await service.createTag(slug: "holiday", color: "#00ff00")
         let tags = try await service.tags()
@@ -51,9 +51,10 @@ import VisionNativeCore
     }
 
     @Test func createReactivatesAnInactiveTag() async throws {
-        let (service, database, file) = try Self.service()
+        let (service, _, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        #expect(try await service.tags().contains { $0.slug == "archived" } == false)
+        let before = try await service.tags()
+        #expect(!before.contains { $0.slug == "archived" })
         try await service.createTag(slug: "Archived", color: nil)
         let tags = try await service.tags()
         #expect(tags.contains { $0.slug == "archived" && $0.isActive })
@@ -77,7 +78,8 @@ import VisionNativeCore
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/tags?active=all"))
         let response = try await transport.send(
             APIRequest(method: .get, url: url, headers: [:], body: nil))
-        let data = try #require(JSONValue.parse(response.body)?.objectValue?["data"])
+        let parsed = try JSONValue.parse(response.body)
+        let data = try #require(parsed.objectValue?["data"])
         let envelope = try JSONDecoder().decode(OpenAPI.TagList.self, from: APIBody.encode(data))
         #expect(native.sorted() == envelope.items.map(\.slug).sorted())
     }
