@@ -36,7 +36,7 @@ public protocol TransactionsService: Sendable {
 public protocol TransactionAttachmentsService: Sendable {
     /// `getAttachments(transactionId)`.
     func attachments(transactionId: TransactionID) async throws -> [OpenAPI.Attachment]
-    /// `uploadAttachment(transactionId, file)`: one multipart `file` part.
+    /// `uploadAttachment(transactionId, file)`: the typed file, no form body (ADR-276).
     func uploadAttachment(transactionId: TransactionID, file: AttachmentUpload) async throws -> OpenAPI.Attachment
     /// `GET /api/attachments/:id/download`: the file's bytes.
     func downloadAttachment(id: AttachmentID) async throws -> Data
@@ -97,13 +97,11 @@ extension APIClient: TransactionsService {
     }
 }
 
-extension APIClient: TransactionAttachmentsService {
+/// The generated client's attachment reads and deletes; uploads go through the native
+/// transactions service.
+extension APIClient {
     public func attachments(transactionId: TransactionID) async throws -> [OpenAPI.Attachment] {
         try await send(OpenAPIOperations.GetTransactionAttachments(id: transactionId)).items
-    }
-
-    public func uploadAttachment(transactionId: TransactionID, file: AttachmentUpload) async throws -> OpenAPI.Attachment {
-        try await send(AttachmentUploadRequest(transactionId: transactionId, file: file))
     }
 
     public func downloadAttachment(id: AttachmentID) async throws -> Data {
@@ -293,28 +291,3 @@ public struct AttachmentUpload: Equatable, Sendable {
     }
 }
 
-/// `POST /api/attachments/transaction/{id}` (operationId `uploadAttachment`): one multipart
-/// `file` part, which the generator cannot write.
-public struct AttachmentUploadRequest: APIOperation {
-    public typealias Response = OpenAPI.Attachment
-    public static let operationId = "uploadAttachment"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/attachments/transaction/{id}"
-
-    public let transactionId: TransactionID
-    public let form: MultipartFormData
-
-    public init(transactionId: TransactionID, file: AttachmentUpload, boundary: String? = nil) {
-        self.transactionId = transactionId
-        var form = boundary.map { MultipartFormData(boundary: $0) } ?? MultipartFormData()
-        form.append(file: "file", filename: file.name, contentType: file.contentType, data: file.data)
-        self.form = form
-    }
-
-    public var path: String { OpenAPIOperations.GetTransactionAttachments(id: transactionId).path }
-    public var contentType: String { form.contentType }
-
-    public func encodedBody() throws -> Data? {
-        form.encoded()
-    }
-}

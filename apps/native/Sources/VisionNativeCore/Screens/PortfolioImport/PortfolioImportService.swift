@@ -1,5 +1,7 @@
-public import Foundation
+import Foundation
 
+/// The portfolio import screens' service: the statement probe and staged upload, the saved
+/// parsers, the pickers, the batches and their review, commit, rollback and reconciliation.
 public protocol PortfolioImportService: Sendable {
     func importProbe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe
     func importParsers() async throws -> [PortfolioImportParser]
@@ -26,12 +28,99 @@ public protocol PortfolioImportService: Sendable {
         -> PortfolioImportReconciliationResult
 }
 
-extension APIClient: PortfolioImportService {
+/// Where the portfolio import's statement files go (ADR-275 decision 3): the in-process
+/// backend takes the typed file and setup directly; no form body is encoded.
+public protocol PortfolioImportUploading: Sendable {
+    /// The read-only probe of one statement: the detected source and a short preview.
+    func probe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe
+    /// One staged run: its progress steps, then its terminal step, in order.
+    func stage(file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String) async throws
+        -> [PortfolioImportStreamEvents.Step]
+}
+
+/// No upload target: every upload fails as backend-unavailable.
+public struct UnavailablePortfolioImportUploads: PortfolioImportUploading {
+    public init() {}
+    public func probe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe {
+        throw APIError.backendUnavailable
+    }
+    public func stage(file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String) async throws
+        -> [PortfolioImportStreamEvents.Step]
+    {
+        throw APIError.backendUnavailable
+    }
+}
+
+/// The app's portfolio import service: the statement uploads go to `uploads`; the parsers,
+/// pickers, batches, review and reconciliation go through the generated client until the
+/// portfolio import area moves onto a native service.
+public struct PortfolioImportClientService: PortfolioImportService {
+    private let client: APIClient
+    private let uploads: any PortfolioImportUploading
+
+    public init(client: APIClient, uploads: any PortfolioImportUploading = UnavailablePortfolioImportUploads()) {
+        self.client = client
+        self.uploads = uploads
+    }
+
     public func importProbe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws
         -> PortfolioImportProbe
     {
-        try await send(PortfolioImportProbeRequest(file: file, config: config))
+        try await uploads.probe(file: file, config: config)
     }
+    public func importParsers() async throws -> [PortfolioImportParser] { try await client.importParsers() }
+    public func importSaveParser(id: PortfolioParserConfigID?, name: String, config: PortfolioImportConfig) async throws
+        -> PortfolioImportParser
+    {
+        try await client.importSaveParser(id: id, name: name, config: config)
+    }
+    public func importDeleteParser(id: PortfolioParserConfigID) async throws { try await client.importDeleteParser(id: id) }
+    public func importAccounts() async throws -> [OpenAPI.Account] { try await client.importAccounts() }
+    public func importInvestments() async throws -> [PortfolioInvestment] { try await client.importInvestments() }
+    public func importStream(
+        file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String,
+        onProgress: @escaping @Sendable (ImportProgress) async -> Void
+    ) async throws -> PortfolioImportOutcome {
+        guard file.data.count <= PortfolioImportFile.maximumBytes else {
+            throw PortfolioImportFailure.unverified("Portfolio statement exceeds the upload limit")
+        }
+        let steps = try await uploads.stage(file: file, config: config, adapterName: adapterName)
+        return try await PortfolioImportStreamEvents.outcome(of: steps, onProgress: onProgress)
+    }
+    public func importBatches(limit: Int, offset: Int) async throws -> PortfolioImportBatchPage {
+        try await client.importBatches(limit: limit, offset: offset)
+    }
+    public func importPreview(batchId: PortfolioImportBatchNumericID) async throws -> PortfolioImportPreview {
+        try await client.importPreview(batchId: batchId)
+    }
+    public func importOverride(
+        batchId: PortfolioImportBatchNumericID, rowIds: [String], investmentId: InvestmentID?, createNew: Bool
+    ) async throws {
+        try await client.importOverride(batchId: batchId, rowIds: rowIds, investmentId: investmentId, createNew: createNew)
+    }
+    public func importCommit(batchId: PortfolioImportBatchNumericID, accountId: AccountID?) async throws
+        -> PortfolioImportCommitResult
+    {
+        try await client.importCommit(batchId: batchId, accountId: accountId)
+    }
+    public func importRollback(batchId: PortfolioImportBatchNumericID) async throws -> Int {
+        try await client.importRollback(batchId: batchId)
+    }
+    public func importReconciliationPreview(scope: PortfolioImportReconciliationScope) async throws
+        -> PortfolioImportReconciliationPlan
+    {
+        try await client.importReconciliationPreview(scope: scope)
+    }
+    public func importReconciliationCommit(scope: PortfolioImportReconciliationScope) async throws
+        -> PortfolioImportReconciliationResult
+    {
+        try await client.importReconciliationCommit(scope: scope)
+    }
+}
+
+/// The generated client's portfolio import reads and writes; `PortfolioImportClientService`
+/// composes them with the native uploads.
+extension APIClient {
     public func importParsers() async throws -> [PortfolioImportParser] {
         let page: PortfolioPage<PortfolioImportParser> = try await send(
             InsightRequest(OpenAPIOperations.GetPortfolioParsers(), query: []))
@@ -77,32 +166,6 @@ extension APIClient: PortfolioImportService {
             rows += page.items
         }
         return rows
-    }
-    public func importStream(
-        file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String,
-        onProgress: @escaping @Sendable (ImportProgress) async -> Void
-    ) async throws -> PortfolioImportOutcome {
-        let form = try PortfolioImportUploadRequest.form(file: file, config: config, adapterName: adapterName)
-        var outcome: PortfolioImportOutcome?
-        try await streamEvents(path: "/api/portfolio/import/csv/stream", body: form, fallbackMessage: "Import failed") {
-            event in
-            if let next = try PortfolioImportStreamEvents.handle(event) {
-                switch next {
-                case .progress(let progress): await onProgress(progress)
-                case .finished(let result, let progress):
-                    guard outcome == nil else {
-                        throw PortfolioImportFailure.unverified("Multiple portfolio import terminal events")
-                    }
-                    outcome = result
-                    await onProgress(progress)
-                }
-            }
-        }
-        guard let outcome else {
-            throw PortfolioImportFailure.ambiguous(
-                "Portfolio import ended without a verified result; refresh retained batches before retrying")
-        }
-        return outcome
     }
     public func importBatches(limit: Int, offset: Int) async throws -> PortfolioImportBatchPage {
         let page: PortfolioImportBatchPage = try await send(
@@ -184,80 +247,36 @@ extension APIClient: PortfolioImportService {
     }
 }
 
-public struct PortfolioImportProbeRequest: APIOperation {
-    public typealias Response = PortfolioImportProbe
-    public static let operationId = "probePortfolioImport"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/portfolio/import/probe"
-    public let form: MultipartFormData
-    public init(file: PortfolioImportFile, config: PortfolioImportConfig) {
-        var form = MultipartFormData()
-        form.append(file: "file", filename: file.filename, contentType: file.contentType, data: file.data)
-        form.append("separator", config.separator)
-        form.append(
-            "encoding", ["latin-1", "iso-8859-1"].contains(config.encoding.lowercased()) ? "latin1" : config.encoding)
-        form.append("skipRows", String(config.skipRows))
-        self.form = form
-    }
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { form.contentType }
-    public func encodedBody() throws -> Data? { form.encoded() }
-}
-
-public struct PortfolioImportUploadRequest: APIOperation {
-    public typealias Response = PortfolioImportOutcome
-    public static let operationId = "portfolioImportCsvCustom"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/portfolio/import/csv/custom"
-    public let multipart: MultipartFormData
-    public init(file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String) throws {
-        multipart = try Self.form(file: file, config: config, adapterName: adapterName)
-    }
-    static func form(file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String) throws
-        -> MultipartFormData
-    {
-        guard file.data.count <= PortfolioImportFile.maximumBytes else {
-            throw PortfolioImportFailure.unverified("Portfolio statement exceeds the upload limit")
-        }
-        var form = MultipartFormData()
-        form.append(file: "file", filename: file.filename, contentType: file.contentType, data: file.data)
-        for (key, value) in try config.multipartFields(adapterName: adapterName) { form.append(key, value) }
-        return form
-    }
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { multipart.contentType }
-    public func encodedBody() throws -> Data? { multipart.encoded() }
-}
-
+/// The steps of a staged portfolio run and what they prove.
 public enum PortfolioImportStreamEvents {
     public enum Step: Equatable, Sendable {
         case progress(ImportProgress)
+        /// The terminal step: the staged or committed result and the panel it leaves.
         case finished(PortfolioImportOutcome, ImportProgress)
     }
-    public static func handle(_ event: ServerSentEvent) throws -> Step? {
-        guard event.data != "[DONE]", ["progress", "complete", "review_required", "error"].contains(event.event) else {
-            return nil
+
+    /// Each progress panel goes to `onProgress` in order; exactly one terminal step is the
+    /// outcome. A second terminal, or none, never reads as a successful import.
+    public static func outcome(
+        of steps: [Step], onProgress: @Sendable (ImportProgress) async -> Void
+    ) async throws -> PortfolioImportOutcome {
+        var outcome: PortfolioImportOutcome?
+        for step in steps {
+            switch step {
+            case .progress(let progress):
+                await onProgress(progress)
+            case .finished(let result, let progress):
+                guard outcome == nil else {
+                    throw PortfolioImportFailure.unverified("Multiple portfolio import terminal events")
+                }
+                outcome = result
+                await onProgress(progress)
+            }
         }
-        var payload = try JSONDecoder().decode(TaxValue.self, from: Data(event.data.utf8))
-        switch event.event {
-        case "progress":
-            return .progress(try payload.decode(ImportProgress.self))
-        case "error":
-            let detail = payload["detail"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw PortfolioImportFailure.ambiguous(detail.flatMap { $0.isEmpty ? nil : $0 } ?? "Import failed")
-        case "review_required":
-            payload["requires_review"] = .bool(true)
-            payload["status"] = .string("review_required")
-            let result = try payload.decode(PortfolioImportOutcome.self)
-            return .finished(result, ImportProgress(phase: .reviewRequired, percent: 70))
-        case "complete":
-            let result = try payload.decode(PortfolioImportOutcome.self)
-            return .finished(
-                result,
-                ImportProgress(
-                    phase: .complete, imported: result.imported, duplicates: result.duplicates, errors: result.errors,
-                    percent: 100))
-        default: return nil
+        guard let outcome else {
+            throw PortfolioImportFailure.ambiguous(
+                "Portfolio import ended without a verified result; refresh retained batches before retrying")
         }
+        return outcome
     }
 }

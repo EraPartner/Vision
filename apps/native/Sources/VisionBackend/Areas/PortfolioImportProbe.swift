@@ -329,3 +329,17 @@ enum PortfolioImportProbeArea {
         return Preview(headers: headers, rows: rows)
     }
 }
+
+/// `POST /api/portfolio/import/probe` (operationId `probePortfolioImport`): the multipart
+/// probe route of the external contract, which the parity corpus replays; the app probes
+/// through `BackendPortfolioImportUploads`.
+struct PortfolioImportProbeRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "probePortfolioImport"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/portfolio/import/probe"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "application/json" }
+}

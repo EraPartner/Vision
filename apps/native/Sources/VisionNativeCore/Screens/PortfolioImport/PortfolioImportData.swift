@@ -310,21 +310,37 @@ public struct PortfolioImportOutcome: Decodable, Equatable, Sendable {
         case batchId = "batch_id"
         case requiresReview = "requires_review"
     }
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        batchId = try c.decode(PortfolioImportBatchNumericID.self, forKey: .batchId)
-        requiresReview = try c.decodeIfPresent(Bool.self, forKey: .requiresReview) ?? false
-        total = try c.decodeIfPresent(Int.self, forKey: .total)
-        skipped = try c.decodeIfPresent(Int.self, forKey: .skipped)
-        status = try c.decodeIfPresent(String.self, forKey: .status)
-        imported = try c.decodeIfPresent(Int.self, forKey: .imported) ?? (requiresReview ? 0 : -1)
-        duplicates = try c.decodeIfPresent(Int.self, forKey: .duplicates) ?? (requiresReview ? 0 : -1)
-        errors = try c.decodeIfPresent(Int.self, forKey: .errors) ?? (requiresReview ? 0 : -1)
+    /// A verified outcome: a positive batch id and no negative count.
+    public init(
+        batchId: PortfolioImportBatchNumericID, total: Int?, skipped: Int?, imported: Int, duplicates: Int, errors: Int,
+        status: String?, requiresReview: Bool
+    ) throws {
+        self.batchId = batchId
+        self.total = total
+        self.skipped = skipped
+        self.imported = imported
+        self.duplicates = duplicates
+        self.errors = errors
+        self.status = status
+        self.requiresReview = requiresReview
         guard batchId.rawValue > 0, batchId.rawValue <= 9_007_199_254_740_991,
             [imported, duplicates, errors].allSatisfy({ $0 >= 0 }),
             skipped.map({ $0 >= 0 }) ?? true,
             total.map({ $0 >= 0 }) ?? true
         else { throw PortfolioImportFailure.unverified("Invalid portfolio import outcome") }
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let requiresReview = try c.decodeIfPresent(Bool.self, forKey: .requiresReview) ?? false
+        try self.init(
+            batchId: try c.decode(PortfolioImportBatchNumericID.self, forKey: .batchId),
+            total: try c.decodeIfPresent(Int.self, forKey: .total),
+            skipped: try c.decodeIfPresent(Int.self, forKey: .skipped),
+            imported: try c.decodeIfPresent(Int.self, forKey: .imported) ?? (requiresReview ? 0 : -1),
+            duplicates: try c.decodeIfPresent(Int.self, forKey: .duplicates) ?? (requiresReview ? 0 : -1),
+            errors: try c.decodeIfPresent(Int.self, forKey: .errors) ?? (requiresReview ? 0 : -1),
+            status: try c.decodeIfPresent(String.self, forKey: .status),
+            requiresReview: requiresReview)
     }
 }
 

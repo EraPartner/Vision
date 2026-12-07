@@ -351,7 +351,7 @@ public struct InProcessBackend: Sendable {
 
 /// The app's API transport: every operation runs in-process (ADR-272, ADR-275). A request no
 /// operation serves — or one sent before the database is open — throws `APIError.backendUnavailable`.
-public struct RoutingAPITransport: APITransport, APIStreamTransport {
+public struct RoutingAPITransport: APITransport {
     private let backend: InProcessBackend
 
     public init(backend: InProcessBackend) {
@@ -374,21 +374,6 @@ public struct RoutingAPITransport: APITransport, APIStreamTransport {
             routeKey: "\(route.method.rawValue) \(InProcessBackend.expressPath(route.segments))",
             status: response.status, startedMs: startedMs,
             finishedMs: AdminRequestMetrics.nowMs())
-        return response
-    }
-
-    /// A ported event-stream operation answers its whole event text at once; the client's
-    /// reader gets it fed in one chunk. A request no operation serves throws
-    /// `APIError.backendUnavailable`.
-    public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-        guard let matched = backend.match(request), await backend.isActive() else {
-            throw APIError.backendUnavailable
-        }
-        _ = matched
-        let response = try await send(request)
-        if !response.body.isEmpty {
-            try await receive(response.body)
-        }
         return response
     }
 }

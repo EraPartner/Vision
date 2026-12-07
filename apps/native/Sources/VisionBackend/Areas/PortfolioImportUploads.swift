@@ -1421,42 +1421,97 @@ enum PortfolioImportUploadsArea {
             try await database.run { session in
                 let form = try PortfolioImportUploadsArea.form(request)
                 let file = try requireFile(try uploadedFile(form.file))
-                let built = try buildConfig(form.fields)
-                let brokerage = try guards(session, form.fields, built)
-                try assertUploadSupported(file.bytes, built.parser.format)
-                var frames: [(String, JSValue)] = []
-                let result = try runPipeline(
-                    session, file: file, built: built,
-                    isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId,
-                    onProgress: { progress in
-                        let next = ImportUploadsArea.progressToPercent(progress)
-                        frames.append(("progress", next.payload))
-                    })
-                if result.requiresReview {
-                    var reviewFields = JSObject()
-                    reviewFields["batch_id"] = .number(Double(result.batchId))
-                    reviewFields["match_source_counts"] = matchSourceCountsJSON(result.matchSourceCounts)
-                    reviewFields["skipped"] = .number(Double(result.skipped))
-                    reviewFields["percent"] = .number(70)
-                    frames.append(("review_required", .object(reviewFields)))
-                } else {
-                    var completeFields = JSObject()
-                    completeFields["batch_id"] = .number(Double(result.batchId))
-                    completeFields["total_processed"] = .number(Double(result.total))
-                    completeFields["skipped"] = .number(Double(result.skipped))
-                    completeFields["imported"] = .number(Double(result.imported ?? 0))
-                    completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
-                    completeFields["errors"] = .number(Double(result.errors ?? 0))
-                    completeFields["status"] = .string(
-                        (result.errors ?? 0) > 0 ? "completed_with_errors" : "completed")
-                    completeFields["percent"] = .number(100)
-                    frames.append(("complete", .object(completeFields)))
-                }
+                let events = try streamEvents(session, file: file, fields: form.fields)
                 return HandlerResult.fileAnswer(
-                    Data(ImportUploadsArea.sseText(frames).utf8),
+                    Data(ImportUploadsArea.sseText(events.map(\.wireFrame)).utf8),
                     headers: ["Content-Type": "text/event-stream"])
             }
         }
+    }
+
+    /// One event of a staged portfolio run, in order: the phase-banded progress, then the
+    /// one terminal result. The in-process uploads read these values; `wireFrame` is the
+    /// stream route's SSE codec, which the corpus records.
+    enum StreamEvent: Sendable {
+        case progress(PipelineProgress, percent: Int)
+        case finished(PipelineResult)
+
+        var wireFrame: (String, JSValue) {
+            switch self {
+            case .progress(let progress, _):
+                return ("progress", ImportUploadsArea.progressToPercent(progress).payload)
+            case .finished(let result):
+                if result.requiresReview {
+                    var reviewFields = JSObject()
+                    reviewFields["batch_id"] = .number(Double(result.batchId))
+                    reviewFields["match_source_counts"] = PortfolioImportUploadsArea.matchSourceCountsJSON(
+                        result.matchSourceCounts)
+                    reviewFields["skipped"] = .number(Double(result.skipped))
+                    reviewFields["percent"] = .number(70)
+                    return ("review_required", .object(reviewFields))
+                }
+                var completeFields = JSObject()
+                completeFields["batch_id"] = .number(Double(result.batchId))
+                completeFields["total_processed"] = .number(Double(result.total))
+                completeFields["skipped"] = .number(Double(result.skipped))
+                completeFields["imported"] = .number(Double(result.imported ?? 0))
+                completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
+                completeFields["errors"] = .number(Double(result.errors ?? 0))
+                completeFields["status"] = .string(
+                    (result.errors ?? 0) > 0 ? "completed_with_errors" : "completed")
+                completeFields["percent"] = .number(100)
+                return ("complete", .object(completeFields))
+            }
+        }
+    }
+
+    /// The staged run over the form's text fields: the setup, the brokerage guards and the
+    /// format check answer as failures before anything runs; then the pipeline's progress
+    /// and its terminal result.
+    static func streamEvents(_ session: BackendSession, file: UploadedFile, fields: JSObject) throws -> [StreamEvent] {
+        let built = try buildConfig(fields)
+        let brokerage = try guards(session, fields, built)
+        try assertUploadSupported(file.bytes, built.parser.format)
+        var events: [StreamEvent] = []
+        let result = try runPipeline(
+            session, file: file, built: built,
+            isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId,
+            onProgress: { progress in
+                events.append(.progress(progress, percent: ImportUploadsArea.progressToPercent(progress).percent))
+            })
+        events.append(.finished(result))
+        return events
+    }
+
+    /// The typed upload payload as `portfolioUpload.single("file")` checks it (ADR-276):
+    /// the statement filter, then the size limit, with the form parse's messages.
+    static func uploadedFile(_ file: PortfolioImportFile) throws -> UploadedFile {
+        guard PortfolioUpload.isLikelyStatement(name: file.filename, mimeType: file.contentType) else {
+            throw BackendHTTPError.validation("File must be a CSV, XLSX or supported XLS workbook")
+        }
+        guard file.data.count <= ImportUploadsArea.maxUploadBytes else {
+            throw BackendHTTPError.validation("File size exceeds maximum of 50MB")
+        }
+        return UploadedFile(originalName: file.filename, mimetype: file.contentType, bytes: [UInt8](file.data))
+    }
+
+    /// Text fields as the form parse leaves them: a repeated name becomes an array.
+    static func fields(_ pairs: [(String, String)]) -> JSObject {
+        var fields = JSObject()
+        for (name, text) in pairs {
+            let value = JSValue.string(text)
+            if let existing = fields[name] {
+                if case .array(var items) = existing {
+                    items.append(value)
+                    fields[name] = .array(items)
+                } else {
+                    fields[name] = .array([existing, value])
+                }
+            } else {
+                fields[name] = value
+            }
+        }
+        return fields
     }
 }
 

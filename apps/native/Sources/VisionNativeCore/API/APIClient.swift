@@ -47,14 +47,10 @@ public protocol APITransport: Sendable {
 
 /// A request no ported operation serves, or one sent before the database is open, finds no
 /// backend (ADR-272, ADR-275); nothing else is sent anywhere.
-public struct UnavailableAPITransport: APITransport, APIStreamTransport {
+public struct UnavailableAPITransport: APITransport {
     public init() {}
 
     public func send(_ request: APIRequest) async throws -> APIResponse {
-        throw APIError.backendUnavailable
-    }
-
-    public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
         throw APIError.backendUnavailable
     }
 }
@@ -130,7 +126,6 @@ public struct APIClient: Sendable {
     private let baseURL: @Sendable () async -> URL?
     private let transport: any APITransport
     private let sharedAIReadFlights = NativeSettingsAIReadFlights()
-    private let streamTransport: any APIStreamTransport
     private let makeRequestId: @Sendable () -> String
 
     /// - Parameters:
@@ -139,12 +134,10 @@ public struct APIClient: Sendable {
     public init(
         baseURL: @escaping @Sendable () async -> URL?,
         transport: any APITransport = UnavailableAPITransport(),
-        requestId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
-        streamTransport: any APIStreamTransport = UnavailableAPITransport()
+        requestId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
     ) {
         self.baseURL = baseURL
         self.transport = transport
-        self.streamTransport = streamTransport
         self.makeRequestId = requestId
     }
 
@@ -283,53 +276,6 @@ public struct APIClient: Sendable {
                 Self.envelopeError(status: response.status, body: response.body, fallbackMessage: fallbackMessage))
         }
         return response
-    }
-
-    /// A `POST` whose answer is a Server-Sent Events stream (`readSseStream`): each event goes
-    /// to `onEvent` as it arrives. A non-2xx answer throws its failure envelope with
-    /// `fallbackMessage`. Not retried. Cancelling the task closes the connection and throws
-    /// `CancellationError`.
-    public func streamEvents(
-        path: String, body: MultipartFormData, fallbackMessage: String,
-        onEvent: (ServerSentEvent) async throws -> Void
-    ) async throws {
-        try await streamResponse(
-            path: path, body: body.encoded(), contentType: body.contentType,
-            fallbackMessage: fallbackMessage, onEvent: onEvent)
-    }
-
-    /// Chat sends JSON while file staging sends multipart; both retain the same SSE transport
-    /// and failure envelope. A POST stream has one attempt, including ambiguous failures.
-    public func streamJSONEvents(
-        path: String, body: Data, fallbackMessage: String,
-        onEvent: (ServerSentEvent) async throws -> Void
-    ) async throws {
-        try await streamResponse(
-            path: path, body: body, contentType: "application/json",
-            fallbackMessage: fallbackMessage, onEvent: onEvent)
-    }
-
-    private func streamResponse(
-        path: String, body: Data, contentType: String, fallbackMessage: String,
-        onEvent: (ServerSentEvent) async throws -> Void
-    ) async throws {
-        let label = "POST \(path)"
-        guard let base = await baseURL() else { throw APIError.backendUnavailable }
-        guard let url = Self.url(base: base, path: path, queryItems: []) else { throw APIError.invalidRequest(label) }
-        var headers = requestHeaders(contentType: contentType)
-        headers["Accept"] = "text/event-stream"
-        let request = APIRequest(method: .post, url: url, headers: headers, body: body)
-        var parser = ServerSentEventParser()
-        // The transport maps its own failures to `APIError` or `CancellationError`; an error
-        // `onEvent` throws passes through.
-        let response = try await streamTransport.stream(request) { chunk in
-            for event in parser.feed(chunk) { try await onEvent(event) }
-        }
-        guard (200..<300).contains(response.status) else {
-            throw APIError.client(
-                Self.envelopeError(status: response.status, body: response.body, fallbackMessage: fallbackMessage))
-        }
-        for event in parser.finish() { try await onEvent(event) }
     }
 
     /// The headers of every request: the body type and one correlation id. The backend answers

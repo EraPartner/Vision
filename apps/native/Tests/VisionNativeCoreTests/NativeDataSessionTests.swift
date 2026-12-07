@@ -52,19 +52,13 @@ private struct NativeSessionDelegateFailure: Error {}
 
 /// Deliberately ignores cancellation while held: a cancelled client cannot assume
 /// that an accepted write stopped executing or failed to commit on the server.
-private struct NativeSessionTestTransport: APITransport, APIStreamTransport {
+private struct NativeSessionTestTransport: APITransport {
     let ledger: NativeSessionLedger
 
     func send(_ request: APIRequest) async throws -> APIResponse {
         if await ledger.begin(request) { await ledger.gate.wait() }
         if await ledger.failure { throw NativeSessionDelegateFailure() }
         return APIResponse(status: 200, body: Data("original-response".utf8))
-    }
-
-    func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-        if await ledger.begin(request) { await ledger.gate.wait() }
-        try await receive(Data("data: synthetic\n\n".utf8))
-        return APIResponse(status: 200, body: Data())
     }
 }
 
@@ -76,7 +70,7 @@ private struct NativeSessionTestTransport: APITransport, APIStreamTransport {
 
     private func transport(_ session: NativeDataSession, _ ledger: NativeSessionLedger) -> NativeSessionAPITransport {
         let base = NativeSessionTestTransport(ledger: ledger)
-        return NativeSessionAPITransport(base: base, streamBase: base, session: session)
+        return NativeSessionAPITransport(base: base, session: session)
     }
 
     private func eventually(_ predicate: () async -> Bool) async -> Bool {
@@ -238,64 +232,6 @@ private struct NativeSessionTestTransport: APITransport, APIStreamTransport {
         await #expect(throws: CancellationError.self) { _ = try await read.value }
         await #expect(throws: CancellationError.self) { _ = try await wrapper.send(request(.get)) }
         #expect(await ledger.entries.count == 1)
-    }
-
-    @Test func streamingPostUsesSameAdmissionAndDrainsUntilDelegateActuallyReturns() async throws {
-        let session = NativeDataSession()
-        let ledger = NativeSessionLedger()
-        let wrapper = transport(session, ledger)
-        let chunks = NativeSessionGate()
-        let stream = Task {
-            try await wrapper.stream(request(.post, "/held-stream")) { _ in await chunks.open() }
-        }
-        await ledger.waitForRequest("/held-stream")
-        let drained = NativeSessionGate()
-        let drain = Task {
-            await session.suspendAndDrain()
-            await drained.open()
-        }
-        #expect(await eventually { await session.isSuspended })
-        #expect(await drained.isOpen == false)
-        await ledger.gate.open()
-        #expect(try await stream.value.status == 200)
-        await drain.value
-        #expect(await chunks.isOpen)
-        await session.retireForReload()
-        await #expect(throws: CancellationError.self) {
-            _ = try await wrapper.stream(request(.post)) { _ in Issue.record("Retired stream delivered a chunk") }
-        }
-        #expect(await ledger.entries.count == 1)
-    }
-
-    @Test func retirementRejectsChunksFromAnAlreadyAdmittedReadStream() async throws {
-        let session = NativeDataSession()
-        let ledger = NativeSessionLedger()
-        let wrapper = transport(session, ledger)
-        let stream = Task {
-            try await wrapper.stream(request(.get, "/held-stream")) { _ in
-                Issue.record("Retired stream delivered a chunk")
-            }
-        }
-        await ledger.waitForRequest("/held-stream")
-        await session.retireForReload()
-        await ledger.gate.open()
-        await #expect(throws: CancellationError.self) { _ = try await stream.value }
-    }
-
-    @Test func readStreamCannotDeliverPreRestoreChunksAfterFailedResume() async throws {
-        let session = NativeDataSession()
-        let ledger = NativeSessionLedger()
-        let wrapper = transport(session, ledger)
-        let stream = Task {
-            try await wrapper.stream(request(.get, "/held-stream")) { _ in
-                Issue.record("Pre-restore stream delivered a chunk after rollback")
-            }
-        }
-        await ledger.waitForRequest("/held-stream")
-        await session.suspendAndDrain()
-        await session.resumeAfterFailedRestore()
-        await ledger.gate.open()
-        await #expect(throws: CancellationError.self) { _ = try await stream.value }
     }
 
     @Test func delegateFailureAlsoReleasesDrainAndPreservesErrorWhileSessionLives() async throws {

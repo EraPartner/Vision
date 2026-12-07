@@ -133,7 +133,8 @@ struct NativeNavigationParameterShellTests {
             planned: PlannedFixture.idleModel(), imports: ImportFixture.idleModel(),
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
-            portfolio: PortfolioScreens(client: client), portfolioImports: PortfolioImportScreens(service: client),
+            portfolio: PortfolioScreens(client: client),
+            portfolioImports: PortfolioImportScreens(service: PortfolioImportClientService(client: client)),
             nativeNavigation: NativeNavigationHistory(initial: NativeNavigationLocation(initial)!),
             loadSettings: { settings })
         shell.setNativeDocumentState(.ready)

@@ -235,7 +235,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     /// What one typed stream event means to the Import card: a progress panel, the
     /// terminal outcome with the panel it leaves, or the failure that ends the run (a
     /// blank detail reads "Import failed").
-    enum StreamStep {
+    enum StreamStep: Equatable {
         case progress(ImportProgress)
         case finished(ImportOutcome, ImportProgress)
         case failed(ImportStreamFailure)

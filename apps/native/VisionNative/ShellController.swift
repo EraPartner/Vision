@@ -98,8 +98,8 @@ final class ShellController: NSObject, NSWindowDelegate {
     private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
         let transport = Self.routingTransport()
         let inspected = NativeAPIInspectorTransport(base: transport, inspector: apiInspector)
-        let fenced = NativeSessionAPITransport(base: inspected, streamBase: transport, session: session ?? dataSession)
-        return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced, streamTransport: fenced)
+        let fenced = NativeSessionAPITransport(base: inspected, session: session ?? dataSession)
+        return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced)
     }
 
     /// The native shell service (ADR-275 phase 1): the shell's notifications and sidebar
@@ -253,7 +253,8 @@ final class ShellController: NSObject, NSWindowDelegate {
                         generation: settingsGeneration)
                 }))
         let onboarding = NativeOnboardingModel(
-            service: client, persistence: nativeSettings.persistence,
+            service: BackendOnboardingService(dependencies: AppRuntime.appBackend),
+            persistence: nativeSettings.persistence,
             store: NativeOnboardingDraftCallbacks(
                 read: { [weak self] in
                     guard let self else { throw APIError.backendUnavailable }
@@ -455,7 +456,11 @@ final class ShellController: NSObject, NSWindowDelegate {
             analysisMonitors?.invalidate()
             if self?.shellModel.route.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
         }
-        let aiChat = AIChatScreens(client: client)
+        // The chat's turns and the research document uploads run natively (ADR-275 phase 3);
+        // the other AI reads still use the client.
+        let aiChat = AIChatScreens(
+            client: client, turns: BackendAIChatTurns(dependencies: AppRuntime.appBackend),
+            documents: BackendAIResearchDocumentUploads(dependencies: AppRuntime.appBackend))
         bindNativeSettingsAI(settingsAI, chat: aiChat)
         aiChat.chat.didReplaceRoute = { [weak self] route in
             guard let self, self.shellModel.route.path == route.path else { return }
@@ -485,8 +490,10 @@ final class ShellController: NSObject, NSWindowDelegate {
                 accounts: portfolio.editing.brokers,
                 preferredBrokerId: portfolio.editing.preferredBrokerId(investmentId: investmentId))
         }
+        // The statement uploads go to the in-process backend directly (ADR-275 phase 3).
         let portfolioImports = PortfolioImportScreens(
-            service: client,
+            service: PortfolioImportClientService(
+                client: client, uploads: BackendPortfolioImportUploads(dependencies: AppRuntime.appBackend)),
             store: PortfolioImportClosureSessionStore(
                 read: { [weak self] key in
                     guard let value = await self?.portfolioSessionStorage(key: key, generation: settingsGeneration),

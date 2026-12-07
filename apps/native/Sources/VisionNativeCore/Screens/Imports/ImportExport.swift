@@ -14,7 +14,8 @@ public protocol ImportExportService: Sendable {
     func importCategoriesCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult
 }
 
-extension APIClient: ImportExportService {
+/// The generated client's export and bank-label reads.
+extension APIClient {
     public func exportTransactions(_ format: ExportFormat, filters: ExportFilters) async throws -> Data {
         switch format {
         case .csv:
@@ -32,18 +33,6 @@ extension APIClient: ImportExportService {
 
     public func bankAccountLabels() async throws -> [String] {
         try await send(OpenAPIOperations.GetInfoBanks()).items
-    }
-
-    public func importRecipientsCSV(file: ImportFile, separator: String, encoding: String) async throws
-        -> SimpleImportResult
-    {
-        try await send(ImportRecipientsRequest(file: file, separator: separator, encoding: encoding))
-    }
-
-    public func importCategoriesCSV(file: ImportFile, separator: String, encoding: String) async throws
-        -> SimpleImportResult
-    {
-        try await send(ImportCategoriesRequest(file: file, separator: separator, encoding: encoding))
     }
 }
 
@@ -289,60 +278,6 @@ public struct SimpleImportResult: Decodable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case totalProcessed = "total_processed"
         case imported, skipped, errors
-    }
-}
-
-/// The multipart body of `importRecipients` / `importCategories` (`postMultipartImport`):
-/// the file, then `separator` and `encoding`.
-enum SimpleImportForm {
-    static func make(file: ImportFile, separator: String, encoding: String, boundary: String?) -> MultipartFormData {
-        var form = boundary.map { MultipartFormData(boundary: $0) } ?? MultipartFormData()
-        form.append(file: "file", filename: file.name, contentType: file.uploadType, data: file.data)
-        form.append("separator", separator)
-        form.append("encoding", encoding)
-        return form
-    }
-}
-
-/// `POST /api/import/recipients` (operationId `importRecipients`), multipart.
-public struct ImportRecipientsRequest: APIOperation {
-    public typealias Response = SimpleImportResult
-    public static let operationId = "importRecipients"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/import/recipients"
-
-    public let form: MultipartFormData
-
-    public init(file: ImportFile, separator: String, encoding: String, boundary: String? = nil) {
-        form = SimpleImportForm.make(file: file, separator: separator, encoding: encoding, boundary: boundary)
-    }
-
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { form.contentType }
-
-    public func encodedBody() throws -> Data? {
-        form.encoded()
-    }
-}
-
-/// `POST /api/import/categories` (operationId `importCategories`), multipart.
-public struct ImportCategoriesRequest: APIOperation {
-    public typealias Response = SimpleImportResult
-    public static let operationId = "importCategories"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/import/categories"
-
-    public let form: MultipartFormData
-
-    public init(file: ImportFile, separator: String, encoding: String, boundary: String? = nil) {
-        form = SimpleImportForm.make(file: file, separator: separator, encoding: encoding, boundary: boundary)
-    }
-
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { form.contentType }
-
-    public func encodedBody() throws -> Data? {
-        form.encoded()
     }
 }
 

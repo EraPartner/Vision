@@ -4,7 +4,7 @@ import Foundation
 /// parts of a `multipart/form-data` body, each with the `name` of its form field, its
 /// `filename` (only a file part has one), the part's own `Content-Type`, and its bytes.
 ///
-/// The corpus's `multipart` steps and the client's `MultipartFormData` write the same layout
+/// The corpus's `multipart` steps write the RFC 7578 layout
 /// (one `--boundary` block per part, the headers to the blank line, the bytes to the next
 /// boundary), so a tolerant scan of the boundary markers is the whole parse.
 enum MultipartParts {

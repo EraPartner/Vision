@@ -1,5 +1,6 @@
-public import Foundation
+import Foundation
 
+/// The investigation workflow's service: the investigation jobs and the research documents.
 public protocol AIInvestigationService: Sendable {
     func investigationCreate(_ input: TaxValue) async throws -> AIInvestigation
     func investigationGet(id: AiInvestigationID) async throws -> AIInvestigation
@@ -14,7 +15,61 @@ private struct AIInvestigationDocuments: Decodable, Sendable {
     let items: [AIResearchDocument]
     let total: Int
 }
-extension APIClient: AIInvestigationService {
+/// Where a research document's file goes (ADR-275 decision 3): the in-process backend takes
+/// the typed file directly; no form body is encoded.
+public protocol AIResearchDocumentUploading: Sendable {
+    func upload(_ file: AIResearchDocumentFile) async throws -> AIResearchDocument
+}
+
+/// No upload target: every upload fails as backend-unavailable.
+public struct UnavailableAIResearchDocumentUploads: AIResearchDocumentUploading {
+    public init() {}
+    public func upload(_ file: AIResearchDocumentFile) async throws -> AIResearchDocument {
+        throw APIError.backendUnavailable
+    }
+}
+
+/// The app's investigation service: documents upload through `documents`; the jobs and the
+/// document list go through the generated client until the AI research area moves onto a
+/// native service.
+public struct AIInvestigationClientService: AIInvestigationService {
+    private let client: APIClient
+    private let documents: any AIResearchDocumentUploading
+
+    public init(
+        client: APIClient, documents: any AIResearchDocumentUploading = UnavailableAIResearchDocumentUploads()
+    ) {
+        self.client = client
+        self.documents = documents
+    }
+
+    public func investigationCreate(_ input: TaxValue) async throws -> AIInvestigation {
+        try await client.investigationCreate(input)
+    }
+    public func investigationGet(id: AiInvestigationID) async throws -> AIInvestigation {
+        try await client.investigationGet(id: id)
+    }
+    public func investigationDelete(id: AiInvestigationID) async throws { try await client.investigationDelete(id: id) }
+    public func investigationCancel(id: AiInvestigationID) async throws -> AIInvestigation {
+        try await client.investigationCancel(id: id)
+    }
+    public func investigationResume(id: AiInvestigationID, clarification: String, scope: TaxValue) async throws
+        -> AIInvestigation
+    {
+        try await client.investigationResume(id: id, clarification: clarification, scope: scope)
+    }
+    public func investigationDocuments() async throws -> [AIResearchDocument] { try await client.investigationDocuments() }
+    public func investigationUpload(_ file: AIResearchDocumentFile) async throws -> AIResearchDocument {
+        try await documents.upload(file)
+    }
+    public func investigationDeleteDocument(id: ResearchDocumentID) async throws {
+        try await client.investigationDeleteDocument(id: id)
+    }
+}
+
+/// The generated client's investigation reads and writes; `AIInvestigationClientService`
+/// composes them with the native document uploads.
+extension APIClient {
     public func investigationCreate(_ input: TaxValue) async throws -> AIInvestigation {
         try await send(
             ResearchRequest<OpenAPIOperations.CreateAiInvestigation, AIInvestigation>(
@@ -49,27 +104,9 @@ extension APIClient: AIInvestigationService {
         guard response.total >= 0 else { throw ResearchDecode.failure("Invalid research document total") }
         return response.items
     }
-    public func investigationUpload(_ file: AIResearchDocumentFile) async throws -> AIResearchDocument {
-        try await send(AIInvestigationUploadRequest(file: file))
-    }
     public func investigationDeleteDocument(id: ResearchDocumentID) async throws {
         let _: APIEmpty = try await send(
             ResearchRequest<OpenAPIOperations.DeleteAiResearchDocument, APIEmpty>(
                 OpenAPIOperations.DeleteAiResearchDocument.self, parameters: ["id": id.rawValue]))
     }
-}
-public struct AIInvestigationUploadRequest: APIOperation {
-    public typealias Response = AIResearchDocument
-    public static let operationId = "createAiResearchDocument"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/ai-research/documents"
-    public let multipart: MultipartFormData
-    public init(file: AIResearchDocumentFile) {
-        var form = MultipartFormData()
-        form.append(file: "file", filename: file.name, contentType: file.contentType, data: file.data)
-        multipart = form
-    }
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { multipart.contentType }
-    public func encodedBody() throws -> Data? { multipart.encoded() }
 }

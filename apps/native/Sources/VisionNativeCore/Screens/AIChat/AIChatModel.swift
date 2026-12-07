@@ -137,7 +137,9 @@ import Observation
         }
         self.streams.didError = { [weak self] error in self?.showNotice("aiChat.sendFailed", error: error) }
     }
-    public convenience init(client: APIClient) { self.init(service: client) }
+    public convenience init(client: APIClient, turns: any AIChatTurnStreaming = UnavailableAIChatTurns()) {
+        self.init(service: AIChatClientService(client: client, turns: turns))
+    }
     public func configure(settings: NativeAppSettings) {
         self.settings = settings
         syncResidency()

@@ -8,7 +8,7 @@ import VisionNativeCore
 /// checks, and the size-limit branch the corpus cannot carry (a 10 MB payload would outweigh
 /// every corpus file).
 @Suite struct AttachmentUploadTests {
-    /// One multipart request body, as the client's `MultipartFormData` writes it.
+    /// One multipart request body, as the corpus's multipart steps write it.
     static func body(boundary: String, parts: [(name: String, filename: String?, contentType: String?, data: Data)]) -> Data {
         var body = Data()
         for part in parts {

@@ -3,7 +3,7 @@ import VisionNativeCore
 
 /// `routes/attachments.ts`: the transaction attachment routes the client calls — the list of
 /// a transaction's attachments, the raw-file download, the delete and the hand-written
-/// multipart upload (`uploadAttachment`: the client's `AttachmentUploadRequest`).
+/// multipart upload (`uploadAttachment`, `AttachmentUploadRequest`).
 enum AttachmentsArea {
     // MARK: - Register
 
@@ -348,4 +348,18 @@ enum AttachmentsArea {
             }
         }
     }
+}
+
+/// `POST /api/attachments/transaction/{id}` (operationId `uploadAttachment`): the multipart
+/// upload of the external contract, which the parity corpus replays; the app uploads through
+/// the native transactions service.
+struct AttachmentUploadRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "uploadAttachment"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/attachments/transaction/{id}"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "multipart/form-data" }
 }

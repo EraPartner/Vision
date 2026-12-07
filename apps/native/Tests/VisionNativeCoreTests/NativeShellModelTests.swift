@@ -348,7 +348,8 @@ final class ShellRecorder {
         let client = APIClient(baseURL: { nil })
         let model = makeModel(
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(),
-            portfolio: PortfolioScreens(client: client), portfolioImports: PortfolioImportScreens(service: client),
+            portfolio: PortfolioScreens(client: client),
+            portfolioImports: PortfolioImportScreens(service: PortfolioImportClientService(client: client)),
             tax: TaxScreens(client: client))
         model.show(try #require(NativeRoute(path + "?year=2024")))
         await model.settingsSettled()

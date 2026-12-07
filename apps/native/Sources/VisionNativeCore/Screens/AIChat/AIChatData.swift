@@ -168,28 +168,6 @@ public enum AIChatEvent: Equatable, Sendable {
     case toolResult(AIChatMessage)
     case complete(AIChatComplete)
     case error(detail: String, code: String?)
-    public static func decode(_ frame: ServerSentEvent) -> Self? {
-        let raw = try? JSONDecoder().decode(TaxValue.self, from: Data(frame.data.utf8))
-        if frame.event == "token" {
-            return .token(raw?.stringValue ?? (raw.map { AIChatText.javascriptString($0) } ?? frame.data))
-        }
-        guard let raw else { return nil }
-        switch frame.event {
-        case "user_message", "tool_result":
-            guard let message = raw["message"], let decoded = try? AIChatMessage(raw: message, sparse: true) else {
-                return nil
-            }
-            return frame.event == "user_message" ? .userMessage(decoded) : .toolResult(decoded)
-        case "tool_call":
-            guard let name = raw["name"]?.stringValue else { return nil }
-            if let args = raw["args"], args.objectValue == nil { return nil }
-            return .toolCall(name: name, args: raw["args"] ?? .object([:]))
-        case "complete": return (try? AIChatComplete(raw: raw)).map(Self.complete)
-        case "error":
-            return .error(detail: raw["detail"]?.stringValue ?? "AI chat error", code: raw["code"]?.stringValue)
-        default: return nil
-        }
-    }
 }
 public enum AIChatText {
     public static func javascriptString(_ value: TaxValue) -> String {

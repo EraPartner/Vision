@@ -81,10 +81,39 @@ struct AiChatService {
         var iterations: Int
     }
 
-    /// One service event, already in the public SSE name and payload.
-    struct Event: Sendable {
-        var type: String
-        var data: JSValue
+    /// One event of a streamed turn, in the order the turn produces it. The in-process chat
+    /// stream reads these values; `wireName`/`wirePayload` are only the route's SSE codec.
+    enum Event: Sendable {
+        /// The persisted user row of a new (not retried) turn.
+        case userMessage(AiChatRepository.Message)
+        /// One non-empty delta of the assistant's answer.
+        case token(String)
+        /// A tool the model (or the pre-call) is about to run, with its object arguments.
+        case toolCall(name: String, args: JSValue)
+        /// The persisted tool row with the tool's result.
+        case toolResult(AiChatRepository.Message)
+
+        /// The SSE event name the route writes.
+        var wireName: String {
+            switch self {
+            case .userMessage: return "user_message"
+            case .token: return "token"
+            case .toolCall: return "tool_call"
+            case .toolResult: return "tool_result"
+            }
+        }
+
+        /// The SSE data payload the route writes.
+        var wirePayload: JSValue {
+            switch self {
+            case .userMessage(let message), .toolResult(let message):
+                return .object(JSObject([("message", .object(message.wire()))]))
+            case .token(let delta):
+                return .string(delta)
+            case .toolCall(let name, let args):
+                return .object(JSObject([("name", .string(name)), ("args", args)]))
+            }
+        }
     }
 
     /// The conversation turn tails of `conversationTurnTails`: a retry that arrives while
@@ -292,10 +321,7 @@ struct AiChatService {
         } else {
             userMessage = try await appendMessage(
                 conversationId: conversation.id, role: "user", content: message)
-            await onEvent?(
-                Event(
-                    type: "user_message",
-                    data: .object(JSObject([("message", .object(userMessage.wire()))]))))
+            await onEvent?(.userMessage(userMessage))
         }
 
         let allToolSchemas = useTools ? AiChatTools.schemas : []
@@ -353,7 +379,7 @@ struct AiChatService {
                         keepAlive: plan.keepAlive
                     ) { delta in
                         guard !delta.isEmpty else { return }
-                        await onEvent?(Event(type: "token", data: .string(delta)))
+                        await onEvent?(.token(delta))
                     }
                 } else {
                     response = try await stack.client.chat(
@@ -411,9 +437,7 @@ struct AiChatService {
                 } else {
                     argsRecord = .object(JSObject())
                 }
-                await onEvent?(Event(
-                    type: "tool_call",
-                    data: .object(JSObject([("name", .string(name)), ("args", argsRecord)]))))
+                await onEvent?(.toolCall(name: name, args: argsRecord))
                 let dispatched = await AiChatTools.dispatch(
                     name, rawArgs,
                     AiChatTools.Context(
@@ -423,10 +447,7 @@ struct AiChatService {
                     conversationId: conversation.id, role: "tool", toolName: name,
                     toolArgs: dispatched.args, toolResult: dispatched.result)
                 toolMessages.append(toolRow)
-                await onEvent?(
-                    Event(
-                        type: "tool_result",
-                        data: .object(JSObject([("message", .object(toolRow.wire()))]))))
+                await onEvent?(.toolResult(toolRow))
                 baseMessages.append(
                     AiChatPrompts.Message(
                         role: "tool",
@@ -456,9 +477,7 @@ struct AiChatService {
         onEvent: (@Sendable (Event) async -> Void)?
     ) async -> (message: AiChatRepository.Message, messages: [AiChatPrompts.Message])? {
         do {
-            await onEvent?(Event(
-                type: "tool_call",
-                data: .object(JSObject([("name", .string(tool)), ("args", .object(JSObject()))]))))
+            await onEvent?(.toolCall(name: tool, args: .object(JSObject())))
             let dispatched = await AiChatTools.dispatch(
                 tool, .object(JSObject()),
                 AiChatTools.Context(
@@ -467,10 +486,7 @@ struct AiChatService {
             let toolRow = try await appendMessage(
                 conversationId: conversation.id, role: "tool", toolName: tool,
                 toolArgs: dispatched.args, toolResult: dispatched.result)
-            await onEvent?(
-                Event(
-                    type: "tool_result",
-                    data: .object(JSObject([("message", .object(toolRow.wire()))]))))
+            await onEvent?(.toolResult(toolRow))
             return (
                 toolRow,
                 [

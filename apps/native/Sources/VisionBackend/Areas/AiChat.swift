@@ -200,6 +200,20 @@ enum AiChatArea {
         }
     }
 
+    /// The `complete` event's payload: the conversation, the final assistant row, the last
+    /// usage and the loop count.
+    static func completePayload(_ turn: AiChatService.Turn) -> JSValue {
+        .object(JSObject([
+            ("conversation", .object(turn.conversation.wire)),
+            ("assistantMessage", .object(turn.assistantMessage.wire())),
+            ("usage", .object(turn.usage)),
+            ("iterations", .int(turn.iterations)),
+        ]))
+    }
+
+    /// The generic failure of a streamed turn that is not a typed service failure.
+    static let streamFailureDetail = "Failed to stream AI chat message"
+
     /// `POST /api/ai/chat/stream`: the validation through the envelope, then the SSE frames
     /// of one streamed turn, terminated by `complete` or an `error` frame.
     static func chatStream(_ service: AiChatService, _ request: InProcessRequest) async throws -> HandlerResult {
@@ -216,15 +230,9 @@ enum AiChatArea {
                 retryLastTurn: parsed.retryLastTurn,
                 streaming: true
             ) { event in
-                frames.append(sseFrame(event.type, event.data))
+                frames.append(sseFrame(event.wireName, event.wirePayload))
             }
-            let complete = JSValue.object(JSObject([
-                ("conversation", .object(turn.conversation.wire)),
-                ("assistantMessage", .object(turn.assistantMessage.wire())),
-                ("usage", .object(turn.usage)),
-                ("iterations", .int(turn.iterations)),
-            ]))
-            frames.append(sseFrame("complete", complete))
+            frames.append(sseFrame("complete", completePayload(turn)))
         } catch let failure as AiChatService.Failure {
             frames.append(
                 sseFrame(
@@ -238,7 +246,7 @@ enum AiChatArea {
                 sseFrame(
                     "error",
                     .object(JSObject([
-                        ("detail", .string("Failed to stream AI chat message")),
+                        ("detail", .string(streamFailureDetail)),
                         ("code", .string("INTERNAL_SERVER_ERROR")),
                     ]))))
         }

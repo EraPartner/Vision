@@ -20,15 +20,16 @@ import Foundation
     }
     public static func prepare(_ snapshot: NativeTaxPrintSnapshot) async throws -> NativeTaxPrintPresentation {
         let inert = APIClient(baseURL: { nil })
+        let uploads = NativePrintInertServices()
         let rates = ExchangeRatesModel(service: inert)
         let admin = AdminScreens.make(service: inert, database: inert)
         let shell = NativeShellModel(
             strings: snapshot.strings, theme: snapshot.theme, exchangeRates: rates, admin: admin,
             planned: PlannedPaymentsModel(
                 service: inert, editing: inert, pickers: inert, rates: rates, dismissals: .memory()),
-            imports: ImportsModel(service: inert, exports: inert, review: inert, pickers: inert),
+            imports: ImportsModel(service: uploads, exports: uploads, review: inert, pickers: inert),
             transactions: TransactionsModel(
-                service: inert, attachments: inert, pickers: inert, bulk: inert, splits: inert),
+                service: inert, attachments: uploads, pickers: inert, bulk: inert, splits: inert),
             accounts: AccountsModel(service: inert, rates: rates), categories: CategoriesModel(service: inert),
             recipients: RecipientsModel(service: inert), loadSettings: { snapshot.settings })
         shell.apply(settings: snapshot.settings)

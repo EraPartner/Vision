@@ -1,5 +1,7 @@
 import Foundation
 
+/// The chat screen's service: the model and conversation reads and writes, and one
+/// streamed turn.
 public protocol AIChatService: Sendable {
     func chatInvalidateSharedReads(_ keys: [String]) async
     func chatStatus() async throws -> AIChatOllamaStatus
@@ -15,9 +17,68 @@ public protocol AIChatService: Sendable {
     func chatCreate(model: String?) async throws -> AIChatConversationDetail
     func chatRename(id: AiConversationID, title: String) async throws -> AIChatConversation
     func chatDelete(id: AiConversationID) async throws
+    /// One turn: each event goes to `onEvent` as the turn produces it; the answer is the
+    /// turn's `complete` payload. Throws `AIChatStreamError` for a terminal error, a stall or a
+    /// stream without a terminal event, and `CancellationError` when stopped.
     func chatStream(_ request: AIChatSendRequest, onEvent: @escaping @Sendable (AIChatEvent) async -> Void) async throws
         -> AIChatComplete
 }
+
+/// Where a chat turn's typed events come from (ADR-275 decision 3): the in-process backend
+/// yields each event as the turn produces it, in order, and finishes the stream after the
+/// terminal `complete` or `error` event. No event-stream text is involved.
+public protocol AIChatTurnStreaming: Sendable {
+    func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error>
+}
+
+/// No turn source: every turn fails as backend-unavailable.
+public struct UnavailableAIChatTurns: AIChatTurnStreaming {
+    public init() {}
+    public func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error> {
+        AsyncThrowingStream { $0.finish(throwing: APIError.backendUnavailable) }
+    }
+}
+
+/// The app's chat service: the model and conversation reads go through the generated client
+/// (until the AI area moves onto a native service), and each turn streams typed events from
+/// `turns`.
+public struct AIChatClientService: AIChatService {
+    private let client: APIClient
+    private let turns: any AIChatTurnStreaming
+
+    public init(client: APIClient, turns: any AIChatTurnStreaming = UnavailableAIChatTurns()) {
+        self.client = client
+        self.turns = turns
+    }
+
+    public func chatInvalidateSharedReads(_ keys: [String]) async { await client.chatInvalidateSharedReads(keys) }
+    public func chatStatus() async throws -> AIChatOllamaStatus { try await client.chatStatus() }
+    public func chatModels() async throws -> [AIChatOllamaModel] { try await client.chatModels() }
+    public func chatModelFit(model: String) async throws -> OpenAPI.AiModelFit {
+        try await client.chatModelFit(model: model)
+    }
+    public func chatWarm(model: String) async throws { try await client.chatWarm(model: model) }
+    public func chatRelease(model: String) async throws { try await client.chatRelease(model: model) }
+    public func chatConversations(offset: Int) async throws -> AIChatConversationPage {
+        try await client.chatConversations(offset: offset)
+    }
+    public func chatConversation(id: AiConversationID) async throws -> AIChatConversationDetail {
+        try await client.chatConversation(id: id)
+    }
+    public func chatCreate(model: String?) async throws -> AIChatConversationDetail {
+        try await client.chatCreate(model: model)
+    }
+    public func chatRename(id: AiConversationID, title: String) async throws -> AIChatConversation {
+        try await client.chatRename(id: id, title: title)
+    }
+    public func chatDelete(id: AiConversationID) async throws { try await client.chatDelete(id: id) }
+    public func chatStream(_ request: AIChatSendRequest, onEvent: @escaping @Sendable (AIChatEvent) async -> Void)
+        async throws -> AIChatComplete
+    {
+        try await AIChatStreamReader().read(onEvent: onEvent, events: turns.turnEvents(request))
+    }
+}
+
 extension AIChatService {
     public func chatInvalidateSharedReads(_ keys: [String]) async {}
     public func chatModelFit(model: String) async throws -> OpenAPI.AiModelFit {
@@ -30,7 +91,9 @@ private struct AIChatModelsResponse: Codable, Sendable {
     let items: [AIChatOllamaModel]
     let total: Int
 }
-extension APIClient: AIChatService {
+/// The generated client's chat reads and writes; `AIChatClientService` composes them with a
+/// native turn source.
+extension APIClient {
     public func chatInvalidateSharedReads(_ keys: [String]) async { await invalidateSharedAIReads(keys: keys) }
     public func chatStatus() async throws -> AIChatOllamaStatus {
         try await coalescedAIRead(key: "ollama-status") {
@@ -83,20 +146,10 @@ extension APIClient: AIChatService {
             ResearchRequest<OpenAPIOperations.DeleteAiConversation, APIEmpty>(
                 OpenAPIOperations.DeleteAiConversation.self, parameters: ["id": id.rawValue]))
     }
-    public func chatStream(_ request: AIChatSendRequest, onEvent: @escaping @Sendable (AIChatEvent) async -> Void)
-        async throws -> AIChatComplete
-    {
-        let body = try APIBody.encode(request.raw)
-        return try await AIChatStreamReader().read(onEvent: onEvent) { receive in
-            try await streamJSONEvents(
-                path: "/api/ai/chat/stream", body: body, fallbackMessage: "Chat stream failed", onEvent: receive)
-        }
-    }
 }
 
-/// `POST /api/ai/chat/stream` (operationId `aiChatStream`): the SSE route the client calls
-/// by path, not through a generated operation; the Swift backend serves the whole event text
-/// in one answer, which `streamJSONEvents` feeds to the reader as a single chunk.
+/// `POST /api/ai/chat/stream` (operationId `aiChatStream`): the event-stream route of the
+/// external contract, which the parity corpus replays; the app streams turns natively.
 public struct AIChatStreamRequest: APIOperation {
     public typealias Response = APIEmpty
     public static let operationId = "aiChatStream"
@@ -105,7 +158,9 @@ public struct AIChatStreamRequest: APIOperation {
     public var path: String { Self.pathTemplate }
 }
 
-/// Chat-specific terminal and stall semantics over the common production SSE transport.
+/// A turn's terminal and stall semantics over its typed event stream: every event re-arms
+/// the stall watchdog, the first `complete` is the answer, and an `error` event fails the turn
+/// once the stream ends.
 public actor AIChatStreamReader {
     private let stallNanoseconds: UInt64
     private let sleep: @Sendable (UInt64) async throws -> Void
@@ -127,9 +182,14 @@ public actor AIChatStreamReader {
     }
     public func read(
         onEvent: @escaping @Sendable (AIChatEvent) async -> Void,
-        frames: @escaping @Sendable (@escaping @Sendable (ServerSentEvent) async throws -> Void) async throws -> Void
+        events: AsyncThrowingStream<AIChatEvent, any Error>
     ) async throws -> AIChatComplete {
-        let task = Task { try await frames { frame in await self.receive(frame, onEvent: onEvent) } }
+        let task = Task {
+            for try await event in events { await self.receive(event, onEvent: onEvent) }
+            // A stopped or stalled turn ends the stream early; that is a cancellation, not an
+            // end without a terminal event.
+            try Task.checkCancellation()
+        }
         requestTask = task
         armWatchdog()
         defer {
@@ -160,9 +220,8 @@ public actor AIChatStreamReader {
             requestTask?.cancel()
         }
     }
-    private func receive(_ frame: ServerSentEvent, onEvent: @escaping @Sendable (AIChatEvent) async -> Void) async {
+    private func receive(_ event: AIChatEvent, onEvent: @escaping @Sendable (AIChatEvent) async -> Void) async {
         armWatchdog()
-        guard let event = AIChatEvent.decode(frame) else { return }
         switch event {
         case .complete(let payload):
             guard complete == nil else { return }

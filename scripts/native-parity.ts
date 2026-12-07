@@ -44,7 +44,7 @@ import {
 
 export const PARITY_DIR = repoPath("apps/native/parity");
 
-/** One file part of a multipart upload, as the client's `MultipartFormData` sends it. */
+/** One file part of a multipart upload, as the recorded web client sent it. */
 interface MultipartFilePart {
   /** The form field the file travels under (`file` for the upload routes). */
   name: string;
@@ -66,8 +66,8 @@ interface ParityStep {
   body?: unknown;
   /**
    * A multipart/form-data body instead of a JSON one: the hand-written upload routes'
-   * file parts and text fields (`MultipartFormData` on the client, busboy's parse on the
-   * server). Absent for the JSON bodies the generated client sends.
+   * file parts and text fields (the frozen wire form the corpus replays through the
+   * route-side `MultipartParts` codec). Absent for the JSON bodies the generated client sends.
    */
   multipart?: {
     fields?: Record<string, string>;

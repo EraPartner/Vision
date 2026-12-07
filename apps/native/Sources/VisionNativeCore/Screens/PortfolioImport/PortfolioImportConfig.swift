@@ -115,7 +115,7 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
         set { payload["defaultType"] = .string(newValue) }
     }
     /// The specialised format; `nil` for a generic parser (a stored format this app does not know
-    /// stays in `payload` and is still sent by `multipartFields`).
+    /// stays in `payload` and is still sent by `uploadFields`).
     public var format: PortfolioImportFormat? {
         get { payload["format"]?.stringValue.flatMap(PortfolioImportFormat.init(rawValue:)) }
         set { payload["format"] = newValue.map { TaxValue.string($0.rawValue) } }
@@ -252,7 +252,19 @@ public struct PortfolioImportConfig: Codable, Equatable, Sendable {
         }
         return value
     }
-    public func multipartFields(adapterName: String) throws -> [(String, String)] {
+    /// The probe's text fields, in the upload route's order: the separator, the encoding (the
+    /// Latin-1 aliases as `latin1`) and `skipRows`.
+    public var probeFields: [(String, String)] {
+        [
+            ("separator", separator),
+            ("encoding", ["latin-1", "iso-8859-1"].contains(encoding.lowercased()) ? "latin1" : encoding),
+            ("skipRows", String(skipRows)),
+        ]
+    }
+
+    /// The staged upload's text fields, in the upload route's order: the adapter, the
+    /// statement routing, the column mapping (only mapped columns) and the brokerage account.
+    public func uploadFields(adapterName: String) throws -> [(String, String)] {
         var fields: [(String, String)] = [("adapter_name", adapterName)]
         if let format = payload["format"]?.stringValue { fields.append(("portfolio_format", format)) }
         if let transferDestinationAccountId {

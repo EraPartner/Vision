@@ -228,10 +228,27 @@ enum ImportUploadsArea {
         return CustomSetup(adapterName: bankName, config: config)
     }
 
+    /// `POST /api/import/csv`'s message for a missing bank name.
+    static let onboardingBankNameMessage = "Missing required multipart field: bank_name"
+
+    /// `POST /api/import/csv` over a checked upload: one synchronous pipeline run of a
+    /// built-in bank, answered as the route answers it (201 committed, 202 parked for review).
+    static func importCsv(
+        _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher?
+    ) throws -> HandlerResult {
+        guard !bankName.isEmpty else { throw BackendHTTPError.validation(onboardingBankNameMessage) }
+        return try pipelineAnswer {
+            let result = try runPipeline(
+                session, file: file, adapterName: bankName, customConfig: nil,
+                filename: file.originalName, size: file.size, views: views, onProgress: nil)
+            return try pipelineResult(result)
+        }
+    }
+
     /// The custom import over the typed upload payload (ADR-276): the seam's file, bank
     /// name and parser config become the route's form fields directly — no multipart
     /// encode, no request value; the same field parse runs over them. The fields mirror
-    /// `ImportCsvCustomRequest`'s form, so the issues match the route's byte for byte.
+    /// route's multipart form, so the issues match the route's byte for byte.
     static func custom(
         _ session: BackendSession, file: ImportFile, bankName: String, config: CSVParserConfig,
         views: MaterializedViewRefresher
@@ -1669,19 +1686,15 @@ enum ImportUploadsArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps
     ) {
-        backend.serve(NativeOnboardingImportRequest.self) { request in
+        backend.serve(ImportCsvRequest.self) { request in
             try await database.run { session in
                 let form = try ImportUploadsArea.form(request)
                 let file = try ImportUploadsArea.requireFile(
                     try ImportUploadsArea.csvUpload(form.file), stream: false)
                 let bankName = try ImportUploadsArea.bankName(
-                    form.fields, "Missing required multipart field: bank_name")
-                return try ImportUploadsArea.pipelineAnswer {
-                    let result = try ImportUploadsArea.runPipeline(
-                        session, file: file, adapterName: bankName, customConfig: nil,
-                        filename: file.originalName, size: file.size, views: followUps.views, onProgress: nil)
-                    return try ImportUploadsArea.pipelineResult(result)
-                }
+                    form.fields, ImportUploadsArea.onboardingBankNameMessage)
+                return try ImportUploadsArea.importCsv(
+                    session, file: file, bankName: bankName, views: followUps.views)
             }
         }
         backend.serve(ImportCsvCustomRequest.self) { request in
@@ -1880,4 +1893,56 @@ enum ImportIdentity {
                 occurrence: occurrence)
         }
     }
+}
+
+/// `POST /api/import/csv` (operationId `importCsv`): the one-shot import of a built-in bank, a multipart route of the external
+/// contract that the parity corpus replays; the app calls the typed core directly.
+struct ImportCsvRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "importCsv"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/import/csv"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "multipart/form-data" }
+}
+
+/// `POST /api/import/csv/custom` (operationId `importCsvCustom`): the one-shot import with a custom parser setup, a multipart route of the external
+/// contract that the parity corpus replays; the app calls the typed core directly.
+struct ImportCsvCustomRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "importCsvCustom"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/import/csv/custom"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "multipart/form-data" }
+}
+
+/// `POST /api/import/recipients` (operationId `importRecipients`): the payee list import, a multipart route of the external
+/// contract that the parity corpus replays; the app calls the typed core directly.
+struct ImportRecipientsRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "importRecipients"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/import/recipients"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "multipart/form-data" }
+}
+
+/// `POST /api/import/categories` (operationId `importCategories`): the category list import, a multipart route of the external
+/// contract that the parity corpus replays; the app calls the typed core directly.
+struct ImportCategoriesRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "importCategories"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/import/categories"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "multipart/form-data" }
 }
