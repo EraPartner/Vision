@@ -457,7 +457,8 @@ public enum DestinationURL {
         }
     }
 
-    /// The filter parameters, in the order the decoder lists them.
+    /// The filter parameters in their link order: the scope (ids, category, dates, account), then
+    /// the banner label, then the type, amount and tag refinements.
     static func filterItems(_ filters: TransactionFilters) -> [(String, String)] {
         var items: [(String, String)] = []
         if let id = filters.transactionId { items.append(("transaction_id", String(id.rawValue))) }
@@ -467,11 +468,11 @@ public enum DestinationURL {
             items.append(("category_ids", ids.map { String($0.rawValue) }.joined(separator: ",")))
         }
         if filters.uncategorised { items.append(("uncategorised", "true")) }
-        if let label = filters.filterLabel, !label.isEmpty { items.append(("filter_label", label)) }
         if let day = filters.startDate { items.append(("start_date", day.description)) }
         if let day = filters.endDate { items.append(("end_date", day.description)) }
         if let id = filters.accountId { items.append(("account_id", String(id.rawValue))) }
         if let account = filters.bankAccount, !account.isEmpty { items.append(("bank_account", account)) }
+        if let label = filters.filterLabel, !label.isEmpty { items.append(("filter_label", label)) }
         if let type = filters.transactionType { items.append(("transaction_type", type.rawValue)) }
         if let amount = filters.amountMin { items.append(("amount_min", "\(amount)")) }
         if let amount = filters.amountMax { items.append(("amount_max", "\(amount)")) }
