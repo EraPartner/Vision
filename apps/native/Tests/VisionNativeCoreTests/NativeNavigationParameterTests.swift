@@ -64,10 +64,9 @@ struct NativeNavigationParameterTests {
 
     @Test func routeAndScreenPathDecodingKeepTheirPolicies() throws {
         let raw = "/portfolio/import/%31/review?q=%C3%28%zz"
-        let route = try #require(DestinationURL.Link(raw: raw))
-        #expect(route.path == "/portfolio/import/%31/review")
-        #expect(NativeScreen.screen(forPath: route.path) == .portfolioImportReview(batchId: "%31"))
-        #expect(route.value("q") == "%C3%28%zz")
+        // ADR-278: a link is decoded by the codec (the raw route string type is gone); the
+        // screen matcher still reads a path as written.
+        #expect(NativeScreen.screen(forPath: "/portfolio/import/%31/review") == .portfolioImportReview(batchId: "%31"))
         #expect(NativeScreen.screen(forPath: "/admin/db/%252F") == .tableEditor(table: "%2F"))
         #expect(NativeScreen.screen(forPath: "/import/%31/review") == nil)
         #expect(destination(raw)?.screen == .portfolioImportReview(batchId: "1"))

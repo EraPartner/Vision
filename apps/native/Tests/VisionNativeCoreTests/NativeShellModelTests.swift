@@ -241,7 +241,7 @@ final class ShellRecorder {
         model.show("/tax?year=2020&export=pdf&unrelated=keep")
         #expect(report.type == .portfolio && report.periodPreset == .year && report.currency == "JPY")
         // Leaving the screen retires the report's choices; an unknown link no longer leaves it (ADR-278).
-        model.show("/unknown?unrelated=keep")
+        model.navigate(to: "/unknown?unrelated=keep")
         #expect(model.link == "/tax?year=2020&export=pdf")
         model.show("/planned?unrelated=keep")
         #expect(model.detail == .native(.plannedPayments))
@@ -359,7 +359,8 @@ final class ShellRecorder {
         model.show(try #require(DestinationURL.decode(path + "?year=2024")))
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
-        #expect(model.link.value("year") == "2024")
+        // ADR-278: only Portfolio tax declares `year`; the import screens drop it.
+        #expect(model.link.value("year") == (path == "/portfolio/tax" ? "2024" : nil))
     }
 
     @Test func portfolioTaxHasNoPortfolioPDFAction() async throws {
@@ -383,7 +384,8 @@ final class ShellRecorder {
         model.show(try #require(DestinationURL.decode(path + "?savedAnalysis=synthetic")))
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
-        #expect(model.link.value("savedAnalysis") == "synthetic")
+        // ADR-278: only Analysis declares `savedAnalysis`; Monitors drops it.
+        #expect(model.link.value("savedAnalysis") == (path == "/analysis" ? "synthetic" : nil))
 
         let omitted = makeModel(settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder())
         omitted.show(try #require(DestinationURL.decode(path)))
@@ -573,13 +575,15 @@ final class ShellRecorder {
 
     @Test func aQueryValueIsWrittenWithReplace() async throws {
         let model = makeModel(recorder: ShellRecorder())
-        model.show("/admin/exchange-rates")
+        // ADR-278: only a destination's own parameters exist, so the value written is Statistics'
+        // tab rather than an undeclared one on Exchange rates.
+        model.show("/statistics")
         await model.settingsSettled()
         #expect(model.link.value("tab") == nil)
         let entries = model.nativeNavigation.count
-        model.replaceQuery("tab", with: "fallback")
-        #expect(model.link.value("tab") == "fallback")
-        #expect(model.link == "/admin/exchange-rates?tab=fallback")
+        model.replaceQuery("tab", with: "categories")
+        #expect(model.link.value("tab") == "categories")
+        #expect(model.link == "/statistics?tab=categories")
         #expect(model.nativeNavigation.count == entries)
     }
 

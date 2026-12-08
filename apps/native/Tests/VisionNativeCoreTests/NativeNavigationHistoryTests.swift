@@ -133,9 +133,11 @@ struct NativeNavigationHistoryTests {
     @Test func deferredSettingsOwnershipSurvivesLeaveConfirmationButNotCancellationOrRedirect() {
         var guarded = NativeNavigationHistory(initial: link("/ADMIN/DB?keep=1"))
         #expect(guarded.openSettings(adminMode: nil, hasUnsavedChanges: true) == .waitingForSettings)
+        // ADR-278: `/ADMIN/DB` is the database screen itself, so opening its settings no longer
+        // leaves it and the leave guard has nothing to confirm; the pushed entry stays owned.
         #expect(
             guarded.settingsDidLoad(adminMode: true, hasUnsavedChanges: true)
-                == .blocked(link("/admin/db?keep=1&settings=general")))
+                == .committed(link("/admin/db?keep=1&settings=general")))
         guarded.confirmPending(adminMode: true)
         #expect(guarded.count == 2 && guarded.index == 1)
         guarded.closeSettings(adminMode: true)
