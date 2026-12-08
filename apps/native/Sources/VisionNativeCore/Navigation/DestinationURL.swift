@@ -266,7 +266,7 @@ public enum DestinationURL {
 
     private static func recipients(_ query: Query) -> Destination.Recipients {
         var sort: LocalTableSort?
-        if let key = query.first("sort_key"), RecipientsRoutes.sortKeys.contains(key),
+        if let key = query.first("sort_key"), RecipientsScreen.sortKeys.contains(key),
             let direction = query.first("sort_dir").flatMap(SortDirection.init(rawValue:))
         {
             sort = LocalTableSort(key: key, ascending: direction == .asc)
@@ -276,28 +276,28 @@ public enum DestinationURL {
             search: query.first("search") ?? "", sort: sort)
     }
 
-    private static func rebalance(_ query: Query) -> RebalanceURLDraft {
+    private static func rebalance(_ query: Query) -> RebalanceDraft {
         let rows = query.all("target").prefix(8).compactMap { text -> RebalanceDraftRow? in
             guard let separator = text.firstIndex(of: ":") else { return nil }
             let sleeve = String(text[..<separator])
-            guard sleeve.isEmpty || RebalanceURLDraft.sleeves.contains(sleeve) else { return nil }
+            guard sleeve.isEmpty || RebalanceDraft.sleeves.contains(sleeve) else { return nil }
             return RebalanceDraftRow(sleeve: sleeve, pct: prefix(String(text[text.index(after: separator)...]), 32))
         }
-        return RebalanceURLDraft(
+        return RebalanceDraft(
             source: rebalanceSource(query.first("source")),
-            rows: rows.isEmpty ? RebalanceURLDraft.defaults.rows : Array(rows),
+            rows: rows.isEmpty ? RebalanceDraft.defaults.rows : Array(rows),
             name: prefix(query.first("name") ?? "", 80), capEnabled: query.has("cap"),
             cap: prefix(query.first("cap") ?? "", 32))
     }
 
     private static func rebalanceSource(_ input: String?) -> String {
-        guard let input else { return RebalanceURLDraft.defaults.source }
+        guard let input else { return RebalanceDraft.defaults.source }
         if rebalanceSources.contains(input)
             || (input.hasPrefix("plan:") && input.utf16.count > 5 && input.utf16.count <= 133)
         {
             return input
         }
-        return RebalanceURLDraft.defaults.source
+        return RebalanceDraft.defaults.source
     }
 
     /// `custom` and every model preset; a saved plan is `plan:<id>`.
@@ -404,7 +404,7 @@ public enum DestinationURL {
             if state.showAll { items.append(("show_all", "true")) }
             if state.uncategorized { items.append(("uncategorized", "true")) }
             if !state.search.isEmpty { items.append(("search", state.search)) }
-            if let sort = state.sort, RecipientsRoutes.sortKeys.contains(sort.key) {
+            if let sort = state.sort, RecipientsScreen.sortKeys.contains(sort.key) {
                 items += [("sort_key", sort.key), ("sort_dir", SortDirection(sort).rawValue)]
             }
             return items
@@ -421,7 +421,7 @@ public enum DestinationURL {
             return period == .year ? [] : [("period", period.rawValue)]
         case .rebalance(let draft):
             var items: [(String, String)] = []
-            if draft.source != RebalanceURLDraft.defaults.source {
+            if draft.source != RebalanceDraft.defaults.source {
                 items.append(("source", rebalanceSource(draft.source)))
             }
             if !draft.source.hasPrefix("model:") {

@@ -1,8 +1,8 @@
 public import Foundation
 
-/// The Accounts paths (apps/frontend/src/pages/AccountsPage.tsx and AccountDetailPage.tsx) and
-/// the View transactions link.
-public enum AccountsRoutes {
+/// The accounts hub's and an account detail's link paths, and the filters of an account's
+/// View transactions link.
+public enum AccountsHub {
     public static let path = "/accounts"
 
     /// `/accounts/:id`.

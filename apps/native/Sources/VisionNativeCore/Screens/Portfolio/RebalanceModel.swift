@@ -4,7 +4,7 @@ import Observation
 @MainActor
 @Observable
 public final class RebalanceModel {
-    public private(set) var draft = RebalanceURLDraft.defaults
+    public private(set) var draft = RebalanceDraft.defaults
     public private(set) var reserveFloor = "0"
     public private(set) var inputs: RebalanceResult?
     public private(set) var result: RebalanceResult?
@@ -76,7 +76,7 @@ public final class RebalanceModel {
         resetComputation()
     }
     /// `requested` is the draft the destination carries.
-    public func load(draft requested: RebalanceURLDraft, settings: NativeAppSettings, force: Bool = false) async {
+    public func load(draft requested: RebalanceDraft, settings: NativeAppSettings, force: Bool = false) async {
         let currency = PortfolioCurrency.reporting(settings)
         let before = signature
         if currency != self.currency {
@@ -86,7 +86,7 @@ public final class RebalanceModel {
             self.currency = currency
         }
         self.numberFormat = settings.numberFormat
-        draft = RebalanceURLState.normalized(requested)
+        draft = RebalanceDrafts.normalized(requested)
         if signature != before { resetComputation() }
         async let inputs: Void = loadInputs(force: force)
         async let plans: Void = loadPlans(force: force)
@@ -98,11 +98,11 @@ public final class RebalanceModel {
         reserveFloor = value
         resetComputation()
     }
-    public func updateDraft(_ change: (inout RebalanceURLDraft) -> Void) {
+    public func updateDraft(_ change: (inout RebalanceDraft) -> Void) {
         let before = signature
         var next = draft
         change(&next)
-        draft = RebalanceURLState.normalized(next)
+        draft = RebalanceDrafts.normalized(next)
         if before != signature { resetComputation() }
         errorKey = nil
         actionError = nil
@@ -111,13 +111,13 @@ public final class RebalanceModel {
     public func selectSource(_ source: String) {
         if source.hasPrefix("model:"), let model = RebalancePreset(rawValue: String(source.dropFirst(6))) {
             updateDraft {
-                $0 = RebalanceURLDraft(
+                $0 = RebalanceDraft(
                     source: source, rows: RebalanceForm.rows(model.weights, format: numberFormat), name: "",
                     capEnabled: false, cap: "")
             }
         } else if source == "custom" {
             updateDraft {
-                $0 = RebalanceURLDraft(
+                $0 = RebalanceDraft(
                     source: "custom", rows: RebalanceForm.currentMix(inputs?.actualValues ?? [:], format: numberFormat),
                     name: "", capEnabled: false, cap: "")
             }
@@ -136,7 +136,7 @@ public final class RebalanceModel {
         guard draft.rows.count < 8 else { return }
         let used = Set(draft.rows.map(\.sleeve))
         updateDraft {
-            $0.rows.append(.init(sleeve: RebalanceURLDraft.sleeves.first { !used.contains($0) } ?? "", pct: ""))
+            $0.rows.append(.init(sleeve: RebalanceDraft.sleeves.first { !used.contains($0) } ?? "", pct: ""))
         }
     }
     public func removeRow(_ index: Int) {
@@ -381,11 +381,11 @@ public final class RebalanceModel {
             return
         }
         // A plan link without its own targets reads as the default rows: the plan fills them.
-        if draft.rows == RebalanceURLDraft.defaults.rows { apply(plan) }
+        if draft.rows == RebalanceDraft.defaults.rows { apply(plan) }
     }
     private func apply(_ plan: RebalancePlan) {
         updateDraft {
-            $0 = RebalanceURLDraft(
+            $0 = RebalanceDraft(
                 source: "plan:\(plan.id)",
                 rows: RebalanceForm.rows(
                     plan.targetWeights.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, format: numberFormat),

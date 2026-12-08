@@ -279,7 +279,7 @@ public struct RebalanceView: View {
     func reload() async { await model.load(draft: requestedDraft, settings: settings, force: true) }
 
     /// The draft the destination carries.
-    private var requestedDraft: RebalanceURLDraft {
+    private var requestedDraft: RebalanceDraft {
         guard case .rebalance(let draft) = shell.destination else { return .defaults }
         return draft
     }

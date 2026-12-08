@@ -127,7 +127,7 @@ public final class TaxScreens {
             let source = try await computations.taxOverview(year: nil)
             guard token == routeRevision, !Task.isCancelled else { return nil }
             guard source.year == source.liveYear else { throw APIError.invalidRequest("Live tax year is unavailable") }
-            let selected = TaxYearRoute.selectedYear(
+            let selected = TaxYearSelection.selectedYear(
                 requested: requested, liveYear: source.liveYear,
                 snapshotYears: Set(source.householdSnapshots.keys.compactMap(Int.init)), fallbackYear: fallbackYear)
             await load(year: selected, currency: currency, force: force)

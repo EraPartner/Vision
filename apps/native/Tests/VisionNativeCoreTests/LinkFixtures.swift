@@ -140,7 +140,7 @@ extension NetWorthPeriod {
     }
 }
 
-extension TaxYearRoute {
+extension TaxYearSelection {
     /// The year a tax link requests, before the screen checks it.
     static func requestedYear(_ route: DestinationURL.Link) -> Int? {
         if case .tax(let year) = route.destination { return year }
@@ -157,14 +157,14 @@ extension TaxYearRoute {
     }
 }
 
-extension RebalanceURLState {
-    static func parse(_ route: DestinationURL.Link) -> RebalanceURLDraft {
+extension RebalanceDrafts {
+    static func parse(_ route: DestinationURL.Link) -> RebalanceDraft {
         guard case .rebalance(let draft) = route.destination else { preconditionFailure("not Rebalance") }
         return draft
     }
 }
 
-extension TaxYearRoute {
+extension TaxYearSelection {
     /// The link the tax screens write back once a requested year is selected.
     static func canonicalRoute(route: DestinationURL.Link, liveYear: Int, snapshotYears: Set<Int>) -> DestinationURL.Link {
         DestinationURL.Link(
@@ -175,7 +175,7 @@ extension TaxYearRoute {
 extension TaxScreens {
     /// Loads the year a tax link requests and returns the link the screen writes back.
     func loadRoute(route: DestinationURL.Link, currency: CurrencyCode) async -> DestinationURL.Link? {
-        guard let year = await loadYear(requested: TaxYearRoute.requestedYear(route), currency: currency) else {
+        guard let year = await loadYear(requested: TaxYearSelection.requestedYear(route), currency: currency) else {
             return nil
         }
         return DestinationURL.Link(route.destination.withTaxYear(year))

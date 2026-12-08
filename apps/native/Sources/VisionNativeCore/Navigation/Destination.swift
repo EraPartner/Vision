@@ -21,7 +21,7 @@ public enum Destination: Equatable, Sendable {
     case portfolio(period: PortfolioPeriod, fxNeutral: Bool)
     /// A holdings page reads the portfolio's period and FX-neutral switch, as the overview does.
     case portfolioHoldings(PortfolioHoldingsPage, period: PortfolioPeriod, fxNeutral: Bool)
-    case rebalance(RebalanceURLDraft)
+    case rebalance(RebalanceDraft)
     case netWorth(period: NetWorthPeriod)
     case portfolioTax(year: Int?)
     case portfolioImport
@@ -101,7 +101,7 @@ public enum Destination: Equatable, Sendable {
         public var uncategorized: Bool
         /// The server search as typed; the screen gates it to three characters.
         public var search: String
-        /// A sort on one of `RecipientsRoutes.sortKeys`.
+        /// A sort on one of `RecipientsScreen.sortKeys`.
         public var sort: LocalTableSort?
 
         public init(showAll: Bool = false, uncategorized: Bool = false, search: String = "", sort: LocalTableSort? = nil) {

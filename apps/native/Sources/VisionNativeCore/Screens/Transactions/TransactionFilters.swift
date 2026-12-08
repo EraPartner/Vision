@@ -1,14 +1,14 @@
 public import Foundation
 
-/// The paths of `/transactions` and `/owes` (apps/frontend/src/pages/TransactionsPage.tsx).
-public enum TransactionsRoutes {
+/// The link paths of the transactions and owes screens, and the new-transaction link.
+public enum TransactionsScreen {
     public static let path = "/transactions"
     public static let owesPath = "/owes"
     /// `/owes` draws natively (`OwesModel`).
     public static let owesIsNative = true
 
     /// The ⌘N, dock menu and `N` shortcut target (`/transactions?new=1`).
-    public static let newTransactionRoute = "\(path)?new=1"
+    public static let newTransactionLink = "\(path)?new=1"
 }
 
 /// One URL parameter a search suggestion sets; `nil` removes it.

@@ -167,7 +167,7 @@ import Testing
         #expect(
             custom
                 == .rebalance(
-                    RebalanceURLDraft(
+                    RebalanceDraft(
                         source: "custom",
                         rows: [.init(sleeve: "stocks", pct: "70"), .init(sleeve: "bonds", pct: "30")],
                         name: "Mine", capEnabled: true, cap: "5")))
@@ -253,7 +253,7 @@ import Testing
             .portfolioHoldings(.savings, period: .oneYear, fxNeutral: true),
             .netWorth(period: .all),
             .rebalance(
-                RebalanceURLDraft(
+                RebalanceDraft(
                     source: "custom", rows: [.init(sleeve: "gold", pct: "100")], name: "Gold", capEnabled: true, cap: "")),
             .portfolioImportReview(PortfolioImportBatchID("a b/c")),
             .analysis(savedAnalysis: SavedAnalysisID("q-1")),

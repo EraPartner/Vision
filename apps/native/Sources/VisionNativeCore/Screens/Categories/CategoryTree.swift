@@ -1,7 +1,7 @@
 public import Foundation
 
-/// The Categories page's path and its name link (apps/frontend/src/pages/CategoriesPage.tsx).
-public enum CategoriesRoutes {
+/// The Categories screen's link path and the filters of a category name's transactions link.
+public enum CategoriesScreen {
     public static let path = "/categories"
 
     /// The name link's filters: `category_id` for a leaf, or `category_ids` for a branch's

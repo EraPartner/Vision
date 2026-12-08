@@ -382,7 +382,7 @@ public final class NativeShellModel {
         let next = nextLink.destination
         let nextPath = DestinationURL.path(of: next)
         let pathChanged = !next.isSameScreen(as: destination)
-        if nextPath != TransactionsRoutes.path {
+        if nextPath != TransactionsScreen.path {
             nativeIntents.cancelNewTransaction(for: nativeIntentLease)
         }
         if pathChanged {
@@ -829,7 +829,7 @@ public final class NativeShellModel {
         switch action {
         case .navigate(let destination): navigate(to: destination)
         case .newTransaction:
-            if !newTransaction() { navigate(to: TransactionsRoutes.newTransactionRoute) }
+            if !newTransaction() { navigate(to: TransactionsScreen.newTransactionLink) }
         case .theme(let mode): nativeSettings?.updateTheme(["mode": .string(mode)])
         case .settings: openSettings()
         case .shortcuts: openShortcuts()
@@ -871,7 +871,7 @@ public final class NativeShellModel {
         case .consumed:
             return true
         case .navigate(let url):
-            if url == TransactionsRoutes.newTransactionRoute, newTransaction() { return true }
+            if url == TransactionsScreen.newTransactionLink, newTransaction() { return true }
             navigate(to: url)
             return true
         case .openPalette:

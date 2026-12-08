@@ -60,7 +60,7 @@ public struct TransactionsView: View {
         .onAppear { shell.setLeaveGuard(model.leaveGuard) }
         .onDisappear {
             model.disappear()
-            shell.removeLeaveGuard(id: TransactionsRoutes.path)
+            shell.removeLeaveGuard(id: TransactionsScreen.path)
         }
         .overlay(alignment: .bottom) {
             ActionToast(
@@ -142,7 +142,7 @@ public struct TransactionsView: View {
     // MARK: Header
 
     private var symbol: String {
-        NavigationRegistry.matchItem(path: TransactionsRoutes.path)?.symbol ?? "list.bullet.rectangle"
+        NavigationRegistry.matchItem(path: TransactionsScreen.path)?.symbol ?? "list.bullet.rectangle"
     }
 
     private func header(subtitle: String) -> some View {

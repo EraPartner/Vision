@@ -94,7 +94,7 @@ extension RebalanceView {
                 selection: Binding(get: { row.sleeve }, set: { value in model.updateRow(index, sleeve: value) }),
                 options: VisionSelectOption<String>.pairs(
                     [("", strings.t(.rebalanceEditorSleevePlaceholder))]
-                        + RebalanceURLDraft.sleeves.map { ($0, label($0)) }),
+                        + RebalanceDraft.sleeves.map { ($0, label($0)) }),
                 accessibilityLabel: sleeveLabel, expands: true
             ).frame(maxWidth: .infinity)
             TextField("%", text: Binding(get: { row.pct }, set: { value in model.updateRow(index, pct: value) }))

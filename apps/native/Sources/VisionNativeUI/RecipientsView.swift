@@ -19,7 +19,7 @@ public struct RecipientsView: View {
     private var strings: any Localizing { shell.strings }
 
     static var symbol: String {
-        NavigationRegistry.matchItem(path: RecipientsRoutes.path)?.symbol ?? "person.2"
+        NavigationRegistry.matchItem(path: RecipientsScreen.path)?.symbol ?? "person.2"
     }
 
     public var body: some View {
@@ -57,7 +57,7 @@ public struct RecipientsView: View {
         }
         .onAppear { shell.setLeaveGuard(model.leaveGuard) }
         .onDisappear {
-            shell.removeLeaveGuard(id: RecipientsRoutes.path)
+            shell.removeLeaveGuard(id: RecipientsScreen.path)
             model.disappear()
         }
         .overlay(alignment: .bottom) {

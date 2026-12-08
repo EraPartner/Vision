@@ -1381,7 +1381,7 @@ public final class TransactionsModel {
     /// navigation to another page behind the Leave this page? alert.
     public var leaveGuard: NativeLeaveGuard {
         NativeLeaveGuard(
-            id: TransactionsRoutes.path,
+            id: TransactionsScreen.path,
             hasUnsavedChanges: { [weak self] in self?.hasUnsavedChanges ?? false },
             discard: { [weak self] in self?.discardUnsavedChanges() })
     }

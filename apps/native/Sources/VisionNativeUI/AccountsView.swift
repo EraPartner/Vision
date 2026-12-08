@@ -20,7 +20,7 @@ public struct AccountsView: View {
     private var settings: NativeAppSettings { shell.settings }
 
     static var symbol: String {
-        NavigationRegistry.matchItem(path: AccountsRoutes.path)?.symbol ?? "building.columns"
+        NavigationRegistry.matchItem(path: AccountsHub.path)?.symbol ?? "building.columns"
     }
 
     public var body: some View {

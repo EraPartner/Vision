@@ -474,7 +474,7 @@ public struct PortfolioOverviewView: View {
             description: strings.t(.portfolioAllocationByClass),
             accessory: {
                 // `Button variant="link"` to the rebalance page, in the card header.
-                Button(strings.t(.navRebalance)) { shell.navigate(to: .rebalance(RebalanceURLDraft.defaults)) }
+                Button(strings.t(.navRebalance)) { shell.navigate(to: .rebalance(RebalanceDraft.defaults)) }
                     .buttonStyle(.visionLink)
             }
         ) {

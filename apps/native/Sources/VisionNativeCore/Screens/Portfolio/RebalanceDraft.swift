@@ -8,7 +8,9 @@ public struct RebalanceDraftRow: Equatable, Sendable {
         self.pct = pct
     }
 }
-public struct RebalanceURLDraft: Equatable, Sendable {
+/// The rebalance screen's editable plan: the target source (a model preset or a saved plan),
+/// the sleeve rows, the name and the optional cap. A destination carries it (ADR-278).
+public struct RebalanceDraft: Equatable, Sendable {
     public var source: String
     public var rows: [RebalanceDraftRow]
     public var name: String
@@ -36,10 +38,11 @@ public struct RebalanceURLDraft: Equatable, Sendable {
     public var planId: String? { source.hasPrefix("plan:") ? String(source.dropFirst(5)) : nil }  // lint:allow raw-id rebalance plan key in the URL state, not an API entity
 }
 
-public enum RebalanceURLState {
+/// Rules over the rebalance draft a destination carries.
+public enum RebalanceDrafts {
     /// The draft as a link keeps it: a preset drops its rows, the text fields are cut to their
     /// link lengths and an unknown source falls back to 60/40 (the codec's write-then-read).
-    public static func normalized(_ draft: RebalanceURLDraft) -> RebalanceURLDraft {
+    public static func normalized(_ draft: RebalanceDraft) -> RebalanceDraft {
         guard case .rebalance(let kept)? = DestinationURL.decode(DestinationURL.encode(.rebalance(draft)))?.destination
         else { return .defaults }
         return kept

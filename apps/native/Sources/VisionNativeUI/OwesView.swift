@@ -21,7 +21,7 @@ public struct OwesView: View {
     private var settings: NativeAppSettings { shell.settings }
 
     private var symbol: String {
-        NavigationRegistry.matchItem(path: TransactionsRoutes.owesPath)?.symbol ?? "dollarsign.circle"
+        NavigationRegistry.matchItem(path: TransactionsScreen.owesPath)?.symbol ?? "dollarsign.circle"
     }
 
     public var body: some View {
@@ -221,7 +221,7 @@ struct OwesPersonDetail: View {
 
     /// `HandCoins`, the page icon.
     static var symbol: String {
-        NavigationRegistry.matchItem(path: TransactionsRoutes.owesPath)?.symbol ?? "dollarsign.circle"
+        NavigationRegistry.matchItem(path: TransactionsScreen.owesPath)?.symbol ?? "dollarsign.circle"
     }
 
     var body: some View {

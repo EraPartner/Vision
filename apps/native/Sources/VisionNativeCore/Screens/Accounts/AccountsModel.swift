@@ -469,7 +469,7 @@ public final class AccountsModel {
 
     /// View transactions: `/transactions?account_id=<id>&filter_label=<label>`.
     public func openTransactions(_ account: OpenAPI.Account) {
-        navigate(to: .transactions(.init(filters: AccountsRoutes.transactionsFilters(account))))
+        navigate(to: .transactions(.init(filters: AccountsHub.transactionsFilters(account))))
     }
 
     /// All accounts: `/accounts`.

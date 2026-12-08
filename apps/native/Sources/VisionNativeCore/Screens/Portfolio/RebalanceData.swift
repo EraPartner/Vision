@@ -234,7 +234,7 @@ public enum RebalanceForm {
     public static func currentMix(_ actuals: [String: Decimal], format: NumberFormat) -> [RebalanceDraftRow] {
         let rows = actuals.filter { $0.value > 0 }.sorted { $0.key < $1.key }
         let total = rows.reduce(Decimal.zero) { $0 + $1.value }
-        guard total > 0 else { return RebalanceURLDraft.defaults.rows }
+        guard total > 0 else { return RebalanceDraft.defaults.rows }
         return self.rows(rows.map { ($0.key, $0.value / total) }, format: format)
     }
     private static func percentage(_ fraction: Decimal, format: NumberFormat) -> String {

@@ -9,22 +9,22 @@ struct RebalanceURLTests {
         let route = try #require(
             DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A&target=%3A7%2C5&name=My+mix&cap=&keep=yes")
         )
-        let draft = RebalanceURLState.parse(route)
+        let draft = RebalanceDrafts.parse(route)
         #expect(draft.rows == [.init(sleeve: "stocks", pct: ""), .init(sleeve: "", pct: "7,5")])
         #expect(draft.capEnabled && draft.cap.isEmpty)
         #expect(draft.name == "My mix")
         let written = DestinationURL.Link(.rebalance(draft))
         // Unknown parameters are dropped from the canonical link (ADR-278).
         #expect(written.value("keep") == nil)
-        #expect(RebalanceURLState.parse(written) == draft)
+        #expect(RebalanceDrafts.parse(written) == draft)
     }
     @Test func switchingToDefaultPresetRemovesTheDraftParameters() throws {
         let route = try #require(
             DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A30&name=Draft&cap=200&keep=x&keep=y"))
-        #expect(RebalanceURLState.parse(route) != .defaults)
+        #expect(RebalanceDrafts.parse(route) != .defaults)
         let written = DestinationURL.Link(.rebalance(.defaults))
         #expect(written.string == "/portfolio/rebalance")
-        #expect(RebalanceURLState.parse(written) == .defaults)
+        #expect(RebalanceDrafts.parse(written) == .defaults)
     }
     @Test func invalidSourcesUnknownSleevesAndBoundedStringsMatchTheWebCodec() {
         let values = [
@@ -33,7 +33,7 @@ struct RebalanceURLTests {
             .init(name: "name", value: String(repeating: "😀", count: 80)),
             .init(name: "cap", value: String(repeating: "1", count: 100)),
         ]
-        let draft = RebalanceURLState.parse(DestinationURL.Link(path: "/portfolio/rebalance", query: values))
+        let draft = RebalanceDrafts.parse(DestinationURL.Link(path: "/portfolio/rebalance", query: values))
         #expect(draft.source == "model:sixty_forty")
         #expect(draft.rows.count == 1 && draft.rows[0].pct.count == 32)
         #expect(draft.name.utf16.count == 80)
@@ -41,11 +41,11 @@ struct RebalanceURLTests {
         let tooLong = DestinationURL.Link(
             path: "/portfolio/rebalance",
             query: [.init(name: "source", value: "plan:" + String(repeating: "a", count: 129))])
-        #expect(RebalanceURLState.parse(tooLong).source == "model:sixty_forty")
+        #expect(RebalanceDrafts.parse(tooLong).source == "model:sixty_forty")
     }
     @Test func onlyTheFirstEightTargetParametersAreConsidered() {
         let targets = (0..<10).map { URLQueryItem(name: "target", value: "stocks:\($0)") }
-        let draft = RebalanceURLState.parse(DestinationURL.Link(path: "/portfolio/rebalance", query: targets))
+        let draft = RebalanceDrafts.parse(DestinationURL.Link(path: "/portfolio/rebalance", query: targets))
         #expect(draft.rows.count == 8 && draft.rows.last?.pct == "7")
     }
 }
@@ -70,7 +70,7 @@ struct RebalanceDataTests {
     @Test func presetsAndCurrentMixRetainFractionalPercentages() {
         let allWeather = RebalanceForm.rows(RebalancePreset.allWeather.weights, format: .eu)
         #expect(allWeather.first { $0.sleeve == "gold" }?.pct == "7,5")
-        #expect(RebalanceForm.currentMix([:], format: .us) == RebalanceURLDraft.defaults.rows)
+        #expect(RebalanceForm.currentMix([:], format: .us) == RebalanceDraft.defaults.rows)
         #expect(
             RebalanceForm.currentMix(["stocks": 250, "bonds": 750], format: .us).first { $0.sleeve == "stocks" }?.pct
                 == "25")

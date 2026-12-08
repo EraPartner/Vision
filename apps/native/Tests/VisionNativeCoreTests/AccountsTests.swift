@@ -292,7 +292,7 @@ enum AccountsFixture {
         let parsed = try #require(DestinationURL.Link(raw: route))
         shell.show(parsed)
         await shell.settingsSettled()
-        let id = AccountsRoutes.detailId(forPath: parsed.path)
+        let id = AccountsHub.detailId(forPath: parsed.path)
         await model.appear(id.map { AccountsScreen.detail($0) } ?? .hub)
         return (model, shell)
     }
@@ -326,7 +326,7 @@ enum AccountsFixture {
 
     @Test func viewTransactionsHitsTheTransactionsDeepLink() throws {
         let account = AccountsFixture.account(5, "kbc", displayName: "My Bank")
-        let filters = AccountsRoutes.transactionsFilters(account)
+        let filters = AccountsHub.transactionsFilters(account)
         #expect(DestinationURL.encode(.transactions(.init(filters: filters))) == "/transactions?account_id=5&filter_label=My+Bank")
         #expect(filters.accountId == 5)
         #expect(filters.filterLabel == "My Bank")

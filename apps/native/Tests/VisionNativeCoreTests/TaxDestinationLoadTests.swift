@@ -4,7 +4,7 @@ import Testing
 @testable import VisionNativeCore
 
 @MainActor @Suite("Tax route loading and dependent read races")
-struct TaxRouteLoadTests {
+struct TaxDestinationLoadTests {
     @Test func malformedYearCanonicalizesTheLiveYear() async throws {
         let transport = try TaxRouteTransport()
         let screens = TaxScreens(client: routeClient(transport), now: { routeFixtureNow })

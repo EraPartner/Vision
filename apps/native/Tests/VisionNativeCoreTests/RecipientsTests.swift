@@ -221,13 +221,13 @@ enum RecipientsFixture {
     }
 
     @Test func theSearchStartsAtThreeCharacters() {
-        #expect(RecipientsRoutes.gate("  ab ") == "")
-        #expect(RecipientsRoutes.gate(" abc ") == "abc")
-        #expect(RecipientsRoutes.gate("") == "")
+        #expect(RecipientsScreen.gate("  ab ") == "")
+        #expect(RecipientsScreen.gate(" abc ") == "abc")
+        #expect(RecipientsScreen.gate("") == "")
     }
 
     @Test func theNameLinkFiltersThePayee() throws {
-        let filters = RecipientsRoutes.transactionsFilters(RecipientsFixture.payee(4, "Albert & Co"))
+        let filters = RecipientsScreen.transactionsFilters(RecipientsFixture.payee(4, "Albert & Co"))
         #expect(filters.recipientId == 4)
         #expect(filters.filterLabel == "Albert & Co")
         #expect(

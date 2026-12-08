@@ -99,12 +99,12 @@ public enum NativeScreen: Equatable, Hashable, Sendable {
         case .plannedPayments: return PlannedPaymentsRoute.path
         case .importExport: return ImportRoutes.path
         case .importReview(let batchId): return ImportRoutes.reviewPath(batchId)
-        case .transactions: return TransactionsRoutes.path
-        case .owes: return TransactionsRoutes.owesPath
-        case .accounts: return AccountsRoutes.path
-        case .accountDetail(let id): return AccountsRoutes.detailPath(id)
-        case .categories: return CategoriesRoutes.path
-        case .recipients: return RecipientsRoutes.path
+        case .transactions: return TransactionsScreen.path
+        case .owes: return TransactionsScreen.owesPath
+        case .accounts: return AccountsHub.path
+        case .accountDetail(let id): return AccountsHub.detailPath(id)
+        case .categories: return CategoriesScreen.path
+        case .recipients: return RecipientsScreen.path
         }
     }
 
@@ -131,8 +131,8 @@ public enum NativeScreen: Equatable, Hashable, Sendable {
         {
             return .portfolioImportReview(batchId: PortfolioImportBatchID(String(components[3])))
         }
-        if TransactionsRoutes.owesIsNative && path == TransactionsRoutes.owesPath { return .owes }
-        if let id = AccountsRoutes.detailId(forPath: path) { return .accountDetail(id: id) }
+        if TransactionsScreen.owesIsNative && path == TransactionsScreen.owesPath { return .owes }
+        if let id = AccountsHub.detailId(forPath: path) { return .accountDetail(id: id) }
         if ImportRoutes.reviewIsNative, let batchId = ImportRoutes.reviewBatchId(forPath: path) {
             return .importReview(batchId: batchId)
         }

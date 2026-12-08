@@ -1,7 +1,8 @@
 import Foundation
 
-/// The Recipients page's path and its link values (apps/frontend/src/pages/RecipientsPage.tsx).
-public enum RecipientsRoutes {
+/// The Recipients screen's link path, sort keys, server-search gate and the filters of a
+/// payee name's transactions link.
+public enum RecipientsScreen {
     public static let path = "/recipients"
     /// `RECIPIENT_SORT_KEYS`.
     public static let sortKeys = ["name", "primary_bank_account", "default_category_name", "notes", "is_active"]

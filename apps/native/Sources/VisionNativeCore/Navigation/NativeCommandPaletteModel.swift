@@ -192,7 +192,7 @@ import Observation
             recipients.map {
                 .init(
                     id: "recipient-\($0.id.rawValue)", title: $0.name, symbol: "person.2", hint: nil,
-                    action: .navigate(.transactions(.init(filters: RecipientsRoutes.transactionsFilters($0)))))
+                    action: .navigate(.transactions(.init(filters: RecipientsScreen.transactionsFilters($0)))))
             }
         ) { "recipient \($0.title) \(query)" }
         let pages = Self.pageGroups(adminMode: settings.adminMode).flatMap(\.pages)

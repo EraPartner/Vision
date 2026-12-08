@@ -257,7 +257,7 @@ public final class CategoriesModel {
     /// The name link: the node's (or its subtree's) transactions.
     public func openTransactions(_ node: OpenAPI.CategoryNode) {
         guard visible else { return }
-        let filters = CategoriesRoutes.transactionsFilters(node, subtreeIds: tree.subtreeIds(node.id))
+        let filters = CategoriesScreen.transactionsFilters(node, subtreeIds: tree.subtreeIds(node.id))
         shell?.navigate(to: .transactions(.init(filters: filters)))
     }
 

@@ -19,7 +19,7 @@ public struct CategoriesView: View {
     private var strings: any Localizing { shell.strings }
 
     static var symbol: String {
-        NavigationRegistry.matchItem(path: CategoriesRoutes.path)?.symbol ?? "tag"
+        NavigationRegistry.matchItem(path: CategoriesScreen.path)?.symbol ?? "tag"
     }
 
     public var body: some View {

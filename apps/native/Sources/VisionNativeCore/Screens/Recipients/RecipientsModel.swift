@@ -157,7 +157,7 @@ public final class RecipientsModel {
     /// Merge payees' selection blocks leaving the page (`useUnsavedChanges`).
     public var leaveGuard: NativeLeaveGuard {
         NativeLeaveGuard(
-            id: RecipientsRoutes.path,
+            id: RecipientsScreen.path,
             hasUnsavedChanges: { [weak self] in self?.merge.hasSelection ?? false },
             discard: { [weak self] in self?.merge.reset() })
     }
@@ -214,7 +214,7 @@ public final class RecipientsModel {
     /// The debounced search: the gated text goes to the URL, then the first page.
     public func commitSearch() async {
         guard visible else { return }
-        let gated = RecipientsRoutes.gate(searchText)
+        let gated = RecipientsScreen.gate(searchText)
         if gated != search {
             write { $0.search = gated }
         }
@@ -229,7 +229,7 @@ public final class RecipientsModel {
     public func setSort(_ next: LocalTableSort?) async {
         guard visible else { return }
         // `handleSortChange`: a sort on an unknown column clears it.
-        write { $0.sort = next.flatMap { RecipientsRoutes.sortKeys.contains($0.key) ? $0 : nil } }
+        write { $0.sort = next.flatMap { RecipientsScreen.sortKeys.contains($0.key) ? $0 : nil } }
         await load()
     }
 
@@ -407,7 +407,7 @@ public final class RecipientsModel {
     /// The name link.
     public func openTransactions(_ payee: OpenAPI.Recipient) {
         guard visible else { return }
-        shell?.navigate(to: .transactions(.init(filters: RecipientsRoutes.transactionsFilters(payee))))
+        shell?.navigate(to: .transactions(.init(filters: RecipientsScreen.transactionsFilters(payee))))
     }
 
     /// The default category badge's text.

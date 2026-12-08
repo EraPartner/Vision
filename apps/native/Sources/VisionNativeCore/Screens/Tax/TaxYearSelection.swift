@@ -1,7 +1,8 @@
 import Foundation
 
-/// The tax pages' year adoption rules from useTaxYearParam.ts.
-public enum TaxYearRoute {
+/// Which tax year the tax screens show: a requested year is adopted when a snapshot holds it
+/// or it lies within 30 years back and one year ahead of the live year.
+public enum TaxYearSelection {
     public static let maximumYearsBack = 30
 
     /// A decoded link value must be four ASCII digits.
