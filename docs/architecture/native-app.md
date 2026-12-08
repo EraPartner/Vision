@@ -2038,8 +2038,9 @@ SwiftUI resets it. Native screens sit on a behind-window material tinted with `-
 with opaque cards on top, in every theme variant. Every material takes the app theme's light or
 dark appearance, not the macOS one.
 
-Native history is the only route authority (`NativeNavigationHistory`, with
-`NativeNavigationLocation` keeping decoded parameters apart from the raw path and query). A
+Native history is the only route authority (`NativeNavigationHistory` over typed
+`DestinationURL.Link` entries: a `Destination` with the screen's own state, plus the settings and
+report overlays; `DestinationURL` is the one codec for link text, ADR-278). A
 sidebar click, menu action, link or shortcut asks the history for a push, replace or traversal; the
 history applies the admin and legacy redirects (an admin route needs `app_settings.adminMode`) and
 `NativeShellModel.detail` resolves the screen. A native screen with unsaved work registers a
@@ -2048,8 +2049,10 @@ behind the Leave this page? alert (`unsavedChanges.*`), whose Stay on page cance
 discard drops the work and sends it. Sidebar clicks, native links and shortcuts, and the menu
 bar's Go items all pass through `navigate`. Quit asks too: while the guard reports changes,
 `applicationShouldTerminate` shows the same alert as an `NSAlert` and quits only on Leave and
-discard. A `?tab` change replaces the entry, like `useTabParam`; `replaceQuery` with no value
-removes the parameter, like `useSearchParamState` writing its default. The last route and the
+discard. A screen changes its own state with `NativeShellModel.replace(with:)`, which replaces the
+entry and keeps open overlays; a move to another screen or a filter change pushes with
+`navigate(to:)`. The canonical link writes no default values and drops unknown parameters. The
+last route and the
 startup section are kept in the raw-state store (`NativeNavigationStartup` picks the route at
 launch).
 
@@ -2184,10 +2187,11 @@ over 25 MiB are refused, `CSVHandoff`). The import never starts by itself.
 
 `/transactions` is native without admin mode
 ([[docs/reference/native-parity/transactions-and-splits|transactions parity]],
-[[docs/api/transactions|transactions API]], [[docs/api/attachments|attachments API]]). The URL is
-the source of truth, as on the web: `TransactionFilters` reads the filters from the route, filter
-controls push a new route through the shell, and search and sort replace the query
-(`NativeShellModel.replaceQuery`). `TransactionsModel` loads pages of `defaultPageSize` rows
+[[docs/api/transactions|transactions API]], [[docs/api/attachments|attachments API]]). The
+destination is the source of truth: `Destination.Transactions` holds the `TransactionFilters`,
+search, sort and one-shot selection; filter controls push a new destination through the shell,
+and search and sort replace the current one (`NativeShellModel.replace(with:)`).
+`TransactionsModel` loads pages of `defaultPageSize` rows
 (`app_settings`, 50 by default) with one request in flight per query and drops answers for an
 older query; the next page loads when one of the last rows appears. Column filters stay
 client-side over the loaded rows, and column visibility is kept under `transactionsColumns` in the
@@ -2741,7 +2745,7 @@ portable version/state format. Limits remain 20 layouts, five series, 20 indicat
 1..500, 250,000 UTF-8 bytes on save and the source UTF-16 read bound. Shared URLs use the same
 versioned base64url state and 20,000-character cap; a valid share is consumed through the existing
 route update. Copy Share encodes the current structural state, appends the route to
-`vision://open` (`vision-demo://open` in the Demo, `NativeDeepLink`, ADR-272; the app registers
+`vision://open` (`vision-demo://open` in the Demo, `DestinationURL.url(_:scheme:)`, ADR-272; the app registers
 the scheme in project.yml and opens such a link through the Go menu's navigation path) and copies
 the resulting link to the clipboard, with a visible success or failure notice. No
 financial data or simulation result is persisted.
@@ -3065,7 +3069,7 @@ is no web view for the shell to fall back to, and no `VISION_NATIVE_WEB_FREE` or
 `VISION_NATIVE_HELPER_DOCUMENT` switch. [[docs/adr/211-vision-native-without-web-content|ADR-211]]
 describes the design; this is what remains.
 
-- **Route.** `NativeNavigationHistory` and `NativeNavigationLocation` (exact raw queries, guarded
+- **Route.** `NativeNavigationHistory` over typed `DestinationURL.Link` entries (guarded
   push/replace/back/forward, Settings ownership, admin hydration and legacy redirects).
   `NativeNavigationStartup` selects the source boot mirror or last route without doing I/O or route
   admission, distinguishing a new-session seed from replacement after a graph reload.

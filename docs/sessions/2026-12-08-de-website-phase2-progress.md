@@ -54,6 +54,26 @@ Deleted tests, each covering removed client code:
 
 The typed step mapping is covered by `BackendStreamStepTests`.
 
+## Phase 4 status (PR #564)
+
+Done:
+- **Typed destinations (ADR-278).** `Destination` holds each screen's state as typed values. `DestinationURL` is the one codec: it decodes legacy spellings and writes one canonical spelling. `NativeNavigationHistory` stores `DestinationURL.Link` entries.
+- **Shell and screens.** `NativeShellModel` exposes `destination`, `link` and `path`, and navigates with `navigate(to:)`/`replace(with:)`. Section roots are `NavigationStack` roots; ⌘[/⌘] walk the section history.
+- **Deleted.** `NativeRoute` with its query helpers and `TransactionFilters(route:)`. `NativeScreen` now lives in `Navigation/NativeScreen.swift`. The generated sidebar page enum is `NavigationRegistry.Page`, and the command palette navigates to a `Destination`.
+- **API Inspector.** The service-call log replaces it.
+
+Behaviour changes:
+- Canonical links drop unknown query parameters and default values. Tax and Portfolio-tax canonicalisation keeps only the year.
+- An overlay change (settings, report) no longer reloads the screen under it.
+- Rebalance applies a saved plan's targets only while the draft still has the default rows. This is a heuristic.
+
+Tests:
+- Screens are driven through codec-decoded link fixtures (`LinkFixtures.swift`, `DestinationLinkLiteral.swift`).
+- Assertions that unknown parameters are preserved now expect the canonical link.
+- `NativeRouteTests` is deleted; its refusal and query-parsing cases moved to `DestinationURLTests`.
+
+Remaining: rename the leftover `*Route.swift`/`*URLState.swift` files, which now hold only domain helpers.
+
 ## Phases 3–6 (same PR, after phase 2's backlog is empty)
 
 Per ADR-275 decisions 3–5 and ADR-277:
