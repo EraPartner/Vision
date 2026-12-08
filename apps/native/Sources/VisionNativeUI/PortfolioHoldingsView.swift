@@ -32,14 +32,14 @@ public struct PortfolioHoldingsView: View {
         default: "chart.line.uptrend.xyaxis"
         }
     }
-    /// `byAssetClass([...classes])`: grouped in the page's class order (savings before bonds).
+    /// `byAssetClass([...classes])`: grouped in the screen's class order (savings before bonds).
     private var holdings: [PortfolioHolding] {
         let active = model.active
         return classes.flatMap { assetClass in active.filter { $0.assetClass == assetClass } }
     }
     private var isUnitBased: Bool { ![.realEstate, .savings, .bond].contains(assetClass) }
     private var isRealEstate: Bool { assetClass == .realEstate }
-    /// `findHoldingTotals`: the page figures are the server's totals of these classes (ADR-216).
+    /// `findHoldingTotals`: the screen figures are the server's totals of these classes (ADR-216).
     private var totals: PortfolioHoldingTotals { model.holdingTotals(assetClasses: classes) }
     /// RealEstatePage: a property's rent without a stored rate makes the monthly rent unavailable.
     private var missingRentRate: Bool { isRealEstate && totals.monthlyRentRateMissing }
@@ -320,7 +320,7 @@ public struct PortfolioHoldingsView: View {
                 cell: { holding in
                     HStack(spacing: 10) {
                     // The company or coin logo when there is one; otherwise `rounded-full
-                    // bg-primary/12 text-primary`, 32 pt, with the page icon.
+                    // bg-primary/12 text-primary`, 32 pt, with the screen icon.
                     AssetLogo(
                         url: shell.settings.showsAssetLogos
                         ? AssetLogoSource.url(symbol: holding.symbol, assetClass: holding.assetClass) : nil,

@@ -264,7 +264,7 @@ public final class DatabaseMaintenanceModel {
     }
 
     /// Vacuum all tables (`table: nil`) or Run vacuum on one row. No confirmation; one
-    /// vacuum at a time. Toasts `dbMaintenance.vacuumSuccess` with the table or
+    /// vacuum at a time. Notices `dbMaintenance.vacuumSuccess` with the table or
     /// `dbMaintenance.allTables`, or `dbMaintenance.vacuumFailed` with the error, and
     /// refreshes the stats after a success.
     public func vacuum(table: String?, strings: any Localizing) async {
@@ -328,7 +328,7 @@ extension APIError {
 public final class DatabaseScreens {
     public let maintenance: DatabaseMaintenanceModel
     /// The editor of the table route on screen. It outlives a route change only while it
-    /// holds pending changes (the page moved without the native guard, e.g. from the command
+    /// holds pending changes (the screen moved without the native guard, e.g. from the command
     /// palette), so they are back when that table opens again.
     public private(set) var editor: TableDataEditorModel?
 

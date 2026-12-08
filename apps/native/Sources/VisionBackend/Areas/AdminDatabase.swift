@@ -773,7 +773,7 @@ extension AdminDatabaseArea {
     }
 
     /// `readRows`: one page of rows on the session's serialized connection, with the
-    /// structured filters, the sort, and the opaque cursor the page before produced. Only
+    /// structured filters, the sort, and the opaque cursor the screen before produced. Only
     /// the `filters[]` path exists: the raw `where` parameter answers the 400 that closed
     /// the ADR-101 escape hatch. TS reads on a `PRAGMA query_only` snapshot connection;
     /// the actor's serialized session is that snapshot — no other statement interleaves.
@@ -1390,7 +1390,7 @@ extension AdminDatabaseArea {
 extension AdminDatabaseArea {
     /// `prettySize`: PostgreSQL's pg_size_pretty(), bytes below 10 kB, then kB, MB, GB,
     /// TB and PB, each unit rounded half up once the value reaches 20 * 1024 - 1 of the
-    /// smaller one. The same text the page showed before ADR-263.
+    /// smaller one. The same text the screen showed before ADR-263.
     static func prettySize(_ bytes: Int64) -> String {
         struct Unit {
             let name: String
@@ -1452,7 +1452,7 @@ extension AdminDatabaseArea {
         } catch let error as DatabaseError
         where error.message.contains("no such table: dbstat") {
             // Builds without SQLITE_ENABLE_DBSTAT_VTAB have no per-table page accounting;
-            // the page then shows sizes as unknown.
+            // the screen then shows sizes as unknown.
             state.hasDbstat.withLock { $0 = false }
             return nil
         }

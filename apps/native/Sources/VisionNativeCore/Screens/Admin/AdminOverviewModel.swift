@@ -108,7 +108,7 @@ public final class AdminOverviewModel {
             metrics: metrics.data, metricsLoading: metrics.isLoading, settings: settings, strings: strings)
     }
 
-    /// The page mounted: the queries, unless fresh.
+    /// The screen mounted: the queries, unless fresh.
     public func appear() async {
         let dbStats = dbStats
         let providers = providers

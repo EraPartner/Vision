@@ -547,7 +547,7 @@ enum EditingFixture {
     }
 }
 
-// MARK: The sheet on the page
+// MARK: The sheet on the screen
 
 @MainActor
 @Suite struct PlannedEditorFlowTests {

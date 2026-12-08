@@ -6,7 +6,7 @@ public struct NetWorthView: View {
     let shell: NativeShellModel
     @State private var connectivity = PortfolioConnectivity()
     /// The chart's lines, rebuilt only when the displayed snapshots or the language change: a
-    /// daily history is thousands of snapshots, and the page body runs on every selection.
+    /// daily history is thousands of snapshots, and the screen body runs on every selection.
     @State private var seriesMemo = ChartDerivedMemo<SeriesInput, [InsightChartSeries]>()
     private struct SeriesInput: Equatable {
         let snapshots: [OpenAPI.NetWorthSnapshot]
@@ -76,7 +76,7 @@ public struct NetWorthView: View {
         }
         .onAppear { connectivity.start { model.isOnline = $0 } }
         .onDisappear { connectivity.stop() }
-        .overlay(alignment: .bottom) { NoticeToast(notice: refreshNotice, strings: strings, clear: model.clearNotice) }
+        .overlay(alignment: .bottom) { NoticeBanner(notice: refreshNotice, strings: strings, clear: model.clearNotice) }
     }
     private var refreshNotice: ScreenNotice? {
         guard let notice = model.notice, notice.key == "portfolio.refreshedPrices",

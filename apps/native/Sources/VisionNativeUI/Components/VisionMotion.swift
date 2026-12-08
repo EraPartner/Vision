@@ -38,9 +38,9 @@ enum DonutHoverMotion {
 
 /// PageTransition: each pathname enters with opacity 0 → 1 and y 14 → 0 over 0.52 s on the
 /// out-expo curve; enter-only, and none under Reduce Motion. The web's scale 0.995 → 1 is left
-/// out: an invisible half-percent, it made every layer of the page re-render each frame.
-/// The page always settles on appear; Reduce Motion only decides whether it animates there, so
-/// turning the preference off while the page stays mounted cannot hide it.
+/// out: an invisible half-percent, it made every layer of the screen re-render each frame.
+/// The screen always settles on appear; Reduce Motion only decides whether it animates there, so
+/// turning the preference off while the screen stays mounted cannot hide it.
 struct PageEntrance: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false

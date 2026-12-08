@@ -138,7 +138,7 @@ public struct StatisticsView: View {
         .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
             await reload()
         }
-        // Saved-chart toasts go to the shell's notice host, like the screens it wires itself.
+        // Saved-chart notices go to the shell's notice host, like the screens it wires itself.
         .onDisappear {
             model.printLocalState = .init()
             screens.saved.printLocalState = .init()
@@ -147,7 +147,7 @@ public struct StatisticsView: View {
             isPresented: $customize, metrics: PortfolioWidgetsSheet.metrics,
             accessibilityTitle: strings.t(.widgetsTitle)
         ) { StatisticsWidgetsSheet(model: model, strings: strings) }
-        // Presented from the page, not the tab: the overlay takes the size of the view it modifies.
+        // Presented from the screen, not the tab: the overlay takes the size of the view it modifies.
         .visionDialog(
             isPresented: Binding(get: { screens.saved.draft != nil }, set: { if !$0 { screens.saved.close() } }),
             metrics: SavedChartsModel.builderMetrics

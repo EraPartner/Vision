@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// The surface of a toast. The web toast is `glass-thick` (components/ui/sonner.tsx
-/// `group toast glass-thick`, index.css `.glass-thick`), drawn as `VisionGlassSurface(.thick)`.
+/// The surface of a notice. The web notice is `glass-thick` (components/ui/sonner.tsx
+/// `group notice glass-thick`, index.css `.glass-thick`), drawn as `VisionGlassSurface(.thick)`.
 /// The Reduced tier and Reduce Transparency keep the flat `--card` fill.
-struct ToastSurface: View {
+struct NoticeSurface: View {
     @Environment(\.visionTheme) private var theme
     @Environment(\.visionVisualEffects) private var effects
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -14,27 +14,27 @@ struct ToastSurface: View {
         if effects == .reduced || reduceTransparency {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card).fill(theme.card)
         } else {
-            // sonner.tsx draws every toast as `glass-thick`, with or without Full effects.
+            // sonner.tsx draws every notice as `glass-thick`, with or without Full effects.
             VisionGlassSurface(material: .thick, cornerRadius: DesignTokens.Radius.card)
         }
     }
 }
 
-/// A Sonner toast with an optional action button, such as `undoToast`'s Undo: the title, the
+/// A Sonner notice with an optional action button, such as `undoNotice`'s Undo: the title, the
 /// description line and the action, for `duration`. The action also answers ⌘Z while the
-/// toast is up, like the web's undo registry, except while a text field is being edited
+/// notice is up, like the web's undo registry, except while a text field is being edited
 /// (the web's `isTypingTarget` rule): there ⌘Z stays the field's own undo.
-struct ActionToast: View {
+struct ActionNotice: View {
     let notice: ScreenNotice?
     let strings: any Localizing
-    /// The action's label, or `nil` for a plain toast.
+    /// The action's label, or `nil` for a plain notice.
     let actionTitle: String?
     let duration: Duration
     let action: () -> Void
     let clear: (Int) -> Void
     /// ⌘Z runs the action (an Undo); off for an action that is not one.
     var bindsUndoShortcut = true
-    /// Lifts a stacked toast above the newer ones.
+    /// Lifts a stacked notice above the newer ones.
     var bottomPadding: CGFloat = 20
     @Environment(\.visionTheme) var theme
     @Environment(\.nativeNoticeCenter) private var globalNotices
@@ -71,7 +71,7 @@ struct ActionToast: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background { ToastSurface() }
+            .background { NoticeSurface() }
             .foregroundStyle(notice.kind == .error ? theme.destructive : theme.foreground)
             .frame(maxWidth: 560)
             .padding(.bottom, bottomPadding)
@@ -86,7 +86,7 @@ struct ActionToast: View {
         }
     }
 
-    /// The toast's icon: success, error or `toast.info`.
+    /// The notice's icon: success, error or `toast.info`.
     static func symbol(_ kind: ScreenNotice.Kind) -> String {
         switch kind {
         case .success: return "checkmark.circle.fill"

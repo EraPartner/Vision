@@ -333,7 +333,7 @@ enum AnalysisMonitors {
         }
     }
 
-    /// `GET /monitors`: created_at descending, the page and the total.
+    /// `GET /monitors`: created_at descending, the screen and the total.
     static func list(_ session: BackendSession, page: (limit: Int, offset: Int)) throws -> HandlerResult {
         let rows = try session.rows(
             """

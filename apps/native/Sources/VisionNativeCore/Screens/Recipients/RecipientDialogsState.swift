@@ -6,7 +6,7 @@ import Observation
 /// The Merge payees dialog (`MergeRecipientsDialog`): every payee (loaded in pages of 1000,
 /// by name), the payee to keep (not an alias itself) and the payees to merge into it. The
 /// selection survives Escape and a click outside; only Cancel and a successful merge reset
-/// it, and while it exists, leaving the page asks first.
+/// it, and while it exists, leaving the screen asks first.
 @MainActor
 @Observable
 public final class PayeeMergeState {

@@ -61,7 +61,7 @@ final class TestClock: @unchecked Sendable {
     }
 
     @Test func aFailedRefetchReplacesTheData() async {
-        // React Query keeps `error` set on a failed refetch, and the page checks it first.
+        // React Query keeps `error` set on a failed refetch, and the screen checks it first.
         let service = FakeExchangeRatesService(rates: [.success(RatesFixture.rates()), .failure(.network("x"))])
         let model = ExchangeRatesModel(service: service)
         await model.appear()

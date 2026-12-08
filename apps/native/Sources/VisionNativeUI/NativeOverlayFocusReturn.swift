@@ -5,7 +5,7 @@ import VisionNativeCore
 /// Settings and the report cover a visit; another destination or graph retires its opener.
 struct NativeOverlayFocusContext: Equatable {
     let graph: ObjectIdentifier
-    /// The page under the overlays: opening Settings or the report does not change it.
+    /// The screen under the overlays: opening Settings or the report does not change it.
     let destination: Destination
     let isBlocked: Bool
 

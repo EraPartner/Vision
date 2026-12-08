@@ -6,7 +6,7 @@ public import VisionNativeCore
 /// CSV in the ••• menu, Settle all, the open splits with Record payment and the row menu
 /// (Mark as settled, Delete split), and the Recent transactions table. Confirms are alerts;
 /// Record payment is a dialog. Both present from this view, not from the detail inside the
-/// scrolling page, so they centre over the page.
+/// scrolling page, so they centre over the screen.
 public struct OwesView: View {
     private let model: OwesModel
     private let shell: NativeShellModel
@@ -35,7 +35,7 @@ public struct OwesView: View {
         .task { await model.appear() }
         .onDisappear { model.disappear() }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings, actionTitle: nil, duration: OwesModel.noticeDuration,
                 action: {}, clear: { model.clearNotice($0) }, bindsUndoShortcut: false)
         }
@@ -219,7 +219,7 @@ struct OwesPersonDetail: View {
     private var settings: NativeAppSettings { shell.settings }
     private var items: [OpenAPI.SplitOwedDetail] { model.splits ?? [] }
 
-    /// `HandCoins`, the page icon.
+    /// `HandCoins`, the screen icon.
     static var symbol: String {
         NavigationRegistry.matchItem(path: TransactionsScreen.owesPath)?.symbol ?? "dollarsign.circle"
     }

@@ -44,7 +44,7 @@ enum PerfProbes {
 }
 
 /// The vertical scroll view the harness scrolls: SwiftUI's `ScrollView` is an `NSScrollView`, so
-/// the page's ledger is the visible one with the largest area that has room to scroll.
+/// the screen's ledger is the visible one with the largest area that has room to scroll.
 @MainActor
 struct PerfScroller {
     let scrollView: NSScrollView

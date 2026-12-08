@@ -41,7 +41,7 @@ public struct RebalanceView: View {
             if model.errorKey == "rebalance.plan.nameRequired" { focus = "name" }
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings, actionTitle: nil, duration: .seconds(4), action: {},
                 clear: model.clearNotice)
         }

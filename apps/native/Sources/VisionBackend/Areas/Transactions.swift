@@ -507,7 +507,7 @@ enum TransactionsArea {
         return try attachTags(session, [TransactionRow(row)]).first
     }
 
-    /// `getAllWithCount`: the page and the filtered count.
+    /// `getAllWithCount`: the screen and the filtered count.
     static func allWithCount(_ session: BackendSession, _ query: ListQuery) throws -> ([TransactionRow], Int) {
         let clause = query.filters.clause
         let (pageSQL, arguments) = enrichedPage(

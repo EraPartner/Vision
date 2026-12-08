@@ -11,7 +11,7 @@ public enum AccountsHub {
     }
 
     /// The `:id` segment of `/accounts/:id`: a positive whole number, or `0` for any other
-    /// single segment (the page then shows Not found, as `validId` is false). `nil` when the
+    /// single segment (the screen then shows Not found, as `validId` is false). `nil` when the
     /// path is not the detail route.
     public static func detailId(forPath candidate: String) -> AccountID? {
         let prefix = path + "/"

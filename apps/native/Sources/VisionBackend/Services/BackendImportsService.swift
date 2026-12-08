@@ -1,7 +1,7 @@
 public import Foundation
 public import VisionNativeCore
 
-/// The native import service of ADR-275: the Import page's `ImportService`,
+/// The native import service of ADR-275: the Import screen's `ImportService`,
 /// `ImportExportService` and `ImportReviewService` served from the in-process import areas
 /// (uploads, parsers, batches, review, commit, the export pipeline and `InfoArea`) — Swift
 /// values in and out, `DomainError` failures, no envelope, no path, no status. The upload

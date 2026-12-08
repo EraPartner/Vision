@@ -42,8 +42,8 @@ public struct ThemeSelection: Equatable, Sendable {
     /// `--loss` with the active skin.
     public var loss: HSLColor { colorblindGainLoss ? palette.colorblindLoss : palette.loss }
 
-    /// The theme the page last reported through `theme:persist-splash` (`splashTheme` in
-    /// `settings.json`, see `LaunchAppearance`). The page sends the resolved mode and the
+    /// The theme the screen last reported through `theme:persist-splash` (`splashTheme` in
+    /// `settings.json`, see `LaunchAppearance`). The screen sends the resolved mode and the
     /// variant's `--background` and `--foreground` as `surface` and `text`; the variant is
     /// the one whose palette has those two colours in that mode (its primary can differ when
     /// the macOS accent colour is on). Without a persisted theme the system appearance and

@@ -240,7 +240,7 @@ final class ShellRecorder {
         #expect(model.link == "/tax?year=2020&unrelated=keep")
         model.show("/tax?year=2020&export=pdf&unrelated=keep")
         #expect(report.type == .portfolio && report.periodPreset == .year && report.currency == "JPY")
-        // Leaving the page retires the report's choices; an unknown link no longer leaves it (ADR-278).
+        // Leaving the screen retires the report's choices; an unknown link no longer leaves it (ADR-278).
         model.show("/unknown?unrelated=keep")
         #expect(model.link == "/tax?year=2020&export=pdf")
         model.show("/planned?unrelated=keep")

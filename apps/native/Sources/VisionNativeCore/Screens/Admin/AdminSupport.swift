@@ -38,8 +38,8 @@ extension APIClient: AdminService {
     }
 }
 
-/// One React Query `useQuery` of an admin page: the last data and the last error kept side
-/// by side (a failed refetch keeps the data), a `staleTime`, and one request at a time.
+/// One cached load of an admin screen: the last data and the last error kept side by side (a
+/// failed reload keeps the data), a freshness interval, and one request at a time.
 @MainActor
 @Observable
 public final class ScreenQuery<Value: Sendable & Equatable> {
@@ -66,7 +66,7 @@ public final class ScreenQuery<Value: Sendable & Equatable> {
     /// `isLoading`: no result yet, neither data nor an error.
     public var isLoading: Bool { data == nil && error == nil }
 
-    /// The page mounted: fetch unless a successful result younger than `staleAfter` exists.
+    /// The screen mounted: fetch unless a successful result younger than `staleAfter` exists.
     public func appear() async {
         if let fetchedAt, error == nil, now().timeIntervalSince(fetchedAt) < staleAfter { return }
         await refetch()
@@ -202,7 +202,7 @@ public enum APIErrorMessage {
     }
 }
 
-/// `AdminErrorState` (apps/frontend/src/components/shared/AdminErrorState.tsx): the page's title
+/// `AdminErrorState` (apps/frontend/src/components/shared/AdminErrorState.tsx): the screen's title
 /// over the humanized error. The admin token alert (`admin.authError.*`) is gone with ADR-233.
 public struct AdminErrorState: Equatable, Sendable {
     public let title: String
@@ -219,7 +219,7 @@ public struct AdminErrorState: Equatable, Sendable {
     }
 }
 
-/// Posts toasts with increasing ids.
+/// Posts notices with increasing ids.
 @MainActor struct NoticeCounter {
     private var count = 0
     private let source = UUID()

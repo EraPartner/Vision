@@ -2,14 +2,14 @@ import SwiftUI
 import VisionNativeCore
 
 /// The review's successful commit notice survives its replacement navigation to Portfolio.
-struct PortfolioImportSuccessToast: View {
+struct PortfolioImportSuccessNotice: View {
     let model: PortfolioImportReviewModel
     let shell: NativeShellModel
     @State private var notice: ScreenNotice?
     @State private var sequence = 0
 
     var body: some View {
-        NoticeToast(notice: notice, strings: shell.strings) { id in
+        NoticeBanner(notice: notice, strings: shell.strings) { id in
             if notice?.id == id { notice = nil }
         }
         .allowsHitTesting(false)

@@ -3,7 +3,7 @@ import SwiftUI
 import VisionNativeCore
 
 /// AppLayout's topbar over native screens, drawn in the transparent titlebar strip: the
-/// page header's title once the page has scrolled past 96 pt, and the bar veil
+/// page header's title once the screen has scrolled past 96 pt, and the bar veil
 /// once it has scrolled past 8 pt. The web's search button is `md:hidden` (phones only); the
 /// sidebar and its icon rail keep the search entry. It never takes clicks outside its buttons,
 /// so the strip still drags the window.
@@ -14,7 +14,7 @@ struct NativeTopbar: View {
     let veiled: Bool
     /// `titleVisible` (`scrollY > 96`): the inline page title shows.
     let scrolled: Bool
-    /// The page header's title (`usePageTitle`); the sidebar item's title when the page has none.
+    /// The page header's title (`usePageTitle`); the sidebar item's title when the screen has none.
     var pageTitle: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -25,10 +25,10 @@ struct NativeTopbar: View {
     /// What the veil's gradient lies over: the blurred page, or the opaque `--card` on the reduced
     /// tier and under Reduce Transparency (`:root.fx-reduced .app-topbar` and the
     /// `prefers-reduced-transparency` block of index.css set `backdrop-filter: none` and
-    /// `background: hsl(var(--card))`), so those never blur the page scrolling under the bar.
+    /// `background: hsl(var(--card))`), so those never blur the screen scrolling under the bar.
     /// The Standard tier with Full effects off (turned down to save GPU work, ADR-255) lays the
     /// gradient over a `--background` tint instead of a material, so scrolling under the bar does
-    /// not re-sample and blur the page on every frame; the colour stays the page background.
+    /// not re-sample and blur the screen on every frame; the colour stays the screen background.
     @ViewBuilder private var veilBackdrop: some View {
         if visualEffects == .reduced || reduceTransparency {
             Rectangle().fill(theme.card)
@@ -43,7 +43,7 @@ struct NativeTopbar: View {
     /// is about 93 % (top) to 87 % (bottom) background, so text scrolling under it stays faint.
     private static let unblurredTint = 0.6
 
-    /// AppLayout's topbar `h-14`: the page content starts below it.
+    /// AppLayout's topbar `h-14`: the screen content starts below it.
     static let barHeight: CGFloat = 56
     /// `INLINE_TITLE_THRESHOLD` in AppLayout.
     static let titleThreshold: CGFloat = 96
@@ -124,7 +124,7 @@ struct NativeTopbar: View {
     }
 }
 
-/// Reports the vertical offset of the page-level scroll view in this view's area: the
+/// Reports the vertical offset of the screen-level scroll view in this view's area: the
 /// widest scrolling `NSClipView` of the window that covers most of this view's width, so
 /// inner tables and carousels do not count. SwiftUI scroll views are clip-view backed on
 /// macOS; every screen is covered without per-screen hooks.
@@ -172,8 +172,8 @@ struct PageScrollObserver: NSViewRepresentable {
             onChange?(max(0, offset))
         }
 
-        /// A table body that scrolls inside the page (`VirtualDataTable`'s `maxHeight`) is as wide
-        /// as the page but sits inside the page's own scroller; only the outermost vertical
+        /// A table body that scrolls inside the screen (`VirtualDataTable`'s `maxHeight`) is as wide
+        /// as the screen but sits inside the screen's own scroller; only the outermost vertical
         /// scroller moves the topbar.
         private static func isNestedInVerticalScroller(_ clip: NSClipView) -> Bool {
             var view = clip.superview

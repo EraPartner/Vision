@@ -27,7 +27,7 @@ public final class PortfolioEditingModel {
     public private(set) var brokerHistoryError: String?
     public private(set) var retagReceipt: OpenAPI.PortfolioBrokerRetagReceipt?
     public var settings = NativeAppSettings.defaults
-    /// Humanizes failures (`apiErrorToMessage`) for the toasts of mutations without a `strings` argument.
+    /// Humanizes failures (`apiErrorToMessage`) for the notices of mutations without a `strings` argument.
     public var strings: any Localizing = DictionaryStrings(language: .en, table: [:])
     public var hasUnsavedChanges: Bool {
         (investmentDraft?.isEditing == true && investmentDraft != investmentBaseline) || tradeDraft != tradeBaseline
@@ -279,7 +279,7 @@ public final class PortfolioEditingModel {
         error = nil
         issue = nil
         defer { isSaving = false }
-        // The web hook that failed names the toast (`useInvestments` `onError`).
+        // The web hook that failed names the notice (`useInvestments` `onError`).
         var failureKey = "common.error"
         do {
             switch presentation {
@@ -387,7 +387,7 @@ public final class PortfolioEditingModel {
             _ = try await service.portfolioUpdateInvestment(id: id, payload: .init(["show_in_ticker": .bool(visible)]))
         }
     }
-    /// The exposure card reports a failed import inline (`error`), without a toast.
+    /// The exposure card reports a failed import inline (`error`), without a notice.
     @discardableResult public func importExposure(data: Data) async -> Bool {
         var kept = 0
         let imported = await mutation(key: nil, failureKey: nil) {
@@ -409,7 +409,7 @@ public final class PortfolioEditingModel {
         let category = PluralCategory.of(count, language: strings.language).rawValue
         notice = notices.make(kind, "\(key).\(category)", ["count": String(count)])
     }
-    /// `failureKey` titles the error toast over the humanized detail; `nil` reports only `error`.
+    /// `failureKey` titles the error notice over the humanized detail; `nil` reports only `error`.
     private func mutation(key: String?, failureKey: String?, operation: () async throws -> Void) async -> Bool {
         guard !isMutating, !isSaving else { return false }
         isMutating = true

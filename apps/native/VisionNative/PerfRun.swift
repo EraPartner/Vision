@@ -214,7 +214,7 @@ final class PerfRun {
         return PerfStep(path: path, settleMs: settleMs, timedOut: timedOut)
     }
 
-    /// Scrolls the page's largest scroll view down and back up at a steady speed, one step per
+    /// Scrolls the screen's largest scroll view down and back up at a steady speed, one step per
     /// display frame, like a held trackpad gesture.
     private func scrollLedger(legLimit: Double) async throws -> PerfScrollDetail {
         guard let root = shell.window?.contentView, let scroller = PerfScroller.largest(in: root),

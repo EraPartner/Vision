@@ -86,7 +86,7 @@ public struct CategoryMergeDraft: Equatable, Sendable {
 
 /// The state of `/categories` (CategoriesPage): the tree with its View menu (Show inactive,
 /// Expand all / Collapse all), each row's disclosure, name link and ••• menu, the status flip
-/// with its Undo toast, and the Add / Edit category, Merge category and Delete category
+/// with its Undo notice, and the Add / Edit category, Merge category and Delete category
 /// dialogs.
 @MainActor
 @Observable
@@ -94,7 +94,7 @@ public final class CategoriesModel {
     /// `QUERY_STALE_TIME_MS.STANDARD` of `useCategoryTree`.
     public static let staleAfter: TimeInterval = 60
     public static let noticeDuration: Duration = .seconds(4)
-    /// `DEFAULT_UNDO_TTL_MS` of `undoToast`.
+    /// `DEFAULT_UNDO_TTL_MS` of `undoNotice`.
     public static let undoDuration: Duration = .seconds(8)
 
     /// The tree's nodes; `nil` until the first answer.
@@ -112,7 +112,7 @@ public final class CategoriesModel {
     /// A status flip (or its Undo) is on its way: Mark inactive / active is disabled.
     public internal(set) var isTogglingStatus = false
     public internal(set) var notice: ScreenNotice?
-    /// The Undo of the status toast: the notice it belongs to, the node and the status Undo restores.
+    /// The Undo of the status notice: the notice it belongs to, the node and the status Undo restores.
     @ObservationIgnored private(set) var pendingUndo: (noticeID: Int, node: OpenAPI.CategoryNode, restore: Bool)?  // lint:allow raw-id local notice counter, not an API entity
 
     @ObservationIgnored let service: any CategoriesService
@@ -283,7 +283,7 @@ public final class CategoriesModel {
     }
 
     /// Add category / Save (button or Return): an empty name shows `validation.required` and
-    /// takes focus; otherwise create or update, toast, and close on success.
+    /// takes focus; otherwise create or update, notice, and close on success.
     public func submitForm() async {
         guard let draft = form, !isSavingForm else { return }
         guard let body = draft.body else {
@@ -362,7 +362,7 @@ public final class CategoriesModel {
 
     // MARK: Status
 
-    /// Mark inactive / Mark active: the PATCH at once, then the Undo toast.
+    /// Mark inactive / Mark active: the PATCH at once, then the Undo notice.
     public func toggleStatus(_ node: OpenAPI.CategoryNode) async {
         guard !isTogglingStatus else { return }
         let nextActive = !node.isActive
@@ -384,7 +384,7 @@ public final class CategoriesModel {
         await refreshAfterWrite()
     }
 
-    /// The toast's Undo (also ⌘Z): the previous status again.
+    /// The notice's Undo (also ⌘Z): the previous status again.
     public func undo() async {
         guard let pending = pendingUndo else { return }
         pendingUndo = nil
@@ -408,13 +408,13 @@ public final class CategoriesModel {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
     }
 
-    /// The label of the toast's action: Undo while the status toast is up.
+    /// The label of the notice's action: Undo while the status notice is up.
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingUndo, pendingUndo.noticeID == notice.id else { return nil }
         return strings.t(.commonUndo)
     }
 
-    /// The Undo toast lives as long as its Undo.
+    /// The Undo notice lives as long as its Undo.
     public func duration(of notice: ScreenNotice) -> Duration {
         pendingUndo?.noticeID == notice.id ? Self.undoDuration : Self.noticeDuration
     }
@@ -472,9 +472,9 @@ public final class CategoriesModel {
         await load(force: true)
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
-    /// The toast was dismissed or timed out; its Undo goes with it.
+    /// The notice was dismissed or timed out; its Undo goes with it.
     public func clearNotice(_ id: Int) {
         if notice?.id == id { notice = nil }
         if pendingUndo?.noticeID == id { pendingUndo = nil }

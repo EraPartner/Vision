@@ -67,7 +67,7 @@ public struct TableDataEditorView: View {
             shell.removeLeaveGuard(id: model.leaveGuard.id)
         }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: model.notice, strings: strings) { model.clearNotice($0) }
+            NoticeBanner(notice: model.notice, strings: strings) { model.clearNotice($0) }
         }
         .visionDialog(
             isPresented: reviewPresented, metrics: VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0)
@@ -175,7 +175,7 @@ public struct TableDataEditorView: View {
                 .disabled(locked)
             }
         }
-        // `role="status"`: the count is announced when it changes, not when the page appears.
+        // `role="status"`: the count is announced when it changes, not when the screen appears.
         .onChange(of: model.pendingCount) { _, newCount in
             guard newCount > 0 else { return }
             AccessibilityNotification.Announcement(strings.tc("dbEditor.pendingCount", newCount)).post()

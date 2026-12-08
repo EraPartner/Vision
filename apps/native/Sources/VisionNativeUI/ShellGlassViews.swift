@@ -14,7 +14,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Native material using the page's appearance. Desktop vibrancy is reserved for Enhanced;
+/// Native material using the screen's appearance. Desktop vibrancy is reserved for Enhanced;
 /// Standard blends the sidebar with the window's own content.
 struct VibrancyBackground: NSViewRepresentable {
     var material: NSVisualEffectView.Material

@@ -62,7 +62,7 @@ public struct AccountDetailEntry: Equatable, Sendable, Identifiable {
 @MainActor
 @Observable
 public final class AccountsModel {
-    /// `staleTime: 2 * 60_000` of `useAccounts`.
+    /// How long the account list stays fresh: two minutes.
     public static let staleAfter: TimeInterval = 120
     /// `QUERY_STALE_TIME_MS.STANDARD` of the portfolio summary.
     public static let portfolioStaleAfter: TimeInterval = 60
@@ -733,7 +733,7 @@ public final class AccountsModel {
         }
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
@@ -761,7 +761,7 @@ public final class AccountsModel {
     }
 }
 
-/// A dialog's own refusal (`throw new Error(t(...))`): its text is the toast's description.
+/// A dialog's own refusal (`throw new Error(t(...))`): its text is the notice's description.
 struct AccountFlowError: Error {
     let message: String
 }

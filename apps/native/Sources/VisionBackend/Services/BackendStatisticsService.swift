@@ -148,7 +148,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     public func statisticsDigest() async throws -> StatisticsDigest {
         try await call { session in
             // The route's intentional graceful degradation: any failure answers the empty
-            // digest, so the Statistics page stays usable.
+            // digest, so the Statistics screen stays usable.
             let digest = (try? InsightsArea.digest(session, caches: caches)) ?? InsightsArea.emptyDigest()
             return try digest.data.decode(StatisticsDigest.self)
         }

@@ -189,7 +189,7 @@ import VisionNativeCore
     }
 
     /// The cursor text and the `__xmin` token, byte-for-byte against the corpus's recorded
-    /// values: the page 1 cursor of the tags corpus and seeded row 1's version token.
+    /// values: the screen 1 cursor of the tags corpus and seeded row 1's version token.
     @Test func cursorTextAndRowVersionMatchTheCorpus() async throws {
         let corpus = try JSONDecoder().decode(
             ParityTests.Corpus.self,

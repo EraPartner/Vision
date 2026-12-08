@@ -20,7 +20,7 @@ enum InsightsArea {
         backend.serve(OpenAPIOperations.GetInsightsDigest.self) { request in
             try await database.run { session in
                 // The route's intentional graceful degradation: any failure answers the
-                // empty digest, so the Statistics page stays usable.
+                // empty digest, so the Statistics screen stays usable.
                 do { return try InsightsArea.digest(session, caches: caches) }
                 catch {
                     // The route's `logger.error("Error building insights digest; ...")`.

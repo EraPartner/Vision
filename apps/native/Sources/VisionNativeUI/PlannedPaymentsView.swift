@@ -48,7 +48,7 @@ public struct PlannedPaymentsView: View {
             model.disappear()
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.undo?.noticeID == $0.id ? strings.t(.commonUndo) : nil },
                 duration: model.notice.map { model.duration(of: $0) } ?? PlannedPaymentsModel.noticeDuration,

@@ -17,7 +17,7 @@ struct AnalysisSandboxTable: Sendable {
     var rows: [[SQLValue]]
 }
 
-/// A sandbox request (`SandboxRequest`): the statement, its parameters, the page
+/// A sandbox request (`SandboxRequest`): the statement, its parameters, the screen
 /// window, the statement deadline, the request's start and the copied tables.
 struct AnalysisSandboxRequest: Sendable {
     var sql: String

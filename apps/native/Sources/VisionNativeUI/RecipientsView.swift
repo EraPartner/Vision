@@ -61,7 +61,7 @@ public struct RecipientsView: View {
             model.disappear()
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? RecipientsModel.noticeDuration,

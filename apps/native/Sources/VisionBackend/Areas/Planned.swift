@@ -444,8 +444,8 @@ enum PlannedArea {
         return grouped
     }
 
-    /// `plannedTransactionRepository.getAll`: the page with `COUNT(*) OVER()`, then the
-    /// executions, the loan schedules of the loan rows and the tags of the page's rows,
+    /// `plannedTransactionRepository.getAll`: the screen with `COUNT(*) OVER()`, then the
+    /// executions, the loan schedules of the loan rows and the tags of the screen's rows,
     /// with the filtered count as the empty page's fallback.
     static func getAll(
         _ session: BackendSession, _ filters: Filters, limit: Int, offset: Int

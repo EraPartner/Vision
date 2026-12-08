@@ -45,7 +45,7 @@ public final class StatisticsModel {
     @ObservationIgnored private var flowTask: Task<Void, Never>?
     @ObservationIgnored private var widgetBaseline: JSONValue = .null
     @ObservationIgnored private var widgetRevision = UUID()
-    /// After this long off the page the snapshots are let go (Tor, 2026-11-26: ten minutes, as the
+    /// After this long off the screen the snapshots are let go (Tor, 2026-11-26: ten minutes, as the
     /// web drops unused query data after its gc time), so a long session does not keep every visited
     /// page's payload resident. Coming back shows the loading state and fetches again.
     static let releaseAfter: Duration = .seconds(600)
@@ -213,7 +213,7 @@ public final class StatisticsModel {
         isFetching = false
         if tab == .flow { await loadFlow() }
     }
-    /// The shell left the Statistics page: the snapshots go after `releaseDelay` unless it comes back.
+    /// The shell left the Statistics screen: the snapshots go after `releaseDelay` unless it comes back.
     public func didLeavePage() {
         onPage = false
         releaseTask?.cancel()

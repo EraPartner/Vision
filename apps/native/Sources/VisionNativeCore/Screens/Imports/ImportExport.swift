@@ -156,19 +156,19 @@ public final class TransactionExportModel {
 
     @ObservationIgnored private let service: any ImportExportService
     @ObservationIgnored private let pickers: any PickerDataService
-    @ObservationIgnored private let toasts: ImportNoticeCenter
+    @ObservationIgnored private let importNotices: ImportNoticeCenter
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private var listsInFlight: Task<Void, Never>?
     @ObservationIgnored private var listsLoaded = false
 
     public init(
-        service: any ImportExportService, pickers: any PickerDataService, toasts: ImportNoticeCenter,
+        service: any ImportExportService, pickers: any PickerDataService, importNotices: ImportNoticeCenter,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current
     ) {
         self.service = service
         self.pickers = pickers
-        self.toasts = toasts
+        self.importNotices = importNotices
         self.now = now
         self.calendar = calendar
     }
@@ -232,7 +232,7 @@ public final class TransactionExportModel {
     }
 
     /// Export CSV / Export JSON: the file with the filters, saved under
-    /// `transactions_<today>.<csv|ndjson>`. Toasts `importPage.toast.exportSuccess` once
+    /// `transactions_<today>.<csv|ndjson>`. Notices `importPage.toast.exportSuccess` once
     /// written, or `importPage.toast.exportFailed` with the reason.
     public func export(_ format: ExportFormat, strings: any Localizing) async {
         guard exportingFormat == nil else { return }
@@ -251,7 +251,7 @@ public final class TransactionExportModel {
         }
     }
 
-    /// The page went away: the card's state resets like an unmounted component.
+    /// The screen went away: the card's state resets like an unmounted component.
     public func reset() {
         filters = ExportFilters()
         showsFilters = false
@@ -341,12 +341,12 @@ public final class SimpleCSVImportModel {
     public private(set) var result: SimpleImportResult?
 
     @ObservationIgnored private let service: any ImportExportService
-    @ObservationIgnored private let toasts: ImportNoticeCenter
+    @ObservationIgnored private let importNotices: ImportNoticeCenter
 
-    public init(kind: SimpleCSVImportKind, service: any ImportExportService, toasts: ImportNoticeCenter) {
+    public init(kind: SimpleCSVImportKind, service: any ImportExportService, importNotices: ImportNoticeCenter) {
         self.kind = kind
         self.service = service
-        self.toasts = toasts
+        self.importNotices = importNotices
     }
 
     /// The compact dropzone's drop or Open panel choice: a file that is not a CSV is refused
@@ -374,8 +374,8 @@ public final class SimpleCSVImportModel {
 
     public var canImport: Bool { file != nil && !isImporting }
 
-    /// Import payees / Import categories: the result line and a toast, then the file clears;
-    /// a failure toasts the card's failure key with the reason.
+    /// Import payees / Import categories: the result line and a notice, then the file clears;
+    /// a failure notices the card's failure key with the reason.
     public func startImport(strings: any Localizing) async {
         guard let file else {
             toasts.post(.error, "importPage.toast.noFileSel")
@@ -396,11 +396,11 @@ public final class SimpleCSVImportModel {
             result = data
             switch kind {
             case .recipients:
-                toasts.post(
+                importNotices.post(
                     .success, "importPage.recipientsResult",
                     ["n": String(data.imported), "e": String(data.skipped), "x": String(data.errors)])
             case .categories:
-                toasts.post(
+                importNotices.post(
                     .success, "importPage.toast.importSuccess",
                     ["n": String(data.imported), "dups": String(data.skipped), "total": String(data.totalProcessed)])
             }
@@ -408,11 +408,11 @@ public final class SimpleCSVImportModel {
         } catch is CancellationError {
             return
         } catch {
-            toasts.post(.error, kind.failedKey, detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, kind.failedKey, detail: ImportErrorText.text(error, strings: strings))
         }
     }
 
-    /// The page went away: the card resets like an unmounted component.
+    /// The screen went away: the card resets like an unmounted component.
     public func reset() {
         file = nil
         separator = ","

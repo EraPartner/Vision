@@ -71,7 +71,7 @@ public struct AIChatView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .overlay(alignment: .bottom) {
-                NoticeToast(notice: model.notice, strings: strings, clear: model.clearNotice)
+                NoticeBanner(notice: model.notice, strings: strings, clear: model.clearNotice)
             }
     }
 

@@ -142,7 +142,7 @@ public enum PageZoom {
         self.factor(forLevel: level(forFactor: factor) - 0.5)
     }
 
-    /// Chromium remembers the page zoom across launches; native keeps it in settings.json.
+    /// Chromium remembers the screen zoom across launches; native keeps it in settings.json.
     public static let settingsKey = "nativePageZoom"
 
     /// A stored factor snapped to a zoom step; anything missing or invalid is 100%.

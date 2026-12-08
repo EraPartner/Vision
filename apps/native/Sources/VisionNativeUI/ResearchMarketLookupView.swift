@@ -117,7 +117,7 @@ public struct ResearchMarketLookupView: View {
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: watchlistAdd.notice ?? actionNotice, strings: strings) {
+            NoticeBanner(notice: watchlistAdd.notice ?? actionNotice, strings: strings) {
                 watchlistAdd.clearNotice($0)
                 model.action.clearNotice($0)
             }

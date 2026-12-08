@@ -10,17 +10,17 @@ import Observation
 @MainActor
 @Observable
 public final class ImportsModel {
-    /// The default toast duration.
+    /// The default notice duration.
     public nonisolated static let noticeDuration: Duration = .seconds(4)
     /// `PAGE_SIZE` of Import history.
     public nonisolated static let historyPageSize = 10
-    /// The default `staleTime` of the web app's `QueryClient` (Import history).
+    /// How long the import history stays fresh.
     public nonisolated static let historyStaleAfter: TimeInterval = 30
     /// `QUERY_STALE_TIME_MS.STANDARD` (saved parsers).
     public nonisolated static let parsersStaleAfter: TimeInterval = 60
     /// `DEFAULT_TTL_MS` of the import handoff.
     public nonisolated static let handoffLifetime: TimeInterval = 30
-    /// How long the Resume review toast of an import that finished off the page stays.
+    /// How long the Resume review notice of an import that finished off the screen stays.
     public nonisolated static let reviewReadyDuration: Duration = .seconds(10)
 
     /// The Detected columns panel.
@@ -68,7 +68,7 @@ public final class ImportsModel {
 
     /// The first batch of the shown page.
     public private(set) var historyOffset = 0
-    /// The page on screen; the previous one stays while the next loads (`keepPreviousData`).
+    /// The screen on screen; the previous one stays while the next loads (`keepPreviousData`).
     public private(set) var historyPage: ImportBatchPage?
     public private(set) var historyError: APIError?
     public private(set) var isHistoryFetching = false
@@ -83,14 +83,14 @@ public final class ImportsModel {
     public private(set) var commitReceipt: ImportCommitReceipt?
     /// The Setup and reference card is open (collapsed by default).
     public private(set) var isSetupReferenceExpanded = false
-    /// A navigation the page asks the shell for (the review of a parked import); the view
+    /// A navigation the screen asks the shell for (the review of a parked import); the view
     /// performs it and calls `didHandleNavigation()`.
     public private(set) var navigationRequest: String?
 
     // MARK: Sidebar and review
 
-    /// The toasts this page and the review page share.
-    public let toasts: ImportNoticeCenter
+    /// The notices this page and the review page share.
+    public let importNotices: ImportNoticeCenter
     /// The export card.
     public let export: TransactionExportModel
     /// Payees from CSV.
@@ -120,22 +120,22 @@ public final class ImportsModel {
         service: any ImportService, exports: any ImportExportService, review: any ImportReviewService,
         pickers: any PickerDataService, now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current
     ) {
-        let toasts = ImportNoticeCenter()
+        let importNotices = ImportNoticeCenter()
         self.service = service
         self.now = now
-        self.toasts = toasts
+        self.importNotices = importNotices
         self.export = TransactionExportModel(
-            service: exports, pickers: pickers, toasts: toasts, now: now, calendar: calendar)
-        self.recipientsCSV = SimpleCSVImportModel(kind: .recipients, service: exports, toasts: toasts)
-        self.categoriesCSV = SimpleCSVImportModel(kind: .categories, service: exports, toasts: toasts)
-        self.review = ImportReviewModel(service: review, pickers: pickers, toasts: toasts)
+            service: exports, pickers: pickers, importNotices: importNotices, now: now, calendar: calendar)
+        self.recipientsCSV = SimpleCSVImportModel(kind: .recipients, service: exports, importNotices: importNotices)
+        self.categoriesCSV = SimpleCSVImportModel(kind: .categories, service: exports, importNotices: importNotices)
+        self.review = ImportReviewModel(service: review, pickers: pickers, importNotices: importNotices)
         self.review.onCommitted = { [weak self] receipt in self?.showCommitReceipt(receipt) }
         self.review.onHistoryChanged = { [weak self] in self?.invalidateHistory() }
     }
 
     // MARK: Lifecycle
 
-    /// The page appeared: a handed-off file pre-fills the dropzone (after a running import
+    /// The screen appeared: a handed-off file pre-fills the dropzone (after a running import
     /// ends), and the adapters, saved parsers and Import history load unless a fresh answer is
     /// cached.
     public func appear(strings: any Localizing) async {
@@ -148,7 +148,7 @@ public final class ImportsModel {
         }
     }
 
-    /// The page went away: like an unmounted page, the card, the history page, the receipt
+    /// The screen went away: like an unmounted page, the card, the history page, the receipt
     /// and the alerts reset. A running import finishes in the background and keeps its card.
     public func disappear() {
         isVisible = false
@@ -186,9 +186,9 @@ public final class ImportsModel {
         bypassNextNavigation = false
     }
 
-    /// The import parked its batch for review. On the page the review opens; when the import
+    /// The import parked its batch for review. On the screen the review opens; when the import
     /// finished after the user left `/import`, nothing navigates away from where they are: the
-    /// card resets, Import history goes stale and a toast offers Resume review (the batch is
+    /// card resets, Import history goes stale and a notice offers Resume review (the batch is
     /// also resumable from Import history).
     private func requestReview(_ batchId: ImportBatchNumericID) {
         let path = ImportRoutes.reviewPath(batchId)
@@ -209,7 +209,7 @@ public final class ImportsModel {
     // MARK: Handoff
 
     /// A CSV opened from Finder or the dock, or dropped on another native screen
-    /// (`registerPendingImportFile`): it pre-fills the dropzone when the page shows, within
+    /// (`registerPendingImportFile`): it pre-fills the dropzone when the screen shows, within
     /// 30 seconds. The import never starts by itself; the user still picks the bank. While an
     /// import runs the file waits until it ends, so the running import keeps its card.
     public func handoff(_ file: ImportFile) {
@@ -218,7 +218,7 @@ public final class ImportsModel {
         if isVisible && !isImporting { consumeHandoff() }
     }
 
-    /// The import ended on the page: a file handed off meanwhile pre-fills the card now.
+    /// The import ended on the screen: a file handed off meanwhile pre-fills the card now.
     private func importDidEnd() {
         if isVisible && !isImporting { consumeHandoff() }
     }
@@ -569,7 +569,7 @@ public final class ImportsModel {
     public var canImport: Bool { hintKey == nil && !isImporting }
 
     /// Import transactions: a built-in bank streams with live progress; a custom or saved
-    /// setup posts one request. A parked batch opens its review; a committed one toasts,
+    /// setup posts one request. A parked batch opens its review; a committed one notices,
     /// refreshes Import history and resets the card.
     public func startImport(strings: any Localizing) async {
         guard let file else {
@@ -667,7 +667,7 @@ public final class ImportsModel {
 
     // MARK: Lists
 
-    /// `useAdapters`: loaded once (`staleTime: Infinity`); a failure toasts and the next
+    /// The bank adapters: loaded once and never stale; a failure posts a notice and the next
     /// appearance asks again.
     public func loadAdapters(strings: any Localizing) async {
         if adapters != nil { return }
@@ -770,7 +770,7 @@ public final class ImportsModel {
         await loadHistory(strings: strings)
     }
 
-    /// One request per page at a time. A failure toasts `importHistory.loadFailed`; the last
+    /// One request per page at a time. A failure notices `importHistory.loadFailed`; the last
     /// page stays on screen. `isHistoryFetching` holds while any page loads.
     private func fetchHistory(_ offset: Int, strings: any Localizing) async {
         if let running = historyInFlight[offset] {
@@ -850,24 +850,24 @@ public final class ImportsModel {
         isSetupReferenceExpanded.toggle()
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
-    /// The newest toast.
-    public var notice: ScreenNotice? { toasts.latest }
+    /// The newest notice.
+    public var notice: ScreenNotice? { importNotices.latest }
 
     public func clearNotice(_ id: Int) {
-        toasts.clear(id)
+        importNotices.clear(id)
     }
 
     private func post(
         _ kind: ScreenNotice.Kind, _ key: String, _ variables: [String: String] = [:], detail: String? = nil,
         action: ImportNoticeCenter.Action? = nil
     ) {
-        toasts.post(kind, key, variables, detail: detail, action: action)
+        importNotices.post(kind, key, variables, detail: detail, action: action)
     }
 }
 
-/// The description line of an import toast (`apiErrorToMessage`): a stream `error` event's
+/// The description line of an import notice (`apiErrorToMessage`): a stream `error` event's
 /// detail passes through when it is written for people.
 public enum ImportErrorText {
     public static func text(_ error: any Error, strings: any Localizing) -> String {

@@ -42,7 +42,7 @@ public struct ShellRootView: View {
         return false
     }
 
-    /// Focus lands here from Skip to content, so the next Tab moves into the page.
+    /// Focus lands here from Skip to content, so the next Tab moves into the screen.
     private var contentLanding: some View {
         Color.clear
             .frame(width: 1, height: 1)
@@ -53,7 +53,7 @@ public struct ShellRootView: View {
     }
 
     /// The detail column: while the sidebar is collapsed, the icon rail (`AppSidebar`
-    /// `collapsible="icon"`) beside the page; the page itself is `pageColumn`.
+    /// `collapsible="icon"`) beside the screen; the screen itself is `pageColumn`.
     @ViewBuilder
     private func detailColumn(_ theme: VisionTheme) -> some View {
         HStack(spacing: 0) {
@@ -67,7 +67,7 @@ public struct ShellRootView: View {
         }
     }
 
-    /// The page's clearance for the topbar drawn over the titlebar strip.
+    /// The screen's clearance for the topbar drawn over the titlebar strip.
     private var pageTopInset: CGFloat { max(0, NativeTopbar.barHeight - titlebarSafeInset) }
 
     /// The banners, the native screen and the topbar.
@@ -79,7 +79,7 @@ public struct ShellRootView: View {
             if !isNativeDetail { shellBanners }
             ZStack {
                 // `.liquid-canvas` is one fixed layer under every route, never part of a page: the
-                // canvas sits beside the page here, so a page switch (a new `.id`, new page sizes)
+                // canvas sits beside the screen here, so a page switch (a new `.id`, new page sizes)
                 // never rebuilds it, resizes its Metal drawable or restarts its drift.
                 //
                 // It is neither frozen nor clipped to the column: the sidebar floats over the detail
@@ -93,14 +93,14 @@ public struct ShellRootView: View {
                     FrozenWidthLayout(width: frozenDetailWidth) {
                         NativePageZoomView(factor: model.pageZoom) {
                             // The top inset is padding plus an overlay rather than `safeAreaInset`:
-                            // that inset measures the page's minimum size on every layout pass, which
+                            // that inset measures the screen's minimum size on every layout pass, which
                             // sizes the whole scroll view's content (a profile put it at about a third
                             // of the main thread while switching pages and scrolling).
                             NativeDetailStack(model: model)
                                 .safeAreaPadding(.top, pageTopInset + bannersHeight)
                                 .overlay(alignment: .top) {
                                     VStack(spacing: 0) {
-                                        // The web topbar (`h-14`) is in flow above `<main>`: the page starts
+                                        // The web topbar (`h-14`) is in flow above `<main>`: the screen starts
                                         // below it, so titles and banners clear the traffic lights and the
                                         // sidebar and search buttons drawn in the titlebar strip.
                                         Color.clear.frame(height: pageTopInset)
@@ -121,7 +121,7 @@ public struct ShellRootView: View {
                                 .task(id: screen) { model.nativeIntentConsumerDidBecomeReady(for: screen) }
                         }
                     }
-                    // Clip the page to its column sideways only: the canvas still runs up under
+                    // Clip the screen to its column sideways only: the canvas still runs up under
                     // the titlebar strip. A rectangular clip, not a mask: a mask view makes the
                     // whole page an offscreen pass composited through the mask's alpha.
                     .clipShape(ColumnSidewaysClip())
@@ -151,7 +151,7 @@ public struct ShellRootView: View {
                     pageTitle: pageTitle)
                     .ignoresSafeArea(.container, edges: .top)
                     // A page's dialog or sheet runs up to the window's top edge, as the web overlay
-                    // covers the topbar; the bar sits above the page, so it steps aside meanwhile.
+                    // covers the topbar; the bar sits above the screen, so it steps aside meanwhile.
                     .modifier(PageModalTopbarHiding(active: pageModalOpen))
             }
         }
@@ -162,13 +162,13 @@ public struct ShellRootView: View {
     }
 
     /// Holds the native page at one width while the sidebar column slides: AppKit resizes the
-    /// detail column every frame, and every chart, table and geometry reader on the page
-    /// re-laid out with it. Closing lays the page out at its final width at once (revealed as
+    /// detail column every frame, and every chart, table and geometry reader on the screen
+    /// re-laid out with it. Closing lays the screen out at its final width at once (revealed as
     /// the sidebar leaves); opening keeps the current width until the slide ends, then reflows once.
     private func freezeDetailForSidebarAnimation(opening: Bool) {
         let widths = columnWidths
         guard !reduceMotion, isNativeDetail, widths.detail > 0 else { return }
-        // The rail takes its width from the page when the sidebar closes.
+        // The rail takes its width from the screen when the sidebar closes.
         frozenDetailWidth = opening ? widths.detail : widths.detail + widths.sidebar - NativeSidebarRail.width
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(DesignTokens.Duration.normal + 0.12))
@@ -210,7 +210,7 @@ public struct ShellRootView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                     if frozenDetailWidth == nil, width > 0 { columnWidths.sidebar = width }
                 }
-                // The window has no toolbar (the page draws its topbar under the traffic
+                // The window has no toolbar (the screen draws its topbar under the traffic
                 // lights); NativeTopbar, View › Toggle Sidebar and ⌃⌘S toggle the sidebar instead.
                 .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -218,7 +218,7 @@ public struct ShellRootView: View {
         }
         .environment(\.visionTheme, theme)
         .environment(\.visionStrings, model.strings)
-        // No system scroll-edge band under the transparent titlebar: the page canvas runs up
+        // No system scroll-edge band under the transparent titlebar: the screen canvas runs up
         // to the window's top edge as the web canvas does; the topbar veil appears on scroll.
         .scrollEdgeEffectHidden(true, for: .top)
         .background { WindowAppearanceSync(isDark: theme.isDark) }
@@ -270,7 +270,7 @@ public struct ShellRootView: View {
         .onChange(of: model.nativeOverlayKind) { _, kind in if let kind { lastOverlayKind = kind } }
         .overlay(alignment: .bottom) {
             if let review = model.portfolioImports?.review {
-                PortfolioImportSuccessToast(model: review, shell: model)
+                PortfolioImportSuccessNotice(model: review, shell: model)
                     .environment(\.visionTheme, theme)
             }
         }
@@ -350,7 +350,7 @@ public struct ShellRootView: View {
                     .padding(.horizontal, VisionPageLayout.padding).padding(.top, 12)
             }
             // The Home reminder banner lives inside HomeView's scroll content so it scrolls away
-            // with the page, as `UpcomingPaymentsNotification` does in the web `<main>`.
+            // with the screen, as `UpcomingPaymentsNotification` does in the web `<main>`.
         }
     }
     private var startupIdentity: String {
@@ -457,7 +457,7 @@ struct NativeSidebar: View {
         }
     }
 
-    /// Arrow keys: the page before or after the active one.
+    /// Arrow keys: the screen before or after the active one.
     private func step(_ offset: Int) {
         let items = visibleItems
         guard !items.isEmpty else { return }
@@ -488,7 +488,7 @@ struct NativeSidebar: View {
         .padding(.top, section.labelKey == nil ? 0 : 10)
     }
 
-    /// `SidebarMenuButton`: 32 pt rows on a chip radius; the pill follows the route the page reports.
+    /// `SidebarMenuButton`: 32 pt rows on a chip radius; the pill follows the route the screen reports.
     private func rows(_ items: [NavItem]) -> some View {
         ForEach(items) { item in
             let isActive = model.selectedItemURL == item.url
@@ -544,7 +544,7 @@ struct NativeSidebar: View {
     private func badgeLabel(_ item: NavItem) -> String { model.sidebarBadgeLabel(item) }
 
     /// `layout.skipToContent`: first in keyboard order and shown only while focused, as the
-    /// web's `sr-only focus:not-sr-only` link; it moves focus to the page content.
+    /// web's `sr-only focus:not-sr-only` link; it moves focus to the screen content.
     @ViewBuilder
     private var skipLink: some View {
         if let skipToContent {
@@ -670,7 +670,7 @@ struct NativeSidebar: View {
 }
 
 /// The modal overlay's share over the sidebar column while a page shows a dialog or sheet: the
-/// same scrim and blur `VisionModalPresenter` puts over the page (`.modal-overlay`, frosted with
+/// same scrim and blur `VisionModalPresenter` puts over the screen (`.modal-overlay`, frosted with
 /// Full effects or the enhanced tier), and the sidebar takes no clicks meanwhile.
 private struct PageModalSidebarScrim: ViewModifier {
     let active: Bool
@@ -796,7 +796,7 @@ private struct SidebarSectionHeader: View {
     }
 }
 
-/// Hosts the native screen for a route and gives it the page's keyboard shortcuts.
+/// Hosts the native screen for a route and gives it the screen's keyboard shortcuts.
 /// The detail column's `NavigationStack` (ADR-278): the sidebar section is the root, and a
 /// drill-down (account detail, an import review, the table editor) is pushed onto it. The shell's
 /// section history owns the path; the stack's own back asks the shell to pop.
@@ -832,7 +832,7 @@ struct NativeScreenContainer: View {
             .modifier(PageEntrance())
             .id(screen.path)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The canvas behind the page is `pageColumn`'s, so it outlives the page.
+            // The canvas behind the screen is `pageColumn`'s, so it outlives the screen.
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
@@ -941,7 +941,7 @@ struct NativeScreenContainer: View {
         case .importExport:
             ImportExportView(model: model.imports, shell: model)
         case .importReview(let batchId):
-            ImportReviewView(model: model.imports.review, toasts: model.imports.toasts, batchId: batchId, shell: model)
+            ImportReviewView(model: model.imports.review, importNotices: model.imports.importNotices, batchId: batchId, shell: model)
         case .transactions:
             TransactionsView(model: model.transactions, shell: model)
         case .owes:

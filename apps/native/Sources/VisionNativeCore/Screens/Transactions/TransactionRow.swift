@@ -261,7 +261,7 @@ public enum TransactionColumn: String, CaseIterable, Sendable {
     /// Widths for `columns` that fit `available` points next to `chrome` (select box, Edit
     /// column, padding). The category column takes the remaining width from its minimum; the
     /// other columns keep a `resized` width, else give up the shortfall from their default
-    /// toward their minimum in proportion, as the web table's columns shrink with the page.
+    /// toward their minimum in proportion, as the web table's columns shrink with the screen.
     public static func fittedWidths(
         _ columns: [TransactionColumn], resized: [String: Double], available: Double, chrome: Double
     ) -> [String: Double] {
@@ -316,7 +316,7 @@ public struct TransactionColumnVisibility: Equatable, Sendable {
     public static let settingKey = SettingKey.widgetVisibility
     public static let pageKey = "transactionsColumns"
 
-    /// The page's stored choices; a column without one uses its default (hidden).
+    /// The screen's stored choices; a column without one uses its default (hidden).
     public var stored: [String: Bool]
 
     public init(stored: [String: Bool] = [:]) {
@@ -327,7 +327,7 @@ public struct TransactionColumnVisibility: Equatable, Sendable {
         stored[column.rawValue] ?? false
     }
 
-    /// The page's map from the whole setting.
+    /// The screen's map from the whole setting.
     public static func read(_ setting: JSONValue?) -> TransactionColumnVisibility {
         var stored: [String: Bool] = [:]
         for (key, value) in setting?.objectValue?[pageKey]?.objectValue ?? [:] {

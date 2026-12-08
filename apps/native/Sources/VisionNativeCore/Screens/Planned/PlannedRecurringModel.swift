@@ -86,7 +86,7 @@ public struct PlannedDismissalStore: Sendable {
 @MainActor
 @Observable
 public final class PlannedRecurringModel {
-    /// The patterns query's `staleTime`.
+    /// How long the detected patterns stay fresh.
     public static let staleAfter: TimeInterval = 5 * 60
     /// The amount-change card lists at most five rows.
     public static let maxAlertRows = 5

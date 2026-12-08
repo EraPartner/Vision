@@ -454,7 +454,7 @@ public struct ImportCommitReceipt: Equatable, Sendable {
         text.range(of: "^\\d{4}-\\d{2}-\\d{2}$", options: .regularExpression) != nil
     }
 
-    /// `importedTransactionsHref`: the Transactions page narrowed to the imported rows' date
+    /// `importedTransactionsHref`: the Transactions screen narrowed to the imported rows' date
     /// span, labelled `importPage.importedFilterLabel`; plain Transactions without dates.
     public func transactionsDestination(filterLabel: String) -> Destination {
         var filters = TransactionFilters()

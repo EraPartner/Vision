@@ -25,7 +25,7 @@ import Observation
     public private(set) var errors: [String: String] = [:]
     public private(set) var notice: ScreenNotice?
     public let streams: AIChatStreamStore
-    /// `useModelResidency`: warms the active model while the page is open, releases it on leave.
+    /// `useModelResidency`: warms the active model while the screen is open, releases it on leave.
     @ObservationIgnored public let residency: AIChatResidency
     public var didReceiveStatus: (@MainActor (NativeSettingsAIReceipt<AIChatOllamaStatus>) -> Void)?
     public var didReceiveModels: (@MainActor (NativeSettingsAIReceipt<[AIChatOllamaModel]>) -> Void)?
@@ -67,7 +67,7 @@ import Observation
             isLoadingModels = false
         }
     }
-    /// The page's conversation or mode changed: the shell mirrors it with replace.
+    /// The screen's conversation or mode changed: the shell mirrors it with replace.
     public var didReplaceDestination: (@MainActor (Destination) -> Void)?
     public var detail: AIChatConversationDetail? {
         selectedID.flatMap { streams.details[$0] } ?? (selectedID == nil ? nil : placeholderDetail)

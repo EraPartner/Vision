@@ -20,7 +20,7 @@ public final class SavedChartsModel {
     public private(set) var isSaving = false
     public private(set) var saveError: String?
     public var pendingDelete: OpenAPI.SavedChart?
-    /// The latest `useSavedCharts` toast, also published to the shell's notice center.
+    /// The latest `useSavedCharts` notice, also published to the shell's notice center.
     public private(set) var notice: ScreenNotice?
 
     @ObservationIgnored private let service: any SavedChartsService
@@ -156,7 +156,7 @@ public final class SavedChartsModel {
             close()
             datasets.removeValue(forKey: saved.id)
             errors.removeValue(forKey: saved.id)
-            // The web update mutation invalidates silently; only a create toasts success.
+            // The web update mutation invalidates silently; only a create notices success.
             if !isUpdate { post(.success, "charts.saved") }
         } catch {
             saveError = error.localizedDescription

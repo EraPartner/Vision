@@ -43,7 +43,7 @@ public struct TaxOverviewView: View {
                     content(overview)
                 }
                 if let failure = screens.actions.computeFailure {
-                    // YearActionsMenu's toast: the title, then the server's reason.
+                    // YearActionsMenu's notice: the title, then the server's reason.
                     VStack(alignment: .leading, spacing: 2) {
                         Text(strings.t(.taxYearActionsComputeFailed, ["year": String(failure.year)]))
                         Text(failure.detail).font(.footnote)

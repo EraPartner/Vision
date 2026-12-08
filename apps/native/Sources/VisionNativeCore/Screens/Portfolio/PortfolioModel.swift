@@ -206,7 +206,7 @@ public final class PortfolioModel {
                 currentValue: holding.currentValue, totalInvested: holding.totalInvested, gainLoss: holding.gainLoss,
                 oversold: holding.oversold, providedReturnPercent: holding.gainLossPercent)
         }
-        // The server's per-account total of this holding (ADR-216); the page only picks the row.
+        // The server's per-account total of this holding (ADR-216); the screen only picks the row.
         let account = brokerFilter.selectedAccount
         guard let row = holding.accountTotals.first(where: { $0.accountId == account }) else {
             return .init(currentValue: 0, totalInvested: 0, gainLoss: 0, oversold: false)

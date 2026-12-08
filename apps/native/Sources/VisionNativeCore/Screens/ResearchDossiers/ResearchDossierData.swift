@@ -155,7 +155,7 @@ public struct ResearchDossierContent: Codable, Equatable, Sendable {
         }
         workspace = known
     }
-    /// The page destructures only content fields from a hydrated record before writing.
+    /// The screen destructures only content fields from a hydrated record before writing.
     public var payload: TaxValue {
         .object([
             "title": .string(title), "workspace": .string(workspace.rawValue), "question": .string(question),

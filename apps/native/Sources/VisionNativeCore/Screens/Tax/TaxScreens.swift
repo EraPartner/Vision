@@ -109,7 +109,7 @@ public final class TaxScreens {
     /// currency (Astra report 1, finding 6).
     public static let currency: CurrencyCode = .eur
 
-    /// Loads the year the page shows for `requested` and returns it, for the page to mirror;
+    /// Loads the year the screen shows for `requested` and returns it, for the screen to mirror;
     /// `nil` when a newer request took over or the live year is unavailable.
     public func loadYear(requested: Int?, currency: CurrencyCode, force: Bool = false) async -> Int? {
         let token = UUID()

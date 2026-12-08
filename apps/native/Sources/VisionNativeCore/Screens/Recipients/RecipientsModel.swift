@@ -43,9 +43,9 @@ public struct PayeeAddDraft: Equatable, Sendable {
     }
 }
 
-/// What the toast's action does.
+/// What the notice's action does.
 enum PayeePendingAction {
-    /// `undoToast`'s Undo of a status flip: the payee and the status it restores.
+    /// `undoNotice`'s Undo of a status flip: the payee and the status it restores.
     case undoStatus(OpenAPI.Recipient, restore: Bool)
     /// Merge's rule suggestion: Create rule on the primary.
     case createRule(primaryId: RecipientID, pattern: String, kind: MatchRuleKind)
@@ -61,14 +61,14 @@ enum PayeePendingAction {
 public final class RecipientsModel {
     /// `QUERY_STALE_TIME_MS.FREQUENT` of `useVirtualRecipients`.
     public static let staleAfter: TimeInterval = 30
-    /// `useAllRecipientsForMerge`'s `staleTime`.
+    /// How long the merge picker's full payee list stays fresh.
     public static let mergeListStaleAfter: TimeInterval = 120
     /// Merge payees loads every payee in pages of 1000.
     public nonisolated static let mergePageSize = 1000
     public static let noticeDuration: Duration = .seconds(4)
-    /// `DEFAULT_UNDO_TTL_MS` of `undoToast`.
+    /// `DEFAULT_UNDO_TTL_MS` of `undoNotice`.
     public static let undoDuration: Duration = .seconds(8)
-    /// The rule suggestion toast's `duration`.
+    /// The rule suggestion notice's `duration`.
     public static let suggestionDuration: Duration = .seconds(10)
 
     /// The loaded payees; `nil` until the first page.
@@ -154,7 +154,7 @@ public final class RecipientsModel {
         merge.isOpen = false
     }
 
-    /// Merge payees' selection blocks leaving the page (`useUnsavedChanges`).
+    /// Merge payees' selection blocks leaving the screen (`useUnsavedChanges`).
     public var leaveGuard: NativeLeaveGuard {
         NativeLeaveGuard(
             id: RecipientsScreen.path,
@@ -452,7 +452,7 @@ public final class RecipientsModel {
         await refreshAfterWrite(touchesTransactions: false)
     }
 
-    /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo toast.
+    /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo notice.
     public func toggleStatus(_ payee: OpenAPI.Recipient) async {
         guard !isTogglingStatus else { return }
         let nextActive = !payee.isActive
@@ -712,7 +712,7 @@ public final class RecipientsModel {
         await merge.loadList()
     }
 
-    /// A merge went through: the merged toast, and the rule suggestion's Create rule.
+    /// A merge went through: the merged notice, and the rule suggestion's Create rule.
     func merged(_ result: PayeeMergeResult) async {
         let variables = ["n": String(result.mergedIds.count), "name": result.primary.name]
         if let suggestion = result.suggestion, let kind = MatchRuleKind(rawValue: suggestion.kind) {
@@ -741,9 +741,9 @@ public final class RecipientsModel {
         post(.error, "recipients.mergeFailedTitle", detail: errorText(error))
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
-    /// The toast's action: Undo (also ⌘Z) or Create rule.
+    /// The notice's action: Undo (also ⌘Z) or Create rule.
     public func performPendingAction() async {
         guard let pending = pendingAction else { return }
         pendingAction = nil
@@ -781,7 +781,7 @@ public final class RecipientsModel {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
     }
 
-    /// The label of the toast's action.
+    /// The label of the notice's action.
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return nil }
         switch pendingAction.action {
@@ -797,7 +797,7 @@ public final class RecipientsModel {
         return false
     }
 
-    /// The Undo toast lives as long as its Undo; the rule suggestion 10 s.
+    /// The Undo notice lives as long as its Undo; the rule suggestion 10 s.
     public func duration(of notice: ScreenNotice) -> Duration {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return Self.noticeDuration }
         switch pendingAction.action {
@@ -806,7 +806,7 @@ public final class RecipientsModel {
         }
     }
 
-    /// The toast was dismissed or timed out; its action goes with it.
+    /// The notice was dismissed or timed out; its action goes with it.
     public func clearNotice(_ id: Int) {
         if notice?.id == id { notice = nil }
         if pendingAction?.noticeID == id { pendingAction = nil }

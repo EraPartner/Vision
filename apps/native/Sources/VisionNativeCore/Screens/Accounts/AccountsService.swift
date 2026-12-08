@@ -90,7 +90,7 @@ public struct AccountMergePreview: Equatable, Sendable {
     }
 }
 
-/// `AccountMergeResult.reassigned`: what the receipt toast reports.
+/// `AccountMergeResult.reassigned`: what the receipt notice reports.
 public struct AccountMergeCounts: Equatable, Sendable {
     public let transactions: Int
     public let planned: Int

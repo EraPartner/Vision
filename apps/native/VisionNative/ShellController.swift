@@ -156,7 +156,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendExchangeRatesService(database: AppRuntime.backendDatabase)
     }
 
-    /// The native imports service (ADR-275 phase 1): the Import page's uploads, parsers,
+    /// The native imports service (ADR-275 phase 1): the Import screen's uploads, parsers,
     /// review, commit, rollback and export act through the in-process areas.
     private static func importsService() -> BackendImportsService {
         BackendImportsService(dependencies: AppRuntime.appBackend)
@@ -196,7 +196,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         BackendPortfolioService(dependencies: AppRuntime.appBackend)
     }
 
-    /// The native statistics service (ADR-275 phase 1): the Statistics page, its saved
+    /// The native statistics service (ADR-275 phase 1): the Statistics screen, its saved
     /// charts and its digest read through the in-process areas.
     private static func statisticsScreens() -> StatisticsScreens {
         let service = Self.homeService()

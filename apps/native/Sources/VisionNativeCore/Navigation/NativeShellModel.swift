@@ -277,8 +277,8 @@ public final class NativeShellModel {
         accounts.attachNotices(notices)
         owes.attachNotices(notices)
         exchangeRates.attachNotices(notices)
-        imports.toasts.attachNotices(notices)
-        imports.toasts.navigateTo = { [weak self] in self?.navigate(to: $0) }
+        imports.importNotices.attachNotices(notices)
+        imports.importNotices.navigateTo = { [weak self] in self?.navigate(to: $0) }
         admin.providers.attachNotices(notices)
         admin.database.attachNotices(notices)
         portfolio?.editing.attachNotices(notices)
@@ -967,8 +967,8 @@ public final class NativeShellModel {
         }
     }
 
-    /// The first settings answer starts Home's fetch at once instead of when the page's first layout
-    /// runs its `.task`; the page's own call then joins the request in flight.
+    /// The first settings answer starts Home's fetch at once instead of when the screen's first layout
+    /// runs its `.task`; the screen's own call then joins the request in flight.
     private func prefetchHome() {
         guard case .home(let forecast) = destination, let home else { return }
         let settings = settings

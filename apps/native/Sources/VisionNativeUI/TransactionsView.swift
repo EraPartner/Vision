@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// header with Import and Add transaction, the filter toolbar, the filter banner with its
 /// exports, the server-paged table with search, sort, column filters, inline editing and row
 /// menus, and the inspector docked beside the table on a wide window or in a sheet. Delete
-/// asks in an alert and offers Undo in a toast; Quick Look opens as a sheet.
+/// asks in an alert and offers Undo in a notice; Quick Look opens as a sheet.
 public struct TransactionsView: View {
     private let model: TransactionsModel
     private let shell: NativeShellModel
@@ -63,7 +63,7 @@ public struct TransactionsView: View {
             shell.removeLeaveGuard(id: TransactionsScreen.path)
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? TransactionsModel.noticeDuration,
@@ -214,7 +214,7 @@ public struct TransactionsView: View {
 
 /// The Delete transaction alert (`useConfirmDialog`, destructive), the Add transaction sheet
 /// and the Split transaction dialog. Only the presenter that `hosts` them binds the model's
-/// state: the page, or the inspector sheet while it is open, since macOS presents nothing
+/// state: the screen, or the inspector sheet while it is open, since macOS presents nothing
 /// from a view that already presents a sheet.
 private struct TransactionDialogs: ViewModifier {
     let model: TransactionsModel
@@ -239,7 +239,7 @@ private struct TransactionDialogs: ViewModifier {
                 }
             }
             // `AttachmentPanel`'s delete confirm. It presents from here, not from the panel, so the
-            // alert covers the page or the inspector sheet rather than the small panel.
+            // alert covers the screen or the inspector sheet rather than the small panel.
             .visionAlert(
                 title: strings.t(.txPageDeleteAttachment),
                 message: strings.t(

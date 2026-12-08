@@ -3,7 +3,7 @@ import Testing
 
 @testable import VisionNativeCore
 
-/// The native shell's storage keeps the page-storage semantics the web app had (ADR-211).
+/// The native shell's storage keeps the screen-storage semantics the web app had (ADR-211).
 @Suite struct NativeShellStorageTests {
     private func withStorage(
         _ seed: [String: String] = [:], _ body: (NativeShellStorage, URL) async throws -> Void

@@ -1042,14 +1042,14 @@ extension TransactionPatch {
     }
 
     @Test func theBulkToastPicksThePluralKey() {
-        let one = TransactionsModel.bulkUpdatedToast(BulkUpdateResult(updated: 1, requested: 1, matched: 1), language: .en)
+        let one = TransactionsModel.bulkUpdatedNotice(BulkUpdateResult(updated: 1, requested: 1, matched: 1), language: .en)
         #expect(one.key == "txPage.bulk.updated.one")
         #expect(one.variables["n"] == "1")
-        let partial = TransactionsModel.bulkUpdatedToast(
+        let partial = TransactionsModel.bulkUpdatedNotice(
             BulkUpdateResult(updated: 2, requested: 3, matched: 3), language: .nl)
         #expect(partial.key == "txPage.bulk.updatedOf.other")
         #expect(partial.variables["skipped"] == "1")
-        let changed = TransactionsModel.bulkUpdatedToast(
+        let changed = TransactionsModel.bulkUpdatedNotice(
             BulkUpdateResult(updated: 2, requested: 3, matched: 2), language: .en)
         #expect(changed.key == "txPage.bulk.updatedSelectionChanged.other")
     }

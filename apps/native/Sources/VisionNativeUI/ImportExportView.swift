@@ -66,7 +66,7 @@ public struct ImportExportView: View {
             model.didHandleNavigation()
         }
         .overlay(alignment: .bottom) {
-            ImportToastStack(center: model.toasts, strings: strings) { route in shell.navigate(to: route) }
+            ImportNoticeStack(center: model.importNotices, strings: strings) { route in shell.navigate(to: route) }
         }
         // `useConfirmDialog`, destructive. The buttons decide; the binding only reads.
         .visionAlert(

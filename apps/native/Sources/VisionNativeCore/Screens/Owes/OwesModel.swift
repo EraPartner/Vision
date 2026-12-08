@@ -642,7 +642,7 @@ public final class OwesModel {
         LocalTableQuery.uniqueValues(recentAllRows, key: key) { row, key in row.rawValue(key) }
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }

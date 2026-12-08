@@ -19,33 +19,34 @@ extension APIClient: ExchangeRatesService {
     }
 }
 
-/// A toast: `toast.success` / `toast.error` with a catalog key, its `t()` variables and
+/// A notice: `toast.success` / `toast.error` with a catalog key, its `t()` variables and
 /// an optional `description` line.
 public struct ScreenNotice: Equatable, Sendable, Identifiable {
     public enum Kind: Equatable, Sendable {
         case success
         case error
-        /// `toast.info`.
         case info
         case warning
     }
-
-    /// A variable whose value follows the localized title after a space, as a web toast
-    /// built as `${t(key)} ${value}` does.
-    public static let titleSuffixVariable = "__titleSuffix"
 
     public let id: Int
     public let kind: Kind
     public let key: String
     public let variables: [String: String]
-    /// The toast's `description`, shown as is.
+    /// Text shown after the localized title, separated by a space (a version number, say).
+    public let titleSuffix: String?
+    /// The notice's description, shown as is.
     public let detail: String?
 
-    public init(id: Int, kind: Kind, key: String, variables: [String: String] = [:], detail: String? = nil) {
+    public init(
+        id: Int, kind: Kind, key: String, variables: [String: String] = [:], titleSuffix: String? = nil,
+        detail: String? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.key = key
         self.variables = variables
+        self.titleSuffix = titleSuffix
         self.detail = detail
     }
 }
@@ -61,11 +62,11 @@ public final class ExchangeRatesModel {
         /// The first request, with no data yet (`isLoading`).
         case loading
         case loaded(OpenAPI.ExchangeRates)
-        /// The last request failed (`error`); the page shows the error view.
+        /// The last request failed (`error`); the screen shows the error view.
         case failed
     }
 
-    /// `staleTime` of `useExchangeRatesQuery`.
+    /// How long loaded rates stay fresh.
     public static let staleAfter: TimeInterval = 10 * 60
 
     public private(set) var phase: Phase = .idle
@@ -144,7 +145,7 @@ public final class ExchangeRatesModel {
         }
     }
 
-    /// The toast was shown.
+    /// The notice was shown.
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
     }

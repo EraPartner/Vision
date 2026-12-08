@@ -2,7 +2,7 @@ import SwiftUI
 import VisionNativeCore
 
 /// `BulkActionsBar`: "{n} selected", Select all {n} matching filter, the Actions menu (Bulk
-/// actions) and Clear selection. The bulk dialogs and the confirms present from the page
+/// actions) and Clear selection. The bulk dialogs and the confirms present from the screen
 /// (`TransactionBulkPresentations`), because an in-window dialog covers the view it modifies.
 struct TransactionBulkBar: View {
     let model: TransactionsModel
@@ -108,7 +108,7 @@ struct TransactionBulkBar: View {
     }
 }
 
-/// The bulk dialog and the bulk confirm of the page: an in-window `visionDialog` and
+/// The bulk dialog and the bulk confirm of the screen: an in-window `visionDialog` and
 /// `visionAlert`, hosted on the whole page so the panel is centred over it rather than over the
 /// bar that opens it.
 struct TransactionBulkPresentations: ViewModifier {

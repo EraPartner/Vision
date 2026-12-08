@@ -4,7 +4,7 @@ public import Foundation
 /// displays their results; settings values retain Decimal precision independently of CAS tokens.
 public struct PortfolioTaxDashboard: Codable, Equatable, Sendable {
     /// Currencies of amounts left out because no stored rate converts them; empty when everything
-    /// converted (ADR-216). The affected figures (`incompleteFigures`) are lower bounds, so the page
+    /// converted (ADR-216). The affected figures (`incompleteFigures`) are lower bounds, so the screen
     /// says so instead of presenting them as complete.
     public let unconvertedCurrencies: [CurrencyCode]
     public let year: Int

@@ -3,7 +3,7 @@ import VisionNativeCore
 
 /// The Tailwind viewport breakpoints (`sm` 640, `md` 768, `lg` 1024, `xl` 1280 px) the Home and
 /// Insights grids switch on. They compare against the window width, as the web compares against
-/// the viewport (sidebar included), not against the page column.
+/// the viewport (sidebar included), not against the screen column.
 enum InsightsBreakpoint {
     static let lg: CGFloat = 1024
     /// Assumed until the first measurement arrives.

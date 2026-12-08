@@ -9,14 +9,14 @@ public struct ImportReviewView: View {
     static let maxContentWidth: CGFloat = 768
 
     private let model: ImportReviewModel
-    private let toasts: ImportNoticeCenter
+    private let importNotices: ImportNoticeCenter
     private let batchId: ImportBatchNumericID
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
 
-    public init(model: ImportReviewModel, toasts: ImportNoticeCenter, batchId: ImportBatchNumericID, shell: NativeShellModel) {
+    public init(model: ImportReviewModel, importNotices: ImportNoticeCenter, batchId: ImportBatchNumericID, shell: NativeShellModel) {
         self.model = model
-        self.toasts = toasts
+        self.importNotices = importNotices
         self.batchId = batchId
         self.shell = shell
     }
@@ -45,7 +45,7 @@ public struct ImportReviewView: View {
             model.didHandleNavigation()
         }
         .overlay(alignment: .bottom) {
-            ImportToastStack(center: toasts, strings: strings) { route in shell.navigate(to: route) }
+            ImportNoticeStack(center: importNotices, strings: strings) { route in shell.navigate(to: route) }
         }
         // `useConfirmDialog`, destructive. The buttons decide; the binding only reads.
         .visionAlert(

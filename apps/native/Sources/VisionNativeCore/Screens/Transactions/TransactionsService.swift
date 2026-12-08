@@ -1,7 +1,7 @@
 public import Foundation
 
 /// The API calls of `/transactions` (apps/frontend/src/lib/api/transactions.ts,
-/// attachments.ts, recipients.ts and the settings the page reads), so tests can use a fake.
+/// attachments.ts, recipients.ts and the settings the screen reads), so tests can use a fake.
 public protocol TransactionsService: Sendable {
     /// `getTransactions({ limit, offset, …filters, include_balance: true })`: one page.
     func transactionPage(_ query: TransactionListQuery, offset: Int) async throws -> TransactionPage
@@ -115,7 +115,7 @@ extension APIClient {
 
 // MARK: - Hand-written requests
 
-/// `TransactionUpdate` as the page sends it: an absent field is left alone, and the
+/// `TransactionUpdate` as the screen sends it: an absent field is left alone, and the
 /// nullable fields can carry an explicit `null` (clear), which the generated body drops.
 public struct TransactionPatch: Equatable, Sendable, Encodable {
     public var transactionDate: String?

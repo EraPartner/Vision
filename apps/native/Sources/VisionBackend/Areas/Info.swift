@@ -1,7 +1,7 @@
 import Foundation
 import VisionNativeCore
 
-/// `routes/info/statistics.ts`'s three metadata the Import page reads: the adapter registry
+/// `routes/info/statistics.ts`'s three metadata the Import screen reads: the adapter registry
 /// (`listAdapters`), the account labels (`infoRepository.getBanks`) and the recurring-pattern
 /// detector (`services/recurringDetectionService.ts`).
 enum InfoArea {
@@ -283,7 +283,7 @@ enum InfoArea {
     ]
 
     /// `GET /recurring-patterns` with the route's intentional graceful degradation: a failed
-    /// detection answers the successful empty result, so the page stays usable.
+    /// detection answers the successful empty result, so the screen stays usable.
     static func recurringPatterns(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {

@@ -113,7 +113,7 @@ public struct PortfolioTaxView: View {
             PortfolioTaxAdjustmentsSheet(model: model, shell: shell)
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings, actionTitle: nil, duration: .seconds(4),
                 action: {}, clear: model.clearNotice)
         }

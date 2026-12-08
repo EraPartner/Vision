@@ -84,7 +84,7 @@ extension AccountsModel {
         if form?.mode == .edit(id: id) { closeForm() }
     }
 
-    /// `setOpeningBalance` with the saved / warning / failed toast.
+    /// `setOpeningBalance` with the saved / warning / failed notice.
     @discardableResult
     private func stampOpeningBalance(id: AccountID, balance: Decimal, date: String, currency: CurrencyCode) async -> Bool {
         do {
@@ -267,7 +267,7 @@ extension AccountsModel {
             ])
     }
 
-    /// Merge: `POST /api/accounts/:targetId/merge`, with the receipt toast.
+    /// Merge: `POST /api/accounts/:targetId/merge`, with the receipt notice.
     public func confirmMerge() async {
         guard let draft = merge, draft.canMerge, let target = draft.targetId else { return }
         merge?.isMerging = true

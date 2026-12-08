@@ -1,7 +1,7 @@
 import SwiftUI
 import VisionNativeCore
 
-/// `PageHeader` with its icon: the page's SF Symbol in a rounded square, the title and the
+/// `PageHeader` with its icon: the screen's SF Symbol in a rounded square, the title and the
 /// subtitle, and the header actions on the trailing side.
 struct VisionPageHeader<Actions: View>: View {
     let title: String
@@ -13,7 +13,7 @@ struct VisionPageHeader<Actions: View>: View {
     var body: some View {
         PageHeaderLayout {
             titleBlock
-            // One subview however many actions the page passes (`gap-2`).
+            // One subview however many actions the screen passes (`gap-2`).
             HStack(spacing: 8) { actions() }
         }
         // `usePageTitle`: the topbar shows this title once the header has scrolled away.
@@ -46,7 +46,7 @@ struct VisionPageHeader<Actions: View>: View {
 
 /// `PageHeader`'s `sm:flex-row sm:flex-wrap sm:justify-between sm:gap-4`: the title block (a
 /// `basis-80`, 320 pt) and the actions share a row while both fit; otherwise the actions wrap
-/// below the title, pushed to the trailing edge (`sm:ml-auto`), so nothing runs past the page.
+/// below the title, pushed to the trailing edge (`sm:ml-auto`), so nothing runs past the screen.
 struct PageHeaderLayout: Layout {
     static let titleBasis: CGFloat = 320
     static let gap: CGFloat = 16

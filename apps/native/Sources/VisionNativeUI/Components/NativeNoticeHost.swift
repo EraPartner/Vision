@@ -37,7 +37,7 @@ struct NativeNoticeHost: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Label(
                             title(entry.notice),
-                            systemImage: ActionToast.symbol(entry.notice.kind))
+                            systemImage: ActionNotice.symbol(entry.notice.kind))
                         if let detail = entry.notice.detail, !detail.isEmpty {
                             Text(detail).font(.footnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
                         }
@@ -52,7 +52,7 @@ struct NativeNoticeHost: View {
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background { ToastSurface() }
+                .background { NoticeSurface() }
                 .foregroundStyle(
                     entry.notice.kind == .error
                         ? theme.destructive : entry.notice.kind == .warning ? theme.warning : theme.foreground
@@ -108,10 +108,10 @@ struct NativeNoticeHost: View {
         Task { await center.consumeUndo() }
     }
 
-    /// The localized title, then the `titleSuffixVariable` value when there is one.
+    /// The localized title, then the title suffix when there is one.
     private func title(_ notice: ScreenNotice) -> String {
         let text = strings.t(notice.key, displayVariables(notice))
-        guard let suffix = notice.variables[ScreenNotice.titleSuffixVariable], !suffix.isEmpty else { return text }
+        guard let suffix = notice.titleSuffix, !suffix.isEmpty else { return text }
         return text + " " + suffix
     }
 

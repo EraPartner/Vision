@@ -441,7 +441,7 @@ struct TransactionsTableCard: View {
         }
     }
 
-    /// `maxHeight` the Transactions page gives its `VirtualDataTable`.
+    /// `maxHeight` the Transactions screen gives its `VirtualDataTable`.
     static let bodyMaxHeight: CGFloat = 720
 
     @ViewBuilder

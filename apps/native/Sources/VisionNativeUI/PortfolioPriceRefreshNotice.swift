@@ -2,7 +2,7 @@ import SwiftUI
 import VisionNativeCore
 
 /// One owner on PortfolioScreenView replaces repeated refresh notices across all asset pages.
-struct PortfolioPriceRefreshToast: View {
+struct PortfolioPriceRefreshNotice: View {
     let model: PortfolioModel
     let shell: NativeShellModel
     @State private var notice: RefreshNotice?
@@ -31,7 +31,7 @@ struct PortfolioPriceRefreshToast: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background { ToastSurface() }
+                .background { NoticeSurface() }
                 .foregroundStyle(color(notice))
                 .frame(maxWidth: 560, alignment: .leading)
                 .padding(.bottom, 20)

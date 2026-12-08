@@ -84,7 +84,7 @@ public struct ResearchWatchlistView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: model.add.notice ?? model.notice, strings: strings) { id in
+            NoticeBanner(notice: model.add.notice ?? model.notice, strings: strings) { id in
                 model.add.clearNotice(id)
                 model.clearNotice(id)
             }

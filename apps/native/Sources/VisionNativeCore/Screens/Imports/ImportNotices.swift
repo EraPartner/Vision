@@ -1,18 +1,18 @@
 public import Foundation
 import Observation
 
-/// The toasts of the Import & export and Review import pages, shared like the web's one
-/// Sonner toaster: a toast the review page posts on Commit or Discard is still up on
+/// The notices of the Import & export and Review import pages, shared like the web's one
+/// notice stack: a notice the review page posts on Commit or Discard is still up on
 /// `/import` after the navigation. Up to three show at once, newest last.
 @MainActor
 @Observable
 public final class ImportNoticeCenter {
-    /// The default toast duration.
+    /// The default notice duration.
     public nonisolated static let defaultDuration: Duration = .seconds(4)
-    /// How many toasts stack at once (Sonner's `visibleToasts`).
+    /// How many notices stack at once (Sonner's `visibleNotices`).
     public nonisolated static let maximumShown = 3
 
-    /// A toast's action button: its label, the route it opens and how long the toast stays.
+    /// A notice's action button: its label, the route it opens and how long the notice stays.
     public struct Action: Equatable, Sendable {
         public let titleKey: String
         public let route: String
@@ -36,7 +36,7 @@ public final class ImportNoticeCenter {
         counter.attach(center) { [weak self] in self?.clear($0) }
     }
 
-    /// The newest toast.
+    /// The newest notice.
     public var latest: ScreenNotice? { notices.last }
 
     @discardableResult
@@ -62,7 +62,7 @@ public final class ImportNoticeCenter {
         return notice
     }
 
-    /// The toast timed out or its action ran.
+    /// The notice timed out or its action ran.
     public func clear(_ id: Int) {
         notices.removeAll { $0.id == id }
         actions[id] = nil

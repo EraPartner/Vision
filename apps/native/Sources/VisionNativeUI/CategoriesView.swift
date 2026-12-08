@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// `/categories` (apps/frontend/src/pages/CategoriesPage.tsx) in SwiftUI: the category tree
 /// as one list of rows with a disclosure chevron, the name linking to its transactions, the
 /// subtree count, the Inactive badge, the description and a ••• menu (Edit, Merge category,
-/// Mark inactive / active with an Undo toast, Delete). The View menu holds Show inactive and
+/// Mark inactive / active with an Undo notice, Delete). The View menu holds Show inactive and
 /// Expand all / Collapse all; Add category is the one primary action.
 public struct CategoriesView: View {
     private let model: CategoriesModel
@@ -43,7 +43,7 @@ public struct CategoriesView: View {
         .task { await model.appear() }
         .onDisappear { model.disappear() }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? CategoriesModel.noticeDuration,

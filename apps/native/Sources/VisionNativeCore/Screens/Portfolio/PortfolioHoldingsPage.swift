@@ -11,7 +11,7 @@ public enum PortfolioHoldingsPage: String, CaseIterable, Hashable, Sendable {
 
     public var path: String { "/portfolio/" + rawValue }
 
-    /// The asset class the page adds and is named after.
+    /// The asset class the screen adds and is named after.
     public var assetClass: OpenAPI.AssetClass {
         switch self {
         case .stocks: .stock
@@ -22,7 +22,7 @@ public enum PortfolioHoldingsPage: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// The classes the page lists: stocks include ETFs, savings include bonds.
+    /// The classes the screen lists: stocks include ETFs, savings include bonds.
     public var assetClasses: [OpenAPI.AssetClass] {
         switch self {
         case .stocks: [.stock, .etf]
@@ -31,7 +31,7 @@ public enum PortfolioHoldingsPage: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// The page's localisation namespace.
+    /// The screen's localisation namespace.
     public var stringsPrefix: String {
         switch self {
         case .stocks: "stocks"

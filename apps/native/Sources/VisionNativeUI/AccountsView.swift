@@ -38,7 +38,7 @@ public struct AccountsView: View {
         .task { await model.appear(.hub) }
         .onDisappear { model.disappear(.hub) }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings, actionTitle: nil, duration: AccountsModel.noticeDuration,
                 action: {}, clear: { model.clearNotice($0) }, bindsUndoShortcut: false)
         }

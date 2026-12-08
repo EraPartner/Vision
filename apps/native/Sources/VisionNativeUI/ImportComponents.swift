@@ -466,7 +466,7 @@ struct FlowLayout: Layout {
     }
 }
 
-/// `ImportHistoryCard`: Refresh, the batches of the page with their status, counts, Resume
+/// `ImportHistoryCard`: Refresh, the batches of the screen with their status, counts, Resume
 /// review and Roll back, and Previous / Next.
 struct ImportHistoryCard: View {
     let model: ImportsModel

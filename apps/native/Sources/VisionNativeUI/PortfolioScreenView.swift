@@ -62,6 +62,6 @@ struct PortfolioScreenView: View {
         // Applied after the detail dialog so the editor and its confirmation open over it: in-window
         // dialogs cannot nest inside another dialog's panel.
         .portfolioEditingPresentation(model: screens.editing, shell: shell)
-        .overlay(alignment: .bottom) { PortfolioPriceRefreshToast(model: screens.model, shell: shell) }
+        .overlay(alignment: .bottom) { PortfolioPriceRefreshNotice(model: screens.model, shell: shell) }
     }
 }

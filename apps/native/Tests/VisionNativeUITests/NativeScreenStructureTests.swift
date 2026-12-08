@@ -863,7 +863,7 @@ actor StaticAccountsService: AccountsService {
         await model.appear()
         #expect(model.tableCount == 2)
         #expect(layOut(DatabaseMaintenanceView(model: model, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
-        // A finished vacuum with its toast.
+        // A finished vacuum with its notice.
         await model.vacuum(table: "categories", strings: shell.strings)
         #expect(model.notice?.key == "dbMaintenance.vacuumSuccess")
         #expect(layOut(DatabaseMaintenanceView(model: model, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
@@ -940,7 +940,7 @@ actor StaticAccountsService: AccountsService {
         #expect(model.emptyState == .noFilterResults)
         #expect(layOutPlanned(shell).fittingSize.height > 0)
         model.table.clearAll()
-        // The Undo toast.
+        // The Undo notice.
         await model.toggleActive(model.payments[1])
         #expect(model.undo != nil)
         #expect(layOutPlanned(shell).fittingSize.height > 0)
@@ -1394,7 +1394,7 @@ actor StaticAccountsService: AccountsService {
         #expect(empty.imports.historyBatches.isEmpty)
         #expect(!empty.imports.isHistoryLoading)
         #expect(layOutImports(empty).fittingSize.height > 0)
-        // Failing lists and a failed import: the error toast and panel, unreadable columns.
+        // Failing lists and a failed import: the error notice and panel, unreadable columns.
         let failing = makeShell(language: language, appearance: appearance, imports: StaticImportService(failing: true))
         await failing.imports.appear(strings: failing.strings)
         #expect(failing.imports.historyError != nil)
@@ -1458,7 +1458,7 @@ actor StaticAccountsService: AccountsService {
 
     func layOutReview(_ shell: NativeShellModel, batchId: ImportBatchNumericID = 13) -> NSHostingView<some View> {
         layOut(
-            ImportReviewView(model: shell.imports.review, toasts: shell.imports.toasts, batchId: batchId, shell: shell)
+            ImportReviewView(model: shell.imports.review, importNotices: shell.imports.importNotices, batchId: batchId, shell: shell)
                 .environment(\.visionTheme, VisionTheme(selection: shell.theme)))
     }
 
@@ -1485,10 +1485,10 @@ actor StaticAccountsService: AccountsService {
         #expect(review.isDiscardConfirmationPresented)
         #expect(layOutReview(shell).fittingSize.height > 0)
         review.cancelDiscard()
-        // Committing hands the receipt to /import and leaves toasts with an action.
+        // Committing hands the receipt to /import and leaves notices with an action.
         await review.commit(strings: shell.strings)
         #expect(shell.imports.commitReceipt?.imported == 4)
-        #expect(shell.imports.toasts.notices.count == 3)
+        #expect(shell.imports.importNotices.notices.count == 3)
         #expect(layOutImports(shell).fittingSize.height > 0)
         // The error state with Retry.
         let failing = makeShell(language: language, appearance: appearance, imports: StaticImportService(failing: true))

@@ -589,12 +589,12 @@ enum ReviewFixture {
         await review.appear(batchId: 42)
         await review.commit(strings: ImportFixture.strings)
         #expect(await service.commits == ["42"])
-        let keys = page.toasts.notices.map { $0.key }
+        let keys = page.importNotices.notices.map { $0.key }
         #expect(keys == ["importReview.toast.success", "importReview.toast.autoLinked", "importReview.toast.newAccounts"])
         #expect(page.toasts.notices.first?.variables == ["imported": "3", "duplicates": "1", "errors": "0"])
-        let newAccounts = page.toasts.notices.last
+        let newAccounts = page.importNotices.notices.last
         #expect(newAccounts?.variables == ["n": "1"])
-        let action = newAccounts.flatMap { page.toasts.action(for: $0.id) }
+        let action = newAccounts.flatMap { page.importNotices.action(for: $0.id) }
         #expect(action?.route == "/accounts")
         #expect(action?.titleKey == "importReview.toast.reviewAccounts")
         #expect(action?.duration == Duration.seconds(10))

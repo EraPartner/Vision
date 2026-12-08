@@ -14,7 +14,7 @@ struct YahooError: Error, Sendable {
 /// order, `URLSearchParams` encoding, `Math.floor(date/1000)` periods) and the result shapes
 /// (`{ meta, quotes }` and the quote array), so an answer served for the composed URL under
 /// the TypeScript backend replays identically against this client. The lib's cookie jar and
-/// consent-redirect crumb chase are reduced to the page visit (cookies stay in the ephemeral
+/// consent-redirect crumb chase are reduced to the screen visit (cookies stay in the ephemeral
 /// session), the `getcrumb` read and the `crumb` parameter: any fetch failure fails the call
 /// exactly as an unreachable host fails the TypeScript one, and the quote batch needs its
 /// crumb first, so a corpus that does not stub crumb URLs keeps the per-symbol chart
@@ -155,7 +155,7 @@ struct YahooClient: Sendable {
         guard let crumbURL = URL(string: "https://finance.yahoo.com/quote/AAPL") else {
             throw YahooError("the crumb URL is not a URL")
         }
-        // The page sets the session's consent cookies; a visit that yields none is the
+        // The screen sets the session's consent cookies; a visit that yields none is the
         // lib's `No set-cookie header present` failure. `getcrumb` answers the crumb for
         // them as plain text, and the quote request must carry it. An unreachable host
         // surfaces as the fetch's own rejection (`fetch failed: <url>`), as it does through

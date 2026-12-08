@@ -52,7 +52,7 @@ struct CardSheen: View {
 }
 
 /// BackgroundQueryIndicator: while a call refreshes data already shown (an operation that has
-/// answered before; cold loads keep the page's own loading surface), a 2 pt
+/// answered before; cold loads keep the screen's own loading surface), a 2 pt
 /// primary/25 track with a primary → accent shimmer crossing it every 2.4 s (linear);
 /// Reduce Motion keeps the static track, as does an open modal (`fx-modal-open .animate-shimmer`:
 /// nothing re-renders under the frosted overlay).

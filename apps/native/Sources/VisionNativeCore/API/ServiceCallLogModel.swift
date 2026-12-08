@@ -56,7 +56,7 @@ public import Observation
     }
 
     /// `BackgroundQueryIndicator`'s predicate: a call is running for an operation that has
-    /// answered before, so its data is already on screen. A cold first load is left to the page.
+    /// answered before, so its data is already on screen. A cold first load is left to the screen.
     public var isRefreshingShownData: Bool {
         inFlight.contains { answered.contains($0.key) }
     }

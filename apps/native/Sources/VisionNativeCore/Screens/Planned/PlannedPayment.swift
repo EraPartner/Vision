@@ -1,6 +1,6 @@
 public import Foundation
 
-/// The Planned page's path, its identity for the leave guard.
+/// The Planned screen's path, its identity for the leave guard.
 public enum PlannedPaymentsRoute {
     public static let path = "/planned"
 }
@@ -21,7 +21,7 @@ public enum PlannedFrequency: String, CaseIterable, Sendable {
 }
 
 /// `PlannedPayment` of apps/frontend/src/lib/plannedPaymentMapper.ts (`mapFromAPI`): the row
-/// the Planned page shows, with the wire row kept for the planned-payment sheet.
+/// the Planned screen shows, with the wire row kept for the planned-payment sheet.
 public struct PlannedPayment: Equatable, Sendable, Identifiable {
     public let id: PlannedTransactionID
     /// `memo || recipient_name || "Unnamed payment"`.
@@ -277,7 +277,7 @@ public enum PlannedDueState: Equatable, Sendable {
 
 /// Local calendar-day arithmetic in the web app's Gregorian calendar and local time zone.
 public enum PlannedDates {
-    /// The calendar the page's `Date` arithmetic uses.
+    /// The calendar the screen's `Date` arithmetic uses.
     public static var local: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone.current

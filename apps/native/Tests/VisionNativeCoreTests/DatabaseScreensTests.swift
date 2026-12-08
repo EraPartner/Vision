@@ -410,7 +410,7 @@ enum DatabaseFixture {
         #expect(model.rowLabel(model.rows[1]) == "id=2")
         let queries = await service.queries
         #expect(queries == [TableRowsQuery()])
-        // The page is loaded: appearing again does not fetch.
+        // The screen is loaded: appearing again does not fetch.
         await model.appear()
         #expect(await service.queries.count == 1)
         let other = TableDataEditorModel(table: "budgets", service: service)

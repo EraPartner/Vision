@@ -210,7 +210,7 @@ enum ImportFixture {
         #expect(model.historyCurrentPage == 1)
         #expect(model.canShowNextPage)
         #expect(!model.canShowPreviousPage)
-        // Fresh answers are reused when the page shows again.
+        // Fresh answers are reused when the screen shows again.
         model.disappear()
         await model.appear(strings: ImportFixture.strings)
         #expect(await service.adapterCalls == 1)
@@ -295,7 +295,7 @@ enum ImportFixture {
         await model.appear(strings: ImportFixture.strings)
         #expect(model.file == file)
         #expect(model.source == nil)
-        // While the page shows, the file lands at once.
+        // While the screen shows, the file lands at once.
         let next = ImportFixture.file("other.csv")
         model.handoff(next)
         #expect(model.file == next)
@@ -507,7 +507,7 @@ enum ImportFixture {
         model.selectSource(.adapter("kbc"))
         await model.startImport(strings: ImportFixture.strings)
         #expect(model.navigationRequest == "/import/42/review")
-        // The page went before its view performed the navigation.
+        // The screen went before its view performed the navigation.
         model.disappear()
         #expect(model.navigationRequest == nil)
         await model.appear(strings: ImportFixture.strings)
@@ -536,10 +536,10 @@ enum ImportFixture {
         let notice = model.notice
         #expect(notice?.key == "importHistory.status.awaiting_review")
         #expect(notice?.kind == .info)
-        let action = notice.flatMap { shown in model.toasts.action(for: shown.id) }
+        let action = notice.flatMap { shown in model.importNotices.action(for: shown.id) }
         #expect(action?.route == "/import/42/review")
         #expect(action?.titleKey == "importHistory.resumeReview")
-        // Back on the page the leave guard works again.
+        // Back on the screen the leave guard works again.
         await model.appear(strings: ImportFixture.strings)
         #expect(!model.hasUnsavedChanges)
         model.chooseFile(ImportFixture.file())
@@ -931,7 +931,7 @@ enum ImportFixture {
         await imports.appear(strings: ImportFixture.strings)
         shell.nativeIntentConsumerDidBecomeReady(for: .importExport)
         #expect(imports.file == file)
-        // Already on the page: like React Router's navigate("/import") from ElectronBridge, the
+        // Already on the screen: like React Router's navigate("/import") from ElectronBridge, the
         // open pushes another /import entry, and the file replaces the dropzone's.
         let entries = shell.nativeNavigation.count
         let next = ImportFixture.file("second.csv")
