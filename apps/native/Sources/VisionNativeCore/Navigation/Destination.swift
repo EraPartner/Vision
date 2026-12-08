@@ -1,0 +1,256 @@
+public import Foundation
+
+/// Every place the app can show, with the screen's own state as typed values (ADR-278). It holds
+/// no URL text: `DestinationURL` is the only place that knows paths and query names.
+public enum Destination: Equatable, Sendable {
+    /// `/`: the cash-flow forecast's mode and window.
+    case home(Forecast)
+    case transactions(Transactions)
+    case owes
+    case accounts
+    /// One account's ledger; `since` is a `YYYY-MM-DD` start the hub's links can set.
+    case accountDetail(AccountID, since: String?)
+    case plannedPayments(showAll: Bool)
+    case categories(Categories)
+    case recipients(Recipients)
+    case statistics(tab: StatisticsTab, window: StatisticsWindow)
+    /// `year` is the requested year, before the screen checks it against the profile.
+    case tax(year: Int?)
+    case importExport
+    case importReview(ImportBatchNumericID)
+    case portfolio(period: PortfolioPeriod, fxNeutral: Bool)
+    case portfolioHoldings(PortfolioHoldingsPage)
+    case rebalance(RebalanceURLDraft)
+    case netWorth(period: NetWorthPeriod)
+    case portfolioTax(year: Int?)
+    case portfolioImport
+    case portfolioImportReview(PortfolioImportBatchID)
+    case analysis(savedAnalysis: SavedAnalysisID?)
+    case analysisMonitors
+    case researchHome
+    case researchMarkets
+    case researchMarketLookup(MarketLookup)
+    case researchWatchlist
+    case researchCompare(Compare)
+    case researchForecast
+    /// `sharedChart` is a share link's encoded layout, consumed once by the builder.
+    case researchChartBuilder(sharedChart: String?)
+    case researchDossiers
+    case aiChat(conversation: AiConversationID?, mode: AIChatMode)
+    case adminOverview
+    case databaseMaintenance
+    case tableEditor(table: String)
+    case providerHealth
+    case endpointLiveness
+    case exchangeRates
+
+    // MARK: - Per-screen state
+
+    public struct Forecast: Equatable, Sendable {
+        public static let rollingWindows = [30, 60, 90, 180]
+        public var mode: InsightForecastOptions.Mode
+        /// One of `rollingWindows`.
+        public var rollingDays: Int
+
+        public init(mode: InsightForecastOptions.Mode = .month, rollingDays: Int = 90) {
+            self.mode = mode
+            self.rollingDays = Self.rollingWindows.contains(rollingDays) ? rollingDays : 90
+        }
+    }
+
+    public struct Transactions: Equatable, Sendable {
+        public var filters: TransactionFilters
+        /// The typed search the list mirrors.
+        public var search: String
+        public var sort: LocalTableSort?
+        /// A row to select and open in the inspector once; the screen clears it after reading.
+        public var selection: TransactionID?
+        /// Opens the Add transaction sheet once; the screen clears it after reading.
+        public var opensNewTransaction: Bool
+
+        public init(
+            filters: TransactionFilters = TransactionFilters(), search: String = "", sort: LocalTableSort? = nil,
+            selection: TransactionID? = nil, opensNewTransaction: Bool = false
+        ) {
+            self.filters = filters
+            self.search = search
+            self.sort = sort
+            self.selection = selection
+            self.opensNewTransaction = opensNewTransaction
+        }
+
+        /// The banner's clear: only the sort stays.
+        public var clearingFilters: Self { Self(sort: sort) }
+    }
+
+    public struct Categories: Equatable, Sendable {
+        /// `true` includes inactive categories.
+        public var showAll: Bool
+        /// The open branches, in the order they were opened, without repeats.
+        public var expanded: [CategoryID]
+
+        public init(showAll: Bool = false, expanded: [CategoryID] = []) {
+            self.showAll = showAll
+            self.expanded = expanded
+        }
+    }
+
+    public struct Recipients: Equatable, Sendable {
+        public var showAll: Bool
+        public var uncategorized: Bool
+        /// The server search as typed; the screen gates it to three characters.
+        public var search: String
+        /// A sort on one of `RecipientsRoutes.sortKeys`.
+        public var sort: LocalTableSort?
+
+        public init(showAll: Bool = false, uncategorized: Bool = false, search: String = "", sort: LocalTableSort? = nil) {
+            self.showAll = showAll
+            self.uncategorized = uncategorized
+            self.search = search
+            self.sort = sort
+        }
+    }
+
+    public struct MarketLookup: Equatable, Sendable {
+        public static let defaultRange = "1mo"
+        /// Trimmed and upper-cased; `nil` when empty.
+        public var symbol: String?
+        /// The holding a lookup was opened from, as written; typed by the screen when read.
+        public var investmentText: String?  // lint:allow raw-id unparsed link value, typed by the screen
+        /// One of `ResearchRangeOption.lookup`.
+        public var range: String
+        public var tab: ResearchLookupTab
+
+        public init(
+            symbol: String? = nil, investmentText: String? = nil, range: String = Self.defaultRange,
+            tab: ResearchLookupTab = .fundamentals
+        ) {
+            let trimmed = symbol?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            self.symbol = trimmed?.isEmpty == false ? trimmed : nil
+            self.investmentText = investmentText
+            self.range = ResearchRangeOption.lookup.contains { $0.range == range } ? range : Self.defaultRange
+            self.tab = tab
+        }
+    }
+
+    public struct Compare: Equatable, Sendable {
+        public static let maximumSymbols = 6
+        public static let ranges = ["1mo", "3mo", "6mo", "1y", "5y"]
+        public static let defaultRange = "1y"
+        /// Normalized, without repeats, at most `maximumSymbols`.
+        public var symbols: [String]
+        public var range: String
+        public var tab: ResearchCompareTab
+        /// One of `ResearchCompareMetric.keys`.
+        public var sort: String?
+
+        public init(
+            symbols: [String] = [], range: String = Self.defaultRange, tab: ResearchCompareTab = .performance,
+            sort: String? = nil
+        ) {
+            var unique: [String] = []
+            for raw in symbols {
+                guard unique.count < Self.maximumSymbols, let symbol = ResearchCompareURLState.normalizeSymbol(raw),
+                    !unique.contains(symbol)
+                else { continue }
+                unique.append(symbol)
+            }
+            self.symbols = unique
+            self.range = Self.ranges.contains(range) ? range : Self.defaultRange
+            self.tab = tab
+            self.sort = sort.flatMap { ResearchCompareMetric.keys.contains($0) ? $0 : nil }
+        }
+    }
+
+    // MARK: - Structure
+
+    /// A destination pushed onto its section's navigation stack.
+    public enum Drilldown: Hashable, Sendable {
+        case accountDetail(AccountID, since: String?)
+        case importReview(ImportBatchNumericID)
+        case portfolioImportReview(PortfolioImportBatchID)
+        case tableEditor(table: String)
+
+        public var destination: Destination {
+            switch self {
+            case .accountDetail(let id, let since): return .accountDetail(id, since: since)
+            case .importReview(let batchId): return .importReview(batchId)
+            case .portfolioImportReview(let batchId): return .portfolioImportReview(batchId)
+            case .tableEditor(let table): return .tableEditor(table: table)
+            }
+        }
+    }
+
+    /// The drill-down this destination is, or `nil` for a section root.
+    public var drilldown: Drilldown? {
+        switch self {
+        case .accountDetail(let id, let since): return .accountDetail(id, since: since)
+        case .importReview(let batchId): return .importReview(batchId)
+        case .portfolioImportReview(let batchId): return .portfolioImportReview(batchId)
+        case .tableEditor(let table): return .tableEditor(table: table)
+        case .home, .transactions, .owes, .accounts, .plannedPayments, .categories, .recipients, .statistics, .tax,
+            .importExport, .portfolio, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax, .portfolioImport,
+            .analysis, .analysisMonitors, .researchHome, .researchMarkets, .researchMarketLookup, .researchWatchlist,
+            .researchCompare, .researchForecast, .researchChartBuilder, .researchDossiers, .aiChat, .adminOverview,
+            .databaseMaintenance, .providerHealth, .endpointLiveness, .exchangeRates:
+            return nil
+        }
+    }
+
+    /// The section root a drill-down is pushed onto; a root is its own.
+    public var sectionRoot: Destination {
+        switch self {
+        case .accountDetail: return .accounts
+        case .importReview: return .importExport
+        case .portfolioImportReview: return .portfolioImport
+        case .tableEditor: return .databaseMaintenance
+        case .home, .transactions, .owes, .accounts, .plannedPayments, .categories, .recipients, .statistics, .tax,
+            .importExport, .portfolio, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax, .portfolioImport,
+            .analysis, .analysisMonitors, .researchHome, .researchMarkets, .researchMarketLookup, .researchWatchlist,
+            .researchCompare, .researchForecast, .researchChartBuilder, .researchDossiers, .aiChat, .adminOverview,
+            .databaseMaintenance, .providerHealth, .endpointLiveness, .exchangeRates:
+            return self
+        }
+    }
+
+    /// Behind admin mode (`RequireAdmin`).
+    public var requiresAdmin: Bool {
+        switch self {
+        case .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth, .endpointLiveness, .exchangeRates:
+            return true
+        case .home, .transactions, .owes, .accounts, .accountDetail, .plannedPayments, .categories, .recipients,
+            .statistics, .tax, .importExport, .importReview, .portfolio, .portfolioHoldings, .rebalance, .netWorth,
+            .portfolioTax, .portfolioImport, .portfolioImportReview, .analysis, .analysisMonitors, .researchHome,
+            .researchMarkets, .researchMarketLookup, .researchWatchlist, .researchCompare, .researchForecast,
+            .researchChartBuilder, .researchDossiers, .aiChat:
+            return false
+        }
+    }
+
+    /// The screens that can print a report (`?export=pdf` in older links).
+    public var hasReport: Bool {
+        switch self {
+        case .statistics, .tax, .portfolio: return true
+        case .home, .transactions, .owes, .accounts, .accountDetail, .plannedPayments, .categories, .recipients,
+            .importExport, .importReview, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax, .portfolioImport,
+            .portfolioImportReview, .analysis, .analysisMonitors, .researchHome, .researchMarkets,
+            .researchMarketLookup, .researchWatchlist, .researchCompare, .researchForecast, .researchChartBuilder,
+            .researchDossiers, .aiChat, .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth,
+            .endpointLiveness, .exchangeRates:
+            return false
+        }
+    }
+
+    /// Whether two destinations show the same screen, whatever its state.
+    public func isSameScreen(as other: Destination) -> Bool {
+        DestinationURL.path(of: self) == DestinationURL.path(of: other)
+    }
+}
+
+/// A shell overlay a link can open over its destination (older links spelled it in the query).
+public enum DestinationOverlay: Equatable, Sendable {
+    /// The Settings dialog at one of `NativeNavigationHistory.settingsSections`.
+    case settings(section: String)
+    /// The print report of a destination that `hasReport`.
+    case report
+}
