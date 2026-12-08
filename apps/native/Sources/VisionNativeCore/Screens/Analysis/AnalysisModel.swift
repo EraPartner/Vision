@@ -37,7 +37,6 @@ public struct AnalysisPreferences: Equatable, Sendable {
 
 @MainActor @Observable
 public final class AnalysisModel {
-    public static let sqlHistoryKey = "vision.analysis.sqlHistory"
     public var workspace: AnalysisWorkspace = .budgeting {
         didSet {
             if workspace != oldValue {

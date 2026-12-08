@@ -62,8 +62,8 @@ public final class HomeModel {
     @ObservationIgnored private let service: any HomeService
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let readLocal: @MainActor (String) async -> JSONValue?
-    @ObservationIgnored private let writeLocal: @MainActor (String, JSONValue) async -> Void
+    @ObservationIgnored private let readLocal: @MainActor (NativeShellState.TextField) async -> JSONValue?
+    @ObservationIgnored private let writeLocal: @MainActor (NativeShellState.TextField, JSONValue) async -> Void
     @ObservationIgnored private var currency = LedgerCurrency.eur
     @ObservationIgnored private var fetchedAt: Date?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -80,8 +80,8 @@ public final class HomeModel {
     public init(
         service: any HomeService, calendar: Calendar = .current,
         now: @escaping @Sendable () -> Date = { Date() },
-        readLocal: @escaping @MainActor (String) async -> JSONValue? = { _ in nil },
-        writeLocal: @escaping @MainActor (String, JSONValue) async -> Void = { _, _ in }
+        readLocal: @escaping @MainActor (NativeShellState.TextField) async -> JSONValue? = { _ in nil },
+        writeLocal: @escaping @MainActor (NativeShellState.TextField, JSONValue) async -> Void = { _, _ in }
     ) {
         self.service = service
         self.calendar = calendar
@@ -273,14 +273,14 @@ public final class HomeModel {
             plannedTotals, upcoming, count, needsCategory, matches, widgetSetting, accountTotals
         )
         guard token == revision, !Task.isCancelled else { return }
-        let storedDismissals = await readLocal("vision.home.dismissedAccountInactivity")
+        let storedDismissals = await readLocal(.accountInactivity)
         guard token == revision, !Task.isCancelled else { return }
         if inactivityToken == inactivityRevision, let values = storedDismissals?.objectValue {
             dismissedAccounts = values.compactMapValues(\.stringValue)
         }
         if !usesSharedUpcoming {
             let keys =
-                (await readLocal("dismissed_upcoming_planned_payments"))?.arrayValue?.compactMap(\.stringValue) ?? []
+                (await readLocal(.upcomingDismissals))?.arrayValue?.compactMap(\.stringValue) ?? []
             guard token == revision, !Task.isCancelled else { return }
             if !usesSharedUpcoming, dismissalToken == upcomingDismissalRevision {
                 dismissedUpcoming = Set(keys)
@@ -448,16 +448,14 @@ public final class HomeModel {
     public func dismissInactivity(_ account: HomeBankBalances.Account) async {
         inactivityRevision = UUID()
         dismissedAccounts[String(account.id.rawValue)] = String(account.last_transaction.prefix(10))
-        await persistLocal(
-            "vision.home.dismissedAccountInactivity",
-            .object(dismissedAccounts.mapValues(JSONValue.string)))
+        await persistLocal(.accountInactivity, .object(dismissedAccounts.mapValues(JSONValue.string)))
     }
     public func restoreInactivity() async {
         inactivityRevision = UUID()
         dismissedAccounts = [:]
-        await persistLocal("vision.home.dismissedAccountInactivity", .object([:]))
+        await persistLocal(.accountInactivity, .object([:]))
     }
-    private func persistLocal(_ key: String, _ value: JSONValue) async {
+    private func persistLocal(_ key: NativeShellState.TextField, _ value: JSONValue) async {
         let previous = localWriteTask
         let write = writeLocal
         let task = Task {

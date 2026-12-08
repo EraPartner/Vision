@@ -1,30 +1,39 @@
 public import Foundation
 
-/// The shell's storage operations over `NativeRawStateStore`: typed local keys, the backup
-/// snapshot and its restore, the legacy theme, the admin token, chart layouts and the
-/// allowlisted per-device dismissals and import checkpoints. The shell keeps its admission,
+/// The shell's storage operations over `NativeShellStateStore`: the typed settings, the backup
+/// snapshot and its restore, the legacy theme, chart layouts and the per-device dismissals and
+/// import checkpoints that components address by name. The shell keeps its admission,
 /// generation and restore fences around these calls.
 public struct NativeShellStorage: Sendable {
-    public let store: NativeRawStateStore
+    public let store: NativeShellStateStore
 
-    public init(store: NativeRawStateStore) {
+    public init(store: NativeShellStateStore) {
         self.store = store
     }
 
-    // MARK: Typed local keys
+    // MARK: Settings
 
-    public func value(for key: NativeRawStateStore.LocalKey) async -> String? {
-        await store.value(for: key)
+    public func text(_ field: NativeShellState.TextField) async -> String? {
+        await store.text(field)
     }
 
-    /// `nil` removes the key.
-    public func setValue(_ value: String?, for key: NativeRawStateStore.LocalKey) async throws {
-        try await store.setValue(value, for: key)
+    /// `nil` removes the setting.
+    public func setText(_ value: String?, for field: NativeShellState.TextField) async throws {
+        try await store.setText(value, for: field)
+    }
+
+    public func backupReminderDismissed() async -> Bool {
+        await store.backupReminderDismissed
+    }
+
+    public func setBackupReminderDismissed(_ dismissed: Bool) async throws {
+        try await store.setBackupReminderDismissed(dismissed)
     }
 
     // MARK: Backup
 
-    /// The JSON text of `{ keys }` over the backup registry, as the backup bundle carries it.
+    /// The JSON text of `{ keys }` over `LegacyLocalStateCodec.backupKeys`, as the backup bundle
+    /// carries it.
     public func backupStateJSON() async throws -> String {
         let snapshot = await store.backupSnapshot()
         let encoder = JSONEncoder()
@@ -57,10 +66,10 @@ public struct NativeShellStorage: Sendable {
         }
     }
 
-    /// The web app's theme keys, which only a restored backup can carry now; the settings
-    /// model migrates them when the theme settings hold none.
+    /// The theme a backup from before the typed theme settings carried; the settings model
+    /// migrates it when the theme settings hold none.
     public func legacyTheme() async -> (mode: String?, variant: String?) {
-        (await store.value(for: .theme), await store.value(for: .themeVariant))
+        (await store.text(.themeMode), await store.text(.themeVariant))
     }
 
     // MARK: Chart layouts
@@ -79,8 +88,8 @@ public struct NativeShellStorage: Sendable {
     /// returning an empty library.
     public func chartLayouts(writing value: String?) async throws -> String? {
         do {
-            if let value { try await store.setValue(value, for: .chartLayouts) }
-            return await store.value(for: .chartLayouts)
+            if let value { try await store.setText(value, for: .chartLayouts) }
+            return await store.text(.chartLayouts)
         } catch {
             throw APIError.backendUnavailable
         }
@@ -88,17 +97,12 @@ public struct NativeShellStorage: Sendable {
 
     // MARK: Per-device dismissals and import checkpoints
 
-    static func localKey(_ key: String) -> NativeRawStateStore.LocalKey? {
-        switch key {
-        case "vision.home.dismissedAccountInactivity": return .accountInactivity
-        case "dismissed_upcoming_planned_payments": return .upcomingDismissals
-        case TaxDeductionsModel.dismissalStorageKey: return .deductionDismissals
-        case "vision.analysis.sqlHistory": return .analysisHistory
-        default: return nil
-        }
-    }
+    /// The JSON documents Home, Tax and Analysis read and write through `document(_:writing:)`.
+    public static let componentDocuments: Set<NativeShellState.TextField> = [
+        .accountInactivity, .upcomingDismissals, .deductionDismissals, .analysisHistory,
+    ]
 
-    static func sessionKey(_ key: String) -> NativeRawStateStore.SessionKey? {
+    static func sessionKey(_ key: String) -> NativeShellStateStore.SessionKey? {
         switch key {
         case "vision.portfolio-import.latest-session.v1": return .portfolioSession
         case "vision.portfolio-import.latest-review-settings.v1": return .portfolioReview
@@ -106,27 +110,35 @@ public struct NativeShellStorage: Sendable {
         }
     }
 
-    /// The stored value parsed as JSON after an optional write of the value's serialized text;
-    /// a session write of `null` removes the entry. `nil` for a key outside the allowlist, a
-    /// failed write or an unparsable value; an empty entry reads as `null`.
-    public func webStorage(key: String, value: JSONValue?, session: Bool) async -> JSONValue? {
-        let encoded = value.flatMap { try? String(data: $0.serialized(), encoding: .utf8) } ?? "null"
+    /// A component document parsed as JSON after an optional write of the value's serialized
+    /// text. `nil` for a setting outside `componentDocuments` or an unparsable value; an absent
+    /// or empty document, or a failed write, reads as `null`.
+    public func document(_ field: NativeShellState.TextField, writing value: JSONValue?) async -> JSONValue? {
+        guard Self.componentDocuments.contains(field) else { return nil }
         do {
-            let raw: String?
-            if session {
-                guard let sessionKey = Self.sessionKey(key) else { return nil }
-                if let value { await store.setSessionValue(value == .null ? nil : encoded, for: sessionKey) }
-                raw = await store.sessionValue(for: sessionKey)
-            } else {
-                guard let localKey = Self.localKey(key) else { return nil }
-                if value != nil { try await store.setValue(encoded, for: localKey) }
-                raw = await store.value(for: localKey)
-            }
-            let text = raw.flatMap { $0.isEmpty ? nil : $0 } ?? "null"
-            return try? JSONValue.parse(Data(text.utf8))
+            if let value { try await store.setText(Self.serializedText(value), for: field) }
+            return Self.parsedDocument(await store.text(field))
         } catch {
-            return (try? JSONValue.parse(Data("null".utf8)))
+            return .null
         }
+    }
+
+    /// An in-session document (the portfolio import's checkpoints) parsed as JSON after an
+    /// optional write; writing `null` removes it. `nil` for a name that is not a session value
+    /// or an unparsable value.
+    public func sessionDocument(key: String, writing value: JSONValue?) async -> JSONValue? {
+        guard let sessionKey = Self.sessionKey(key) else { return nil }
+        if let value { await store.setSessionValue(value == .null ? nil : Self.serializedText(value), for: sessionKey) }
+        return Self.parsedDocument(await store.sessionValue(for: sessionKey))
+    }
+
+    private static func serializedText(_ value: JSONValue) -> String {
+        (try? String(data: value.serialized(), encoding: .utf8)) ?? "null"
+    }
+
+    private static func parsedDocument(_ text: String?) -> JSONValue? {
+        guard let text, !text.isEmpty else { return .null }
+        return try? JSONValue.parse(Data(text.utf8))
     }
 
     /// The dashboard's arrival flag, cleared on onboarding completion.

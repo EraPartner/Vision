@@ -16,24 +16,26 @@ import Testing
             let document: [String: Any] = ["version": 1, "localValues": seed]
             try JSONSerialization.data(withJSONObject: document).write(to: url)
         }
-        let store = try NativeRawStateStore(persistenceURL: url)
+        let store = try NativeShellStateStore(persistenceURL: url)
         try await body(NativeShellStorage(store: store), url)
     }
 
     @Test func typedLocalKeysKeepAbsentEmptyAndNullDistinct() async throws {
         try await withStorage(["vision.backup.passphrase.reminder.dismissed": "1"]) { storage, _ in
-            #expect(await storage.value(for: .backupReminder) == "1")
-            #expect(await storage.value(for: .paletteRecents) == nil)
-            try await storage.setValue("", for: .paletteRecents)
-            #expect(await storage.value(for: .paletteRecents) == "")
-            try await storage.setValue("null", for: .lastRoute)
-            #expect(await storage.value(for: .lastRoute) == "null")
-            try await storage.setValue(nil, for: .backupReminder)
-            #expect(await storage.value(for: .backupReminder) == nil)
+            #expect(await storage.backupReminderDismissed())
+            #expect(await storage.text(.paletteRecents) == nil)
+            try await storage.setText("", for: .paletteRecents)
+            #expect(await storage.text(.paletteRecents) == "")
+            try await storage.setText("null", for: .lastDestination)
+            #expect(await storage.text(.lastDestination) == "null")
+            try await storage.setBackupReminderDismissed(false)
+            #expect(!(await storage.backupReminderDismissed()))
         }
-        let raw = NativeRawStateStore.LocalKey.allCases.map(\.rawValue)
+        let raw = NativeShellState.TextField.allCases.map(LegacyLocalStateCodec.legacyKey(for:)) + [
+            "vision.backup.passphrase.reminder.dismissed", "vision.sidebar.collapsed",
+        ]
         #expect(Set(raw).count == raw.count)
-        #expect(Set(NativeRawStateStore.backupKeys).isSubset(of: Set(raw)))
+        #expect(Set(LegacyLocalStateCodec.backupKeys).isSubset(of: Set(raw)))
     }
 
     @Test func theBackupStateMatchesTheRegistryAndRestoreUsesJavaScriptStrings() async throws {
@@ -49,12 +51,12 @@ import Testing
                     ])
                 ]))
             #expect(restored)
-            #expect(await storage.value(for: .sidebarCollapsed) == "true")
-            #expect(await storage.value(for: .paletteRecents) == "/a,")
-            #expect(await storage.value(for: .language) == "7")
-            #expect(await storage.value(for: .lastRoute) == "null")
-            #expect(await storage.value(for: .startupSection) == "[object Object]")
-            #expect(await storage.value(for: .theme) == "dark")
+            #expect(await storage.store.legacyValues()["vision.sidebar.collapsed"] == "true")
+            #expect(await storage.text(.paletteRecents) == "/a,")
+            #expect(await storage.text(.language) == "7")
+            #expect(await storage.text(.lastDestination) == "null")
+            #expect(await storage.text(.startupSection) == "[object Object]")
+            #expect(await storage.text(.themeMode) == "dark")
             #expect(await storage.restore(.object([:])))
             #expect(await storage.restore(.null))
             #expect(await storage.restore(.object(["keys": .null])))
@@ -67,10 +69,10 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("raw-state.json")
         struct Refused: Error {}
-        let persistence = NativeRawStateStore.Persistence(load: { _ in nil }, save: { _, _ in throw Refused() })
-        let storage = NativeShellStorage(store: try NativeRawStateStore(persistenceURL: url, persistence: persistence))
+        let persistence = NativeShellStateStore.Persistence(load: { _ in nil }, save: { _, _ in throw Refused() })
+        let storage = NativeShellStorage(store: try NativeShellStateStore(persistenceURL: url, persistence: persistence))
         #expect(await storage.restore(.object(["keys": .object(["vision.language": .string("nl")])])) == false)
-        #expect(await storage.value(for: .language) == nil)
+        #expect(await storage.text(.language) == nil)
     }
 
     @Test func theLegacyThemeIsReportedFromTheStore() async throws {
@@ -85,19 +87,18 @@ import Testing
         }
     }
 
-    @Test func webStorageParsesValuesAndOnlySessionNullRemoves() async throws {
+    @Test func documentsParseValuesAndOnlySessionNullRemoves() async throws {
         try await withStorage(["vision.analysis.sqlHistory": ""]) { storage, _ in
-            #expect(await storage.webStorage(key: "vision.analysis.sqlHistory", value: nil, session: false) == .null)
-            #expect(await storage.webStorage(key: "not-allowed", value: nil, session: false) == nil)
+            #expect(await storage.document(.analysisHistory, writing: nil) == .null)
+            #expect(await storage.document(.chartLayouts, writing: nil) == nil)
             let ids: JSONValue = .array([.int(1), .int(2)])
-            #expect(await storage.webStorage(key: "dismissed_upcoming_planned_payments", value: ids, session: false) == ids)
-            #expect(
-                await storage.webStorage(key: "dismissed_upcoming_planned_payments", value: .null, session: false) == .null)
-            #expect(await storage.value(for: .upcomingDismissals) != nil)
+            #expect(await storage.document(.upcomingDismissals, writing: ids) == ids)
+            #expect(await storage.document(.upcomingDismissals, writing: .null) == .null)
+            #expect(await storage.text(.upcomingDismissals) != nil)
             let review: JSONValue = .object(["mode": .string("strict")])
             let sessionKey = "vision.portfolio-import.latest-review-settings.v1"
-            #expect(await storage.webStorage(key: sessionKey, value: review, session: true) == review)
-            #expect(await storage.webStorage(key: sessionKey, value: .null, session: true) == .null)
+            #expect(await storage.sessionDocument(key: sessionKey, writing: review) == review)
+            #expect(await storage.sessionDocument(key: sessionKey, writing: .null) == .null)
             #expect(await storage.store.sessionValue(for: .portfolioReview) == nil)
         }
     }

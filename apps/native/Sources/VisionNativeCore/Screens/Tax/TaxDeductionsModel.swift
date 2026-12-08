@@ -3,7 +3,6 @@ import Observation
 
 @MainActor @Observable
 public final class TaxDeductionsModel {
-    public static let dismissalStorageKey = "dismissed_deduction_candidates_v1"
     public private(set) var data: TaxDeductionCandidates?
     public private(set) var error: String?
     public private(set) var applyError: String?
@@ -21,8 +20,8 @@ public final class TaxDeductionsModel {
     }
     @ObservationIgnored private let service: any TaxDeductionsService
     @ObservationIgnored private let now: @Sendable () -> Date
-    @ObservationIgnored private var readStorage: (@Sendable (String) async -> String?)?
-    @ObservationIgnored private var writeStorage: (@Sendable (String, String) async -> Void)?
+    @ObservationIgnored private var readStorage: (@Sendable (NativeShellState.TextField) async -> String?)?
+    @ObservationIgnored private var writeStorage: (@Sendable (NativeShellState.TextField, String) async -> Void)?
     private var dismissed: [Dismissal] = []
     @ObservationIgnored private var storageLoaded = false
     @ObservationIgnored private var requestedYear: Int?
@@ -39,7 +38,8 @@ public final class TaxDeductionsModel {
         self.now = now
     }
     public func bindStorage(
-        read: @escaping @Sendable (String) async -> String?, write: @escaping @Sendable (String, String) async -> Void
+        read: @escaping @Sendable (NativeShellState.TextField) async -> String?,
+        write: @escaping @Sendable (NativeShellState.TextField, String) async -> Void
     ) {
         readStorage = read
         writeStorage = write
@@ -62,7 +62,7 @@ public final class TaxDeductionsModel {
             requestedYear = year
         }
         if !storageLoaded {
-            if let raw = await readStorage?(Self.dismissalStorageKey), let bytes = raw.data(using: .utf8),
+            if let raw = await readStorage?(.deductionDismissals), let bytes = raw.data(using: .utf8),
                 let rows = try? JSONDecoder().decode([TaxValue].self, from: bytes)
             {
                 dismissed = rows.compactMap { row in
@@ -118,7 +118,7 @@ public final class TaxDeductionsModel {
         let item = Dismissal(year: year, deductionType: group.deductionType)
         if !dismissed.contains(item) { dismissed.append(item) }
         if let bytes = try? APIBody.encode(dismissed) {
-            await writeStorage?(Self.dismissalStorageKey, String(decoding: bytes, as: UTF8.self))
+            await writeStorage?(.deductionDismissals, String(decoding: bytes, as: UTF8.self))
         }
     }
     @discardableResult public func apply(

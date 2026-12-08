@@ -290,9 +290,9 @@ private final class BannerClock: @unchecked Sendable {
 }
 
 @MainActor private final class BannerStorage {
-    var values: [NativeShellNotificationStorage.Key: String] = [:]
-    var reads: [NativeShellNotificationStorage.Key] = []
-    var writes: [(NativeShellNotificationStorage.Key, String)] = []
+    var values: [NativeShellState.TextField: String] = [:]
+    var reads: [NativeShellState.TextField] = []
+    var writes: [(NativeShellState.TextField, String)] = []
     var failWrites = false
     var cancelReads = false
     var pauseRead = false

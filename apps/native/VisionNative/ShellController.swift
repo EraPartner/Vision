@@ -232,26 +232,22 @@ final class ShellController: NSObject, NSWindowDelegate {
             },
             readRecents: { [weak self] in
                 guard let self else { throw APIError.backendUnavailable }
-                return try await self.nativeLocalValue(.paletteRecents, generation: settingsGeneration)
+                return try await self.nativeText(.paletteRecents, generation: settingsGeneration)
             },
             writeRecents: { [weak self] value in
                 guard let self else { throw APIError.backendUnavailable }
-                try await self.writeNativeLocalValue(value, key: .paletteRecents, generation: settingsGeneration)
+                try await self.writeNativeText(value, field: .paletteRecents, generation: settingsGeneration)
             })
         let notifications = NativeShellNotificationsModel(
             service: Self.shellService(),
             storage: NativeShellNotificationStorage(
                 read: { [weak self] key in
                     guard let self else { throw APIError.backendUnavailable }
-                    return try await self.nativeLocalValue(
-                        key == .fxDismissedAt ? .fxDismissedAt : .upcomingDismissals,
-                        generation: settingsGeneration)
+                    return try await self.nativeText(key, generation: settingsGeneration)
                 },
                 write: { [weak self] key, value in
                     guard let self else { throw APIError.backendUnavailable }
-                    try await self.writeNativeLocalValue(
-                        value, key: key == .fxDismissedAt ? .fxDismissedAt : .upcomingDismissals,
-                        generation: settingsGeneration)
+                    try await self.writeNativeText(value, field: key, generation: settingsGeneration)
                 }))
         let onboarding = NativeOnboardingModel(
             service: BackendOnboardingService(dependencies: AppRuntime.appBackend),
@@ -259,18 +255,18 @@ final class ShellController: NSObject, NSWindowDelegate {
             store: NativeOnboardingDraftCallbacks(
                 read: { [weak self] in
                     guard let self else { throw APIError.backendUnavailable }
-                    return try await self.nativeLocalValue(.onboardingDraft, generation: settingsGeneration)
+                    return try await self.nativeText(.onboardingDraft, generation: settingsGeneration)
                         .map { Data($0.utf8) }
                 },
                 write: { [weak self] data in
                     guard let self else { throw APIError.backendUnavailable }
-                    try await self.writeNativeLocalValue(
-                        String(decoding: data, as: UTF8.self), key: .onboardingDraft,
+                    try await self.writeNativeText(
+                        String(decoding: data, as: UTF8.self), field: .onboardingDraft,
                         generation: settingsGeneration)
                 },
                 remove: { [weak self] in
                     guard let self else { throw APIError.backendUnavailable }
-                    try await self.writeNativeLocalValue(nil, key: .onboardingDraft, generation: settingsGeneration)
+                    try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
                 }), desktop: makeNativeSettingsDesktopCallbacks(generation: settingsGeneration, onboardingRestore: true)
         )
         onboarding.completeAfterRestore = { [weak self] in
@@ -338,7 +334,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         // No keep-services callbacks: the Swift app runs no services to keep after quit
         // (ADR-272), so Settings hides the toggle.
         nativeSettings.clearRecurringLocalState = { [weak self] in
-            _ = try? await self?.writeNativeLocalValue(nil, key: .recurringDismissals, generation: settingsGeneration)
+            _ = try? await self?.writeNativeText(nil, field: .recurringDismissals, generation: settingsGeneration)
         }
         nativeSettings.didChangeApp = { [weak self, weak settingsAI, weak commandPalette] raw in
             guard let self, self.nativeSettingsGeneration == settingsGeneration,
@@ -371,7 +367,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 throw APIError.backendUnavailable
             }
             _ = try await nativeSettings.persistence.save(.onboardingComplete, value: .bool(false))
-            try await self.writeNativeLocalValue(nil, key: .onboardingDraft, generation: settingsGeneration)
+            try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
             self.shellModel.closeSettings()
         }
         let systemIsDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -411,8 +407,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             service: Self.analysisService(),
             sqlRead: { [weak self] in
                 guard
-                    let value = await self?.homeLocalStorage(
-                        key: "vision.analysis.sqlHistory", generation: settingsGeneration), value != .null
+                    let value = await self?.componentDocument(.analysisHistory, generation: settingsGeneration),
+                    value != .null
                 else {
                     return nil
                 }
@@ -420,8 +416,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             },
             sqlWrite: { [weak self] data in
                 guard let value = try? JSONValue.parse(data) else { return }
-                _ = await self?.homeLocalStorage(
-                    key: "vision.analysis.sqlHistory", value: value, generation: settingsGeneration)
+                _ = await self?.componentDocument(.analysisHistory, value: value, generation: settingsGeneration)
             })
         let analysisMonitors = AnalysisMonitorsModel(service: Self.analysisService())
         let research = ResearchScreens(service: Self.researchService())
@@ -525,14 +520,14 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         tax.deductions.bindStorage(
             read: { [weak self] key in
-                guard let value = await self?.homeLocalStorage(key: key, generation: settingsGeneration) else {
+                guard let value = await self?.componentDocument(key, generation: settingsGeneration) else {
                     return nil
                 }
                 return try? String(data: value.serialized(), encoding: .utf8)
             },
             write: { [weak self] key, raw in
                 guard let value = try? JSONValue.parse(Data(raw.utf8)) else { return }
-                _ = await self?.homeLocalStorage(key: key, value: value, generation: settingsGeneration)
+                _ = await self?.componentDocument(key, value: value, generation: settingsGeneration)
             })
         let model = NativeShellModel(
             strings: CatalogStrings(language: strings.language),
@@ -552,10 +547,10 @@ final class ShellController: NSObject, NSWindowDelegate {
             home: HomeModel(
                 service: Self.homeService(),
                 readLocal: { [weak self] key in
-                    await self?.homeLocalStorage(key: key, generation: settingsGeneration)
+                    await self?.componentDocument(key, generation: settingsGeneration)
                 },
                 writeLocal: { [weak self] key, value in
-                    _ = await self?.homeLocalStorage(key: key, value: value, generation: settingsGeneration)
+                    _ = await self?.componentDocument(key, value: value, generation: settingsGeneration)
                 }),
             statistics: Self.statisticsScreens(),
             tax: tax,
@@ -645,20 +640,35 @@ final class ShellController: NSObject, NSWindowDelegate {
         else { throw CancellationError() }
     }
 
-    private func nativeLocalValue(_ key: NativeRawStateStore.LocalKey, generation: UUID) async throws -> String? {
+    private func nativeText(_ field: NativeShellState.TextField, generation: UUID) async throws -> String? {
+        try await readNativeSetting(generation: generation) { await $0.text(field) }
+    }
+
+    private func writeNativeText(
+        _ value: String?, field: NativeShellState.TextField, generation: UUID, allowRestored: Bool = false
+    ) async throws {
+        try await writeNativeSetting(generation: generation, allowRestored: allowRestored) {
+            try await $0.setText(value, for: field)
+        }
+    }
+
+    /// One settings read between the local-state session's read checks of this graph.
+    private func readNativeSetting<T: Sendable>(
+        generation: UUID, _ read: @Sendable (NativeShellStorage) async -> T
+    ) async throws -> T {
         try requireNativeGeneration(generation)
         let session = localStateSession
         try await session.checkRead()
         guard isDocumentReady, let storage = nativeStorage else { throw CancellationError() }
-        let value = await storage.value(for: key)
+        let value = await read(storage)
         guard isDocumentReady else { throw CancellationError() }
         try requireNativeGeneration(generation)
         try await session.checkRead()
         return value
     }
 
-    private func writeNativeLocalValue(
-        _ value: String?, key: NativeRawStateStore.LocalKey, generation: UUID, allowRestored: Bool = false
+    private func writeNativeSetting(
+        generation: UUID, allowRestored: Bool = false, _ write: @Sendable (NativeShellStorage) async throws -> Void
     ) async throws {
         try requireNativeGeneration(generation, allowRestored: allowRestored)
         guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
@@ -680,7 +690,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 if allowRestored, pendingRestoreReload != generation { throw CancellationError() }
             }
         ) {
-            do { try await storage.setValue(value, for: key) } catch { throw APIError.backendUnavailable }
+            do { try await write(storage) } catch { throw APIError.backendUnavailable }
         }
         try requireNativeGeneration(generation, allowRestored: allowRestored)
     }
@@ -808,7 +818,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             throw CancellationError()
         }
         // The source's draft clear is best effort after the acknowledged completion.
-        try? await writeNativeLocalValue(nil, key: .onboardingDraft, generation: currentGeneration, allowRestored: true)
+        try? await writeNativeText(nil, field: .onboardingDraft, generation: currentGeneration, allowRestored: true)
         onboardingRestoreIntent = nil
     }
 
@@ -858,12 +868,13 @@ final class ShellController: NSObject, NSWindowDelegate {
             },
             readBackupReminder: { [weak self] in
                 guard let self else { return false }
-                return try await self.nativeLocalValue(.backupReminder, generation: generation) == "1"
+                return try await self.readNativeSetting(generation: generation) { await $0.backupReminderDismissed() }
             },
             writeBackupReminder: { [weak self] dismissed in
                 guard let self else { throw APIError.backendUnavailable }
-                try await self.writeNativeLocalValue(
-                    dismissed ? "1" : nil, key: .backupReminder, generation: generation)
+                try await self.writeNativeSetting(generation: generation) {
+                    try await $0.setBackupReminderDismissed(dismissed)
+                }
             })
     }
 
@@ -1105,11 +1116,22 @@ final class ShellController: NSObject, NSWindowDelegate {
             Dictionary(uniqueKeysWithValues: hidden.map { ($0.key.rawValue, $0.value) }), forKey: hiddenSectionsKey)
     }
 
-    /// Home and Tax share the per-device dismissals. Only the known keys of
-    /// `NativeShellStorage` are accessible.
-    private func homeLocalStorage(key: String, value: JSONValue? = nil, generation: UUID? = nil) async -> JSONValue? {
+    /// Home, Tax and Analysis documents (`NativeShellStorage.componentDocuments`).
+    private func componentDocument(
+        _ field: NativeShellState.TextField, value: JSONValue? = nil, generation: UUID? = nil
+    ) async -> JSONValue? {
         if let generation, (try? requireNativeGeneration(generation)) == nil { return nil }
-        let result = await webStorage(key: key, value: value, session: false, generation: generation)
+        guard isDocumentReady, let storage = nativeStorage else { return nil }
+        let result: JSONValue?
+        if value == nil {
+            result = await storage.document(field, writing: nil)
+        } else {
+            result = try? await performStorageWrite(validate: {
+                if let generation { try requireNativeGeneration(generation) }
+            }) {
+                await storage.document(field, writing: value)
+            }
+        }
         if let generation, (try? requireNativeGeneration(generation)) == nil { return nil }
         return result
     }
@@ -1146,20 +1168,17 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// Import checkpoints are session values and contain metadata only.
     private func portfolioSessionStorage(key: String, value: JSONValue? = nil, generation: UUID) async -> JSONValue? {
         guard (try? requireNativeGeneration(generation)) != nil else { return nil }
-        let result = await webStorage(key: key, value: value, session: true, generation: generation)
+        guard isDocumentReady, let storage = nativeStorage else { return nil }
+        let result: JSONValue?
+        if value == nil {
+            result = await storage.sessionDocument(key: key, writing: nil)
+        } else {
+            result = try? await performStorageWrite(validate: { try requireNativeGeneration(generation) }) {
+                await storage.sessionDocument(key: key, writing: value)
+            }
+        }
         guard (try? requireNativeGeneration(generation)) != nil else { return nil }
         return result
-    }
-
-    private func webStorage(key: String, value: JSONValue?, session: Bool, generation: UUID? = nil) async -> JSONValue?
-    {
-        guard isDocumentReady, let storage = nativeStorage else { return nil }
-        guard value != nil else { return await storage.webStorage(key: key, value: nil, session: session) }
-        return try? await performStorageWrite(validate: {
-            if let generation { try requireNativeGeneration(generation) }
-        }) {
-            await storage.webStorage(key: key, value: value, session: session)
-        }
     }
 
     private static var localeDirectory: String? {
@@ -1419,7 +1438,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     private func openNativeStorage() throws -> NativeShellStorage {
-        let store = try NativeRawStateStore(persistenceURL: URL(fileURLWithPath: supervisor.rawStatePath))
+        let store = try NativeShellStateStore(persistenceURL: URL(fileURLWithPath: supervisor.rawStatePath))
         return NativeShellStorage(store: store)
     }
 
@@ -1493,8 +1512,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             self.startNativeSettingsAppearanceWatch()
             // The shell owns StartupRedirect: capture its two raw values before tracking
             // overwrites them, then resolve once from the mirror or the loaded settings.
-            let mirror = try? await self.nativeLocalValue(.startupSection, generation: generation)
-            let lastRoute = try? await self.nativeLocalValue(.lastRoute, generation: generation)
+            let mirror = try? await self.nativeText(.startupSection, generation: generation)
+            let lastRoute = try? await self.nativeText(.lastDestination, generation: generation)
             guard isCurrentStartup() else { return }
             var startup = NativeNavigationStartup(
                 context: self.nativeStartupResolved ? .documentReload : .newSession,
@@ -1640,9 +1659,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         let route = DestinationURL.encode(model.link)
         let section = model.settingsLoaded ? model.settings.startupSection.rawValue : nil
         Task { [weak self] in
-            try? await self?.writeNativeLocalValue(route, key: .lastRoute, generation: generation)
+            try? await self?.writeNativeText(route, field: .lastDestination, generation: generation)
             if let section {
-                try? await self?.writeNativeLocalValue(section, key: .startupSection, generation: generation)
+                try? await self?.writeNativeText(section, field: .startupSection, generation: generation)
             }
         }
     }

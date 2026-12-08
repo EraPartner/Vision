@@ -39,7 +39,7 @@ public struct RuntimeLayout: Sendable, Equatable {
     public let appLog: String
     public let instanceLock: String
     public let demoResetRequest: String
-    /// `NativeRawStateStore`'s file for the native-only mode (ADR-211).
+    /// `NativeShellStateStore`'s file: the shell settings (ADR-275).
     public let rawState: String
 
     /// Refuses any application-data directory other than Vision Native's own.

@@ -282,7 +282,7 @@ struct HomeModelTests {
             storage: .init(
                 read: { _ in nil },
                 write: { _, raw in
-                    await local.write("dismissed_upcoming_planned_payments", .string(raw))
+                    await local.write(.upcomingDismissals, .string(raw))
                 }))
         notifications.didLoadUpcoming = { home.applySharedUpcoming($0) }
         notifications.didChangeDismissals = { home.applyUpcomingDismissals($0) }
@@ -291,13 +291,13 @@ struct HomeModelTests {
         await notifications.load()
         await home.appear(settings: .defaults, forecast: .init())
         #expect(await service.plannedLimits.isEmpty)
-        #expect(!local.reads.contains("dismissed_upcoming_planned_payments"))
+        #expect(!local.reads.contains(.upcomingDismissals))
         #expect(home.upcomingRows.map(\.id) == [1, 2] && badge == 2)
         notifications.dismiss(rows[0])
         await notifications.flushStorage()
         #expect(home.upcomingRows.map(\.id) == [2] && badge == 1)
         #expect(local.writes.count == 1)
-        #expect(local.writes.first?.0 == "dismissed_upcoming_planned_payments")
+        #expect(local.writes.first?.0 == .upcomingDismissals)
         #expect(home.dismissedUpcoming == Set(["1:2026-10-15"]))
     }
 
@@ -314,7 +314,7 @@ struct HomeModelTests {
         await loading.value
         #expect(home.upcomingRows.map(\.id) == [2])
         #expect(home.dismissedUpcoming == Set(["1:2026-10-15"]))
-        #expect(!local.reads.contains("dismissed_upcoming_planned_payments"))
+        #expect(!local.reads.contains(.upcomingDismissals))
         #expect(local.writes.isEmpty)
     }
 
@@ -478,15 +478,15 @@ private actor HomeUpcomingFixture: ShellNotificationsService {
 }
 
 @MainActor private final class HomeSharedLocalFixture {
-    var reads: [String] = []
-    var writes: [(String, JSONValue)] = []
+    var reads: [NativeShellState.TextField] = []
+    var writes: [(NativeShellState.TextField, JSONValue)] = []
     var pauseRead = false
     var pauseWrite = false
     private var readGate: CheckedContinuation<Void, Never>?
     private var readWaiter: CheckedContinuation<Void, Never>?
     private var writeGate: CheckedContinuation<Void, Never>?
     private var writeWaiter: CheckedContinuation<Void, Never>?
-    func read(_ key: String) async -> JSONValue? {
+    func read(_ key: NativeShellState.TextField) async -> JSONValue? {
         reads.append(key)
         if pauseRead {
             pauseRead = false
@@ -498,7 +498,7 @@ private actor HomeUpcomingFixture: ShellNotificationsService {
         }
         return .object([:])
     }
-    func write(_ key: String, _ value: JSONValue) async {
+    func write(_ key: NativeShellState.TextField, _ value: JSONValue) async {
         writes.append((key, value))
         if pauseWrite {
             pauseWrite = false

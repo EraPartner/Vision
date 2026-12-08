@@ -1,6 +1,6 @@
 public import Foundation
 
-/// One factory graph's authority to mutate the shell's local storage (`NativeRawStateStore`).
+/// One factory graph's authority to mutate the shell's local storage (`NativeShellStateStore`).
 /// A restore drains accepted writes and holds late receipt handlers until it either resumes
 /// the same storage or retires the original graph.
 public actor NativeLocalStateSession {
