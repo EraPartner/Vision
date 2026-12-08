@@ -2,7 +2,7 @@
 title: "Native parity inventory: Portfolio overview and holdings"
 type: reference
 status: active
-date: 2026-10-25
+date: 2026-12-08
 updated: 2026-10-25
 tags:
   [
@@ -46,7 +46,7 @@ The React descriptions below remain the source baseline for checking parity.
 | Shared detail and complete transaction history                                                 | `PortfolioDetailSheet.swift`, `PortfolioDetailHistoryTable.swift`                                                                                                                                            |
 | Add/edit investment, provider fields, add/edit transaction, broker selection and confirmations | `PortfolioInvestmentForm.swift`, `PortfolioProviderBrokerFields.swift`, `PortfolioTransactionForm.swift`; Core `PortfolioEditingDraft.swift`, `PortfolioEditingModel.swift`, `PortfolioEditingService.swift` |
 | Complete-history unassigned-lot review and assignment                                          | `PortfolioHoldingsUnassignedView.swift`; Core `PortfolioModel.independentHistory`, `PortfolioEditingModel.assignUnassignedLots`                                                                              |
-| Rebalance inputs, saved plans, cash cap, deployment and shareable drafts                       | `RebalanceView.swift`, `RebalanceEditor.swift`; Core `RebalanceModel.swift`, `RebalanceService.swift`, `RebalanceURLState.swift`                                                                             |
+| Rebalance inputs, saved plans, cash cap, deployment and shareable drafts                       | `RebalanceView.swift`, `RebalanceEditor.swift`; Core `RebalanceModel.swift`, `RebalanceService.swift`, `RebalanceDraft.swift`                                                                                |
 | Shared loading, currency/period caches, server summaries and presentation ownership            | Core `PortfolioData.swift`, `PortfolioService.swift`, `PortfolioModel.swift`, `PortfolioWidgetsModel.swift`, `PortfolioScreens.swift`; UI `PortfolioScreenView.swift`                                        |
 
 UI paths in this table are under `apps/native/Sources/VisionNativeUI/`; Core portfolio paths are under

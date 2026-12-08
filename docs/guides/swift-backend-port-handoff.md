@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-06
+date: 2026-12-08
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -55,8 +55,8 @@ Read [[docs/adr/270-swift-backend-in-process|ADR-270]] first, then
 | Ported operation ids + registration                   | `apps/native/Sources/VisionBackend/Routing/RoutingAPITransport.swift` (`PortedOperations.ids`, `InProcessBackend.live`)                                       |
 | DB connection, clock, transactions                    | `Database/BackendDatabase.swift` (`BackendDatabase` actor, `BackendSession`)                                                                                  |
 | SQL functions (byte-identical to `functions.ts`)      | `Persistence/*SQLFunctions.swift`                                                                                                                             |
-| decimal.js port                                       | `Numeric/DecimalJS.swift`, `Numeric/DecimalJSMath.swift`                                                                                                      |
-| zod engine, JS values, envelope                       | `HTTP/Zod.swift`, `HTTP/JSValue.swift`, `HTTP/BackendEnvelope.swift`, `HTTP/RequestInput.swift`                                                               |
+| 30-digit decimal arithmetic                           | `Numeric/PrecisionDecimal.swift`, `Numeric/PrecisionDecimalMath.swift`                                                                                        |
+| recorded-message and wire codecs                      | `HTTP/ValidationSchema.swift`, `HTTP/WireValue.swift`, `HTTP/BackendEnvelope.swift`, `HTTP/RequestInput.swift`                                                |
 | Parity recorder (TS side)                             | `scripts/native-parity.ts` (`AREAS`), mutations in `scripts/lib/nativeParityMutations.ts`                                                                     |
 | Parity corpora                                        | `apps/native/parity/<area>.json`, `<area>-mutations.json`                                                                                                     |
 | Parity replay (Swift side)                            | `apps/native/Tests/VisionBackendTests/ParityTests.swift`                                                                                                      |
@@ -302,15 +302,15 @@ checks, number and text parsing, CSV quoting, sorting and hashing.
    - Truthiness: `0`, `""` and `NaN` are falsy.
    - `Number("")` is `0`. `parseInt` takes leading digits.
    - JSON number output: `-0` prints as `0`; `1e21` switches to exponent form. Use
-     `JSValue.number(...).envelopeValue`.
-   - decimal.js runs at precision 30 with ROUND_HALF_EVEN (`DecimalJS`).
+     `WireValue.number(...).envelopeValue`.
+   - decimal.js runs at precision 30 with ROUND_HALF_EVEN (`PrecisionDecimal`).
    - Express query arrays.
    - zod issue order follows the schema shape. Loose objects pass unknown keys through, strict
      objects reject them.
    - `Date` accepts Feb 30.
 4. **Reuse before writing.** Check the existing helpers first:
    - `TransactionsArea` query helpers: `raw`, `optionalId`, `ymd`, `single`, `idList`, `flag`;
-   - `JavaScriptInteger`, `JavaScriptWhitespace`, `JavaScriptNumber`;
+   - `IntegralDouble`, `TextWhitespace`, `NumberText`;
    - `Zod`, `RequestID`, `AccountsArea.latestRatesToEur` and `convert`;
    - `SQLTimestamps`, `TransactionWhere`, `AccountBalanceSQL`.
 5. **Copy SQL from the compiled Kysely query,** never from memory. Bind the arguments in the same

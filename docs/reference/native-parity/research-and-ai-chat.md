@@ -2,7 +2,7 @@
 title: "Native parity inventory: Research and AI chat"
 type: reference
 status: active
-date: 2026-10-25
+date: 2026-12-08
 updated: 2026-10-25
 tags:
   [
@@ -311,7 +311,7 @@ Fields: target price editor, decimal text input in the app number format, autofo
 
 ### `/research/compare` — Compare
 
-Native composition: `apps/native/Sources/VisionNativeUI/ResearchCompareView.swift`, `ResearchCompareChartView.swift`, and `ResearchCompareTables.swift`. Core: `apps/native/Sources/VisionNativeCore/Screens/Research/ResearchCompareModel.swift` and `ResearchCompareURLState.swift`. Reference component: `apps/frontend/src/pages/research/ResearchComparePage.tsx`. URL helpers: `apps/frontend/src/pages/research/researchCompareUrlState.ts`. Feature doc: [[docs/features/research|Research]].
+Native composition: `apps/native/Sources/VisionNativeUI/ResearchCompareView.swift`, `ResearchCompareChartView.swift`, and `ResearchCompareTables.swift`. Core: `apps/native/Sources/VisionNativeCore/Screens/Research/ResearchCompareModel.swift` and `ResearchCompareState.swift`. Reference component: `apps/frontend/src/pages/research/ResearchComparePage.tsx`. URL helpers: `apps/frontend/src/pages/research/researchCompareUrlState.ts`. Feature doc: [[docs/features/research|Research]].
 
 **Regions shown:**
 
@@ -385,7 +385,7 @@ The builder state is: range (default `1y`), log scale (left axis), rebase to 100
 > [!note] Native implementation and verification
 > `ResearchChartBuilderView.swift`, `ResearchChartBuilderSeries.swift`, `ResearchChartBuilderSearch.swift`, `ResearchChartBuilderDialogs.swift` and `ResearchChartBuilderChart.swift` implement the layout library, five range buttons, scale disclosures, six presets, per-series style/axis/provider controls, merged keyboard search, indicator periods, oscillator and replacement/save dialogs. `ResearchChartBuilderModel.swift` owns strict state validation, distinct provider reads, `ResearchPresentation` output and serialized acknowledged storage at `vision.research.chartBuilder.layouts.v2`. The native store reads the raw-state value before enabling edits; an unavailable read shows Retry and blocks writes, while a confirmed missing key starts an empty library. Durable writes keep the 250,000 UTF-8-byte limit. A failed Save/Delete/Undo acknowledgement retains the prior library and requires an authoritative Retry read before another explicit write; Retry is available on the page and inside the Save dialog. Autosave keeps ordinary edits available and reports saving/saved/failure. Macro providers stay pinned; style-only changes do not fetch another provider. The builder adds no dirty navigation guard.
 >
-> `ResearchPresentation` supplies rebasing, OHLC open/close values, SMA/EMA/Bollinger and RSI/MACD rows. Native Canvas uses Double only for coordinate domains, logarithmic fallback, monotone curves and drawing; tooltips format the captured Decimal values. The MACD axis includes its zero reference, and RSI stays 0–100. `ResearchChartBuilderGeometryTests.swift` checks independent axes, log fallback, constant/empty coordinates and monotone curve controls using the actual Foundation geometry helper. The eight-second Undo toast uses `ActionToast.swift`, including the existing typing-target protection for Command-Z. The current source exposes no CSV export, oscillator-source picker, provider audit, general dirty-leave guard or additional templates. macOS build, VoiceOver, keyboard, responsive layout and Vision Demo verification remain pending.
+> `ResearchPresentation` supplies rebasing, OHLC open/close values, SMA/EMA/Bollinger and RSI/MACD rows. Native Canvas uses Double only for coordinate domains, logarithmic fallback, monotone curves and drawing; tooltips format the captured Decimal values. The MACD axis includes its zero reference, and RSI stays 0–100. `ResearchChartBuilderGeometryTests.swift` checks independent axes, log fallback, constant/empty coordinates and monotone curve controls using the actual Foundation geometry helper. The eight-second Undo toast uses `ActionNotice.swift`, including the existing typing-target protection for Command-Z. The current source exposes no CSV export, oscillator-source picker, provider audit, general dirty-leave guard or additional templates. macOS build, VoiceOver, keyboard, responsive layout and Vision Demo verification remain pending.
 
 **Regions shown:**
 

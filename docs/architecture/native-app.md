@@ -2,7 +2,7 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-06
+date: 2026-12-08
 updated: 2026-12-08
 tags:
   [
@@ -134,7 +134,7 @@ Vision Native/
     runtime-state.json      runtime marker (activeRuntime, demoSeed, pendingDatabaseSwitch)
     backend.pid.json        backend PID record
     logs/backend.log
-    raw-state.json          per-device UI state the web app kept in localStorage (ADR-211)
+    raw-state.json          the typed shell settings, version 2 (ADR-275 §5)
     attachments/, cache/
 ```
 
@@ -315,15 +315,25 @@ foundation.
 
 ### Local state
 
-`NativeRawStateStore` replaces the browser storage the web app used for per-device UI state. It
-persists the typed local keys (theme, language, last route, startup section, palette recents,
-sidebar state, dismissals, chart layouts, Analysis SQL history and the onboarding draft) to
-`native/<runtimeId>/raw-state.json`; the portfolio import checkpoints and the dashboard-arrival flag
-are session values that stay in memory. `NativeShellStorage` answers the shell's typed reads and
-writes, `NativeLocalStateSession` fences accepted writes so a restore can drain them, and a file
-that cannot be read is never replaced by an empty one. A missing file is an empty store, so there
-is nothing to capture from a web document. The store exports the backup bundle's
-`frontend-state.json` subset and accepts the strings of a restored bundle.
+`NativeShellStateStore` persists the shell's per-device settings as one typed value,
+`NativeShellState` (theme, language, last destination, startup section, palette recents, sidebar
+state, the backup-reminder flag, dismissals, chart layouts, Analysis SQL history and the onboarding
+draft), to `native/<runtimeId>/raw-state.json`. Flags are booleans; a component's document (a
+dismissal list, the onboarding draft, the chart layout library) is stored as the text its owner
+wrote and never reinterpreted. Version 2 of the file is `{ version, settings, retainedLegacyValues }`.
+A version 1 file (the settings under the web app's `localStorage` names) is read through
+`LegacyLocalStateCodec` and rewritten as version 2 on the next change; an earlier app version
+then refuses the version 2 file rather than replacing it. The portfolio import checkpoints and the
+dashboard-arrival flag are session values that stay in memory. `NativeShellStorage` answers the
+shell's reads and writes, `NativeLocalStateSession` fences accepted writes so a restore can drain
+them, and a file that cannot be read is never replaced by an empty one. A missing file is an empty
+store.
+
+`LegacyLocalStateCodec` is the only place the legacy key names live: it is the backup bundle's
+`frontend-state.json` format (`{ keys }` over the 15 `backupKeys`, in the order every backup writer
+used) and the version 1 reader. A name without a setting, or flag text other than the canonical
+form, is retained verbatim, so restoring then exporting a backup gives back every entry byte for
+byte.
 
 ### Menus and dock
 
@@ -746,16 +756,18 @@ Handlers live in `VisionBackend/Areas/` and answer the data plane's envelope
 `HTTP/RequestInput.swift` holds the JavaScript semantics the routes depend on: zod 4's issue
 messages, `parseInt`, `parseBooleanQueryParam`, opt-in pagination and `slugify`. A malformed JSON
 body is a 400 `VALIDATION_ERROR` whose message differs from the JavaScript engine's.
-`HTTP/JSValue.swift` holds a JSON value as JavaScript holds it (`JSON.parse` key order, double
-numbers, byte-identical `JSON.stringify`), for routes that store or compare JSON text, such as the
-settings baselines compared as canonical jsonb. `HTTP/Zod.swift` runs zod 4.6 schemas on it with
-zod's messages, issue order, abort rules and outputs; `Areas/SettingsSchemas.swift` declares the
+`HTTP/WireValue.swift` holds the wire codec's JSON value (the contract's key order, double
+numbers, byte-identical text), for routes that store or compare JSON text, such as the settings
+baselines compared as canonical jsonb. `HTTP/ValidationSchema.swift`, the recorded-message codec,
+validates it with the 400 messages, issue order, abort rules and outputs the corpus records
+(zod 4.6's); `Areas/SettingsSchemas.swift` declares the
 settings value schemas with it. A body with invalid UTF-8 or a lone surrogate escape is the one
 known difference: JavaScript keeps a lone surrogate, Swift reads U+FFFD. Under ADR-276 these are
 JS-compatibility codecs of the parity envelope and the stored-JSON byte contracts only: the
 screens' services call the areas' typed cores with typed inputs (the tags, categories, recipients
-and match-pattern services build them directly), and the zod/`JSValue` parse exists so the corpus
-replay reproduces the wire's validation messages.
+and match-pattern services build them directly), and the `ValidationSchema`/`WireValue` parse exists so the
+corpus replay reproduces the wire's validation messages (ADR-277 renamed these codecs after the
+contract they serve).
 
 `BackendDatabase` is one actor over one writer connection, opened lazily after the runtime
 resumes it: the in-process migration runner applies pending migrations at start, and the ledger
@@ -770,8 +782,8 @@ summary, bank balances, statistics) do the same in `resolveCacheWithInflight`, s
 in Swift is not hidden behind a cached response.
 
 The account list ports the anchor + delta balance SQL verbatim (`Areas/AccountBalanceSQL.swift`)
-and does the conversion, rounding and drift with `Numeric/DecimalJS.swift`, the `decimal.js`
-arithmetic of `money.ts` (30 significant digits, half-even), not the NUMERIC rules of `ExactDecimal`.
+and does the conversion, rounding and drift with `Numeric/PrecisionDecimal.swift` (30
+significant digits, half-even), not the NUMERIC rules of `ExactDecimal`.
 
 The accounts hub totals (`getAccountTotals`, ADR-216) run in-process in the same area: every
 account's balance partitions converted into one display currency at the latest stored rates,
@@ -1838,9 +1850,10 @@ A unit field that names an `Object.prototype` member (a `currencyColumn` called 
 as absent there, where the TypeScript reads the inherited function.
 
 `VisionBackend/Numeric/` and `VisionBackend/Time/` hold the shared helpers those ports and later ones
-build on: decimal.js at the money module's settings (`DecimalJS`, with powers, square roots and
-radix parsing), the money helpers of `packages/shared-utils/src/money.ts` (`DecimalMoney`, `MoneyAmount`),
-JavaScript number rendering (`JavaScriptNumber.toFixed`, `toPrecision`, `round`), `lib/math.ts`
+build on: 30-digit half-even decimal arithmetic (`PrecisionDecimal`, with powers, square roots
+and radix parsing), the money helpers (`DecimalMoney`, `MoneyAmount`), number text
+(`NumberText.toFixed`, `toPrecision`, `round`), request-text whitespace and whole numbers
+(`TextWhitespace`, `IntegralDouble`), Unicode case mapping (`UnicodeCase`), `lib/math.ts`
 (`RobustStatistics`) and `lib/timezone.ts` (`AppTimeZone`, `CalendarDays`). Under ADR-276 the
 time layer is typed over `Date`: `AppTimeZone` takes and returns instants as `Date`, and epoch
 milliseconds survive only at the persistence and JSON edges (the corpus's recorded epoch-ms, the
@@ -2532,7 +2545,7 @@ progress and the existing custom import behavior. Multi-statement sessions stage
 the existing SSE operation and require a verified review-required result with zero imported rows.
 Stop waits for the active upload so its batch is retained. Session checkpoints contain staged batch
 metadata and reviewed routing/policy settings, excluding file bytes. Native reads and serializes
-the same two session keys through the raw-state store, where they live for the app session only
+the same two session keys through the shell state store, where they live for the app session only
 (they are never written to `raw-state.json`). A staged IBKR batch can be added to the review
 scope. Source, routing or policy changes drop the reviewed plan and the owner's row answers.
 The reconciliation follows [[docs/adr/236-simplify-portfolio-import-reconciliation|ADR-236]] and
@@ -2556,7 +2569,7 @@ Home, Insights, transaction or account view after cash/ledger writes, including 
 [[docs/api/portfolio-imports|Portfolio Import API]] and
 [[docs/reference/fund-holdings-import-contract|the evidence contract]].
 
-`TaxYearRoute` accepts exactly four ASCII digits, stored snapshot years or the live-year window
+`TaxYearSelection` accepts exactly four ASCII digits, stored snapshot years or the live-year window
 from 30 years back through one year ahead. `TaxScreens.loadRoute` reads the authoritative live
 profile before adopting or replacing the URL, preserving unrelated parameters and an already
 viewed fallback year. It retires prior year reads before awaiting that probe, including when the
@@ -2942,7 +2955,7 @@ resume can claim a later lane while another callback awaits an earlier lane; the
 stale pending set must not replay that already-completed read. Controlled receipt tests preserve the
 single-read contract without relying on foreground scheduling speed.
 
-`Shell/NativeNoticeCenter.swift`, `Components/NativeNoticeHost.swift`, and `ActionToast.swift`
+`Shell/NativeNoticeCenter.swift`, `Components/NativeNoticeHost.swift`, and `ActionNotice.swift`
 provide app-lifetime notices and consume captured actions before awaiting them. Shell construction accepts an optional notice center so tests can control expiry and clock time; normal app construction retains automatic expiry. `AdminScreens.make` and `PortfolioScreens`
 also accept an optional shared cache clock; their app defaults remain wall-clock time. Transactions,
 Planned payments, Categories, Recipients, and Chart Builder retain eight-second
@@ -3075,10 +3088,10 @@ describes the design; this is what remains.
   admission, distinguishing a new-session seed from replacement after a graph reload.
   `NativeNavigationIdentifier` models JavaScript Number coercion for route IDs only; its binary64
   conversion is not a financial calculation.
-- **Storage.** `NativeShellStorage` answers the typed local-state reads and writes from
-  `NativeRawStateStore`, which persists to `native/<runtimeId>/raw-state.json`
-  (`RuntimeLayout.rawState`, exposed as `RuntimeSupervisor.rawStatePath`). Atomic commits preserve
-  unknown local strings; session values stay in memory. It exports the existing 15-key backup
+- **Storage.** `NativeShellStorage` answers the typed settings reads and writes from
+  `NativeShellStateStore`, which persists `NativeShellState` to `native/<runtimeId>/raw-state.json`
+  version 2 (`RuntimeLayout.rawState`, exposed as `RuntimeSupervisor.rawStatePath`). Atomic commits
+  retain unknown legacy entries; session values stay in memory. It exports the existing 15-key backup
   subset and accepts only restore strings that are already normalized. A missing file is the first
   launch and starts empty; an unreadable or incomplete file never silently becomes empty state, and
   the launch shows the unavailable page.

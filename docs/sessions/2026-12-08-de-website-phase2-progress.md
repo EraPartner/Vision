@@ -74,6 +74,36 @@ Tests:
 
 Remaining: rename the leftover `*Route.swift`/`*URLState.swift` files, which now hold only domain helpers.
 
+## Phase 5 status (PR #564)
+
+- **5a typed settings** (`a62054d98`): `NativeShellState` (Codable, named fields; flags as `Bool`,
+  component documents as their owners' text) persisted by `NativeShellStateStore` as
+  `raw-state.json` version 2 `{ version, settings, retainedLegacyValues }`. The owner chose the
+  v2 migration over keeping v1. `LegacyLocalStateCodec` holds the legacy names, `backupKeys` in
+  their exact order, and the v1 reader; unknown names and non-canonical flag text are retained
+  verbatim so backups round-trip byte for byte. A v1 file is rewritten as v2 on the next change; an
+  older app then refuses v2 (`unsupportedVersion`) rather than replacing it. Home, Tax, Analysis and
+  the shell notifications address settings by `NativeShellState.TextField`, not legacy key strings.
+- **5b ADR-277 renames**: `DecimalJS` → `PrecisionDecimal` (`ExactDecimal` already names the stored
+  NUMERIC decimal), `JavaScriptNumber` → `NumberText`, `JavaScriptWhitespace` → `TextWhitespace`,
+  `JavaScriptInteger` → `IntegralDouble`, `JavaScriptCase` → `UnicodeCase`, `CalendarDays.utc` →
+  `carriedEpochMilliseconds`.
+- **5c corpus codecs**: `JSValue`/`JSObject` → `WireValue`/`WireObject`, `JavaScriptJSON` →
+  `WireJSON`, `Zod*` → `ValidationSchema`/`ValidationIssue`/`ValidationCheck`/`ValidationPayload`/
+  `ValidationFailure`; `javaScript*`/`js*` members renamed after their contract behaviour.
+  `WireJSON` still runs in JavaScriptCore (malformed-filter message text), so phase 6 must port it too.
+- **5d**: `AccountsRoutes` → `AccountsHub`, `CategoriesRoutes` → `CategoriesScreen`,
+  `RecipientsRoutes` → `RecipientsScreen`, `TransactionsRoutes` → `TransactionsScreen`,
+  `TaxYearRoute` → `TaxYearSelection`, `RebalanceURLState`/`RebalanceURLDraft` →
+  `RebalanceDrafts`/`RebalanceDraft`; files follow.
+- **5e vocabulary**: toast types → notice types (`ActionNotice`, `NoticeBanner`, `NoticeSurface`, …);
+  `ScreenNotice.titleSuffix` replaces the `__titleSuffix` variable; comments speak of screens,
+  notices and freshness. Localization keys (`*.toast.*`, `*Page.*`) are a shared contract and stay.
+  `shell:route-changed` had no remaining Swift reference.
+- **Lint ratchet not lowered**: `--update-baseline` lowers per file, so renamed files would lose
+  their entries; a rewrite of the baseline from current counts was refused by the session's
+  automated check. Rule totals are already below baseline; the owner decides how to lower it.
+
 ## Phases 3–6 (same PR, after phase 2's backlog is empty)
 
 Per ADR-275 decisions 3–5 and ADR-277:
@@ -84,7 +114,7 @@ Per ADR-275 decisions 3–5 and ADR-277:
 
 ## Verified gotchas
 
-- `JSObject` is `[String: JSValue]`; crossing to the envelope uses `.envelopeValue`. `JSValue` has no `decode` (only `JSONValue`/`TaxValue`); `BelgianTaxArea`/`AnalysisExecutionArea` return `JSValue`, most areas `JSONValue` or `HandlerResult`.
+- `WireObject` (was `JSObject`) is `[String: WireValue]`; crossing to the envelope uses `.envelopeValue`. `JSValue` has no `decode` (only `JSONValue`/`TaxValue`); `BelgianTaxArea`/`AnalysisExecutionArea` return `JSValue`, most areas `JSONValue` or `HandlerResult`.
 - Backend internal shadows (e.g. `enum PortfolioTaxDashboard` shadows Core's public struct — qualify `VisionNativeCore.`).
 - `JSObject`-based area functions are also used by tests (`AstraReportBackendTests`) — keep them as adapters; don't change signatures.
 - `TransactionsArea.ymd` has a typed `String` overload next to the `JSValue?` one; schema field order matters (`AccountsArea.Fields` keeps the wire schema's column order).
