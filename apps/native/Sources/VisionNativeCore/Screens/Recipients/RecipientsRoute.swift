@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The Recipients page's path and its link values (apps/frontend/src/pages/RecipientsPage.tsx).
 public enum RecipientsRoutes {

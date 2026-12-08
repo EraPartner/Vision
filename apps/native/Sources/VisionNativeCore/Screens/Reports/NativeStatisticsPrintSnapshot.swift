@@ -93,8 +93,8 @@ public struct NativeStatisticsPrintSnapshot: Sendable {
         theme: ThemeSelection, destination: Destination
     ) throws {
         let model = screens.model
-        guard case .statistics(let tab, let window) = destination,
-            model.matchesPrint(tab: tab, window: window, currency: settings.defaultCurrency),
+        guard case .statistics(let requestedTab, let requestedWindow) = destination,
+            model.matchesPrint(tab: requestedTab, window: requestedWindow, currency: settings.defaultCurrency),
             model.hasData, let filtered = model.filtered,
             model.tab != .flow
                 || (!model.isFlowLoading
