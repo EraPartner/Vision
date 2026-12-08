@@ -10,7 +10,7 @@ public import VisionNativeCore
 /// parity envelope.
 public struct BackendTransactionsService: Sendable, TransactionsService, TransactionBulkService,
     TransactionAttachmentsService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let followUps: LedgerFollowUps
     private let views: MaterializedViewRefresher
 
@@ -299,14 +299,6 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     private func awaitSelfAttachmentsRoot() async -> String? {
         await database.attachmentsDirectory
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
     }
 
 }

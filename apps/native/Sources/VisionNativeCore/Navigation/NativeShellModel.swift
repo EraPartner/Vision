@@ -104,8 +104,9 @@ public final class NativeShellModel {
     public var sidebarBadges: NativeSidebarBadgesModel?
     /// The shared update status: the sidebar's Settings dot and the About section read it.
     public var updates: NativeUpdateModel?
-    /// DevtoolsRoot's API Inspector; shown only in admin mode.
-    public var apiInspector: NativeAPIInspectorModel?
+    /// The service-call log (ADR-278): its overlay shows only in admin mode; the topbar's refresh
+    /// cue reads it always.
+    public var serviceCalls: ServiceCallLogModel?
 
     /// Scroll offsets per native history visit, restored only on Back/Forward like the
     /// web table's history-entry scroll restoration.

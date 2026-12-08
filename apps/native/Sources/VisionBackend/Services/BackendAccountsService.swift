@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// through the area's JS value schemas until Phase 2 replaces them; the conversions live at
 /// this seam.
 public struct BackendAccountsService: AccountsService, Sendable {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let followUps: LedgerFollowUps
     private let caches: BackendResponseCaches
 
@@ -185,15 +185,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     // MARK: - The seam's helpers
 
-    /// Runs `body` on the connection and maps the envelope taxonomy's failures into the
-    /// typed one.
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 
     /// A typed request body as the area's JS schema reads it.
     static func items(of page: HandlerResult) throws -> JSONValue {

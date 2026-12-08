@@ -9,7 +9,7 @@ public import VisionNativeCore
 /// rules the wire schema enforced are checked here as typed values, not parsed back out of
 /// JSON through the zod codec (which stays on the parity envelope only).
 public struct BackendCategoriesService: CategoriesService, Sendable {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -67,14 +67,6 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
     }
 
     // MARK: - The seam's helpers
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 
     /// The name rule the wire schema enforced (`z.string().trim().min(1).max(100)`): trimmed,
     /// 1 to 100 UTF-16 units.

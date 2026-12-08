@@ -297,6 +297,18 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-08: Typed destination navigation over NavigationStack (accepted)
+
+[[docs/adr/278-typed-destination-navigation|ADR-278]] executes phase 4 of the de-website refactor (ADR-275 decision 4). A typed `Destination` enum replaces the path-and-query router.
+- **Navigation:** sidebar sections are the roots of a `NavigationStack` in the split view's detail column, and drill-downs push onto it. A typed section history keeps ⌘[ and ⌘] working across sections.
+- **Links:** one `Destination ↔ URL` codec decodes every URL form the app has written and writes one canonical spelling, for `vision://` links, Chart Builder shares and last-route restore.
+- **Admin:** the admin API Inspector is replaced by a typed log of in-process service calls.
+- **Query parsing:** the Node `querystring` port becomes a natively named wire-query codec.
+
+It supersedes the route-authority design of ADR-209/211.
+
+---
+
 ### 2026-12-08: Swift-native engines and vocabulary — no JavaScript left in the native app (accepted)
 
 [[docs/adr/277-swift-native-engines-and-vocabulary|ADR-277]] extends the de-website refactor: phase 5 also renames the JS-cored-but-Swift helpers (`DecimalJS`, `JavaScriptNumber`, …) to native names with behavior-first docs, and phase 6 replaces the one remaining JavaScript engine — the JavaScriptCore-backed `JavaScriptRegExp` for user-authored recipient patterns — with Swift `Regex`, behind a one-time stored-pattern migration that re-compiles every saved pattern and flags behavior differences for review. The parity corpus stays the frozen wire contract, served by natively named codecs. Extends ADR-275 and ADR-276; the owner wants only Swift-native features and patterns in the app.

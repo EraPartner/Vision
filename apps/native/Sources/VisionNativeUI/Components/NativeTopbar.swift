@@ -109,7 +109,7 @@ struct NativeTopbar: View {
         // `<BackgroundQueryIndicator />` is the header's last child, `absolute inset-x-0 bottom-0`:
         // the 2 pt line runs along the bar's bottom edge, not the window's top edge.
         .overlay(alignment: .bottom) {
-            if let inspector = model.apiInspector { BackgroundQueryIndicator(inspector: inspector) }
+            if let calls = model.serviceCalls { BackgroundQueryIndicator(calls: calls) }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Duration.normal), value: scrolled)
         // `transition: opacity var(--duration-normal) var(--ease-glide)`.

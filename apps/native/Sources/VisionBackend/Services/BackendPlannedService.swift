@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// `DomainError` failures, no envelope, no path, no status; the wire parses stay on the
 /// parity envelope.
 public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEditingService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -179,12 +179,4 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     }
 
     // MARK: - The seam's helpers
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 }

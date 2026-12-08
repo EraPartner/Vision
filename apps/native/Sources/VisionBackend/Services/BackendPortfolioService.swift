@@ -11,7 +11,7 @@ public import VisionNativeCore
 /// on the parity envelope.
 public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEditingService,
     RebalanceService, NetWorthService, PortfolioTaxService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let caches: BackendResponseCaches
     private let prices: PricesService
     private let quotes: QuoteRefresher
@@ -469,14 +469,6 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         ("custom", "Custom JSON", "Any JSON endpoint with a configurable price path"),
         ("kinesis", "Kinesis", "Precious metals & commodities (use symbol, e.g. \"KAU_USD\", \"XAU_USD\", \"XAG_USD\")"),
     ]
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 }
 
 private struct PortfolioProviders: Decodable, Sendable {

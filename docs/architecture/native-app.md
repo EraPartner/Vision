@@ -607,6 +607,16 @@ attachment, onboarding and payee/category uploads take the typed file and setup 
 (`ImportUploadsArea.StreamEvent`, `PortfolioImportUploadsArea.StreamEvent`,
 `AiChatService.Event`). The event-stream text and `MultipartParts` stay route-side as the
 frozen wire codec the parity corpus replays.
+Since phase 4 ([[docs/adr/278-typed-destination-navigation]]) the API inspector and its
+transport wrapper are gone. Every `Backend*Service` that runs on the database goes through one
+shared helper (`BackendDatabaseService.call`). The helper maps area failures to `DomainError`
+and records the call in `ServiceCallLog` by service and calling method. `APIClient` records each
+generated operation by its operation id. The admin-mode "Calls" overlay
+(`ServiceCallLogModel`) shows the log; the topbar's refresh cue reads it in every mode. No
+arguments, results, error messages or financial values are recorded. The settings, tags,
+exchange-rate and upload services call the database directly and are not logged yet. The
+in-process router's query parser is `WireQueryCodec` (formerly `NodeQueryString`); its
+behaviour is unchanged.
 The paragraphs below record the port's order, when unported operations still went to Bun.
 The API inspector and the data-session fence sit above it, so both see in-process calls
 too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and

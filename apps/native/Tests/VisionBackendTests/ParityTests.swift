@@ -760,15 +760,15 @@ import VisionNativeCore
         for (input, value) in cases { #expect(JavaScriptInteger.parse(input) == value, "\(input)") }
     }
 
-    /// Node's `querystring.parse`, the parser behind Express 5's `req.query`.
-    @Test func queryParsingMatchesNode() {
+    /// The wire-query codec reads queries as the recorded corpus does.
+    @Test func wireQueryParsingMatchesTheCorpus() {
         let cases: [(String, [String])] = [
             ("=x", ["=x"]), ("&&a", ["a="]), ("a", ["a="]), ("a=%E0%A4&b=%zz", ["a=\u{FFFD}", "b=%zz"]),
             ("a=+1+", ["a= 1 "]), ("a=1=2", ["a=1=2"]), ("=", ["="]), ("a=%", ["a=%"]), ("a=%4", ["a=%4"]),
             ("a=%e2%82%ac", ["a=€"]), ("%61=1", ["a=1"]),
         ]
         for (query, pairs) in cases {
-            #expect(NodeQueryString.parse(query).map { "\($0.name)=\($0.value ?? "")" } == pairs, "\(query)")
+            #expect(WireQueryCodec.parse(query).map { "\($0.name)=\($0.value ?? "")" } == pairs, "\(query)")
         }
     }
 

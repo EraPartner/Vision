@@ -60,8 +60,10 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// The backend base URL native requests use; `nil` until the runtime is ready.
     private(set) var appURL: URL?
     private var hasMadeShellModel = false
-    /// One request log for the app's lifetime, across graph rebuilds, as the web's module store.
-    private let apiInspector = NativeAPIInspectorModel()
+    /// One service-call log for the app's lifetime, across graph rebuilds (ADR-278).
+    private let serviceCalls = ServiceCallLogModel()
+    /// Feeds `serviceCalls` from the shared recorder; started with the first shell model.
+    private var serviceCallFollower: Task<Void, Never>?
     /// Cold CSV, new-transaction and menu intents, retained across graph rebuilds so committed
     /// history and unconsumed intents survive (ADR-210, ADR-211).
     private let nativeIntents = NativeShellIntentCoordinator()
@@ -97,8 +99,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
         let transport = Self.routingTransport()
-        let inspected = NativeAPIInspectorTransport(base: transport, inspector: apiInspector)
-        let fenced = NativeSessionAPITransport(base: inspected, session: session ?? dataSession)
+        let fenced = NativeSessionAPITransport(base: transport, session: session ?? dataSession)
         return APIClient(baseURL: { [weak self] in await self?.appURL }, transport: fenced)
     }
 
@@ -600,7 +601,10 @@ final class ShellController: NSObject, NSWindowDelegate {
         model.reloadPage = { [weak self] in self?.run(.reload) }
         model.sidebarBadges = NativeSidebarBadgesModel(service: Self.shellService())
         model.updates = makeUpdateModel(notices: model.notices)
-        model.apiInspector = apiInspector
+        model.serviceCalls = serviceCalls
+        if serviceCallFollower == nil {
+            serviceCallFollower = Task { [serviceCalls] in await serviceCalls.follow(.shared) }
+        }
         // The document start publishes readiness only after verifying this graph's generation.
         model.setPageZoom(currentPageZoom)
         model.home?.useSharedUpcoming()

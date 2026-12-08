@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// first import served from the in-process areas — typed values in and out, `DomainError`
 /// failures, no envelope and no form body.
 public struct BackendOnboardingService: NativeOnboardingService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -42,14 +42,6 @@ public struct BackendOnboardingService: NativeOnboardingService {
             try ImportUploadsArea.importCsv(
                 session, file: try ImportUploadsArea.uploadedFile(file), bankName: bank, views: views
             ).data.decode(NativeOnboardingImportReceipt.self)
-        }
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
         }
     }
 }

@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// and body parses take the seam's typed values directly (ADR-276), and the streamed import
 /// reads the run's typed events, not SSE text.
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -283,13 +283,5 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
             throw DomainError.internal("the accounts page lost its shape")
         }
         return items
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
     }
 }

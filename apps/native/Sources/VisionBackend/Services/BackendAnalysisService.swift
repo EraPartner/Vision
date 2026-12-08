@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// take their typed options directly and the dynamic bodies cross as values (ADR-276); the
 /// wire parses stay on the parity envelope.
 public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitorsService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let stack: AiChatStack
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -311,14 +311,6 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     private static func monitorUnique<ID: Hashable & RawRepresentable>(_ ids: [ID]) throws where ID.RawValue == String {
         guard Set(ids).count == ids.count, ids.allSatisfy({ UUID(uuidString: $0.rawValue) != nil }) else {
             throw MonitorWire.invalid("ids")
-        }
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
         }
     }
 }

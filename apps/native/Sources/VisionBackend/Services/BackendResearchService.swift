@@ -10,7 +10,7 @@ public import VisionNativeCore
 /// parses stay on the parity envelope.
 public struct BackendResearchService: Sendable, ResearchService, ForecastService,
     ResearchChartBuilderService, DossiersService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let caches: BackendResponseCaches
     private let stack: ResearchStack
     private let mappings: ResearchMappingService
@@ -592,14 +592,6 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             throw ResearchDecode.failure("Invalid dossier picker collection")
         }
         return rows
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
     }
 }
 

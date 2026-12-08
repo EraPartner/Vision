@@ -233,8 +233,8 @@ public struct ShellRootView: View {
         .environment(\.nativeNoticeCenter, model.notices)
         .overlay(alignment: .bottomTrailing) {
             // Hidden under a page dialog or sheet: the pill would sit over its footer buttons.
-            if model.settings.adminMode, !pageModalOpen, let inspector = model.apiInspector {
-                NativeAPIInspectorOverlay(model: inspector).environment(\.visionTheme, theme)
+            if model.settings.adminMode, !pageModalOpen, let calls = model.serviceCalls {
+                ServiceCallLogOverlay(model: calls).environment(\.visionTheme, theme)
             }
         }
         .overlay(alignment: .bottom) {

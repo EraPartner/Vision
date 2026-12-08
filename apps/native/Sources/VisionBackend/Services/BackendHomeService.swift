@@ -269,12 +269,4 @@ public struct BackendHomeService: Sendable, HomeService {
                 .envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
-
-    func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 }

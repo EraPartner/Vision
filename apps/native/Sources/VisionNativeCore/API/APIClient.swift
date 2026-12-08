@@ -127,19 +127,25 @@ public struct APIClient: Sendable {
     private let transport: any APITransport
     private let sharedAIReadFlights = NativeSettingsAIReadFlights()
     private let makeRequestId: @Sendable () -> String
+    private let callLog: ServiceCallLog
 
     /// - Parameters:
     ///   - baseURL: the backend origin, kept as the app's stable origin (ADR-272); `nil` until
     ///     the runtime is ready.
+    ///   - callLog: where each operation is recorded by its operation id (ADR-278).
     public init(
         baseURL: @escaping @Sendable () async -> URL?,
         transport: any APITransport = UnavailableAPITransport(),
-        requestId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+        requestId: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+        callLog: ServiceCallLog = .shared
     ) {
         self.baseURL = baseURL
         self.transport = transport
         self.makeRequestId = requestId
+        self.callLog = callLog
     }
+
+    private static let clientService = "APIClient"
 
     /// `${API_BASE_URL}${endpoint}`: the path is appended to the base URL's path, and query
     /// values are escaped like `URLSearchParams`, so a `+` stays a plus sign.
@@ -197,6 +203,16 @@ public struct APIClient: Sendable {
     ) async throws
         -> APIDataSnapshot<Operation.Response>
     {
+        try await callLog.measure(.clientOperation, service: Self.clientService, operation: Operation.operationId) {
+            try await performUnlogged(operation, preservingMeta: preservingMeta)
+        }
+    }
+
+    private func performUnlogged<Operation: APIOperation>(
+        _ operation: Operation, preservingMeta: Bool
+    ) async throws
+        -> APIDataSnapshot<Operation.Response>
+    {
         let method = Operation.method
         let label = "\(method.rawValue) \(operation.path)"
         guard let base = await baseURL() else { throw APIError.backendUnavailable }
@@ -247,6 +263,14 @@ public struct APIClient: Sendable {
     /// `X-Exported-Count`).
     public func downloadResponse<Operation: APIOperation>(
         _ operation: Operation, fallbackMessage: String = "Export failed"
+    ) async throws -> APIResponse {
+        try await callLog.measure(.clientOperation, service: Self.clientService, operation: Operation.operationId) {
+            try await downloadResponseUnlogged(operation, fallbackMessage: fallbackMessage)
+        }
+    }
+
+    private func downloadResponseUnlogged<Operation: APIOperation>(
+        _ operation: Operation, fallbackMessage: String
     ) async throws -> APIResponse {
         let label = "\(Operation.method.rawValue) \(operation.path)"
         guard let base = await baseURL() else { throw APIError.backendUnavailable }

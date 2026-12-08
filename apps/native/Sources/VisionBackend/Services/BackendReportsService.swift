@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// in-process `ReportsArea` behind its concurrency slots — Swift values in and out,
 /// `DomainError` failures, no envelope, no path, no status.
 public struct BackendReportsService: Sendable, NativeReportService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let render: NativeReportPDFRenderer
 
     public init(dependencies: InProcessBackend.AppDependencies, render: @escaping NativeReportPDFRenderer) {
@@ -29,11 +29,8 @@ public struct BackendReportsService: Sendable, NativeReportService {
         return NativeReportFile(filename: document.filename, pdf: try await render(document))
     }
 
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await ReportSlots.shared.run { try await self.database.run(body) }
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
+    /// Report runs share the area's concurrency slots.
+    func run<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
+        try await ReportSlots.shared.run { () async throws -> Value in try await self.database.run(body) }
     }
 }
