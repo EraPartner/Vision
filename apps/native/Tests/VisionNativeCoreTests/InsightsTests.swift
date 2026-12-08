@@ -916,8 +916,8 @@ struct StatisticsModelTests {
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
         await model.appear(settings: .defaults, link: "/statistics?window=all")
         model.categoryMetric = .income
-        let route = model.pivotDrill(
-            categoryIds: [], period: "2026-09", label: "Synthetic uncategorised", uncategorised: true)
+        let route = DestinationURL.Link(
+            model.pivotDrill(categoryIds: [], period: "2026-09", label: "Synthetic uncategorised", uncategorised: true))
         #expect(route.value("uncategorised") == "true")
         #expect(route.value("transaction_type") == "income")
         #expect(route.value("end_date") == "2026-09-30")
