@@ -43,9 +43,9 @@ enum AiModelsArea {
             let summary = await stack.tuner.profileSummary(model)
             return HandlerResult(data: .object([
                 "model": .string(summary.model),
-                "totalMemoryBytes": JSValue.number(summary.totalMemoryBytes).envelopeValue,
-                "weightBytes": summary.weightBytes.map { JSValue.number($0).envelopeValue } ?? .null,
-                "kvBytesPerToken": summary.kvBytesPerToken.map { JSValue.number($0).envelopeValue } ?? .null,
+                "totalMemoryBytes": WireValue.number(summary.totalMemoryBytes).envelopeValue,
+                "weightBytes": summary.weightBytes.map { WireValue.number($0).envelopeValue } ?? .null,
+                "kvBytesPerToken": summary.kvBytesPerToken.map { WireValue.number($0).envelopeValue } ?? .null,
                 "maxNumCtx": summary.maxNumCtx.map { .int($0) } ?? .null,
             ]))
         }
@@ -63,7 +63,7 @@ enum AiModelsArea {
     static func modelJSON(_ model: OllamaClient.ModelSummary) -> JSONValue {
         .object([
             "name": model.name.map(JSONValue.string) ?? .null,
-            "size": model.size.map { JSValue.number($0).envelopeValue } ?? .null,
+            "size": model.size.map { WireValue.number($0).envelopeValue } ?? .null,
             "family": model.family.map(JSONValue.string) ?? .null,
             "parameterSize": model.parameterSize.map(JSONValue.string) ?? .null,
             "quantization": model.quantization.map(JSONValue.string) ?? .null,

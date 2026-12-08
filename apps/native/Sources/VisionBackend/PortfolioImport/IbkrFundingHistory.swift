@@ -164,12 +164,12 @@ enum IbkrFundingHistory {
             institution: institution.isEmpty ? nil : institution)
     }
 
-    private static func json(_ cell: Cell?) -> JSValue {
+    private static func json(_ cell: Cell?) -> WireValue {
         switch cell {
         case nil: return .null
-        case .text(let value): return .object(JSObject([("type", .string("text")), ("value", .string(value))]))
-        case .number(let value): return .object(JSObject([("type", .string("number")), ("value", .string(value))]))
-        case .boolean(let value): return .object(JSObject([("type", .string("boolean")), ("value", .bool(value))]))
+        case .text(let value): return .object(WireObject([("type", .string("text")), ("value", .string(value))]))
+        case .number(let value): return .object(WireObject([("type", .string("number")), ("value", .string(value))]))
+        case .boolean(let value): return .object(WireObject([("type", .string("boolean")), ("value", .bool(value))]))
         }
     }
 
@@ -202,12 +202,12 @@ enum IbkrFundingHistory {
                     throw fail("contains duplicate funding references")
                 }
                 accounts.insert(Array(facts.account.utf16))
-                let rawData = JSValue.object(
-                    JSObject([
+                let rawData = WireValue.object(
+                    WireObject([
                         ("schema", .string("ibkr_funding_workbook_row")), ("version", .number(1)),
                         ("source_file_hash", .string(source.sourceFileHash)), ("source_format", .string(source.sourceFormat)),
                         ("sheet", .string(source.name)), ("header_row", .number(1)), ("row_number", .number(Double(index + 1))),
-                        ("columns", .array(header.map(JSValue.string))), ("cells", .array(cells.map(json))),
+                        ("columns", .array(header.map(WireValue.string))), ("cells", .array(cells.map(json))),
                     ])
                 ).jsonText
                 guard rawData.utf8.count <= 100_000 else { throw fail("contains a row exceeding the retained size limit") }

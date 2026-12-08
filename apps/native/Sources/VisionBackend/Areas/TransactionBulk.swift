@@ -47,17 +47,17 @@ enum TransactionBulkArea {
     /// `bulkTagSchema`: `transaction_ids` answers every failure shape with its one custom
     /// message; the slug arrays default to empty. A type-mismatch issue is fatal in zod 4 —
     /// it skips the superRefine; a length issue does not.
-    static func tagBody(_ request: InProcessRequest) throws -> (ids: [JSValue], add: [JSValue], remove: [JSValue]) {
-        try tagBody(try RequestBody.parseJavaScript(request.body))
+    static func tagBody(_ request: InProcessRequest) throws -> (ids: [WireValue], add: [WireValue], remove: [WireValue]) {
+        try tagBody(try RequestBody.parseWire(request.body))
     }
 
     /// The tag body's typed crossing (ADR-276): the native service hands the encoded body's
     /// value to the same parse — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func tagBody(_ body: JSValue?) throws -> (ids: [JSValue], add: [JSValue], remove: [JSValue]) {
+    static func tagBody(_ body: WireValue?) throws -> (ids: [WireValue], add: [WireValue], remove: [WireValue]) {
         guard case .object(let object)? = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         var issues: [String] = []
         var fatal = false
@@ -74,8 +74,8 @@ enum TransactionBulkArea {
 
         let badSlugs = "add_slugs must be an array of up to 50 slugs"
         let badRemove = "remove_slugs must be an array of up to 50 slugs"
-        var add: [JSValue] = []
-        var remove: [JSValue] = []
+        var add: [WireValue] = []
+        var remove: [WireValue] = []
         if let value = object["add_slugs"] {
             if case .array(let slugs) = value {
                 if slugs.count > 50 { issues.append("add_slugs: \(badSlugs)") }
@@ -117,7 +117,7 @@ enum TransactionBulkArea {
 
     /// The bulk tag over its typed lists (ADR-276): the native service hands the ids and
     /// slugs as values; the parity envelope keeps the body parse above.
-    static func tag(_ session: BackendSession, ids: [JSValue], add: [JSValue], remove: [JSValue]) throws -> HandlerResult {
+    static func tag(_ session: BackendSession, ids: [WireValue], add: [WireValue], remove: [WireValue]) throws -> HandlerResult {
         let idValues = ids
         let addSlugs = add
         let removeSlugs = remove
@@ -142,11 +142,11 @@ enum TransactionBulkArea {
         if !addSlugs.isEmpty {
             let rows = try session.rows(
                 "SELECT id, slug FROM tags WHERE slug IN (SELECT value FROM json_each(?)) AND is_active = 1",
-                [.text(JSValue.array(addSlugs).jsonText)])
+                [.text(WireValue.array(addSlugs).jsonText)])
             var found: [String: Int] = [:]
             for row in rows { found[try row.text("slug")] = try row.integerId("id") }
             for slug in addSlugs {
-                if let id = found[slug.javaScriptString] { addTagIds.append(id) } else {
+                if let id = found[slug.wireString] { addTagIds.append(id) } else {
                     unknown.append(AccountsArea.looseText(slug))
                 }
             }
@@ -154,11 +154,11 @@ enum TransactionBulkArea {
         if !removeSlugs.isEmpty {
             let rows = try session.rows(
                 "SELECT id, slug FROM tags WHERE slug IN (SELECT value FROM json_each(?))",
-                [.text(JSValue.array(removeSlugs).jsonText)])
+                [.text(WireValue.array(removeSlugs).jsonText)])
             var found: [String: Int] = [:]
             for row in rows { found[try row.text("slug")] = try row.integerId("id") }
             for slug in removeSlugs {
-                if let id = found[slug.javaScriptString] { removeTagIds.append(id) } else {
+                if let id = found[slug.wireString] { removeTagIds.append(id) } else {
                     unknown.append(AccountsArea.looseText(slug))
                 }
             }
@@ -167,7 +167,7 @@ enum TransactionBulkArea {
             throw BackendHTTPError.validation("Unknown or inactive tags: \(unknown.joined(separator: ", "))")
         }
 
-        let txIdsText = JSValue.array(txIds.map { .int($0) }).jsonText
+        let txIdsText = WireValue.array(txIds.map { .int($0) }).jsonText
         let outcome = try session.transaction { () -> (Int, Int, Int) in
             var affected: Set<Int> = []
             var added = 0
@@ -179,7 +179,7 @@ enum TransactionBulkArea {
                     SELECT t.value, g.value FROM json_each(?) AS t CROSS JOIN json_each(?) AS g
                     WHERE true ON CONFLICT DO NOTHING RETURNING transaction_id
                     """, [.text(txIdsText),
-                          .text(JSValue.array(addTagIds.map { .int($0) }).jsonText)])
+                          .text(WireValue.array(addTagIds.map { .int($0) }).jsonText)])
                 added = rows.count
                 for row in rows { affected.insert(try row.integerId("transaction_id")) }
             }
@@ -191,7 +191,7 @@ enum TransactionBulkArea {
                       AND tag_id IN (SELECT value FROM json_each(?))
                     RETURNING transaction_id
                     """, [.text(txIdsText),
-                          .text(JSValue.array(removeTagIds.map { .int($0) }).jsonText)])
+                          .text(WireValue.array(removeTagIds.map { .int($0) }).jsonText)])
                 removed = rows.count
                 for row in rows { affected.insert(try row.integerId("transaction_id")) }
             }
@@ -208,22 +208,22 @@ enum TransactionBulkArea {
 
     /// The bulk body's raw object (`z.preprocess((body) => body ?? {})` then `z.object`): the
     /// ids, the filter and `expected_count` read as the TypeScript schema leaves them.
-    static func bulkBody(_ request: InProcessRequest) throws -> (raw: JSObject, ids: JSValue?, filter: JSValue?, expected: JSValue?) {
-        try bulkBody(try RequestBody.parseJavaScript(request.body))
+    static func bulkBody(_ request: InProcessRequest) throws -> (raw: WireObject, ids: WireValue?, filter: WireValue?, expected: WireValue?) {
+        try bulkBody(try RequestBody.parseWire(request.body))
     }
 
     /// The bulk body's typed crossing (ADR-276): the native service hands the encoded
     /// selector's value to the same read — no JSON text; the parity envelope keeps the byte
     /// parse above.
-    static func bulkBody(_ body: JSValue?) throws -> (raw: JSObject, ids: JSValue?, filter: JSValue?, expected: JSValue?) {
+    static func bulkBody(_ body: WireValue?) throws -> (raw: WireObject, ids: WireValue?, filter: WireValue?, expected: WireValue?) {
         // `z.preprocess((body) => body ?? {})`: no body or a JSON null is an empty
         // selector, which the selector validation answers.
         guard let body else {
-            return (JSObject(), nil, nil, nil)
+            return (WireObject(), nil, nil, nil)
         }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body.zodTypeName)")
+                "Invalid input: expected object, received \(body.validationTypeName)")
         }
         return (object, object["ids"], object["filter"], object["expected_count"])
     }
@@ -234,7 +234,7 @@ enum TransactionBulkArea {
         guard !txIds.isEmpty else { return }
         let ownership = try session.rows(
             "SELECT id, account_id FROM transactions WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
-            [.text(JSValue.array(txIds.map { .int($0) }).jsonText)])
+            [.text(WireValue.array(txIds.map { .int($0) }).jsonText)])
         var accountIds = Set<Int>()
         for row in ownership {
             if let account = try row.optionalInt64("account_id") { accountIds.insert(Int(account)) }
@@ -242,7 +242,7 @@ enum TransactionBulkArea {
         guard !accountIds.isEmpty else { return }
         let accounts = try session.rows(
             "SELECT id, is_active FROM accounts WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
-            [.text(JSValue.array(accountIds.sorted().map { .int($0) }).jsonText)])
+            [.text(WireValue.array(accountIds.sorted().map { .int($0) }).jsonText)])
         if accounts.count != accountIds.count
             || accounts.contains(where: { (try? $0.bool("is_active")) != true })
         {
@@ -256,12 +256,12 @@ enum TransactionBulkArea {
     /// `bulkUpdateBodySchema`'s `fields`: strict presence-driven validation (no coercion), the
     /// sanitized object non-empty, and the one message per field the schema answers.
     // lint:allow raw-id the fields ride as the plain numbers the TypeScript schema parses
-    static func updateFields(_ raw: JSValue?) throws -> (categoryId: JSValue?, recipientId: Int?, isActive: Bool?) {
+    static func updateFields(_ raw: WireValue?) throws -> (categoryId: WireValue?, recipientId: Int?, isActive: Bool?) {
         guard let raw, case .object(let object) = raw else {
             throw BackendHTTPError.validation(
                 "`fields` must be an object with at least one updatable property")
         }
-        var categoryId: JSValue?
+        var categoryId: WireValue?
         // lint:allow raw-id the recipient id rides as the plain number the schema parses
         var recipientId: Int?
         var isActive: Bool?
@@ -303,13 +303,13 @@ enum TransactionBulkArea {
 
     /// `bulkUpdateTransactions`: FK checks up front, one shared SET in one write transaction.
     static func update(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        try update(session, body: try RequestBody.parseJavaScript(request.body))
+        try update(session, body: try RequestBody.parseWire(request.body))
     }
 
     /// The bulk update over the typed selector's value (ADR-276): the native service hands
     /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func update(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+    static func update(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let body = try bulkBody(body)
         let fields = try updateFields(body.raw["fields"])
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
@@ -352,7 +352,7 @@ enum TransactionBulkArea {
             arguments.append(.integer(flag ? 1 : 0))
         }
         sets.append("updated_at = now()")
-        let txText = JSValue.array(txIds.map { .int($0) }).jsonText
+        let txText = WireValue.array(txIds.map { .int($0) }).jsonText
         let updated = try session.transaction { () -> Int in
             if fields.isActive != nil { try TransactionBulkArea.lockAccounts(session, txIds) }
             return try session.rows(
@@ -373,19 +373,19 @@ enum TransactionBulkArea {
     /// `bulkDeleteTransactions`: the planned-execution guard and the hard delete in one write
     /// transaction, with the attachment files removed best-effort after the commit.
     static func delete(_ session: BackendSession, request: InProcessRequest, root: String?) throws -> HandlerResult {
-        try delete(session, body: try RequestBody.parseJavaScript(request.body), root: root)
+        try delete(session, body: try RequestBody.parseWire(request.body), root: root)
     }
 
     /// The bulk delete over the typed selector's value (ADR-276): the native service hands
     /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func delete(_ session: BackendSession, body: JSValue?, root: String?) throws -> HandlerResult {
+    static func delete(_ session: BackendSession, body: WireValue?, root: String?) throws -> HandlerResult {
         let body = try bulkBody(body)
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
             session, ids: body.ids, filter: body.filter, allowEmpty: expected != nil)
 
-        let txText = JSValue.array(txIds.map { .int($0) }).jsonText
+        let txText = WireValue.array(txIds.map { .int($0) }).jsonText
         let paths = try session.rows(
             "SELECT stored_path FROM attachments WHERE transaction_id IN (SELECT value FROM json_each(?))",
             [.text(txText)]).compactMap { try? $0.optionalText("stored_path") }

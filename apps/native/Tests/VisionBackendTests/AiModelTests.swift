@@ -41,7 +41,7 @@ import Testing
     }
 
     /// `getContextTuner`'s `loadProfile` inputs: one llama model's GGUF metadata and size.
-    private static let llamaInfo = JSObject([
+    private static let llamaInfo = WireObject([
         ("general.architecture", .string("llama")),
         ("llama.block_count", .int(32)),
         ("llama.context_length", .int(131_072)),
@@ -85,7 +85,7 @@ import Testing
     @Test func modelFitSummary() async throws {
         let stub = Stubbed(answers: [
             "/api/tags": Self.tags(4_000_000_000),
-            "/api/show": "{\"model_info\":\(JSValue.object(Self.llamaInfo).jsonText)}",
+            "/api/show": "{\"model_info\":\(WireValue.object(Self.llamaInfo).jsonText)}",
         ])
         let stack = AiChatStack(fetcher: stub, totalMemoryBytes: 16_000_000_000)
         let summary = await stack.tuner.profileSummary("llama3.1:8b")
@@ -105,15 +105,15 @@ import Testing
         let tuner = ContextTuner(
             loadProfile: { _ in ContextTuner.profileFromModelInfo(Self.llamaInfo, weightBytes: 4_000_000_000) },
             totalMemoryBytes: 16_000_000_000, fixedNumCtx: nil)
-        let messages: JSValue = .array([
-            .object(JSObject([("role", .string("user")), ("content", .string(String(repeating: "x", count: 5_000)))])),
+        let messages: WireValue = .array([
+            .object(WireObject([("role", .string("user")), ("content", .string(String(repeating: "x", count: 5_000)))])),
         ])
         let first = await tuner.choose("llama3.1:8b", messages, nil)
         // 5000 chars / 3.5 = ~1429 tokens, * 1.15 + 1024 ≈ 2667 → the 4k bucket.
         #expect(first.numCtx == 4_096)
         #expect(first.overflow == false)
-        let bigger: JSValue = .array([
-            .object(JSObject([("role", .string("user")), ("content", .string(String(repeating: "x", count: 20_000)))])),
+        let bigger: WireValue = .array([
+            .object(WireObject([("role", .string("user")), ("content", .string(String(repeating: "x", count: 20_000)))])),
         ])
         let second = await tuner.choose("llama3.1:8b", bigger, nil)
         // ~5700 + 1024 ≈ 6727 → the 8k bucket, and the loaded window never steps down.

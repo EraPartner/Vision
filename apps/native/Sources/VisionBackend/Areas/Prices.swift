@@ -176,16 +176,16 @@ enum PricesArea {
             cachedPrices: Dictionary(uniqueKeysWithValues: toRefresh.map { ($0.id, $0.currentPrice ?? 0) }))
 
         // The collection loop: sources for the whole detailed map, one UPDATE for the live tiers.
-        var pricesJSON = JSObject()
-        var priceSourcesJSON = JSObject()
+        var pricesJSON = WireObject()
+        var priceSourcesJSON = WireObject()
         var rowsJSON = ""
         for entry in detailed.entries {
             if entry.price.isNaN { continue }
-            pricesJSON[String(entry.id)] = JSValue.number(entry.price)
+            pricesJSON[String(entry.id)] = WireValue.number(entry.price)
             priceSourcesJSON[String(entry.id)] = .string(entry.source)
             if entry.source != "cached" && entry.source != "historical_fallback" {
-                let row = "{\"id\":\(entry.id),\"current_price\":\(JSValue.string(SQLArguments.javaScriptText(entry.price)).jsonText)"
-                    + ",\"price_updated_at\":\(JSValue.string(now.text).jsonText)}"
+                let row = "{\"id\":\(entry.id),\"current_price\":\(WireValue.string(SQLArguments.wireText(entry.price)).jsonText)"
+                    + ",\"price_updated_at\":\(WireValue.string(now.text).jsonText)}"
                 rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
             }
         }
@@ -203,13 +203,13 @@ enum PricesArea {
                 return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
             }
         }
-        let body = JSObject([
+        let body = WireObject([
             ("updated", .number(Double(updated))),
             ("total", .number(Double(toRefresh.count))),
             ("prices", .object(pricesJSON)),
             ("priceSources", .object(priceSourcesJSON)),
         ])
-        return HandlerResult(data: JSValue.object(body).envelopeValue)
+        return HandlerResult(data: WireValue.object(body).envelopeValue)
     }
 
     // MARK: - fetchLivePricesDetailed
@@ -409,7 +409,7 @@ enum PricesArea {
             let url = URL(string: "\(binanceBase)/api/v3/ticker/price"),
             let response = try? await service.fetcher.get(url, timeout: timeouts.binance),
             response.ok,
-            let payload = JSValue.parse(response.body)
+            let payload = WireValue.parse(response.body)
         else { return [:] }
         var quotes: [String: PriceProviders.Quote] = [:]
         for (symbol, quote) in PriceProviders.binanceQuotes(payload, ids: ids) {
@@ -498,11 +498,11 @@ enum PricesArea {
                 defaultTimeframe: kinesisDefaultTimeframe, defaultFromDate: kinesisDefaultFromDate)
             guard !config.symbol.isEmpty,
                 let url = URL(
-                    string: "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(SQLArguments.javaScriptText(config.timeframe))&fromDate=\(config.fromDate)")
+                    string: "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(SQLArguments.wireText(config.timeframe))&fromDate=\(config.fromDate)")
             else { return nil }
             guard let response = try? await service.fetcher.get(url, timeout: timeouts.kinesis),
                 response.ok,
-                let payload = JSValue.parse(response.body)
+                let payload = WireValue.parse(response.body)
             else { return nil }
             guard let usdPrice = PriceProviders.kinesisLatest(payload, symbol: config.symbol),
                 PriceHistory.isValid(usdPrice)
@@ -566,7 +566,7 @@ enum PricesArea {
     static func latestConvert(
         _ amount: Double, _ source: String, _ target: String, _ rates: [String: PrecisionDecimal]
     ) -> Double? {
-        guard let decimal = try? PrecisionDecimal.from(SQLArguments.javaScriptText(amount)),
+        guard let decimal = try? PrecisionDecimal.from(SQLArguments.wireText(amount)),
             let converted = try? AccountsArea.convert(decimal, from: source, to: target, rates: rates)
         else { return nil }
         return converted.toNumber
@@ -578,7 +578,7 @@ enum PricesArea {
         let message: String
     }
 
-    static func fetchJSON(_ url: String, service: PricesService) async throws -> JSValue {
+    static func fetchJSON(_ url: String, service: PricesService) async throws -> WireValue {
         var current = url
         for hop in 0...3 {
             try await service.fetcher.preflight()
@@ -599,7 +599,7 @@ enum PricesArea {
                 continue
             }
             guard response.ok else { throw UpstreamError(message: "HTTP \(response.status)") }
-            guard let data = JSValue.parse(response.body) else {
+            guard let data = WireValue.parse(response.body) else {
                 throw UpstreamError(message: "The payload is not JSON")
             }
             return data
@@ -663,7 +663,7 @@ enum PricesArea {
     /// JavaScript reads NaN from, mean "no bound" (`fetchHistoricalPrices`' own re-read).
     static func queryMs(_ request: InProcessRequest, _ name: String) -> Double? {
         guard let raw = request.query(name) else { return nil }
-        let number = JSValue.string(raw).javaScriptNumber
+        let number = WireValue.string(raw).wireNumber
         return number.isFinite ? number : nil
     }
 
@@ -687,12 +687,12 @@ enum PricesArea {
         }
 
         let stale = try PriceHistory.needsRefresh(
-            PriceHistory.jsPoints(cached), from: from.map(JSValue.number), to: to.map(JSValue.number))
+            PriceHistory.wirePoints(cached), from: from.map(WireValue.number), to: to.map(WireValue.number))
         if !force && !stale {
             if provider == "kinesis" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
                 let sanitized = PriceProviders.sanitizingKinesisSpikes(cached)
                 let changed = PriceHistory.changedPrices(
-                    PriceHistory.jsPoints(cached), PriceHistory.jsPoints(sanitized))
+                    PriceHistory.wirePoints(cached), PriceHistory.wirePoints(sanitized))
                 if changed > 0 {
                     _ = try? await database.run { session in
                         try storePoints(session, investment.id, sanitized, "kinesis")
@@ -739,7 +739,7 @@ enum PricesArea {
                     let klines = try await binanceKlines(symbol, start: startMs, end: endMs, service: service)
                     var bare: [PricePoint] = []
                     for kline in klines {
-                        let timestamp = kline.first?.javaScriptNumber ?? .nan
+                        let timestamp = kline.first?.wireNumber ?? .nan
                         let price = kline.count > 4 ? PriceHistory.number(kline[4]) : nil
                         if timestamp.isFinite, PriceHistory.isValid(price), let price {
                             bare.append(PricePoint(timestampMs: timestamp, price: price))
@@ -762,14 +762,14 @@ enum PricesArea {
                 investment.settings,
                 defaultTimeframe: kinesisDefaultTimeframe, defaultFromDate: kinesisDefaultFromDate)
             guard !config.symbol.isEmpty else { return filter(cached, from: from, to: to) }
-            let cacheKey = "kinesis-history:\(config.symbol):\(SQLArguments.javaScriptText(config.timeframe))"
+            let cacheKey = "kinesis-history:\(config.symbol):\(SQLArguments.wireText(config.timeframe))"
             var points = service.cached(cacheKey, now: now)?.points
             if points == nil {
                 guard let url = URL(
-                    string: "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(SQLArguments.javaScriptText(config.timeframe))&fromDate=\(config.fromDate)"),
+                    string: "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(SQLArguments.wireText(config.timeframe))&fromDate=\(config.fromDate)"),
                     let response = try? await service.fetcher.get(url, timeout: timeouts.kinesis),
                     response.ok,
-                    let payload = JSValue.parse(response.body)
+                    let payload = WireValue.parse(response.body)
                 else { return filter(cached, from: from, to: to) }
                 points = PriceProviders.kinesisTrendline(payload.objectValue?[config.symbol])
                 service.store(
@@ -807,7 +807,7 @@ enum PricesArea {
 
     /// `filterPointsByRange(points, { fromMs, toMs })`.
     static func filter(_ points: [PricePoint], from: Double?, to: Double?) -> [PricePoint] {
-        PriceHistory.filter(points, from: from.map(JSValue.number), to: to.map(JSValue.number))
+        PriceHistory.filter(points, from: from.map(WireValue.number), to: to.map(WireValue.number))
     }
 
     /// The Binance symbol of a historical window (`(provider_id || "").trim().toUpperCase()`,
@@ -821,12 +821,12 @@ enum PricesArea {
 
     /// `normalizeHistoryPoints` of a `chart()` answer's bars (`fetchHistoricalPrices`' Yahoo
     /// branch): one point per bar that survives validation.
-    static func chartPoints(_ payload: JSValue) throws -> [PricePoint] {
+    static func chartPoints(_ payload: WireValue) throws -> [PricePoint] {
         guard case .array(let bars)? = payload.objectValue?["quotes"] else { return [] }
         var points: [PricePoint] = []
         for bar in bars {
             guard let fields = bar.objectValue else { continue }
-            let timestamp = fields["date"]?.javaScriptNumber ?? .nan
+            let timestamp = fields["date"]?.wireNumber ?? .nan
             let price = PriceHistory.number(fields["close"])
             if timestamp.isFinite, PriceHistory.isValid(price), let price {
                 points.append(PricePoint(timestampMs: timestamp, price: price))
@@ -839,26 +839,26 @@ enum PricesArea {
     /// 1000-row answer limit.
     static func binanceKlines(
         _ symbol: String, start: Double, end: Double, service: PricesService
-    ) async throws -> [[JSValue]] {
-        var collected: [[JSValue]] = []
+    ) async throws -> [[WireValue]] {
+        var collected: [[WireValue]] = []
         var cursor = start
         for _ in 0..<30 {
             let url = "\(binanceBase)/api/v3/klines?symbol=\(requestEncoded(symbol))&interval=1d"
-                + "&startTime=\(SQLArguments.javaScriptText(cursor))&endTime=\(SQLArguments.javaScriptText(end))&limit=1000"
+                + "&startTime=\(SQLArguments.wireText(cursor))&endTime=\(SQLArguments.wireText(end))&limit=1000"
             guard let fetchURL = URL(string: url),
                 let response = try? await service.fetcher.get(fetchURL, timeout: timeouts.binance)
             else { throw UpstreamError(message: "fetch failed: \(url)") }
             guard response.ok else {
                 throw UpstreamError(message: "Binance API error: \(response.status)")
             }
-            guard let data = JSValue.parse(response.body)?.arrayValue else { return collected }
+            guard let data = WireValue.parse(response.body)?.arrayValue else { return collected }
             if data.isEmpty { return collected }
             collected += data.compactMap { row in
                 if case .array(let kline) = row { return kline }
                 return nil
             }
             if data.count < 1000 { return collected }
-            let lastOpen = data.last?.arrayValue?.first?.javaScriptNumber ?? .nan
+            let lastOpen = data.last?.arrayValue?.first?.wireNumber ?? .nan
             guard lastOpen.isFinite else { return collected }
             let next = lastOpen + PriceHistory.dayMs
             if next > end { return collected }
@@ -916,7 +916,7 @@ enum PricesArea {
     ) throws -> [String: [(day: String, rate: Double)]] {
         let unique = currencies.map { AccountsArea.storedCurrencyCode($0) }.filter { $0 != "EUR" }
         guard !unique.isEmpty else { return [:] }
-        let codes = JSValue.array(unique.map { .string($0) }).jsonText
+        let codes = WireValue.array(unique.map { .string($0) }).jsonText
         let rows = try session.rows(
             """
             SELECT currency_code, CAST(rate_date AS TEXT) AS rate_date, rate_to_eur FROM exchange_rates \
@@ -1036,7 +1036,7 @@ enum PricesArea {
         for point in normalized {
             guard let day = try PriceHistory.dateOnly(point.timestampMs), PriceHistory.isValid(point.price)
             else { continue }
-            let row = "{\"d\":\(JSValue.string(day).jsonText),\"p\":\(JSValue.string(SQLArguments.javaScriptText(point.price)).jsonText)}"
+            let row = "{\"d\":\(WireValue.string(day).jsonText),\"p\":\(WireValue.string(SQLArguments.wireText(point.price)).jsonText)}"
             rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
         }
         guard !rowsJSON.isEmpty else { return }
@@ -1057,10 +1057,10 @@ enum PricesArea {
 }
 
 extension PriceHistory {
-    /// The `PricePoint[]` a caller passes to a JSValue-taking helper of the pure core.
-    static func jsPoints(_ points: [PricePoint]) -> JSValue {
+    /// The `PricePoint[]` a caller passes to a WireValue-taking helper of the pure core.
+    static func wirePoints(_ points: [PricePoint]) -> WireValue {
         .array(points.map { point in
-            .object(JSObject([("timestampMs", .number(point.timestampMs)), ("price", .number(point.price))]))
+            .object(WireObject([("timestampMs", .number(point.timestampMs)), ("price", .number(point.price))]))
         })
     }
 }

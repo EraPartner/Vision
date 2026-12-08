@@ -90,7 +90,7 @@ enum PortfolioSummaryService {
         out.adjustmentKind = try? row.optionalText("adjustment_kind")
         out.basisPolicy = try? row.optionalText("basis_policy")
         if let hashes = try? row.optionalText("eligible_source_record_hashes::json"), !hashes.isEmpty,
-            case .array(let items)? = JSValue.parse(Data(hashes.utf8))
+            case .array(let items)? = WireValue.parse(Data(hashes.utf8))
         {
             out.eligibleSourceRecordHashes = items.map { item -> String? in
                 if case .string(let value) = item { return value }
@@ -277,7 +277,7 @@ enum PortfolioSummaryService {
                 investment, byId[id] ?? [], opts: options)
             // `round2`, the summary field's emission: Number(toString of 2dp half-even).
             let roundedText = core.core.converted.currentValue.toDecimalPlaces(2, .halfEven)
-                .javaScriptString
+                .wireString
             let rounded = NumberText.fromString(roundedText)
             holdings.append(
                 Holding(
@@ -293,6 +293,6 @@ enum PortfolioSummaryService {
             computedAt: computedAt,
             holdings: holdings,
             totalPortfolioValue: NumberText.fromString(
-                total.toDecimalPlaces(2, .halfEven).javaScriptString))
+                total.toDecimalPlaces(2, .halfEven).wireString))
     }
 }

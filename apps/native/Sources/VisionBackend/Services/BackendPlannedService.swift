@@ -42,7 +42,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
             try PlannedArea.update(
-                session, id: id, fields: JSObject([("is_active", .bool(isActive))]))
+                session, id: id, fields: WireObject([("is_active", .bool(isActive))]))
                 .data.decode(OpenAPI.PlannedTransaction.self)
         }
     }
@@ -165,8 +165,8 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = JSValue(value)
-            let expectedJSON = JSValue(expected)
+            let valueJSON = WireValue(value)
+            let expectedJSON = WireValue(expected)
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)

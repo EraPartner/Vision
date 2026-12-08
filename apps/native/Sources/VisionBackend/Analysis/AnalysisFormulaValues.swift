@@ -31,7 +31,7 @@ enum NonFiniteDecimal: Equatable, Sendable {
 enum FormulaValue: Equatable, Sendable {
     case decimal(PrecisionDecimal)
     case nonFinite(NonFiniteDecimal)
-    case json(JSValue)
+    case json(WireValue)
 
     static let null = FormulaValue.json(.null)
 
@@ -55,9 +55,9 @@ enum FormulaSemantics {
     static func string(_ value: FormulaValue?) -> String {
         switch value {
         case nil: return "undefined"
-        case .decimal(let decimal)?: return decimal.javaScriptString
+        case .decimal(let decimal)?: return decimal.wireString
         case .nonFinite(let special)?: return special.text
-        case .json(let json)?: return json.javaScriptString
+        case .json(let json)?: return json.wireString
         }
     }
 
@@ -67,7 +67,7 @@ enum FormulaSemantics {
         case nil: return .nan
         case .decimal(let decimal)?: return decimal.toNumber
         case .nonFinite(let special)?: return special.number
-        case .json(let json)?: return json.javaScriptNumber
+        case .json(let json)?: return json.wireNumber
         }
     }
 
@@ -75,12 +75,12 @@ enum FormulaSemantics {
     private static func valueText(_ value: FormulaValue) -> String {
         switch value {
         // `JSON.stringify` of a Decimal is its `toJSON()` string, quoted.
-        case .decimal(let decimal): return JSValue.string(decimal.javaScriptString).jsonText
-        case .nonFinite(let special): return JSValue.string(special.text).jsonText
+        case .decimal(let decimal): return WireValue.string(decimal.wireString).jsonText
+        case .nonFinite(let special): return WireValue.string(special.text).jsonText
         case .json(let json):
             switch json {
             case .array, .object: return json.jsonText
-            case .null, .bool, .number, .string: return json.javaScriptString
+            case .null, .bool, .number, .string: return json.wireString
             }
         }
     }
@@ -103,7 +103,7 @@ enum FormulaSemantics {
     }
 
     /// `Boolean(value)` for a JSON value; `nil` is `undefined`.
-    static func truthy(_ value: JSValue?) -> Bool {
+    static func truthy(_ value: WireValue?) -> Bool {
         switch value {
         case nil, .null?: return false
         case .bool(let flag)?: return flag
@@ -142,7 +142,7 @@ enum FormulaSemantics {
     /// `left === right` for JSON values (`nil` is `undefined`). Objects and arrays compare by
     /// identity in JavaScript, which parsed JSON never shares: `objectsEqual` says what two
     /// of them are here.
-    static func strictlyEqual(_ left: JSValue?, _ right: JSValue?, objectsEqual: Bool = false) -> Bool {
+    static func strictlyEqual(_ left: WireValue?, _ right: WireValue?, objectsEqual: Bool = false) -> Bool {
         switch (left, right) {
         case (nil, nil), (.null?, .null?): return true
         case (.bool(let a)?, .bool(let b)?): return a == b
@@ -158,13 +158,13 @@ enum FormulaSemantics {
         case number(Double)
 
         /// `ToPrimitive(value, number)`.
-        init(_ value: JSValue) {
+        init(_ value: WireValue) {
             switch value {
             case .null: self = .number(0)
             case .bool(let flag): self = .number(flag ? 1 : 0)
             case .number(let number): self = .number(number)
             case .string(let text): self = .text(text)
-            case .array, .object: self = .text(value.javaScriptString)
+            case .array, .object: self = .text(value.wireString)
             }
         }
 
@@ -224,8 +224,8 @@ enum FormulaSemantics {
 
     /// The number of distinct values as a JavaScript `Set` counts them. Objects and arrays
     /// are each their own value.
-    static func distinctCount(_ values: [JSValue?]) -> Int {
-        var seen: [JSValue?] = []
+    static func distinctCount(_ values: [WireValue?]) -> Int {
+        var seen: [WireValue?] = []
         var count = 0
         for value in values {
             switch value {
@@ -241,7 +241,7 @@ enum FormulaSemantics {
     }
 
     /// `typeof value === "string" && /^[A-Z]{3}$/.test(value)`.
-    static func isCurrencyCode(_ value: JSValue?) -> Bool {
+    static func isCurrencyCode(_ value: WireValue?) -> Bool {
         guard case .string(let text)? = value else { return false }
         let units = Array(text.utf16)
         return units.count == 3 && units.allSatisfy { $0 >= 0x41 && $0 <= 0x5A }

@@ -41,12 +41,12 @@ enum HouseholdMigration {
             + spouseKeys)
     private static let primaryActivityID = "act_A_1"
     private static let spouseActivityID = "act_B_1"
-    private static let netAmountKind = JSValue.string(HouseholdActivityKind.netProfessionalAmount.rawValue)
-    private static let marriedJoint = JSValue.string("married_joint")
-    private static let actualMethod = JSValue.string(ExpenseMethod.actual.rawValue)
-    private static let zero = JSValue.number(0)
+    private static let netAmountKind = WireValue.string(HouseholdActivityKind.netProfessionalAmount.rawValue)
+    private static let marriedJoint = WireValue.string("married_joint")
+    private static let actualMethod = WireValue.string(ExpenseMethod.actual.rawValue)
+    private static let zero = WireValue.number(0)
 
-    private static func activityKind(employment: JSValue?, selfEmployedKind: JSValue?) -> HouseholdActivityKind {
+    private static func activityKind(employment: WireValue?, selfEmployedKind: WireValue?) -> HouseholdActivityKind {
         switch employment?.stringValue {
         case "employee": return .employee
         case "civil_servant": return .civilServant
@@ -72,29 +72,29 @@ enum HouseholdMigration {
     }
 
     /// `num(value)`: a finite number, otherwise 0.
-    static func finite(_ value: JSValue?) -> Double {
+    static func finite(_ value: WireValue?) -> Double {
         if case .number(let number)? = value, number.isFinite { return number }
         return 0
     }
 
-    private static func number(_ value: JSValue?) -> JSValue { .number(finite(value)) }
+    private static func number(_ value: WireValue?) -> WireValue { .number(finite(value)) }
 
-    private static func copyDefined(_ target: inout JSObject, _ source: JSObject, _ keys: [String]) {
+    private static func copyDefined(_ target: inout WireObject, _ source: WireObject, _ keys: [String]) {
         for key in keys {
             if let value = source[key] { target[key] = value }
         }
     }
 
-    private static func object(_ pairs: [(String, JSValue)]) -> JSValue { .object(JSObject(pairs)) }
+    private static func object(_ pairs: [(String, WireValue)]) -> WireValue { .object(WireObject(pairs)) }
 
-    private static func expenseChoice(method: JSValue?, actualAmount: JSValue?) -> JSValue {
+    private static func expenseChoice(method: WireValue?, actualAmount: WireValue?) -> WireValue {
         object([
             ("method", .string(method == actualMethod ? ExpenseMethod.actual.rawValue : ExpenseMethod.lumpSum.rawValue)),
             ("actualAmount", number(actualAmount)),
         ])
     }
 
-    private static func legacySpouse(_ profile: JSObject) -> JSValue {
+    private static func legacySpouse(_ profile: WireObject) -> WireValue {
         object([
             ("id", .string("B")), ("isDisabled", .bool(profile.flag("isSpouseDisabled"))),
             (
@@ -106,7 +106,7 @@ enum HouseholdMigration {
                     ])
                 ])
             ),
-            ("professionalExpenses", .object(JSObject())), ("unionDues", zero), ("otherTaxableIncome", zero),
+            ("professionalExpenses", .object(WireObject())), ("unionDues", zero), ("otherTaxableIncome", zero),
             ("alimonyPaid", zero),
             (
                 "reductions",
@@ -115,19 +115,19 @@ enum HouseholdMigration {
         ])
     }
 
-    private static func isLegacySpouse(_ partner: JSObject) throws -> Bool {
+    private static func isLegacySpouse(_ partner: WireObject) throws -> Bool {
         try activities(partner).allSatisfy { $0["kind"] == netAmountKind } && partner["otherTaxableIncome"] == zero
             && partner["alimonyPaid"] == zero && partner["unionDues"] == zero && partner["birthYear"] == nil
             && partner["displayName"] == nil
     }
 
     /// `withoutNullFields(profile)`.
-    static func withoutNullFields(_ profile: JSObject) -> JSObject {
-        JSObject(profile.entries.filter { $0.1 != .null })
+    static func withoutNullFields(_ profile: WireObject) -> WireObject {
+        WireObject(profile.entries.filter { $0.1 != .null })
     }
 
     /// `[...value]` of a stored list.
-    private static func spread(_ value: JSValue) throws -> JSValue {
+    private static func spread(_ value: WireValue) throws -> WireValue {
         switch value {
         case .array: return value
         case .string(let text): return .array(text.map { .string(String($0)) })
@@ -135,41 +135,41 @@ enum HouseholdMigration {
         }
     }
 
-    private static func activities(_ partner: JSObject) throws -> [JSObject] {
+    private static func activities(_ partner: WireObject) throws -> [WireObject] {
         guard case .array(let items)? = partner["activities"] else { throw BelgianTaxError.malformed("activities") }
-        return items.map { $0.objectValue ?? JSObject() }
+        return items.map { $0.objectValue ?? WireObject() }
     }
 
-    private static func partners(_ household: JSObject) throws -> [JSObject] {
+    private static func partners(_ household: WireObject) throws -> [WireObject] {
         guard case .array(let items)? = household["partners"] else { throw BelgianTaxError.malformed("partners") }
-        return items.map { $0.objectValue ?? JSObject() }
+        return items.map { $0.objectValue ?? WireObject() }
     }
 
-    private static func member(_ object: JSObject, _ key: String) throws -> JSObject {
+    private static func member(_ object: WireObject, _ key: String) throws -> WireObject {
         guard let value = object[key]?.objectValue else { throw BelgianTaxError.malformed(key) }
         return value
     }
 
     private static func forfaitKey(_ kind: HouseholdActivityKind) -> String { kind.forfaitCategory.rawValue }
 
-    private static func kind(_ activity: JSObject) -> HouseholdActivityKind {
+    private static func kind(_ activity: WireObject) -> HouseholdActivityKind {
         HouseholdActivityKind(rawValue: activity.text("kind") ?? "")
     }
 
     /// `upgradeProfileV1ToHousehold(profile)`: a version 2 value is returned as it is.
-    static func upgrade(_ value: JSObject) throws -> JSObject {
+    static func upgrade(_ value: WireObject) throws -> WireObject {
         if value["version"] == .number(2) { return value }
         let profile = withoutNullFields(value)
-        var unmapped: [JSValue] = []
+        var unmapped: [WireValue] = []
         let kind = activityKind(employment: profile["employmentType"], selfEmployedKind: profile["selfEmployedIncomeKind"])
         let primary = object([
             ("id", .string(primaryActivityID)), ("kind", .string(kind.rawValue)),
             ("grossIncome", number(profile["grossAnnualIncome"])),
         ])
-        var reductions = JSObject()
+        var reductions = WireObject()
         copyDefined(&reductions, profile, reductionKeys)
         for key in requiredReductionKeys { reductions[key] = number(reductions[key]) }
-        var partnerA = JSObject([
+        var partnerA = WireObject([
             ("id", .string("A")), ("isDisabled", .bool(profile.flag("isDisabled"))), ("activities", .array([primary])),
             (
                 "professionalExpenses",
@@ -186,18 +186,18 @@ enum HouseholdMigration {
             ("alimonyPaid", number(profile["alimonyPaid"])), ("reductions", .object(reductions)),
         ])
         copyDefined(&partnerA, profile, ["isIsolatedParent", "annualDividendIncome", "annualSavingsInterest"])
-        var dependents = JSObject([
+        var dependents = WireObject([
             ("children", number(profile["dependentChildren"])),
             ("otherPersons", number(profile["dependentOtherPersons"])), ("claimantPartnerId", .string("A")),
         ])
         for (old, new) in dependentKeys.dropFirst() where new != "otherPersons" {
             if let value = profile[old] { dependents[new] = value }
         }
-        var home = JSObject()
+        var home = WireObject()
         copyDefined(&home, profile, homeKeys)
         home["cadastralIncome"] = number(home["cadastralIncome"])
         home["mortgageInterestPaid"] = number(home["mortgageInterestPaid"])
-        var partners: [JSValue] = [.object(partnerA)]
+        var partners: [WireValue] = [.object(partnerA)]
         let joint = profile["filingStatus"] == marriedJoint
         if joint {
             partners.append(legacySpouse(profile))
@@ -223,7 +223,7 @@ enum HouseholdMigration {
             unmapped.append(
                 object([("field", .string(key)), ("note", .string("unknown_profile_field")), ("value", profile[key] ?? .null)]))
         }
-        var household = JSObject([("version", .number(2))])
+        var household = WireObject([("version", .number(2))])
         household["taxYear"] = profile["taxYear"]
         household["profileConfigured"] = .bool(profile.flag("profileConfigured"))
         household["region"] = profile["region"]
@@ -239,34 +239,34 @@ enum HouseholdMigration {
     }
 
     /// `upgradeSnapshotsV1ToV2(snapshots)`.
-    static func upgradeSnapshots(_ snapshots: JSObject) throws -> JSObject {
-        var result = JSObject()
+    static func upgradeSnapshots(_ snapshots: WireObject) throws -> WireObject {
+        var result = WireObject()
         let years = snapshots.keys.map(NumberText.fromString).sorted { $0 < $1 }
         for year in years {
             let key = NumberText.text(year)
             guard let value = snapshots[key] else { continue }
-            result[key] = .object(try upgrade(value.objectValue ?? JSObject()))
+            result[key] = .object(try upgrade(value.objectValue ?? WireObject()))
         }
         return result
     }
 
-    private static func primaryActivityIndex(_ activities: [JSObject]) -> Int? {
+    private static func primaryActivityIndex(_ activities: [WireObject]) -> Int? {
         activities.firstIndex { $0["id"] == .string(primaryActivityID) }
             ?? activities.firstIndex { $0["kind"] != netAmountKind } ?? (activities.isEmpty ? nil : 0)
     }
 
-    private static func activityAmount(_ activity: JSObject) -> Double {
+    private static func activityAmount(_ activity: WireObject) -> Double {
         activity["kind"] == netAmountKind ? finite(activity["netProfessionalIncome"]) : finite(activity["grossIncome"])
     }
 
     /// `projectHouseholdToProfileV1(household, isJointFiling)`: `jointFiling` is the engine's
     /// `filesJointly` when the caller passes it, `nil` when it passes none.
-    static func project(_ household: JSObject, jointFiling: ((JSObject) -> Bool)?) throws -> JSObject {
-        var profile = JSObject()
+    static func project(_ household: WireObject, jointFiling: ((WireObject) -> Bool)?) throws -> WireObject {
+        var profile = WireObject()
         if case .array(let fields)? = household.object("migratedFrom")?["unmappedFields"] {
             for field in fields {
                 guard let field = field.objectValue else { throw BelgianTaxError.malformed("unmappedFields") }
-                if let value = field["value"] { profile[field["field"]?.javaScriptString ?? "undefined"] = value }
+                if let value = field["value"] { profile[field["field"]?.wireString ?? "undefined"] = value }
             }
         }
         let all = try partners(household)
@@ -277,7 +277,7 @@ enum HouseholdMigration {
         let kind = primary.map(kind) ?? .employee
         let employment = employment(for: kind)
         let choice = try partnerA.map { try member($0, "professionalExpenses") }?[forfaitKey(kind)]
-        func valueOrNull(_ value: JSValue?, _ fallback: JSValue) -> JSValue {
+        func valueOrNull(_ value: WireValue?, _ fallback: WireValue) -> WireValue {
             guard let value, value != .null else { return fallback }
             return value
         }
@@ -318,8 +318,8 @@ enum HouseholdMigration {
 
     /// `applyProfileV1PatchToHousehold(household, patch, isJointFiling)`.
     static func apply(
-        patch: JSObject, to household: JSObject, jointFiling: ((JSObject) -> Bool)?
-    ) throws -> JSObject {
+        patch: WireObject, to household: WireObject, jointFiling: ((WireObject) -> Bool)?
+    ) throws -> WireObject {
         var next = household
         var all = try partners(next)
         if !all.contains(where: { $0["id"] == .string("A") }) {
@@ -362,7 +362,7 @@ enum HouseholdMigration {
             var index = primaryActivityIndex(list)
             if index == nil {
                 list.insert(
-                    JSObject([("id", .string(primaryActivityID)), ("kind", .string(kind.rawValue)), ("grossIncome", zero)]),
+                    WireObject([("id", .string(primaryActivityID)), ("kind", .string(kind.rawValue)), ("grossIncome", zero)]),
                     at: 0)
                 index = 0
             }
@@ -378,7 +378,7 @@ enum HouseholdMigration {
             if patch.has("grossAnnualIncome") { list[at]["grossIncome"] = number(merged["grossAnnualIncome"]) }
             expenses[forfaitKey(kind)] = expenseChoice(
                 method: merged["professionalExpenseMethod"], actualAmount: merged["actualProfessionalExpenses"])
-            partnerA["activities"] = .array(list.map(JSValue.object))
+            partnerA["activities"] = .array(list.map(WireValue.object))
             partnerA["professionalExpenses"] = .object(expenses)
         }
         all[indexA] = partnerA
@@ -396,7 +396,7 @@ enum HouseholdMigration {
                         let net = list.firstIndex(where: { $0["kind"] == netAmountKind })
                     {
                         list[net]["netProfessionalIncome"] = number(merged["spouseProfessionalIncome"])
-                        all[at]["activities"] = .array(list.map(JSValue.object))
+                        all[at]["activities"] = .array(list.map(WireValue.object))
                     }
                 }
                 guard case .array(let events)? = relationship["events"] else {
@@ -409,7 +409,7 @@ enum HouseholdMigration {
             }
             next["relationship"] = .object(relationship)
         }
-        next["partners"] = .array(all.map(JSValue.object))
+        next["partners"] = .array(all.map(WireValue.object))
         return next
     }
 }

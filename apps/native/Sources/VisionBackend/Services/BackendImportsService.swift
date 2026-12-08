@@ -39,7 +39,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func createCustomParser(name: String, config: CSVParserConfig) async throws -> OpenAPI.CustomParserConfig {
         try await call { session in
             let body = try ImportParsersArea.createBody(
-                name: .string(name), config: JSValue(try JSONValue(encoding: config.payload)))
+                name: .string(name), config: WireValue(try JSONValue(encoding: config.payload)))
             return try ImportParsersArea.create(session, body).data
                 .decode(OpenAPI.CustomParserConfig.self)
         }
@@ -50,7 +50,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     {
         try await call { session in
             let body = try ImportParsersArea.updateBody(
-                name: .string(name), config: JSValue(try JSONValue(encoding: config.payload)))
+                name: .string(name), config: WireValue(try JSONValue(encoding: config.payload)))
             return try ImportParsersArea.update(session, id: id.rawValue, body)
                 .data.decode(OpenAPI.CustomParserConfig.self)
         }

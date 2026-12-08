@@ -19,7 +19,7 @@ import VisionNativeCore
 
     // MARK: input decoding
 
-    private static func numeric(_ value: JSValue?) -> PortfolioCore.Numeric {
+    private static func numeric(_ value: WireValue?) -> PortfolioCore.Numeric {
         switch value {
         case .number(let number): return .number(number)
         case .string(let text): return .text(text)
@@ -27,23 +27,23 @@ import VisionNativeCore
         }
     }
 
-    private static func numericPresent(_ value: JSValue?) -> PortfolioCore.Numeric? {
+    private static func numericPresent(_ value: WireValue?) -> PortfolioCore.Numeric? {
         guard let value, value != .null else { return nil }
         return numeric(value)
     }
 
-    private static func wireDecimal(_ value: JSValue?) -> PrecisionDecimal? {
+    private static func wireDecimal(_ value: WireValue?) -> PrecisionDecimal? {
         guard let value, value != .null else { return nil }
-        return (try? PrecisionDecimal(value.stringValue ?? value.javaScriptString)) ?? .zero
+        return (try? PrecisionDecimal(value.stringValue ?? value.wireString)) ?? .zero
     }
 
-    private static func hashes(_ value: JSValue?) -> [String?] {
+    private static func hashes(_ value: WireValue?) -> [String?] {
         guard case .array(let items)? = value else { return [] }
         return items.map { $0 == .null ? nil : $0.stringValue }
     }
 
-    private static func lot(_ value: JSValue) -> PortfolioCore.CustodyLot {
-        let wire = value.objectValue ?? JSObject()
+    private static func lot(_ value: WireValue) -> PortfolioCore.CustodyLot {
+        let wire = value.objectValue ?? WireObject()
         return PortfolioCore.CustodyLot(
             acquisitionType: wire["acquisitionType"]?.stringValue,
             sourceRecordHash: wire["sourceRecordHash"]?.stringValue,
@@ -51,24 +51,24 @@ import VisionNativeCore
             costBasis: wireDecimal(wire["costBasis"]) ?? .zero,
             costBasisConv: wireDecimal(wire["costBasisConv"]) ?? .zero,
             acquiredDate: wire["acquiredDate"]?.stringValue ?? "",
-            acquisitionId: wire["acquisitionId"]?.javaScriptNumber ?? 0,
+            acquisitionId: wire["acquisitionId"]?.wireNumber ?? 0,
             currency: wire["currency"]?.stringValue,
             fxResolved: wire["fxResolved"] == .bool(true))
     }
 
-    private static func lots(_ value: JSValue?) -> [PortfolioCore.CustodyLot] {
+    private static func lots(_ value: WireValue?) -> [PortfolioCore.CustodyLot] {
         guard case .array(let items)? = value else { return [] }
         return items.map(lot)
     }
 
-    private static func txn(_ value: JSValue) -> PortfolioCore.Txn {
-        let wire = value.objectValue ?? JSObject()
-        func field(_ key: String) -> JSValue? {
+    private static func txn(_ value: WireValue) -> PortfolioCore.Txn {
+        let wire = value.objectValue ?? WireObject()
+        func field(_ key: String) -> WireValue? {
             guard let value = wire[key], value != .null else { return nil }
             return value
         }
         var row = PortfolioCore.Txn(
-            id: field("id").map(\.javaScriptNumber),
+            id: field("id").map(\.wireNumber),
             type: wire["type"]?.stringValue ?? "",
             date: wire["date"]?.stringValue ?? "",
             fxMultiplier: numericPresent(wire["fxMultiplier"]),
@@ -79,9 +79,9 @@ import VisionNativeCore
             fees: numeric(wire["fees"]),
             taxes: numeric(wire["taxes"]),
             incomeRecognitionRole: field("income_recognition_role")?.stringValue,
-            accountId: field("account_id").map(\.javaScriptNumber),
-            sourceAccountId: field("source_account_id").map(\.javaScriptNumber),
-            destinationAccountId: field("destination_account_id").map(\.javaScriptNumber),
+            accountId: field("account_id").map(\.wireNumber),
+            sourceAccountId: field("source_account_id").map(\.wireNumber),
+            destinationAccountId: field("destination_account_id").map(\.wireNumber),
             feeUnits: numeric(wire["fee_units"]),
             adjustmentKind: field("adjustment_kind")?.stringValue,
             basisPolicy: field("basis_policy")?.stringValue,
@@ -97,59 +97,59 @@ import VisionNativeCore
         return row
     }
 
-    private static func txns(_ value: JSValue?) -> [PortfolioCore.Txn] {
+    private static func txns(_ value: WireValue?) -> [PortfolioCore.Txn] {
         guard case .array(let rows)? = value else { return [] }
         return rows.map(txn)
     }
 
-    private static func investment(_ value: JSValue?) -> PortfolioCore.Investment {
-        let wire = value?.objectValue ?? JSObject()
+    private static func investment(_ value: WireValue?) -> PortfolioCore.Investment {
+        let wire = value?.objectValue ?? WireObject()
         return PortfolioCore.Investment(
             assetClass: wire["asset_class"]?.stringValue ?? "",
             currentPrice: numeric(wire["current_price"]),
             interestRate: numeric(wire["interest_rate"]))
     }
 
-    private static func options(_ value: JSValue?) -> PortfolioCore.Options {
-        let wire = value?.objectValue ?? JSObject()
+    private static func options(_ value: WireValue?) -> PortfolioCore.Options {
+        let wire = value?.objectValue ?? WireObject()
         return PortfolioCore.Options(
             costBasisMethod: wire["costBasisMethod"]?.stringValue ?? "weighted_avg",
             todayYmd: wire["todayYmd"]?.stringValue ?? "",
             fxMultiplierNow: numericPresent(wire["fxMultiplierNow"]))
     }
 
-    private static func basisOptions(_ value: JSValue?) -> PortfolioCore.BasisOptions {
+    private static func basisOptions(_ value: WireValue?) -> PortfolioCore.BasisOptions {
         PortfolioCore.BasisOptions(defaultFxMultiplier: numericPresent(value))
     }
 
     // MARK: answer wiring
 
-    private static func dec(_ value: PrecisionDecimal) -> JSValue { .string(value.toFixed) }
+    private static func dec(_ value: PrecisionDecimal) -> WireValue { .string(value.toFixed) }
 
-    private static func decimalWire(_ value: PrecisionDecimal?) -> JSValue {
+    private static func decimalWire(_ value: PrecisionDecimal?) -> WireValue {
         value.map { .string($0.toFixed) } ?? .null
     }
 
-    private static func lotWire(_ lot: PortfolioCore.CustodyLot) -> JSValue {
-        .object(JSObject([
+    private static func lotWire(_ lot: PortfolioCore.CustodyLot) -> WireValue {
+        .object(WireObject([
             ("units", dec(lot.units)),
             ("costBasis", dec(lot.costBasis)),
             ("costBasisConv", dec(lot.costBasisConv)),
             ("acquiredDate", .string(lot.acquiredDate)),
             ("acquisitionId", .number(lot.acquisitionId)),
-            ("acquisitionType", lot.acquisitionType.map(JSValue.string) ?? .null),
-            ("sourceRecordHash", lot.sourceRecordHash.map(JSValue.string) ?? .null),
-            ("currency", lot.currency.map(JSValue.string) ?? .null),
+            ("acquisitionType", lot.acquisitionType.map(WireValue.string) ?? .null),
+            ("sourceRecordHash", lot.sourceRecordHash.map(WireValue.string) ?? .null),
+            ("currency", lot.currency.map(WireValue.string) ?? .null),
             ("fxResolved", .bool(lot.fxResolved)),
         ]))
     }
 
-    private static func lotsWire(_ value: [PortfolioCore.CustodyLot]) -> JSValue {
+    private static func lotsWire(_ value: [PortfolioCore.CustodyLot]) -> WireValue {
         value.isEmpty ? .null : .array(value.map(lotWire))
     }
 
-    private static func legWire(_ row: PortfolioCore.Txn) -> JSValue {
-        .object(JSObject([
+    private static func legWire(_ row: PortfolioCore.Txn) -> WireValue {
+        .object(WireObject([
             ("type", .string(row.type)),
             ("date", .string(row.date)),
             ("id", row.id.map { .number($0) } ?? .null),
@@ -167,7 +167,7 @@ import VisionNativeCore
         ]))
     }
 
-    private static func streamsWire(_ entries: [(key: Double?, rows: [PortfolioCore.Txn])]) -> JSValue {
+    private static func streamsWire(_ entries: [(key: Double?, rows: [PortfolioCore.Txn])]) -> WireValue {
         .array(entries.map { entry in
             .array([
                 entry.key.map { .number($0) } ?? .null,
@@ -176,8 +176,8 @@ import VisionNativeCore
         })
     }
 
-    private static func coreWire(_ core: PortfolioCore.SummaryCore) -> JSValue {
-        .object(JSObject([
+    private static func coreWire(_ core: PortfolioCore.SummaryCore) -> WireValue {
+        .object(WireObject([
             ("totalUnits", dec(core.totalUnits)),
             ("avgCostBasis", dec(core.avgCostBasis)),
             ("totalInvested", dec(core.totalInvested)),
@@ -202,7 +202,7 @@ import VisionNativeCore
             ("accruedInterest", dec(core.accruedInterest)),
             ("projectedAnnualInterest", dec(core.projectedAnnualInterest)),
             ("oversold", .bool(core.oversold)),
-            ("converted", .object(JSObject([
+            ("converted", .object(WireObject([
                 ("currentValue", dec(core.converted.currentValue)),
                 ("totalInvested", dec(core.converted.totalInvested)),
                 ("totalBuyCost", dec(core.converted.totalBuyCost)),
@@ -224,8 +224,8 @@ import VisionNativeCore
         ]))
     }
 
-    private static func costBasisWire(_ result: PortfolioCore.CostBasisResult) -> JSValue {
-        var pairs: [(String, JSValue)] = []
+    private static func costBasisWire(_ result: PortfolioCore.CostBasisResult) -> WireValue {
+        var pairs: [(String, WireValue)] = []
         if result.oversold { pairs.append(("_oversold", .bool(true))) }
         pairs.append(("totalUnits", .number(result.totalUnits)))
         pairs.append(("totalCost", .number(result.totalCost)))
@@ -239,29 +239,29 @@ import VisionNativeCore
         pairs.append(("totalBuyCostConv", .number(result.totalBuyCostConv)))
         pairs.append(("totalSellProceedsConv", .number(result.totalSellProceedsConv)))
         if !result.oversold { pairs.append(("_oversold", .bool(false))) }
-        return .object(JSObject(pairs))
+        return .object(WireObject(pairs))
     }
 
     /// `JSON.stringify` keeps NaN and the infinities as `null`.
-    private static func number(_ value: Double) -> JSValue {
+    private static func number(_ value: Double) -> WireValue {
         value.isFinite ? .number(value) : .null
     }
 
     // MARK: the operations
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
-        func arg(_ index: Int) -> JSValue? { op.count > index ? op[index] : nil }
+        func arg(_ index: Int) -> WireValue? { op.count > index ? op[index] : nil }
         switch name {
         case "daysBetween":
             return number(PortfolioCore.daysBetweenYmd(
                 arg(1)?.stringValue ?? "", arg(2)?.stringValue ?? ""))
         case "projected":
             return number(PortfolioCore.projectedAnnualInterest(
-                arg(1)?.javaScriptNumber ?? 0, numeric(arg(2))))
+                arg(1)?.wireNumber ?? 0, numeric(arg(2))))
         case "accrued":
             return number(PortfolioCore.calculateAccruedInterest(
-                txns(arg(1)), arg(2)?.javaScriptNumber ?? 0, numeric(arg(3)),
+                txns(arg(1)), arg(2)?.wireNumber ?? 0, numeric(arg(3)),
                 arg(4)?.stringValue ?? ""))
         case "costBasis":
             return costBasisWire(try PortfolioCore.calculateCostBasisByMethod(
@@ -273,10 +273,10 @@ import VisionNativeCore
         case "summaryPartitioned":
             let result = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                 investment(arg(1)), txns(arg(2)), opts: options(arg(3)))
-            return .object(JSObject([
+            return .object(WireObject([
                 ("core", coreWire(result.core)),
                 ("partitions", .array(result.partitions.map { partition in
-                    .object(JSObject([
+                    .object(WireObject([
                         ("accountId", partition.accountId.map { .number($0) } ?? .null),
                         ("contributionKind", .string(partition.contributionKind)),
                         ("core", coreWire(partition.core)),
@@ -294,7 +294,7 @@ import VisionNativeCore
                 opts: basisOptions(arg(3))).entries)
         case "oversell":
             let deficits = try PortfolioCore.partitionOversellDeficits(txns(arg(1)))
-            var wire = JSObject()
+            var wire = WireObject()
             for key in deficits.keys.sorted() { wire[String(Int(key))] = .number(deficits[key] ?? 0) }
             return .object(wire)
         default:
@@ -311,7 +311,7 @@ import VisionNativeCore
             guard case .array(let op)? = recorded["op"], let expected = recorded["r"] else {
                 throw PlanFixture.Malformed(what: String(line))
             }
-            let actual: JSValue
+            let actual: WireValue
             do {
                 actual = try Self.evaluate(op)
             } catch let error as PortfolioCore.Failure {

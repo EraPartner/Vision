@@ -59,7 +59,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     struct ToolCall: Sendable, Equatable {
         var id: String?
         var name: String?
-        var arguments: JSValue?
+        var arguments: WireValue?
     }
 
     /// The message shape sent to Ollama's `/api/chat`.
@@ -70,8 +70,8 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         var name: String?
 
         /// The message as `JSON.stringify` writes it, the shape the request body carries.
-        var json: JSValue {
-            var object = JSObject()
+        var json: WireValue {
+            var object = WireObject()
             object["role"] = .string(role)
             object["content"] = .string(content)
             if let toolCalls {
@@ -81,11 +81,11 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
             return .object(object)
         }
 
-        static func toolCallJSON(_ call: ToolCall) -> JSValue {
-            var function = JSObject()
+        static func toolCallJSON(_ call: ToolCall) -> WireValue {
+            var function = WireObject()
             if let name = call.name { function["name"] = .string(name) }
             if let arguments = call.arguments { function["arguments"] = arguments }
-            var object = JSObject()
+            var object = WireObject()
             if let id = call.id { object["id"] = .string(id) }
             object["function"] = .object(function)
             return .object(object)
@@ -93,7 +93,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     }
 
     /// `jsonText`: `JSON.stringify`, with the serialization failure's own fallback envelope.
-    static func jsonText(_ value: JSValue) -> String {
+    static func jsonText(_ value: WireValue) -> String {
         value.jsonText
     }
 
@@ -106,9 +106,9 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     }
 
     /// `summarizedValue`.
-    static func summarizedValue(_ value: JSValue, _ previewChars: Int) -> JSValue {
+    static func summarizedValue(_ value: WireValue, _ previewChars: Int) -> WireValue {
         let text = jsonText(value)
-        return .object(JSObject([
+        return .object(WireObject([
             ("truncated", .bool(true)),
             ("originalCharacters", .int(text.count)),
             ("preview", .string(truncateText(text, previewChars))),
@@ -118,7 +118,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     /// `fitJsonPreviews`: the largest equal preview allowance whose JSON stays within the
     /// limit, binary-searched as the TypeScript does.
     static func fitJsonPreviews(
-        _ build: @Sendable (Int) -> JSValue, _ limit: Int
+        _ build: @Sendable (Int) -> WireValue, _ limit: Int
     ) -> String? {
         if jsonText(build(0)).count > limit { return nil }
         var low = 0
@@ -139,13 +139,13 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
 
     /// `boundedToolEnvelope`: the oversized payload as valid, bounded JSON with the stable
     /// envelope keys, full meta/error values preferred, then summarized, then markers.
-    static func boundedToolEnvelope(_ result: JSObject, _ limit: Int) -> String? {
+    static func boundedToolEnvelope(_ result: WireObject, _ limit: Int) -> String? {
         let hasData = result.has("data")
         let hasMeta = result.has("meta")
         let hasError = result.has("error")
         let hasOk = result.has("ok")
-        @Sendable func envelope(previewChars: Int, summarize: Bool) -> JSValue {
-            var object = JSObject()
+        @Sendable func envelope(previewChars: Int, summarize: Bool) -> WireValue {
+            var object = WireObject()
             if hasOk { object["ok"] = result["ok"] ?? .null }
             if hasMeta {
                 object["meta"] = summarize
@@ -169,7 +169,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         if let summarized = fitJsonPreviews({ envelope(previewChars: $0, summarize: true) }, limit) {
             return summarized
         }
-        var markers = JSObject()
+        var markers = WireObject()
         if hasOk { markers["ok"] = result["ok"] ?? .null }
         if hasMeta { markers["meta"] = .string("[truncated]") }
         if hasError { markers["error"] = .string("[truncated]") }
@@ -186,7 +186,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
 
     /// `compactForPrompt`: drop null/undefined/"" fields and round numbers beyond four
     /// decimals (four significant digits below 1); array positions stay.
-    static func compactForPrompt(_ value: JSValue) -> JSValue {
+    static func compactForPrompt(_ value: WireValue) -> WireValue {
         switch value {
         case .number(let number):
             guard number.isFinite else { return value }
@@ -197,16 +197,16 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
             } else {
                 rounded = significant(number, promptNumberDecimals)
             }
-            return rounded == number ? value : JSValue.number(rounded)
+            return rounded == number ? value : WireValue.number(rounded)
         case .array(let items):
             return .array(items.map(compactForPrompt))
         case .object(let object):
-            var compacted = JSObject()
+            var compacted = WireObject()
             for (key, field) in object.entries {
                 switch field {
                 case .null: continue
                 default:
-                    if field == JSValue.string("") { continue }
+                    if field == WireValue.string("") { continue }
                     compacted[key] = compactForPrompt(field)
                 }
             }
@@ -232,12 +232,12 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     }
 
     /// `compactToolPayload`: the whole envelope, also dropping the UI-only `meta` keys.
-    static func compactToolPayload(_ payload: JSValue) -> JSValue {
+    static func compactToolPayload(_ payload: WireValue) -> WireValue {
         let compacted = compactForPrompt(payload)
         guard let object = compacted.objectValue, let meta = object["meta"]?.objectValue else {
             return compacted
         }
-        var kept = JSObject()
+        var kept = WireObject()
         for (key, value) in meta.entries where !uiOnlyMetaKeys.contains(key) {
             kept[key] = value
         }
@@ -247,7 +247,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     }
 
     /// `serializeToolResultForPrompt`.
-    static func serializeToolResultForPrompt(_ rawPayload: JSValue, maxChars: Int = defaultToolResultChars) -> String {
+    static func serializeToolResultForPrompt(_ rawPayload: WireValue, maxChars: Int = defaultToolResultChars) -> String {
         let payload = compactToolPayload(rawPayload)
         let limit = max(1, maxChars)
         if case .string(let text) = payload { return truncateText(text, limit) }
@@ -311,9 +311,9 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         guard !row.role.isEmpty else { return nil }
         if row.role == "tool" {  // lint:allow string-literal-compare the repository role literal
             let payload = row.toolResult
-                ?? .object(JSObject([
+                ?? .object(WireObject([
                     ("ok", .bool(false)),
-                    ("error", .object(JSObject([
+                    ("error", .object(WireObject([
                         ("code", .string("MISSING")),
                         ("message", .string("No result persisted")),
                     ]))),

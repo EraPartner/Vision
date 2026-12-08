@@ -24,14 +24,14 @@ import Testing
     ]
 
     /// One recorded scenario, answered by the Swift composition the same scripted way.
-    private static func evaluate(_ op: [JSValue]) async throws -> JSValue {
-        let script = op.count > 1 ? op[1].objectValue ?? JSObject() : JSObject()
+    private static func evaluate(_ op: [WireValue]) async throws -> WireValue {
+        let script = op.count > 1 ? op[1].objectValue ?? WireObject() : WireObject()
         let online = script["online"] == .bool(true)
-        let policy = script["policy"]?.objectValue ?? JSObject()
+        let policy = script["policy"]?.objectValue ?? WireObject()
         let failing = Set((script["fail"]?.arrayValue ?? []).map(\.stringValue))
         let backfillSkipped = script["backfillSkipped"] == .bool(true)
-        let forecastFailed = Int(script["forecastFailed"]?.javaScriptNumber ?? 0)
-        let gapsFailed = Int(script["gapsFailed"]?.javaScriptNumber ?? 0)
+        let forecastFailed = Int(script["forecastFailed"]?.wireNumber ?? 0)
+        let gapsFailed = Int(script["gapsFailed"]?.wireNumber ?? 0)
         let checkpoint = script["checkpoint"]?.stringValue ?? "none"
         let ticks = (script["ticks"]?.arrayValue ?? []).compactMap(\.objectValue)
 
@@ -41,7 +41,7 @@ import Testing
         }
 
         // The scripted reachability/policy state, which a tick may override while it runs.
-        let current = Mutex<(online: Bool, policy: JSObject)>((online, policy))
+        let current = Mutex<(online: Bool, policy: WireObject)>((online, policy))
         @Sendable func maybe(_ name: String) throws {
             if failing.contains(name) { throw FixtureFailure() }
         }
@@ -176,7 +176,7 @@ import Testing
         }
 
         let collected = events.withLock { $0 }
-        var answer = JSObject()
+        var answer = WireObject()
         for chain in chains {
             answer[chain] = .array(
                 collected.filter { $0.0 == chain }.map { .string($0.1) })

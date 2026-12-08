@@ -1,34 +1,35 @@
 public import Foundation
 import VisionNativeCore
 
-/// A JSON value as JavaScript holds it after `JSON.parse` (ADR-270): every number a double,
-/// and object properties in JavaScript's order, so a handler sees what the TypeScript route
-/// saw. `JSON.stringify` of it (`jsonText`) is byte-identical to JavaScript's, which matters
-/// where the text is stored or compared (settings baselines are compared as jsonb text).
-public indirect enum JSValue: Equatable, Sendable {
+/// The wire codec's JSON value (ADR-270, ADR-277): every number a double, and object
+/// properties in the wire contract's order (array-index keys ascending, then insertion order),
+/// so a request decodes to what the recorded corpus sent. Its text (`jsonText`) is the
+/// contract's byte form, which matters where the text is stored or compared (settings
+/// baselines are compared as stored JSON text).
+public indirect enum WireValue: Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
     case string(String)
-    case array([JSValue])
-    case object(JSObject)
+    case array([WireValue])
+    case object(WireObject)
 
-    public static func int(_ value: Int) -> JSValue { .number(Double(value)) }
+    public static func int(_ value: Int) -> WireValue { .number(Double(value)) }
 }
 
-/// A plain object's own properties in JavaScript's order: array-index keys ascending, then
-/// the other keys in insertion order. Setting an existing key keeps its position.
-public struct JSObject: Equatable, Sendable {
+/// A wire object's properties in the contract's order: array-index keys ascending, then the
+/// other keys in insertion order. Setting an existing key keeps its position.
+public struct WireObject: Equatable, Sendable {
     private var insertion: [String] = []
-    private var storage: [String: JSValue] = [:]
+    private var storage: [String: WireValue] = [:]
 
     public init() {}
 
-    public init(_ pairs: [(String, JSValue)]) {
+    public init(_ pairs: [(String, WireValue)]) {
         for (key, value) in pairs { self[key] = value }
     }
 
-    public subscript(key: String) -> JSValue? {
+    public subscript(key: String) -> WireValue? {
         get { storage[key] }
         set {
             if let newValue {
@@ -53,7 +54,7 @@ public struct JSObject: Equatable, Sendable {
     }
 
     /// `Object.entries`.
-    public var entries: [(String, JSValue)] { keys.map { ($0, storage[$0] ?? .null) } }
+    public var entries: [(String, WireValue)] { keys.map { ($0, storage[$0] ?? .null) } }
 
     static func arrayIndex(_ key: String) -> UInt64? {
         guard let first = key.utf8.first, key.utf8.count <= 10, key.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }) else {
@@ -64,14 +65,14 @@ public struct JSObject: Equatable, Sendable {
         return value
     }
 
-    public static func == (lhs: JSObject, rhs: JSObject) -> Bool {
+    public static func == (lhs: WireObject, rhs: WireObject) -> Bool {
         lhs.storage == rhs.storage && lhs.keys == rhs.keys
     }
 }
 
-extension JSValue {
+extension WireValue {
     /// `typeof` refined the way zod names a received value: `null`, `array`, `NaN`.
-    var zodTypeName: String {
+    var validationTypeName: String {
         switch self {
         case .null: return "null"
         case .bool: return "boolean"
@@ -85,12 +86,12 @@ extension JSValue {
         }
     }
 
-    var objectValue: JSObject? {
+    var objectValue: WireObject? {
         if case .object(let object) = self { return object }
         return nil
     }
 
-    var arrayValue: [JSValue]? {
+    var arrayValue: [WireValue]? {
         if case .array(let items) = self { return items }
         return nil
     }
@@ -112,25 +113,25 @@ extension JSValue {
     }
 
     /// `Number(value)` (ToNumber).
-    var javaScriptNumber: Double {
+    var wireNumber: Double {
         switch self {
         case .null: return 0
         case .bool(let flag): return flag ? 1 : 0
         case .number(let value): return value
         case .string(let text): return NumberText.fromString(text)
-        case .array, .object: return NumberText.fromString(javaScriptString)
+        case .array, .object: return NumberText.fromString(wireString)
         }
     }
 
     /// `String(value)` (ToString); `looseString` of `lib/looseString.ts` is the same for JSON.
-    var javaScriptString: String {
+    var wireString: String {
         switch self {
         case .null: return "null"
         case .bool(let flag): return flag ? "true" : "false"
-        case .number(let value): return SQLArguments.javaScriptText(value)
+        case .number(let value): return SQLArguments.wireText(value)
         case .string(let text): return text
         case .array(let items):
-            return items.map { item in item == .null ? "" : item.javaScriptString }.joined(separator: ",")
+            return items.map { item in item == .null ? "" : item.wireString }.joined(separator: ",")
         case .object: return "[object Object]"
         }
     }
@@ -146,8 +147,8 @@ extension JSValue {
         switch self {
         case .null: out += "null"
         case .bool(let flag): out += flag ? "true" : "false"
-        case .number(let value): out += value.isFinite ? SQLArguments.javaScriptText(value) : "null"
-        case .string(let text): JSValue.quote(text, into: &out)
+        case .number(let value): out += value.isFinite ? SQLArguments.wireText(value) : "null"
+        case .string(let text): WireValue.quote(text, into: &out)
         case .array(let items):
             out += "["
             for (index, item) in items.enumerated() {
@@ -159,7 +160,7 @@ extension JSValue {
             out += "{"
             for (index, (key, value)) in object.entries.enumerated() {
                 if index > 0 { out += "," }
-                JSValue.quote(key, into: &out)
+                WireValue.quote(key, into: &out)
                 out += ":"
                 value.write(to: &out)
             }
@@ -193,12 +194,12 @@ extension JSValue {
 
     /// `JSON.parse(text)`; nil where JavaScript throws a SyntaxError. A lone surrogate escape
     /// becomes U+FFFD, which a Swift string cannot avoid.
-    public static func parse(_ text: String) -> JSValue? {
+    public static func parse(_ text: String) -> WireValue? {
         var parser = JSONTextParser(Array(text.utf8))
         return parser.document()
     }
 
-    public static func parse(_ data: Data) -> JSValue? {
+    public static func parse(_ data: Data) -> WireValue? {
         var parser = JSONTextParser(Array(data))
         return parser.document()
     }
@@ -217,7 +218,7 @@ private struct JSONTextParser {
         while let byte = current, byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D { index += 1 }
     }
 
-    mutating func document() -> JSValue? {
+    mutating func document() -> WireValue? {
         // A UTF-8 byte order mark is not JSON whitespace; body-parser has already decoded it away.
         skipSpace()
         guard let value = value(depth: 0) else { return nil }
@@ -225,14 +226,14 @@ private struct JSONTextParser {
         return index == bytes.count ? value : nil
     }
 
-    mutating func value(depth: Int) -> JSValue? {
+    mutating func value(depth: Int) -> WireValue? {
         guard depth < 4096 else { return nil }
         skipSpace()
         guard let byte = current else { return nil }
         switch byte {
         case UInt8(ascii: "{"): return object(depth: depth)
         case UInt8(ascii: "["): return array(depth: depth)
-        case UInt8(ascii: "\""): return string().map(JSValue.string)
+        case UInt8(ascii: "\""): return string().map(WireValue.string)
         case UInt8(ascii: "t"): return literal("true", .bool(true))
         case UInt8(ascii: "f"): return literal("false", .bool(false))
         case UInt8(ascii: "n"): return literal("null", .null)
@@ -240,14 +241,14 @@ private struct JSONTextParser {
         }
     }
 
-    mutating func literal(_ word: String, _ result: JSValue) -> JSValue? {
+    mutating func literal(_ word: String, _ result: WireValue) -> WireValue? {
         let utf8 = Array(word.utf8)
         guard index + utf8.count <= bytes.count, Array(bytes[index..<(index + utf8.count)]) == utf8 else { return nil }
         index += utf8.count
         return result
     }
 
-    mutating func number() -> JSValue? {
+    mutating func number() -> WireValue? {
         let start = index
         func digits() -> Int {
             var count = 0
@@ -355,9 +356,9 @@ private struct JSONTextParser {
         return nil
     }
 
-    mutating func array(depth: Int) -> JSValue? {
+    mutating func array(depth: Int) -> WireValue? {
         index += 1
-        var items: [JSValue] = []
+        var items: [WireValue] = []
         skipSpace()
         if current == UInt8(ascii: "]") {
             index += 1
@@ -377,9 +378,9 @@ private struct JSONTextParser {
         }
     }
 
-    mutating func object(depth: Int) -> JSValue? {
+    mutating func object(depth: Int) -> WireValue? {
         index += 1
-        var object = JSObject()
+        var object = WireObject()
         skipSpace()
         if current == UInt8(ascii: "}") {
             index += 1
@@ -471,7 +472,7 @@ enum NumberText {
     }
 }
 
-extension JSValue {
+extension WireValue {
     /// A wire `JSONValue` as the JS-compatibility codecs hold it — the direct crossing for
     /// typed seams that hand a dynamic value to a codec, with no JSON text round-trip
     /// (ADR-276). Key order is the dictionary's, which no request parser reads; the byte
@@ -483,10 +484,10 @@ extension JSValue {
         case .int(let number): self = .number(Double(number))
         case .double(let number): self = .number(number)
         case .string(let text): self = .string(text)
-        case .array(let items): self = .array(items.map(JSValue.init))
+        case .array(let items): self = .array(items.map(WireValue.init))
         case .object(let fields):
-            var object = JSObject()
-            for (key, value) in fields { object[key] = JSValue(value) }
+            var object = WireObject()
+            for (key, value) in fields { object[key] = WireValue(value) }
             self = .object(object)
         }
     }
@@ -500,10 +501,10 @@ extension JSValue {
         case .bool(let flag): self = .bool(flag)
         case .number(let decimal): self = .number(NSDecimalNumber(decimal: decimal).doubleValue)
         case .string(let text): self = .string(text)
-        case .array(let items): self = .array(items.map(JSValue.init))
+        case .array(let items): self = .array(items.map(WireValue.init))
         case .object(let fields):
-            var object = JSObject()
-            for (key, value) in fields { object[key] = JSValue(value) }
+            var object = WireObject()
+            for (key, value) in fields { object[key] = WireValue(value) }
             self = .object(object)
         }
     }
@@ -528,11 +529,11 @@ extension JSValue {
     }
 }
 
-extension JSObject {
+extension WireObject {
     /// `JSON.stringify` of the object.
-    var jsonText: String { JSValue.object(self).jsonText }
+    var jsonText: String { WireValue.object(self).jsonText }
     /// The object for the envelope's writer.
-    var envelopeValue: JSONValue { JSValue.object(self).envelopeValue }
+    var envelopeValue: JSONValue { WireValue.object(self).envelopeValue }
 }
 
 extension JSONValue {
@@ -549,13 +550,13 @@ extension JSONValue {
 extension RequestBody {
     /// `req.body` as JavaScript holds it, for routes whose values are stored or compared as
     /// JSON text: nil without a body, else body-parser's strict `JSON.parse`.
-    static func parseJavaScript(_ data: Data?) throws -> JSValue? {
+    static func parseWire(_ data: Data?) throws -> WireValue? {
         guard let data, !data.isEmpty else { return nil }
         let first = data.first { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }
         guard first == UInt8(ascii: "{") || first == UInt8(ascii: "[") else {
             throw BackendHTTPError.validation(strictViolationMessage(data))
         }
-        guard let value = JSValue.parse(data) else { throw malformed }
+        guard let value = WireValue.parse(data) else { throw malformed }
         return value
     }
 

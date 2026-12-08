@@ -60,7 +60,7 @@ extension QuoteBackfill {
     static func investmentsWithHoldingWindows(
         _ session: BackendSession
     ) throws -> [InvestmentWindows] {
-        let classes = JSValue.array(priceableAssetClasses.map { .string($0) }).jsonText
+        let classes = WireValue.array(priceableAssetClasses.map { .string($0) }).jsonText
         let rows = try session.rows(
             """
             SELECT i.id, NULL AS name, NULL AS current_price, i.asset_class, i.currency, \
@@ -327,10 +327,10 @@ extension QuoteBackfill {
     static func cleanupStaleQuotes(
         _ session: BackendSession, _ investments: [InvestmentWindows], todayUtc: String
     ) throws -> Int {
-        let invIds = JSValue.array(investments.map { .int($0.id) }).jsonText
-        let windows = JSValue.array(investments.flatMap { entry in
+        let invIds = WireValue.array(investments.map { .int($0.id) }).jsonText
+        let windows = WireValue.array(investments.flatMap { entry in
             entry.windows.map { window in
-                .object(JSObject([
+                .object(WireObject([
                     ("inv", .int(entry.id)), ("from", .string(window.fromDate)),
                     ("to", .string(window.toDate ?? todayUtc)),
                 ]))

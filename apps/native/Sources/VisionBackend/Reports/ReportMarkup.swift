@@ -250,7 +250,7 @@ enum ReportMarkup {
     }
 
     /// `buildAssetClassBuckets(latest, breakdown)`.
-    static func assetClassBuckets(latest: JSValue?, breakdown: [JSValue]) -> [Bucket] {
+    static func assetClassBuckets(latest: WireValue?, breakdown: [WireValue]) -> [Bucket] {
         var buckets: [Bucket] = []
         if latest.isTruthy {
             func amount(_ key: String) -> Double { latest[key].isNullish ? 0 : latest[key].n }

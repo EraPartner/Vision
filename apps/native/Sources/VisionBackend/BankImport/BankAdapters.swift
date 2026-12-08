@@ -21,7 +21,7 @@ struct CustomBankParserConfig: Equatable, Sendable {
     var skipRows = 0
     var encoding: String?
     /// The stored `number_format` value, checked when the file is read.
-    var numberFormat: JSValue?
+    var numberFormat: WireValue?
     var columns: Columns
 }
 

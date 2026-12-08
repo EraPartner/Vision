@@ -10,7 +10,7 @@ public enum TableCellValue {
         guard let value, value != .null else { return ("NULL", true) }
         switch value {
         case .object, .array: return (json(value), false)
-        default: return (jsString(value), false)
+        default: return (coercedText(value), false)
         }
     }
 
@@ -19,7 +19,7 @@ public enum TableCellValue {
         guard let value, value != .null else { return "" }
         switch value {
         case .object, .array: return json(value)
-        default: return jsString(value)
+        default: return coercedText(value)
         }
     }
 
@@ -34,10 +34,10 @@ public enum TableCellValue {
         case .object, .array:
             switch b {
             case .object, .array, .null: return json(a) == json(b)
-            default: return json(a) == jsString(b)
+            default: return json(a) == coercedText(b)
             }
         default:
-            return jsString(a) == jsString(b)
+            return coercedText(a) == coercedText(b)
         }
     }
 
@@ -58,21 +58,21 @@ public enum TableCellValue {
     }
 
     /// `String(value)` for a JSON value.
-    public static func jsString(_ value: JSONValue) -> String {
+    public static func coercedText(_ value: JSONValue) -> String {
         switch value {
         case .null: return "null"
         case .bool(let flag): return flag ? "true" : "false"
         case .int(let number): return String(number)
-        case .double(let number): return jsNumber(number)
+        case .double(let number): return coercedNumber(number)
         case .string(let text): return text
         case .array(let items):
-            return items.map { item in item == .null ? "" : jsString(item) }.joined(separator: ",")
+            return items.map { item in item == .null ? "" : coercedText(item) }.joined(separator: ",")
         case .object: return "[object Object]"
         }
     }
 
     /// `String(number)`: integral values without a fraction, `NaN` and `Infinity` spelled out.
-    static func jsNumber(_ number: Double) -> String {
+    static func coercedNumber(_ number: Double) -> String {
         if number.isNaN { return "NaN" }
         if number.isInfinite { return number < 0 ? "-Infinity" : "Infinity" }
         if number == number.rounded(), abs(number) < 1e21 {

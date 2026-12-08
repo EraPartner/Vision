@@ -42,10 +42,10 @@ struct ParsedPortfolioRow: Equatable, Sendable {
     var assetTransfer: AssetTransfer?
     var assetAdjustment: AssetAdjustment?
 
-    var jsonValue: JSValue {
-        func number(_ value: Double?) -> JSValue { value.map(JSValue.number) ?? .null }
-        func text(_ value: String?) -> JSValue { value.map(JSValue.string) ?? .null }
-        var out = JSObject([
+    var jsonValue: WireValue {
+        func number(_ value: Double?) -> WireValue { value.map(WireValue.number) ?? .null }
+        func text(_ value: String?) -> WireValue { value.map(WireValue.string) ?? .null }
+        var out = WireObject([
             ("day", day.map { .number(Double($0)) } ?? .null), ("typeRaw", .string(typeRaw)),
             ("symbolRaw", .string(symbolRaw)), ("nameRaw", .string(nameRaw)), ("units", number(units)),
             ("pricePerUnit", number(pricePerUnit)), ("amount", number(amount)), ("fees", number(fees)),
@@ -54,7 +54,7 @@ struct ParsedPortfolioRow: Equatable, Sendable {
             ("sourceAccountIdentity", text(sourceAccountIdentity)), ("sourceId", text(sourceReference)),
         ])
         if let assetTransfer {
-            var transfer = JSObject([
+            var transfer = WireObject([
                 ("direction", .string(assetTransfer.direction.rawValue)),
                 ("basisStatus", .string(assetTransfer.basisStatus.rawValue)),
             ])
@@ -64,7 +64,7 @@ struct ParsedPortfolioRow: Equatable, Sendable {
         }
         if let assetAdjustment {
             out["assetAdjustment"] = .object(
-                JSObject([
+                WireObject([
                     ("kind", .string(assetAdjustment.kind.rawValue)),
                     ("basisPolicy", .string(assetAdjustment.basisPolicy.rawValue)),
                 ]))
@@ -80,10 +80,10 @@ struct ParsedPortfolioRows: Equatable, Sendable {
     var skipped: Int?
     var sourceColumns: [String]?
 
-    var jsonValue: JSValue {
-        var out = JSObject([("rows", .array(rows.map(\.jsonValue)))])
+    var jsonValue: WireValue {
+        var out = WireObject([("rows", .array(rows.map(\.jsonValue)))])
         if let skipped { out["skipped"] = .number(Double(skipped)) }
-        if let sourceColumns { out["sourceColumns"] = .array(sourceColumns.map(JSValue.string)) }
+        if let sourceColumns { out["sourceColumns"] = .array(sourceColumns.map(WireValue.string)) }
         return .object(out)
     }
 }
@@ -123,7 +123,7 @@ struct PortfolioParserConfig: Equatable, Sendable {
     var skipRows = 0
     var encoding: String?
     /// The stored `number_format` value, checked when the file is read.
-    var numberFormat: JSValue?
+    var numberFormat: WireValue?
     /// Yield units enter at zero cost basis (`yield_basis_policy: "zero"`).
     var zeroYieldBasis = false
     /// `transfer_origin_account_id`, as stored.
@@ -242,7 +242,7 @@ enum PortfolioAdapters {
     /// `Object.keys(record)`: the names of the columns a record has cells for.
     static func keys(of record: CSVParse.Record, columns: [String?]?) -> [String] {
         let names = (columns ?? []).prefix(record.cells.count).compactMap { $0 }
-        return JSObject(names.map { ($0, JSValue.null) }).keys
+        return WireObject(names.map { ($0, WireValue.null) }).keys
     }
 
     static func has(_ record: CSVParse.Record, _ column: String) -> Bool {

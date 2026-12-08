@@ -12,7 +12,7 @@ struct ActivityTaxResult: Equatable, Sendable {
     var professionalExpenses = 0.0
     var netProfessionalIncome = 0.0
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("activityId", .string(activityID)), ("kind", .string(kind.rawValue)),
             ("forfaitCategory", .string(forfaitCategory.rawValue)), ("grossIncome", TaxJSON.number(grossIncome)),
@@ -33,7 +33,7 @@ struct CategoryTaxResult: Equatable, Sendable {
     var unionDuesApplied: Double
     var netIncome: Double
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("category", .string(category.rawValue)), ("method", .string(method.rawValue)),
             ("grossAfterContributions", TaxJSON.number(grossAfterContributions)),
@@ -76,7 +76,7 @@ struct PartnerTaxResult: Equatable, Sendable {
     var savingsInterestTax: Double
     var marginalRate: Double
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         let number = TaxJSON.number
         return TaxJSON.object([
             ("partnerId", .string(partnerID.rawValue)), ("activities", .array(activities.map(\.jsonValue))),
@@ -122,7 +122,7 @@ struct HouseholdTotals: Equatable, Sendable {
     var savingsInterestTax = 0.0
     var refundableChildCredit = 0.0
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         let number = TaxJSON.number
         return TaxJSON.object([
             ("grossIncome", number(grossIncome)), ("employeeSocialSecurity", number(employeeSocialSecurity)),
@@ -159,7 +159,7 @@ struct HouseholdTaxResult: Equatable, Sendable {
     var totals: HouseholdTotals
     var issues: [HouseholdTaxIssue]
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("engineVersion", .int(2)), ("incomeYear", TaxJSON.number(incomeYear)),
             ("assessment", assessment.jsonValue), ("partners", .array(partners.map(\.jsonValue))),

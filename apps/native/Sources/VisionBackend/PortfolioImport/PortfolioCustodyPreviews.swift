@@ -102,8 +102,8 @@ enum PortfolioCustodyPreviews {
     private static let zeroYieldPolicy = "zero"
 
     /// `Number(value)` where an absent key is `undefined` (`NaN`).
-    private static func number(_ value: JSValue?) -> Double {
-        value?.javaScriptNumber ?? .nan
+    private static func number(_ value: WireValue?) -> Double {
+        value?.wireNumber ?? .nan
     }
 
     /// `Number(row.user_override_investment_id ?? row.resolved_investment_id ?? row.investment_id)`.
@@ -130,7 +130,7 @@ enum PortfolioCustodyPreviews {
 
     /// `previewPortfolioAssetTransfer(row)`.
     static func assetTransfer(_ row: ReconciliationSourceRow) throws -> CustodyPreview<AssetTransferEvent> {
-        let config = row.customConfig?.parsedObject ?? JSObject()
+        let config = row.customConfig?.parsedObject ?? WireObject()
         guard let details = row.assetTransferDetails,
             let direction = details["direction"]?.stringValue.flatMap(TransferDirection.init(rawValue:))
         else { return .error(.unresolvedTransferDirection) }
@@ -159,7 +159,7 @@ enum PortfolioCustodyPreviews {
             AssetTransferEvent(
                 investmentID: investmentID, sourceAccountID: AccountID(rawValue: sourceAccount),
                 destinationAccountID: AccountID(rawValue: destinationAccount), day: dated.day, units: dated.units,
-                feeUnits: feeValue.javaScriptString, dedupFingerprint: identity.fingerprint,
+                feeUnits: feeValue.wireString, dedupFingerprint: identity.fingerprint,
                 dedupFingerprintVersion: identity.version))
     }
 
@@ -169,7 +169,7 @@ enum PortfolioCustodyPreviews {
             let kind = details["kind"]?.stringValue.flatMap(AssetAdjustmentEvent.Kind.init(rawValue:))
         else { return .error(.unresolvedAdjustmentKind) }
         let reversal = kind == .yieldReversal
-        let config = row.customConfig?.parsedObject ?? JSObject()
+        let config = row.customConfig?.parsedObject ?? WireObject()
         if reversal, config["yield_basis_policy"]?.stringValue != zeroYieldPolicy {
             return .error(.unresolvedZeroYieldPolicy)
         }

@@ -23,7 +23,7 @@ enum AiChatRepository {
     /// A stored jsonb column as `JSON.parse` reads it; SQL NULL stays null.
     static func jsonb(_ row: SQLRow, _ column: String) throws -> JSONValue {
         guard let text = try row.optionalText(column) else { return .null }
-        guard let value = JSValue.parse(text) else {
+        guard let value = WireValue.parse(text) else {
             throw SQLRowDecodingError(column: column, problem: "not JSON")
         }
         return value.envelopeValue
@@ -57,8 +57,8 @@ enum AiChatRepository {
         var role: String
         var content: String?
         var toolName: String?
-        var toolArgs: JSValue?
-        var toolResult: JSValue?
+        var toolArgs: WireValue?
+        var toolResult: WireValue?
         var status: String
         var createdAt: String
 
@@ -68,8 +68,8 @@ enum AiChatRepository {
             role = try row.text("role")
             content = try row.optionalText("content")
             toolName = try row.optionalText("tool_name")
-            toolArgs = try row.optionalText("tool_args").flatMap { JSValue.parse($0) }
-            toolResult = try row.optionalText("tool_result").flatMap { JSValue.parse($0) }
+            toolArgs = try row.optionalText("tool_args").flatMap { WireValue.parse($0) }
+            toolResult = try row.optionalText("tool_result").flatMap { WireValue.parse($0) }
             status = try row.text("status")
             createdAt = try row.instant("created_at").text
         }
@@ -95,13 +95,13 @@ enum AiChatRepository {
         /// The row as the SSE frames write it (`JSON.stringify` of the row object): the
         /// columns in the repository's order, the stored jsonb values in the text's own
         /// key order, with the presentation appended when there is one.
-        func wire(present: Bool = true) -> JSObject {
-            var object = JSObject()
+        func wire(present: Bool = true) -> WireObject {
+            var object = WireObject()
             object["id"] = .string(id)
             object["conversationId"] = .string(conversationId)
             object["role"] = .string(role)
-            object["content"] = content.map(JSValue.string) ?? .null
-            object["toolName"] = toolName.map(JSValue.string) ?? .null
+            object["content"] = content.map(WireValue.string) ?? .null
+            object["toolName"] = toolName.map(WireValue.string) ?? .null
             object["toolArgs"] = toolArgs ?? .null
             object["toolResult"] = toolResult ?? .null
             object["status"] = .string(status)
@@ -116,7 +116,7 @@ enum AiChatRepository {
     /// `__presentAiToolMessage`: the presentation of a stored tool result, or nil when the
     /// row carries none (a non-tool row or a result without renderable rows).
     static func toolPresentation(_ row: SQLRow) throws -> JSONValue? {
-        guard let text = try row.optionalText("tool_result"), let result = JSValue.parse(text) else {
+        guard let text = try row.optionalText("tool_result"), let result = WireValue.parse(text) else {
             return nil
         }
         return AiToolPresentation.of(result)
@@ -200,7 +200,7 @@ enum AiChatRepository {
     }
 
     /// `jsonb()` of the repository: a value stored as canonical jsonb text, null for nil.
-    static func jsonbText(_ value: JSValue?) -> SQLValue {
+    static func jsonbText(_ value: WireValue?) -> SQLValue {
         guard let value else { return .null }
         return .text(value.jsonText)
     }
@@ -212,7 +212,7 @@ enum AiChatRepository {
         _ session: BackendSession,
         conversationId: String,  // lint:allow raw-id the router contract's own conversation id spelling
         role: String, content: String? = nil,
-        toolName: String? = nil, toolArgs: JSValue? = nil, toolResult: JSValue? = nil,
+        toolName: String? = nil, toolArgs: WireValue? = nil, toolResult: WireValue? = nil,
         status: String = "complete"
     ) throws -> Message {
         guard
@@ -239,24 +239,24 @@ enum AiChatRepository {
 /// wire-normalized tool envelope. Never modifies the result.
 enum AiToolPresentation {
     /// `stringifyUnknown`: nullish is "", everything else keeps `String()` semantics.
-    static func stringify(_ value: JSValue?) -> String {
+    static func stringify(_ value: WireValue?) -> String {
         switch value {
         case nil, .null?: return ""
         case .string(let text)?: return text
-        case let value?: return value.javaScriptString
+        case let value?: return value.wireString
         }
     }
 
     /// The presentation value, or nil when the result carries none.
-    static func of(_ result: JSValue) -> JSONValue? {
+    static func of(_ result: WireValue) -> JSONValue? {
         js(of: result)?.envelopeValue
     }
 
     /// The presentation as the SSE frames write it: the TypeScript object's own key order.
-    static func js(of result: JSValue) -> JSValue? {
+    static func js(of result: WireValue) -> WireValue? {
         guard let envelope = result.objectValue else { return nil }
         let rows = rowValues(envelope["ok"] == .bool(true) ? (envelope["data"] ?? .null) : .null)
-        let meta = envelope["meta"]?.objectValue ?? JSObject()
+        let meta = envelope["meta"]?.objectValue ?? WireObject()
         let columns = meta["columns"]?.arrayValue?.compactMap { $0.stringValue } ?? []
         let preferred = columns.isEmpty ? nil : columns
         let columnNames: [String]
@@ -281,20 +281,20 @@ enum AiToolPresentation {
         let key = yKeys.first
         let pieData: [(name: String, value: Double)] = key.map { key in
             rows.map { row in
-                let value = isNumber(row[key]) ? (row[key]?.javaScriptNumber ?? 0) : 0
+                let value = isNumber(row[key]) ? (row[key]?.wireNumber ?? 0) : 0
                 return (name: stringify(row[xKey]), value: value)
             }
         } ?? []
         let sum = pieData.reduce(0) { $0 + $1.value }
         var previousEnd = 0.0
-        var pieRows: [JSValue] = []
+        var pieRows: [WireValue] = []
         if sum > 0 {
             for row in pieData {
                 let percent = row.value / sum
                 let startAngle = previousEnd
                 let endAngle = startAngle + percent * 360
                 previousEnd = endAngle
-                var pieRow = JSObject()
+                var pieRow = WireObject()
                 pieRow["name"] = .string(row.name)
                 pieRow["value"] = .number(row.value)
                 pieRow["percent"] = .number(percent)
@@ -304,12 +304,12 @@ enum AiToolPresentation {
                 pieRows.append(.object(pieRow))
             }
         }
-        var object = JSObject()
+        var object = WireObject()
         object["renderAs"] = .string(renderAs)
-        object["rows"] = .array(rows.map { JSValue.object($0) })
-        object["columns"] = .array(columnNames.map(JSValue.string))
+        object["rows"] = .array(rows.map { WireValue.object($0) })
+        object["columns"] = .array(columnNames.map(WireValue.string))
         object["xKey"] = .string(xKey)
-        object["yKeys"] = .array(yKeys.map(JSValue.string))
+        object["yKeys"] = .array(yKeys.map(WireValue.string))
         object["rowCount"] = .int(rows.count)
         object["pieRenderable"] = .bool(!pieRows.isEmpty)
         object["pieRows"] = .array(pieRows)
@@ -317,7 +317,7 @@ enum AiToolPresentation {
     }
 
     /// `toolResultRows`: arrays keep their object rows; an object is one row.
-    static func rowValues(_ data: JSValue) -> [JSObject] {
+    static func rowValues(_ data: WireValue) -> [WireObject] {
         switch data {
         case .array(let items):
             return items.compactMap { $0.objectValue }
@@ -329,7 +329,7 @@ enum AiToolPresentation {
     }
 
     /// `typeof first[key] === "number"`.
-    static func isNumber(_ value: JSValue?) -> Bool {
+    static func isNumber(_ value: WireValue?) -> Bool {
         if case .number? = value { return true }
         return false
     }

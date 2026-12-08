@@ -9,37 +9,37 @@ import VisionNativeCore
 enum ResearchForecastArea {
     static func register(_ backend: inout InProcessBackend, stack: ResearchStack) {
         backend.serve(OpenAPIOperations.ResearchPortfolioForecast.self) { request in
-            let input = try Self.input(RequestBody.parseJavaScript(request.body))
+            let input = try Self.input(RequestBody.parseWire(request.body))
             let body = try await Self.run(input, stack: stack)
-            return HandlerResult(data: JSValue.object(body).envelopeValue)
+            return HandlerResult(data: WireValue.object(body).envelopeValue)
         }
     }
 
     /// The parsed route body, as `PortfolioForecastInput`.
     struct Input: Sendable {
-        var horizonMonths: JSValue? = nil
-        var monthlyContribution: JSValue? = nil
+        var horizonMonths: WireValue? = nil
+        var monthlyContribution: WireValue? = nil
         var monthlyContributionSchedule: [Double]? = nil
-        var paths: JSValue? = nil
-        var forwardBlend: JSValue? = nil
+        var paths: WireValue? = nil
+        var forwardBlend: WireValue? = nil
         var method: String? = nil
-        var targetValue: JSValue? = nil
-        var goalMonth: JSValue? = nil
+        var targetValue: WireValue? = nil
+        var goalMonth: WireValue? = nil
         var currency: String? = nil
         var seed: String? = nil
     }
 
     /// `portfolioForecastSchema`: the lenient number knobs (`Number()` at the service), the
     /// strict schedule, and the two cross-field rules whose messages name their fields.
-    static func input(_ body: JSValue?) throws -> Input {
-        let fields: JSObject
+    static func input(_ body: WireValue?) throws -> Input {
+        let fields: WireObject
         if case .object(let object)? = body {
             fields = object
         } else {
-            fields = JSObject()
+            fields = WireObject()
         }
         // The effective horizon decides both cross-field rules.
-        let requestedHorizon = fields["horizon_months"]?.javaScriptNumber
+        let requestedHorizon = fields["horizon_months"]?.wireNumber
         let horizon =
             (requestedHorizon ?? .nan).isFinite
             ? TaxMath.min(600, TaxMath.max(1, NumberText.round(requestedHorizon ?? 120)))
@@ -66,7 +66,7 @@ enum ResearchForecastArea {
             }
             schedule = parsed
         }
-        let targetValue = fields["target_value"]?.javaScriptNumber
+        let targetValue = fields["target_value"]?.wireNumber
         if let goalMonth = fields["goal_month"] {
             guard case .number(let month) = goalMonth, month == month.rounded(.down),
                 month >= 1, month <= horizon,
@@ -94,14 +94,14 @@ enum ResearchForecastArea {
     }
 
     /// The projection core's numeric view of one knob: `Number(value)`.
-    static func number(_ value: JSValue?) -> Double? {
+    static func number(_ value: WireValue?) -> Double? {
         guard let value else { return nil }
-        return value.javaScriptNumber
+        return value.wireNumber
     }
 
     /// `runPortfolioForecast` with its default dependencies: the portfolio summary, the value
     /// snapshots, the aggregator's forward view and today, in the app timezone.
-    static func run(_ input: Input, stack: ResearchStack) async throws -> JSObject {
+    static func run(_ input: Input, stack: ResearchStack) async throws -> WireObject {
         let currency = UnicodeCase.uppercased(input.currency ?? "EUR")
         let projectionInput = PortfolioProjection.Input(
             horizonMonths: number(input.horizonMonths),
@@ -163,7 +163,7 @@ enum ResearchForecastArea {
                         UnicodeCase.lowercased(holding.assetClass ?? ""))
                 else { continue }
                 guard providerData[symbol] == nil else { continue }
-                func data(_ result: ResearchStack.FetchResult?) -> JSObject? {
+                func data(_ result: ResearchStack.FetchResult?) -> WireObject? {
                     guard let result, result.source != .unavailable else { return nil }
                     return result.data?.objectValue
                 }
@@ -184,7 +184,7 @@ enum ResearchForecastArea {
     }
 
     /// The summary's `id` as the projection keys holdings by.
-    static func projectionNumber(_ value: JSONValue) -> JSValue {
+    static func projectionNumber(_ value: JSONValue) -> WireValue {
         switch value {
         case .int(let number): return .number(Double(number))
         case .double(let number): return .number(number)

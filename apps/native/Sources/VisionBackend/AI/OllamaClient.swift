@@ -83,7 +83,7 @@ struct OllamaClient: Sendable {
     struct ToolCall: Sendable, Equatable {
         var id: String?
         var name: String?
-        var arguments: JSValue?
+        var arguments: WireValue?
     }
 
     /// One `/api/chat` answer (non-streaming or the accumulated stream).
@@ -117,7 +117,7 @@ struct OllamaClient: Sendable {
         case seconds(Int)
 
         /// The JSON value `keep_alive` carries.
-        var json: JSValue {
+        var json: WireValue {
             switch self {
             case .text(let value): return .string(value)
             case .seconds(let value): return .int(value)
@@ -133,11 +133,11 @@ struct OllamaClient: Sendable {
     // MARK: - The loose response schemas
 
     /// `optString` / `optNumber`: a leaf of the wrong type degrades to nil.
-    private func optString(_ object: JSObject, _ key: String) -> String? {
+    private func optString(_ object: WireObject, _ key: String) -> String? {
         object[key]?.stringValue
     }
 
-    private func optNumber(_ object: JSObject, _ key: String) -> Double? {
+    private func optNumber(_ object: WireObject, _ key: String) -> Double? {
         switch object[key] {
         case .number(let value)?: return value.isFinite ? value : nil
         default: return nil
@@ -145,26 +145,26 @@ struct OllamaClient: Sendable {
     }
 
     /// `modelEntrySchema` over one `/api/tags` or `/api/ps` entry; a non-object is skipped.
-    private func modelEntry(_ value: JSValue?) -> JSObject? {
+    private func modelEntry(_ value: WireValue?) -> WireObject? {
         value?.objectValue
     }
 
-    private func modelDetails(_ entry: JSObject) -> JSObject? {
+    private func modelDetails(_ entry: WireObject) -> WireObject? {
         entry["details"]?.objectValue
     }
 
     /// `chatResponseSchema` over a whole response or one NDJSON chunk: an object or nil.
-    private func chatResponse(_ value: JSValue?) -> JSObject? {
+    private func chatResponse(_ value: WireValue?) -> WireObject? {
         value?.objectValue
     }
 
     /// `responseMessageSchema`'s `message` object.
-    private func message(_ response: JSObject) -> JSObject? {
+    private func message(_ response: WireObject) -> WireObject? {
         response["message"]?.objectValue
     }
 
     /// `toolCallSchema`: a junk entry becomes nil.
-    private func toolCall(_ value: JSValue) -> ToolCall? {
+    private func toolCall(_ value: WireValue) -> ToolCall? {
         guard let entry = value.objectValue else { return nil }
         let function = entry["function"]?.objectValue
         return ToolCall(
@@ -174,7 +174,7 @@ struct OllamaClient: Sendable {
     }
 
     /// `tool_calls` of a response message, junk entries skipped.
-    private func toolCalls(_ message: JSObject?) -> [ToolCall] {
+    private func toolCalls(_ message: WireObject?) -> [ToolCall] {
         guard let items = message?["tool_calls"]?.arrayValue else { return [] }
         return items.compactMap(toolCall)
     }
@@ -188,19 +188,19 @@ struct OllamaClient: Sendable {
 
     /// `upstreamDetail`: ": <message>" from an error body shaped `{"error": "..."}`.
     static func upstreamDetail(_ payload: String) -> String {
-        guard let parsed = JSValue.parse(payload)?.objectValue,
+        guard let parsed = WireValue.parse(payload)?.objectValue,
             case .string(let error)? = parsed["error"]
         else { return "" }
         return ": \(error)"
     }
 
     /// One response message's content, "" when absent.
-    private func content(_ message: JSObject?) -> String {
+    private func content(_ message: WireObject?) -> String {
         message?["content"]?.stringValue ?? ""
     }
 
     /// `withAppleFoundation`'s `/api/tags` branch, applied to every tags answer.
-    private static func withAppleTags(_ data: JSValue?) -> JSValue? {
+    private static func withAppleTags(_ data: WireValue?) -> WireValue? {
         AppleFoundationModel.tagsAnswer(data)
     }
 
@@ -213,7 +213,7 @@ struct OllamaClient: Sendable {
     /// `request()` without the JSON parse: the raw answer text, for the NDJSON reader
     /// of `chatStream` (which parses each line itself).
     private func requestText(
-        _ method: String, _ path: String, body: JSValue?, timeoutMs: Int
+        _ method: String, _ path: String, body: WireValue?, timeoutMs: Int
     ) async throws -> String {
         if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
             if apple.status != 200 {
@@ -248,9 +248,9 @@ struct OllamaClient: Sendable {
     /// `request()`: the fetch with its timeout, the HTTP error, the JSON parse and the
     /// 8 MiB bound, every failure normalized to an `OllamaError` with its code.
     private func request(
-        _ method: String, _ path: String, body: JSValue?, timeoutMs: Int,
+        _ method: String, _ path: String, body: WireValue?, timeoutMs: Int,
         maxResponseBytes: Int = 8 * 1024 * 1024
-    ) async throws -> JSValue? {
+    ) async throws -> WireValue? {
         if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
             if apple.status != 200 {
                 throw OllamaError(
@@ -286,7 +286,7 @@ struct OllamaClient: Sendable {
 
     /// `readJson`: the content-length bound, the streamed byte bound, and the JSON parse
     /// error of a non-JSON body.
-    static func readJson(_ response: ProviderResponse, maxBytes: Int) throws -> JSValue? {
+    static func readJson(_ response: ProviderResponse, maxBytes: Int) throws -> WireValue? {
         if let declared = response.headers["content-length"], let bytes = Double(declared),
             bytes.isFinite, Int(bytes) > maxBytes
         {
@@ -300,7 +300,7 @@ struct OllamaClient: Sendable {
                 status: response.status, code: "RESPONSE_TOO_LARGE")
         }
         guard !response.body.isEmpty else { return nil }
-        guard let parsed = JSValue.parse(response.body) else {
+        guard let parsed = WireValue.parse(response.body) else {
             throw OllamaError(
                 "Ollama returned non-JSON response", status: response.status, code: "INVALID_JSON")
         }
@@ -341,7 +341,7 @@ struct OllamaClient: Sendable {
     }
 
     /// `z.array(z.array(z.number()))`: one embedding vector, junk entries skipped.
-    private func numberVector(_ value: JSValue) -> [Double] {
+    private func numberVector(_ value: WireValue) -> [Double] {
         (value.arrayValue ?? []).compactMap { item in
             if case .number(let number) = item, number.isFinite { return number }
             return nil
@@ -360,9 +360,9 @@ struct OllamaClient: Sendable {
         else {
             throw OllamaError("embed requires 1 to 64 non-empty strings", code: "INVALID_INPUT")
         }
-        var body = JSObject()
+        var body = WireObject()
         body["model"] = .string(model)
-        body["input"] = .array(input.map(JSValue.string))
+        body["input"] = .array(input.map(WireValue.string))
         body["truncate"] = .bool(false)
         if let keepAlive { body["keep_alive"] = keepAlive.json }
         let data = try await request(
@@ -395,8 +395,8 @@ struct OllamaClient: Sendable {
     }
 
     /// `showModel`: `/api/show` `model_info` (the GGUF metadata) for one installed model.
-    func showModel(_ model: String) async throws -> JSObject? {
-        var body = JSObject()
+    func showModel(_ model: String) async throws -> WireObject? {
+        var body = WireObject()
         body["model"] = .string(model)
         let data = try await request(
             "POST", "/api/show", body: .object(body), timeoutMs: AiSettings.healthTimeoutMs)
@@ -405,12 +405,12 @@ struct OllamaClient: Sendable {
 
     /// `setModelResidency`: load (or keep) a model without generating; `keepAlive: 0` unloads.
     func setModelResidency(model: String, keepAlive: KeepAlive, numCtx: Int? = nil) async throws {
-        var body = JSObject()
+        var body = WireObject()
         body["model"] = .string(model)
         body["messages"] = .array([])
         body["keep_alive"] = keepAlive.json
         if let numCtx {
-            var options = JSObject()
+            var options = WireObject()
             options["num_ctx"] = .int(numCtx)
             body["options"] = .object(options)
         }
@@ -419,10 +419,10 @@ struct OllamaClient: Sendable {
 
     /// The chat body `chat` and `chatStream` share, in the TypeScript key order.
     private func chatBody(
-        model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
+        model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
         keepAlive: KeepAlive?, stream: Bool, format: String? = nil
-    ) -> JSValue {
-        var body = JSObject()
+    ) -> WireValue {
+        var body = WireObject()
         body["model"] = .string(model)
         body["messages"] = .array(messages)
         body["stream"] = .bool(stream)
@@ -435,13 +435,13 @@ struct OllamaClient: Sendable {
     }
 
     /// `z.boolean()`: the loose schema keeps a true boolean, anything else degrades.
-    private func optBool(_ object: JSObject, _ key: String) -> Bool? {
+    private func optBool(_ object: WireObject, _ key: String) -> Bool? {
         if case .bool(let flag)? = object[key] { return flag }
         return nil
     }
 
     /// The assembled `ChatResult` of one response object (or one NDJSON chunk).
-    private func chatResult(_ model: String, _ response: JSObject?) -> ChatResult {
+    private func chatResult(_ model: String, _ response: WireObject?) -> ChatResult {
         let message = response.flatMap { self.message($0) }
         return ChatResult(
             model: response.flatMap { optString($0, "model") } ?? model,
@@ -459,7 +459,7 @@ struct OllamaClient: Sendable {
 
     /// `chat`: one non-streaming `/api/chat` completion.
     func chat(
-        model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
+        model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
         keepAlive: KeepAlive?, format: String? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
@@ -479,7 +479,7 @@ struct OllamaClient: Sendable {
     /// The transport gathers the whole answer at once, so the idle re-arm window of the
     /// TypeScript reader cannot elapse between chunks.
     func chatStream(
-        model: String, messages: [JSValue], tools: [JSValue]?, options: JSObject?,
+        model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
         keepAlive: KeepAlive?, onToken: ((String) async throws -> Void)? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
@@ -504,7 +504,7 @@ struct OllamaClient: Sendable {
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
-            guard let chunk = JSValue.parse(trimmed)?.objectValue else {
+            guard let chunk = WireValue.parse(trimmed)?.objectValue else {
                 throw OllamaError("Ollama returned malformed NDJSON chunk", code: "INVALID_JSON")
             }
             if case .string(let error)? = chunk["error"] {
@@ -518,9 +518,9 @@ struct OllamaClient: Sendable {
                 try? await onToken?(delta)
             }
             for call in toolCalls(chunkMessage) {
-                let signature = JSValue.array([
-                    call.id.map(JSValue.string) ?? .null,
-                    call.name.map(JSValue.string) ?? .null,
+                let signature = WireValue.array([
+                    call.id.map(WireValue.string) ?? .null,
+                    call.name.map(WireValue.string) ?? .null,
                     call.arguments ?? .null,
                 ]).jsonText
                 guard !signatures.contains(signature) else { continue }

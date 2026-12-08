@@ -60,7 +60,7 @@ extension NetworkPolicy {
     /// never send a request the saved privacy choice forbids.
     static func stored(in database: BackendDatabase) async -> NetworkPolicy {
         do {
-            let value = try await database.run { session -> JSValue? in
+            let value = try await database.run { session -> WireValue? in
                 guard let row = try session.row("SELECT value FROM user_settings WHERE key = ?", [.text("app_settings")])
                 else { return nil }
                 return SettingsArea.revive(key: "app_settings", try SettingsArea.stored(row))
@@ -78,7 +78,7 @@ extension NetworkPolicy {
         return policy
     }
 
-    static func from(appSettings value: JSValue?) -> NetworkPolicy {
+    static func from(appSettings value: WireValue?) -> NetworkPolicy {
         guard let fields = value?.objectValue else { return .defaults }
         return read(
             bool: { name in

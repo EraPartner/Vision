@@ -101,8 +101,8 @@ enum AiChatTools {
         let name: String
         let description: String
         /// The JSON-schema `parameters` object, as `JSON.stringify` writes it.
-        let parameters: JSValue
-        let run: @Sendable (JSObject, Context) async throws -> JSValue
+        let parameters: WireValue
+        let run: @Sendable (WireObject, Context) async throws -> WireValue
     }
 
     /// The registry, in `TOOLS`' declaration order (the order the schemas and the system
@@ -113,11 +113,11 @@ enum AiChatTools {
     static var names: [String] { tools.map(\.name) }
 
     /// `getToolSchemas`: the OpenAI/Ollama-compatible `tools` array.
-    static var schemas: [JSValue] {
+    static var schemas: [WireValue] {
         tools.map { tool in
-            .object(JSObject([
+            .object(WireObject([
                 ("type", .string("function")),
-                ("function", .object(JSObject([
+                ("function", .object(WireObject([
                     ("name", .string(tool.name)),
                     ("description", .string(tool.description)),
                     ("parameters", tool.parameters),
@@ -127,14 +127,14 @@ enum AiChatTools {
     }
 
     /// The schema of the tool `name`, or nil when no registered tool carries it.
-    static func schema(named name: String) -> JSValue? {
+    static func schema(named name: String) -> WireValue? {
         tools.first { $0.name == name }.map(\.parameters)
     }
 
     // MARK: - The arg validators of _validate.ts
 
     /// `argText`: a model-supplied scalar as text; falsy and non-scalars yield "".
-    static func argText(_ value: JSValue?) -> String {
+    static func argText(_ value: WireValue?) -> String {
         guard let value else { return "" }
         switch value {
         case .null, .bool(false):
@@ -144,14 +144,14 @@ enum AiChatTools {
         case .string(let text):
             return text
         case .number, .bool:
-            return value.javaScriptString
+            return value.wireString
         case .array, .object:
             return ""
         }
     }
 
     /// `parseDate`: an ISO `YYYY-MM-DD` that round-trips.
-    static func parseDate(_ value: JSValue?, _ field: String) throws -> String? {
+    static func parseDate(_ value: WireValue?, _ field: String) throws -> String? {
         guard let value else { return nil }
         guard case .string(let text) = value, TransactionsArea.isYmdShape(text),
             let day = try? CalendarDays.epochDay(text),
@@ -163,7 +163,7 @@ enum AiChatTools {
     }
 
     /// `requireDate`.
-    static func requireDate(_ value: JSValue?, _ field: String) throws -> String {
+    static func requireDate(_ value: WireValue?, _ field: String) throws -> String {
         guard let parsed = try parseDate(value, field) else {
             throw ToolValidationError(message: "\(field) is required", field: field)
         }
@@ -171,7 +171,7 @@ enum AiChatTools {
     }
 
     /// `validateId`'s shape: a plain base-10 digit string or an integer number.
-    private static func validatedId(_ value: JSValue?) -> Int? {
+    private static func validatedId(_ value: WireValue?) -> Int? {
         switch value {
         case .string(let text):
             let trimmed = TextWhitespace.trim(text)
@@ -187,7 +187,7 @@ enum AiChatTools {
 
     /// `parsePositiveInt`: `validateId`'s shape with the caller's bounds; nil when absent.
     static func parsePositiveInt(
-        _ value: JSValue?, _ field: String, min: Int = 1, max: Int = 1000, defaultValue: Int? = nil
+        _ value: WireValue?, _ field: String, min: Int = 1, max: Int = 1000, defaultValue: Int? = nil
     ) throws -> Int? {
         guard let value, value != .null else { return defaultValue }
         guard let id = validatedId(value), id >= min, id <= max else {
@@ -200,7 +200,7 @@ enum AiChatTools {
 
     /// `requirePositiveInt`.
     static func requirePositiveInt(
-        _ value: JSValue?, _ field: String, min: Int = 1, max: Int = 1000
+        _ value: WireValue?, _ field: String, min: Int = 1, max: Int = 1000
     ) throws -> Int {
         guard let parsed = try parsePositiveInt(value, field, min: min, max: max) else {
             throw ToolValidationError(message: "\(field) is required", field: field)
@@ -209,14 +209,14 @@ enum AiChatTools {
     }
 
     /// The received value the message echoes, as `JSON.stringify` writes it (capped at 60).
-    private static func receivedText(_ value: JSValue) -> String {
+    private static func receivedText(_ value: WireValue) -> String {
         let text = value.jsonText
         return String(text.prefix(60))
     }
 
     /// `parseEnum`.
     static func parseEnum(
-        _ value: JSValue?, _ field: String, _ allowed: [String], defaultValue: String? = nil, required: Bool = false
+        _ value: WireValue?, _ field: String, _ allowed: [String], defaultValue: String? = nil, required: Bool = false
     ) throws -> String? {
         guard let value, value != .null else {
             if required {
@@ -242,15 +242,15 @@ enum AiChatTools {
 
     /// `coerceArguments`: a record passes, a JSON string parses to one, anything else is the
     /// model's own retryable error.
-    static func coerceArguments(_ raw: JSValue?) throws -> JSObject {
-        guard let raw else { return JSObject() }
+    static func coerceArguments(_ raw: WireValue?) throws -> WireObject {
+        guard let raw else { return WireObject() }
         switch raw {
         case .object(let object):
             return object
         case .string(let text):
             let trimmed = TextWhitespace.trim(text)
-            guard !trimmed.isEmpty else { return JSObject() }
-            guard let parsed = JSValue.parse(trimmed) else {
+            guard !trimmed.isEmpty else { return WireObject() }
+            guard let parsed = WireValue.parse(trimmed) else {
                 throw ToolValidationError(
                     message: "arguments is not valid JSON: Unexpected token in JSON", field: nil)
             }
@@ -264,13 +264,13 @@ enum AiChatTools {
     }
 
     /// `formatError`: the envelope a tool failure becomes, the shape the model retries with.
-    static func formatError(_ error: any Error) -> JSValue {
+    static func formatError(_ error: any Error) -> WireValue {
         if let validation = error as? ToolValidationError {
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(false)),
-                ("error", .object(JSObject([
+                ("error", .object(WireObject([
                     ("code", .string("VALIDATION_ERROR")),
-                    ("field", validation.field.map(JSValue.string) ?? .null),
+                    ("field", validation.field.map(WireValue.string) ?? .null),
                     ("message", .string(validation.message)),
                 ]))),
             ]))
@@ -280,9 +280,9 @@ enum AiChatTools {
             ?? (error as? OllamaError).map { $0.message }
             ?? (error as? BackendHTTPError).map { $0.message }
             ?? (error as any CustomStringConvertible).description
-        return .object(JSObject([
+        return .object(WireObject([
             ("ok", .bool(false)),
-            ("error", .object(JSObject([
+            ("error", .object(WireObject([
                 ("code", .string("TOOL_ERROR")),
                 ("message", .string(message)),
             ]))),
@@ -292,19 +292,19 @@ enum AiChatTools {
     /// `dispatchTool`: the tool by name with the raw model arguments; `args` is what the
     /// tool actually saw (the raw value when it never ran), `result` never throws.
     static func dispatch(
-        _ name: String, _ rawArgs: JSValue?, _ context: Context
-    ) async -> (args: JSValue?, result: JSValue) {
+        _ name: String, _ rawArgs: WireValue?, _ context: Context
+    ) async -> (args: WireValue?, result: WireValue) {
         guard let tool = tools.first(where: { $0.name == name }) else {
-            return (rawArgs, .object(JSObject([
+            return (rawArgs, .object(WireObject([
                 ("ok", .bool(false)),
-                ("error", .object(JSObject([
+                ("error", .object(WireObject([
                     ("code", .string("UNKNOWN_TOOL")),
                     ("message", .string("Unknown tool: \(name)")),
-                    ("availableTools", .array(names.map(JSValue.string))),
+                    ("availableTools", .array(names.map(WireValue.string))),
                 ]))),
             ])))
         }
-        let args: JSObject
+        let args: WireObject
         do {
             args = try coerceArguments(rawArgs)
         } catch {

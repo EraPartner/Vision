@@ -17,7 +17,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
                 startDate: startDate, endDate: endDate, allTime: query.window == .all)
-            return try JSValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
+            return try WireValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
         }
     }
 
@@ -29,7 +29,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
                 startDate: startDate, endDate: endDate, caches: caches)
-            return try JSValue.object(data).envelopeValue.decode(StatisticsCategoryPivot.self)
+            return try WireValue.object(data).envelopeValue.decode(StatisticsCategoryPivot.self)
         }
     }
 
@@ -41,7 +41,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
                 startDate: startDate, endDate: endDate)
-            return try JSValue.object(data).envelopeValue.decode(StatisticsRecipientInsights.self)
+            return try WireValue.object(data).envelopeValue.decode(StatisticsRecipientInsights.self)
         }
     }
 
@@ -66,7 +66,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
                 yearFilter: year > 2000 ? year : nil)
-            return try JSValue.object(data).envelopeValue.decode(StatisticsFlow.self)
+            return try WireValue.object(data).envelopeValue.decode(StatisticsFlow.self)
         }
     }
 
@@ -83,7 +83,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart {
         try await call { session in
-            let body = JSValue(try JSONValue(encoding: draft))
+            let body = WireValue(try JSONValue(encoding: draft))
             let result: HandlerResult
             if let id {
                 let input = try SavedChartsArea.updateInput(body)
@@ -156,7 +156,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func dismissStatisticsInsight(_ body: JSONValue) async throws {
         try await call { session in
-            let input = try InsightsArea.dismissalInput(JSValue(body))
+            let input = try InsightsArea.dismissalInput(WireValue(body))
             _ = try InsightsArea.dismiss(session, body: input, caches: caches)
         }
     }

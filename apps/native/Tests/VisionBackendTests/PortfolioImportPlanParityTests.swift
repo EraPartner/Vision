@@ -19,7 +19,7 @@ import VisionNativeCore
         var failures: [String] = []
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
-            let input = try PlanFixture.input(recorded["input"]?.objectValue ?? JSObject())
+            let input = try PlanFixture.input(recorded["input"]?.objectValue ?? WireObject())
             let expected = recorded["result"].map(PlanFixture.canonical) ?? "error: \(recorded["error"]?.stringValue ?? "")"
             let actual: String
             do {
@@ -39,10 +39,10 @@ import VisionNativeCore
     private struct UnknownOperation: Error { let name: String }
 
     /// One recorded operation, answered by the Swift counterpart of the JavaScript behaviour.
-    private static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    private static func evaluate(_ op: [WireValue]) throws -> WireValue {
         func text(_ index: Int) -> String { op.count > index ? op[index].stringValue ?? "" : "" }
         func decimal(_ index: Int) throws -> PrecisionDecimal { try PrecisionDecimal(text(index)) }
-        func number(_ value: Double) -> JSValue { .string(value.isNaN ? "NaN" : SQLArguments.javaScriptText(value)) }
+        func number(_ value: Double) -> WireValue { .string(value.isNaN ? "NaN" : SQLArguments.wireText(value)) }
         let name = text(0)
         switch name {
         case "new":
@@ -55,14 +55,14 @@ import VisionNativeCore
         case "pow": return .string(try decimal(1).pow(try decimal(2)).toFixed)
         case "sqrt": return .string(try decimal(1).squareRoot.toFixed)
         case "sum": return .string(PrecisionDecimal.sum(try op.indices.dropFirst().map { try decimal($0) }).toFixed)
-        case "text": return .string(try decimal(1).javaScriptString)
-        case "fromNumber": return .string(try PrecisionDecimal(op[1].javaScriptNumber).toFixed)
+        case "text": return .string(try decimal(1).wireString)
+        case "fromNumber": return .string(try PrecisionDecimal(op[1].wireNumber).toFixed)
         case "plus": return .string(try decimal(1).plus(try decimal(2)).toFixed)
         case "minus": return .string(try decimal(1).minus(try decimal(2)).toFixed)
         case "times": return .string(try decimal(1).times(try decimal(2)).toFixed)
         case "div": return .string(try decimal(1).dividedBy(try decimal(2)).toFixed)
         case "dp":
-            let places = Int(op[2].javaScriptNumber)
+            let places = Int(op[2].wireNumber)
             return .string(try decimal(1).toDecimalPlaces(places, op[3] == .string("up") ? .halfUp : .halfEven).toFixed)
         case "cmp": return .int(try decimal(1).compared(to: try decimal(2)))
         case "num": return number(try decimal(1).toNumber)
@@ -70,7 +70,7 @@ import VisionNativeCore
         case "csv":
             let records = try CSVRecords.parse(
                 text(1), relaxQuotes: op[2] == .bool(true), relaxColumnCount: op[3] == .bool(true))
-            return .array(records.map { .array($0.map(JSValue.string)) })
+            return .array(records.map { .array($0.map(WireValue.string)) })
         case "identity": return .string(ImportInterop.normalizeIdentityText(text(1)))
         default: throw UnknownOperation(name: name)
         }
@@ -84,7 +84,7 @@ import VisionNativeCore
         for line in lines {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"], let expected = recorded["r"] else { continue }
-            let actual: JSValue
+            let actual: WireValue
             do { actual = try Self.evaluate(op) } catch is UnknownOperation { throw PlanFixture.Malformed(what: String(line)) }
             catch { actual = .string("error") }
             if actual != expected { failures.append("\(line) gave \(actual.jsonText)") }

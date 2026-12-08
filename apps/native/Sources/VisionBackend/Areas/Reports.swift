@@ -11,7 +11,7 @@ enum ReportsArea {
                 // Express has no route for any other type: its catch-all 404.
                 throw BackendHTTPError.notFound("Not Found: POST /api/reports/\(type)")
             }
-            let body = try parseBody(try RequestBody.parseJavaScript(request.body))
+            let body = try parseBody(try RequestBody.parseWire(request.body))
             return try await ReportSlots.shared.run {
                 try await database.run { session in
                     HandlerResult(data: try generate(session, kind: kind, body: body).envelopeValue)
@@ -22,7 +22,7 @@ enum ReportsArea {
 
     // MARK: - The body schema (`reportBodySchema`)
 
-    private static let hslToken = Zod.checked(
+    private static let hslToken = ValidationSchema.checked(
         .string,
         [
             .format("theme token must be an HSL component triple like \"158 62% 32%\"") {
@@ -30,27 +30,27 @@ enum ReportsArea {
             }
         ])
 
-    private static let themeSchema: Zod = .object(
+    private static let themeSchema: ValidationSchema = .object(
         [
             "primary", "accent", "success", "expense", "surface", "text", "muted", "border", "chart1", "chart2", "chart3",
             "chart4", "chart5", "chart6", "chart7", "chart8",
         ].map { ($0, hslToken.optional) }
-            + [("mode", Zod.enumeration(["light", "dark"]).defaulted(.string("light")))],
+            + [("mode", ValidationSchema.enumeration(["light", "dark"]).defaulted(.string("light")))],
         .strip
-    ).defaulted(.object(JSObject([("mode", .string("light"))])))
+    ).defaulted(.object(WireObject([("mode", .string("light"))])))
 
     /// `z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "<field> must be YYYY-MM-DD")`.
-    private static func ymd(_ field: String) -> Zod {
+    private static func ymd(_ field: String) -> ValidationSchema {
         .checked(.string, [.format("\(field) must be YYYY-MM-DD") { TransactionsArea.isYmdShape($0) }])
     }
 
     /// The period's `z.discriminatedUnion("kind", ...)`, defaulting to the last 12 months.
-    private static let periodSchema: Zod = Zod.transform(.unknown) { value, issues in
+    private static let periodSchema: ValidationSchema = ValidationSchema.transform(.unknown) { value, issues in
         guard case .object(let object)? = value else {
-            issues.append(Zod.invalidType("object", value))
+            issues.append(ValidationSchema.invalidType("object", value))
             return value
         }
-        let variants: [String: [(String, Zod)]] = [
+        let variants: [String: [(String, ValidationSchema)]] = [
             "ytd": [("kind", .literal(.string("ytd")))],
             "rolling": [("kind", .literal(.string("rolling"))), ("months", .number(min: 1, max: 60, int: true))],
             "custom": [("kind", .literal(.string("custom"))), ("from", ymd("from")), ("to", ymd("to"))],
@@ -58,55 +58,55 @@ enum ReportsArea {
         ]
         guard let kind = object["kind"]?.stringValue, let shape = variants[kind] else {
             issues.append(
-                ZodIssue(
+                ValidationIssue(
                     path: [.key("kind")],
                     message: "Invalid discriminator value. Expected 'ytd' | 'rolling' | 'custom' | 'year'"))
             return value
         }
-        switch Zod.object(shape, .strip).parse(value) {
+        switch ValidationSchema.object(shape, .strip).parse(value) {
         case .success(let parsed): return parsed
         case .failure(let failure):
             issues += failure.issues
             return value
         }
-    }.defaulted(.object(JSObject([("kind", .string("rolling")), ("months", .number(12))])))
+    }.defaulted(.object(WireObject([("kind", .string("rolling")), ("months", .number(12))])))
 
-    private static let int4Id = Zod.checked(.number, [.int, .positive, .max(2_147_483_647)])
-    private static let partnerId = Zod.enumeration(["A", "B"])
+    private static let int4Id = ValidationSchema.checked(.number, [.int, .positive, .max(2_147_483_647)])
+    private static let partnerId = ValidationSchema.enumeration(["A", "B"])
 
-    private static let bodySchema: Zod = .object(
+    private static let bodySchema: ValidationSchema = .object(
         [
             (
                 "currency",
-                Zod.checked(.string, [.format("currency must be a 3-letter ISO code") { AccountsArea.isCurrencyCode($0) }])
+                ValidationSchema.checked(.string, [.format("currency must be a 3-letter ISO code") { AccountsArea.isCurrencyCode($0) }])
                     .defaulted(.string("EUR"))
             ),
             ("period", periodSchema),
-            ("sections", Zod.arrayOf(.string).defaulted(.array([]))),
+            ("sections", ValidationSchema.arrayOf(.string).defaulted(.array([]))),
             ("theme", themeSchema),
-            ("excludedCategoryIds", Zod.arrayOf(int4Id).defaulted(.array([]))),
-            ("excludedRecipientIds", Zod.arrayOf(int4Id).defaulted(.array([]))),
+            ("excludedCategoryIds", ValidationSchema.arrayOf(int4Id).defaulted(.array([]))),
+            ("excludedRecipientIds", ValidationSchema.arrayOf(int4Id).defaulted(.array([]))),
             (
                 "taxProfile",
-                Zod.object(
+                ValidationSchema.object(
                     [
-                        ("filingStatus", Zod.string.optional), ("region", Zod.string.optional),
-                        ("taxYear", Zod.number(int: true).optional),
+                        ("filingStatus", ValidationSchema.string.optional), ("region", ValidationSchema.string.optional),
+                        ("taxYear", ValidationSchema.number(int: true).optional),
                     ], .strip
                 ).optional
             ),
             (
                 "precomputedPIT",
-                Zod.object(
+                ValidationSchema.object(
                     [
-                        ("taxableIncome", Zod.number.optional), ("totalTax", Zod.number.optional),
+                        ("taxableIncome", ValidationSchema.number.optional), ("totalTax", ValidationSchema.number.optional),
                         (
                             "brackets",
-                            Zod.arrayOf(
+                            ValidationSchema.arrayOf(
                                 .object(
                                     [
-                                        ("label", Zod.string.optional), ("rate", Zod.number.optional),
-                                        ("taxableIncome", Zod.number.optional), ("taxAmount", Zod.number.optional),
+                                        ("label", ValidationSchema.string.optional), ("rate", ValidationSchema.number.optional),
+                                        ("taxableIncome", ValidationSchema.number.optional), ("taxAmount", ValidationSchema.number.optional),
                                     ], .strip)
                             ).optional
                         ),
@@ -116,27 +116,27 @@ enum ReportsArea {
             ("household", SettingSchemas.belgianTaxHouseholdV2.optional),
             (
                 "precomputedHousehold",
-                Zod.object(
+                ValidationSchema.object(
                     [
-                        ("assessmentMode", Zod.enumeration(["single", "separate", "joint"])),
-                        ("legalBasis", Zod.string(max: 200).optional),
+                        ("assessmentMode", ValidationSchema.enumeration(["single", "separate", "joint"])),
+                        ("legalBasis", ValidationSchema.string(max: 200).optional),
                         (
                             "quotient",
-                            Zod.object(
+                            ValidationSchema.object(
                                 [
-                                    ("applied", Zod.boolean), ("transfer", Zod.number),
+                                    ("applied", ValidationSchema.boolean), ("transfer", ValidationSchema.number),
                                     ("fromPartnerId", partnerId.optional), ("toPartnerId", partnerId.optional),
-                                    ("benefit", Zod.number),
+                                    ("benefit", ValidationSchema.number),
                                 ], .strip
                             ).optional
                         ),
                         (
                             "partners",
-                            Zod.array(
+                            ValidationSchema.array(
                                 .object(
                                     [
-                                        ("partnerId", partnerId), ("grossIncome", Zod.number),
-                                        ("taxableIncome", Zod.number), ("totalPIT", Zod.number),
+                                        ("partnerId", partnerId), ("grossIncome", ValidationSchema.number),
+                                        ("taxableIncome", ValidationSchema.number), ("totalPIT", ValidationSchema.number),
                                     ], .strip),
                                 min: 1, max: 2
                             ).check(
@@ -151,10 +151,10 @@ enum ReportsArea {
         ], .strip)
 
     /// `parseReportBody`: the parsed body, or the 400 with every issue.
-    static func parseBody(_ body: JSValue?) throws -> JSObject {
+    static func parseBody(_ body: WireValue?) throws -> WireObject {
         switch bodySchema.parse(body) {
         case .success(let value):
-            return value?.objectValue ?? JSObject()
+            return value?.objectValue ?? WireObject()
         case .failure(let failure):
             throw BackendHTTPError.validation("Invalid report request: \(failure.message)")
         }
@@ -162,7 +162,7 @@ enum ReportsArea {
 
     // MARK: - Generation (`generateReportInner`)
 
-    static func generate(_ session: BackendSession, kind: ReportKind, body: JSObject) throws -> JSValue {
+    static func generate(_ session: BackendSession, kind: ReportKind, body: WireObject) throws -> WireValue {
         let currency = body["currency"]?.stringValue ?? "EUR"
         let period = body["period"]
         let sections = (body["sections"]).items.map(\.s)
@@ -179,7 +179,7 @@ enum ReportsArea {
         if selected.isEmpty {
             bodyHtml = ReportDocument.body(kind, sections: sections, data: nil, context: context)
         } else {
-            let data: JSValue
+            let data: WireValue
             switch kind {
             case .financial:
                 data = try ReportData.financial(
@@ -198,7 +198,7 @@ enum ReportsArea {
                 excludedCategoryCount: excludedCategoryIds.count, excludedRecipientCount: excludedRecipientIds.count),
             body: bodyHtml)
         return .object(
-            JSObject([
+            WireObject([
                 ("filename", .string(document.filename)), ("html", .string(document.html)),
                 ("footerTemplate", .string(document.footerTemplate)),
             ]))

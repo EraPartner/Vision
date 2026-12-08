@@ -400,7 +400,7 @@ enum AnalysisSQLRules {
     }
 
     /// `checkParameters`: scalars only, a boolean bound as 1 or 0. NaN cannot be bound.
-    static func checkParameters(_ values: JSValue?) throws -> [JSValue] {
+    static func checkParameters(_ values: WireValue?) throws -> [WireValue] {
         guard case .array(let items)? = values else { throw Violation(message: "SQL parameters must be scalar values") }
         for item in items {
             switch item {

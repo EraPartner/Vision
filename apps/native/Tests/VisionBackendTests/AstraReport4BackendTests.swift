@@ -55,13 +55,13 @@ import VisionNativeCore
         }
 
         /// The status and the envelope's `data` of one request.
-        func send(_ method: HTTPMethod, _ path: String, _ body: String? = nil) async throws -> (Int, JSValue?) {
+        func send(_ method: HTTPMethod, _ path: String, _ body: String? = nil) async throws -> (Int, WireValue?) {
             let url = try #require(URL(string: "http://127.0.0.1:3001" + path))
             let request = APIRequest(
                 method: method, url: url, headers: body == nil ? [:] : ["Content-Type": "application/json"],
                 body: body.map { Data($0.utf8) })
             let response = try await transport.send(request)
-            return (response.status, JSValue.parse(response.body)?.objectValue?["data"])
+            return (response.status, WireValue.parse(response.body)?.objectValue?["data"])
         }
 
         /// One column of the first row of a query, as stored text (nil for NULL or no row).
@@ -122,7 +122,7 @@ import VisionNativeCore
             .post, "/api/investments/1/transactions",
             #"{"type":"buy","date":"2026-01-05","units":"100000","price_per_unit":"1.2345674"}"#)
         #expect(created == 201)
-        let id = try #require(data?.objectValue?["id"]).javaScriptNumber
+        let id = try #require(data?.objectValue?["id"]).wireNumber
         #expect(try await live.text("SELECT amount AS v FROM portfolio_transactions") == "123456.7000")
         #expect(try await live.text("SELECT price_per_unit AS v FROM portfolio_transactions") == "1.234567")
         let (edited, _) = try await live.send(
@@ -144,8 +144,8 @@ import VisionNativeCore
         ).0
     }
 
-    static func createdId(_ data: JSValue?) throws -> Int {
-        Int(try #require(data?.objectValue?["id"]).javaScriptNumber)
+    static func createdId(_ data: WireValue?) throws -> Int {
+        Int(try #require(data?.objectValue?["id"]).wireNumber)
     }
 
     /// Findings 5 and 6: the planned amount is each installment's whole payment, and the due
@@ -265,8 +265,8 @@ import VisionNativeCore
         #expect(status == 200)
         let items = data?.objectValue?["items"]?.arrayValue ?? []
         #expect(items.count == 1)
-        #expect(items.first?.objectValue?["recipient_id"]?.javaScriptNumber == 2)
-        #expect(items.first?.objectValue?["remaining"]?.javaScriptNumber == 0.01)
+        #expect(items.first?.objectValue?["recipient_id"]?.wireNumber == 2)
+        #expect(items.first?.objectValue?["remaining"]?.wireNumber == 0.01)
     }
 
     // MARK: - Imports, exchange rates and transfers

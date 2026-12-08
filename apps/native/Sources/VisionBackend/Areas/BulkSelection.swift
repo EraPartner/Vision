@@ -26,12 +26,12 @@ enum BulkSelection {
         "COALESCE(t.category_id, r.default_category_id, pr.default_category_id) IS NULL"
 
     /// `isUnset`: absent, JSON `null` (a frontend `NaN` id) and `""` all mean "no filter".
-    static func isUnset(_ value: JSValue?) -> Bool {
+    static func isUnset(_ value: WireValue?) -> Bool {
         guard let value else { return true }
         return value == .null || value == .string("")
     }
 
-    static func optionalString(_ value: JSValue?, _ field: String) throws -> String? {
+    static func optionalString(_ value: WireValue?, _ field: String) throws -> String? {
         if isUnset(value) { return nil }
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("\(field) must be a string")
@@ -39,7 +39,7 @@ enum BulkSelection {
         return text
     }
 
-    static func optionalYmd(_ value: JSValue?, _ field: String) throws -> String? {
+    static func optionalYmd(_ value: WireValue?, _ field: String) throws -> String? {
         if isUnset(value) { return nil }
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("\(field) must be a string")
@@ -50,7 +50,7 @@ enum BulkSelection {
         return text
     }
 
-    static func optionalBoolean(_ value: JSValue?, _ field: String, fallback: Bool) throws -> Bool {
+    static func optionalBoolean(_ value: WireValue?, _ field: String, fallback: Bool) throws -> Bool {
         if isUnset(value) { return fallback }
         if case .bool(let flag)? = value { return flag }
         if case .string("true")? = value { return true }
@@ -58,13 +58,13 @@ enum BulkSelection {
         throw BackendHTTPError.validation("\(field) must be a boolean")
     }
 
-    static func optionalAmount(_ value: JSValue?, _ field: String) throws -> Double? {
+    static func optionalAmount(_ value: WireValue?, _ field: String) throws -> Double? {
         if isUnset(value) { return nil }
         switch value {
         case .number?, .string?: break
         default: throw BackendHTTPError.validation("\(field) must be a number")
         }
-        let number = value?.javaScriptNumber ?? .nan
+        let number = value?.wireNumber ?? .nan
         guard number.isFinite else {
             throw BackendHTTPError.validation("\(field) must be a finite number")
         }
@@ -78,7 +78,7 @@ enum BulkSelection {
         return signed ? value : abs(value)
     }
 
-    static func optionalIdArray(_ value: JSValue?, _ field: String) throws -> [Int]? {
+    static func optionalIdArray(_ value: WireValue?, _ field: String) throws -> [Int]? {
         guard let value, value != .null else { return nil }
         guard case .array(let items) = value else {
             throw BackendHTTPError.validation("\(field) must be an array of positive integers")
@@ -95,7 +95,7 @@ enum BulkSelection {
         return ids
     }
 
-    static func optionalStringArray(_ value: JSValue?, _ field: String) throws -> [String]? {
+    static func optionalStringArray(_ value: WireValue?, _ field: String) throws -> [String]? {
         guard let value, value != .null else { return nil }
         guard case .array(let items) = value else {
             throw BackendHTTPError.validation("\(field) must be an array of strings")
@@ -114,11 +114,11 @@ enum BulkSelection {
 
     /// Tag slugs accept an array or the comma-separated query-string spelling, with every
     /// element trimmed and lowercased; an element that trims to nothing is rejected.
-    static func optionalTagSlugs(_ value: JSValue?, _ field: String) throws -> [String]? {
+    static func optionalTagSlugs(_ value: WireValue?, _ field: String) throws -> [String]? {
         if isUnset(value) { return nil }
         let list: [String]
         if case .array(let items)? = value {
-            list = items.map { $0.javaScriptString }
+            list = items.map { $0.wireString }
         } else if case .string(let text)? = value {
             list = text.split(separator: ",").map {
                 TextWhitespace.trim(String($0)).lowercased()
@@ -137,7 +137,7 @@ enum BulkSelection {
         }
     }
 
-    static func parseTransactionType(_ value: JSValue?) throws -> String? {
+    static func parseTransactionType(_ value: WireValue?) throws -> String? {
         if isUnset(value) { return nil }
         if value == .string("income") { return "income" }
         if value == .string("expense") { return "expense" }
@@ -146,7 +146,7 @@ enum BulkSelection {
 
     /// One field under either spelling; both at once is rejected rather than resolved by
     /// precedence.
-    static func pick(_ filter: JSObject, _ camel: String, _ snake: String) throws -> JSValue? {
+    static func pick(_ filter: WireObject, _ camel: String, _ snake: String) throws -> WireValue? {
         if camel == snake { return filter[camel] }
         if let left = filter[camel], left != .null, let right = filter[snake], right != .null {
             throw BackendHTTPError.validation("Provide either `\(camel)` or `\(snake)`, not both")
@@ -155,7 +155,7 @@ enum BulkSelection {
         return filter[snake]
     }
 
-    static func optionalId(_ value: JSValue?, _ field: String) throws -> Int? {
+    static func optionalId(_ value: WireValue?, _ field: String) throws -> Int? {
         if isUnset(value) { return nil }
         guard let id = TransactionsArea.validId(value) else {
             throw BackendHTTPError.validation("\(field) must be a positive integer")
@@ -165,7 +165,7 @@ enum BulkSelection {
 
     /// `normalizeBulkFilter`: every field validated, unknown keys rejected, and the
     /// uncategorised override that clears the category filters and forces the active queue.
-    static func normalize(_ filter: JSObject) throws -> (where: TransactionWhere, uncategorised: Bool) {
+    static func normalize(_ filter: WireObject) throws -> (where: TransactionWhere, uncategorised: Bool) {
         let known: Set<String> = [
             "transactionId", "transaction_id", "startDate", "start_date", "endDate", "end_date",
             "accountId", "account_id", "bankAccount", "bank_account", "bankAccounts",
@@ -242,12 +242,12 @@ enum BulkSelection {
     /// `filter` rides as the raw body value so a non-object filter reads exactly as the
     /// TypeScript's `hasFilter` guard does.
     static func resolve(
-        _ session: BackendSession, ids: JSValue?, filter: JSValue?,
+        _ session: BackendSession, ids: WireValue?, filter: WireValue?,
         allowEmpty: Bool
     ) throws -> [Int] {
-        var idItems: [JSValue] = []
+        var idItems: [WireValue] = []
         if case .array(let items)? = ids, !items.isEmpty { idItems = items }
-        var filterObject: JSObject?
+        var filterObject: WireObject?
         if case .object(let entries)? = filter, !entries.isEmpty { filterObject = entries }
         let hasFilter = filterObject != nil
 
@@ -278,7 +278,7 @@ enum BulkSelection {
         if filter != nil, filter != .null, filterObject == nil {
             throw BackendHTTPError.validation("`filter` must be an object")
         }
-        let (filters, uncategorised) = try normalize(filterObject ?? JSObject())
+        let (filters, uncategorised) = try normalize(filterObject ?? WireObject())
         let clause = filters.clause
         let sql = uncategorised ? "\(clause.sql) AND \(uncategorisedClause)" : clause.sql
         let countRows = try session.rows(
@@ -298,14 +298,14 @@ enum BulkSelection {
 
     /// `parseBulkExpectedCount` of the route: only valid with `filter`, and in filter mode a
     /// positive integer up to the row cap.
-    static func expectedCount(_ value: JSValue?, filter: JSValue?) throws -> Int? {
+    static func expectedCount(_ value: WireValue?, filter: WireValue?) throws -> Int? {
         if filter == nil || filter == .null {
             if value != nil {
                 throw BackendHTTPError.validation("`expected_count` is only valid with `filter`")
             }
             return nil
         }
-        let count = value?.javaScriptNumber ?? .nan
+        let count = value?.wireNumber ?? .nan
         guard count.isFinite, count == count.rounded(), count >= 1, count <= 5000 else {
             throw BackendHTTPError.validation(
                 "`expected_count` must be an integer between 1 and 5000 in filter mode")

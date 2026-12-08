@@ -88,7 +88,7 @@ public final class BackendResponseCaches: Sendable {
     /// The statistics pivots (`STATISTICS_CACHE_TTL_MS`, a 5 minute safety net).
     public let statistics = ResponseMemo<HandlerResult>()
     /// The category pivot's data (`STATISTICS_CACHE_TTL_MS`), for the tax dashboard's call too.
-    let categoryPivotData = ResponseMemo<JSObject>()
+    let categoryPivotData = ResponseMemo<WireObject>()
     /// The investments list's default request (`INVESTMENTS_CACHE_TTL_MS`, 1 minute).
     public let investmentsList = ResponseMemo<HandlerResult>()
     /// The bulk transactions answer of one composed key (`bulkTxnCache`, 1 minute).
@@ -100,7 +100,7 @@ public final class BackendResponseCaches: Sendable {
     /// (`CATEGORY_OUTLIER_CACHE_TTL_MS`, 3 minutes), a single entry.
     let outlierFindings = ResponseMemo<[InsightsArea.OutlierFinding]>()
     /// The month forecast's payload memo (`PAYLOAD_MEMO_MAX`, 8), keyed by its inputs.
-    public let forecastPayload = ResponseMemo<JSObject>(maxEntries: 8)
+    public let forecastPayload = ResponseMemo<WireObject>(maxEntries: 8)
 
     public init() {}
 }

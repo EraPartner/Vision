@@ -48,9 +48,9 @@ public struct NativeShellStorage: Sendable {
         guard case .object(let fields) = state, let keys = fields["keys"] else { return true }
         var entries: [String: String] = [:]
         switch keys {
-        case .object(let values): entries = values.mapValues(Self.jsString)
+        case .object(let values): entries = values.mapValues(Self.coercedText)
         case .array(let values):
-            for (index, value) in values.enumerated() { entries[String(index)] = Self.jsString(value) }
+            for (index, value) in values.enumerated() { entries[String(index)] = Self.coercedText(value) }
         case .string(let text):
             for (index, unit) in text.utf16.enumerated() {
                 entries[String(index)] = String(utf16CodeUnits: [unit], count: 1)
@@ -151,21 +151,21 @@ public struct NativeShellStorage: Sendable {
     /// `String(value)` for a JSON value: strings verbatim, `null` as "null", numbers as
     /// JavaScript prints them, objects as "[object Object]", arrays joined with "," where
     /// `null` elements are empty.
-    public static func jsString(_ value: JSONValue) -> String {
+    public static func coercedText(_ value: JSONValue) -> String {
         switch value {
         case .null: return "null"
         case .bool(let flag): return flag ? "true" : "false"
         case .int(let number): return String(number)
-        case .double(let number): return jsNumber(number)
+        case .double(let number): return shortestText(number)
         case .string(let text): return text
         case .object: return "[object Object]"
-        case .array(let items): return items.map { $0 == .null ? "" : jsString($0) }.joined(separator: ",")
+        case .array(let items): return items.map { $0 == .null ? "" : coercedText($0) }.joined(separator: ",")
         }
     }
 
     /// `Number.prototype.toString()` (ECMA-262 Number::toString, radix 10) over Swift's
     /// shortest round-trip digits.
-    public static func jsNumber(_ value: Double) -> String {
+    public static func shortestText(_ value: Double) -> String {
         if value.isNaN { return "NaN" }
         if value.isInfinite { return value < 0 ? "-Infinity" : "Infinity" }
         if value == 0 { return "0" }

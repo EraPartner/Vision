@@ -167,7 +167,7 @@ enum AiChatArea {
     }
 
     /// One SSE frame: `event: <name>\ndata: <json>\n\n`, the writer's own bytes.
-    static func sseFrame(_ event: String, _ data: JSValue) -> String {
+    static func sseFrame(_ event: String, _ data: WireValue) -> String {
         let safeEvent = event.replacingOccurrences(of: "\r", with: "_")
             .replacingOccurrences(of: "\n", with: "_")
         return "event: \(safeEvent)\ndata: \(data.jsonText)\n\n"
@@ -202,8 +202,8 @@ enum AiChatArea {
 
     /// The `complete` event's payload: the conversation, the final assistant row, the last
     /// usage and the loop count.
-    static func completePayload(_ turn: AiChatService.Turn) -> JSValue {
-        .object(JSObject([
+    static func completePayload(_ turn: AiChatService.Turn) -> WireValue {
+        .object(WireObject([
             ("conversation", .object(turn.conversation.wire)),
             ("assistantMessage", .object(turn.assistantMessage.wire())),
             ("usage", .object(turn.usage)),
@@ -237,7 +237,7 @@ enum AiChatArea {
             frames.append(
                 sseFrame(
                     "error",
-                    .object(JSObject([
+                    .object(WireObject([
                         ("detail", .string(failure.message)),
                         ("code", .string(failure.code)),
                     ]))))
@@ -245,7 +245,7 @@ enum AiChatArea {
             frames.append(
                 sseFrame(
                     "error",
-                    .object(JSObject([
+                    .object(WireObject([
                         ("detail", .string(streamFailureDetail)),
                         ("code", .string("INTERNAL_SERVER_ERROR")),
                     ]))))

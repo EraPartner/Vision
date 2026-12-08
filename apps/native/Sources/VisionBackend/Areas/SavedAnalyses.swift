@@ -44,21 +44,21 @@ enum SavedAnalysesArea {
             }
         }
         backend.serve(OpenAPIOperations.CreateSavedAnalysis.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 try inputErrors { try SavedAnalysesArea.create(session, body: body) }
             }
         }
         backend.serve(OpenAPIOperations.UpdateSavedAnalysis.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 try inputErrors { try SavedAnalysesArea.update(session, id: id, body: body) }
             }
         }
         backend.serve(OpenAPIOperations.RestoreSavedAnalysisVersion.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 try inputErrors { try SavedAnalysesArea.restore(session, id: id, body: body) }
             }
@@ -98,7 +98,7 @@ enum SavedAnalysesArea {
     /// A stored jsonb document echoed as `JSON.parse` reads it; SQL NULL stays null.
     static func json(_ row: SQLRow, _ column: String) throws -> JSONValue {
         guard let text = try row.optionalText(column) else { return .null }
-        guard let value = JSValue.parse(text) else {
+        guard let value = WireValue.parse(text) else {
             throw SQLRowDecodingError(column: column, problem: "not JSON")
         }
         return value.envelopeValue
@@ -134,10 +134,10 @@ enum SavedAnalysesArea {
         let definitionId: String  // lint:allow raw-id the TypeScript contract's own saved-analysis, source and pointer spellings
         let version: Int
         let refreshMode: String
-        let parameters: JSValue
-        let charts: JSValue
-        let sourceReferences: JSValue
-        let definition: JSValue
+        let parameters: WireValue
+        let charts: WireValue
+        let sourceReferences: WireValue
+        let definition: WireValue
     }
 
     /// The joined row as `SavedJSON`, or nil without one.
@@ -151,10 +151,10 @@ enum SavedAnalysesArea {
                 definitionId: try row.text("definition_id"),
                 version: Int(try row.int64("current_version")),
                 refreshMode: try row.text("refresh_mode"),
-                parameters: JSValue.parse(try row.text("parameters_json")) ?? .null,
-                charts: JSValue.parse(try row.text("charts_json")) ?? .null,
-                sourceReferences: JSValue.parse(try row.text("source_references_json")) ?? .null,
-                definition: JSValue.parse(try row.text("definition_json")) ?? .null)
+                parameters: WireValue.parse(try row.text("parameters_json")) ?? .null,
+                charts: WireValue.parse(try row.text("charts_json")) ?? .null,
+                sourceReferences: WireValue.parse(try row.text("source_references_json")) ?? .null,
+                definition: WireValue.parse(try row.text("definition_json")) ?? .null)
         }
     }
 
@@ -261,21 +261,21 @@ extension SavedAnalysesArea {
     private struct WriteBody {
         var name: String?
         var workspace: String?
-        var querySpec: JSValue
-        var parameters: JSValue?
-        var charts: JSValue?
-        var sourceReferences: JSValue?
+        var querySpec: WireValue
+        var parameters: WireValue?
+        var charts: WireValue?
+        var sourceReferences: WireValue?
         var refreshMode: String?
-        var formulas: JSValue?
-        var assumptions: JSValue?
-        var assumptionValues: JSValue?
-        var expectedVersion: JSValue?
+        var formulas: WireValue?
+        var assumptions: WireValue?
+        var assumptionValues: WireValue?
+        var expectedVersion: WireValue?
     }
 
     /// The create body: `name` and `workspace` required, `querySpec` discriminated.
-    private static func createBody(_ body: JSValue) throws -> WriteBody {
+    private static func createBody(_ body: WireValue) throws -> WriteBody {
         guard case .object(let keys) = body else {
-            throw routeValidation("body", "Invalid input: expected object, received \(body.zodTypeName)")
+            throw routeValidation("body", "Invalid input: expected object, received \(body.validationTypeName)")
         }
         var fields = WriteBody(name: nil, workspace: nil, querySpec: .null, parameters: nil,
             charts: nil, sourceReferences: nil, refreshMode: nil, formulas: nil, assumptions: nil,
@@ -298,9 +298,9 @@ extension SavedAnalysesArea {
 
     /// The update body: `name` and `workspace` optional, `expectedVersion` a number or
     /// text, `querySpec` discriminated.
-    private static func updateBody(_ body: JSValue) throws -> WriteBody {
+    private static func updateBody(_ body: WireValue) throws -> WriteBody {
         guard case .object(let keys) = body else {
-            throw routeValidation("body", "Invalid input: expected object, received \(body.zodTypeName)")
+            throw routeValidation("body", "Invalid input: expected object, received \(body.validationTypeName)")
         }
         var fields = WriteBody(name: nil, workspace: nil, querySpec: .null, parameters: nil,
             charts: nil, sourceReferences: nil, refreshMode: nil, formulas: nil, assumptions: nil,
@@ -323,12 +323,12 @@ extension SavedAnalysesArea {
     }
 
     /// The zod type name of a missing or wrongly typed required field.
-    private static func requiredType(_ value: JSValue?) -> String {
-        value?.zodTypeName ?? "undefined"
+    private static func requiredType(_ value: WireValue?) -> String {
+        value?.validationTypeName ?? "undefined"
     }
 
     /// `workspace: z.enum(ANALYSIS_WORKSPACES)`.
-    private static func workspaceField(_ keys: JSObject) throws -> String {
+    private static func workspaceField(_ keys: WireObject) throws -> String {
         guard case .string(let workspace)? = keys["workspace"] else {
             throw routeValidation("workspace", "Invalid input: expected string, received \(requiredType(keys["workspace"]))")
         }
@@ -341,7 +341,7 @@ extension SavedAnalysesArea {
     }
 
     /// `querySpec: z.discriminatedUnion("mode", [...])`.
-    private static func querySpecField(_ keys: JSObject) throws -> JSValue {
+    private static func querySpecField(_ keys: WireObject) throws -> WireValue {
         guard case .object(let spec)? = keys["querySpec"] else {
             throw routeValidation(
                 "querySpec", "Invalid input: expected object, received \(requiredType(keys["querySpec"]))")
@@ -355,7 +355,7 @@ extension SavedAnalysesArea {
     }
 
     /// `Number(expectedVersion)`: a positive int or its text, else NaN.
-    private static func expectedVersionNumber(_ value: JSValue?) -> Double? {
+    private static func expectedVersionNumber(_ value: WireValue?) -> Double? {
         guard let value, value != .null else { return nil }
         if case .number(let number) = value { return number }
         if case .string(let text) = value { return NumberText.fromString(text) }
@@ -363,14 +363,14 @@ extension SavedAnalysesArea {
     }
 
     /// A stored jsonb document read back as a JS value.
-    private static func document(_ row: SQLRow, _ column: String) throws -> JSValue {
+    private static func document(_ row: SQLRow, _ column: String) throws -> WireValue {
         guard let text = try row.optionalText(column) else { return .null }
-        return JSValue.parse(text) ?? .null
+        return WireValue.parse(text) ?? .null
     }
 
     /// `{ ...base, ...overrides }` for the parameters the rows store.
-    private static func merging(_ base: JSValue?, with overrides: [(String, JSValue)]) -> JSValue {
-        var object = JSObject()
+    private static func merging(_ base: WireValue?, with overrides: [(String, WireValue)]) -> WireValue {
+        var object = WireObject()
         if case .object(let keys)? = base {
             for (key, value) in keys.entries { object[key] = value }
         }
@@ -385,9 +385,9 @@ extension SavedAnalysesArea {
         let definitionId: String  // lint:allow raw-id the TypeScript contract's own identifier, dataset, field and value-type spellings
         let currentVersion: Int
         let refreshMode: String
-        let parameters: JSValue
-        let charts: JSValue
-        let sourceReferences: JSValue
+        let parameters: WireValue
+        let charts: WireValue
+        let sourceReferences: WireValue
     }
 
     /// `lockSaved`: the row an update or restore builds on.
@@ -413,10 +413,10 @@ extension SavedAnalysesArea {
 
     /// `versionState`: the state the version row records.
     private static func versionState(
-        parameters: JSValue?, formulaModel: JSValue, charts: JSValue?, sourceReferences: JSValue?,
+        parameters: WireValue?, formulaModel: WireValue, charts: WireValue?, sourceReferences: WireValue?,
         refreshMode: String?
-    ) -> JSValue {
-        .object(JSObject([
+    ) -> WireValue {
+        .object(WireObject([
             ("parameters", merging(parameters, with: [("formulaModel", formulaModel)])),
             ("charts", charts ?? .array([])),
             ("sourceReferences", sourceReferences ?? .array([])),
@@ -425,14 +425,14 @@ extension SavedAnalysesArea {
     }
 
     /// `resolveFormulaModel`: the body's formulas, the nested model, then the current.
-    private static func resolveFormulaModel(_ input: WriteBody, _ current: JSValue) -> JSValue {
-        var empty = JSObject()
+    private static func resolveFormulaModel(_ input: WriteBody, _ current: WireValue) -> WireValue {
+        var empty = WireObject()
         empty["formulas"] = .array([])
         empty["assumptions"] = .array([])
-        empty["assumptionValues"] = .object(JSObject())
+        empty["assumptionValues"] = .object(WireObject())
         let currentModel = current.objectValue?["formulaModel"] ?? .object(empty)
         let nested = input.parameters?.objectValue?["formulaModel"]
-        func entry(_ key: String, top: JSValue?, nested: JSValue?) -> JSValue {
+        func entry(_ key: String, top: WireValue?, nested: WireValue?) -> WireValue {
             top ?? nested ?? currentModel.objectValue?[key] ?? .array([])
         }
         return merging(
@@ -446,7 +446,7 @@ extension SavedAnalysesArea {
                 (
                     "assumptionValues",
                     input.assumptionValues ?? nested?.objectValue?["assumptionValues"]
-                        ?? currentModel.objectValue?["assumptionValues"] ?? .object(JSObject())
+                        ?? currentModel.objectValue?["assumptionValues"] ?? .object(WireObject())
                 ),
             ])
     }
@@ -454,7 +454,7 @@ extension SavedAnalysesArea {
     /// The definition and the state a write builds, or the service's own error.
     private static func builtDefinition(
         _ input: WriteBody, definitionId: String, version: Int, name: String, workspace: String,  // lint:allow raw-id the TypeScript contract's own identifier, dataset, field and value-type spellings
-        formulaModel: JSValue, scenarioSource: JSValue, session: BackendSession
+        formulaModel: WireValue, scenarioSource: WireValue, session: BackendSession
     ) throws -> (definition: JSONValue, columns: [(id: String, type: String)]) {
         let definition = try DefinitionContract.build(
             DefinitionContract.Input(
@@ -484,7 +484,7 @@ extension SavedAnalysesArea {
     }
 
     /// `POST /saved`: the definition built, the row and its first version written.
-    static func create(_ session: BackendSession, body: JSValue) throws -> HandlerResult {
+    static func create(_ session: BackendSession, body: WireValue) throws -> HandlerResult {
         let input = try createBody(body)
         let id = UUID().uuidString.lowercased()
         let definitionId = "analysis:\(UUID().uuidString.lowercased())"
@@ -493,7 +493,7 @@ extension SavedAnalysesArea {
             with: [
                 ("formulas", input.formulas ?? .array([])),
                 ("assumptions", input.assumptions ?? .array([])),
-                ("assumptionValues", input.assumptionValues ?? .object(JSObject())),
+                ("assumptionValues", input.assumptionValues ?? .object(WireObject())),
             ])
         let scenarioModel = try ScenarioModel.parse(input.parameters?.objectValue?["scenarioModel"])
         let (definition, _) = try builtDefinition(
@@ -536,7 +536,7 @@ extension SavedAnalysesArea {
 
     /// `PUT /saved/:id`: the next version of the definition, with the row's
     /// optimistic-concurrency check.
-    static func update(_ session: BackendSession, id: String, body: JSValue) throws -> HandlerResult {
+    static func update(_ session: BackendSession, id: String, body: WireValue) throws -> HandlerResult {
         let input = try updateBody(body)
         let updated: HandlerResult = try session.transaction {
             guard let current = try lock(session, id: id) else {
@@ -597,9 +597,9 @@ extension SavedAnalysesArea {
 
     /// `POST /saved/:id/restore`: the recorded version's definition and state as a new
     /// version.
-    static func restore(_ session: BackendSession, id: String, body: JSValue) throws -> HandlerResult {
+    static func restore(_ session: BackendSession, id: String, body: WireValue) throws -> HandlerResult {
         guard case .object(let keys) = body else {
-            throw routeValidation("body", "Invalid input: expected object, received \(body.zodTypeName)")
+            throw routeValidation("body", "Invalid input: expected object, received \(body.validationTypeName)")
         }
         let version = try positiveInt(keys["version"], "version")
         let expectedVersion = try positiveInt(keys["expectedVersion"], "expectedVersion")
@@ -624,14 +624,14 @@ extension SavedAnalysesArea {
                     message: "This legacy version does not contain enough state for a safe restore")
             }
             let next = current.currentVersion + 1
-            var restored = JSObject()
+            var restored = WireObject()
             if let definitionText = try source.optionalText("definition_json"),
-                let definition = JSValue.parse(definitionText)
+                let definition = WireValue.parse(definitionText)
             {
                 for (key, value) in (definition.objectValue?.entries ?? []) { restored[key] = value }
             }
             restored["definitionVersion"] = .int(next)
-            var stateObject = JSObject()
+            var stateObject = WireObject()
             for (key, value) in (state.objectValue?.entries ?? []) { stateObject[key] = value }
             let stateParameters = stateObject["parameters"] ?? current.parameters
             let stateCharts = stateObject["charts"] ?? current.charts
@@ -643,7 +643,7 @@ extension SavedAnalysesArea {
                 VALUES (?, ?, vision_jsonb(?), vision_jsonb(?))
                 """,
                 [
-                    .text(id), .integer(Int64(next)), .text(JSValue.object(restored).jsonText),
+                    .text(id), .integer(Int64(next)), .text(WireValue.object(restored).jsonText),
                     .text(state.jsonText),
                 ])
             try session.write(
@@ -676,10 +676,10 @@ extension SavedAnalysesArea {
     }
 
     /// `z.int().positive()` of the restore body.
-    private static func positiveInt(_ value: JSValue?, _ field: String) throws -> Int {
+    private static func positiveInt(_ value: WireValue?, _ field: String) throws -> Int {
         guard case .number(let number)? = value, number == number.rounded(), number > 0 else {
             throw routeValidation(
-                field, "Invalid input: expected number, received \(value?.zodTypeName ?? "undefined")")
+                field, "Invalid input: expected number, received \(value?.validationTypeName ?? "undefined")")
         }
         return Int(number)
     }

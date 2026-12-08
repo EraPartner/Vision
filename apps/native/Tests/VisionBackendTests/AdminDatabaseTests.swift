@@ -153,7 +153,7 @@ import VisionNativeCore
 
     /// `coerceValue`'s canonicalization and error wording, the way the corpus records it.
     @Test func coerceValueCanonicalizesAndReports() {
-        func message(_ body: () throws -> JSValue) -> String {
+        func message(_ body: () throws -> WireValue) -> String {
             do { _ = try body(); return "" } catch let error as BackendHTTPError {
                 return error.message
             } catch {
@@ -183,7 +183,7 @@ import VisionNativeCore
                 .stringValue == "2026-03-04")
         #expect(
             (try? AdminDatabaseArea.coerceValue(
-                .object(JSObject([("a", .array([.int(1), .int(2)]))])),
+                .object(WireObject([("a", .array([.int(1), .int(2)]))])),
                 AdminDatabaseArea.storageOf("JSONB_TEXT")))?
                 .stringValue == "{\"a\":[1,2]}")
     }

@@ -51,7 +51,7 @@ struct WatchlistRow: Sendable {
     /// `numericColumn` of `@vision/shared-utils/money`.
     static func number(_ text: String) -> JSONValue {
         guard let decimal = try? PrecisionDecimal.from(text) else { return .null }
-        return JSValue.number(decimal.toNumber).envelopeValue
+        return WireValue.number(decimal.toNumber).envelopeValue
     }
 }
 
@@ -70,14 +70,14 @@ enum WatchlistArea {
     /// The fields the create and update schemas emit, in their order (the order the 400
     /// message joins issues in). `nil` is an absent key, `.null` an explicit null.
     struct Input: Sendable {
-        var name: JSValue?
-        var symbol: JSValue?
-        var priceProviderId: JSValue?  // lint:allow raw-id a provider name string, not an entity identifier
-        var targetPrice: JSValue?
-        var addedPrice: JSValue?
+        var name: WireValue?
+        var symbol: WireValue?
+        var priceProviderId: WireValue?  // lint:allow raw-id a provider name string, not an entity identifier
+        var targetPrice: WireValue?
+        var addedPrice: WireValue?
         var assetClass: String?
         var currency: String?
-        var notes: JSValue?
+        var notes: WireValue?
     }
 
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
@@ -91,7 +91,7 @@ enum WatchlistArea {
             }
         }
         backend.serve(OpenAPIOperations.AddToWatchlist.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+            let body = try RequestBody.parseWire(request.body) ?? .object(WireObject())
             let input = try parseCreate(body)
             return try await database.run { session in
                 try create(session, input)
@@ -99,7 +99,7 @@ enum WatchlistArea {
         }
         backend.serve(OpenAPIOperations.UpdateWatchlistItem.self) { request in
             let id = try pathId(request)
-            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+            let body = try RequestBody.parseWire(request.body) ?? .object(WireObject())
             let input = try parseUpdate(body)
             return try await database.run { session in
                 try update(session, id: id, input: input)
@@ -116,19 +116,19 @@ enum WatchlistArea {
     // MARK: - Input parsing
 
     /// `looseText` of `lib/looseText.ts`.
-    static func looseText(_ value: JSValue) -> String {
+    static func looseText(_ value: WireValue) -> String {
         switch value {
         case .string(let text): return text
         case .array, .object: return value.jsonText
-        default: return value.javaScriptString
+        default: return value.wireString
         }
     }
 
     /// `assertMaxLength` of `lib/validation.ts`: the JavaScript `String(value)` length in
     /// UTF-16 code units.
-    static func assertMaxLength(_ value: JSValue, _ maxLength: Int, _ field: String) -> String? {
+    static func assertMaxLength(_ value: WireValue, _ maxLength: Int, _ field: String) -> String? {
         if value == .null { return nil }
-        if value.javaScriptString.utf16.count > maxLength {
+        if value.wireString.utf16.count > maxLength {
             return "\(field) must be at most \(maxLength) characters"
         }
         return nil
@@ -136,37 +136,37 @@ enum WatchlistArea {
 
     /// `priceField`: null passes, anything else must read as a finite number within
     /// `[0, MAX_PRICE]`; `rejectZero` adds the at-or-below alert check.
-    static func priceField(_ value: JSValue, _ field: String, rejectZero: Bool) -> (JSValue?, String?) {
+    static func priceField(_ value: WireValue, _ field: String, rejectZero: Bool) -> (WireValue?, String?) {
         if value == .null { return (.null, nil) }
-        let number = value.javaScriptNumber
+        let number = value.wireNumber
         guard number.isFinite else { return (nil, "\(field) must be a finite number") }
         guard number >= 0, number <= maxPrice else {
             return (nil, "\(field) must be between 0 and \(formatInteger(maxPrice))")
         }
         if rejectZero, number == 0 { return (nil, "\(field) must be greater than 0") }
-        return (JSValue.number(number), nil)
+        return (WireValue.number(number), nil)
     }
 
     /// `validateNumber`'s bounds text: `999999999999`, as JavaScript prints the integer.
     static func formatInteger(_ number: Double) -> String {
-        SQLArguments.javaScriptText(number)
+        SQLArguments.wireText(number)
     }
 
     /// `currencyField`: `assertCurrency` then the route's own message when it read no code.
-    static func currencyField(_ value: JSValue) -> (String?, String?) {
+    static func currencyField(_ value: WireValue) -> (String?, String?) {
         if value == .null { return (nil, "currency must be a 3-letter ISO code") }
         if case .string("") = value { return (nil, "currency must be a 3-letter ISO code") }
-        let code = TextWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.wireString.uppercased())
         guard AccountsArea.isCurrencyCode(code) else { return (nil, "currency must be a 3-letter ISO code") }
         return (code, nil)
     }
 
     /// The field rules of `watchlistCreateSchema`, in schema order. `rejectZero` is the
     /// create schema's `target_price` rule; the update schema shares every other rule.
-    static func fieldIssues(_ body: JSObject, rejectZero: Bool) -> (Input, [String]) {
+    static func fieldIssues(_ body: WireObject, rejectZero: Bool) -> (Input, [String]) {
         var input = Input()
         var issues: [String] = []
-        func present(_ key: String) -> JSValue? { body[key] }
+        func present(_ key: String) -> WireValue? { body[key] }
         if let value = present("name") {
             if value == .null || TextWhitespace.trim(looseText(value)).isEmpty {
                 issues.append("name: name cannot be empty")
@@ -209,8 +209,8 @@ enum WatchlistArea {
 
     /// `watchlistCreateBodySchema`: the presence rule on the raw body first, then the field
     /// rules; `parseInput` joins the issues with `"; "`.
-    static func parseCreate(_ body: JSValue?) throws -> Input {
-        guard case .object(let object)? = body ?? .object(JSObject()) else {
+    static func parseCreate(_ body: WireValue?) throws -> Input {
+        guard case .object(let object)? = body ?? .object(WireObject()) else {
             throw BackendHTTPError.validation("name, asset_class, and target_price are required")
         }
         let present =
@@ -229,8 +229,8 @@ enum WatchlistArea {
 
     /// `watchlistUpdateSchema`: the field rules plus the `added_price` rejection, without a
     /// presence rule (PATCH allows partials).
-    static func parseUpdate(_ body: JSValue?) throws -> Input {
-        guard case .object(let object)? = body ?? .object(JSObject()) else { return Input() }
+    static func parseUpdate(_ body: WireValue?) throws -> Input {
+        guard case .object(let object)? = body ?? .object(WireObject()) else { return Input() }
         var (input, issues) = fieldIssues(object, rejectZero: true)
         if let value = object["added_price"], value != .null {
             issues.append("added_price: added_price cannot be updated after creation")
@@ -306,7 +306,7 @@ enum WatchlistArea {
             throw BackendHTTPError.validation("name, asset_class, and target_price are required")
         }
         // `value || null`.
-        func orNull(_ value: JSValue?) -> JSValue { value?.isTruthy == true ? (value ?? .null) : .null }
+        func orNull(_ value: WireValue?) -> WireValue { value?.isTruthy == true ? (value ?? .null) : .null }
         let symbol = orNull(input.symbol)
         let notes = orNull(input.notes)
         let provider = orNull(input.priceProviderId)
@@ -334,13 +334,13 @@ enum WatchlistArea {
     /// A JS value bound as `toSqlParam` binds it. Every column bound this way has TEXT
     /// affinity, so a double binds the text SQLite 3.53 stores for it, whatever the system
     /// SQLite renders.
-    static func sqlValue(_ value: JSValue) throws -> SQLValue {
+    static func sqlValue(_ value: WireValue) throws -> SQLValue {
         SQLiteRealText.textAffinity(try PlannedArea.looseSQL(value))
     }
 
     /// `decimalParam` of the repositories: a number binds as its decimal text, anything
     /// else raw — then `vision_numeric`'s scale rounding, as the write plugin does.
-    static func decimalParam(_ value: JSValue) throws -> SQLValue {
+    static func decimalParam(_ value: WireValue) throws -> SQLValue {
         try PlannedArea.decimalSQL(value)
     }
 
@@ -351,12 +351,12 @@ enum WatchlistArea {
     static func update(_ session: BackendSession, id: Int, input: Input) throws -> HandlerResult {
         // The repository's allow-list, in the route's destructuring order; the decimal
         // flag marks the NUMERIC column's vision_numeric write.
-        let allowed: [(key: String, value: JSValue?, decimal: Bool)] = [
+        let allowed: [(key: String, value: WireValue?, decimal: Bool)] = [
             ("name", input.name, false),
             ("symbol", input.symbol, false),
-            ("asset_class", input.assetClass.map { JSValue.string($0) }, false),
+            ("asset_class", input.assetClass.map { WireValue.string($0) }, false),
             ("target_price", input.targetPrice, true),
-            ("currency", input.currency.map { JSValue.string($0) }, false),
+            ("currency", input.currency.map { WireValue.string($0) }, false),
             ("notes", input.notes, false),
             ("price_provider_id", input.priceProviderId, false),
         ]

@@ -61,7 +61,7 @@ enum ResearchReadsArea {
                 data: .object([
                     "symbol": .string(symbol),
                     "fundamentals": fundamentals.envelopeValue,
-                    "scorecard": JSValue.object(scorecard).envelopeValue,
+                    "scorecard": WireValue.object(scorecard).envelopeValue,
                 ]),
                 meta: [
                     "provider": result.provider.map(JSONValue.string) ?? .null,
@@ -302,14 +302,14 @@ enum FundamentalsScorecard {
     }
 
     /// `fundamentalsScorecard(fundamentals)`: the wire `Scorecard`.
-    static func scorecard(_ fundamentals: JSObject?) -> JSObject {
-        func empty() -> JSObject {
-            JSObject([
+    static func scorecard(_ fundamentals: WireObject?) -> WireObject {
+        func empty() -> WireObject {
+            WireObject([
                 ("score", .null), ("grade", .string("unknown")), ("evaluated", .number(0)),
                 (
                     "counts",
                     .object(
-                        JSObject([
+                        WireObject([
                             ("ok", .number(0)), ("caution", .number(0)), ("warn", .number(0)),
                             ("risk", .number(0)),
                         ]))
@@ -318,16 +318,16 @@ enum FundamentalsScorecard {
             ])
         }
         guard let object = fundamentals else { return empty() }
-        var flags: [JSObject] = []
+        var flags: [WireObject] = []
         var counts: [String: Double] = ["ok": 0, "caution": 0, "warn": 0, "risk": 0]
         var penaltySum = 0.0
         for rule in rules {
             guard let raw = object[rule.key], raw != .null else { continue }
-            let value = raw.javaScriptNumber
+            let value = raw.wireNumber
             guard value.isFinite else { continue }
             let verdict = rule.evaluate(value)
             flags.append(
-                JSObject([
+                WireObject([
                     ("metric", .string(rule.key)),
                     ("category", .string(rule.category)),
                     ("better", .string(rule.better)),
@@ -348,14 +348,14 @@ enum FundamentalsScorecard {
             let right = severityOrder[$1.element["severity"]?.stringValue ?? ""] ?? 3
             return left != right ? left < right : $0.offset < $1.offset
         }.map { $0.element }
-        return JSObject([
+        return WireObject([
             ("score", .number(score)),
             ("grade", .string(grade(score))),
             ("evaluated", .number(Double(flags.count))),
             (
                 "counts",
                 .object(
-                    JSObject([
+                    WireObject([
                         ("ok", .number(counts["ok"] ?? 0)),
                         ("caution", .number(counts["caution"] ?? 0)),
                         ("warn", .number(counts["warn"] ?? 0)),

@@ -392,13 +392,13 @@ enum AggregationsArea {
                     "bank_account": .string(account.bankAccount),
                     "display_name": .string(account.displayName),
                     "balance": AccountsArea.number(account.balance.toNumber),
-                    "transaction_count": JSValue.number(account.transactionCount).envelopeValue,
+                    "transaction_count": WireValue.number(account.transactionCount).envelopeValue,
                     "first_transaction": account.firstTransaction.map(JSONValue.string) ?? .null,
                     "last_transaction": account.lastTransaction.map(JSONValue.string) ?? .null,
                     "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
                 ]
                 if let anchorDate = account.anchorDate { json["anchor_date"] = .string(anchorDate) }
-                if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = JSValue.number(postAnchorCount).envelopeValue }
+                if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = WireValue.number(postAnchorCount).envelopeValue }
                 if let drift = account.drift { json["drift"] = AccountsArea.number(drift) }
                 accountsJSON.append(.object(json))
             }
@@ -422,7 +422,7 @@ enum AggregationsArea {
     /// The `statement_balances` JSON: `[{ currency, balance, balance_date }]`, the balance a JSON
     /// number (`json()` of the NUMERIC column).
     static func statementBalances(_ text: String?) throws -> [(currency: String, balance: Double, date: String)] {
-        guard let text, case .array(let items)? = JSValue.parse(text) else { return [] }
+        guard let text, case .array(let items)? = WireValue.parse(text) else { return [] }
         var readings: [(currency: String, balance: Double, date: String)] = []
         for item in items {
             guard let object = item.objectValue,

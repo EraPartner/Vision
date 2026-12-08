@@ -40,7 +40,7 @@ extension AggregationsArea {
     }
 
     /// `buildMonthlySummary`: the whole window's totals over the rounded months.
-    static func monthlySummaryTotals(_ months: [MonthTotals]) throws -> JSObject {
+    static func monthlySummaryTotals(_ months: [MonthTotals]) throws -> WireObject {
         var spending = PrecisionDecimal.zero
         var income = PrecisionDecimal.zero
         var net = PrecisionDecimal.zero
@@ -49,21 +49,21 @@ extension AggregationsArea {
             income = try income.plus(PrecisionDecimal(month.totalIncome))
             net = try net.plus(PrecisionDecimal(month.netAmount))
         }
-        var summary = JSObject()
+        var summary = WireObject()
         summary["total_spending"] = ForecastJSON.number(spending.toNumber)
         summary["total_income"] = ForecastJSON.number(income.toNumber)
         summary["net_amount"] = ForecastJSON.number(net.toNumber)
         summary["transaction_count"] = .number(months.reduce(0) { $0 + $1.transactionCount })
-        summary["period_start"] = months.first?.periodStart.map(JSValue.string) ?? .null
-        summary["period_end"] = months.last?.periodEnd.map(JSValue.string) ?? .null
+        summary["period_start"] = months.first?.periodStart.map(WireValue.string) ?? .null
+        summary["period_end"] = months.last?.periodEnd.map(WireValue.string) ?? .null
         return summary
     }
 
     /// The route's envelope with its own `meta.source` (`buildEnvelope`).
-    static func envelope(_ session: BackendSession, data: JSValue, source: String) throws -> HandlerResult {
-        HandlerResult(data: JSValue.object(JSObject([
+    static func envelope(_ session: BackendSession, data: WireValue, source: String) throws -> HandlerResult {
+        HandlerResult(data: WireValue.object(WireObject([
             ("data", data),
-            ("meta", .object(JSObject([
+            ("meta", .object(WireObject([
                 ("computedAt", .string(try computedAt(session))),
                 ("source", .string(source)),  // lint:allow string-literal-compare buildEnvelope's source labels
             ]))),
@@ -108,7 +108,7 @@ extension AggregationsArea {
 
     /// The route's data alone, for the tax dashboard's in-process call with the options the
     /// tax route already validated.
-    static func monthlySummaryData(_ session: BackendSession, request: InProcessRequest) throws -> (data: JSObject, source: String) {
+    static func monthlySummaryData(_ session: BackendSession, request: InProcessRequest) throws -> (data: WireObject, source: String) {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -126,7 +126,7 @@ extension AggregationsArea {
     static func monthlySummaryData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, allTime: Bool
-    ) throws -> (data: JSObject, source: String) {
+    ) throws -> (data: WireObject, source: String) {
         let todayYmd = session.today()
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let hasExplicitRange = startDate != nil || endDate != nil
@@ -149,7 +149,7 @@ extension AggregationsArea {
                 let months = try monthlySummaryMv(
                     session, todayYmd: todayYmd, target: target, tally: &tally)
                     .map { try roundMonthTotals($0) }
-                var data = JSObject()
+                var data = WireObject()
                 data["months"] = .array(months.map(monthJson))
                 data["summary"] = .object(try monthlySummaryTotals(months))
                 tally.fields(&data)
@@ -290,7 +290,7 @@ extension AggregationsArea {
             .sorted { $0.year != $1.year ? $0.year < $1.year : $0.month < $1.month }
             .map { try roundMonthTotals($0) }
 
-        var data = JSObject()
+        var data = WireObject()
         data["months"] = .array(sorted.map(monthJson))
         data["summary"] = .object(try monthlySummaryTotals(sorted))
         tally.fields(&data)
@@ -399,12 +399,12 @@ extension AggregationsArea {
     }
 
     /// One month of the response, both paths' shared shape.
-    static func monthJson(_ month: MonthTotals) -> JSValue {
-        .object(JSObject([
+    static func monthJson(_ month: MonthTotals) -> WireValue {
+        .object(WireObject([
             ("month", .number(Double(month.month))),
             ("year", .number(Double(month.year))),
-            ("period_start", month.periodStart.map(JSValue.string) ?? .null),
-            ("period_end", month.periodEnd.map(JSValue.string) ?? .null),
+            ("period_start", month.periodStart.map(WireValue.string) ?? .null),
+            ("period_end", month.periodEnd.map(WireValue.string) ?? .null),
             ("total_spending", ForecastJSON.number(month.totalSpending)),
             ("total_income", ForecastJSON.number(month.totalIncome)),
             ("net_amount", ForecastJSON.number(month.netAmount)),
@@ -519,14 +519,14 @@ extension AggregationsArea {
             }
             dailyMap[row.date] = day
         }
-        var dailyData: [JSValue] = []
+        var dailyData: [WireValue] = []
         var totalCurrentSpending = PrecisionDecimal.zero
         for date in dayOrder.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)
             totalCurrentSpending = try totalCurrentSpending.plus(PrecisionDecimal(spending))
-            dailyData.append(.object(JSObject([
+            dailyData.append(.object(WireObject([
                 ("date", .string(date)),
                 ("spending", ForecastJSON.number(spending)),
                 ("income", ForecastJSON.number(income)),
@@ -538,19 +538,19 @@ extension AggregationsArea {
             from: currentMonthStart, to: try CalendarDays.firstOfMonth(todayYmd, monthOffset: 1))
         let projectedTotal = (totalCurrentSpending.toNumber / daysElapsed) * Double(daysInMonth)
 
-        var data = JSObject()
-        data["past_6_months"] = .object(JSObject([
+        var data = WireObject()
+        data["past_6_months"] = .object(WireObject([
             ("avg_daily_spending", ForecastJSON.number(try roundMoney(avgDailySpending))),
             ("avg_monthly_spending", ForecastJSON.number(try roundMoney(avgMonthlySpending))),
             ("months_counted", .number(Double(monthsCount))),
         ]))
-        data["current_month"] = .object(JSObject([
+        data["current_month"] = .object(WireObject([
             ("daily_data", .array(dailyData)),
             ("total_spending", ForecastJSON.number(DecimalMoney.roundMoney(totalCurrentSpending))),
             ("days_elapsed", .number(daysElapsed)),
             ("days_in_month", .number(Double(daysInMonth))),
         ]))
-        data["comparison"] = .object(JSObject([
+        data["comparison"] = .object(WireObject([
             ("projected_monthly_total", ForecastJSON.number(try roundMoney(projectedTotal))),
             ("avg_monthly_spending", ForecastJSON.number(try roundMoney(avgMonthlySpending))),
             ("variance", ForecastJSON.number(try roundMoney(projectedTotal - avgMonthlySpending))),

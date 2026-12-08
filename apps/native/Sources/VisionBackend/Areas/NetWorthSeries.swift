@@ -556,7 +556,7 @@ enum NetWorthSeries {
     static func text(_ row: SQLRow, _ column: String) throws -> String? {
         if let value = try? row.optionalText(column) { return value }
         if let value = try? row.optionalInt64(column) { return String(value) }
-        if let value = try row.optionalDouble(column) { return SQLArguments.javaScriptText(value) }
+        if let value = try row.optionalDouble(column) { return SQLArguments.wireText(value) }
         return nil
     }
 }

@@ -6,7 +6,7 @@ import VisionNativeCore
 /// detector (`services/recurringDetectionService.ts`).
 enum InfoArea {
     /// A JSON number printed as JavaScript prints it, for the route answer's figures.
-    static func number(_ value: Double) -> JSONValue { JSValue.number(value).envelopeValue }
+    static func number(_ value: Double) -> JSONValue { WireValue.number(value).envelopeValue }
 
     /// `assertOptionalId`'s `account_id` query key.
     private static let accountFilterKey = "account_id"
@@ -382,7 +382,7 @@ enum InfoArea {
                     where COALESCE(r.primary_recipient_id, pt.recipient_id) IN (SELECT value FROM json_each(?))
                       and "pt"."is_active" = ?
                     """,
-                    [.text(JSValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
+                    [.text(WireValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
                 for row in plannedRows {
                     plannedIds.insert(RecipientID(rawValue: Int(try row.int64("recipient_id"))))
                 }

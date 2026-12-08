@@ -28,13 +28,13 @@ enum AllocationAnalytics {
     /// `foldTargetSleeves`: alias the target sleeves onto the representable vocabulary,
     /// summing weights that fold onto the same sleeve, in first-seen order.
     static func foldTargetSleeves(_ weights: [(String, Double)]) -> [(String, Double)] {
-        var folded = JSObject()
+        var folded = WireObject()
         for (sleeve, weight) in weights {
             let key = rebalanceTargetAliases[sleeve] ?? sleeve
-            let current = folded[key]?.javaScriptNumber ?? 0
+            let current = folded[key]?.wireNumber ?? 0
             folded[key] = .number(nanToZero(current) + nanToZero(weight))
         }
-        return folded.entries.map { ($0.0, $0.1.javaScriptNumber) }
+        return folded.entries.map { ($0.0, $0.1.wireNumber) }
     }
 
     /// `normalizeWeights`: values sum to 1, a no-op when the sum is not positive.
@@ -50,10 +50,10 @@ enum CrossWorkspaceAnalytics {
     /// `resolveDeployableCash`: negative cash floors at 0, a cap clamps to [0, available],
     /// and the answer rounds half-even to cents.
     static func resolveDeployableCash(availableCash: Double, cap: Double?) throws -> Double {
-        let avail = try PrecisionDecimal.from(SQLArguments.javaScriptText(availableCash))
+        let avail = try PrecisionDecimal.from(SQLArguments.wireText(availableCash))
         let base = avail.lt(.zero) ? PrecisionDecimal.zero : avail
         guard let cap else { return DecimalMoney.roundToCents(base).toNumber }
-        var capped = try PrecisionDecimal.from(SQLArguments.javaScriptText(cap))
+        var capped = try PrecisionDecimal.from(SQLArguments.wireText(cap))
         if capped.lt(.zero) { capped = .zero }
         if capped.gt(base) { capped = base }
         return DecimalMoney.roundToCents(capped).toNumber
@@ -65,20 +65,20 @@ enum CrossWorkspaceAnalytics {
     static func rebalanceDeployment(
         actualValues: [(String, Double)], targetWeights: [(String, Double)], availableCash: Double
     ) throws -> [(String, Double)] {
-        let cash = try PrecisionDecimal.from(SQLArguments.javaScriptText(availableCash))
+        let cash = try PrecisionDecimal.from(SQLArguments.wireText(availableCash))
         if cash.lte(.zero) { return [] }
         var actualTotal = PrecisionDecimal.zero
         for (_, value) in actualValues {
-            actualTotal = actualTotal.plus(try PrecisionDecimal.from(SQLArguments.javaScriptText(value)))
+            actualTotal = actualTotal.plus(try PrecisionDecimal.from(SQLArguments.wireText(value)))
         }
         let totalAfter = actualTotal.plus(cash)
 
         var shortfalls: [(String, PrecisionDecimal)] = []
         var shortfallSum = PrecisionDecimal.zero
         for (sleeve, weight) in targetWeights {
-            let desired = totalAfter.times(try PrecisionDecimal.from(SQLArguments.javaScriptText(weight)))
+            let desired = totalAfter.times(try PrecisionDecimal.from(SQLArguments.wireText(weight)))
             let actual = try PrecisionDecimal.from(
-                SQLArguments.javaScriptText(actualValues.first { $0.0 == sleeve }?.1 ?? 0))
+                SQLArguments.wireText(actualValues.first { $0.0 == sleeve }?.1 ?? 0))
             let short = desired.minus(actual)
             if short.gt(.zero) {
                 shortfalls.append((sleeve, short))
@@ -106,7 +106,7 @@ enum CrossWorkspaceAnalytics {
             let residual = DecimalMoney.roundToCents(deployable.minus(allocated))
             if !residual.isZero {
                 let updated = DecimalMoney.roundToCents(
-                    try PrecisionDecimal.from(SQLArguments.javaScriptText(
+                    try PrecisionDecimal.from(SQLArguments.wireText(
                         out.first { $0.0 == topSleeve.0 }!.1)).plus(residual))
                 out = out.map { $0.0 == topSleeve.0 ? ($0.0, updated.toNumber) : $0 }
             }
@@ -136,8 +136,8 @@ enum CommitmentAwareCashCore {
         currentCash: Double, reserveFloor: Double, today: String, horizonEnd: String,
         occurrences: [(date: String, amount: Double)]
     ) throws -> Projection {
-        let starting = try PrecisionDecimal.from(SQLArguments.javaScriptText(currentCash))
-        let floor = try PrecisionDecimal.from(SQLArguments.javaScriptText(reserveFloor))
+        let starting = try PrecisionDecimal.from(SQLArguments.wireText(currentCash))
+        let floor = try PrecisionDecimal.from(SQLArguments.wireText(reserveFloor))
         if starting.toNumber.isNaN || floor.toNumber.isNaN || floor.lt(.zero) {
             throw CashEstimateUnavailable(
                 message: "Current cash and reserve floor must be finite; reserve floor cannot be negative")
@@ -148,7 +148,7 @@ enum CommitmentAwareCashCore {
         for occurrence in occurrences {
             if occurrence.date > horizonEnd { continue }
             let day = occurrence.date < today ? today : occurrence.date
-            let amount = try PrecisionDecimal.from(SQLArguments.javaScriptText(occurrence.amount))
+            let amount = try PrecisionDecimal.from(SQLArguments.wireText(occurrence.amount))
             if amount.toNumber.isNaN {
                 throw CashEstimateUnavailable(message: "Planned amount must be finite")
             }
@@ -199,13 +199,13 @@ enum CrossWorkspaceArea {
 
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.ComputeCommitmentAwareCash.self) { request in
-            let input = try commitmentAwareCashBody(RequestBody.parseJavaScript(request.body) ?? JSValue.object(JSObject()))
+            let input = try commitmentAwareCashBody(RequestBody.parseWire(request.body) ?? WireValue.object(WireObject()))
             return try await database.run { session in
                 try CrossWorkspaceArea.commitmentAwareCash(session, input)
             }
         }
         backend.serve(OpenAPIOperations.ComputeRebalance.self) { request in
-            let body = try rebalanceBody(RequestBody.parseJavaScript(request.body) ?? JSValue.object(JSObject()))
+            let body = try rebalanceBody(RequestBody.parseWire(request.body) ?? WireValue.object(WireObject()))
             return try await database.run { session in
                 try CrossWorkspaceArea.rebalance(session, body)
             }
@@ -216,32 +216,32 @@ enum CrossWorkspaceArea {
 
     /// `commitmentAwareCashBodySchema`: `{ reserveFloor?, currency? }`, unknown keys stripped.
     /// Both fields' issues carry the custom message of the schema's `error` parameter.
-    static func commitmentAwareCashBody(_ value: JSValue?) throws -> (reserveFloor: Double, currency: String?) {
-        let payload = Zod
+    static func commitmentAwareCashBody(_ value: WireValue?) throws -> (reserveFloor: Double, currency: String?) {
+        let payload = ValidationSchema
             .object(
             [
                 (
                     "reserveFloor",
-                    Zod.transform(
-                        Zod.checked(
-                            Zod.errored(
-                                Zod.number,
+                    ValidationSchema.transform(
+                        ValidationSchema.checked(
+                            ValidationSchema.errored(
+                                ValidationSchema.number,
                                 "must be a non-negative finite number"
                             ),
                             [
                                 .refine("must be a non-negative finite number") { number in
                                     guard let number else { return true }
-                                    let value = number.javaScriptNumber
+                                    let value = number.wireNumber
                                     return !value.isNaN && value >= 0
                                 },
                             ]
                         ).nullish
-                    ) { number, _ in .number(number?.javaScriptNumber ?? 0) }
+                    ) { number, _ in .number(number?.wireNumber ?? 0) }
                 ),
                 (
                     "currency",
-                    Zod.checked(
-                        Zod.errored(Zod.string, "must be a three-letter code"),
+                    ValidationSchema.checked(
+                        ValidationSchema.errored(ValidationSchema.string, "must be a three-letter code"),
                         [
                             // `/^[A-Z]{3}$/i`: exactly three ASCII letters. A regex `$` would
                             // also accept a trailing newline, which JavaScript's does not.
@@ -253,11 +253,11 @@ enum CrossWorkspaceArea {
                     ).optional
                 ),
             ], .strip)
-            .run(ZodPayload(value: value))
+            .run(ValidationPayload(value: value))
         guard payload.issues.isEmpty, case .object(let object)? = payload.value else {
             throw BackendHTTPError.validation(payload.issues.map(\.formatted).joined(separator: "; "))
         }
-        let reserveFloor = object["reserveFloor"]?.javaScriptNumber ?? 0
+        let reserveFloor = object["reserveFloor"]?.wireNumber ?? 0
         let currency = object["currency"]?.stringValue
         return (reserveFloor, currency)
     }
@@ -344,11 +344,11 @@ enum CrossWorkspaceArea {
                 "today": .string(today),
                 "horizonEnd": .string(horizonEnd),
                 "horizonDays": .int(horizonDays),
-                "currentCash": JSValue.number(projection.currentCash).envelopeValue,
-                "reserveFloor": JSValue.number(projection.reserveFloor).envelopeValue,
-                "minimumProjectedBalance": JSValue.number(projection.minimumProjectedBalance).envelopeValue,
+                "currentCash": WireValue.number(projection.currentCash).envelopeValue,
+                "reserveFloor": WireValue.number(projection.reserveFloor).envelopeValue,
+                "minimumProjectedBalance": WireValue.number(projection.minimumProjectedBalance).envelopeValue,
                 "minimumDate": .string(projection.minimumDate),
-                "candidateCashCap": JSValue.number(projection.candidateCashCap).envelopeValue,
+                "candidateCashCap": WireValue.number(projection.candidateCashCap).envelopeValue,
                 "occurrenceCount": .int(projection.occurrenceCount),
                 "assumptions": .object([
                     "plannedOnly": .bool(true),
@@ -364,9 +364,9 @@ enum CrossWorkspaceArea {
 
     /// `rebalanceBodySchema`: a loose object; `currency` upper-cases, anything not a
     /// string is EUR, and a non-numeric cash cap is ignored.
-    static func rebalanceBody(_ value: JSValue?) throws -> (currency: String, availableCash: Double?, body: JSObject) {
+    static func rebalanceBody(_ value: WireValue?) throws -> (currency: String, availableCash: Double?, body: WireObject) {
         guard case .object(let object)? = value else {
-            throw BackendHTTPError.validation("Invalid input: expected object, received \(value?.zodTypeName ?? "undefined")")
+            throw BackendHTTPError.validation("Invalid input: expected object, received \(value?.validationTypeName ?? "undefined")")
         }
         let currency: String
         if case .string(let text)? = object["currency"] {
@@ -376,7 +376,7 @@ enum CrossWorkspaceArea {
         }
         var cap: Double?
         if let raw = object["availableCash"] {
-            let number = raw.javaScriptNumber
+            let number = raw.wireNumber
             if raw != .null, number.isFinite { cap = number }
         }
         return (currency, cap, object)
@@ -385,7 +385,7 @@ enum CrossWorkspaceArea {
     /// `resolveRebalanceTargetWeights`: an explicit object target wins over `model`; a
     /// truthy non-object `targetWeights` falls through to `model`.
     /// JavaScript truthiness of a value.
-    static func truthy(_ value: JSValue?) -> Bool {
+    static func truthy(_ value: WireValue?) -> Bool {
         guard let value else { return false }
         switch value {
         case .null, .object: return true
@@ -396,12 +396,12 @@ enum CrossWorkspaceArea {
         }
     }
 
-    static func resolveTargetWeights(_ body: JSObject) throws -> [(String, Double)] {
+    static func resolveTargetWeights(_ body: WireObject) throws -> [(String, Double)] {
         if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object) = rawTarget {
             var messages: [String] = []
-            var weights = JSObject()
+            var weights = WireObject()
             for (sleeve, weight) in object.entries {
-                let number = weight.javaScriptNumber
+                let number = weight.wireNumber
                 if !number.isFinite || number < 0 {
                     messages.append("targetWeights.\(sleeve) must be a non-negative number")
                     break
@@ -409,13 +409,13 @@ enum CrossWorkspaceArea {
                 weights[sleeve] = .number(number)
             }
             if messages.isEmpty {
-                let positive = weights.entries.contains { $0.1.javaScriptNumber > 0 }
+                let positive = weights.entries.contains { $0.1.wireNumber > 0 }
                 if !positive { messages.append("targetWeights must include at least one positive weight") }
             }
             if !messages.isEmpty { throw BackendHTTPError.validation(messages.joined(separator: "; ")) }
             return AllocationAnalytics.normalizeWeights(
                 AllocationAnalytics.foldTargetSleeves(
-                    weights.entries.map { ($0.0, $0.1.javaScriptNumber) }))
+                    weights.entries.map { ($0.0, $0.1.wireNumber) }))
         }
         if let model = body["model"], truthy(model) {
             let name = stringifyCell(model)
@@ -430,19 +430,19 @@ enum CrossWorkspaceArea {
     }
 
     /// `stringifyCell` of `services/cellText.ts`.
-    static func stringifyCell(_ value: JSValue) -> String {
+    static func stringifyCell(_ value: WireValue) -> String {
         switch value {
         case .string(let text): return text
         case .array(let items): return items.map(stringifyCell).joined(separator: ",")
         case .object: return "[object Object]"
-        default: return value.javaScriptString
+        default: return value.wireString
         }
     }
 
     /// The rebalance route: `resolveRebalanceTargetWeights` over the parsed body, then
     /// `assembleRebalanceInputs`, `resolveDeployableCash` and `rebalanceDeployment`.
     static func rebalance(
-        _ session: BackendSession, _ body: (currency: String, availableCash: Double?, body: JSObject)
+        _ session: BackendSession, _ body: (currency: String, availableCash: Double?, body: WireObject)
     ) throws -> HandlerResult {
         let targetWeights = try resolveTargetWeights(body.body)
         let target = body.currency
@@ -456,24 +456,24 @@ enum CrossWorkspaceArea {
         return HandlerResult(
             data: .object([
                 "currency": .string(target),
-                "targetWeights": JSValue.object(
-                    JSObject(targetWeights.map { ($0.0, JSValue.number($0.1)) })).envelopeValue,
-                "actualValues": JSValue.object(
-                    JSObject(assembled.actualValues.map { ($0.0, JSValue.number($0.1)) })).envelopeValue,
-                "availableCash": JSValue.number(cash).envelopeValue,
+                "targetWeights": WireValue.object(
+                    WireObject(targetWeights.map { ($0.0, WireValue.number($0.1)) })).envelopeValue,
+                "actualValues": WireValue.object(
+                    WireObject(assembled.actualValues.map { ($0.0, WireValue.number($0.1)) })).envelopeValue,
+                "availableCash": WireValue.number(cash).envelopeValue,
                 "cashAccounts": .array(
                     assembled.cashAccounts.map { account in
                         .object([
                             "id": .int(account.id),
                             "name": .string(account.name),
                             "accountCurrency": .string(account.accountCurrency),
-                            "balance": JSValue.number(account.balance).envelopeValue,
+                            "balance": WireValue.number(account.balance).envelopeValue,
                             "balanceCurrency": .string(account.balanceCurrency),
                             "unconvertedCurrencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
                         ])
                     }),
                 "unconvertedCurrencies": .array(assembled.unconvertedCurrencies.map(JSONValue.string)),
-                "deployment": JSValue.object(JSObject(deployment.map { ($0.0, JSValue.number($0.1)) })).envelopeValue,
+                "deployment": WireValue.object(WireObject(deployment.map { ($0.0, WireValue.number($0.1)) })).envelopeValue,
                 "links": .array([]),
             ]))
     }
@@ -547,13 +547,13 @@ enum CrossWorkspaceArea {
         let target = currency.isEmpty ? "EUR" : currency.uppercased()
 
         let summary = try PortfolioSummaryResponse.build(session, target: target)
-        var actual: JSObject = JSObject()
+        var actual: WireObject = WireObject()
         for item in summary.summaries {
             let assetClass = item.assetClass.isEmpty ? "other" : item.assetClass
             let key = sleeveRollup[assetClass] ?? assetClass
-            let current = (actual[key]?.javaScriptNumber ?? 0) + item.currentValue
+            let current = (actual[key]?.wireNumber ?? 0) + item.currentValue
             actual[key] = .number(
-                DecimalMoney.roundToCents(try PrecisionDecimal.from(SQLArguments.javaScriptText(current))).toNumber)
+                DecimalMoney.roundToCents(try PrecisionDecimal.from(SQLArguments.wireText(current))).toNumber)
         }
 
         let rows = try session.rows(
@@ -566,7 +566,7 @@ enum CrossWorkspaceArea {
             """,
             [.text(session.today())])
 
-        var out = RebalanceInputs(actualValues: actual.entries.map { ($0.0, $0.1.javaScriptNumber) })
+        var out = RebalanceInputs(actualValues: actual.entries.map { ($0.0, $0.1.wireNumber) })
         var availableCash = PrecisionDecimal.zero
         let rateTable = rates ?? latestDoubleRates(session, target)
         for row in rows {
@@ -585,7 +585,7 @@ enum CrossWorkspaceArea {
                     }
                     continue
                 }
-                accountTotal = accountTotal.plus(try PrecisionDecimal.from(SQLArguments.javaScriptText(converted)))
+                accountTotal = accountTotal.plus(try PrecisionDecimal.from(SQLArguments.wireText(converted)))
             }
             availableCash = availableCash.plus(accountTotal)
             out.cashAccounts.append(

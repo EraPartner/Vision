@@ -49,7 +49,7 @@ enum AiResearchDocumentsArea {
         }
         backend.serve(OpenAPIOperations.DeleteAiResearchDocument.self) { request in
             // `z.uuid()`: versions 1–8 with the RFC variant, or the nil and max UUIDs.
-            guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isZodUUID(id) else {
+            guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isWireUUID(id) else {
                 throw BackendHTTPError.validation("Invalid research document id")
             }
             return try await database.run { session in

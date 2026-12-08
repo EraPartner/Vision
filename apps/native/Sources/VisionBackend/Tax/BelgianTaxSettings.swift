@@ -7,13 +7,13 @@ enum HouseholdTaxSettings {
     static let snapshotsKey = "belgian_tax_household_snapshots_v2"
     static let snapshotMetaKey = "belgian_tax_profile_snapshot_meta_v1"
 
-    private static func object(_ pairs: [(String, JSValue)]) -> JSValue { .object(JSObject(pairs)) }
+    private static func object(_ pairs: [(String, WireValue)]) -> WireValue { .object(WireObject(pairs)) }
 
     /// `DEFAULT_BELGIAN_TAX_PROFILE`.
-    static let defaultProfile: JSObject = {
-        let zero = JSValue.number(0)
-        let no = JSValue.bool(false)
-        return JSObject([
+    static let defaultProfile: WireObject = {
+        let zero = WireValue.number(0)
+        let no = WireValue.bool(false)
+        return WireObject([
             ("profileConfigured", no), ("employmentType", .string("employee")), ("grossAnnualIncome", zero),
             ("professionalExpenseMethod", .string("lump_sum")), ("actualProfessionalExpenses", zero),
             ("communalSurchargePercent", .number(7)), ("region", .string("flanders")), ("dependentChildren", zero),
@@ -34,23 +34,23 @@ enum HouseholdTaxSettings {
     }()
 
     /// `hasMeaningfulBelgianTaxData(profile)`.
-    static func hasMeaningfulData(_ profile: JSObject) -> Bool {
+    static func hasMeaningfulData(_ profile: WireObject) -> Bool {
         if profile["profileConfigured"] == .bool(true) { return true }
         let keys = [
             "grossAnnualIncome", "otherTaxableIncome", "cadastralIncome", "dependentChildren", "dependentOtherPersons",
             "actualProfessionalExpenses",
         ]
-        return keys.contains { (profile[$0] ?? .null).javaScriptNumber > 0 }
+        return keys.contains { (profile[$0] ?? .null).wireNumber > 0 }
     }
 
     /// `{ ...base, ...overrides }`.
-    private static func merged(_ base: JSObject, _ overrides: JSObject) -> JSObject {
+    private static func merged(_ base: WireObject, _ overrides: WireObject) -> WireObject {
         var result = base
         for (key, value) in overrides.entries { result[key] = value }
         return result
     }
 
-    private static func issues(_ failure: ZodFailure) -> JSValue {
+    private static func issues(_ failure: ValidationFailure) -> WireValue {
         .array(
             failure.issues.map { issue in
                 let path = issue.path.map(\.text).joined(separator: ".")
@@ -59,7 +59,7 @@ enum HouseholdTaxSettings {
     }
 
     /// `defaultHousehold(defaults)`.
-    static func defaultHousehold(_ defaults: JSObject) throws -> JSObject {
+    static func defaultHousehold(_ defaults: WireObject) throws -> WireObject {
         var household = try HouseholdMigration.upgrade(defaults)
         household["migratedFrom"] = nil
         return household
@@ -67,38 +67,38 @@ enum HouseholdTaxSettings {
 
     /// `StoredBelgianTaxSettings`.
     struct Stored {
-        var defaults: JSObject
-        var profile: JSObject
+        var defaults: WireObject
+        var profile: WireObject
         var hasProfile: Bool
-        var snapshotsV1: JSValue?
-        var householdV2: JSValue?
-        var snapshotsV2: JSValue?
+        var snapshotsV1: WireValue?
+        var householdV2: WireValue?
+        var snapshotsV2: WireValue?
     }
 
     /// `LoadedHouseholdSettings`.
     struct Loaded {
-        var household: JSObject
-        var snapshots: JSObject
+        var household: WireObject
+        var snapshots: WireObject
         var writeHousehold = false
         var writeSnapshots = false
-        var warnings: [JSObject] = []
+        var warnings: [WireObject] = []
 
         var storedValueInvalid: Bool { warnings.contains { $0["kind"] == .string("invalid_stored") } }
 
-        var jsonValue: JSValue {
+        var jsonValue: WireValue {
             .object(
-                JSObject([
+                WireObject([
                     ("household", .object(household)), ("snapshots", .object(snapshots)),
                     ("writeHousehold", .bool(writeHousehold)), ("writeSnapshots", .bool(writeSnapshots)),
-                    ("storedValueInvalid", .bool(storedValueInvalid)), ("warnings", .array(warnings.map(JSValue.object))),
+                    ("storedValueInvalid", .bool(storedValueInvalid)), ("warnings", .array(warnings.map(WireValue.object))),
                 ]))
         }
     }
 
-    private static func present(_ value: JSValue?) -> JSValue? { value == .null ? nil : value }
+    private static func present(_ value: WireValue?) -> WireValue? { value == .null ? nil : value }
 
-    private static func normalizedSnapshots(_ value: JSValue?, _ defaults: JSObject) -> JSObject {
-        var result = JSObject()
+    private static func normalizedSnapshots(_ value: WireValue?, _ defaults: WireObject) -> WireObject {
+        var result = WireObject()
         guard let snapshots = value?.objectValue else { return result }
         for (key, snapshot) in snapshots.entries {
             let year = NumberText.fromString(key)
@@ -113,18 +113,18 @@ enum HouseholdTaxSettings {
     /// `loadHouseholdSettings(stored)`.
     static func load(_ stored: Stored) throws -> Loaded {
         let profile = merged(stored.defaults, HouseholdMigration.withoutNullFields(stored.profile))
-        func upgradeProfile() throws -> JSObject {
+        func upgradeProfile() throws -> WireObject {
             try stored.hasProfile ? HouseholdMigration.upgrade(profile) : defaultHousehold(profile)
         }
-        func warning(_ key: String, _ kind: String, _ failure: ZodFailure, stored: JSValue? = nil) -> JSObject {
-            var warning = JSObject([("key", .string(key)), ("kind", .string(kind)), ("issues", issues(failure))])
+        func warning(_ key: String, _ kind: String, _ failure: ValidationFailure, stored: WireValue? = nil) -> WireObject {
+            var warning = WireObject([("key", .string(key)), ("kind", .string(kind)), ("issues", issues(failure))])
             warning["stored"] = stored
             return warning
         }
-        var loaded = Loaded(household: JSObject(), snapshots: JSObject())
+        var loaded = Loaded(household: WireObject(), snapshots: WireObject())
         if let storedHousehold = present(stored.householdV2) {
             switch SettingSchemas.belgianTaxHouseholdV2.parse(storedHousehold) {
-            case .success(let value): loaded.household = value?.objectValue ?? JSObject()
+            case .success(let value): loaded.household = value?.objectValue ?? WireObject()
             case .failure(let failure):
                 loaded.warnings.append(warning(householdKey, "invalid_stored", failure, stored: storedHousehold))
                 loaded.household = try upgradeProfile()
@@ -139,12 +139,12 @@ enum HouseholdTaxSettings {
                 loaded.writeHousehold = false
             }
         }
-        func upgradeSnapshots() throws -> JSObject {
+        func upgradeSnapshots() throws -> WireObject {
             try HouseholdMigration.upgradeSnapshots(normalizedSnapshots(stored.snapshotsV1, stored.defaults))
         }
         if let storedSnapshots = present(stored.snapshotsV2) {
             switch SettingSchemas.belgianTaxHouseholdSnapshotsV2.parse(storedSnapshots) {
-            case .success(let value): loaded.snapshots = value?.objectValue ?? JSObject()
+            case .success(let value): loaded.snapshots = value?.objectValue ?? WireObject()
             case .failure(let failure):
                 loaded.warnings.append(warning(snapshotsKey, "invalid_stored", failure, stored: storedSnapshots))
                 loaded.snapshots = try upgradeSnapshots()
@@ -163,11 +163,11 @@ enum HouseholdTaxSettings {
     }
 
     /// `filesJointly` on a household's JSON.
-    static func filesJointly(_ household: JSObject) -> Bool { HouseholdAssessment.filesJointly(TaxHousehold(household)) }
+    static func filesJointly(_ household: WireObject) -> Bool { HouseholdAssessment.filesJointly(TaxHousehold(household)) }
 
     /// `buildTaxOverview(settings, expected, requestedYear)`.
-    static func overview(settings: JSObject, expected: JSObject, requestedYear: Double?) throws -> JSValue {
-        func record(_ value: JSValue?) -> JSObject { value?.objectValue ?? JSObject() }
+    static func overview(settings: WireObject, expected: WireObject, requestedYear: Double?) throws -> WireValue {
+        func record(_ value: WireValue?) -> WireObject { value?.objectValue ?? WireObject() }
         let storedProfile = settings["belgian_tax_profile"]
         var profile = merged(defaultProfile, record(storedProfile))
         profile["profileConfigured"] = .bool(hasMeaningfulData(profile))
@@ -182,12 +182,12 @@ enum HouseholdTaxSettings {
         {
             live["profileConfigured"] = .bool(true)
         }
-        let year = requestedYear.map(JSValue.number) ?? live["taxYear"]
-        let yearKey = year?.javaScriptString ?? "undefined"
+        let year = requestedYear.map(WireValue.number) ?? live["taxYear"]
+        let yearKey = year?.wireString ?? "undefined"
         var household = live
         if year != live["taxYear"] {
             if let snapshot = present(loaded.snapshots[yearKey]) {
-                household = snapshot.objectValue ?? JSObject()
+                household = snapshot.objectValue ?? WireObject()
             } else {
                 household["taxYear"] = year
             }
@@ -206,7 +206,7 @@ enum HouseholdTaxSettings {
         }
         let calculation = try frozenCalculation ?? BelgianTaxCalculation.json(try current(), model)
         let result = try frozenResult ?? (try current()).jsonValue
-        var overview = JSObject()
+        var overview = WireObject()
         overview["year"] = year
         overview["liveYear"] = live["taxYear"]
         overview["isHistorical"] = .bool(year != live["taxYear"])
@@ -247,47 +247,47 @@ enum RecordedIncomeAttribution {
     private static func cents(_ value: Double) -> Double { NumberText.round(value * 100) / 100 }
 
     /// `householdHasPartnerB(household)`.
-    static func hasPartnerB(_ household: JSObject?) -> Bool {
+    static func hasPartnerB(_ household: WireObject?) -> Bool {
         household?.objects("partners").contains { $0["id"] == .string("B") } ?? false
     }
 
     /// `partnerBShare(byOwner, hasPartnerB)`: the partner's own amount and half of the joint one.
-    static func partnerBShare(_ byOwner: JSObject?, hasPartnerB: Bool) -> Double {
+    static func partnerBShare(_ byOwner: WireObject?, hasPartnerB: Bool) -> Double {
         guard hasPartnerB, let byOwner else { return 0 }
         return cents((byOwner.number("partner") ?? 0) + (byOwner.number("joint") ?? 0) / 2)
     }
 
     /// `attributeToPartners(total, byOwner, hasPartnerB)`.
-    static func attribute(_ total: Double, _ byOwner: JSObject?, hasPartnerB: Bool) -> (a: Double, b: Double) {
+    static func attribute(_ total: Double, _ byOwner: WireObject?, hasPartnerB: Bool) -> (a: Double, b: Double) {
         let share = partnerBShare(byOwner, hasPartnerB: hasPartnerB)
         return share == 0 ? (total, 0) : (cents(total - share), share)
     }
 
-    private static let netAmountKind = JSValue.string(HouseholdActivityKind.netProfessionalAmount.rawValue)
+    private static let netAmountKind = WireValue.string(HouseholdActivityKind.netProfessionalAmount.rawValue)
 
     /// `householdWithRecordedIncome(household, total, partnerB)`.
-    static func household(_ household: JSObject, total: Double, partnerB: Double) throws -> JSObject? {
-        func grossActivity(_ partner: JSObject) -> Int? {
+    static func household(_ household: WireObject, total: Double, partnerB: Double) throws -> WireObject? {
+        func grossActivity(_ partner: WireObject) -> Int? {
             partner.objects("activities").firstIndex { $0["kind"] != netAmountKind }
         }
         guard let stored = household.objects("partners").first(where: { $0["id"] == .string("B") }),
             grossActivity(stored) != nil
         else { return nil }
         var next = try HouseholdMigration.apply(
-            patch: JSObject([("grossAnnualIncome", .number(TaxMath.max(0, cents(total - partnerB))))]), to: household,
+            patch: WireObject([("grossAnnualIncome", .number(TaxMath.max(0, cents(total - partnerB))))]), to: household,
             jointFiling: nil)
         var partners = next.objects("partners")
         if let index = partners.firstIndex(where: { $0["id"] == .string("B") }), let at = grossActivity(partners[index]) {
             var activities = partners[index].objects("activities")
             activities[at]["grossIncome"] = .number(TaxMath.max(0, partnerB))
-            partners[index]["activities"] = .array(activities.map(JSValue.object))
-            next["partners"] = .array(partners.map(JSValue.object))
+            partners[index]["activities"] = .array(activities.map(WireValue.object))
+            next["partners"] = .array(partners.map(WireValue.object))
         }
         return next
     }
 
     /// `householdForRecordedIncome(household, total, byOwner)`.
-    static func household(_ household: JSObject?, total: Double, byOwner: JSObject?) throws -> JSObject? {
+    static func household(_ household: WireObject?, total: Double, byOwner: WireObject?) throws -> WireObject? {
         let hasAmounts = (byOwner?.number("partner") ?? 0) != 0 || (byOwner?.number("joint") ?? 0) != 0
         guard let household, hasAmounts, hasPartnerB(household) else { return nil }
         return try self.household(household, total: total, partnerB: partnerBShare(byOwner, hasPartnerB: true))

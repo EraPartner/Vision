@@ -320,7 +320,7 @@ import VisionNativeCore
         let transport = RoutingAPITransport(backend: backend)
         let seedTimes = seedTimestamps(corpus.seed)
         // The bodies go out as `JSON.stringify` wrote them: key order decides issue order.
-        guard case .array(let rawSteps)? = JSValue.parse(data)?.objectValue?["steps"] else {
+        guard case .array(let rawSteps)? = WireValue.parse(data)?.objectValue?["steps"] else {
             Issue.record("\(area): the corpus has no steps")
             return
         }
@@ -777,7 +777,7 @@ import VisionNativeCore
             ("1.2.3", "1.2"), (".", "NaN"), (".5", "0.5"), ("5.", "5"), ("007", "7"), ("..5", "NaN"), ("162.2.5", "162.2"),
         ]
         for (input, text) in cases {
-            #expect(SQLArguments.javaScriptText(ExchangeRatesArea.parseFloat(input)) == text, "\(input)")
+            #expect(SQLArguments.wireText(ExchangeRatesArea.parseFloat(input)) == text, "\(input)")
         }
     }
 
@@ -789,24 +789,24 @@ import VisionNativeCore
             (" ", "0"),
         ]
         for (input, text) in cases {
-            #expect(SQLArguments.javaScriptText(NumberText.fromString(input)) == text, "\(input)")
+            #expect(SQLArguments.wireText(NumberText.fromString(input)) == text, "\(input)")
         }
     }
 
     @Test func jsonTextMatchesJavaScript() throws {
         let parsed = try #require(
-            JSValue.parse(
+            WireValue.parse(
                 #"{"b":1,"2":2,"a":{"1":0,"x":[1e21,-0,0.1,1e-7,123456789012345680000]},"10":3,"4294967295":4,"4294967294":5}"#
             ))
         #expect(
             parsed.jsonText
                 == #"{"2":2,"10":3,"4294967294":5,"b":1,"a":{"1":0,"x":[1e+21,0,0.1,1e-7,123456789012345680000]},"4294967295":4}"#
         )
-        #expect(JSValue.parse(#"{"a":1,"b":2,"a":3}"#)?.jsonText == #"{"a":3,"b":2}"#)
-        #expect(JSValue.string("\u{01}\u{2028}\"\\\u{08}\u{7F}/").jsonText == "\"\\u0001\u{2028}\\\"\\\\\\b\u{7F}/\"")
+        #expect(WireValue.parse(#"{"a":1,"b":2,"a":3}"#)?.jsonText == #"{"a":3,"b":2}"#)
+        #expect(WireValue.string("\u{01}\u{2028}\"\\\u{08}\u{7F}/").jsonText == "\"\\u0001\u{2028}\\\"\\\\\\b\u{7F}/\"")
         for text in [#"[1,]"#, #"{"a":1,}"#, "01", "1.", "-", #""\x""#, "[1] x", "tru", "\"\t\""] {
-            #expect(JSValue.parse(text) == nil, "\(text)")
+            #expect(WireValue.parse(text) == nil, "\(text)")
         }
-        #expect(JSValue.parse("1E5") == .number(100_000))
+        #expect(WireValue.parse("1E5") == .number(100_000))
     }
 }

@@ -103,26 +103,26 @@ enum ImportCommitArea {
     }
 
     /// The bulk payload row of `commitFingerprintRows`, its keys in `data`'s order.
-    static func bulkRow(_ row: StagedRow, batch: Int) -> JSValue {
-        .object(JSObject([
+    static func bulkRow(_ row: StagedRow, batch: Int) -> WireValue {
+        .object(WireObject([
             ("staging_id", .string(String(row.id))),
             ("date", .string(row.dateText)),
-            ("account_id", row.account.map { JSValue.int($0.rawValue) } ?? .null),
-            ("recipient_id", row.effectiveRecipient.map { JSValue.int($0.rawValue) } ?? .null),
-            ("category_id", row.category.map { JSValue.int($0.rawValue) } ?? .null),
-            ("amount", row.amount.map { JSValue.string($0) } ?? .null),
+            ("account_id", row.account.map { WireValue.int($0.rawValue) } ?? .null),
+            ("recipient_id", row.effectiveRecipient.map { WireValue.int($0.rawValue) } ?? .null),
+            ("category_id", row.category.map { WireValue.int($0.rawValue) } ?? .null),
+            ("amount", row.amount.map { WireValue.string($0) } ?? .null),
             ("memo", .string(row.memo ?? "")),
             ("normalized_memo", .string(row.memoNormalized)),
             ("currency", .string(row.currencyKey)),
-            ("balance", row.balance.map { JSValue.string($0) } ?? .null),
-            ("bank_sequence", row.bankSequence.map { JSValue.string($0) } ?? .null),
-            ("comment", row.comment.map { JSValue.string($0) } ?? .null),
+            ("balance", row.balance.map { WireValue.string($0) } ?? .null),
+            ("bank_sequence", row.bankSequence.map { WireValue.string($0) } ?? .null),
+            ("comment", row.comment.map { WireValue.string($0) } ?? .null),
             ("import_batch_id", .int(batch)),
-            ("matched_pattern_id", row.pattern.map { JSValue.int($0) } ?? .null),
-            ("source_record_hash", row.sourceRecordHash.map { JSValue.string($0) } ?? .null),
-            ("dedup_fingerprint", row.dedupFingerprint.map { JSValue.string($0) } ?? .null),
-            ("dedup_fingerprint_version", row.fingerprintVersion.map { JSValue.int($0) } ?? .null),
-            ("dedup_occurrence", row.dedupOccurrence.map { JSValue.int($0) } ?? .null),
+            ("matched_pattern_id", row.pattern.map { WireValue.int($0) } ?? .null),
+            ("source_record_hash", row.sourceRecordHash.map { WireValue.string($0) } ?? .null),
+            ("dedup_fingerprint", row.dedupFingerprint.map { WireValue.string($0) } ?? .null),
+            ("dedup_fingerprint_version", row.fingerprintVersion.map { WireValue.int($0) } ?? .null),
+            ("dedup_occurrence", row.dedupOccurrence.map { WireValue.int($0) } ?? .null),
         ]))
     }
 
@@ -226,7 +226,7 @@ enum ImportCommitArea {
                 """,
                 [
                     .text(unresolvedRecipientMessage),
-                    .text(JSValue.array(unresolved.map { .string(String($0.id)) }).jsonText),
+                    .text(WireValue.array(unresolved.map { .string(String($0.id)) }).jsonText),
                 ])
             _ = try session.row(
                 """
@@ -303,7 +303,7 @@ enum ImportCommitArea {
         guard !accounts.isEmpty else { return rows }
         let active = try session.rows(
             "SELECT id, is_active FROM accounts WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
-            [.text(JSValue.array(accounts.map { .int($0) }).jsonText)])
+            [.text(WireValue.array(accounts.map { .int($0) }).jsonText)])
         if active.count != accounts.count
             || active.contains(where: { (try? $0.bool("is_active")) == false })
         {
@@ -349,7 +349,7 @@ enum ImportCommitArea {
     static func commitBulk(
         _ session: BackendSession, _ chunk: [StagedRow], batch: Int
     ) throws -> ChunkResult? {
-        let payload = JSValue.array(chunk.map { bulkRow($0, batch: batch) }).jsonText
+        let payload = WireValue.array(chunk.map { bulkRow($0, batch: batch) }).jsonText
         let identities = try session.rows(
             """
             WITH input AS (
@@ -399,7 +399,7 @@ enum ImportCommitArea {
 
         var insertedByKey: [String: Int] = [:]
         if !candidates.isEmpty {
-            let candidatePayload = JSValue.array(candidates.map { bulkRow($0, batch: batch) }).jsonText
+            let candidatePayload = WireValue.array(candidates.map { bulkRow($0, batch: batch) }).jsonText
             for inserted in try session.rows(
                 """
                 INSERT INTO transactions (date, account_id, recipient_id, category_id, amount, memo, currency, balance,
@@ -424,7 +424,7 @@ enum ImportCommitArea {
         }
 
         var result = ChunkResult()
-        var statuses: [JSValue] = []
+        var statuses: [WireValue] = []
         for row in chunk {
             let key = "\(row.fingerprintVersion ?? 0):\(row.dedupFingerprint ?? "")"
             if let transaction = candidateIds.contains(row.id) ? insertedByKey[key] : nil {
@@ -437,11 +437,11 @@ enum ImportCommitArea {
                         dateText: row.dateText,
                         currency: row.currencyKey))
                 statuses.append(
-                    .object(JSObject([("id", .string(String(row.id))), ("status", .string("committed"))])))
+                    .object(WireObject([("id", .string(String(row.id))), ("status", .string("committed"))])))
             } else {
                 result.duplicates += 1
                 statuses.append(
-                    .object(JSObject([("id", .string(String(row.id))), ("status", .string("duplicate"))])))
+                    .object(WireObject([("id", .string(String(row.id))), ("status", .string("duplicate"))])))
             }
         }
         _ = try session.row(
@@ -452,7 +452,7 @@ enum ImportCommitArea {
                       FROM json_each(?)) AS v
              WHERE import_staging_rows.id = v.id RETURNING id
             """,
-            [.text(JSValue.array(statuses).jsonText)])
+            [.text(WireValue.array(statuses).jsonText)])
         return result
     }
 
@@ -573,7 +573,7 @@ enum ImportCommitArea {
         // `isAutoClearEnabled`: default ON, and a read that fails reads as ON.
         let autoClear: Bool
         if let stored = try? session.row("SELECT value FROM user_settings WHERE key = 'app_settings'"),
-            let text = try? stored.optionalText("value"), let value = JSValue.parse(text),
+            let text = try? stored.optionalText("value"), let value = WireValue.parse(text),
             case .object(let settings) = value, let flag = settings["autoClearPlannedOnMatch"]
         {
             autoClear = flag != .bool(false)
@@ -618,9 +618,9 @@ enum ImportCommitArea {
                     if PlannedMatching.matchesTolerance(
                         PlannedMatchLike(
                             recipientClusterId: planned.recipientClusterId.map {
-                                JSValue.number(Double($0.rawValue))
+                                WireValue.number(Double($0.rawValue))
                             },
-                            currency: planned.currency.map { JSValue.string($0) },
+                            currency: planned.currency.map { WireValue.string($0) },
                             amount: .string(planned.amount),
                             plannedDate: .string(planned.plannedDate)),
                         TxMatchLike(

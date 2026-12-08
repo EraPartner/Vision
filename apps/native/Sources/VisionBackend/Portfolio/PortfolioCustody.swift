@@ -629,7 +629,7 @@ extension PortfolioCore {
                     break
                 }
             }
-            if deficit.gt(PrecisionDecimal.zero) { deficits[accountId] = jsNumber(deficit) }
+            if deficit.gt(PrecisionDecimal.zero) { deficits[accountId] = coercedNumber(deficit) }
         }
         return deficits
     }
@@ -658,6 +658,6 @@ extension PortfolioCore {
                 break
             }
         }
-        return jsNumber(deficit)
+        return coercedNumber(deficit)
     }
 }

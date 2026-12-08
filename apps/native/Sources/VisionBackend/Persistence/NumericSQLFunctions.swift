@@ -20,17 +20,17 @@ enum SQLArguments {
         case .integer(let number):
             return ExactDecimal(coefficient: ExactInteger(number), scale: 0)
         case .real(let number):
-            guard number.isFinite else { throw ExactDecimal.invalidSyntax(javaScriptText(number)) }
+            guard number.isFinite else { throw ExactDecimal.invalidSyntax(wireText(number)) }
             if number.rounded(.towardZero) == number {
                 // Number.isSafeInteger
                 if abs(number) <= 9_007_199_254_740_991 {
                     return ExactDecimal(coefficient: ExactInteger(Int64(number)), scale: 0)
                 }
                 throw SQLStateError(
-                    "\(function): integer \(javaScriptText(number)) is outside the exact range; pass it as text",
+                    "\(function): integer \(wireText(number)) is outside the exact range; pass it as text",
                     code: "22003")
             }
-            let text = javaScriptText(number)
+            let text = wireText(number)
             throw SQLStateError(
                 "\(function): floating-point input \(text) refused; NUMERIC values must stay decimal text "
                     + "(write literals as '\(text)')",
@@ -67,7 +67,7 @@ enum SQLArguments {
 
     /// JavaScript's `String(number)` (Number::toString): the shortest round-trip digits, in
     /// plain notation from 1e-6 up to 1e21 and in exponent notation outside it.
-    static func javaScriptText(_ number: Double) -> String {
+    static func wireText(_ number: Double) -> String {
         if number.isNaN { return "NaN" }
         if number.isInfinite { return number < 0 ? "-Infinity" : "Infinity" }
         if number == 0 { return "0" }

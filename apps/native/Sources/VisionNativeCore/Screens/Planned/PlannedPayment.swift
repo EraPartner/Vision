@@ -209,8 +209,8 @@ public enum PlannedDueDate: Equatable, Sendable {
         guard let text, !text.isEmpty else { return .missing }
         let datePart = text.split(separator: "T", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
         let pieces = datePart.split(separator: "-", omittingEmptySubsequences: false)
-        guard pieces.count >= 3, let year = jsNumber(pieces[0]), let month = jsNumber(pieces[1]),
-            let day = jsNumber(pieces[2])
+        guard pieces.count >= 3, let year = coercedNumber(pieces[0]), let month = coercedNumber(pieces[1]),
+            let day = coercedNumber(pieces[2])
         else { return .invalid }
         guard let date = PlannedDates.localDate(year: year, month: month, day: day, calendar: calendar) else {
             return .invalid
@@ -219,7 +219,7 @@ public enum PlannedDueDate: Equatable, Sendable {
     }
 
     /// `Number(text)` truncated like the `Date` constructor; `nil` for `NaN` and infinities.
-    static func jsNumber(_ text: Substring) -> Int? {
+    static func coercedNumber(_ text: Substring) -> Int? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return 0 }
         guard let value = Double(trimmed), value.isFinite, abs(value) < 1e9 else { return nil }

@@ -127,7 +127,7 @@ enum AnalysisMonitorChecks {
                 runStatus: nil, runWindow: nil)
         }
         let runStatus = try run.text("status")
-        let resultJSON = (try? run.optionalText("result_json")).flatMap(JSValue.parse)
+        let resultJSON = (try? run.optionalText("result_json")).flatMap(WireValue.parse)
         let runWindow = resultJSON?.objectValue?["window"]?.envelopeValue ?? JSONValue.null
         var finding = classifyMonitorRun(
             status: runStatus, result: resultJSON?.objectValue,
@@ -144,7 +144,7 @@ enum AnalysisMonitorChecks {
                 runStatus: runStatus, runWindow: runWindow)
         }
         if !declaresNumericColumn(
-            (try? run.optionalText("definition_json")).flatMap(JSValue.parse)?.envelopeValue,
+            (try? run.optionalText("definition_json")).flatMap(WireValue.parse)?.envelopeValue,
             try row.optionalText("field_id"))
         {
             return Finding(
@@ -170,7 +170,7 @@ enum AnalysisMonitorChecks {
 
     /// `classifyMonitorRun`: a completed one-row numeric result is the only proof.
     private static func classifyMonitorRun(
-        status: String, result: JSObject?, fieldId: String?, definitionVersion: Int  // lint:allow raw-id the TypeScript monitor service's own field, run and request id names
+        status: String, result: WireObject?, fieldId: String?, definitionVersion: Int  // lint:allow raw-id the TypeScript monitor service's own field, run and request id names
     ) -> Finding {
         func partial(_ code: String, _ reason: String) -> Finding {
             Finding(
@@ -186,9 +186,9 @@ enum AnalysisMonitorChecks {
         let window = result?["window"]?.objectValue
         let rows = result?["rows"]?.arrayValue
         if window?["kind"]?.stringValue != "page"
-            || (window?["offset"]?.javaScriptNumber ?? 0) != 0
+            || (window?["offset"]?.wireNumber ?? 0) != 0
             || window?["hasMore"] != .bool(false)
-            || (window?["returnedRows"]?.javaScriptNumber ?? -1) != 1
+            || (window?["returnedRows"]?.wireNumber ?? -1) != 1
             || (rows?.count ?? 0) != 1
         {
             return partial(
@@ -211,11 +211,11 @@ enum AnalysisMonitorChecks {
     }
 
     /// `finiteResultValue`: a string or number the decimal pattern reads, finite.
-    private static func finiteResultValue(_ value: JSValue) -> String? {
+    private static func finiteResultValue(_ value: WireValue) -> String? {
         let text: String
         switch value {
         case .string(let string): text = string
-        case .number(let number): text = SQLArguments.javaScriptText(number)
+        case .number(let number): text = SQLArguments.wireText(number)
         default: return nil
         }
         guard text.range(of: "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$", options: .regularExpression) != nil else {
@@ -259,7 +259,7 @@ enum AnalysisMonitorChecks {
             return finding("failed", "dossier-unavailable", "The research dossier is unavailable.")
         }
         // `dossier.content_json.evidence`.
-        let content = (try? dossier.optionalText("content_json")).flatMap { text in JSValue.parse(text) }
+        let content = (try? dossier.optionalText("content_json")).flatMap { text in WireValue.parse(text) }
         let evidence = content?.objectValue?["evidence"]?.arrayValue
         guard let evidence else {
             return finding("partial", "dossier-evidence-invalid", "Dossier evidence is not a valid list.")
@@ -271,7 +271,7 @@ enum AnalysisMonitorChecks {
     }
 
     /// `evidenceHash`: sha256 of the canonically keyed, id-sorted evidence.
-    private static func evidenceHash(_ evidence: [JSValue]) -> String {
+    private static func evidenceHash(_ evidence: [WireValue]) -> String {
         let sorted = evidence.sorted { left, right in
             utf16Less(evidenceId(left), evidenceId(right))
         }
@@ -288,17 +288,17 @@ enum AnalysisMonitorChecks {
     }
 
     /// `String(evidence?.id)` for an untyped evidence entry.
-    private static func evidenceId(_ entry: JSValue) -> String {
+    private static func evidenceId(_ entry: WireValue) -> String {
         AnalysisExtensions.valueText(entry.objectValue?["id"] ?? .null)
     }
 
     /// `JSON.stringify` of a value with every object's keys sorted, as
     /// `evidenceHash` canonicalizes.
-    private static func canonical(_ value: JSValue) -> JSValue {
+    private static func canonical(_ value: WireValue) -> WireValue {
         switch value {
         case .array(let items): return .array(items.map(canonical))
         case .object(let object):
-            var sorted = JSObject()
+            var sorted = WireObject()
             for (key, item) in object.entries.sorted(by: { utf16Less($0.0, $1.0) }) {
                 sorted[key] = canonical(item)
             }
@@ -510,20 +510,20 @@ enum AnalysisMonitorChecks {
 
     /// The JSON text a stored jsonb document carries.
     private static func canonicalJSON(_ value: JSONValue) -> String {
-        jsValue(value).jsonText
+        toWireValue(value).jsonText
     }
 
-    private static func jsValue(_ value: JSONValue) -> JSValue {
+    private static func toWireValue(_ value: JSONValue) -> WireValue {
         switch value {
         case .null: return .null
         case .bool(let flag): return .bool(flag)
         case .int(let number): return .number(Double(number))
         case .double(let number): return .number(number)
         case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(jsValue))
+        case .array(let items): return .array(items.map(toWireValue))
         case .object(let object):
-            var out = JSObject()
-            for (key, item) in object { out[key] = jsValue(item) }
+            var out = WireObject()
+            for (key, item) in object { out[key] = toWireValue(item) }
             return .object(out)
         }
     }

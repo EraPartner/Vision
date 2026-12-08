@@ -33,7 +33,7 @@ enum InsightsArea {
             try await database.run { session in try InsightsArea.count(session) }
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
-            let body = try InsightsArea.dismissalInput(try RequestBody.parseJavaScript(request.body))
+            let body = try InsightsArea.dismissalInput(try RequestBody.parseWire(request.body))
             return try await database.run { session in
                 try InsightsArea.dismiss(session, body: body, caches: caches)
             }
@@ -66,8 +66,8 @@ enum InsightsArea {
         let outliers = try detectCategoryOutliers(session, records: outlierRecords, caches: caches)
         let cashForecast = try cashForecastInsight(session)
 
-        var digest = JSObject()
-        digest["subscriptionCreep"] = .object(JSObject([
+        var digest = WireObject()
+        digest["subscriptionCreep"] = .object(WireObject([
             ("new", .array(creep.new)),
             ("priceChanges", .array(creep.priceChanges)),
         ]))
@@ -78,7 +78,7 @@ enum InsightsArea {
         let isAlert = cashForecast?["prominence"]?.stringValue.map { AlertProminence.contains($0) } ?? false
         let digestCount = creep.new.count + creep.priceChanges.count + outliers.count + (isAlert ? 1 : 0)
         try saveCountIfVersion(session, count: digestCount, version: version)
-        return HandlerResult(data: JSValue.object(digest).envelopeValue)
+        return HandlerResult(data: WireValue.object(digest).envelopeValue)
     }
 
     /// `getInsightsCount`'s status values for `prominence: "alert"`.
@@ -130,31 +130,31 @@ enum InsightsArea {
 
     /// `buildSubscriptionCreep`'s answer.
     struct SubscriptionCreep {
-        var new: [JSValue] = []
-        var priceChanges: [JSValue] = []
+        var new: [WireValue] = []
+        var priceChanges: [WireValue] = []
     }
 
     /// `buildSubscriptionCreep`: the expense patterns that are not dismissed, their
     /// latest amount change, each list capped to five by confidence descending.
     static func buildSubscriptionCreep(
-        _ patterns: [JSValue], records: [(recipient: Int64, isNew: Bool)]
+        _ patterns: [WireValue], records: [(recipient: Int64, isNew: Bool)]
     ) -> SubscriptionCreep {
         var dismissedNew = Set<Int64>()
         var dismissedChange = Set<Int64>()
         for record in records {
             if record.isNew { dismissedNew.insert(record.recipient) } else { dismissedChange.insert(record.recipient) }
         }
-        var new: [(index: Int, confidence: Double, json: JSValue)] = []
-        var changes: [(index: Int, confidence: Double, json: JSValue)] = []
+        var new: [(index: Int, confidence: Double, json: WireValue)] = []
+        var changes: [(index: Int, confidence: Double, json: WireValue)] = []
         for (index, pattern) in patterns.enumerated() {
             guard case .object(let fields) = pattern,
                 fields["direction"]?.stringValue.map({ ExpenseDirection.contains($0) }) ?? false
             else { continue }
-            let recipient = fields["recipientId"]?.javaScriptNumber
-            let confidence = fields["confidence"]?.javaScriptNumber ?? 0
-            let recipientJson = recipient.map { JSValue.number($0) } ?? .null
+            let recipient = fields["recipientId"]?.wireNumber
+            let confidence = fields["confidence"]?.wireNumber ?? 0
+            let recipientJson = recipient.map { WireValue.number($0) } ?? .null
             if let recipient, !dismissedNew.contains(Int64(recipient)) {
-                new.append((index, confidence, .object(JSObject([
+                new.append((index, confidence, .object(WireObject([
                     ("recipientId", recipientJson),
                     ("recipientName", .string(fields["recipientName"]?.stringValue ?? "")),
                     ("findingType", .string("new")),
@@ -171,7 +171,7 @@ enum InsightsArea {
                 case .object(let changeFields) = change,
                 !(recipient.map({ dismissedChange.contains(Int64($0)) }) ?? true)
             {
-                changes.append((index, confidence, .object(JSObject([
+                changes.append((index, confidence, .object(WireObject([
                     ("recipientId", recipientJson),
                     ("recipientName", .string(fields["recipientName"]?.stringValue ?? "")),
                     ("findingType", .string("priceChange")),
@@ -184,7 +184,7 @@ enum InsightsArea {
                 ]))))
             }
         }
-        func top(_ findings: [(index: Int, confidence: Double, json: JSValue)]) -> [JSValue] {
+        func top(_ findings: [(index: Int, confidence: Double, json: WireValue)]) -> [WireValue] {
             findings
                 .sorted { $0.confidence != $1.confidence ? $0.confidence > $1.confidence : $0.index < $1.index }
                 .prefix(5)
@@ -208,10 +208,10 @@ enum InsightsArea {
     /// The recurring-pattern detector's patterns (the port in `Areas/Info.swift`), as the
     /// JavaScript values the route answers — the JSON text the handler's `res.json` writes,
     /// parsed back, the same round-trip the TypeScript service makes over the route's answer.
-    static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [JSValue] {
+    static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [WireValue] {
         let result = try InfoArea.detectRecurringPatterns(session, caches: caches)
         guard let data = try? JSONEncoder().encode(result.data),
-            case .object(let fields)? = JSValue.parse(data),
+            case .object(let fields)? = WireValue.parse(data),
             case .array(let patterns)? = fields["patterns"]
         else { return [] }
         return patterns
@@ -238,12 +238,12 @@ enum InsightsArea {
         let deviation: Double
     }
 
-    static func outlierJson(_ finding: OutlierFinding) -> JSValue {
-        .object(JSObject([
-            ("categoryId", JSValue.number(Double(finding.categoryId))),
+    static func outlierJson(_ finding: OutlierFinding) -> WireValue {
+        .object(WireObject([
+            ("categoryId", WireValue.number(Double(finding.categoryId))),
             ("categoryName", .string(finding.categoryName)),
             ("monthKey", .string(finding.monthKey)),
-            ("comparisonEndDay", JSValue.number(Double(finding.comparisonEndDay))),
+            ("comparisonEndDay", WireValue.number(Double(finding.comparisonEndDay))),
             ("currentAmount", ForecastJSON.number(roundMoney(finding.currentAmount.toNumber))),
             ("baselineMedian", ForecastJSON.number(roundMoney(finding.baselineMedian))),
             ("deviation", ForecastJSON.number(roundMoney(finding.deviation))),
@@ -422,8 +422,8 @@ enum InsightsArea {
 
     /// `buildCashForecastInsight`'s answer, as the digest's `cashForecast` slice.
     static func buildCashForecastInsight(
-        _ payload: JSObject, previousMonthEndNetCashflow: Double?
-    ) -> JSObject? {
+        _ payload: WireObject, previousMonthEndNetCashflow: Double?
+    ) -> WireObject? {
         guard case .array(let methods)? = payload["methods"] else { return nil }
         // `pickPrimaryMethod`: the first Monte Carlo method with bands, else the ensemble,
         // else the first error-free method.
@@ -439,8 +439,8 @@ enum InsightsArea {
         guard case .array(let cumulative)? = methodObject["cumulative"], let monthEnd = cumulative.last,
             let monthEndObject = monthEnd.objectValue
         else { return nil }
-        let monthEndNetCashflow = monthEndObject["value"]?.javaScriptNumber ?? 0
-        let currentDay = payload["current_day"]?.javaScriptNumber ?? 0
+        let monthEndNetCashflow = monthEndObject["value"]?.wireNumber ?? 0
+        let currentDay = payload["current_day"]?.wireNumber ?? 0
         let hasFuture = cumulative.count > Int(currentDay)
 
         var low: Double? = nil
@@ -457,7 +457,7 @@ enum InsightsArea {
             abs(monthEndNetCashflow - previous) >= max(100, 0.15 * abs(previous))
         } ?? false
 
-        var out = JSObject()
+        var out = WireObject()
         out["month"] = payload["month"] ?? .null
         out["currency"] = payload["currency"] ?? .null
         out["monthEndNetCashflow"] = ForecastJSON.number(roundMoney(monthEndNetCashflow))
@@ -470,8 +470,8 @@ enum InsightsArea {
     }
 
     /// The last point of one cumulative band, `p10?.at(-1)?.value`.
-    static func bandLast(_ band: JSValue?) -> Double? {
-        band?.arrayValue?.last?.objectValue?["value"]?.javaScriptNumber
+    static func bandLast(_ band: WireValue?) -> Double? {
+        band?.arrayValue?.last?.objectValue?["value"]?.wireNumber
     }
 
     /// `roundMoney(value)` of `lib/money.ts`: the nearest double at two places.
@@ -487,7 +487,7 @@ enum InsightsArea {
 
     /// `getCashForecastInsight`: the forecast, its month-end distillation, the stored
     /// previous projection as the comparison, and the new projection saved.
-    static func cashForecastInsight(_ session: BackendSession) throws -> JSObject? {
+    static func cashForecastInsight(_ session: BackendSession) throws -> WireObject? {
         let includeTransfers = try settingIncludeTransfers(session)
         let payload = try CashflowForecast.compute(session, includeTransfers: includeTransfers)
         guard let initial = buildCashForecastInsight(payload, previousMonthEndNetCashflow: nil) else { return nil }
@@ -498,7 +498,7 @@ enum InsightsArea {
         guard let finding = buildCashForecastInsight(payload, previousMonthEndNetCashflow: previous) else { return nil }
         try saveProjection(
             session, month: month, currency: currency, methodId: methodId,
-            value: finding["monthEndNetCashflow"]?.javaScriptNumber ?? 0)
+            value: finding["monthEndNetCashflow"]?.wireNumber ?? 0)
         return finding
     }
 
@@ -537,7 +537,7 @@ enum InsightsArea {
                   month_end_net_cashflow = excluded.month_end_net_cashflow, observed_at = now()
                 """,
                 [.text("\(month)-01"), .text(currency), .text(methodId),
-                 .text(SQLArguments.javaScriptText(value))])
+                 .text(SQLArguments.wireText(value))])
             _ = try session.write(
                 """
                 DELETE FROM insight_cash_projections
@@ -601,10 +601,10 @@ enum InsightsArea {
 
     /// The parsed dismissal body as the generated union (`InsightDismissalRequest`), the
     /// zod checks kept so the 400s stay byte-identical.
-    static func dismissalInput(_ body: JSValue?) throws -> OpenAPI.InsightDismissalRequest {
+    static func dismissalInput(_ body: WireValue?) throws -> OpenAPI.InsightDismissalRequest {
         guard case .object(let object)? = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         let kind = object["kind"]?.stringValue
         guard let kind, DismissalKinds.contains(kind) else {
@@ -623,7 +623,7 @@ enum InsightsArea {
         func positiveInt(_ key: String) throws -> Int {
             guard case .number(let value)? = object[key] else {
                 throw BackendHTTPError.validation(
-                    "Invalid input: expected number, received \(object[key]?.zodTypeName ?? "undefined")")
+                    "Invalid input: expected number, received \(object[key]?.validationTypeName ?? "undefined")")
             }
             guard value.rounded(.towardZero) == value else {
                 throw BackendHTTPError.validation("Invalid input: expected int, received number")
@@ -643,7 +643,7 @@ enum InsightsArea {
             let category = try positiveInt("category_id")
             guard let monthKey = object["month_key"]?.stringValue else {
                 throw BackendHTTPError.validation(
-                    "Invalid input: expected string, received \(object["month_key"]?.zodTypeName ?? "undefined")")
+                    "Invalid input: expected string, received \(object["month_key"]?.validationTypeName ?? "undefined")")
             }
             let parts = monthKey.split(separator: "-", omittingEmptySubsequences: false)
             guard parts.count == 2, parts[0].count == 4, parts[1].count == 2,

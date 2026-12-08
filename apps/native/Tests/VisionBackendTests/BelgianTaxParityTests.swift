@@ -12,16 +12,16 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
-        func object(_ index: Int) -> JSObject { op.count > index ? op[index].objectValue ?? JSObject() : JSObject() }
+        func object(_ index: Int) -> WireObject { op.count > index ? op[index].objectValue ?? WireObject() : WireObject() }
         switch name {
         case "household":
             let household = TaxHousehold(object(1))
             do {
                 let result = try HouseholdTax.compute(household)
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("result", result.jsonValue), ("calculation", BelgianTaxCalculation.json(result, household)),
                     ]))
             } catch is BelgianTaxError {
@@ -29,8 +29,8 @@ import Testing
             }
         default: break
         }
-        func value(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
-        func joint(_ index: Int) -> ((JSObject) -> Bool)? {
+        func value(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
+        func joint(_ index: Int) -> ((WireObject) -> Bool)? {
             if value(index) == .bool(true) { return { HouseholdTaxSettings.filesJointly($0) } }
             return nil
         }
@@ -45,26 +45,26 @@ import Testing
                 let stored = object(1)
                 return try HouseholdTaxSettings.load(
                     HouseholdTaxSettings.Stored(
-                        defaults: stored.object("defaultsV1") ?? JSObject(),
-                        profile: stored.object("profileV1") ?? JSObject(), hasProfile: stored.flag("hasProfileV1"),
+                        defaults: stored.object("defaultsV1") ?? WireObject(),
+                        profile: stored.object("profileV1") ?? WireObject(), hasProfile: stored.flag("hasProfileV1"),
                         snapshotsV1: stored["snapshotsV1"], householdV2: stored["householdV2"],
                         snapshotsV2: stored["snapshotsV2"])
                 ).jsonValue
             case "overview":
                 return try HouseholdTaxSettings.overview(
-                    settings: object(1), expected: object(2), requestedYear: value(3)?.javaScriptNumber)
+                    settings: object(1), expected: object(2), requestedYear: value(3)?.wireNumber)
             case "attribute":
                 let parts = RecordedIncomeAttribution.attribute(
-                    op[1].javaScriptNumber, value(2)?.objectValue, hasPartnerB: op[3] == .bool(true))
-                return .object(JSObject([("A", TaxJSON.number(parts.a)), ("B", TaxJSON.number(parts.b))]))
+                    op[1].wireNumber, value(2)?.objectValue, hasPartnerB: op[3] == .bool(true))
+                return .object(WireObject([("A", TaxJSON.number(parts.a)), ("B", TaxJSON.number(parts.b))]))
             case "recorded":
                 return try RecordedIncomeAttribution.household(
-                    value(1)?.objectValue, total: op[2].javaScriptNumber, byOwner: value(3)?.objectValue
-                ).map(JSValue.object) ?? .null
+                    value(1)?.objectValue, total: op[2].wireNumber, byOwner: value(3)?.objectValue
+                ).map(WireValue.object) ?? .null
             case "selfEmployed":
                 return TaxJSON.number(
                     TaxContributions.selfEmployedContributions(
-                        op[1].javaScriptNumber, BelgianTaxTable.table(for: op[2].javaScriptNumber)))
+                        op[1].wireNumber, BelgianTaxTable.table(for: op[2].wireNumber)))
             case "dashboard":
                 let input = object(1)
                 let rates = object(2)

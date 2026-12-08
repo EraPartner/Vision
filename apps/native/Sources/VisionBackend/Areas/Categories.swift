@@ -82,7 +82,7 @@ struct CategoryNode: Equatable, Sendable {
         parentId = try CategoryRow.optionalId(row, "parent_id")
         let ids = try row.text("ids")
         let names = try row.text("names")
-        guard case .array(let idValues)? = JSValue.parse(ids), case .array(let nameValues)? = JSValue.parse(names)
+        guard case .array(let idValues)? = WireValue.parse(ids), case .array(let nameValues)? = WireValue.parse(names)
         else { throw SQLRowDecodingError(column: "ids", problem: "the category path is not a JSON array") }
         pathIds = try idValues.map { value in
             guard case .number(let number) = value, let id = Int(exactly: number) else {
@@ -145,7 +145,7 @@ enum CategoriesArea {
             try await database.run { session in try CategoriesArea.tree(session) }
         }
         backend.serve(OpenAPIOperations.CreateCategoryNode.self) { request in
-            let parsed = try CategoriesArea.parse(nodeCreateSchema, try RequestBody.parseJavaScript(request.body))
+            let parsed = try CategoriesArea.parse(nodeCreateSchema, try RequestBody.parseWire(request.body))
             let input = try CategoriesArea.nodeCreateBody(parsed)
             let result = try await database.run { session in try CategoriesArea.createNode(session, input) }
             views.schedule()
@@ -153,7 +153,7 @@ enum CategoriesArea {
         }
         backend.serve(OpenAPIOperations.UpdateCategoryNode.self) { request in
             let (id, raw) = try CategoriesArea.pathId(request)
-            let parsed = try CategoriesArea.parse(nodeUpdateSchema, try RequestBody.parseJavaScript(request.body))
+            let parsed = try CategoriesArea.parse(nodeUpdateSchema, try RequestBody.parseWire(request.body))
             let input = try CategoriesArea.nodeUpdateBody(parsed)
             let result = try await database.run { session in
                 try CategoriesArea.updateNode(session, id: id, segment: raw, input)
@@ -171,7 +171,7 @@ enum CategoriesArea {
         }
         backend.serve(OpenAPIOperations.MergeCategoryNode.self) { request in
             let (source, _) = try CategoriesArea.pathId(request)
-            let input = try CategoriesArea.parse(nodeMergeSchema, try RequestBody.parseJavaScript(request.body))
+            let input = try CategoriesArea.parse(nodeMergeSchema, try RequestBody.parseWire(request.body))
             let target = try CategoriesArea.categoryId(input["targetId"])
             if source == target { throw BackendHTTPError.validation("Source and target must differ") }
             let result = try await database.run { session in
@@ -185,7 +185,7 @@ enum CategoriesArea {
             return try await database.run { session in try CategoriesArea.list(session, filters) }
         }
         backend.serve(OpenAPIOperations.CreateCategory.self) { request in
-            let input = try CategoriesArea.legacyCreateBody(try RequestBody.parseJavaScript(request.body))
+            let input = try CategoriesArea.legacyCreateBody(try RequestBody.parseWire(request.body))
             return try await database.run { session in try CategoriesArea.createOrGet(session, input) }
         }
     }
@@ -193,39 +193,39 @@ enum CategoriesArea {
     // MARK: - Request input
 
     /// `z.number().int().positive().pipe(CategoryIdSchema)`.
-    static let categoryIdField = Zod.checked(
+    static let categoryIdField = ValidationSchema.checked(
         .number,
         [
             .int,
-            ZodCheck(when: nil) { value in
+            ValidationCheck(when: nil) { value in
                 guard case .number(let number)? = value, !(number > 0) else { return [] }
-                return [ZodIssue(message: "Too small: expected number to be >0", continues: true)]
+                return [ValidationIssue(message: "Too small: expected number to be >0", continues: true)]
             },
         ])
 
     /// `z.string().trim().min(1).max(100)`: the trim overwrites before the length checks.
-    static let nameField = Zod.checked(
-        Zod.transform(.string) { value, _ in value?.stringValue.map { .string(TextWhitespace.trim($0)) } ?? value },
+    static let nameField = ValidationSchema.checked(
+        ValidationSchema.transform(.string) { value, _ in value?.stringValue.map { .string(TextWhitespace.trim($0)) } ?? value },
         [.minLength(1), .maxLength(100)])
 
-    static let descriptionField = Zod.string(max: 500).nullable.optional
+    static let descriptionField = ValidationSchema.string(max: 500).nullable.optional
 
-    static let nodeCreateSchema = Zod.strictObject([
+    static let nodeCreateSchema = ValidationSchema.strictObject([
         ("name", nameField), ("parentId", categoryIdField.nullable.optional), ("description", descriptionField),
     ])
 
-    static let nodeUpdateSchema = Zod.strictObject([
+    static let nodeUpdateSchema = ValidationSchema.strictObject([
         ("name", nameField.optional), ("parentId", categoryIdField.nullable.optional),
-        ("description", descriptionField), ("is_active", Zod.boolean.optional),
+        ("description", descriptionField), ("is_active", ValidationSchema.boolean.optional),
     ])
 
-    static let nodeMergeSchema = Zod.strictObject([("targetId", categoryIdField)])
+    static let nodeMergeSchema = ValidationSchema.strictObject([("targetId", categoryIdField)])
 
     /// `parseInput`: the parsed object, or the 400 of its issues.
-    static func parse(_ schema: Zod, _ body: JSValue?) throws -> JSObject {
+    static func parse(_ schema: ValidationSchema, _ body: WireValue?) throws -> WireObject {
         switch schema.parse(body) {
         case .failure(let failure): throw BackendHTTPError.validation(failure.message)
-        case .success(let output): return output?.objectValue ?? JSObject()
+        case .success(let output): return output?.objectValue ?? WireObject()
         }
     }
 
@@ -239,7 +239,7 @@ enum CategoriesArea {
     }
 
     /// A parsed `categoryIdField`.
-    static func categoryId(_ value: JSValue?) throws -> CategoryID {
+    static func categoryId(_ value: WireValue?) throws -> CategoryID {
         guard case .number(let number)? = value, let id = Int(exactly: number) else {
             throw BackendHTTPError.validation("targetId: Invalid input: expected number, received undefined")
         }
@@ -247,14 +247,14 @@ enum CategoriesArea {
     }
 
     /// A parsed nullable id: absent (nil), null (`.some(nil)`), or the id.
-    static func optionalCategoryId(_ value: JSValue?) throws -> CategoryID?? {
+    static func optionalCategoryId(_ value: WireValue?) throws -> CategoryID?? {
         guard let value else { return nil }
         if value == .null { return .some(nil) }
         return .some(try categoryId(value))
     }
 
     /// A parsed nullable string: absent (nil), null (`.some(nil)`), or the text.
-    static func optionalText(_ value: JSValue?) -> String?? {
+    static func optionalText(_ value: WireValue?) -> String?? {
         guard let value else { return nil }
         return .some(value.stringValue)
     }
@@ -317,7 +317,7 @@ enum CategoriesArea {
 
     /// `createCategoryNode`: 201 with the new node.
     /// The validated node-create body as the generated request type (`CategoryNodeCreate`).
-    static func nodeCreateBody(_ input: JSObject) throws -> OpenAPI.CategoryNodeCreate {
+    static func nodeCreateBody(_ input: WireObject) throws -> OpenAPI.CategoryNodeCreate {
         OpenAPI.CategoryNodeCreate(
             name: input["name"]?.stringValue ?? "",
             parentId: (try optionalCategoryId(input["parentId"])) ?? nil,
@@ -326,7 +326,7 @@ enum CategoriesArea {
 
     /// The validated node-update body as the generated request type (`CategoryNodeUpdate`):
     /// an explicit `null` parent or description is a clear, an absent one is no change.
-    static func nodeUpdateBody(_ input: JSObject) throws -> OpenAPI.CategoryNodeUpdate {
+    static func nodeUpdateBody(_ input: WireObject) throws -> OpenAPI.CategoryNodeUpdate {
         let parent = try optionalCategoryId(input["parentId"])
         let description = optionalText(input["description"])
         var isActive: Bool?
@@ -651,18 +651,18 @@ enum CategoriesArea {
 
     // MARK: - POST /api/categories
 
-    static let legacyCreateSchema = Zod.transform(
+    static let legacyCreateSchema = ValidationSchema.transform(
         .object(
             [
-                ("general", Zod.string.optional), ("detail", Zod.string.optional),
-                ("description", Zod.string.nullable.optional),
+                ("general", ValidationSchema.string.optional), ("detail", ValidationSchema.string.optional),
+                ("description", ValidationSchema.string.nullable.optional),
             ], .strip)
     ) { value, issues in
         let object = value?.objectValue
         let general = object?["general"]?.stringValue ?? ""
         let detail = object?["detail"]?.stringValue ?? ""
         if general.isEmpty || detail.isEmpty {
-            issues.append(ZodIssue(message: "Missing required fields: general, detail"))
+            issues.append(ValidationIssue(message: "Missing required fields: general, detail"))
             return nil
         }
         return value
@@ -670,8 +670,8 @@ enum CategoriesArea {
 
     /// `parseInput(legacyCreate, req.body ?? {})`, as the generated request type
     /// (`CategoryCreate`).
-    static func legacyCreateBody(_ body: JSValue?) throws -> OpenAPI.CategoryCreate {
-        let object = try parse(legacyCreateSchema, body ?? .object(JSObject()))
+    static func legacyCreateBody(_ body: WireValue?) throws -> OpenAPI.CategoryCreate {
+        let object = try parse(legacyCreateSchema, body ?? .object(WireObject()))
         return OpenAPI.CategoryCreate(
             general: object["general"]?.stringValue ?? "", detail: object["detail"]?.stringValue ?? "",
             description: object["description"]?.stringValue)

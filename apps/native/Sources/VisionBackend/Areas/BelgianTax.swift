@@ -41,7 +41,7 @@ enum BelgianTaxArea {
             }
         }
         backend.serve(OpenAPIOperations.ComputeBelgianTax.self) { request in
-            let household = try computeBody(try RequestBody.parseJavaScript(request.body))
+            let household = try computeBody(try RequestBody.parseWire(request.body))
             return HandlerResult(data: try compute(household))
         }
         backend.serve(OpenAPIOperations.GetBelgianTaxDashboard.self) { request in
@@ -210,11 +210,11 @@ enum BelgianTaxArea {
 
     /// `computationSchema`: `z.strictObject({ household })` around the settings value schema,
     /// with `parseInput`'s joined issue paths.
-    static func computeBody(_ body: JSValue?) throws -> JSObject {
+    static func computeBody(_ body: WireValue?) throws -> WireObject {
         guard let body else {
             throw BackendHTTPError.validation("household: Invalid input: expected object, received undefined")
         }
-        switch Zod.strictObject([("household", SettingSchemas.belgianTaxHouseholdV2)]).parse(body) {
+        switch ValidationSchema.strictObject([("household", SettingSchemas.belgianTaxHouseholdV2)]).parse(body) {
         case .success(let value):
             guard case .object(let outer)? = value, case .object(let household)? = outer["household"]
             else {
@@ -236,9 +236,9 @@ enum BelgianTaxArea {
         return (try? PrecisionDecimal.from(text))?.toNumber ?? 0
     }
 
-    /// An envelope's JSONValue as the JSObject the tax engine reads.
-    private static func jsObject(_ value: JSONValue) throws -> JSObject {
-        guard let object = JSValue(from: value).objectValue else {
+    /// An envelope's JSONValue as the WireObject the tax engine reads.
+    private static func toWireObject(_ value: JSONValue) throws -> WireObject {
+        guard let object = WireValue(from: value).objectValue else {
             throw BelgianTaxError.malformed("overview")
         }
         return object
@@ -246,7 +246,7 @@ enum BelgianTaxArea {
 
     /// `settingsRepository.getAllWithBaselines`: the settings and their CAS baselines from
     /// one read, exactly as `GET /api/settings?with_baselines=true` answers them.
-    static func settingsWithBaselines(_ session: BackendSession) throws -> (settings: JSObject, expected: JSObject) {
+    static func settingsWithBaselines(_ session: BackendSession) throws -> (settings: WireObject, expected: WireObject) {
         guard let outer = try SettingsArea.list(session, withBaselines: true).objectValue,
             let settings = outer["settings"]?.objectValue, let expected = outer["expected"]?.objectValue
         else { throw BelgianTaxError.malformed("settings") }
@@ -263,12 +263,12 @@ enum BelgianTaxArea {
     }
 
     /// `POST /compute`: the stateless preview of an unsaved household.
-    static func compute(_ household: JSObject) throws -> JSONValue {
+    static func compute(_ household: WireObject) throws -> JSONValue {
         let model = TaxHousehold(household)
         let result = try HouseholdTax.compute(model)
         let calculation = BelgianTaxCalculation.json(result, model)
-        return JSValue.object(
-            JSObject([("result", result.jsonValue), ("calculation", calculation)])
+        return WireValue.object(
+            WireObject([("result", result.jsonValue), ("calculation", calculation)])
         ).envelopeValue
     }
 
@@ -316,7 +316,7 @@ enum BelgianTaxArea {
             operationId: "getBelgianTaxDashboard", method: .get, pathParameters: [:],
             queryItems: queryItems, headers: [:], body: nil)
 
-        let overviewObject = try Self.jsObject(taxOverview(session, year: options.year))
+        let overviewObject = try Self.toWireObject(taxOverview(session, year: options.year))
         let monthly = try AggregationsArea.monthlySummaryData(session, request: request).data
         let pivot = try AggregationsArea.categoryPivotData(session, request: request)
 
@@ -334,14 +334,14 @@ enum BelgianTaxArea {
                     rate: stamped?.isFinite == true ? rateText : nil))
         }
         let restated = try restateAtTransactionDateRates(session, dated, target: currency)
-        var investment = JSObject()
+        var investment = WireObject()
         investment["id"] = .number(0)
         investment["assetClass"] = .string("recorded")
         investment["transactions"] = .array(
             restated.map { row in
-                var json = JSObject()
+                var json = WireObject()
                 json["type"] = .string(row.type)
-                json["date"] = row.date.map(JSValue.string) ?? .null
+                json["date"] = row.date.map(WireValue.string) ?? .null
                 json["amount"] = row.amount.map(TaxJSON.number) ?? .null
                 json["taxes"] = TaxJSON.number(row.taxes ?? 0)
                 json["fees"] = TaxJSON.number(row.fees ?? 0)
@@ -349,7 +349,7 @@ enum BelgianTaxArea {
                 return .object(json)
             })
         let monthlyUnconverted = (
-            count: monthly["unconverted_count"]?.javaScriptNumber ?? 0,
+            count: monthly["unconverted_count"]?.wireNumber ?? 0,
             currencies: (monthly["unconverted_currencies"]?.arrayValue ?? []).compactMap(\.stringValue)
         )
         return try BelgianTaxDashboard.build(
@@ -414,8 +414,8 @@ enum BelgianTaxArea {
         _ session: BackendSession, year: Int?, currency: String
     ) throws -> JSONValue {
         let target = AccountsArea.storedCurrencyCode(currency)
-        let overviewObject = try Self.jsObject(taxOverview(session, year: year))
-        let overviewYear = Int(overviewObject["year"]?.javaScriptNumber ?? 0)
+        let overviewObject = try Self.toWireObject(taxOverview(session, year: year))
+        let overviewYear = Int(overviewObject["year"]?.wireNumber ?? 0)
 
         // `getPortfolioSummary(target, { activeInvestmentsOnly: false, throughDate })` twice:
         // the tax year's realized gain is the lifetime figure through its end minus the one
@@ -457,7 +457,7 @@ enum BelgianTaxArea {
         var dated: [DatedTaxRow] = []
         if !metadata.isEmpty {
             // lint:allow double-money the ids bound into json_each, not Money
-        let ids = JSValue.array(metadata.map { .number(Double($0.id)) }).jsonText
+        let ids = WireValue.array(metadata.map { .number(Double($0.id)) }).jsonText
             let rows = try session.rows(
                 """
                 SELECT pt.investment_id, pt.type, to_char(pt.date, 'YYYY-MM-DD') AS date, pt.amount,
@@ -492,33 +492,33 @@ enum BelgianTaxArea {
         var transactionsByInvestment: [Int: [DatedTaxRow]] = [:]  // lint:allow raw-id investment ids
         for row in restated { transactionsByInvestment[row.investmentId, default: []].append(row) }
 
-        var summaries: [JSObject] = []
+        var summaries: [WireObject] = []
         for investment in metadata {
             guard let summary = canonical[investment.id] else {
                 throw BackendHTTPError(
                     status: 500, code: "INTERNAL_ERROR",
                     message: "Portfolio tax summary missing for listed investment")
             }
-            var json = JSObject()
-            for (key, value) in summary.json { json[key] = JSValue(from: value) }
+            var json = WireObject()
+            for (key, value) in summary.json { json[key] = WireValue(from: value) }
             json["realizedGain"] = TaxJSON.number(realizedInYear[investment.id] ?? 0)
             json["assetClass"] = .string(investment.assetClass)
             json["transactions"] = .array(
                 (transactionsByInvestment[investment.id] ?? []).map { row in
-                    var transaction = JSObject()
+                    var transaction = WireObject()
                     transaction["type"] = .string(row.type)
-                    transaction["date"] = row.date.map(JSValue.string) ?? .null
+                    transaction["date"] = row.date.map(WireValue.string) ?? .null
                     transaction["amount"] = row.amount.map(TaxJSON.number) ?? .null
                     transaction["taxes"] = TaxJSON.number(row.taxes ?? 0)
                     transaction["fees"] = TaxJSON.number(row.fees ?? 0)
-                    transaction["currency"] = row.currency.map(JSValue.string) ?? .null
+                    transaction["currency"] = row.currency.map(WireValue.string) ?? .null
                     return .object(transaction)
                 })
             summaries.append(json)
         }
 
         guard let calculation = overviewObject["calculation"]?.objectValue,
-            let totalPIT = calculation["totalPIT"]?.javaScriptNumber, totalPIT.isFinite
+            let totalPIT = calculation["totalPIT"]?.wireNumber, totalPIT.isFinite
         else {
             throw BackendHTTPError(
                 status: 500, code: "INTERNAL_ERROR",
@@ -526,15 +526,15 @@ enum BelgianTaxArea {
         }
         let (settings, expected) = try settingsWithBaselines(session)
         let projected = try HouseholdMigration.project(
-            overviewObject["household"]?.objectValue ?? JSObject(),
+            overviewObject["household"]?.objectValue ?? WireObject(),
             jointFiling: HouseholdTaxSettings.filesJointly)
         let filingStatus = projected["filingStatus"]?.stringValue ?? "single"
         let live = try HouseholdMigration.project(
-            overviewObject["liveHousehold"]?.objectValue ?? JSObject(),
+            overviewObject["liveHousehold"]?.objectValue ?? WireObject(),
             jointFiling: HouseholdTaxSettings.filesJointly)
         let hasProfile =
             live.flag("profileConfigured")
-            || (live["grossAnnualIncome"]?.javaScriptNumber ?? 0) > 0
+            || (live["grossAnnualIncome"]?.wireNumber ?? 0) > 0
         let dashboard = try PortfolioTaxDashboard.build(
             // lint:allow double-money a tax year and the engine's PIT, JavaScript numbers
             summaries: summaries, year: Double(overviewYear), currency: target, totalPIT: totalPIT,
@@ -546,16 +546,16 @@ enum BelgianTaxArea {
             throw BelgianTaxError.malformed("portfolio dashboard")
         }
         var body = fields
-        body["records"] = JSValue.array(
-            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key -> JSValue in
-                JSValue.object(
-                    JSObject([
+        body["records"] = WireValue.array(
+            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key -> WireValue in
+                WireValue.object(
+                    WireObject([
                         ("key", .string(key)),
                         ("value", settings[key] ?? .null),
-                        ("expected", expected[key] ?? .object(JSObject([("exists", .bool(false))]))),
+                        ("expected", expected[key] ?? .object(WireObject([("exists", .bool(false))]))),
                     ]))
             })
-        return JSValue.object(body).envelopeValue
+        return WireValue.object(body).envelopeValue
     }
 
     /// `firstOfMonthYmd(today, -23)`: the first day of the month `months` back.
@@ -570,7 +570,7 @@ enum BelgianTaxArea {
     }
 }
 
-extension JSValue {
+extension WireValue {
     fileprivate init(from value: JSONValue) {
         switch value {
         case .null: self = .null
@@ -580,10 +580,10 @@ extension JSValue {
             self = .number(Double(number))
         case .double(let number): self = .number(number)
         case .string(let text): self = .string(text)
-        case .array(let items): self = .array(items.map(JSValue.init(from:)))
+        case .array(let items): self = .array(items.map(WireValue.init(from:)))
         case .object(let object):
-            var out = JSObject()
-            for (key, item) in object { out[key] = JSValue(from: item) }
+            var out = WireObject()
+            for (key, item) in object { out[key] = WireValue(from: item) }
             self = .object(out)
         }
     }

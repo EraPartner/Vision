@@ -25,7 +25,7 @@ enum ExposureArea {
             }
         }
         backend.serve(OpenAPIOperations.UpsertPortfolioExposureSources.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let bundle = try bundleBody(body)
             return try await database.run { session in
                 try upsert(session, bundle)
@@ -37,7 +37,7 @@ enum ExposureArea {
             }
         }
         backend.serve(OpenAPIOperations.SavePortfolioExposureClassifications.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let changes = try changesBody(body)
             return try await database.run { session in
                 try save(session, changes)
@@ -122,7 +122,7 @@ enum ExposureArea {
         var issuerCountryCode: String? = nil
         var sourceLabel: String = ""
         var fundDocument = false
-        var document: JSValue? = nil
+        var document: WireValue? = nil
         var shareClassIdentifier: (type: String, value: String, exchange: String?)? = nil
 
         /// `identifierKey` of the stored or supplied identifier columns.
@@ -141,12 +141,12 @@ enum ExposureArea {
 
     /// `z.string().trim().min(1).max(limit)`: trimmed, non-empty, bounded.
     private static func trimmedString(
-        _ value: JSValue?, at path: [Issue.Either], issues: inout [Issue], limit: Int
+        _ value: WireValue?, at path: [Issue.Either], issues: inout [Issue], limit: Int
     ) -> String? {
         guard let value else { return nil }
         guard case .string(let raw) = value else {
             issues.append(
-                Issue(code: "invalid_type", path: path, message: "Invalid input: expected string, received \(value.zodTypeName)"))
+                Issue(code: "invalid_type", path: path, message: "Invalid input: expected string, received \(value.validationTypeName)"))
             return nil
         }
         let trimmed = TextWhitespace.trim(raw)
@@ -165,7 +165,7 @@ enum ExposureArea {
 
     /// `z.number().int().positive()`, optional.
     private static func positiveInt(
-        _ value: JSValue?, at path: [Issue.Either], issues: inout [Issue], optional: Bool
+        _ value: WireValue?, at path: [Issue.Either], issues: inout [Issue], optional: Bool
     ) -> Int? {
         guard let value else {
             if optional { return nil }
@@ -176,7 +176,7 @@ enum ExposureArea {
             let id = Int(exactly: number)
         else {
             issues.append(
-                Issue(code: "custom", path: path, message: "Invalid input: expected number, received \(value.zodTypeName)"))
+                Issue(code: "custom", path: path, message: "Invalid input: expected number, received \(value.validationTypeName)"))
             return nil
         }
         return id
@@ -184,11 +184,11 @@ enum ExposureArea {
 
     /// `identifier` (the strict identifier schema with its `superRefine`).
     private static func identifier(
-        _ value: JSValue?, at path: [Issue.Either], issues: inout [Issue]
+        _ value: WireValue?, at path: [Issue.Either], issues: inout [Issue]
     ) -> (type: String, value: String, exchange: String?)? {
         guard let value else { return nil }
         guard let fields = value.objectValue else {
-            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(value.zodTypeName)"))
+            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(value.validationTypeName)"))
             return nil
         }
         let unknown = fields.keys.filter { !["type", "value", "exchange"].contains($0) }
@@ -276,12 +276,12 @@ enum ExposureArea {
 extension ExposureArea {
     /// `portfolioExposureBundleSchema.safeParse` + the service's duplicate/attachment checks
     /// (the order `upsertPortfolioExposureBundle` runs them in).
-    static func bundleBody(_ body: JSValue?) throws -> (classifications: [ClassificationInput], fundDocuments: [ClassificationInput]) {
+    static func bundleBody(_ body: WireValue?) throws -> (classifications: [ClassificationInput], fundDocuments: [ClassificationInput]) {
         var issues: [Issue] = []
         guard let root = body?.objectValue else {
             throw invalidSource(
                 "The exposure source bundle is invalid",
-                [Issue(code: "invalid_type", message: "Invalid input: expected object, received \(body?.zodTypeName ?? "undefined")")])
+                [Issue(code: "invalid_type", message: "Invalid input: expected object, received \(body?.validationTypeName ?? "undefined")")])
         }
         // strictObject: the declared keys only.
         let unknown = root.keys.filter { !["classifications", "fundDocuments"].contains($0) }
@@ -295,14 +295,14 @@ extension ExposureArea {
             issues.append(
                 Issue(
                     code: "invalid_type", path: [.key("classifications")],
-                    message: "Invalid input: expected array, received \(root["classifications"]?.zodTypeName ?? "undefined")"))
+                    message: "Invalid input: expected array, received \(root["classifications"]?.validationTypeName ?? "undefined")"))
             throw invalidSource("The exposure source bundle is invalid", issues)
         }
         guard case .array(let rawDocuments)? = root["fundDocuments"] else {
             issues.append(
                 Issue(
                     code: "invalid_type", path: [.key("fundDocuments")],
-                    message: "Invalid input: expected array, received \(root["fundDocuments"]?.zodTypeName ?? "undefined")"))
+                    message: "Invalid input: expected array, received \(root["fundDocuments"]?.validationTypeName ?? "undefined")"))
             throw invalidSource("The exposure source bundle is invalid", issues)
         }
 
@@ -334,9 +334,9 @@ extension ExposureArea {
     }
 
     /// One `classification` element: the strict schema and its exactly-one-target refine.
-    static func classification(_ value: JSValue?, at path: [Issue.Either], issues: inout [Issue]) -> ClassificationInput? {
+    static func classification(_ value: WireValue?, at path: [Issue.Either], issues: inout [Issue]) -> ClassificationInput? {
         guard let fields = value?.objectValue else {
-            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(value?.zodTypeName ?? "undefined")"))
+            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(value?.validationTypeName ?? "undefined")"))
             return nil
         }
         let unknown = fields.keys.filter {
@@ -387,19 +387,19 @@ extension ExposureArea {
 
     /// A required trimmed string of the schema.
     private static func trimmedNoDefault(
-        _ value: JSValue?, at path: [Issue.Either], issues: inout [Issue], limit: Int
+        _ value: WireValue?, at path: [Issue.Either], issues: inout [Issue], limit: Int
     ) -> String? {
         guard let value, value != .null else {
-            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected string, received \(value?.zodTypeName ?? "undefined")"))
+            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected string, received \(value?.validationTypeName ?? "undefined")"))
             return nil
         }
         return trimmedString(value, at: path, issues: &issues, limit: limit)
     }
 
     /// One `documentInput`: the investment, the share-class identifier and the fund document.
-    static func documentInput(_ value: JSValue?, at path: [Issue.Either], issues: inout [Issue]) -> ClassificationInput? {
+    static func documentInput(_ value: WireValue?, at path: [Issue.Either], issues: inout [Issue]) -> ClassificationInput? {
         guard let fields = value?.objectValue else {
-            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(value?.zodTypeName ?? "undefined")"))
+            issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(value?.validationTypeName ?? "undefined")"))
             return nil
         }
         let unknown = fields.keys.filter { !["investmentId", "shareClassIdentifier", "document"].contains($0) }
@@ -428,34 +428,34 @@ extension ExposureArea {
     }
 
     /// `manualClassificationChangesSchema.safeParse`.
-    static func changesBody(_ body: JSValue?) throws -> ChangesInput {
+    static func changesBody(_ body: WireValue?) throws -> ChangesInput {
         var issues: [Issue] = []
         guard let root = body?.objectValue else {
             throw invalidSource(
                 "The classification changes are invalid",
-                [Issue(code: "invalid_type", message: "Invalid input: expected object, received \(body?.zodTypeName ?? "undefined")")])
+                [Issue(code: "invalid_type", message: "Invalid input: expected object, received \(body?.validationTypeName ?? "undefined")")])
         }
         let unknown = root.keys.filter { !["set", "clear"].contains($0) }
         if !unknown.isEmpty {
             issues.append(Issue(code: "unrecognized_keys", message: "Unrecognized key: \"\(unknown.first ?? "")\"", keys: unknown))
         }
         var changes = ChangesInput()
-        let rawSet: [JSValue]
+        let rawSet: [WireValue]
         if case .array(let items) = root["set"] {
             rawSet = items
         } else if root["set"] == nil || root["set"] == .null {
             rawSet = []
         } else {
-            issues.append(Issue(code: "invalid_type", path: [.key("set")], message: "Invalid input: expected array, received \((root["set"] ?? .null).zodTypeName)"))
+            issues.append(Issue(code: "invalid_type", path: [.key("set")], message: "Invalid input: expected array, received \((root["set"] ?? .null).validationTypeName)"))
             throw invalidSource("The classification changes are invalid", issues)
         }
-        let rawClear: [JSValue]
+        let rawClear: [WireValue]
         if case .array(let items) = root["clear"] {
             rawClear = items
         } else if root["clear"] == nil || root["clear"] == .null {
             rawClear = []
         } else {
-            issues.append(Issue(code: "invalid_type", path: [.key("clear")], message: "Invalid input: expected array, received \((root["clear"] ?? .null).zodTypeName)"))
+            issues.append(Issue(code: "invalid_type", path: [.key("clear")], message: "Invalid input: expected array, received \((root["clear"] ?? .null).validationTypeName)"))
             throw invalidSource("The classification changes are invalid", issues)
         }
         if rawSet.count > 5_000 {
@@ -468,7 +468,7 @@ extension ExposureArea {
         for (index, raw) in rawSet.enumerated() {
             let path: [Issue.Either] = [.key("set"), .index(index)]
             guard let fields = raw.objectValue else {
-                issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(raw.zodTypeName)"))
+                issues.append(Issue(code: "invalid_type", path: path, message: "Invalid input: expected object, received \(raw.validationTypeName)"))
                 continue
             }
             let unknown = fields.keys.filter { !["investmentId", "issuerName", "sector", "issuerCountryCode"].contains($0) }
@@ -550,17 +550,17 @@ struct ExposureClassification: Sendable {
     }
 
     /// `res.json`'s row, in the checked row schema's column order.
-    var json: JSObject {
-        JSObject([
+    var json: WireObject {
+        WireObject([
             ("id", .string(id)),
-            ("investmentId", investmentId.map { JSValue.int($0) } ?? .null),
-            ("identifierType", identifierType.map(JSValue.string) ?? .null),
-            ("identifierValue", identifierValue.map(JSValue.string) ?? .null),
-            ("identifierExchange", identifierExchange.map(JSValue.string) ?? .null),
+            ("investmentId", investmentId.map { WireValue.int($0) } ?? .null),
+            ("identifierType", identifierType.map(WireValue.string) ?? .null),
+            ("identifierValue", identifierValue.map(WireValue.string) ?? .null),
+            ("identifierExchange", identifierExchange.map(WireValue.string) ?? .null),
             ("issuerId", .string(issuerId)),
             ("issuerName", .string(issuerName)),
-            ("sector", sector.map(JSValue.string) ?? .null),
-            ("issuerCountryCode", issuerCountryCode.map(JSValue.string) ?? .null),
+            ("sector", sector.map(WireValue.string) ?? .null),
+            ("issuerCountryCode", issuerCountryCode.map(WireValue.string) ?? .null),
             ("sourceLabel", .string(sourceLabel)),
             ("origin", .string(origin)),
             ("createdAt", .string(createdAt.text)),
@@ -573,8 +573,8 @@ struct ExposureClassification: Sendable {
 struct ExposureDocument: Sendable {
     var id: String
     var investmentId: Int  // lint:allow raw-id the row's investment target
-    var shareClassIdentifier: JSValue
-    var document: JSValue
+    var shareClassIdentifier: WireValue
+    var document: WireValue
     var sourceAsOfDate: String
     var sourceSha256: String
     var createdAt: Instant
@@ -583,16 +583,16 @@ struct ExposureDocument: Sendable {
     init(_ row: SQLRow) throws {
         id = try row.text("id")
         investmentId = try row.integerId("investmentId")
-        shareClassIdentifier = JSValue.parse(Data((try row.text("shareClassIdentifier")).utf8)) ?? .null
-        document = JSValue.parse(Data((try row.text("document")).utf8)) ?? .null
+        shareClassIdentifier = WireValue.parse(Data((try row.text("shareClassIdentifier")).utf8)) ?? .null
+        document = WireValue.parse(Data((try row.text("document")).utf8)) ?? .null
         sourceAsOfDate = try row.text("sourceAsOfDate")
         sourceSha256 = try row.text("sourceSha256")
         createdAt = try row.instant("createdAt")
         updatedAt = try row.instant("updatedAt")
     }
 
-    var json: JSObject {
-        JSObject([
+    var json: WireObject {
+        WireObject([
             ("id", .string(id)),
             ("investmentId", .int(investmentId)),
             ("shareClassIdentifier", shareClassIdentifier),
@@ -778,9 +778,9 @@ extension ExposureArea {
     /// `JSON.stringify(shareClassIdentifier)`.
     private static func identifierJSON(_ identifier: (type: String, value: String, exchange: String?)?) -> String {
         guard let identifier else { return "null" }
-        var object = JSObject([("type", .string(identifier.type)), ("value", .string(identifier.value))])
+        var object = WireObject([("type", .string(identifier.type)), ("value", .string(identifier.value))])
         if let exchange = identifier.exchange { object["exchange"] = .string(exchange) }
-        return JSValue.object(object).jsonText
+        return WireValue.object(object).jsonText
     }
 
     /// `createHash("sha256")` of the document's JSON text.
@@ -802,7 +802,7 @@ extension SQLValue {
 
 extension ExposureArea {
     /// `identifierKey` of a JSON identifier object (`type:exchange?:value`, nullish → "").
-    static func key(_ identifier: JSValue) -> String {
+    static func key(_ identifier: WireValue) -> String {
         guard let fields = identifier.objectValue else { return "" }
         let type = fields["type"]?.stringValue ?? ""
         let value = fields["value"]?.stringValue ?? ""
@@ -824,8 +824,8 @@ extension ExposureArea {
         keptManualInvestmentIds: [Int]  // lint:allow raw-id the ids imports must not touch
     ) -> [String: JSONValue] {
         [
-            "classifications": .array(stored.classifications.map { JSValue.object($0.json).envelopeValue }),
-            "documents": .array(stored.documents.map { JSValue.object($0.json).envelopeValue }),
+            "classifications": .array(stored.classifications.map { WireValue.object($0.json).envelopeValue }),
+            "documents": .array(stored.documents.map { WireValue.object($0.json).envelopeValue }),
             "keptManualInvestmentIds": .array(keptManualInvestmentIds.map { .int($0) }),
         ]
     }
@@ -999,8 +999,8 @@ extension ExposureArea {
 
     /// `emit`: `Number(toString(2dp half-even))`.
     private static func emitAmount(_ value: PrecisionDecimal) -> JSONValue {
-        JSValue.number(NumberText.fromString(
-            value.toDecimalPlaces(2, .halfEven).javaScriptString)).envelopeValue
+        WireValue.number(NumberText.fromString(
+            value.toDecimalPlaces(2, .halfEven).wireString)).envelopeValue
     }
 
     /// `weight`: `total.isZero() ? 0 : emit(amount * 100 / total)`.
@@ -1012,7 +1012,7 @@ extension ExposureArea {
     }
 
     /// A document amount (a weight is text or a number) as `Decimal`.
-    private static func money(_ value: JSValue?) throws -> PrecisionDecimal {
+    private static func money(_ value: WireValue?) throws -> PrecisionDecimal {
         guard let value, value != .null else { return .zero }
         if let text = value.stringValue { return try PrecisionDecimal.from(text) }
         if case .number(let number) = value { return try PrecisionDecimal(number) }
@@ -1137,13 +1137,13 @@ extension ExposureArea {
                 }
                 continue
             }
-            let document = source.document.objectValue ?? JSObject()
-            let sourceBlock = document["source"]?.objectValue ?? JSObject()
+            let document = source.document.objectValue ?? WireObject()
+            let sourceBlock = document["source"]?.objectValue ?? WireObject()
             let asOfDate = sourceBlock["asOfDate"]?.stringValue ?? ""
-            let staleness = document["staleness"]?.objectValue ?? JSObject()
-            let coverage = document["coverage"]?.objectValue ?? JSObject()
+            let staleness = document["staleness"]?.objectValue ?? WireObject()
+            let coverage = document["coverage"]?.objectValue ?? WireObject()
             // Saturating: a stored document with an unvalidated number must not trap here.
-            let maximumAgeDays = IntegralDouble.saturating(staleness["maximumAgeDays"]?.javaScriptNumber ?? 0)
+            let maximumAgeDays = IntegralDouble.saturating(staleness["maximumAgeDays"]?.wireNumber ?? 0)
             let ageDays = Int(max(0, PortfolioCore.daysBetweenYmd(asOfDate, evaluationDate).rounded(.down)))
             let stale = ageDays > maximumAgeDays
             fundSources.append(.object([
@@ -1189,7 +1189,7 @@ extension ExposureArea {
                 if ambiguous {
                     var rowNumber = 0
                     if let provenance = row["provenance"]?.objectValue,
-                        let number = provenance["rowNumber"]?.javaScriptNumber
+                        let number = provenance["rowNumber"]?.wireNumber
                     {
                         rowNumber = IntegralDouble.saturating(number)
                     }

@@ -42,7 +42,7 @@ enum ResearchProviderKeysArea {
         backend.serve(OpenAPIOperations.ResearchSetProviderKey.self) { request in
             await service.hydrateIfNeeded()
             let provider = try Self.provider(request)
-            let apiKey = try Self.apiKey(RequestBody.parseJavaScript(request.body))
+            let apiKey = try Self.apiKey(RequestBody.parseWire(request.body))
             try await service.setKey(provider, apiKey: apiKey)
             let items = service.listKeyStatuses()
             return HandlerResult(
@@ -72,8 +72,8 @@ enum ResearchProviderKeysArea {
 
     /// `apiKeySchema` over `bodyFields(req.body).api_key`: a non-empty string after the
     /// trim, every other shape the schema's own message.
-    static func apiKey(_ body: JSValue?) throws -> String {
-        var value: JSValue?
+    static func apiKey(_ body: WireValue?) throws -> String {
+        var value: WireValue?
         if case .object(let fields)? = body { value = fields["api_key"] }
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")

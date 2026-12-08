@@ -62,7 +62,7 @@ struct YahooClient: Sendable {
     /// `Math.floor(ms / 1000)`, equal periods throw) then the `return: "array"` result shape.
     func chart(
         symbol: String, period1Ms: Double, period2Ms: Double?, nowMs: Double, interval: String = "1d"
-    ) async throws -> JSValue {
+    ) async throws -> WireValue {
         let period1 = Int((period1Ms / 1000).rounded(.down))
         let period2 = Int(((period2Ms ?? nowMs) / 1000).rounded(.down))
         if period1 == period2 {
@@ -83,7 +83,7 @@ struct YahooClient: Sendable {
         guard let url = URL(string: urlString),
             let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
         else { throw YahooError("fetch failed: \(urlString)") }
-        guard let body = JSValue.parse(response.body)?.objectValue, let chartBody = body["chart"]?.objectValue else {
+        guard let body = WireValue.parse(response.body)?.objectValue, let chartBody = body["chart"]?.objectValue else {
             throw YahooError("Unexpected result: undefined")
         }
         guard let chart = chartBody["result"]?.arrayValue?.first else {
@@ -99,9 +99,9 @@ struct YahooClient: Sendable {
             }
             if let first = quote.first?.objectValue, !first.isEmpty {
                 throw YahooError(
-                    "No timestamp with unexpected quote, please report with your query\(JSValue.object(first).jsonText)")
+                    "No timestamp with unexpected quote, please report with your query\(WireValue.object(first).jsonText)")
             }
-            return .object(JSObject([("meta", chart["meta"] ?? .null), ("quotes", .array([]))]))
+            return .object(WireObject([("meta", chart["meta"] ?? .null), ("quotes", .array([]))]))
         }
 
         let indicator = chart["indicators"]?.objectValue?["quote"]?
@@ -112,10 +112,10 @@ struct YahooClient: Sendable {
             throw YahooError(
                 "Timestamp count mismatch, please report this with the query you used")
         }
-        var quotes: [JSValue] = []
+        var quotes: [WireValue] = []
         for (index, timestamp) in timestamps.enumerated() {
-            var bar = JSObject()
-            bar["date"] = .number(timestamp.javaScriptNumber * 1000)
+            var bar = WireObject()
+            bar["date"] = .number(timestamp.wireNumber * 1000)
             for field in ["high", "volume", "open", "low", "close"] {
                 // A column shorter than the timestamps reads `undefined` past its end, as the
                 // module's `quote[field][i]` does, instead of trapping.
@@ -124,7 +124,7 @@ struct YahooClient: Sendable {
             }
             quotes.append(.object(bar))
         }
-        return .object(JSObject([("meta", chart["meta"] ?? .null), ("quotes", .array(quotes))]))
+        return .object(WireObject([("meta", chart["meta"] ?? .null), ("quotes", .array(quotes))]))
     }
 
     // MARK: - quote()
@@ -132,20 +132,20 @@ struct YahooClient: Sendable {
     /// `yahooFinance.quote(symbols)`: the crumb the v7 endpoint needs is chased first (its own
     /// fetch fails the call when unreachable), then `quoteResponse.result` filtered of
     /// `quoteType: "NONE"`.
-    func quote(symbols: [String], nowMs: Double) async throws -> JSValue {
+    func quote(symbols: [String], nowMs: Double) async throws -> WireValue {
         let crumb = try await self.crumb()
         guard let url = URL(
             string: "https://\(Self.queryHost)/v7/finance/quote?symbols=\(Self.formEncoded(symbols.joined(separator: ",")))"
                 + "&crumb=\(Self.formEncoded(crumb))"
         ), let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
         else { throw YahooError("quote fetch failed") }
-        guard let body = JSValue.parse(response.body)?.objectValue else {
+        guard let body = WireValue.parse(response.body)?.objectValue else {
             throw YahooError("Unexpected result: undefined")
         }
         guard let results = body["quoteResponse"]?.objectValue?["result"]?.arrayValue else {
             throw YahooError("Unexpected result: \(body["quoteResponse"]?.jsonText ?? "undefined")")
         }
-        return .array(results.filter { $0.objectValue?["quoteType"] != JSValue.string("NONE") })
+        return .array(results.filter { $0.objectValue?["quoteType"] != WireValue.string("NONE") })
     }
 
     /// `getCrumb` of the lib: the cookie page (whose set-cookie header the session's consent
@@ -188,7 +188,7 @@ struct YahooClient: Sendable {
     /// (a number and a `{ raw }` object become dates of their seconds, a date-shaped string
     /// a date, anything else stays as it was — `validateResult: false` only suppresses the
     /// throw the coercion errors would raise).
-    func search(query: String, quotesCount: Int, newsCount: Int) async throws -> JSValue {
+    func search(query: String, quotesCount: Int, newsCount: Int) async throws -> WireValue {
         let params: [(String, String)] = [
             ("lang", "en-US"), ("region", "US"), ("quotesCount", String(quotesCount)),
             ("newsCount", String(newsCount)), ("enableFuzzyQuery", "false"),
@@ -202,7 +202,7 @@ struct YahooClient: Sendable {
         guard let url = URL(string: urlString),
             let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
         else { throw YahooError("fetch failed: \(urlString)") }
-        guard var body = JSValue.parse(response.body)?.objectValue else {
+        guard var body = WireValue.parse(response.body)?.objectValue else {
             throw YahooError("Yahoo search returned no result")
         }
         var news = body["news"]?.arrayValue ?? []
@@ -219,7 +219,7 @@ struct YahooClient: Sendable {
     /// `{}` an object-shaped null becomes, a date value for the shapes the coercion
     /// accepts, and the untouched leaf for everything else (whose coercion error the
     /// suppressed validation would have raised).
-    static func coercedDateTime(_ value: JSValue?) -> JSValue? {
+    static func coercedDateTime(_ value: WireValue?) -> WireValue? {
         switch value {
         case nil, .null:
             return value ?? .null
@@ -259,7 +259,7 @@ struct YahooClient: Sendable {
     /// module's merged options (`formatted=false`, the joined modules), and the result
     /// transform (`quoteSummary.result[0]`, nil when the array holds nothing). The
     /// history's `epochGradeDate` carries the date-time coercion.
-    func quoteSummary(symbol: String, modules: [String]) async throws -> JSValue? {
+    func quoteSummary(symbol: String, modules: [String]) async throws -> WireValue? {
         let crumb = try await self.crumb()
         let params: [(String, String)] = [
             ("formatted", "false"), ("modules", modules.joined(separator: ",")), ("crumb", crumb),
@@ -269,7 +269,7 @@ struct YahooClient: Sendable {
         guard let url = URL(string: urlString),
             let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
         else { throw YahooError("fetch failed: \(urlString)") }
-        guard let body = JSValue.parse(response.body)?.objectValue else {
+        guard let body = WireValue.parse(response.body)?.objectValue else {
             throw YahooError("Unexpected result: undefined")
         }
         guard let summary = body["quoteSummary"]?.objectValue else {
@@ -282,7 +282,7 @@ struct YahooClient: Sendable {
                 item["epochGradeDate"] = Self.coercedDateTime(item["epochGradeDate"])
                 history[index] = .object(item)
             }
-            first["upgradeDowngradeHistory"] = .object(JSObject([("history", .array(history))]))
+            first["upgradeDowngradeHistory"] = .object(WireObject([("history", .array(history))]))
         }
         return .object(first)
     }

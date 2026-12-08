@@ -58,8 +58,8 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
 
     /// `new Decimal(number)`: the digits of JavaScript's `String(number)`.
     init(_ number: Double) throws {
-        guard number.isFinite else { throw PrecisionDecimalError(input: SQLArguments.javaScriptText(number)) }
-        try self.init(SQLArguments.javaScriptText(number))
+        guard number.isFinite else { throw PrecisionDecimalError(input: SQLArguments.wireText(number)) }
+        try self.init(SQLArguments.wireText(number))
     }
 
     /// `toDecimal(value)` of `money.ts`: nullish and the empty string are zero.

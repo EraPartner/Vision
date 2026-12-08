@@ -45,7 +45,7 @@ enum ReportKind: String, Sendable, CaseIterable {
     var separator: String { self == .financial ? "\n" : "\n<div class=\"page-break\"></div>\n" }
 
     /// The renderer of a section id, when this report type has one.
-    func renderer(_ id: String) -> ((JSValue?, ReportContext) -> String)? {
+    func renderer(_ id: String) -> ((WireValue?, ReportContext) -> String)? {
         switch (self, id) {
         case (.financial, "executiveSummary"): return ReportFinancialSections.executiveSummary
         case (.financial, "cashflowTrend"): return ReportFinancialSections.cashflowTrend
@@ -97,7 +97,7 @@ struct ReportDocument: Equatable, Sendable {
 
     /// `renderReportSections(type, sections, data, context)`: the body of a report from data
     /// already fetched.
-    static func body(_ kind: ReportKind, sections: [String], data: JSValue?, context: ReportContext) -> String {
+    static func body(_ kind: ReportKind, sections: [String], data: WireValue?, context: ReportContext) -> String {
         let selected = selectedSections(kind, sections).compactMap { kind.renderer($0) }
         if selected.isEmpty { return noSections }
         return selected.map { $0(data, context) }.joined(separator: kind.separator)
@@ -183,7 +183,7 @@ struct ReportDocument: Equatable, Sendable {
 
     /// `buildThemeCss(tokens)`: the `:root` block. A token that is not an HSL triple is left
     /// out, so nothing but a colour reaches the style sheet.
-    static func themeCSS(_ theme: JSValue?) -> String {
+    static func themeCSS(_ theme: WireValue?) -> String {
         let dark = theme["mode"] == .string("dark")
         let resolved = (theme?.objectValue?.entries ?? []).compactMap { key, value -> String? in
             guard key != "mode", case .string(let text) = value else { return nil }
@@ -195,7 +195,7 @@ struct ReportDocument: Equatable, Sendable {
     }
 
     /// `buildFooterTemplate(theme)`: the footer the print engine repeats on every page.
-    static func footerTemplate(_ theme: JSValue?) -> String {
+    static func footerTemplate(_ theme: WireValue?) -> String {
         func color(_ key: String, _ fallback: String) -> String { theme[key].isTruthy ? "hsl(\(theme[key].s))" : fallback }
         let primary = color("primary", "#5b7fa6")
         let muted = color("muted", "#8a939f")
@@ -233,7 +233,7 @@ struct ReportDocument: Equatable, Sendable {
         var kind: ReportKind
         var context: ReportContext
         /// The theme tokens of the request body.
-        var theme: JSValue?
+        var theme: WireValue?
         /// The instant the report is generated at.
         var generatedAtMs: Int
         /// When the newest price was stored, as ISO 8601 text.

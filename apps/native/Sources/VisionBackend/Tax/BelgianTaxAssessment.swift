@@ -21,10 +21,10 @@ struct HouseholdTaxIssue: Equatable, Sendable {
         activityID = activity
     }
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("code", .string(code)), ("severity", .string(severity.rawValue)),
-            ("partnerId", partnerID.map { .string($0.rawValue) }), ("activityId", activityID.map(JSValue.string)),
+            ("partnerId", partnerID.map { .string($0.rawValue) }), ("activityId", activityID.map(WireValue.string)),
         ])
     }
 }
@@ -43,7 +43,7 @@ struct AssessmentDecision: Equatable, Sendable {
     var electable = false
     var partnerIDs: [HouseholdPartnerID]
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("mode", .string(mode.rawValue)), ("reason", .string(reason)), ("legalBasis", .string(legalBasis)),
             ("partnerIds", .array(partnerIDs.map { .string($0.rawValue) })),

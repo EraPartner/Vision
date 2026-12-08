@@ -28,7 +28,7 @@ enum Recurrence {
     /// `parseRecurrenceStep` (exported `__parseRecurrenceStep`): a named cadence or
     /// `every N days`, case- and whitespace-insensitive; a non-string, an empty string and
     /// anything else are nil.
-    static func parseStep(_ pattern: JSValue?) -> Step? {
+    static func parseStep(_ pattern: WireValue?) -> Step? {
         guard let text = pattern?.stringValue, !text.isEmpty else { return nil }
         let normalized = TextWhitespace.trim(text.lowercased())
         if let named = Self.named[normalized] { return named }
@@ -83,7 +83,7 @@ enum Recurrence {
     }
 
     /// `isValidPattern`.
-    static func isValidPattern(_ pattern: JSValue?) -> Bool { parseStep(pattern) != nil }
+    static func isValidPattern(_ pattern: WireValue?) -> Bool { parseStep(pattern) != nil }
 
     /// `fastForwardYmd`: a stale day-stepped anchor jumped a whole number of steps before
     /// `targetYmd`; month steppers and near anchors unchanged.
@@ -101,7 +101,7 @@ enum Recurrence {
     /// month (30.4375 days), nil for a pattern the grammar does not recognise.
     static func monthlyOccurrenceFactor(_ pattern: String?) throws -> PrecisionDecimal? {
         guard let step = parseStep(.string(pattern ?? "")) else { return nil }
-        let amount = try PrecisionDecimal.from(SQLArguments.javaScriptText(step.amount))
+        let amount = try PrecisionDecimal.from(SQLArguments.wireText(step.amount))
         return step.unit == .month
             ? try PrecisionDecimal.one.dividedBy(amount)
             : try PrecisionDecimal.from("30.4375").dividedBy(amount)

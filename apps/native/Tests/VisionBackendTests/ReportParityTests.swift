@@ -14,14 +14,14 @@ import Testing
     private struct UnknownOperation: Error { let name: String }
 
     /// The cases were recorded in the default application zone on a machine in UTC.
-    private static func context(_ wire: JSValue?, nowMs: JSValue?) throws -> ReportContext {
+    private static func context(_ wire: WireValue?, nowMs: WireValue?) throws -> ReportContext {
         ReportContext(
             currency: wire["currency"].s, period: ReportPeriod(wire["period"]), nowMs: Int(nowMs.n), zone: try AppTimeZone(),
             localZone: TimeZone(identifier: "UTC") ?? .current)
     }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
-        func at(_ index: Int) -> JSValue? { op.count > index ? op[index] : nil }
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
+        func at(_ index: Int) -> WireValue? { op.count > index ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         switch name {
         case "body":
@@ -41,7 +41,7 @@ import Testing
             var html = document.html
             if let css = html.range(of: ReportStyles.base) { html.replaceSubrange(css, with: "<base-css>") }
             return .object(
-                JSObject([
+                WireObject([
                     ("filename", .string(document.filename)), ("html", .string(html)),
                     ("footerTemplate", .string(document.footerTemplate)),
                 ]))

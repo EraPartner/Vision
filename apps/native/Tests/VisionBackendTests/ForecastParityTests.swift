@@ -13,50 +13,50 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func array(_ value: JSValue?) -> [JSValue] {
+    private static func array(_ value: WireValue?) -> [WireValue] {
         if case .array(let items)? = value { return items }
         return []
     }
 
-    private static func seed(_ value: JSValue?) -> ForecastRandom.Seed {
+    private static func seed(_ value: WireValue?) -> ForecastRandom.Seed {
         if case .string(let text)? = value { return .text(text) }
-        return .number(value?.javaScriptNumber ?? .nan)
+        return .number(value?.wireNumber ?? .nan)
     }
 
-    private static func history(_ value: JSValue?) -> [DailyNet] {
+    private static func history(_ value: WireValue?) -> [DailyNet] {
         array(value).compactMap(\.objectValue).map {
-            DailyNet(date: $0["date"]?.stringValue ?? "", net: $0["net"]?.javaScriptNumber ?? .nan)
+            DailyNet(date: $0["date"]?.stringValue ?? "", net: $0["net"]?.wireNumber ?? .nan)
         }
     }
 
-    private static func strings(_ value: JSValue?) -> [String] { array(value).compactMap(\.stringValue) }
+    private static func strings(_ value: WireValue?) -> [String] { array(value).compactMap(\.stringValue) }
 
-    private static func points(_ value: JSValue?) -> [ForecastPoint] {
+    private static func points(_ value: WireValue?) -> [ForecastPoint] {
         array(value).compactMap(\.objectValue).map {
-            ForecastPoint(date: $0["date"]?.stringValue ?? "", value: $0["value"]?.javaScriptNumber ?? .nan)
+            ForecastPoint(date: $0["date"]?.stringValue ?? "", value: $0["value"]?.wireNumber ?? .nan)
         }
     }
 
-    private static func weights(_ value: JSValue?) -> ForecastEnsemble.Weights {
+    private static func weights(_ value: WireValue?) -> ForecastEnsemble.Weights {
         array(value).map { entry in
             let pair = array(entry)
-            return (pair[0].stringValue ?? "", pair[1].javaScriptNumber)
+            return (pair[0].stringValue ?? "", pair[1].wireNumber)
         }
     }
 
-    private static func json(_ weights: ForecastEnsemble.Weights) -> JSValue {
+    private static func json(_ weights: ForecastEnsemble.Weights) -> WireValue {
         .array(weights.map { .array([.string($0.id), ForecastJSON.number($0.weight)]) })
     }
 
-    private static func number(_ object: JSObject?, _ key: String) -> Double? {
+    private static func number(_ object: WireObject?, _ key: String) -> Double? {
         guard let value = object?[key] else { return nil }
-        return value.javaScriptNumber
+        return value.wireNumber
     }
 
-    static func method(_ id: String, _ options: JSObject?) -> (@Sendable ([DailyNet], [String]) throws -> JSValue)? {
+    static func method(_ id: String, _ options: WireObject?) -> (@Sendable ([DailyNet], [String]) throws -> WireValue)? {
         let paths = number(options, "paths").map { Int($0) } ?? MonteCarloForecast.defaultPaths
         let percentiles =
-            options?["percentiles"].map { array($0).map(\.javaScriptNumber) } ?? MonteCarloForecast.defaultPercentiles
+            options?["percentiles"].map { array($0).map(\.wireNumber) } ?? MonteCarloForecast.defaultPercentiles
         let seed = options?["seed"].map { Self.seed($0) } ?? .text("default")
         let alpha = number(options, "alpha") ?? 0.15
         switch id {
@@ -81,21 +81,21 @@ import Testing
         }
     }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         switch name {
         case "hash": return .number(Double(ForecastRandom.hash(at(1)?.stringValue ?? "")))
         case "draws":
             var random = ForecastRandom(seed(at(1)))
-            return .array((0..<Int(at(2)?.javaScriptNumber ?? 0)).map { _ in .number(random.next() * 4_294_967_296) })
+            return .array((0..<Int(at(2)?.wireNumber ?? 0)).map { _ in .number(random.next() * 4_294_967_296) })
         case "gaussian":
             var random = ForecastRandom(seed(at(1)))
-            return .array((0..<Int(at(2)?.javaScriptNumber ?? 0)).map { _ in ForecastJSON.number(random.gaussian()) })
+            return .array((0..<Int(at(2)?.wireNumber ?? 0)).map { _ in ForecastJSON.number(random.gaussian()) })
         case "densify":
             return .array(
                 try ForecastCalendar.densify(history(at(1)), through: at(2)?.stringValue).map {
-                    .object(JSObject([("date", .string($0.date)), ("net", ForecastJSON.number($0.net))]))
+                    .object(WireObject([("date", .string($0.date)), ("net", ForecastJSON.number($0.net))]))
                 })
         case "holiday": return .bool(BelgianHolidays.contains(at(1)?.stringValue ?? ""))
         case "method":
@@ -105,8 +105,8 @@ import Testing
             let rows = array(at(1)).compactMap(\.objectValue).map { row in
                 ForecastEnsemble.Accuracy(
                     method: row["methodId"]?.stringValue ?? "",
-                    rmse: row["rmse"].flatMap { $0 == .null ? nil : $0.javaScriptNumber },
-                    sampleDays: row["sampleDays"].flatMap { $0 == .null ? nil : $0.javaScriptNumber })
+                    rmse: row["rmse"].flatMap { $0 == .null ? nil : $0.wireNumber },
+                    sampleDays: row["sampleDays"].flatMap { $0 == .null ? nil : $0.wireNumber })
             }
             return json(ForecastEnsemble.weights(accuracy: rows, methodIDs: strings(at(2))))
         case "effective": return json(ForecastEnsemble.effectiveWeights(weights(at(1)), eligible: strings(at(2))))
@@ -128,13 +128,13 @@ import Testing
             return .array(
                 try ForecastBacktest.walkForward(
                     history: history(at(1)), methods: methods, asOfMonth: at(3)?.stringValue ?? "",
-                    windowMonths: Int(at(4)?.javaScriptNumber ?? 12)
+                    windowMonths: Int(at(4)?.wireNumber ?? 12)
                 ).map(\.jsonValue))
         case "projection":
             let wire = at(1)?.objectValue
             let input = PortfolioProjection.Input(
                 horizonMonths: number(wire, "horizonMonths"), monthlyContribution: number(wire, "monthlyContribution"),
-                monthlyContributionSchedule: wire?["monthlyContributionSchedule"].map { array($0).map(\.javaScriptNumber) },
+                monthlyContributionSchedule: wire?["monthlyContributionSchedule"].map { array($0).map(\.wireNumber) },
                 paths: number(wire, "paths"), forwardBlend: number(wire, "forwardBlend"),
                 method: wire?["method"]?.stringValue, targetValue: number(wire, "targetValue"),
                 goalMonth: number(wire, "goalMonth"), currency: wire?["currency"]?.stringValue,
@@ -167,7 +167,7 @@ import Testing
                             fundamentals: entry?["fundamentals"]?.objectValue)
                     })
             } catch is PortfolioProjection.ScheduleError {
-                return .object(JSObject([("error", .string("RangeError"))]))
+                return .object(WireObject([("error", .string("RangeError"))]))
             }
         default: throw UnknownOperation(name: name)
         }
@@ -175,7 +175,7 @@ import Testing
 
     /// Numbers that differ only in the last bits are equal here: `Math.log`, `Math.cos`,
     /// `Math.sin` and `Math.exp` are not required to round the same way in every engine.
-    static func close(_ a: JSValue, _ b: JSValue, tolerance: Double) -> Bool {
+    static func close(_ a: WireValue, _ b: WireValue, tolerance: Double) -> Bool {
         switch (a, b) {
         case (.number(let x), .number(let y)):
             return x == y || abs(x - y) <= tolerance * Swift.max(1, abs(x), abs(y))

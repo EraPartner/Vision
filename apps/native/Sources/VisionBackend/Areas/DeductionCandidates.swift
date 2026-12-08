@@ -332,14 +332,14 @@ enum DeductionCandidates {
             let totalNumber = total.toNumber
             // `roundOwnerTotals`: me takes the rounding remainder.
             let byOwner = JSONValue.object([
-                "me": JSValue.number(me.toNumber).envelopeValue,
-                "partner": JSValue.number(partner.toNumber).envelopeValue,
-                "joint": JSValue.number(joint.toNumber).envelopeValue,
+                "me": WireValue.number(me.toNumber).envelopeValue,
+                "partner": WireValue.number(partner.toNumber).envelopeValue,
+                "joint": WireValue.number(joint.toNumber).envelopeValue,
             ])
             // `attributeToPartners(total, byOwner, true)`.
             let shares = RecordedIncomeAttribution.attribute(
                 totalNumber,
-                JSObject([
+                WireObject([
                     ("me", .number(me.toNumber)),
                     ("partner", .number(partner.toNumber)),
                     ("joint", .number(joint.toNumber)),
@@ -352,7 +352,7 @@ enum DeductionCandidates {
                         entry.offset,
                         JSONValue.object([
                             "category": .string(entry.element.name),
-                            "total": JSValue.number(DecimalMoney.roundToCents(entry.element.total).toNumber)
+                            "total": WireValue.number(DecimalMoney.roundToCents(entry.element.total).toNumber)
                                 .envelopeValue,
                             "count": .int(entry.element.count),
                         ]),
@@ -365,13 +365,13 @@ enum DeductionCandidates {
                 index,
                 JSONValue.object([
                     "deductionType": .string(type),
-                    "total": JSValue.number(totalNumber).envelopeValue,
+                    "total": WireValue.number(totalNumber).envelopeValue,
                     "byOwner": byOwner,
                     "categoryCount": .int(categories.count),
                     "categories": .array(categories),
                     "partnerShares": JSONValue.object([
-                        "A": JSValue.number(shares.a).envelopeValue,
-                        "B": JSValue.number(shares.b).envelopeValue,
+                        "A": WireValue.number(shares.a).envelopeValue,
+                        "B": WireValue.number(shares.b).envelopeValue,
                     ]),
                 ]),
                 totalNumber

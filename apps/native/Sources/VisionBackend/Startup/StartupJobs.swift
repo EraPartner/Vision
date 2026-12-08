@@ -5,11 +5,11 @@ import Synchronization
 /// `DailyJobStore` of `startup/dailyJobs.ts`: a JSON value per key, an epoch-ms number per
 /// checkpoint write. The real store is wired in with the P27 warmup work.
 public struct DailyJobStore: Sendable {
-    public var get: @Sendable (String) async throws -> JSValue?
+    public var get: @Sendable (String) async throws -> WireValue?
     public var set: @Sendable (String, Double) async throws -> Void
 
     public init(
-        get: @escaping @Sendable (String) async throws -> JSValue?,
+        get: @escaping @Sendable (String) async throws -> WireValue?,
         set: @escaping @Sendable (String, Double) async throws -> Void,
     ) {
         self.get = get

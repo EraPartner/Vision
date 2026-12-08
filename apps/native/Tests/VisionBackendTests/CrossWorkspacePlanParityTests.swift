@@ -13,26 +13,26 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func failure(_ error: any Error) -> JSValue {
+    private static func failure(_ error: any Error) -> WireValue {
         if let thrown = error as? CashEstimateUnavailable { return .string(thrown.message) }
         return .string("\(error)")
     }
 
-    private static func weights(_ value: JSValue?) -> [(String, Double)] {
-        (value?.objectValue ?? JSObject()).entries.map { ($0.0, $0.1.javaScriptNumber) }
+    private static func weights(_ value: WireValue?) -> [(String, Double)] {
+        (value?.objectValue ?? WireObject()).entries.map { ($0.0, $0.1.wireNumber) }
     }
 
-    private static func weightsObject(_ entries: [(String, Double)]) -> JSValue {
-        .object(JSObject(entries.map { ($0.0, .number($0.1)) }))
+    private static func weightsObject(_ entries: [(String, Double)]) -> WireValue {
+        .object(WireObject(entries.map { ($0.0, .number($0.1)) }))
     }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
-        func text(_ index: Int) -> String { op[safe: index]?.javaScriptString ?? "" }
-        func number(_ index: Int) -> Double { op[safe: index]?.javaScriptNumber ?? 0 }
+        func text(_ index: Int) -> String { op[safe: index]?.wireString ?? "" }
+        func number(_ index: Int) -> Double { op[safe: index]?.wireNumber ?? 0 }
         func optionalNumber(_ index: Int) -> Double? {
             guard let value = op[safe: index], value != .null else { return nil }
-            return value.javaScriptNumber
+            return value.wireNumber
         }
         do {
             switch name {
@@ -48,14 +48,14 @@ import Testing
             case "project":
                 let occurrences = (op[safe: 5]?.arrayValue ?? []).map { occurrence -> (date: String, amount: Double) in
                     (
-                        occurrence.objectValue?["date"]?.javaScriptString ?? "",
-                        occurrence.objectValue?["amount"]?.javaScriptNumber ?? 0
+                        occurrence.objectValue?["date"]?.wireString ?? "",
+                        occurrence.objectValue?["amount"]?.wireNumber ?? 0
                     )
                 }
                 let projection = try CommitmentAwareCashCore.project(
                     currentCash: number(1), reserveFloor: number(2),
                     today: text(3), horizonEnd: text(4), occurrences: occurrences)
-                return .object(JSObject([
+                return .object(WireObject([
                     ("currentCash", .number(projection.currentCash)),
                     ("reserveFloor", .number(projection.reserveFloor)),
                     ("minimumProjectedBalance", .number(projection.minimumProjectedBalance)),

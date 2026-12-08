@@ -198,7 +198,7 @@ extension PrecisionDecimal {
 
     /// `toString()`: plain notation, or exponent notation when the leading exponent is at
     /// most -7 or at least 21 (`toExpNeg`, `toExpPos`).
-    var javaScriptString: String {
+    var wireString: String {
         let leading = leadingExponent
         guard !coefficient.isZero, leading <= -7 || leading >= 21 else { return toFixed }
         let digits = coefficient.magnitudeDigits

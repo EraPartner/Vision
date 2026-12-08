@@ -111,8 +111,8 @@ enum TransactionExportArea {
 
         /// The tag slugs of the `json_group_array` column.
         var tagSlugs: [String] {
-            guard case .array(let items)? = JSValue.parse(tags) else { return [] }
-            return items.map { $0.javaScriptString }
+            guard case .array(let items)? = WireValue.parse(tags) else { return [] }
+            return items.map { $0.wireString }
         }
 
         /// `buildCsvRow`.
@@ -135,7 +135,7 @@ enum TransactionExportArea {
 
         /// `buildNdjsonRow`, key order and value shapes as `JSON.stringify` wrote them.
         func ndjsonLine() -> String {
-            let fields: [(String, JSValue)] = [
+            let fields: [(String, WireValue)] = [
                 ("id", .int(id)),
                 ("date", .string(date)),
                 ("bank_account", bankAccount.map { .string($0) } ?? .null),
@@ -148,7 +148,7 @@ enum TransactionExportArea {
                 ("comment", comment.map { .string($0) } ?? .null),
                 ("tags", .array(tagSlugs.map { .string($0) })),
             ]
-            return JSValue.object(JSObject(fields)).jsonText
+            return WireValue.object(WireObject(fields)).jsonText
         }
     }
 
@@ -285,7 +285,7 @@ enum TransactionExportArea {
         selection.endDate = endDate
         let joined = bankAccounts.joined(separator: ",")
         if !joined.isEmpty {
-            let list = AccountsArea.looseText(JSValue.string(joined)).split(separator: ",")
+            let list = AccountsArea.looseText(WireValue.string(joined)).split(separator: ",")
                 .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
@@ -297,13 +297,13 @@ enum TransactionExportArea {
     /// `bulk-export`: the body of the bulk actions, the `format` shape and the selector
     /// resolution, answering with the `X-Exported-Count` of the selection.
     static func bulkExport(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        try bulkExport(session, body: try RequestBody.parseJavaScript(request.body))
+        try bulkExport(session, body: try RequestBody.parseWire(request.body))
     }
 
     /// The bulk export over the typed selector's value (ADR-276): the native service hands
     /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func bulkExport(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+    static func bulkExport(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let body = try TransactionBulkArea.bulkBody(body)
         let raw = body.raw
         var format = "csv"
@@ -316,7 +316,7 @@ enum TransactionExportArea {
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
             session, ids: body.ids, filter: body.filter, allowEmpty: expected != nil)
-        let txText = JSValue.array(txIds.map { .int($0) }).jsonText
+        let txText = WireValue.array(txIds.map { .int($0) }).jsonText
         let countRows = try session.rows(
             "SELECT COUNT(*) AS \"count\" FROM transactions WHERE id IN (SELECT value FROM json_each(?))",
             [.text(txText)])

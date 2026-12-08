@@ -29,7 +29,7 @@ final class ResearchStack: Sendable {
     /// One cached fetch: the envelope minus `source`.
     struct CachedFetch: Sendable {
         let provider: String?
-        let data: JSValue?
+        let data: WireValue?
     }
 
     /// The in-memory TTL cache, keyed exactly as the TypeScript composes its keys.
@@ -213,14 +213,14 @@ final class ResearchStack: Sendable {
 
     /// One adapter: only the methods the provider implements, as `adapterSupports` reads them.
     struct Adapter: Sendable {
-        var search: (@Sendable (String) async throws -> JSObject)? = nil
-        var quote: (@Sendable (String) async throws -> JSObject)? = nil
-        var chart: (@Sendable (String, String?) async throws -> JSObject)? = nil
-        var fundamentals: (@Sendable (String) async throws -> JSObject)? = nil
-        var analyst: (@Sendable (String) async throws -> JSObject)? = nil
-        var news: (@Sendable (String, Int?) async throws -> JSObject)? = nil
-        var macroSearch: (@Sendable (String) async -> [JSValue])? = nil
-        var macroSeries: (@Sendable (String, String?) async throws -> JSObject)? = nil
+        var search: (@Sendable (String) async throws -> WireObject)? = nil
+        var quote: (@Sendable (String) async throws -> WireObject)? = nil
+        var chart: (@Sendable (String, String?) async throws -> WireObject)? = nil
+        var fundamentals: (@Sendable (String) async throws -> WireObject)? = nil
+        var analyst: (@Sendable (String) async throws -> WireObject)? = nil
+        var news: (@Sendable (String, Int?) async throws -> WireObject)? = nil
+        var macroSearch: (@Sendable (String) async -> [WireValue])? = nil
+        var macroSeries: (@Sendable (String, String?) async throws -> WireObject)? = nil
 
         func supports(_ method: Method) -> Bool {
             switch method {
@@ -257,13 +257,13 @@ final class ResearchStack: Sendable {
     /// One fetch's envelope.
     struct FetchResult: Sendable {
         let provider: String?
-        let data: JSValue?
+        let data: WireValue?
         let source: Source
     }
 
     /// `searchMacro`'s envelope.
     struct MacroSearchResult: Sendable {
-        let items: [JSValue]
+        let items: [WireValue]
         let source: Source
     }
 
@@ -439,10 +439,10 @@ final class ResearchStack: Sendable {
 
     /// The adapter call one method dispatches to, as a uniform closure.
     private func adapterMethod(_ adapter: Adapter, _ method: Method)
-        -> (@Sendable (String?, String?, Int?) async throws -> JSObject)?
+        -> (@Sendable (String?, String?, Int?) async throws -> WireObject)?
     {
-        typealias Call = @Sendable (String?, String?, Int?) async throws -> JSObject
-        func bySymbol(_ call: (@Sendable (String) async throws -> JSObject)?) -> Call? {
+        typealias Call = @Sendable (String?, String?, Int?) async throws -> WireObject
+        func bySymbol(_ call: (@Sendable (String) async throws -> WireObject)?) -> Call? {
             guard let call else { return nil }
             return { @Sendable symbol, _, _ in try await call(symbol ?? "") }
         }
@@ -464,8 +464,8 @@ final class ResearchStack: Sendable {
 
     /// `mergeFundamentals`: lowest precedence first, so the highest-precedence present value
     /// lands last. A null or non-finite number never clobbers a real value.
-    static func mergeFundamentals(_ snapshots: [JSValue]) -> JSObject {
-        var merged = JSObject()
+    static func mergeFundamentals(_ snapshots: [WireValue]) -> WireObject {
+        var merged = WireObject()
         for snapshot in snapshots.reversed() {
             guard let object = snapshot.objectValue else { continue }
             for (field, value) in object.entries {
@@ -489,8 +489,8 @@ final class ResearchStack: Sendable {
         }
         let order = ["fmp", "yahoo"].filter { supports($0, .fundamentals) && isKeyed($0) }
         let settled = await withTaskGroup(
-            of: (String, JSObject?).self
-        ) { group -> [(String, JSObject?)] in
+            of: (String, WireObject?).self
+        ) { group -> [(String, WireObject?)] in
             for provider in order {
                 group.addTask { @Sendable in
                     guard await self.reserve(provider) else { return (provider, nil) }
@@ -506,11 +506,11 @@ final class ResearchStack: Sendable {
                     }
                 }
             }
-            var out: [(String, JSObject?)] = []
+            var out: [(String, WireObject?)] = []
             for await entry in group { out.append(entry) }
             return out
         }
-        let contributions = settled.compactMap { entry -> (String, JSObject)? in
+        let contributions = settled.compactMap { entry -> (String, WireObject)? in
             entry.1.map { (entry.0, $0) }
         }
         if contributions.isEmpty {
@@ -533,7 +533,7 @@ final class ResearchStack: Sendable {
             return MacroSearchResult(items: items, source: .cache)
         }
         let providers = MacroCatalog.providers.filter { supports($0, .macroSearch) && isKeyed($0) }
-        var items: [JSValue] = []
+        var items: [WireValue] = []
         for provider in providers {
             guard await reserve(provider) else { continue }
             if let call = adapters[provider]?.macroSearch {
@@ -589,7 +589,7 @@ final class ResearchStack: Sendable {
     ) -> [String: Adapter] {
         let yahoo = YahooClient(fetcher: fetcher)
         func keyedStub(_ provider: String, _ envVar: String, methods: Set<Method>) -> Adapter {
-            let refuse: @Sendable () throws -> JSObject = {
+            let refuse: @Sendable () throws -> WireObject = {
                 guard keys.providerKey(provider) != nil else {
                     throw YahooError("\(envVar) not configured")
                 }
@@ -652,13 +652,13 @@ final class ResearchStack: Sendable {
 /// `YahooClient`, one method per data type, each returning the adapter's normalized shape.
 enum YahooResearchAdapter {
     /// `looseString` as a reply field: a string stays, everything else degrades to undefined.
-    static func text(_ value: JSValue?) -> String? {
+    static func text(_ value: WireValue?) -> String? {
         if case .string(let text)? = value { return text }
         return nil
     }
 
     /// `optNumber` as a reply field: a number stays, null stays, anything else degrades.
-    static func number(_ value: JSValue?) -> JSValue? {
+    static func number(_ value: WireValue?) -> WireValue? {
         switch value {
         case .number(let number)?: return .number(number)
         case .null?: return .null
@@ -674,19 +674,19 @@ enum YahooResearchAdapter {
         return nil
     }
 
-    static func search(_ yahoo: YahooClient, _ query: String) async throws -> JSObject {
+    static func search(_ yahoo: YahooClient, _ query: String) async throws -> WireObject {
         let payload = try await yahoo.search(query: query, quotesCount: 8, newsCount: 0)
         guard let body = payload.objectValue else {
             throw YahooError("Yahoo search returned no result")
         }
-        var items: [JSValue] = []
+        var items: [WireValue] = []
         for entry in body["quotes"]?.arrayValue ?? [] {
             guard let quote = entry.objectValue else { continue }
             guard let symbol = text(quote["symbol"]), !symbol.isEmpty else { continue }
             let name = first([text(quote["shortname"]), text(quote["longname"])]) ?? symbol
             items.append(
                 .object(
-                    JSObject([
+                    WireObject([
                         ("symbol", .string(symbol)),
                         ("name", .string(name)),
                         ("type", .string(text(quote["quoteType"]) ?? "UNKNOWN")),
@@ -697,15 +697,15 @@ enum YahooResearchAdapter {
                         ),
                     ])))
         }
-        return JSObject([("items", .array(items))])
+        return WireObject([("items", .array(items))])
     }
 
-    static func quote(_ yahoo: YahooClient, _ symbol: String, now: Double) async throws -> JSObject {
+    static func quote(_ yahoo: YahooClient, _ symbol: String, now: Double) async throws -> WireObject {
         let quotes = try await yahoo.quote(symbols: [symbol], nowMs: now)
         guard let q = quotes.arrayValue?.first?.objectValue else {
             throw YahooError("Yahoo quote returned no result")
         }
-        var out = JSObject()
+        var out = WireObject()
         if let value = text(q["symbol"]) { out["symbol"] = .string(value) }
         if let value = first([text(q["shortName"]), text(q["longName"])]) ?? text(q["symbol"]) {
             out["name"] = .string(value)
@@ -730,16 +730,16 @@ enum YahooResearchAdapter {
 
     static func chart(
         _ yahoo: YahooClient, _ symbol: String, range: String?, now: Double
-    ) async throws -> JSObject {
+    ) async throws -> WireObject {
         let period1 = Self.rangeToDate(range, nowMs: now)
         let payload = try await yahoo.chart(
             symbol: symbol, period1Ms: period1, period2Ms: nil, nowMs: now, interval: "1d")
         let result = payload.objectValue
-        var points: [JSValue] = []
+        var points: [WireValue] = []
         for entry in result?["quotes"]?.arrayValue ?? [] {
             guard let bar = entry.objectValue else { continue }
             guard case .number(let close)? = bar["close"] else { continue }
-            var point = JSObject()
+            var point = WireObject()
             if case .number(let time)? = bar["date"] { point["time"] = .number(time) }
             point["close"] = .number(close)
             for field in ["high", "low", "volume"] {
@@ -747,7 +747,7 @@ enum YahooResearchAdapter {
             }
             points.append(.object(point))
         }
-        var out = JSObject([("points", .array(points))])
+        var out = WireObject([("points", .array(points))])
         let meta = result?["meta"]?.objectValue
         out["symbol"] = .string((meta.flatMap { text($0["symbol"]) }) ?? symbol)
         switch meta?["currency"] {
@@ -758,7 +758,7 @@ enum YahooResearchAdapter {
         return out
     }
 
-    static func fundamentals(_ yahoo: YahooClient, _ symbol: String) async throws -> JSObject {
+    static func fundamentals(_ yahoo: YahooClient, _ symbol: String) async throws -> WireObject {
         let summary = try await yahoo.quoteSummary(
             symbol: symbol,
             modules: ["summaryDetail", "defaultKeyStatistics", "price", "financialData", "assetProfile"])
@@ -767,7 +767,7 @@ enum YahooResearchAdapter {
         let pr = summary?["price"]?.objectValue
         let fd = summary?["financialData"]?.objectValue
         let ap = summary?["assetProfile"]?.objectValue
-        var out = JSObject()
+        var out = WireObject()
         out["symbol"] = .string(symbol)
         out["name"] = .string(first([text(pr?["longName"]), text(pr?["shortName"])]) ?? symbol)
         if let value = text(pr?["currency"]) { out["currency"] = .string(value) }
@@ -840,29 +840,29 @@ enum YahooResearchAdapter {
     }
 
     /// `firstNumber`: the first present finite number of a `??` chain.
-    static func firstNumber(_ values: [JSValue?]) -> JSValue? {
+    static func firstNumber(_ values: [WireValue?]) -> WireValue? {
         for value in values {
             if case .number(let number)? = value, number.isFinite { return .number(number) }
         }
         return nil
     }
 
-    static func analyst(_ yahoo: YahooClient, _ symbol: String) async throws -> JSObject {
+    static func analyst(_ yahoo: YahooClient, _ symbol: String) async throws -> WireObject {
         let summary = try await yahoo.quoteSummary(
             symbol: symbol, modules: ["recommendationTrend", "upgradeDowngradeHistory", "financialData"])
         let trend = summary?["recommendationTrend"]?.objectValue?["trend"]?.arrayValue ?? []
         let current = trend.first {
             $0.objectValue?["period"]?.stringValue == MarketLookupArea.currentPeriod
         } ?? trend.first
-        var out = JSObject()
+        var out = WireObject()
         out["symbol"] = .string(symbol)
         if let bucket = current?.objectValue {
-            func bucketNumber(_ value: JSValue?) -> JSValue {
+            func bucketNumber(_ value: WireValue?) -> WireValue {
                 if case .number(let number)? = value { return .number(number) }
                 return .number(0)
             }
             out["consensus"] = .object(
-                JSObject([
+                WireObject([
                     ("strongBuy", bucketNumber(bucket["strongBuy"])),
                     ("buy", bucketNumber(bucket["buy"])),
                     ("hold", bucketNumber(bucket["hold"])),
@@ -877,11 +877,11 @@ enum YahooResearchAdapter {
         ] {
             if let value = number(fd?[key]) { out[field] = value }
         }
-        var actions: [JSValue] = []
+        var actions: [WireValue] = []
         for entry in summary?["upgradeDowngradeHistory"]?.objectValue?["history"]?.arrayValue ?? []
         where actions.count < 10 {
             guard let item = entry.objectValue else { continue }
-            var action = JSObject()
+            var action = WireObject()
             if let date = item["epochGradeDate"] {
                 switch date {
                 case .number(let ms): action["date"] = .string(Self.iso(ms))
@@ -907,16 +907,16 @@ enum YahooResearchAdapter {
             .flatMap { SQLRow.isoMilliseconds(fromCanonical: $0) } ?? "Invalid Date"
     }
 
-    static func news(_ yahoo: YahooClient, _ symbol: String, count: Int?) async throws -> JSObject {
+    static func news(_ yahoo: YahooClient, _ symbol: String, count: Int?) async throws -> WireObject {
         let newsCount = Swift.min(count ?? 20, 50)
         let payload = try await yahoo.search(query: symbol, quotesCount: 0, newsCount: newsCount)
         guard let body = payload.objectValue else {
             throw YahooError("Yahoo search returned no result")
         }
-        var articles: [JSValue] = []
+        var articles: [WireValue] = []
         for entry in body["news"]?.arrayValue ?? [] {
             guard let item = entry.objectValue else { continue }
-            var article = JSObject()
+            var article = WireObject()
             if let value = item["title"] { article["title"] = value }
             if let value = item["link"] { article["link"] = value }
             if let value = item["publisher"] { article["publisher"] = value }
@@ -927,14 +927,14 @@ enum YahooResearchAdapter {
             article["relatedSymbols"] = .array([.string(symbol)])
             articles.append(.object(article))
         }
-        return JSObject([("articles", .array(articles))])
+        return WireObject([("articles", .array(articles))])
     }
 
     /// The adapter's `publishedAt`: the coercion leaves absent, null and empty answers as
     /// `undefined` (the dropped key), every other value is the Date it built, whose
     /// `getTime()` is the milliseconds (NaN, which `JSON.stringify` writes as null, for an
     /// unparseable text the coercion passed through).
-    static func publishedAt(_ value: JSValue?) -> JSValue? {
+    static func publishedAt(_ value: WireValue?) -> WireValue? {
         switch value {
         case nil, .null?, .string("")?:
             return nil

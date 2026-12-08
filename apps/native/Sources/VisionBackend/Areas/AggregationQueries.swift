@@ -154,9 +154,9 @@ extension AggregationsArea {
 
         /// `unconvertedFields`: the additive `unconverted_count` and sorted
         /// `unconverted_currencies` response fields.
-        func fields(_ object: inout JSObject) {
+        func fields(_ object: inout WireObject) {
             object["unconverted_count"] = .int(count)
-            object["unconverted_currencies"] = .array(currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+            object["unconverted_currencies"] = .array(currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
         }
     }
 

@@ -12,12 +12,12 @@ enum RecipientPatterns {
         }
         backend.serve(OpenAPIOperations.CreateRecipientPattern.self) { request in
             let id = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(createSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(createSchema, try RequestBody.parseWire(request.body))
             return try await database.run { session in try RecipientPatterns.create(session, id, body) }
         }
         backend.serve(OpenAPIOperations.PreviewRecipientPattern.self) { request in
             _ = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(previewSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(previewSchema, try RequestBody.parseWire(request.body))
             let pattern = body["pattern"]?.stringValue ?? ""
             let kind = body["pattern_kind"]?.stringValue ?? RecipientPatternKind.literalPrefix
             let caseSensitive = body["case_sensitive"] == .bool(true)
@@ -29,7 +29,7 @@ enum RecipientPatterns {
         }
         backend.serve(OpenAPIOperations.UpdateRecipientPattern.self) { request in
             let patternId = try RecipientPatterns.patternParams(request)
-            let body = try RecipientsArea.parse(updateSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(updateSchema, try RequestBody.parseWire(request.body))
             return try await database.run { session in
                 try RecipientPatterns.update(session, patternId, body)
                 return HandlerResult(data: .object(["patternId": .int(patternId.rawValue)]))
@@ -55,44 +55,44 @@ enum RecipientPatterns {
     }
 
     /// `z.int32()`: an integer from -2^31 to 2^31 - 1.
-    static let int32 = Zod.checked(
+    static let int32 = ValidationSchema.checked(
         .number,
         [
-            ZodCheck(when: nil) { value in
+            ValidationCheck(when: nil) { value in
                 guard case .number(let number)? = value else { return [] }
                 guard number.isFinite, number.rounded(.towardZero) == number else {
-                    return [ZodIssue(message: "Invalid input: expected int, received number", stops: true)]
+                    return [ValidationIssue(message: "Invalid input: expected int, received number", stops: true)]
                 }
                 if number < -2_147_483_648 {
-                    return [ZodIssue(message: "Too small: expected number to be >=-2147483648", continues: true)]
+                    return [ValidationIssue(message: "Too small: expected number to be >=-2147483648", continues: true)]
                 }
                 if number > 2_147_483_647 {
-                    return [ZodIssue(message: "Too big: expected number to be <=2147483647", continues: true)]
+                    return [ValidationIssue(message: "Too big: expected number to be <=2147483647", continues: true)]
                 }
                 return []
             }
         ])
 
-    static let kind = Zod.enumeration(RecipientPatternKind.all)
+    static let kind = ValidationSchema.enumeration(RecipientPatternKind.all)
 
     /// `createPatternBody`: on create, null means "use the default".
-    static let createSchema = Zod.object(
+    static let createSchema = ValidationSchema.object(
         [
             ("pattern", RecipientsArea.requiredString), ("pattern_kind", kind.nullish),
-            ("case_sensitive", Zod.boolean.nullish), ("priority", int32.nullish), ("notes", Zod.string.nullable.optional),
+            ("case_sensitive", ValidationSchema.boolean.nullish), ("priority", int32.nullish), ("notes", ValidationSchema.string.nullable.optional),
         ], .strip)
 
-    static let previewSchema = Zod.object(
+    static let previewSchema = ValidationSchema.object(
         [
             ("pattern", RecipientsArea.requiredString), ("pattern_kind", kind.nullish),
-            ("case_sensitive", Zod.boolean.nullish),
+            ("case_sensitive", ValidationSchema.boolean.nullish),
         ], .strip)
 
     /// `updatePatternBody`: these columns are NOT NULL, so null stays a 400.
-    static let updateSchema = Zod.object(
+    static let updateSchema = ValidationSchema.object(
         [
-            ("pattern", Zod.string.optional), ("pattern_kind", kind.optional), ("case_sensitive", Zod.boolean.optional),
-            ("priority", int32.optional), ("notes", Zod.string.nullable.optional), ("is_active", Zod.boolean.optional),
+            ("pattern", ValidationSchema.string.optional), ("pattern_kind", kind.optional), ("case_sensitive", ValidationSchema.boolean.optional),
+            ("priority", int32.optional), ("notes", ValidationSchema.string.nullable.optional), ("is_active", ValidationSchema.boolean.optional),
         ], .strip)
 
     // MARK: - Validation and matching
@@ -216,7 +216,7 @@ enum RecipientPatterns {
     }
 
     /// The wire-parsed object as the typed create input.
-    static func createInput(_ body: JSObject) -> CreateInput {
+    static func createInput(_ body: WireObject) -> CreateInput {
         var priority: Int?
         if case .number(let number)? = body["priority"] { priority = Int(number) }
         return CreateInput(
@@ -228,7 +228,7 @@ enum RecipientPatterns {
     }
 
     /// The wire-parsed object as the typed update input.
-    static func updateInput(_ body: JSObject) -> UpdateInput {
+    static func updateInput(_ body: WireObject) -> UpdateInput {
         func flag(_ key: String) -> Bool? {
             if case .bool(let value)? = body[key] { return value }
             return nil
@@ -266,7 +266,7 @@ enum RecipientPatterns {
     }
 
     /// The wire-parsed object, as the route reads it (the parity path).
-    static func create(_ session: BackendSession, _ recipient: RecipientID, _ body: JSObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ recipient: RecipientID, _ body: WireObject) throws -> HandlerResult {
         try create(session, recipient, createInput(body))
     }
 
@@ -304,7 +304,7 @@ enum RecipientPatterns {
     }
 
     /// The wire-parsed object, as the route reads it (the parity path).
-    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: JSObject) throws {
+    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: WireObject) throws {
         try update(session, patternId, updateInput(body))
     }
 }

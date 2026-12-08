@@ -151,7 +151,7 @@ struct ContextTuner: Sendable {
     }
 
     /// `estimateTokens`: rough token count for text or a JSON-serialisable value.
-    static func estimateTokens(_ value: JSValue) -> Int {
+    static func estimateTokens(_ value: WireValue) -> Int {
         let text: String
         if case .string(let string) = value {
             text = string
@@ -164,14 +164,14 @@ struct ContextTuner: Sendable {
     }
 
     /// `promptTokens`.
-    static func promptTokens(_ messages: JSValue, _ tools: JSValue?) -> Int {
+    static func promptTokens(_ messages: WireValue, _ tools: WireValue?) -> Int {
         var raw = estimateTokens(messages)
         if let tools { raw += estimateTokens(tools) }
         return Int(ceil(Double(raw) * 1.15)) + answerReserveTokens
     }
 
     /// `numberOrNull`: `context_length` and friends, arrays keep their max number.
-    static func numberOrNull(_ value: JSValue?) -> Double? {
+    static func numberOrNull(_ value: WireValue?) -> Double? {
         switch value {
         case .array(let items):
             let numbers = items.compactMap { item -> Double? in
@@ -188,7 +188,7 @@ struct ContextTuner: Sendable {
 
     /// `profileFromModelInfo`: context length and f16 KV bytes per token from `/api/show`'s
     /// `model_info`, keyed by the model's architecture.
-    static func profileFromModelInfo(_ modelInfo: JSObject?, weightBytes: Double?) -> ModelProfile {
+    static func profileFromModelInfo(_ modelInfo: WireObject?, weightBytes: Double?) -> ModelProfile {
         func read(_ key: String) -> Double? {
             guard let arch = modelInfo?["general.architecture"]?.stringValue else { return nil }
             return numberOrNull(modelInfo?["\(arch).\(key)"])
@@ -240,7 +240,7 @@ struct ContextTuner: Sendable {
     }
 
     /// `choose`: the window for one request with these messages and tools.
-    func choose(_ model: String, _ messages: JSValue, _ tools: JSValue?) async -> ContextChoice {
+    func choose(_ model: String, _ messages: WireValue, _ tools: WireValue?) async -> ContextChoice {
         let neededTokens = Self.promptTokens(messages, tools)
         let ceiling = await ceilingFor(model)
         if model != AppleFoundationModel.name { state.addResident(model) }

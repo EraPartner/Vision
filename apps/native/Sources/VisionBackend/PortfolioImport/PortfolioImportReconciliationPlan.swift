@@ -314,7 +314,7 @@ enum PortfolioImportReconciliation {
     private static func literalRawData(_ rawData: String?) -> String? {
         guard let rawData, rawData.hasPrefix("{") else { return rawData }
         // Otherwise an ordinary record that starts with a brace.
-        return JSValue.parse(rawData)?.objectValue?["primaryRawData"]?.stringValue ?? rawData
+        return WireValue.parse(rawData)?.objectValue?["primaryRawData"]?.stringValue ?? rawData
     }
 
     /// The Nexo Pro execution facts that stay literal in the staged row.

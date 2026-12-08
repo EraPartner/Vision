@@ -9,7 +9,7 @@ extension SQLiteConnection {
             switch value {
             case .text(let text): return text
             case .integer(let number): return String(number)
-            case .real(let number): return A.javaScriptText(number)
+            case .real(let number): return A.wireText(number)
             default: return value.description
             }
         }
@@ -71,7 +71,7 @@ extension SQLiteConnection {
             case .integer(let number): return .text(String(number))
             case .real(let number):
                 // to_jsonb(double precision) reads float8out text back as a numeric.
-                let text = A.javaScriptText(number)
+                let text = A.wireText(number)
                 return .text(number.isFinite ? try SQLJsonb.canonicalText(text) : SQLJsonb.quote(text))
             case .blob: throw SQLStateError("vision_jsonb: a blob is not jsonb", code: "42804")
             }
@@ -176,7 +176,7 @@ extension SQLiteConnection {
     /// A JSON array of strings, or of safe integers, with NULLs allowed, written exactly as
     /// `JSON.stringify` writes it.
     static func isCanonicalArrayText(_ text: String) -> Bool {
-        guard let value = JSValue.parse(text), case .array(let items) = value else { return false }
+        guard let value = WireValue.parse(text), case .array(let items) = value else { return false }
         let present = items.filter { item in
             if case .null = item { return false }
             return true

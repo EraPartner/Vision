@@ -187,7 +187,7 @@ struct IbkrFundingFacts: Equatable, Sendable {
     /// `raw_data`, or `nil` when the value is not such an envelope, the envelope is not one
     /// the adapter would stage, or the request never moved money.
     static func fromRawData(_ rawData: String?) -> IbkrFundingFacts? {
-        guard let rawData, rawData.utf16.count <= 200_000, let envelope = JSValue.parse(rawData)?.objectValue,
+        guard let rawData, rawData.utf16.count <= 200_000, let envelope = WireValue.parse(rawData)?.objectValue,
             envelope["schema"]?.stringValue == envelopeSchema,
             let sheetName = envelope["sheet"]?.stringValue,
             case .number? = envelope["row_number"],

@@ -150,7 +150,7 @@ public enum FxBackfill {
         // SELECT (the N+1). Same accounting: a pair with an exact stored row now counts as
         // inserted, everything else unresolved.
         if !resolved.isEmpty {
-            let wanted = resolved.map { pair -> JSValue in
+            let wanted = resolved.map { pair -> WireValue in
                 .array([.string(pair.currencyCode), .string(pair.rateDate)])
             }
             let present = try await deps.database.run { session -> Set<String> in
@@ -162,7 +162,7 @@ public enum FxBackfill {
                     FROM json_each(?) AS w) AS want \
                     ON er.currency_code = want.currency_code AND er.rate_date = want.rate_date
                     """,
-                    [.text(JSValue.array(wanted).jsonText)])
+                    [.text(WireValue.array(wanted).jsonText)])
                     .reduce(into: Set<String>()) { set, row in
                         let code = try row.text("currency_code")
                         let day = String((try row.text("rate_date::text")).prefix(10))
@@ -209,7 +209,7 @@ public enum FxBackfill {
                 FROM exchange_rates \
                 WHERE currency_code IN (SELECT value FROM json_each(?))
                 """,
-                [.text(JSValue.array(currencies.map { JSValue.string($0) }).jsonText)])
+                [.text(WireValue.array(currencies.map { WireValue.string($0) }).jsonText)])
                 .reduce(into: [String: Double]()) { map, row in
                     let code = try row.text("currency_code")
                     let day = try row.text("rate_date")
@@ -384,12 +384,12 @@ public enum FxBackfill {
             // JavaScript text (what node-postgres sent) and is stored through vision_numeric()
             // at the column's NUMERIC(20,10); `WHERE true` keeps SQLite from reading ON
             // CONFLICT as a join constraint of the SELECT.
-            let fetched = resolved.map { entry -> JSValue in
+            let fetched = resolved.map { entry -> WireValue in
                 let key = entry.key
                 let separator = key.firstIndex(of: ":") ?? key.index(before: key.endIndex)
                 return .array([
                     .string(String(key[key.startIndex..<separator])),
-                    .string(SQLArguments.javaScriptText(entry.rate)),
+                    .string(SQLArguments.wireText(entry.rate)),
                     .string(String(key[key.index(after: separator)...])),
                 ])
             }
@@ -402,7 +402,7 @@ public enum FxBackfill {
                     ON CONFLICT (currency_code, rate_date) \
                     DO UPDATE SET rate_to_eur = excluded.rate_to_eur, updated_at = now()
                     """,
-                    [.text(JSValue.array(fetched).jsonText)])
+                    [.text(WireValue.array(fetched).jsonText)])
             }
         }
 
@@ -424,49 +424,49 @@ public enum FxBackfill {
             ON CONFLICT (currency_code, rate_date) DO UPDATE SET \
             rate_to_eur = excluded.rate_to_eur, updated_at = NOW()
             """,
-            [.text(currencyCode), .text(SQLArguments.javaScriptText(rateToEur)), .text(dateStr)])
+            [.text(currencyCode), .text(SQLArguments.wireText(rateToEur)), .text(dateStr)])
     }
 
     // MARK: - The ECB feeds (`fetchHistoricalFromEcb90d` / `fetchHistoricalFromEcbFull`)
 
     /// The last ~90 days of ECB reference rates, memoised for `cacheLifetimeMs`. An empty map
     /// when the feed is unreachable.
-    static func fetchHistoricalFromEcb90d(state: FxHistoricalCache, deps: Deps) async -> JSObject {
+    static func fetchHistoricalFromEcb90d(state: FxHistoricalCache, deps: Deps) async -> WireObject {
         if let cached = state.history90d, deps.now() - cached.timestamp < cacheLifetimeMs {
             return cached.byDate
         }
         do {
             try await deps.networkAllowed()
-            guard let url = URL(string: history90dUrl) else { return JSObject() }
+            guard let url = URL(string: history90dUrl) else { return WireObject() }
             let response = try await deps.fetcher.get(url, timeout: 8)
-            guard response.ok else { return JSObject() }
+            guard response.ok else { return WireObject() }
             let byDate = ExchangeRatesArea.parseEcbHistoricalXml(response.text)
             state.setHistory90d(byDate, timestamp: deps.now())
             return byDate
         } catch {
-            return JSObject()
+            return WireObject()
         }
     }
 
     /// The full ECB reference-rate history (daily, back to 1999), memoised for
     /// `cacheLifetimeMs` and idle-evicted. An empty map when the feed is unreachable.
-    static func fetchHistoricalFromEcbFull(state: FxHistoricalCache, deps: Deps) async -> JSObject {
+    static func fetchHistoricalFromEcbFull(state: FxHistoricalCache, deps: Deps) async -> WireObject {
         if let cached = state.historyFull, deps.now() - cached.timestamp < cacheLifetimeMs {
             state.touchFullCache()  // touch: keep a live cache from being evicted
             return cached.byDate
         }
         do {
             try await deps.networkAllowed()
-            guard let url = URL(string: historyFullUrl) else { return JSObject() }
+            guard let url = URL(string: historyFullUrl) else { return WireObject() }
             let response = try await deps.fetcher.get(url, timeout: 30)
-            guard response.ok else { return JSObject() }
+            guard response.ok else { return WireObject() }
             let byDate = ExchangeRatesArea.parseEcbHistoricalXml(response.text)
             if !byDate.isEmpty {
                 state.setHistoryFull(byDate, timestamp: deps.now())
             }
             return byDate
         } catch {
-            return JSObject()
+            return WireObject()
         }
     }
 
@@ -493,8 +493,8 @@ public enum FxBackfill {
 /// full history's idle-eviction timer. One instance lives as long as the backend does.
 public final class FxHistoricalCache: Sendable {
     private struct State {
-        var history90d: (byDate: JSObject, timestamp: Double)?
-        var historyFull: (byDate: JSObject, timestamp: Double)?
+        var history90d: (byDate: WireObject, timestamp: Double)?
+        var historyFull: (byDate: WireObject, timestamp: Double)?
         var fullEviction: Task<Void, Never>?
     }
 
@@ -502,20 +502,20 @@ public final class FxHistoricalCache: Sendable {
 
     public init() {}
 
-    var history90d: (byDate: JSObject, timestamp: Double)? {
+    var history90d: (byDate: WireObject, timestamp: Double)? {
         lock.withLock { $0.history90d }
     }
 
-    var historyFull: (byDate: JSObject, timestamp: Double)? {
+    var historyFull: (byDate: WireObject, timestamp: Double)? {
         lock.withLock { $0.historyFull }
     }
 
-    func setHistory90d(_ byDate: JSObject, timestamp: Double) {
+    func setHistory90d(_ byDate: WireObject, timestamp: Double) {
         lock.withLock { $0.history90d = (byDate, timestamp) }
     }
 
     /// Populate the full cache and arm the idle eviction, cancelling the timer it replaces.
-    func setHistoryFull(_ byDate: JSObject, timestamp: Double) {
+    func setHistoryFull(_ byDate: WireObject, timestamp: Double) {
         lock.withLock { state in
             state.historyFull = (byDate, timestamp)
             state.fullEviction?.cancel()
@@ -535,7 +535,7 @@ public final class FxHistoricalCache: Sendable {
     /// `scheduleHistoricalFullEviction()` on a cache hit: the timer restarts, so an actively
     /// used cache lives as long as it is being used.
     func touchFullCache() {
-        setHistoryFull(historyFull?.byDate ?? JSObject(), timestamp: historyFull?.timestamp ?? 0)
+        setHistoryFull(historyFull?.byDate ?? WireObject(), timestamp: historyFull?.timestamp ?? 0)
     }
 
     /// `clearHistoricalCache()`.

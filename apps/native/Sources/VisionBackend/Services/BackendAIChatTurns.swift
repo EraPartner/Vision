@@ -80,7 +80,7 @@ public struct BackendAIChatTurns: AIChatTurnStreaming {
     }
 
     /// A service value as the screen's exact-decimal value.
-    static func tax(_ value: JSValue) throws -> TaxValue {
+    static func tax(_ value: WireValue) throws -> TaxValue {
         try BackendSettingsService.taxValue(value)
     }
 }

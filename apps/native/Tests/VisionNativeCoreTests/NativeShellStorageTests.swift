@@ -136,7 +136,7 @@ import Testing
         (1e16, "10000000000000000"), (1e21, "1e+21"), (1.2345e22, "1.2345e+22"), (0.0, "0"),
     ])
     func numbersPrintAsJavaScriptDoes(_ value: Double, _ expected: String) {
-        #expect(NativeShellStorage.jsNumber(value) == expected)
+        #expect(NativeShellStorage.shortestText(value) == expected)
     }
 
     @Test func theLayoutKeepsTheStoreBesideTheRuntime() throws {

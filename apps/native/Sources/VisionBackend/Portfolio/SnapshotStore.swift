@@ -73,7 +73,7 @@ extension SnapshotBuilder {
                     } else {
                         cells.append("?")
                     }
-                    arguments.append(.text(SQLArguments.javaScriptText(value)))
+                    arguments.append(.text(SQLArguments.wireText(value)))
                 }
                 return (cells, arguments)
             }
@@ -324,7 +324,7 @@ extension SnapshotBuilder {
     /// The `eligible_source_record_hashes::json` text as the JSON array it holds: a string
     /// stays, anything else is nil, and a missing or non-array value is empty.
     static func eligibleHashes(_ text: String?) -> [String?] {
-        guard let text, !text.isEmpty, case .array(let items)? = JSValue.parse(Data(text.utf8)) else {
+        guard let text, !text.isEmpty, case .array(let items)? = WireValue.parse(Data(text.utf8)) else {
             return []
         }
         return items.map { item -> String? in

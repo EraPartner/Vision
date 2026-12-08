@@ -117,7 +117,7 @@ enum AnalysisWorkbook {
         set("refresh", .string("Static snapshot. Refresh in Vision and export again."))
         return entries.compactMap { entry in
             guard let value = entry.value else { return nil }
-            return [.string(entry.key), value.isJSObject ? .string(value.stringified()) : value]
+            return [.string(entry.key), value.isPlainObject ? .string(value.stringified()) : value]
         }
     }
 
@@ -245,7 +245,7 @@ enum AnalysisWorkbook {
             return "<c r=\"\(reference)\" s=\"1\"><v>\(serial)</v></c>"
         }
         if case .bool(let flag) = value { return "<c r=\"\(reference)\" t=\"b\"><v>\(flag ? 1 : 0)</v></c>" }
-        let text = value.jsString()
+        let text = value.coercedText()
         var digits = text.filter { !"-+.eE".contains($0) }
         while digits.hasPrefix("0") { digits.removeFirst() }
         var isNumber = false
@@ -258,7 +258,7 @@ enum AnalysisWorkbook {
         {
             return "<c r=\"\(reference)\"><v>\(text)</v></c>"
         }
-        let content = value.isJSObject ? value.stringified() : text
+        let content = value.isPlainObject ? value.stringified() : text
         return "<c r=\"\(reference)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(xmlEscape(content))</t></is></c>"
     }
 

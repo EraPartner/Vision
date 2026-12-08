@@ -16,7 +16,7 @@ enum PortfolioTaxDashboard {
     }
 
     /// `numberOrZero(value)`.
-    private static func number(_ value: JSValue?) -> Double { TaxMath.orZero(value.map(\.javaScriptNumber)) }
+    private static func number(_ value: WireValue?) -> Double { TaxMath.orZero(value.map(\.wireNumber)) }
 
     /// `Number.parseInt(text.slice(0, 4), 10)`; `nil` is NaN.
     private static func leadingYear(_ date: String?) -> Double? {
@@ -38,26 +38,26 @@ enum PortfolioTaxDashboard {
         return digits == 0 ? nil : sign * value
     }
 
-    private static func isYear(_ transaction: JSObject, _ year: Double) -> Bool {
+    private static func isYear(_ transaction: WireObject, _ year: Double) -> Bool {
         leadingYear(transaction.text("date")) == year
     }
 
-    private static func transactions(_ investment: JSObject) throws -> [JSObject] {
+    private static func transactions(_ investment: WireObject) throws -> [WireObject] {
         guard case .array(let items)? = investment["transactions"] else {
             throw BelgianTaxError.malformed("transactions")
         }
-        return items.map { $0.objectValue ?? JSObject() }
+        return items.map { $0.objectValue ?? WireObject() }
     }
 
     private static func sum(_ terms: [Double]) throws -> PrecisionDecimal {
         try terms.reduce(PrecisionDecimal.zero) { try $0.plus(PrecisionDecimal($1)) }
     }
 
-    private static func isType(_ transaction: JSObject, _ type: String) -> Bool { transaction["type"] == .string(type) }
+    private static func isType(_ transaction: WireObject, _ type: String) -> Bool { transaction["type"] == .string(type) }
 
     /// `recordedForYear(inv, txYear, convert, txnType, field)`.
     private static func recorded(
-        _ investment: JSObject, _ year: Double, _ convert: Converted, type: String, field: String
+        _ investment: WireObject, _ year: Double, _ convert: Converted, type: String, field: String
     ) throws -> Double {
         var terms: [Double] = []
         for transaction in try transactions(investment) where isYear(transaction, year) {
@@ -68,7 +68,7 @@ enum PortfolioTaxDashboard {
         return try sum(terms).toNumber
     }
 
-    private static func exchangeTaxRate(_ investment: JSObject, _ table: BelgianTaxTable) -> BelgianTaxTable.RateAndCap? {
+    private static func exchangeTaxRate(_ investment: WireObject, _ table: BelgianTaxTable) -> BelgianTaxTable.RateAndCap? {
         switch investment.text("assetClass") {
         case "bond": return table.tob.bonds
         case "stock": return table.tob.sharesAndOther
@@ -81,7 +81,7 @@ enum PortfolioTaxDashboard {
 
     /// `statutoryTob(params, txn, convert)`.
     private static func statutoryExchangeTax(
-        _ parameters: BelgianTaxTable.RateAndCap, _ transaction: JSObject, _ convert: Converted, euro: Double
+        _ parameters: BelgianTaxTable.RateAndCap, _ transaction: WireObject, _ convert: Converted, euro: Double
     ) throws -> PrecisionDecimal {
         let amount = convert(number(transaction["amount"]).magnitude, transaction.text("currency"))
         // The cap is a euro amount; `amount` is in the dashboard currency.
@@ -91,7 +91,7 @@ enum PortfolioTaxDashboard {
 
     /// `recordedSellTob(inv, txn, taxTable, convert, cgtActive)`.
     private static func recordedSellExchangeTax(
-        _ investment: JSObject, _ transaction: JSObject, _ table: BelgianTaxTable, _ convert: Converted,
+        _ investment: WireObject, _ transaction: WireObject, _ table: BelgianTaxTable, _ convert: Converted,
         gainsTaxActive: Bool, euro: Double
     ) throws -> Double {
         guard isType(transaction, "sell"), let parameters = exchangeTaxRate(investment, table) else { return 0 }
@@ -101,10 +101,10 @@ enum PortfolioTaxDashboard {
         return PrecisionDecimal.min(try PrecisionDecimal(taxes), try statutoryExchangeTax(parameters, transaction, convert, euro: euro)).toNumber
     }
 
-    private static func entries(_ values: [(String, Double)]) -> JSValue {
+    private static func entries(_ values: [(String, Double)]) -> WireValue {
         .array(
             values.filter { $0.1 > 0 }.map {
-                .object(JSObject([("nameKey", .string($0.0)), ("value", TaxJSON.number($0.1))]))
+                .object(WireObject([("nameKey", .string($0.0)), ("value", TaxJSON.number($0.1))]))
             })
     }
 
@@ -119,9 +119,9 @@ enum PortfolioTaxDashboard {
 
     /// `buildPortfolioTaxDashboard(input)`.
     static func build(
-        summaries input: [JSObject], year: Double, currency: String, totalPIT: Double, filingStatus: String,
-        hasProfile: Bool, adjustments: JSValue?, classifications: JSValue?, convert: @escaping Convert
-    ) throws -> JSValue {
+        summaries input: [WireObject], year: Double, currency: String, totalPIT: Double, filingStatus: String,
+        hasProfile: Bool, adjustments: WireValue?, classifications: WireValue?, convert: @escaping Convert
+    ) throws -> WireValue {
         let number = TaxJSON.number
         let missing = Missing()
         func converter(_ figures: String...) -> Converted {
@@ -146,12 +146,12 @@ enum PortfolioTaxDashboard {
             missing.figures.formUnion(["estimates", "dividend", "totals"])
             euro = 1
         }
-        let adjustments = adjustments?.objectValue ?? JSObject()
-        let classifications = classifications?.objectValue ?? JSObject()
+        let adjustments = adjustments?.objectValue ?? WireObject()
+        let classifications = classifications?.objectValue ?? WireObject()
         let yearText = NumberText.text(year)
-        let summaries = input.map { investment -> JSObject in
+        let summaries = input.map { investment -> WireObject in
             var merged = investment
-            let id = investment["id"]?.javaScriptString ?? "undefined"
+            let id = investment["id"]?.wireString ?? "undefined"
             for (key, value) in classifications[id]?.objectValue?.entries ?? [] { merged[key] = value }
             return merged
         }
@@ -167,8 +167,8 @@ enum PortfolioTaxDashboard {
             var total: Double
         }
         let costs = try summaries.map { investment -> Costs in
-            let id = investment["id"]?.javaScriptString ?? "undefined"
-            let manual = adjustments[yearText + ":" + id]?.objectValue ?? JSObject()
+            let id = investment["id"]?.wireString ?? "undefined"
+            let manual = adjustments[yearText + ":" + id]?.objectValue ?? WireObject()
             let manualTaxes = Self.number(manual["taxes"]) * euro
             let manualFees = Self.number(manual["fees"]) * euro
             let recordedTaxes = try recorded(investment, year, convertCosts, type: "tax", field: "taxes")
@@ -244,7 +244,7 @@ enum PortfolioTaxDashboard {
         var assetClasses: [String] = []
         var byAsset: [String: (taxes: Double, fees: Double)] = [:]
         for (investment, cost) in zip(summaries, costs) {
-            let assetClass = investment["assetClass"]?.javaScriptString ?? "undefined"
+            let assetClass = investment["assetClass"]?.wireString ?? "undefined"
             if byAsset[assetClass] == nil { assetClasses.append(assetClass) }
             var bucket = byAsset[assetClass] ?? (0, 0)
             bucket.taxes += cost.taxes
@@ -322,7 +322,7 @@ enum PortfolioTaxDashboard {
         let withholdingRate = try PrecisionDecimal(table.dividendWHTRate)
         let reclaim = grossBase.map { PrecisionDecimal.min(withheld, PrecisionDecimal.min($0, exemption).times(withholdingRate)) }
         let netCost = reclaim.map { PrecisionDecimal.max(withheld.minus($0), .zero) }
-        func optional(_ value: PrecisionDecimal?) -> JSValue { value.map { number($0.toNumber) } ?? .null }
+        func optional(_ value: PrecisionDecimal?) -> WireValue { value.map { number($0.toNumber) } ?? .null }
         let dividend = TaxJSON.object([
             ("totalDividendIncome", number(try sum(incomeTerms).toNumber)),
             ("dividendWhtRecorded", number(withheld.toNumber)), ("grossDividendBase", optional(grossBase)),
@@ -387,7 +387,7 @@ enum PortfolioTaxDashboard {
                     && ($0.text("date")?.hasPrefix(yearPrefix) ?? false)
             }
         }
-        func symbol(_ investment: JSObject) -> JSValue { investment["symbol"] ?? .null }
+        func symbol(_ investment: WireObject) -> WireValue { investment["symbol"] ?? .null }
         typealias AssetRow = (assetClass: String, taxes: Double, fees: Double, total: Double)
         var unsortedAssetRows: [AssetRow] = []
         for assetClass in assetClasses {
@@ -400,7 +400,7 @@ enum PortfolioTaxDashboard {
         let realizedGains = summaries.map {
             convertRealized(TaxMath.orZero($0.number("realizedGain")), $0.text("currency"))
         }
-        typealias InvestmentRow = (investment: JSObject, cost: Costs, realizedGain: Double)
+        typealias InvestmentRow = (investment: WireObject, cost: Costs, realizedGain: Double)
         var unsortedInvestmentRows: [InvestmentRow] = []
         for index in summaries.indices where costs[index].total > 0 {
             unsortedInvestmentRows.append((summaries[index], costs[index], realizedGains[index]))
@@ -412,8 +412,8 @@ enum PortfolioTaxDashboard {
             ("reyndersTaxRate", number(table.reyndersTaxRate * 100)),
             ("dividendWHTRate", number(table.dividendWHTRate * 100)),
         ])
-        func texts(_ values: Set<String>) -> JSValue {
-            .array(values.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(JSValue.string))
+        func texts(_ values: Set<String>) -> WireValue {
+            .array(values.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         }
         return TaxJSON.object([
             ("year", number(year)), ("currency", .string(currency)), ("isEmpty", .bool(summaries.isEmpty)),

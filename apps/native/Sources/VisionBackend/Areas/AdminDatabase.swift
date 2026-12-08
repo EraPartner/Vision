@@ -90,11 +90,11 @@ struct AdminChange: Sendable {
         case insert, update, delete
     }
 
-    var op: JSValue
-    var values: JSObject?
-    var set: JSObject?
-    var pk: JSObject?
-    var xmin: JSValue?
+    var op: WireValue
+    var values: WireObject?
+    var set: WireObject?
+    var pk: WireObject?
+    var xmin: WireValue?
 
     var operation: Operation? { op.stringValue.flatMap(Operation.init(rawValue:)) }
 }
@@ -161,7 +161,7 @@ enum AdminDatabaseArea {
             }
         }
         backend.serve(OpenAPIOperations.AdminDatabaseVacuum.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+            let body = try RequestBody.parseWire(request.body) ?? .object(WireObject())
             try AdminVacuumBody.validate(body)
             let table = AdminVacuumBody.table(body)
             return try await database.run { session in
@@ -181,7 +181,7 @@ enum AdminDatabaseArea {
         }
         backend.serve(OpenAPIOperations.AdminMutateTableRows.self) { request in
             let table = try requireTable(request)
-            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+            let body = try RequestBody.parseWire(request.body) ?? .object(WireObject())
             let (changes, dryRun) = try AdminMutateBody.parse(body)
             return try await database.run { session in
                 try applyMutations(
@@ -388,10 +388,10 @@ enum AdminDatabaseArea {
     }
 
     /// `inputText`: the text node-postgres sent to PostgreSQL's input functions.
-    static func inputText(_ value: JSValue) -> String {
+    static func inputText(_ value: WireValue) -> String {
         switch value {
         case .string(let text): return text
-        case .number, .bool: return value.javaScriptString
+        case .number, .bool: return value.wireString
         case .array, .object: return value.jsonText
         case .null: return "null"
         }
@@ -400,7 +400,7 @@ enum AdminDatabaseArea {
     /// `invalidInput`: the 22P02 PostgreSQL raised for text its input function could not
     /// read.
     static func invalidInput(
-        _ kind: AdminColumnStorage.Kind, _ value: JSValue
+        _ kind: AdminColumnStorage.Kind, _ value: WireValue
     ) -> BackendHTTPError {
         let prefix = kind == .array
             ? "malformed array literal" : "invalid input syntax for type \(pgInputType(kind))"
@@ -410,7 +410,7 @@ enum AdminDatabaseArea {
 
     /// `outOfRange`.
     static func outOfRange(
-        _ kind: AdminColumnStorage.Kind, _ value: JSValue
+        _ kind: AdminColumnStorage.Kind, _ value: WireValue
     ) -> BackendHTTPError {
         BackendHTTPError.validation(
             "Invalid value for column type: value \"\(inputText(value))\" is out of range for type "
@@ -448,7 +448,7 @@ enum AdminDatabaseArea {
     }
 
     /// `coerceInteger`: the kind's range check, then the driver's number form.
-    static func coerceInteger(_ value: JSValue, _ kind: AdminColumnStorage.Kind) throws -> JSValue {
+    static func coerceInteger(_ value: WireValue, _ kind: AdminColumnStorage.Kind) throws -> WireValue {
         var n = Int64(0)
         switch value {
         case .number(let number):
@@ -475,7 +475,7 @@ enum AdminDatabaseArea {
     }
 
     /// `coerceBoolean`.
-    static func coerceBoolean(_ value: JSValue) throws -> JSValue {
+    static func coerceBoolean(_ value: WireValue) throws -> WireValue {
         switch value {
         case .bool(let flag): return .number(flag ? 1 : 0)
         case .number(let number):
@@ -492,7 +492,7 @@ enum AdminDatabaseArea {
     }
 
     /// `coerceUuid`.
-    static func coerceUuid(_ value: JSValue) throws -> JSValue {
+    static func coerceUuid(_ value: WireValue) throws -> WireValue {
         let text: String
         if case .string(let raw) = value {
             text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -514,10 +514,10 @@ enum AdminDatabaseArea {
     }
 
     /// `coerceArray`.
-    static func coerceArray(_ value: JSValue) throws -> JSValue {
+    static func coerceArray(_ value: WireValue) throws -> WireValue {
         var parsed = value
         if case .string(let text) = value {
-            guard let array = JSValue.parse(text) else { throw invalidInput(.array, value) }
+            guard let array = WireValue.parse(text) else { throw invalidInput(.array, value) }
             parsed = array
         }
         guard case .array = parsed else { throw invalidInput(.array, value) }
@@ -528,7 +528,7 @@ enum AdminDatabaseArea {
     /// function for the column type read node-postgres's text. Types written through a
     /// SQL storage function only get their text here; the function validates and
     /// canonicalizes.
-    static func coerceValue(_ value: JSValue, _ storage: AdminColumnStorage?) throws -> JSValue {
+    static func coerceValue(_ value: WireValue, _ storage: AdminColumnStorage?) throws -> WireValue {
         if value == .null { return .null }
         let kind = storage?.kind ?? .other
         switch kind {
@@ -584,7 +584,7 @@ enum AdminDatabaseArea {
     }
 
     /// A coerced value bound as `toSqlParam` binds it.
-    static func bound(_ value: JSValue) throws -> SQLValue {
+    static func bound(_ value: WireValue) throws -> SQLValue {
         switch value {
         case .null: return .null
         case .bool(let flag): return .integer(flag ? 1 : 0)
@@ -615,11 +615,11 @@ extension AdminDatabaseArea {
     }
 
     /// `filterText`: a filter value for LIKE patterns.
-    static func filterText(_ value: JSValue) -> String {
+    static func filterText(_ value: WireValue) -> String {
         switch value {
         case .string(let text): return text
         case .array, .object: return value.jsonText
-        default: return value.javaScriptString
+        default: return value.wireString
         }
     }
 
@@ -637,14 +637,14 @@ extension AdminDatabaseArea {
     struct AdminFilter: Sendable {
         var column: String
         var op: String?
-        var value: JSValue?
+        var value: WireValue?
     }
 
     /// `dbFiltersSchema` through `parseInput(…, { prefix: "Invalid filters parameter" })`:
     /// the JSON array of structured clauses, or the route's 400 with the JavaScriptCore
     /// parse error's message (`JSON.parse` of the raw parameter).
     static func parseFilters(_ raw: String) throws -> [AdminFilter] {
-        switch JavaScriptJSON.shared.parse(raw) {
+        switch WireJSON.shared.parse(raw) {
         case .failure(let failure):
             throw BackendHTTPError.validation("Invalid filters parameter: \(failure.message)")
         case .success(let parsed):
@@ -661,7 +661,7 @@ extension AdminDatabaseArea {
                 guard let column = object["column"]?.stringValue else {
                     throw BackendHTTPError.validation(
                         "Invalid filters parameter: \(index).column: Invalid input: expected string, received "
-                            + (object["column"]?.zodTypeName ?? "undefined"))
+                            + (object["column"]?.validationTypeName ?? "undefined"))
                 }
                 filters.append(
                     AdminFilter(
@@ -731,14 +731,14 @@ extension AdminDatabaseArea {
 
     /// The `filters` digest of the cursor context: sha256 of `JSON.stringify(filters)`.
     static func filtersDigest(_ filters: [AdminFilter]) -> String {
-        let items: [JSValue] = filters.map { filter in
-            var object = JSObject()
+        let items: [WireValue] = filters.map { filter in
+            var object = WireObject()
             object["column"] = .string(filter.column)
             if let op = filter.op { object["op"] = .string(op) }
             if let value = filter.value { object["value"] = value }
             return .object(object)
         }
-        let digest = SHA256.hash(data: Data(JSValue.array(items).jsonText.utf8))
+        let digest = SHA256.hash(data: Data(WireValue.array(items).jsonText.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
@@ -748,12 +748,12 @@ extension AdminDatabaseArea {
         table: String, orderColumns: [String], dir: String, filtersDigest: String,
         values: [String?]
     ) -> String {
-        let order = orderColumns.map { JSValue.string($0).jsonText }.joined(separator: ",")
+        let order = orderColumns.map { WireValue.string($0).jsonText }.joined(separator: ",")
         let valueTexts = values.map { value in
-            value.map { JSValue.string($0).jsonText } ?? "null"
+            value.map { WireValue.string($0).jsonText } ?? "null"
         }
         return
-            "{\"v\":2,\"table\":\(JSValue.string(table).jsonText),\"orderColumns\":[\(order)],\"dir\":\(JSValue.string(dir).jsonText),"
+            "{\"v\":2,\"table\":\(WireValue.string(table).jsonText),\"orderColumns\":[\(order)],\"dir\":\(WireValue.string(dir).jsonText),"
             + "\"filters\":\"\(filtersDigest)\",\"values\":[\(valueTexts.joined(separator: ","))]}"
     }
 
@@ -841,8 +841,8 @@ extension AdminDatabaseArea {
 
         let digest = filtersDigest(filters)
         if let cursor = request.query("cursor") {
-            let decoded: JSValue
-            guard let data = base64URLDecode(cursor), let parsed = JSValue.parse(data) else {
+            let decoded: WireValue
+            guard let data = base64URLDecode(cursor), let parsed = WireValue.parse(data) else {
                 throw BackendHTTPError.validation("Invalid pagination cursor")
             }
             decoded = parsed
@@ -852,13 +852,13 @@ extension AdminDatabaseArea {
                     "Pagination cursor does not match the current table, sort, or filters")
             }
             let cursorContextOrder = cursorColumns.map(\.contextKey)
-            var rawValues: [JSValue] = []
+            var rawValues: [WireValue] = []
             if case .array(let values)? = payload["values"] { rawValues = values }
             guard (payload["v"]?.numberValue) == 2,
                 payload["table"]?.stringValue == safeTable,
                 payload["dir"]?.stringValue == dir,
                 payload["filters"]?.stringValue == digest,
-                payload["orderColumns"]?.arrayValue == cursorContextOrder.map(JSValue.string),
+                payload["orderColumns"]?.arrayValue == cursorContextOrder.map(WireValue.string),
                 rawValues.count == cursorColumns.count,
                 rawValues.allSatisfy({ $0 == .null || $0.stringValue != nil })
             else {
@@ -958,7 +958,7 @@ extension AdminDatabaseArea {
         switch value {
         case .null: return nil
         case .integer(let number): return String(number)
-        case .real(let number): return SQLArguments.javaScriptText(number)
+        case .real(let number): return SQLArguments.wireText(number)
         case .text(let text): return text
         case .blob(let bytes): return bytes.map(String.init).joined(separator: ",")
         }
@@ -979,7 +979,7 @@ extension AdminDatabaseArea {
             return .string(try row.instant(column).text)
         case .jsonb, .json, .array:
             let text = try row.text(column)
-            guard let parsed = JSValue.parse(text) else {
+            guard let parsed = WireValue.parse(text) else {
                 throw SQLRowDecodingError(column: column, problem: "unreadable JSON: \(text)")
             }
             return parsed.envelopeValue
@@ -1008,10 +1008,10 @@ extension AdminDatabaseArea {
 
 extension AdminDatabaseArea {
     /// `literalForDisplay`: a parameter as the preview shows it.
-    static func literalForDisplay(_ value: JSValue) -> String {
+    static func literalForDisplay(_ value: WireValue) -> String {
         switch value {
         case .null: return "NULL"
-        case .number(let number): return SQLArguments.javaScriptText(number)
+        case .number(let number): return SQLArguments.wireText(number)
         case .bool(let flag): return flag ? "TRUE" : "FALSE"
         case .object, .array:
             return "'\(value.jsonText.replacingOccurrences(of: "'", with: "''"))'"
@@ -1021,7 +1021,7 @@ extension AdminDatabaseArea {
     }
 
     /// `normalizeWrite`.
-    static func normalizeWrite(_ value: JSValue?) -> JSValue { value ?? .null }
+    static func normalizeWrite(_ value: WireValue?) -> WireValue { value ?? .null }
 
     /// `requireColumn`.
     static func requireColumn(_ info: AdminTableInfo, _ name: String) throws -> AdminColumnMeta {
@@ -1039,7 +1039,7 @@ extension AdminDatabaseArea {
         /// renders the preview.
         enum Part: Sendable {
             case value(SQLValue)
-            case column(JSValue, AdminColumnStorage?)
+            case column(WireValue, AdminColumnStorage?)
         }
 
         var sql: String
@@ -1069,7 +1069,7 @@ extension AdminDatabaseArea {
     /// `primaryKeyWhere`'s `out`: the bound values in the order the placeholders number
     /// them.
     static func primaryKeyWhere(
-        _ pk: JSObject, _ info: AdminTableInfo, into statement: inout BoundStatement
+        _ pk: WireObject, _ info: AdminTableInfo, into statement: inout BoundStatement
     ) throws -> String {
         var parts: [String] = []
         for key in info.primaryKey {
@@ -1104,12 +1104,12 @@ extension AdminDatabaseArea {
             }
         }
 
-        let pk = change.pk ?? JSObject()
+        let pk = change.pk ?? WireObject()
         var statement = BoundStatement(sql: "", arguments: [], literals: [])
 
         switch change.operation {
         case .insert:
-            let values = change.values ?? JSObject()
+            let values = change.values ?? WireObject()
             // Only columns present in the catalog survive this filter, so every column
             // lookup below hits.
             let names = values.keys.filter { info.storage[$0] != nil }
@@ -1133,7 +1133,7 @@ extension AdminDatabaseArea {
             statement.sql = "INSERT INTO \(tbl) (\(columnList)) VALUES (\(placeholders)) RETURNING *"
             return statement
         case .update:
-            let set = change.set ?? JSObject()
+            let set = change.set ?? WireObject()
             let names = set.keys.filter { info.storage[$0] != nil }
             if names.isEmpty {
                 throw BackendHTTPError.validation("Update #\(index) has no changed columns")
@@ -1162,7 +1162,7 @@ extension AdminDatabaseArea {
             statement.sql = "DELETE FROM \(tbl) WHERE \(keyWhere)"
             return statement
         case nil:
-            throw BackendHTTPError.validation("Unknown op: \(change.op.javaScriptString)")
+            throw BackendHTTPError.validation("Unknown op: \(change.op.wireString)")
         }
     }
 
@@ -1188,7 +1188,7 @@ extension AdminDatabaseArea {
     /// columns must be in `pk` for update and delete.
     static func validateChange(_ change: AdminChange, _ info: AdminTableInfo, index: Int) throws {
         if change.operation == .update || change.operation == .delete {
-            let pk = change.pk ?? JSObject()
+            let pk = change.pk ?? WireObject()
             for key in info.primaryKey where !pk.has(key) {
                 throw BackendHTTPError.validation(
                     "Change #\(index) is missing primary-key column \"\(key)\"")
@@ -1202,10 +1202,10 @@ extension AdminDatabaseArea {
 extension AdminDatabaseArea {
     /// `xminText`: the token arrives as the text the rows read returned; anything else
     /// is stringified defensively.
-    static func xminText(_ value: JSValue?) -> String {
+    static func xminText(_ value: WireValue?) -> String {
         switch value {
         case .string(let text)?: return text
-        case .number(let number)?: return SQLArguments.javaScriptText(number)
+        case .number(let number)?: return SQLArguments.wireText(number)
         default: return value?.jsonText ?? "undefined"
         }
     }
@@ -1253,7 +1253,7 @@ extension AdminDatabaseArea {
             status: 409, code: "CONFLICT", message: message,
             details: .object([
                 "table": .string(table),
-                "pk": (change.pk ?? JSObject()).envelopeValue,
+                "pk": (change.pk ?? WireObject()).envelopeValue,
                 "index": .int(index),
             ]))
     }
@@ -1276,7 +1276,7 @@ extension AdminDatabaseArea {
 
         let tbl = quoteIdent(table)
         var lock = BoundStatement(sql: "", arguments: [], literals: [])
-        let pkWhere = try primaryKeyWhere(change.pk ?? JSObject(), info, into: &lock)
+        let pkWhere = try primaryKeyWhere(change.pk ?? WireObject(), info, into: &lock)
         guard
             let current = try session.row(
                 "SELECT \(rowVersionSql(info.columns)) AS __xmin FROM \(tbl) WHERE \(pkWhere)",
@@ -1295,14 +1295,14 @@ extension AdminDatabaseArea {
         if change.operation == .delete {
             let answer: [String: JSONValue] = [
                 "op": .string("delete"),
-                "pk": (change.pk ?? JSObject()).envelopeValue,
+                "pk": (change.pk ?? WireObject()).envelopeValue,
             ]
             return .object(answer)
         }
         let after = try readBack(session, table, row, info)
         let answer: [String: JSONValue] = [
             "op": .string("update"),
-            "pk": (change.pk ?? JSObject()).envelopeValue,
+            "pk": (change.pk ?? WireObject()).envelopeValue,
             "after": after ?? .null,
         ]
         return .object(answer)
@@ -1331,7 +1331,7 @@ extension AdminDatabaseArea {
             try validateChange(change, info, index: index)
             let statement = try buildMutationSql(safeTable, change, info, index: index)
             previews.append(
-                (change.operation?.rawValue ?? change.op.javaScriptString, renderPreview(statement)))
+                (change.operation?.rawValue ?? change.op.wireString, renderPreview(statement)))
         }
 
         if dryRun {
@@ -1410,7 +1410,7 @@ extension AdminDatabaseArea {
         for (index, unit) in units.enumerated() {
             guard index + 1 < units.count, magnitude(size) >= unit.limit else {
                 if unit.round { size = truncatingHalfUp(size) }
-                return "\(SQLArguments.javaScriptText(Double(size))) \(unit.name)"
+                return "\(SQLArguments.wireText(Double(size))) \(unit.name)"
             }
             let next = units[index + 1]
             let shift = (next.bits - unit.bits) - (next.round ? 1 : 0) + (unit.round ? 1 : 0)
@@ -1623,7 +1623,7 @@ extension AdminDatabaseArea {
 enum AdminVacuumBody {
     /// The schema's own issues, joined with `"; "`: a non-string `table`, and a length
     /// check that runs whenever the value has one.
-    static func validate(_ body: JSValue) throws {
+    static func validate(_ body: WireValue) throws {
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(SplitsArea.expectedObject(body))
         }
@@ -1644,12 +1644,12 @@ enum AdminVacuumBody {
             throw BackendHTTPError.validation(issues.joined(separator: "; "))
         default:
             throw BackendHTTPError.validation(
-                "table: Invalid input: expected string, received \(table.zodTypeName)")
+                "table: Invalid input: expected string, received \(table.validationTypeName)")
         }
     }
 
     /// The body's `table`, null and absent both reading as "the whole file".
-    static func table(_ body: JSValue) -> String? {
+    static func table(_ body: WireValue) -> String? {
         guard case .object(let object) = body, case .string(let name)? = object["table"] else {
             return nil
         }
@@ -1661,33 +1661,33 @@ enum AdminVacuumBody {
 /// anything but a real boolean is rejected, so a truthy string never commits a batch the
 /// caller meant to preview.
 enum AdminMutateBody {
-    static let schema: Zod = Zod.looseObject([
+    static let schema: ValidationSchema = ValidationSchema.looseObject([
         (
             "changes",
-            Zod.arrayOf(
-                Zod.looseObject([
-                    ("op", Zod.enumeration(["insert", "update", "delete"])),
-                    ("values", Zod.record(key: .string, value: .unknown, partial: false).optional),
-                    ("set", Zod.record(key: .string, value: .unknown, partial: false).optional),
-                    ("pk", Zod.record(key: .string, value: .unknown, partial: false).optional),
+            ValidationSchema.arrayOf(
+                ValidationSchema.looseObject([
+                    ("op", ValidationSchema.enumeration(["insert", "update", "delete"])),
+                    ("values", ValidationSchema.record(key: .string, value: .unknown, partial: false).optional),
+                    ("set", ValidationSchema.record(key: .string, value: .unknown, partial: false).optional),
+                    ("pk", ValidationSchema.record(key: .string, value: .unknown, partial: false).optional),
                     ("xmin", xminSchema.optional),
                 ]))
         ),
-        ("dryRun", Zod.boolean.optional),
+        ("dryRun", ValidationSchema.boolean.optional),
     ])
 
     /// `z.union([z.string(), z.number()])`: the token the rows read returned, as text or
     /// as a number. zod's own union message is not corpus-pinned (no mutation ever sent
     /// another type); the union's shape keeps the route's acceptance.
-    static let xminSchema = Zod.checked(.unknown, [
-        ZodCheck(when: nil) { value in
+    static let xminSchema = ValidationSchema.checked(.unknown, [
+        ValidationCheck(when: nil) { value in
             switch value {
             case nil, .string?, .number?: return []
             default:
                 return [
-                    ZodIssue(
+                    ValidationIssue(
                         message: "Invalid input: expected string, received "
-                            + (value?.zodTypeName ?? "undefined"),
+                            + (value?.validationTypeName ?? "undefined"),
                         continues: true)
                 ]
             }
@@ -1695,7 +1695,7 @@ enum AdminMutateBody {
     ])
 
     /// The parsed body: the changes with their raw maps, and `dryRun === true`.
-    static func parse(_ body: JSValue) throws -> ([AdminChange], Bool) {
+    static func parse(_ body: WireValue) throws -> ([AdminChange], Bool) {
         switch schema.parse(body) {
         case .failure(let failure):
             throw BackendHTTPError.validation(failure.message)
@@ -1720,7 +1720,7 @@ enum AdminMutateBody {
         }
     }
 
-    private static func objectValue(_ value: JSValue) -> JSObject? {
+    private static func objectValue(_ value: WireValue) -> WireObject? {
         if case .object(let map) = value { return map }
         return nil
     }

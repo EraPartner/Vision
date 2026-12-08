@@ -80,9 +80,9 @@ enum ImportInterop {
     // MARK: Text
 
     /// `cellText(value)` of `services/cellText.ts`: `String(value ?? "")`.
-    static func cellText(_ value: JSValue?) -> String {
+    static func cellText(_ value: WireValue?) -> String {
         guard let value, value != .null else { return "" }
-        return value.javaScriptString
+        return value.wireString
     }
 
     /// `value.replace(/\s/g, " ").trim()`: how the adapters read a header name.
@@ -118,7 +118,7 @@ enum ImportInterop {
 
     /// `toDecimal(value)` for a value read from stored JSON: a number, numeric text, or
     /// nullish (zero). `decimal.js` refuses anything else.
-    static func decimal(_ value: JSValue?) throws -> PrecisionDecimal {
+    static func decimal(_ value: WireValue?) throws -> PrecisionDecimal {
         switch value {
         case nil, .null?: return .zero
         case .string(let text)?: return try PrecisionDecimal.from(text)

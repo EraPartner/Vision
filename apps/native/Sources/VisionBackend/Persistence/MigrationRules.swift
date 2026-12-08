@@ -364,7 +364,7 @@ public enum SQLBooleanInput {
     }
 
     /// A bound JSON value: a boolean stays, `null` is no value, a number is read as its text.
-    static func read(_ value: JSValue?) throws -> Bool? {
+    static func read(_ value: WireValue?) throws -> Bool? {
         switch value {
         case nil, .null?: return nil
         case .bool(let flag)?: return flag

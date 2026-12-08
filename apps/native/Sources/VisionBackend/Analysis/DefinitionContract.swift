@@ -43,10 +43,10 @@ enum DefinitionContract {
         let version: Int
         let name: String
         let workspace: String
-        let querySpec: JSValue
-        let parameters: JSValue?
-        let formulas: JSValue?
-        let assumptions: JSValue?
+        let querySpec: WireValue
+        let parameters: WireValue?
+        let formulas: WireValue?
+        let assumptions: WireValue?
     }
 
     /// `buildDefinition`: the compiled query as the contract document. Throws the
@@ -144,7 +144,7 @@ enum DefinitionContract {
                 return JSONValue.object([
                     "id": .string(id),
                     // `column.label || column.id`.
-                    "label": .string(keys["label"].isTruthy ? (keys["label"] ?? .null).javaScriptString : id),
+                    "label": .string(keys["label"].isTruthy ? (keys["label"] ?? .null).wireString : id),
                     "type": .string(keys["type"]?.stringValue ?? "string"),
                     "nullable": .bool(keys["nullable"] != .bool(false)),
                 ])
@@ -166,7 +166,7 @@ enum DefinitionContract {
                     Input(
                         definitionId: "\(input.definitionId):visual-origin", version: input.version,
                         name: "\(input.name) visual origin", workspace: input.workspace,
-                        querySpec: .object(JSObject([("mode", .string("visual")), ("plan", visualOrigin)])),
+                        querySpec: .object(WireObject([("mode", .string("visual")), ("plan", visualOrigin)])),
                         parameters: input.parameters, formulas: nil, assumptions: nil),
                     timezone: timezone, today: today)
                 sqlSource["visualOrigin"] = origin["source"] ?? .null
@@ -178,7 +178,7 @@ enum DefinitionContract {
         for formula in input.formulas?.arrayValue ?? [] {
             guard case .object(let keys) = formula, let id = keys["id"]?.stringValue else { continue }
             // `formula.label || formula.id`.
-            let label = keys["label"].isTruthy ? (keys["label"] ?? .null).javaScriptString : id
+            let label = keys["label"].isTruthy ? (keys["label"] ?? .null).wireString : id
             let resultType = keys["resultType"]?.stringValue ?? "decimal"
             var calculation: [String: JSONValue] = [
                 "id": .string(id), "label": .string(label), "kind": .string("formula"),
@@ -240,7 +240,7 @@ enum DefinitionContract {
     }
 
     /// `standardParameters`: the four reporting parameters with the request's defaults.
-    private static func standardParameters(_ parameters: JSValue?, timezone: String, today: String) -> [JSONValue] {
+    private static func standardParameters(_ parameters: WireValue?, timezone: String, today: String) -> [JSONValue] {
         func parameter(_ id: String, _ label: String, _ type: String, _ fallback: String) -> JSONValue {
             let value = parameters?.objectValue?[id]?.stringValue ?? fallback
             return .object([
@@ -278,7 +278,7 @@ enum DefinitionContract {
 
         /// The issue as `JSON.stringify(issues, null, 2)` renders it inside the array.
         var body: String {
-            func quoted(_ text: String) -> String { JSValue.string(text).jsonText }
+            func quoted(_ text: String) -> String { WireValue.string(text).jsonText }
             var entries: [(key: String, value: String)] = []
             if let origin { entries.append(("origin", quoted(origin))) }
             entries.append(("code", quoted(code)))

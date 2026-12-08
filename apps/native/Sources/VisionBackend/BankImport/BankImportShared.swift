@@ -22,13 +22,13 @@ struct ParsedBankTransaction: Equatable, Sendable {
     var sourceReference: Optional<String?> = nil
     var bankSequence: Optional<String?> = nil
 
-    var jsonValue: JSValue {
-        func text(_ value: String?) -> JSValue { value.map(JSValue.string) ?? .null }
-        var out = JSObject([
+    var jsonValue: WireValue {
+        func text(_ value: String?) -> WireValue { value.map(WireValue.string) ?? .null }
+        var out = WireObject([
             ("day", .number(Double(day))),
             ("bankAccount", .string(bankAccount)), ("recipient", .string(recipient)), ("memo", .string(memo)),
             ("amount", .number(amount)), ("currency", text(currency)),
-            ("balance", balance.map(JSValue.number) ?? .null), ("recipientAccount", text(recipientAccount)),
+            ("balance", balance.map(WireValue.number) ?? .null), ("recipientAccount", text(recipientAccount)),
             ("recipientAddress", text(recipientAddress)), ("recipientBankName", text(recipientBankName)),
             ("comment", text(comment)), ("rawData", .string(rawData)),
         ])
@@ -46,11 +46,11 @@ struct ParsedBankTransactions: Equatable, Sendable {
     var excluded: Int?
     var issues: [String]?
 
-    var jsonValue: JSValue {
-        var out = JSObject([("rows", .array(rows.map(\.jsonValue)))])
+    var jsonValue: WireValue {
+        var out = WireObject([("rows", .array(rows.map(\.jsonValue)))])
         if let skipped { out["skipped"] = .number(Double(skipped)) }
         if let excluded { out["excluded"] = .number(Double(excluded)) }
-        if let issues { out["issues"] = .array(issues.map(JSValue.string)) }
+        if let issues { out["issues"] = .array(issues.map(WireValue.string)) }
         return .object(out)
     }
 }
@@ -351,7 +351,7 @@ enum BankImportText {
     enum NumberFormat: String, Sendable { case auto, decimalDot = "decimal_dot", decimalComma = "decimal_comma" }
 
     /// `normalizeCsvNumberFormat(value)`; nil is an absent setting.
-    static func numberFormat(_ value: JSValue?) throws -> NumberFormat {
+    static func numberFormat(_ value: WireValue?) throws -> NumberFormat {
         guard let value else { return .auto }
         guard case .string(let name) = value, let format = NumberFormat(rawValue: name) else {
             throw StatementImportError.validation("number_format must be auto, decimal_dot or decimal_comma")

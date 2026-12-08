@@ -118,7 +118,7 @@ enum ImportBatchesArea {
                 DELETE FROM transactions
                  WHERE import_batch_id = ? AND id IN (SELECT value FROM json_each(?)) RETURNING id
                 """,
-                [.integer(Int64(id)), .text(JSValue.array(targets.map { .int($0) }).jsonText)]).count
+                [.integer(Int64(id)), .text(WireValue.array(targets.map { .int($0) }).jsonText)]).count
 
             // Auto-created recipients the batch no longer needs: referenced by its staging
             // rows, born during the import window, referenced by nothing else.
@@ -142,7 +142,7 @@ enum ImportBatchesArea {
             ).map { Int(try $0.int64("id")) }
             var recipientsRemoved = 0
             if !orphans.isEmpty {
-                let anyOrphan = JSValue.array(orphans.map { .int($0) }).jsonText
+                let anyOrphan = WireValue.array(orphans.map { .int($0) }).jsonText
                 _ = try session.rows(
                     "DELETE FROM recipient_bank_accounts WHERE recipient_id IN (SELECT value FROM json_each(?)) RETURNING recipient_id",
                     [.text(anyOrphan)])
@@ -183,7 +183,7 @@ enum ImportBatchesArea {
             SELECT 1 AS linked FROM planned_transaction_executions
              WHERE executed_transaction_id IN (SELECT value FROM json_each(?)) LIMIT 1
             """,
-            [.text(JSValue.array(targets.map { .int($0) }).jsonText)])
+            [.text(WireValue.array(targets.map { .int($0) }).jsonText)])
         if linked != nil {
             throw BackendHTTPError.conflict(
                 "A selected transaction is linked to a planned payment. Remove that planned payment explicitly before deleting the transaction")

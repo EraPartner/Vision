@@ -93,20 +93,20 @@ typealias LedgerTransactionID = IntIdentifier<LedgerTransactionIDTag>
 /// `custom_config` as a column read returns it (`storedBatchConfigSchema`): the object stage
 /// writes, or the JSON text older rows hold.
 enum StoredBatchConfig: Equatable, Sendable {
-    case object(JSObject)
+    case object(WireObject)
     case text(String)
 
     /// `batchConfigFields`: the object itself, and no fields for a JSON string.
-    var fields: JSObject {
+    var fields: WireObject {
         if case .object(let object) = self { return object }
-        return JSObject()
+        return WireObject()
     }
 
     /// `storedConfigObject`: the object, or the object its text parses to, else no keys.
-    var parsedObject: JSObject {
+    var parsedObject: WireObject {
         switch self {
         case .object(let object): return object
-        case .text(let text): return JSValue.parse(text)?.objectValue ?? JSObject()
+        case .text(let text): return WireValue.parse(text)?.objectValue ?? WireObject()
         }
     }
 }
@@ -124,7 +124,7 @@ extension Optional where Wrapped == StoredBatchConfig {
     }
 
     /// `batchConfigFields(config)?.source_columns` when it is an array.
-    var sourceColumns: [JSValue]? {
+    var sourceColumns: [WireValue]? {
         guard case .array(let columns)? = self?.fields["source_columns"] else { return nil }
         return columns
     }
@@ -188,8 +188,8 @@ struct ReconciliationSourceRow: CrossFormatSource, Equatable, Sendable {
     var sourceRecordHash: String?
     var dedupFingerprint: String?
     var dedupFingerprintVersion: Int?
-    var assetTransferDetails: JSObject?
-    var assetAdjustmentDetails: JSObject?
+    var assetTransferDetails: WireObject?
+    var assetAdjustmentDetails: WireObject?
     var investmentID: InvestmentID?
     var resolvedInvestmentID: InvestmentID?
     var userOverrideInvestmentID: InvestmentID?

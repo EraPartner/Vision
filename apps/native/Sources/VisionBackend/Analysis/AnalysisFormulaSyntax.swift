@@ -36,9 +36,9 @@ struct AnalysisFormulaError: Error, Equatable, Sendable {
     let code: Code
     let message: String
     /// `formulaId`: the formula's `id` as the request stated it, when the error names one.
-    var formula: JSValue?
+    var formula: WireValue?
 
-    init(_ code: Code, _ message: String, formula: JSValue? = nil) {
+    init(_ code: Code, _ message: String, formula: WireValue? = nil) {
         self.code = code
         self.message = message
         self.formula = formula
@@ -187,7 +187,7 @@ enum FormulaParser {
     /// `tokenize`: the sticky pattern
     /// `\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*")|([A-Za-z_][A-Za-z0-9_.]*)|(<=|>=|!=|==|[()+\-*/<>,]))`
     /// over UTF-16 code units, so positions in messages are JavaScript string positions.
-    private static func tokenize(_ source: JSValue?) throws -> [Token] {
+    private static func tokenize(_ source: WireValue?) throws -> [Token] {
         guard case .string(let expression)? = source, !TextWhitespace.trim(expression).isEmpty else {
             throw AnalysisFormulaError(.emptyExpression, "Formula expression is required")
         }
@@ -231,7 +231,7 @@ enum FormulaParser {
                 guard closed else { throw invalid }
                 let literal = text(units[position...end])
                 // `JSON.parse(match[2])`
-                guard case .string(let value)? = JSValue.parse(literal) else {
+                guard case .string(let value)? = WireValue.parse(literal) else {
                     throw FormulaStringLiteralError(literal: literal)
                 }
                 tokens.append(.string(value))
@@ -361,7 +361,7 @@ enum FormulaParser {
     }
 
     /// `parseExpression(source)`.
-    static func parse(_ source: JSValue?) throws -> FormulaExpression {
+    static func parse(_ source: WireValue?) throws -> FormulaExpression {
         var cursor = Cursor(tokens: try tokenize(source))
         let expression = try cursor.comparison()
         guard cursor.peek == .end else {

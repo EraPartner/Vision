@@ -88,7 +88,7 @@ final class JavaScriptRegExp: @unchecked Sendable {
     /// valid date, false for an Invalid Date, as the system JavaScriptCore parses it. Bun's
     /// parser is more lenient on some forms (`SavedChartsArea.dateIsValid` covers the
     /// date-only text).
-    func dateIsValid(_ value: JSValue?) -> Bool {
+    func dateIsValid(_ value: WireValue?) -> Bool {
         withEngine { engine in
             let script = "visionDateValid(\(value.map { $0.jsonText } ?? "undefined"))"
             return engine.context.evaluateScript(script)?.toBool() ?? false

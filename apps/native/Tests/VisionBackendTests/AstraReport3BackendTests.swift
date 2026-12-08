@@ -31,8 +31,8 @@ import VisionNativeCore
             + " '00000000-0000-4000-8000-00000000000\(id)')"
     }
 
-    static func json(_ text: String) throws -> JSValue {
-        try #require(JSValue.parse(Data(text.utf8)))
+    static func json(_ text: String) throws -> WireValue {
+        try #require(WireValue.parse(Data(text.utf8)))
     }
 
     // MARK: - Portfolio transactions

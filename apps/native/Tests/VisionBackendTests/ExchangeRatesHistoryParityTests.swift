@@ -15,14 +15,14 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func object(_ entries: [(String, JSValue)]) -> JSValue {
-        .object(JSObject(entries))
+    private static func object(_ entries: [(String, WireValue)]) -> WireValue {
+        .object(WireObject(entries))
     }
 
     /// One recorded day entry of a by-date map.
-    private static func days(_ value: JSValue?) -> JSObject {
-        guard let value, case .array(let items) = value else { return JSObject() }
-        var byDate = JSObject()
+    private static func days(_ value: WireValue?) -> WireObject {
+        guard let value, case .array(let items) = value else { return WireObject() }
+        var byDate = WireObject()
         for item in items {
             guard case .array(let cells) = item, let date = cells.first?.stringValue,
                 let rates = cells.count > 1 ? cells[1].objectValue : nil
@@ -33,21 +33,21 @@ import Testing
     }
 
     /// One recorded operation, answered by the Swift counterpart of the TypeScript rule.
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
-        func input(_ index: Int) -> JSValue { at(index) ?? .null }
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
+        func input(_ index: Int) -> WireValue { at(index) ?? .null }
         do {
             switch name {
             case "parseHistorical":
                 let byDate = ExchangeRatesArea.parseEcbHistoricalXml(input(1).stringValue ?? "")
-                return .array(byDate.entries.map { (date, rates) -> JSValue in
-                    .array([.string(date), .array((rates.objectValue ?? JSObject()).entries.map { .array([.string($0.0), $0.1]) })])
+                return .array(byDate.entries.map { (date, rates) -> WireValue in
+                    .array([.string(date), .array((rates.objectValue ?? WireObject()).entries.map { .array([.string($0.0), $0.1]) })])
                 })
             case "normalizeDate":
-                return ExchangeRatesArea.normalizeDateInput(input(1)).map(JSValue.string) ?? .null
+                return ExchangeRatesArea.normalizeDateInput(input(1)).map(WireValue.string) ?? .null
             case "onOrBefore":
-                let lookback = at(4).map { Int($0.javaScriptNumber) } ?? 7
+                let lookback = at(4).map { Int($0.wireNumber) } ?? 7
                 return try ExchangeRatesArea.rateOnOrBefore(
                     days(at(1)), currency: input(2).stringValue ?? "", date: input(3).stringValue ?? "",
                     maxLookbackDays: lookback
@@ -68,7 +68,7 @@ import Testing
                     else { continue }
                     index.append((currency, points.compactMap { point in
                         guard case .array(let pair) = point, let date = pair.first?.stringValue,
-                            let rate = pair.count > 1 ? pair[1].javaScriptNumber : nil
+                            let rate = pair.count > 1 ? pair[1].wireNumber : nil
                         else { return nil }
                         return ExchangeRatesArea.HistoricalRatePoint(date: date, rate: rate)
                     }))

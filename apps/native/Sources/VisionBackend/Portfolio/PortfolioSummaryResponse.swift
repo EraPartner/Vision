@@ -437,7 +437,7 @@ enum PortfolioSummaryResponse {
 
     /// `String(c.account_id ?? "null")`.
     static func accountKey(_ id: Double?) -> String {
-        id.map { SQLArguments.javaScriptText($0) } ?? "null"
+        id.map { SQLArguments.wireText($0) } ?? "null"
     }
 
     static func aggregate(

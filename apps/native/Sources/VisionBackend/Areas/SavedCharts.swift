@@ -41,7 +41,7 @@ struct SavedChartRow: Equatable, Sendable {
 
     /// `memberIds`' `json_group_array` answer, as the driver parses it into numbers.
     static func memberIds(_ json: String) -> [Int] {
-        guard case .array(let items)? = JSValue.parse(json) else { return [] }
+        guard case .array(let items)? = WireValue.parse(json) else { return [] }
         return items.compactMap { item -> Int? in
             if case .number(let number) = item, number == number.rounded() {
                 return Int(number)
@@ -91,7 +91,7 @@ enum SavedChartsArea {
             }
         }
         backend.serve(OpenAPIOperations.CreateSavedChart.self) { request in
-            let input = try SavedChartsArea.createInput(try RequestBody.parseJavaScript(request.body))
+            let input = try SavedChartsArea.createInput(try RequestBody.parseWire(request.body))
             return try await database.run { session in
                 do {
                     return try SavedChartsArea.create(session, input)
@@ -102,7 +102,7 @@ enum SavedChartsArea {
         }
         backend.serve(OpenAPIOperations.UpdateSavedChart.self) { request in
             let id = try SplitsArea.pathId(request)
-            let input = try SavedChartsArea.updateInput(try RequestBody.parseJavaScript(request.body))
+            let input = try SavedChartsArea.updateInput(try RequestBody.parseWire(request.body))
             return try await database.run { session in
                 do {
                     return try SavedChartsArea.update(session, id: id, input: input)
@@ -173,28 +173,28 @@ enum SavedChartsArea {
         var allTags: Bool?
         var chartVariant: String?
         var timeBucket: String?
-        var dateRangeStart: JSValue?
-        var dateRangeEnd: JSValue?
+        var dateRangeStart: WireValue?
+        var dateRangeEnd: WireValue?
     }
 
     /// `intArrayField`: `validateIntArray`, scalar input wrapped to an array.
-    static func intArrayField(_ field: String) -> Zod {
-        Zod.transform(.unknown) { value, issues in
-            let items: [JSValue?]
+    static func intArrayField(_ field: String) -> ValidationSchema {
+        ValidationSchema.transform(.unknown) { value, issues in
+            let items: [WireValue?]
             if case .array(let list)? = value {
                 items = list
             } else {
                 items = [value]
             }
-            var ids: [JSValue] = []
+            var ids: [WireValue] = []
             for item in items {
                 guard let item else {
-                    issues.append(ZodIssue(message: "\(field) contains invalid value: undefined"))
+                    issues.append(ValidationIssue(message: "\(field) contains invalid value: undefined"))
                     return nil
                 }
                 guard let id = RequestID.valid(item) else {
                     issues.append(
-                        ZodIssue(message: "\(field) contains invalid value: \(item.javaScriptString)"))
+                        ValidationIssue(message: "\(field) contains invalid value: \(item.wireString)"))
                     return nil
                 }
                 ids.append(.number(id))
@@ -206,12 +206,12 @@ enum SavedChartsArea {
     /// `dateField`: null and "" clear the bound, a value `new Date` cannot parse is an
     /// issue, and any other value passes through untouched (the repository has always
     /// received the raw shape).
-    static func dateField(_ field: String) -> Zod {
-        Zod.transform(.unknown) { value, issues in
+    static func dateField(_ field: String) -> ValidationSchema {
+        ValidationSchema.transform(.unknown) { value, issues in
             if case .null? = value { return .null }
             if case .string("")? = value { return .null }
             guard dateIsValid(value) else {
-                issues.append(ZodIssue(message: "Invalid date for \"\(field)\""))
+                issues.append(ValidationIssue(message: "Invalid date for \"\(field)\""))
                 return nil
             }
             return value
@@ -223,7 +223,7 @@ enum SavedChartsArea {
     /// any day 1-31 of a real month, rolling the overflow (`"2025-02-30"` is 2 March),
     /// where the system engine answers Invalid Date. That form is decided here; every
     /// other value goes to the engine.
-    static func dateIsValid(_ value: JSValue?) -> Bool {
+    static func dateIsValid(_ value: WireValue?) -> Bool {
         if case .string(let text)? = value {
             let bytes = Array(TextWhitespace.trim(text).utf8)
             if bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
@@ -238,12 +238,12 @@ enum SavedChartsArea {
 
     /// `nameField`: the custom message for a missing value, a non-string or blank text,
     /// then the trimmed value.
-    static func nameField(_ message: String) -> Zod {
-        Zod.transform(.errored(Zod.string, message)) { value, issues in
+    static func nameField(_ message: String) -> ValidationSchema {
+        ValidationSchema.transform(.errored(ValidationSchema.string, message)) { value, issues in
             guard case .string(let text)? = value else { return value }
             let trimmed = TextWhitespace.trim(text)
             if trimmed.isEmpty {
-                issues.append(ZodIssue(message: message))
+                issues.append(ValidationIssue(message: message))
                 return nil
             }
             return .string(trimmed)
@@ -251,18 +251,18 @@ enum SavedChartsArea {
     }
 
     /// `enumField`: the custom message for every issue of the enum.
-    static func enumField(_ field: String, _ values: [String]) -> Zod {
+    static func enumField(_ field: String, _ values: [String]) -> ValidationSchema {
         .errored(.enumeration(values), "\"\(field)\" must be one of: \(values.joined(separator: ", "))")
     }
 
     /// `boolField`: the custom message for a non-boolean.
-    static func boolField(_ field: String) -> Zod {
+    static func boolField(_ field: String) -> ValidationSchema {
         .errored(.boolean, "\"\(field)\" must be a boolean")
     }
 
     /// `assertValidCombination`, the cross-field rule of `createChartSchema` and
     /// `updateChartSchema`.
-    static func assertValidCombination(_ value: JSValue?, _ issues: inout [ZodIssue]) {
+    static func assertValidCombination(_ value: WireValue?, _ issues: inout [ValidationIssue]) {
         guard case .object(let object)? = value else { return }
         guard let chartType = object["chartType"]?.stringValue, let chartVariant = object["chartVariant"]?.stringValue
         else { return }
@@ -270,12 +270,12 @@ enum SavedChartsArea {
             .contains("\(chartType):\(chartVariant)")
         {
             issues.append(
-                ZodIssue(message: "Invalid combination: chartType=\"\(chartType)\" with chartVariant=\"\(chartVariant)\""))
+                ValidationIssue(message: "Invalid combination: chartType=\"\(chartType)\" with chartVariant=\"\(chartVariant)\""))
         }
     }
 
-    /// `createChartSchema` (`.default`s resolved by the engine), as one `Zod`.
-    static let createSchema = Zod
+    /// `createChartSchema` (`.default`s resolved by the engine), as one `ValidationSchema`.
+    static let createSchema = ValidationSchema
         .object(
             [
                 ("name", nameField("Missing or invalid \"name\"")),
@@ -293,13 +293,13 @@ enum SavedChartsArea {
                 ("dateRangeEnd", dateField("dateRangeEnd")),
             ], .strip)
         .check(.superRefine { value in
-            var issues: [ZodIssue] = []
+            var issues: [ValidationIssue] = []
             assertValidCombination(value, &issues)
             return issues
         })
 
     /// `updateChartSchema`.
-    static let updateSchema = Zod
+    static let updateSchema = ValidationSchema
         .object(
             [
                 ("name", nameField("Invalid \"name\"").optional),
@@ -316,24 +316,24 @@ enum SavedChartsArea {
                 ("dateRangeEnd", dateField("dateRangeEnd")),
             ], .strip)
         .check(.superRefine { value in
-            var issues: [ZodIssue] = []
+            var issues: [ValidationIssue] = []
             assertValidCombination(value, &issues)
             return issues
         })
 
     /// `parseInput(createChartSchema, req.body)`: the parsed object, with the 400 message
     /// of `formatZodIssues` (`path: message`, joined by `"; "`).
-    static func createInput(_ value: JSValue?) throws -> ChartInput {
+    static func createInput(_ value: WireValue?) throws -> ChartInput {
         input(try parse(createSchema, value))
     }
 
-    static func updateInput(_ value: JSValue?) throws -> ChartInput {
+    static func updateInput(_ value: WireValue?) throws -> ChartInput {
         input(try parse(updateSchema, value))
     }
 
     /// `parseInput`: the parsed value, or the 400 of `formatZodIssues`.
-    static func parse(_ schema: Zod, _ value: JSValue?) throws -> JSValue? {
-        let payload = schema.run(ZodPayload(value: value))
+    static func parse(_ schema: ValidationSchema, _ value: WireValue?) throws -> WireValue? {
+        let payload = schema.run(ValidationPayload(value: value))
         guard payload.issues.isEmpty else {
             throw BackendHTTPError.validation(payload.issues.map(\.formatted).joined(separator: "; "))
         }
@@ -342,7 +342,7 @@ enum SavedChartsArea {
 
     /// The parsed object as the `SavedChartInput` the repository takes: only keys the
     /// schema emitted, undefined ones absent.
-    static func input(_ value: JSValue?) -> ChartInput {
+    static func input(_ value: WireValue?) -> ChartInput {
         guard case .object(let object)? = value else { return ChartInput() }
         var input = ChartInput()
         input.name = object["name"]?.stringValue
@@ -360,7 +360,7 @@ enum SavedChartsArea {
         return input
     }
 
-    static func idList(_ value: JSValue?) -> [Int] {
+    static func idList(_ value: WireValue?) -> [Int] {
         guard case .array(let items)? = value else { return [] }
         return items.compactMap { item in
             if case .number(let number) = item, number == number.rounded() { return Int(number) }
@@ -372,7 +372,7 @@ enum SavedChartsArea {
     /// through PostgreSQL's date input (`ts_date`, so a timestamp keeps its written date
     /// and an out-of-range day is the 22008 500), a number bound raw (the column's type
     /// check answers the 500), null as null.
-    static func dateValue(_ value: JSValue?) -> (placeholder: String, value: SQLValue) {
+    static func dateValue(_ value: WireValue?) -> (placeholder: String, value: SQLValue) {
         switch value {
         case .string(let text)?: return ("ts_date(?)", .text(text))
         case .number(let number)?: return ("?", .real(number))

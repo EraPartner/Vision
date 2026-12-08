@@ -49,8 +49,8 @@ struct AiChatService {
         }
 
         /// The row as the SSE frames write it: the repository's column order.
-        var wire: JSObject {
-            var object = JSObject()
+        var wire: WireObject {
+            var object = WireObject()
             object["id"] = .string(id)
             object["title"] = .string(title)
             object["model"] = .string(model)
@@ -77,7 +77,7 @@ struct AiChatService {
         var userMessage: AiChatRepository.Message
         var toolMessages: [AiChatRepository.Message]
         var assistantMessage: AiChatRepository.Message
-        var usage: JSObject
+        var usage: WireObject
         var iterations: Int
     }
 
@@ -89,7 +89,7 @@ struct AiChatService {
         /// One non-empty delta of the assistant's answer.
         case token(String)
         /// A tool the model (or the pre-call) is about to run, with its object arguments.
-        case toolCall(name: String, args: JSValue)
+        case toolCall(name: String, args: WireValue)
         /// The persisted tool row with the tool's result.
         case toolResult(AiChatRepository.Message)
 
@@ -104,14 +104,14 @@ struct AiChatService {
         }
 
         /// The SSE data payload the route writes.
-        var wirePayload: JSValue {
+        var wirePayload: WireValue {
             switch self {
             case .userMessage(let message), .toolResult(let message):
-                return .object(JSObject([("message", .object(message.wire()))]))
+                return .object(WireObject([("message", .object(message.wire()))]))
             case .token(let delta):
                 return .string(delta)
             case .toolCall(let name, let args):
-                return .object(JSObject([("name", .string(name)), ("args", args)]))
+                return .object(WireObject([("name", .string(name)), ("args", args)]))
             }
         }
     }
@@ -347,7 +347,7 @@ struct AiChatService {
 
         var toolMessages: [AiChatRepository.Message] = []
         var iterations = 0
-        var lastUsage = JSObject()
+        var lastUsage = WireObject()
         lastUsage["evalCount"] = .null
         lastUsage["promptEvalCount"] = .null
         lastUsage["totalDurationMs"] = .null
@@ -396,10 +396,10 @@ struct AiChatService {
                     status: error.code == "ABORTED" ? 499 : 502)  // lint:allow string-literal-compare the Ollama client error code literal
             }
 
-            var usage = JSObject()
-            usage["evalCount"] = response.evalCount.map { JSValue.number($0) } ?? .null
-            usage["promptEvalCount"] = response.promptEvalCount.map { JSValue.number($0) } ?? .null
-            usage["totalDurationMs"] = response.totalDurationMs.map { JSValue.number($0) } ?? .null
+            var usage = WireObject()
+            usage["evalCount"] = response.evalCount.map { WireValue.number($0) } ?? .null
+            usage["promptEvalCount"] = response.promptEvalCount.map { WireValue.number($0) } ?? .null
+            usage["totalDurationMs"] = response.totalDurationMs.map { WireValue.number($0) } ?? .null
             lastUsage = usage
 
             if response.toolCalls.isEmpty {
@@ -431,11 +431,11 @@ struct AiChatService {
             for rawCall in response.toolCalls {
                 let (name, rawArgs) = Self.normalizeToolCall(rawCall)
                 guard let name else { continue }
-                let argsRecord: JSValue
+                let argsRecord: WireValue
                 if case .object = rawArgs ?? .null {
-                    argsRecord = rawArgs ?? .object(JSObject())
+                    argsRecord = rawArgs ?? .object(WireObject())
                 } else {
-                    argsRecord = .object(JSObject())
+                    argsRecord = .object(WireObject())
                 }
                 await onEvent?(.toolCall(name: name, args: argsRecord))
                 let dispatched = await AiChatTools.dispatch(
@@ -477,9 +477,9 @@ struct AiChatService {
         onEvent: (@Sendable (Event) async -> Void)?
     ) async -> (message: AiChatRepository.Message, messages: [AiChatPrompts.Message])? {
         do {
-            await onEvent?(.toolCall(name: tool, args: .object(JSObject())))
+            await onEvent?(.toolCall(name: tool, args: .object(WireObject())))
             let dispatched = await AiChatTools.dispatch(
-                tool, .object(JSObject()),
+                tool, .object(WireObject()),
                 AiChatTools.Context(
                     database: database, maxRows: AiSettings.maxToolRows, cache: cache,
                     stack: stack, research: research))
@@ -507,7 +507,7 @@ struct AiChatService {
     }
 
     /// `normalizeToolCall`: the tool name and the raw, uncoerced arguments.
-    static func normalizeToolCall(_ call: OllamaClient.ToolCall) -> (name: String?, rawArgs: JSValue?) {
+    static func normalizeToolCall(_ call: OllamaClient.ToolCall) -> (name: String?, rawArgs: WireValue?) {
         (call.name, call.arguments)
     }
 
@@ -519,7 +519,7 @@ struct AiChatService {
     /// `aiChatRepository.appendMessage`.
     private func appendMessage(
         conversationId: String, role: String, content: String? = nil, toolName: String? = nil,  // lint:allow raw-id a conversation UUID, not an entity identifier
-        toolArgs: JSValue? = nil, toolResult: JSValue? = nil, status: String = "complete"
+        toolArgs: WireValue? = nil, toolResult: WireValue? = nil, status: String = "complete"
     ) async throws -> AiChatRepository.Message {
         try await database.run { session in
             try AiChatRepository.appendMessage(

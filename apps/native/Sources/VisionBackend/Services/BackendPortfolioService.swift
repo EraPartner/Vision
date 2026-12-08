@@ -130,7 +130,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioCreateInvestment(_ payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {
         try await call { session in
-            let body = try InvestmentWrites.parseBody(JSValue(try JSONValue(encoding: payload)))
+            let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
             }
@@ -146,7 +146,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> PortfolioInvestment
     {
         try await call { session in
-            let body = try InvestmentWrites.parseBody(JSValue(try JSONValue(encoding: payload)))
+            let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError(
                     "Cannot read properties of undefined (reading 'price_provider_url')")
@@ -169,7 +169,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     {
         let result: PortfolioTransaction = try await call { session in
             try PortfolioTransactionsArea.create(
-                session, investmentId.rawValue, JSValue(try JSONValue(encoding: payload))
+                session, investmentId.rawValue, WireValue(try JSONValue(encoding: payload))
             ).data.decode(PortfolioTransaction.self)
         }
         quotes.schedule(investment: Int(investmentId.rawValue))
@@ -181,7 +181,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     {
         let result: PortfolioTransaction = try await call { session in
             let row = try PortfolioTransactionsArea.updatedRow(
-                session, id.rawValue, JSValue(try JSONValue(encoding: payload)))
+                session, id.rawValue, WireValue(try JSONValue(encoding: payload)))
             return try JSONValue.object(row.json).decode(PortfolioTransaction.self)
         }
         quotes.schedule(investment: result.investmentId.rawValue)
@@ -252,14 +252,14 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> OpenAPI.PortfolioBrokerRetagReceipt
     {
         try await call { session in
-            try PortfolioTransactionsArea.retag(session, JSValue(try JSONValue(encoding: payload)))
+            try PortfolioTransactionsArea.retag(session, WireValue(try JSONValue(encoding: payload)))
                 .data.decode(OpenAPI.PortfolioBrokerRetagReceipt.self)
         }
     }
 
     public func portfolioImportExposure(_ data: Data) async throws -> Int {
         let result = try await call { session in
-            let bundle = try ExposureArea.bundleBody(try RequestBody.parseJavaScript(data))
+            let bundle = try ExposureArea.bundleBody(try RequestBody.parseWire(data))
             return try ExposureArea.upsert(session, bundle)
         }
         // Imports skip classifications set by hand and report them (ADR-267).
@@ -279,7 +279,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> OpenAPI.PortfolioExposureClassifications
     {
         try await call { session in
-            let parsed = try ExposureArea.changesBody(JSValue(try JSONValue(encoding: changes.body)))
+            let parsed = try ExposureArea.changesBody(WireValue(try JSONValue(encoding: changes.body)))
             return try ExposureArea.save(session, parsed).data
                 .decode(OpenAPI.PortfolioExposureClassifications.self)
         }
@@ -289,7 +289,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func rebalance(_ request: RebalanceRequest) async throws -> RebalanceResult {
         let result: RebalanceResult = try await call { session in
-            let body = try CrossWorkspaceArea.rebalanceBody(JSValue(try JSONValue(encoding: request)))
+            let body = try CrossWorkspaceArea.rebalanceBody(WireValue(try JSONValue(encoding: request)))
             return try CrossWorkspaceArea.rebalance(session, body).data.decode(RebalanceResult.self)
         }
         guard result.currency == request.currency,
@@ -304,7 +304,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func rebalanceCash(currency: CurrencyCode, reserveFloor: Decimal) async throws -> RebalanceCashProjection {
         let body = RebalanceCashBody(currency: currency, reserveFloor: reserveFloor)
         let result: RebalanceCashProjection = try await call { session in
-            let input = try CrossWorkspaceArea.commitmentAwareCashBody(JSValue(try JSONValue(encoding: body)))
+            let input = try CrossWorkspaceArea.commitmentAwareCashBody(WireValue(try JSONValue(encoding: body)))
             return try CrossWorkspaceArea.commitmentAwareCash(session, input).data
                 .decode(RebalanceCashProjection.self)
         }
@@ -403,7 +403,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func savePortfolioTaxSettings(_ patch: PortfolioTaxSettingsPatch) async throws {
-        let saved = try await bulkSaveSettings(JSValue(try JSONValue(encoding: patch)))
+        let saved = try await bulkSaveSettings(WireValue(try JSONValue(encoding: patch)))
         guard saved == patch.settings.count else {
             throw DomainError.internal("the settings save lost some of its records")
         }
@@ -441,7 +441,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             try SettingsArea.checkWriteKey(key)
             let body = OpenAPIOperations.SaveSetting.Body(
                 value: value, expected: try OpenAPI.SettingBaseline(json: expected))
-            let (value, baseline) = try SettingsArea.putBody(JSValue(try JSONValue(encoding: body)))
+            let (value, baseline) = try SettingsArea.putBody(WireValue(try JSONValue(encoding: body)))
             let validated = try SettingsArea.validate(key: key, value: value)
             return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
                 .envelopeValue.decode(OpenAPI.Setting.self)
@@ -449,10 +449,10 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     /// `POST /api/settings`: the bulk save, answering how many records went in.
-    private func bulkSaveSettings(_ body: JSValue?) async throws -> Int {
+    private func bulkSaveSettings(_ body: WireValue?) async throws -> Int {
         try await call { session in
             let (settings, expected) = try SettingsArea.bulkBody(body)
-            var validated = JSObject()
+            var validated = WireObject()
             for (key, value) in settings.entries {
                 validated[key] = try SettingsArea.validate(key: key, value: value)
             }

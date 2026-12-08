@@ -9,15 +9,15 @@ enum BelgianTaxCalculation {
 
     private static func row(
         _ label: String, _ amount: Double, rate: Double? = nil, bracket: String? = nil, bracketNumber: Int? = nil
-    ) -> JSValue {
+    ) -> WireValue {
         TaxJSON.object([
-            ("label", .string(label)), ("bracketNumber", bracketNumber.map(JSValue.int)),
-            ("amount", TaxJSON.number(amount)), ("rate", rate.map(TaxJSON.number)), ("bracket", bracket.map(JSValue.string)),
+            ("label", .string(label)), ("bracketNumber", bracketNumber.map(WireValue.int)),
+            ("amount", TaxJSON.number(amount)), ("rate", rate.map(TaxJSON.number)), ("bracket", bracket.map(WireValue.string)),
         ])
     }
 
     /// `toBelgianTaxCalculation(result, household)`.
-    static func json(_ result: HouseholdTaxResult, _ household: TaxHousehold) -> JSValue {
+    static func json(_ result: HouseholdTaxResult, _ household: TaxHousehold) -> WireValue {
         let number = TaxJSON.number
         let text = NumberText.text
         let table = BelgianTaxTable.table(for: result.incomeYear)
@@ -82,7 +82,7 @@ enum BelgianTaxCalculation {
         }
 
         // `buildCalculationBreakdown`
-        var breakdown: [JSValue] = [row("Gross Income", gross)]
+        var breakdown: [WireValue] = [row("Gross Income", gross)]
         if spouseIncome > 0 { breakdown.append(row("Spouse professional income", spouseIncome)) }
         if lineNetAmounts > 0 { breakdown.append(row("Net professional amount", lineNetAmounts)) }
         breakdown.append(row("Employee Social Security", -employeeSS, rate: table.employeeSSRate * 100))

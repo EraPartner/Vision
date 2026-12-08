@@ -111,8 +111,8 @@ enum TransferReconciliation {
             }
             let locked = try session.rows(
                 "SELECT id FROM transactions WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
-                [.text(JSValue.array(ids.sorted().map { .int($0) }).jsonText)])
-            let lockedIds = JSValue.array(try locked.map { .int(try $0.integerId("id")) }).jsonText
+                [.text(WireValue.array(ids.sorted().map { .int($0) }).jsonText)])
+            let lockedIds = WireValue.array(try locked.map { .int(try $0.integerId("id")) }).jsonText
             let released = try session.write(
                 """
                 UPDATE transactions AS t SET is_transfer = 0, transfer_peer_id = NULL, transfer_source = NULL

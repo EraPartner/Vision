@@ -311,7 +311,7 @@ public struct SQLTimestamps: Sendable {
 
     private static func wholeNumber(_ value: Double, _ what: String) throws -> Int64 {
         guard value.isFinite, value.rounded(.towardZero) == value else {
-            throw timeError("\(what) count must be whole: \(SQLArguments.javaScriptText(value))", "22023")
+            throw timeError("\(what) count must be whole: \(SQLArguments.wireText(value))", "22023")
         }
         // Clamped so the conversion cannot trap; addMonths and addDays refuse anything this large.
         return Int64(max(-1e15, min(1e15, value)))

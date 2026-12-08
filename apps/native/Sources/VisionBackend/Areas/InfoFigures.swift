@@ -88,7 +88,7 @@ enum InfoFiguresArea {
     static var performancePeriods: [String] { periodOffsets.map(\.0) + ["all"] }
 
     /// `Math.round`: half up toward positive infinity.
-    static func jsRound(_ value: Double) -> Double {
+    static func roundHalfUp(_ value: Double) -> Double {
         let floor = value.rounded(.down)
         return value - floor >= 0.5 ? floor + 1 : floor
     }
@@ -280,7 +280,7 @@ enum InfoFiguresArea {
         let realReturnPct = totalInvested > 0 ? ((inflationAdjusted - totalInvested) / totalInvested) * 100 : 0
         let cumulativeInflation = currentValue > 0 && inflationAdjusted > 0
             ? (currentValue / inflationAdjusted - 1) * 100 : 0
-        func round2(_ v: Double) -> Double { jsRound(v * 100) / 100 }
+        func round2(_ v: Double) -> Double { roundHalfUp(v * 100) / 100 }
         return [
             "currentValue": number(round2(currentValue)),
             "totalInvested": number(round2(totalInvested)),
@@ -288,7 +288,7 @@ enum InfoFiguresArea {
             "totalReturnPct": number(round2(totalReturnPct)),
             "annualizedReturn": number(round2(cagr)),
             "realReturnPct": number(round2(realReturnPct)),
-            "cumulativeInflation": number(jsRound(cumulativeInflation * 10) / 10),
+            "cumulativeInflation": number(roundHalfUp(cumulativeInflation * 10) / 10),
         ]
     }
 
@@ -327,7 +327,7 @@ enum InfoFiguresArea {
                 var rounded: Double?
                 if prevInvested > 0, currInvested > 0, prevValue > 0 {
                     let monthlyReturn = (currValue / currInvested / (prevValue / prevInvested) - 1) * 100
-                    rounded = jsRound(monthlyReturn * 100) / 100
+                    rounded = roundHalfUp(monthlyReturn * 100) / 100
                 }
                 data[cy, default: Array(repeating: nil, count: 12)][cm - 1] = rounded
                 if let rounded { monthly.append(abs(rounded)) }

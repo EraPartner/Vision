@@ -126,13 +126,13 @@ struct NormalizedSource: Equatable, Sendable {
 
         kind = row.kind
         day = row.day
-        self.amount = normalized.amount.map(SQLArguments.javaScriptText)
-        self.units = normalized.units.map(SQLArguments.javaScriptText)
-        self.pricePerUnit = normalized.pricePerUnit.map(SQLArguments.javaScriptText)
-        self.fees = SQLArguments.javaScriptText(normalized.fees)
-        self.taxes = SQLArguments.javaScriptText(normalized.taxes)
+        self.amount = normalized.amount.map(SQLArguments.wireText)
+        self.units = normalized.units.map(SQLArguments.wireText)
+        self.pricePerUnit = normalized.pricePerUnit.map(SQLArguments.wireText)
+        self.fees = SQLArguments.wireText(normalized.fees)
+        self.taxes = SQLArguments.wireText(normalized.taxes)
         currency = row.currency ?? row.investmentCurrency ?? .eur
-        self.fxRateToEUR = fxRateToEUR.map(SQLArguments.javaScriptText)
+        self.fxRateToEUR = fxRateToEUR.map(SQLArguments.wireText)
         dividendAmountConvention =
             row.kind == .dividend && row.customConfig.parsedFormat.map(Self.grossDividendFormats.contains) == true
             ? Self.grossConvention : Self.unknownConvention

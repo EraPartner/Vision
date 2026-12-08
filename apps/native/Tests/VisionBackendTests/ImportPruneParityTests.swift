@@ -13,22 +13,22 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("import-prune.jsonl")
 
     /// One recorded sweep, answered by the Swift counterpart of `pruneOldImportBatches`.
-    static func evaluate(_ op: [JSValue]) async throws -> JSValue {
-        let baseMs = Int64(op[1].javaScriptNumber)
+    static func evaluate(_ op: [WireValue]) async throws -> WireValue {
+        let baseMs = Int64(op[1].wireNumber)
         let seed = (op[2].arrayValue ?? []).map { $0.stringValue ?? "" }
         let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
             wall: { SQLTimestamps.Instant(ms: baseMs) })
-        return try await database.run { session -> JSValue in
+        return try await database.run { session -> WireValue in
             ImportBatchPruning.prune(session)
-            func survivors(_ table: String) throws -> JSValue {
+            func survivors(_ table: String) throws -> WireValue {
                 .array(try session.rows("SELECT id, status FROM \(table) ORDER BY id").map {
                     .array([.int(Int(try $0.optionalInt64("id") ?? 0)), .string(try $0.text("status"))])
                 })
             }
-            return .object(JSObject([
+            return .object(WireObject([
                 ("import_batches", try survivors("import_batches")),
                 ("portfolio_import_batches", try survivors("portfolio_import_batches")),
             ]))

@@ -23,12 +23,12 @@ import VisionNativeCore
         Int((instant.timeIntervalSince1970 * 1000).rounded(.down))
     }
 
-    private static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    private static func evaluate(_ op: [WireValue]) throws -> WireValue {
         func text(_ index: Int) -> String { op.count > index ? op[index].stringValue ?? "" : "" }
-        func number(_ index: Int) -> Double { op.count > index ? op[index].javaScriptNumber : .nan }
+        func number(_ index: Int) -> Double { op.count > index ? op[index].wireNumber : .nan }
         func integer(_ index: Int) -> Int { Int(number(index)) }
-        func numbers(from index: Int) -> [Double] { op.dropFirst(index).map(\.javaScriptNumber) }
-        func rendered(_ value: Double) -> JSValue { .string(NumberText.text(value)) }
+        func numbers(from index: Int) -> [Double] { op.dropFirst(index).map(\.wireNumber) }
+        func rendered(_ value: Double) -> WireValue { .string(NumberText.text(value)) }
         func zone(_ index: Int) throws -> AppTimeZone { try AppTimeZone(identifier: text(index)) }
         let name = text(0)
         switch name {
@@ -59,7 +59,7 @@ import VisionNativeCore
                     RobustStatistics.returnStatistics(numbers(from: 4))))
         case "zoneParts":
             let parts = try zone(2).parts(at: instant(milliseconds: integer(1)))
-            return .array([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second].map(JSValue.int))
+            return .array([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second].map(WireValue.int))
         case "zoneInstant":
             let parts = AppTimeZone.Parts(
                 year: integer(2), month: integer(3), day: integer(4), hour: integer(5), minute: integer(6),
@@ -78,10 +78,10 @@ import VisionNativeCore
 
     /// Whether two rendered doubles are the same or adjacent: the logarithm of the system
     /// library may differ from the JavaScript engine's in the last place.
-    private static func adjacent(_ a: JSValue, _ b: JSValue) -> Bool {
+    private static func adjacent(_ a: WireValue, _ b: WireValue) -> Bool {
         guard case .array(let left) = a, case .array(let right) = b, left.count == right.count else { return false }
         return zip(left, right).allSatisfy { pair in
-            let (x, y) = (pair.0.javaScriptNumber, pair.1.javaScriptNumber)
+            let (x, y) = (pair.0.wireNumber, pair.1.wireNumber)
             return x == y || x.nextUp == y || x.nextDown == y
         }
     }
@@ -93,7 +93,7 @@ import VisionNativeCore
         for line in lines {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"], let expected = recorded["r"] else { continue }
-            let actual: JSValue
+            let actual: WireValue
             do {
                 actual = try Self.evaluate(op)
             } catch is UnknownOperation {

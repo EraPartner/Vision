@@ -208,7 +208,7 @@ public final class TableDataEditorModel {
     /// `readonly:<index>:<row JSON>` without a primary key.
     static func rowKey(_ row: [String: JSONValue], primaryKey: [String], index: Int) -> String {
         if !primaryKey.isEmpty {
-            return primaryKey.map { row[$0].map(TableCellValue.jsString) ?? "undefined" }.joined(separator: "\u{1F}")
+            return primaryKey.map { row[$0].map(TableCellValue.coercedText) ?? "undefined" }.joined(separator: "\u{1F}")
         }
         return "readonly:\(index):\(TableCellValue.json(.object(row)))"
     }
@@ -217,7 +217,7 @@ public final class TableDataEditorModel {
     /// row's position.
     public func rowLabel(_ row: Row) -> String {
         guard !primaryKey.isEmpty else { return String(row.index + 1) }
-        return primaryKey.map { "\($0)=\(row.values[$0].map(TableCellValue.jsString) ?? "undefined")" }
+        return primaryKey.map { "\($0)=\(row.values[$0].map(TableCellValue.coercedText) ?? "undefined")" }
             .joined(separator: ", ")
     }
 

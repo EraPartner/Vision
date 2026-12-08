@@ -15,16 +15,16 @@ enum BelgianTaxDashboard {
     }
 
     /// `TAX_DASHBOARD_RULES`.
-    static let rules: [JSValue] = [
+    static let rules: [WireValue] = [
         .object(
-            JSObject([
+            WireObject([
                 ("titleKey", .string("tax.rules.federalBracketsTitle")),
                 (
                     "itemKeys", .array((1...4).map { .string("tax.rules.federalBrackets.\($0)") })
                 ),
             ])),
         .object(
-            JSObject([
+            WireObject([
                 ("titleKey", .string("tax.rules.socialSecurityTitle")),
                 (
                     "itemKeys",
@@ -35,7 +35,7 @@ enum BelgianTaxDashboard {
                 ),
             ])),
         .object(
-            JSObject([
+            WireObject([
                 ("titleKey", .string("tax.rules.investmentTitle")),
                 (
                     "itemKeys",
@@ -45,7 +45,7 @@ enum BelgianTaxDashboard {
                 ),
             ])),
         .object(
-            JSObject([
+            WireObject([
                 ("titleKey", .string("tax.rules.otherTaxesTitle")),
                 (
                     "itemKeys",
@@ -63,12 +63,12 @@ enum BelgianTaxDashboard {
 
     /// `Object.hasOwn(snapshots, year)`: a household snapshot for `year`, keyed as the overview
     /// writes it.
-    private static func hasSnapshot(_ snapshots: JSObject, _ year: Double) -> Bool {
+    private static func hasSnapshot(_ snapshots: WireObject, _ year: Double) -> Bool {
         snapshots.has(NumberText.text(year))
     }
 
     /// `object(value)`: a plain object or the empty object.
-    private static func object(_ value: JSValue?) -> JSObject { value?.objectValue ?? JSObject() }
+    private static func object(_ value: WireValue?) -> WireObject { value?.objectValue ?? WireObject() }
 
     /// A stable sort, as JavaScript's `sort` is.
     private static func stableSorted<Item>(
@@ -99,15 +99,15 @@ enum BelgianTaxDashboard {
     /// `recordedTaxesForYear(inv, txYear, convert)`: explicit `tax` transactions plus the
     /// per-transaction `taxes` field, summed through the decimal type.
     private static func recordedTaxesForYear(
-        _ investment: JSObject, _ year: Double, _ convert: (Double, String?) -> Double
+        _ investment: WireObject, _ year: Double, _ convert: (Double, String?) -> Double
     ) throws -> Double {
         var terms: [Double] = []
         for transaction in investment.objects("transactions") {
             guard yearOf(transaction.text("date")) == year else { continue }
             if transaction["type"] == .string("tax") {
-                terms.append(convert(TaxMath.orZero(transaction["amount"]?.javaScriptNumber), transaction.text("currency")))
+                terms.append(convert(TaxMath.orZero(transaction["amount"]?.wireNumber), transaction.text("currency")))
             }
-            terms.append(convert(TaxMath.orZero(transaction["taxes"]?.javaScriptNumber), transaction.text("currency")))
+            terms.append(convert(TaxMath.orZero(transaction["taxes"]?.wireNumber), transaction.text("currency")))
         }
         return try terms.reduce(PrecisionDecimal.zero) { try $0.plus(PrecisionDecimal($1)) }.toNumber
     }
@@ -115,85 +115,85 @@ enum BelgianTaxDashboard {
     /// `buildTaxDashboard(overview, months, pivot, investments, convert, currency,
     /// monthlyUnconverted)`.
     static func build(
-        overview: JSObject,
-        months: [JSObject],
-        pivot: JSObject,
-        investments: [JSObject],
+        overview: WireObject,
+        months: [WireObject],
+        pivot: WireObject,
+        investments: [WireObject],
         convert: @escaping MaybeConvert,
         currency: String,
         monthlyUnconverted: (count: Double, currencies: [String])
-    ) throws -> JSValue {
+    ) throws -> WireValue {
         let missing = Missing()
         let profile = try HouseholdMigration.project(
             object(overview["household"]), jointFiling: HouseholdTaxSettings.filesJointly)
         let selected = Set(
-            (profile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.javaScriptNumber))
+            (profile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.wireNumber))
         let liveProfile = try HouseholdMigration.project(
             object(overview["liveHousehold"]), jointFiling: HouseholdTaxSettings.filesJointly)
         let liveSelected = Set(
-            (liveProfile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.javaScriptNumber))
+            (liveProfile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.wireNumber))
         let hasIncomeSources = !selected.isEmpty
 
         var incomeByMonth: [String: Double] = [:]
-        var ownersByMonth: [String: JSObject] = [:]
+        var ownersByMonth: [String: WireObject] = [:]
         var ownersOrder: [String] = []
         var transactionYears = Set<Double>()
         for (period, cells) in object(pivot["categoryPivot"]).entries {
-            for cell in cells.arrayValue?.map({ $0.objectValue ?? JSObject() }) ?? [] {
-                let pathIds = (cell["categoryPathIds"]?.arrayValue ?? []).map(\.javaScriptNumber)
+            for cell in cells.arrayValue?.map({ $0.objectValue ?? WireObject() }) ?? [] {
+                let pathIds = (cell["categoryPathIds"]?.arrayValue ?? []).map(\.wireNumber)
                 var path = pathIds
                 if path.isEmpty, let categoryId = cell["categoryId"], categoryId != .null {
-                    path = [categoryId.javaScriptNumber]
+                    path = [categoryId.wireNumber]
                 }
-                if let income = cell["income"]?.javaScriptNumber, income > 0,
+                if let income = cell["income"]?.wireNumber, income > 0,
                     path.contains(where: liveSelected.contains)
                 {
                     transactionYears.insert(NumberText.fromString(String(period.prefix(4))))
                 }
                 guard path.contains(where: selected.contains) else { continue }
-                let income = cell["income"]?.javaScriptNumber ?? 0
+                let income = cell["income"]?.wireNumber ?? 0
                 incomeByMonth[period] = (incomeByMonth[period] ?? 0) + income
-                var owners = ownersByMonth[period] ?? JSObject()
+                var owners = ownersByMonth[period] ?? WireObject()
                 if ownersByMonth[period] == nil { ownersOrder.append(period) }
                 for key in ["partner", "joint"] {
-                    if let ownerIncome = cell["incomeByOwner"]?.objectValue?[key]?.javaScriptNumber,
+                    if let ownerIncome = cell["incomeByOwner"]?.objectValue?[key]?.wireNumber,
                         ownerIncome != 0
                     {
-                        owners[key] = .number((owners[key]?.javaScriptNumber ?? 0) + ownerIncome)
+                        owners[key] = .number((owners[key]?.wireNumber ?? 0) + ownerIncome)
                     }
                 }
                 ownersByMonth[period] = owners
             }
         }
-        func ownersFor(_ periods: [String]) -> JSObject {
-            var result = JSObject()
+        func ownersFor(_ periods: [String]) -> WireObject {
+            var result = WireObject()
             for period in periods {
                 for key in ["partner", "joint"] {
-                    let value = ownersByMonth[period]?[key]?.javaScriptNumber ?? 0
-                    result[key] = .number((result[key]?.javaScriptNumber ?? 0) + value)
+                    let value = ownersByMonth[period]?[key]?.wireNumber ?? 0
+                    result[key] = .number((result[key]?.wireNumber ?? 0) + value)
                 }
             }
             return result
         }
-        func householdForYear(_ year: Double) -> JSObject {
-            if year == (overview["liveYear"]?.javaScriptNumber ?? 0) {
+        func householdForYear(_ year: Double) -> WireObject {
+            if year == (overview["liveYear"]?.wireNumber ?? 0) {
                 return object(overview["liveHousehold"])
             }
             if let snapshot = object(overview["householdSnapshots"])[NumberText.text(year)] {
-                return snapshot.objectValue ?? JSObject()
+                return snapshot.objectValue ?? WireObject()
             }
             var live = object(overview["liveHousehold"])
             live["taxYear"] = .number(year)
             return live
         }
-        func metadataFor(_ year: Double) -> JSObject {
+        func metadataFor(_ year: Double) -> WireObject {
             object(object(overview["snapshotMetas"])[NumberText.text(year)])
         }
-        func pitForGross(_ gross: Double, _ year: Double, _ owners: JSObject?) throws -> Double {
+        func pitForGross(_ gross: Double, _ year: Double, _ owners: WireObject?) throws -> Double {
             guard gross > 0 else { return 0 }
             let frozen = object(metadataFor(year)["frozenCalculation"])
-            if let frozenGross = frozen["grossIncome"]?.javaScriptNumber, frozenGross > 0 {
-                return (frozen["totalPIT"]?.javaScriptNumber ?? 0) * (gross / frozenGross)
+            if let frozenGross = frozen["grossIncome"]?.wireNumber, frozenGross > 0 {
+                return (frozen["totalPIT"]?.wireNumber ?? 0) * (gross / frozenGross)
             }
             let household = householdForYear(year)
             let attributed = try RecordedIncomeAttribution.household(
@@ -201,21 +201,21 @@ enum BelgianTaxDashboard {
             var next = attributed ?? household
             if attributed == nil {
                 next = try HouseholdMigration.apply(
-                    patch: JSObject([("grossAnnualIncome", .number(gross))]), to: household,
+                    patch: WireObject([("grossAnnualIncome", .number(gross))]), to: household,
                     jointFiling: HouseholdTaxSettings.filesJointly)
             }
             next["taxYear"] = .number(year)
             let model = TaxHousehold(next)
             let calculation = try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
-            return calculation.objectValue?["totalPIT"]?.javaScriptNumber ?? 0
+            return calculation.objectValue?["totalPIT"]?.wireNumber ?? 0
         }
 
         let monthly = stableSorted(
             months.map { month -> (period: String, income: Double) in
                 (
-                    "\(NumberText.text(month["year"]?.javaScriptNumber ?? 0))-"
-                        + String(format: "%02d", Int(month["month"]?.javaScriptNumber ?? 0)),
-                    month["total_income"]?.javaScriptNumber ?? 0
+                    "\(NumberText.text(month["year"]?.wireNumber ?? 0))-"
+                        + String(format: "%02d", Int(month["month"]?.wireNumber ?? 0)),
+                    month["total_income"]?.wireNumber ?? 0
                 )
             }
         ) { $0.period < $1.period }
@@ -227,14 +227,14 @@ enum BelgianTaxDashboard {
         }
         let yearlyIncome = try yearIncome.sorted { $0.key < $1.key }
             .filter { $0.value > 0 }
-            .map { year, income -> JSValue in
+            .map { year, income -> WireValue in
                 let estimatedTax = try pitForGross(
                     income, year,
                     hasIncomeSources
                         ? ownersFor(ownersOrder.filter { $0.hasPrefix("\(NumberText.text(year))-") })
                         : nil)
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("year", .string(NumberText.text(year))),
                         ("income", TaxJSON.number(income)),
                         ("estimatedTax", TaxJSON.number(estimatedTax)),
@@ -246,7 +246,7 @@ enum BelgianTaxDashboard {
             .filter { hasIncomeSources ? incomeByMonth[$0.period] != nil : $0.income > 0 }
             .filter { month in
                 let isHistorical = overview.flag("isHistorical")
-                let yearText = NumberText.text(overview["year"]?.javaScriptNumber ?? 0)
+                let yearText = NumberText.text(overview["year"]?.wireNumber ?? 0)
                 return !isHistorical || month.period.hasPrefix("\(yearText)-")
             }
         let series = (overview.flag("isHistorical") ? filtered : Array(filtered.suffix(12)))
@@ -260,7 +260,7 @@ enum BelgianTaxDashboard {
         let gross = series.reduce(0) { $0 + $1.income }
         let referenceYear =
             (overview.flag("isHistorical"))
-            ? overview["year"]?.javaScriptNumber ?? 0
+            ? overview["year"]?.wireNumber ?? 0
             : (series.last.map { NumberText.fromString(String($0.period.prefix(4))) } ?? 0)
         let annualPIT =
             gross > 0
@@ -268,16 +268,16 @@ enum BelgianTaxDashboard {
                 gross, referenceYear,
                 hasIncomeSources ? ownersFor(series.map { $0.period }) : nil)
             : 0
-        let monthlyIncomeTax: [JSValue] = series.map { month in
+        let monthlyIncomeTax: [WireValue] = series.map { month in
             .object(
-                JSObject([
+                WireObject([
                     ("period", .string(month.period)),
                     ("income", TaxJSON.number(month.income)),
                     ("estimatedTax", TaxJSON.number(annualPIT * (month.income / gross))),
                 ]))
         }
 
-        let yearOfOverview = overview["year"]?.javaScriptNumber ?? 0
+        let yearOfOverview = overview["year"]?.wireNumber ?? 0
         let convertPortfolioTaxes = leaveOutUnconverted(
             convert, missing,
             ["portfolioTaxesForYear", "totalTaxIncludingPortfolio", "totalTaxIncludingPropertyEstimate"])
@@ -286,8 +286,8 @@ enum BelgianTaxDashboard {
             portfolioTaxesForYear += try recordedTaxesForYear(
                 investment, yearOfOverview, convertPortfolioTaxes)
             for transaction in investment.objects("transactions") {
-                if (transaction["taxes"]?.javaScriptNumber ?? 0) > 0
-                    || (transaction["fees"]?.javaScriptNumber ?? 0) > 0
+                if (transaction["taxes"]?.wireNumber ?? 0) > 0
+                    || (transaction["fees"]?.wireNumber ?? 0) > 0
                     || transaction["type"] == .string("tax")
                     || transaction["type"] == .string("fee")
                 {
@@ -300,7 +300,7 @@ enum BelgianTaxDashboard {
         let viewedIncome = incomeByMonth
             .filter { $0.key.hasPrefix("\(NumberText.text(yearOfOverview))-") }
             .reduce(0) { $0 + $1.value }
-        let recordedIncomeByPartner: JSValue?
+        let recordedIncomeByPartner: WireValue?
         if hasIncomeSources,
             RecordedIncomeAttribution.hasPartnerB(object(overview["household"]))
         {
@@ -309,13 +309,13 @@ enum BelgianTaxDashboard {
                 ownersFor(ownersOrder.filter { $0.hasPrefix("\(NumberText.text(yearOfOverview))-") }),
                 hasPartnerB: true)
             recordedIncomeByPartner = .object(
-                JSObject([("A", TaxJSON.number(attributed.a)), ("B", TaxJSON.number(attributed.b))]))
+                WireObject([("A", TaxJSON.number(attributed.a)), ("B", TaxJSON.number(attributed.b))]))
         } else {
             recordedIncomeByPartner = nil
         }
 
         var years = Set<Double>()
-        years.insert(overview["liveYear"]?.javaScriptNumber ?? 0)
+        years.insert(overview["liveYear"]?.wireNumber ?? 0)
         years.formUnion(
             object(overview["householdSnapshots"]).keys.compactMap {
                 let year = NumberText.fromString($0)
@@ -327,10 +327,10 @@ enum BelgianTaxDashboard {
                 return year.isFinite ? year : nil
             })
         years.formUnion(transactionYears)
-        let liveYear = overview["liveYear"]?.javaScriptNumber ?? 0
-        let yearCalculations: [JSValue] = try years
+        let liveYear = overview["liveYear"]?.wireNumber ?? 0
+        let yearCalculations: [WireValue] = try years
             .sorted { $0 > $1 }
-            .map { year -> JSValue in
+            .map { year -> WireValue in
                 let meta = metadataFor(year)
                 let household = householdForYear(year)
                 let model = TaxHousehold(household)
@@ -338,7 +338,7 @@ enum BelgianTaxDashboard {
                 let calculation =
                     try frozen ?? BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("year", TaxJSON.number(year)),
                         ("calculation", calculation),
                         ("isFiled", .bool(meta.flag("filing"))),
@@ -351,40 +351,40 @@ enum BelgianTaxDashboard {
 
         let calculation = object(overview["calculation"])
         let totalTaxIncludingPortfolio =
-            (calculation["totalPIT"]?.javaScriptNumber ?? 0) + portfolioTaxesForYear
+            (calculation["totalPIT"]?.wireNumber ?? 0) + portfolioTaxesForYear
         let propertyTaxEstimate = calculation["propertyTaxEstimate"]
         let totalTaxIncludingPropertyEstimate =
             propertyTaxEstimate == nil || propertyTaxEstimate == .null
             ? nil
-            : TaxJSON.number(totalTaxIncludingPortfolio + (propertyTaxEstimate?.javaScriptNumber ?? 0))
+            : TaxJSON.number(totalTaxIncludingPortfolio + (propertyTaxEstimate?.wireNumber ?? 0))
         // The overview's `result` is the frozen filing's JSON or the engine's own JSON; the
         // breakdown reads it as stored, so a frozen filing keeps its recorded figures.
         guard let resultPartners = overview["result"]?.objectValue?.objects("partners")
         else { throw BelgianTaxError.malformed("result") }
-        func partnerNumber(_ partner: JSObject, _ path: [String]) -> Double {
-            var value: JSValue? = .object(partner)
+        func partnerNumber(_ partner: WireObject, _ path: [String]) -> Double {
+            var value: WireValue? = .object(partner)
             for key in path { value = value?.objectValue?[key] }
-            return value?.javaScriptNumber ?? 0
+            return value?.wireNumber ?? 0
         }
         func row(
-            _ key: String, _ tone: String, _ pick: (JSObject) -> Double
-        ) -> JSValue {
-            var partnerAmounts = JSObject()
+            _ key: String, _ tone: String, _ pick: (WireObject) -> Double
+        ) -> WireValue {
+            var partnerAmounts = WireObject()
             for partner in resultPartners {
                 partnerAmounts[partner.text("partnerId") ?? "undefined"] = TaxJSON.number(pick(partner))
             }
             return .object(
-                JSObject([
+                WireObject([
                     ("key", .string(key)), ("tone", .string(tone)),
                     ("partnerAmounts", .object(partnerAmounts)),
                     ("household", TaxJSON.number(resultPartners.reduce(0) { $0 + pick($1) })),
                 ]))
         }
-        func pensionPart(_ partner: JSObject) -> Double {
+        func pensionPart(_ partner: WireObject) -> Double {
             min(partnerNumber(partner, ["pensionReduction"]), partnerNumber(partner, ["reductionsApplied"]))
         }
         let yearMeta = metadataFor(yearOfOverview)
-        let householdBreakdownRows: [JSValue] =
+        let householdBreakdownRows: [WireValue] =
             (yearMeta["frozenCalculation"] != nil && yearMeta["frozenHouseholdResult"] == nil)
             || resultPartners.count < 2
             ? []
@@ -410,12 +410,12 @@ enum BelgianTaxDashboard {
         let liveCalculation = try BelgianTaxCalculation.json(
             HouseholdTax.compute(TaxHousehold(object(overview["liveHousehold"]))),
             TaxHousehold(object(overview["liveHousehold"])))
-        let marginalRate = liveCalculation.objectValue?["marginalRate"]?.javaScriptNumber ?? 0
+        let marginalRate = liveCalculation.objectValue?["marginalRate"]?.wireNumber ?? 0
 
         let incomeSource: (count: Double, currencies: [String])
         if hasIncomeSources {
             incomeSource = (
-                pivot["unconverted_count"]?.javaScriptNumber ?? 0,
+                pivot["unconverted_count"]?.wireNumber ?? 0,
                 (pivot["unconverted_currencies"]?.arrayValue ?? []).compactMap(\.stringValue)
             )
         } else {
@@ -429,7 +429,7 @@ enum BelgianTaxDashboard {
         }
 
         return .object(
-            JSObject([
+            WireObject([
                 ("year", TaxJSON.number(yearOfOverview)),
                 ("currency", .string(currency)),
                 ("isHistorical", overview["isHistorical"] ?? .bool(false)),
@@ -451,36 +451,36 @@ enum BelgianTaxDashboard {
                 ("suggestions", .array(try suggestions(liveProfile, marginalRate: marginalRate))),
                 ("householdBreakdownRows", .array(householdBreakdownRows)),
                 ("rules", .array(rules)),
-                ("unconvertedCurrencies", .array(missing.currencies.sorted().map(JSValue.string))),
-                ("incompleteFigures", .array(missing.figures.sorted().map(JSValue.string))),
+                ("unconvertedCurrencies", .array(missing.currencies.sorted().map(WireValue.string))),
+                ("incompleteFigures", .array(missing.figures.sorted().map(WireValue.string))),
             ]))
     }
 
     /// `buildDashboardSuggestions(profile, marginalRate)`.
-    static func suggestions(_ profile: JSObject, marginalRate: Double) throws -> [JSValue] {
+    static func suggestions(_ profile: WireObject, marginalRate: Double) throws -> [WireValue] {
         func number(_ key: String) -> Double {
-            TaxMath.orZero(profile[key]?.javaScriptNumber)
+            TaxMath.orZero(profile[key]?.wireNumber)
         }
         func text(_ key: String) -> String? { profile.text(key) }
-        var items: [JSValue] = []
+        var items: [WireValue] = []
         func item(
             _ id: String, _ titleKey: String, _ descriptionKey: String,
             estimate: Double? = nil, noteKey: String? = nil,
-            descriptionParams: JSObject? = nil
+            descriptionParams: WireObject? = nil
         ) {
             items.append(
                 .object(
                     // An undefined field is left out of the JSON, as JSON.stringify drops it.
-                    JSObject(([
+                    WireObject(([
                         ("id", .string(id)), ("titleKey", .string(titleKey)),
                         ("descriptionKey", .string(descriptionKey)),
                         ("estimate", estimate.map(TaxJSON.number)),
-                        ("noteKey", noteKey.map(JSValue.string)),
-                        ("descriptionParams", descriptionParams.map { JSValue.object($0) }),
-                    ] as [(String, JSValue?)]).compactMap { key, value in value.map { (key, $0) } })))
+                        ("noteKey", noteKey.map(WireValue.string)),
+                        ("descriptionParams", descriptionParams.map { WireValue.object($0) }),
+                    ] as [(String, WireValue?)]).compactMap { key, value in value.map { (key, $0) } })))
         }
 
-        let year = profile["taxYear"]?.javaScriptNumber ?? 0
+        let year = profile["taxYear"]?.wireNumber ?? 0
         let table = BelgianTaxTable.table(for: year)
         let donationRate = table.charitableDonationRate
         let childcareRate = table.childcareRate
@@ -526,21 +526,21 @@ enum BelgianTaxDashboard {
         }
 
         if profile.flag("employeeGroupInsuranceEligible"),
-            !(TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber) > 0)
+            !(TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.wireNumber) > 0)
         {
             item(
                 "group.no_amount", "tax.suggestions.item.group", "tax.suggestions.group.noAmount",
                 estimate: 0)
         } else if !(profile.flag("employeeGroupInsuranceEligible")),
-            TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber) > 0
+            TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.wireNumber) > 0
         {
             item(
                 "group.not_marked", "tax.suggestions.item.group", "tax.suggestions.group.notMarked",
-                estimate: TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber)
+                estimate: TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.wireNumber)
                     * groupInsuranceRate)
         } else if !(profile.flag("employeeGroupInsuranceEligible")),
             text("employmentType") == "employee",  // lint:allow string-literal-compare the profile's employment kind of the TypeScript
-            !(TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.javaScriptNumber) > 0)
+            !(TaxMath.orZero(profile["employeeGroupInsuranceContributions"]?.wireNumber) > 0)
         {
             item(
                 "group.suggest", "tax.suggestions.item.group", "tax.suggestions.group.suggest",
@@ -576,22 +576,22 @@ enum BelgianTaxDashboard {
                 "childcare.suggest", "tax.suggestions.item.childcare",
                 "tax.suggestions.childcare.suggest",
                 estimate: childcareRate * (exampleDays * childcareDailyCap),
-                descriptionParams: JSObject([("days", .number(exampleDays))]))
+                descriptionParams: WireObject([("days", .number(exampleDays))]))
         }
 
         if profile.flag("domesticHelpEligible"),
-            !(TaxMath.orZero(profile["domesticHelpCosts"]?.javaScriptNumber) > 0)
+            !(TaxMath.orZero(profile["domesticHelpCosts"]?.wireNumber) > 0)
         {
             item(
                 "domestic.no_amount", "tax.suggestions.item.domestic",
                 "tax.suggestions.domestic.noAmount", estimate: 0)
         } else if !(profile.flag("domesticHelpEligible")),
-            TaxMath.orZero(profile["domesticHelpCosts"]?.javaScriptNumber) > 0
+            TaxMath.orZero(profile["domesticHelpCosts"]?.wireNumber) > 0
         {
             item(
                 "domestic.not_marked", "tax.suggestions.item.domestic",
                 "tax.suggestions.domestic.notMarked",
-                estimate: domesticHelpRate * TaxMath.orZero(profile["domesticHelpCosts"]?.javaScriptNumber))
+                estimate: domesticHelpRate * TaxMath.orZero(profile["domesticHelpCosts"]?.wireNumber))
         }
 
         if number("alimonyPaid") > 0 {

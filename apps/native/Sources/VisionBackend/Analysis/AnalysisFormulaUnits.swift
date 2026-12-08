@@ -19,34 +19,34 @@ struct FormulaUnit: Equatable, Sendable {
     }
 
     enum Kind {
-        static let money = JSValue.string("money")
-        static let percentage = JSValue.string("percentage")
-        static let count = JSValue.string("count")
-        static let duration = JSValue.string("duration")
-        static let quantity = JSValue.string("quantity")
+        static let money = WireValue.string("money")
+        static let percentage = WireValue.string("percentage")
+        static let count = WireValue.string("count")
+        static let duration = WireValue.string("duration")
+        static let quantity = WireValue.string("quantity")
     }
 
-    var fields: JSObject
+    var fields: WireObject
     /// The unit is a function: an `Object.prototype` member the TypeScript engine reads off
     /// its unit table for a formula named like one (`formula.constructor`). It has no fields,
     /// counts as dimensional, and `JSON.stringify` leaves it out of the result.
     var isFunction = false
 
-    init(fields: JSObject = JSObject(), isFunction: Bool = false) {
+    init(fields: WireObject = WireObject(), isFunction: Bool = false) {
         self.fields = fields
         self.isFunction = isFunction
     }
 
-    init(_ pairs: [(Field, JSValue)]) {
-        self.init(fields: JSObject(pairs.map { ($0.0.rawValue, $0.1) }))
+    init(_ pairs: [(Field, WireValue)]) {
+        self.init(fields: WireObject(pairs.map { ($0.0.rawValue, $0.1) }))
     }
 
-    subscript(field: Field) -> JSValue? {
+    subscript(field: Field) -> WireValue? {
         get { fields[field.rawValue] }
         set { fields[field.rawValue] = newValue }
     }
 
-    func has(_ field: Field, _ value: JSValue) -> Bool { FormulaSemantics.strictlyEqual(self[field], value) }
+    func has(_ field: Field, _ value: WireValue) -> Bool { FormulaSemantics.strictlyEqual(self[field], value) }
 
     /// `!unit || ["percentage", "count"].includes(unit.kind)`.
     static func isDimensionless(_ unit: FormulaUnit?) -> Bool {
@@ -77,7 +77,7 @@ struct FormulaUnit: Equatable, Sendable {
     /// `normalizeUnit(unit, assumptions)`: a shorthand string (an ISO currency, `percent`,
     /// `ratio`, `currency`, or a kind) or a unit object, whose `currencyParameterId` resolves
     /// to that assumption's value when it has one.
-    static func normalized(_ unit: JSValue?, assumptions: JSObject) -> FormulaUnit? {
+    static func normalized(_ unit: WireValue?, assumptions: WireObject) -> FormulaUnit? {
         switch unit {
         case nil, .null?: return nil
         case .string(let text)?:
@@ -92,7 +92,7 @@ struct FormulaUnit: Equatable, Sendable {
         case .object(let object)?:
             var resolved = FormulaUnit(fields: object)
             if let parameter = object[Field.currencyParameterId.rawValue], FormulaSemantics.truthy(parameter),
-                let value = assumptions[parameter.javaScriptString], FormulaSemantics.truthy(value)
+                let value = assumptions[parameter.wireString], FormulaSemantics.truthy(value)
             {
                 resolved[.currencyParameterId] = nil
                 resolved[.currency] = value
@@ -100,7 +100,7 @@ struct FormulaUnit: Equatable, Sendable {
             return resolved
         case .array(let items)?:
             // `{ ...array }`: its indices as keys.
-            return FormulaUnit(fields: JSObject(items.enumerated().map { (String($0.offset), $0.element) }))
+            return FormulaUnit(fields: WireObject(items.enumerated().map { (String($0.offset), $0.element) }))
         case .bool?, .number?:
             return FormulaUnit()
         }

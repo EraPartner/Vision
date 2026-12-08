@@ -65,18 +65,18 @@ public enum BelgianInflationService {
 
     /// `GetInflationRatesOptions`: the loose inputs the route hands over, unnormalised.
     public struct Options: Sendable {
-        public var startMonth: JSValue?
-        public var endMonth: JSValue?
-        public var forceRefresh: JSValue?
-        public var dbOnly: JSValue?
-        public var scheduleBackgroundRefresh: JSValue?
+        public var startMonth: WireValue?
+        public var endMonth: WireValue?
+        public var forceRefresh: WireValue?
+        public var dbOnly: WireValue?
+        public var scheduleBackgroundRefresh: WireValue?
 
         public init(
-            startMonth: JSValue? = nil,
-            endMonth: JSValue? = nil,
-            forceRefresh: JSValue? = nil,
-            dbOnly: JSValue? = nil,
-            scheduleBackgroundRefresh: JSValue? = nil
+            startMonth: WireValue? = nil,
+            endMonth: WireValue? = nil,
+            forceRefresh: WireValue? = nil,
+            dbOnly: WireValue? = nil,
+            scheduleBackgroundRefresh: WireValue? = nil
         ) {
             self.startMonth = startMonth
             self.endMonth = endMonth
@@ -296,7 +296,7 @@ public enum BelgianInflationService {
                 guard response.ok else {
                     throw parse.httpError(status: response.status, urlString: urlString)
                 }
-                guard let payload = JSValue.parse(response.body) else {
+                guard let payload = WireValue.parse(response.body) else {
                     throw InflationError("fetch failed: body is not JSON: \(urlString)")
                 }
                 let rates: [BelgianInflation.Rate]
@@ -376,7 +376,7 @@ public enum BelgianInflationService {
                 for rate in chunk {
                     values.append("(ts_date(?), vision_numeric(?, 10, 8), ?)")
                     arguments.append(.text("\(rate.month)-01"))
-                    arguments.append(.text(SQLArguments.javaScriptText(rate.monthlyRate)))
+                    arguments.append(.text(SQLArguments.wireText(rate.monthlyRate)))
                     arguments.append(.text(source))
                 }
                 _ = try session.rows(

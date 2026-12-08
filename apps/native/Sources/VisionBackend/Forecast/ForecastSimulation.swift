@@ -12,14 +12,14 @@ struct SimulationSummary: Equatable, Sendable {
             && lhs.cumulativeBands.elementsEqual(rhs.cumulativeBands, by: ==)
     }
 
-    var jsonValue: JSValue {
-        func object(_ bands: [(key: String, points: [ForecastPoint])]) -> JSValue {
-            var out = JSObject()
+    var jsonValue: WireValue {
+        func object(_ bands: [(key: String, points: [ForecastPoint])]) -> WireValue {
+            var out = WireObject()
             for band in bands { out[band.key] = ForecastJSON.points(band.points) }
             return .object(out)
         }
         return .object(
-            JSObject([
+            WireObject([
                 ("series", ForecastJSON.points(series)), ("bands", object(bands)),
                 ("cumulative_bands", object(cumulativeBands)),
             ]))

@@ -4,18 +4,18 @@ import Foundation
 /// route builds one from the request; a run result (P27) will build one from the
 /// executed analysis.
 struct AnalysisWorkbenchResult: Sendable {
-    var rows: [JSObject]
-    var columns: [JSObject]
-    var declaredColumns: [JSObject]?
-    var window: JSObject
-    var coverage: JSObject?
+    var rows: [WireObject]
+    var columns: [WireObject]
+    var declaredColumns: [WireObject]?
+    var window: WireObject
+    var coverage: WireObject?
     var complete: Bool?
-    var transformationErrors: [JSValue] = []
-    var transformationCoverage: [JSValue] = []
-    var preparationLineage: [JSValue] = []
+    var transformationErrors: [WireValue] = []
+    var transformationCoverage: [WireValue] = []
+    var preparationLineage: [WireValue] = []
 
     /// The columns the pipeline works on: the declared ones when there are any.
-    var workingColumns: [JSObject] {
+    var workingColumns: [WireObject] {
         if let declaredColumns, !declaredColumns.isEmpty { return declaredColumns }
         return columns
     }
@@ -26,7 +26,7 @@ struct AnalysisWorkbenchResult: Sendable {
         complete != false
             && window["kind"] == .string("page")
             && window["hasMore"] != .bool(true)
-            && (window["offset"]?.javaScriptNumber ?? 0) == 0
+            && (window["offset"]?.wireNumber ?? 0) == 0
             && coverage?["complete"] != .bool(false)
             && coverage?["status"] != .string("partial")
             && transformationErrors.isEmpty
@@ -39,7 +39,7 @@ struct AnalysisWorkbenchResult: Sendable {
 /// with the lineage, coverage and errors each stage reports.
 enum AnalysisWorkbench {
     /// `applyAnalysisWorkbench`: the same repeatable pipeline for fresh and saved runs.
-    static func apply(_ result: AnalysisWorkbenchResult, _ workbench: JSObject) throws -> AnalysisWorkbenchResult {
+    static func apply(_ result: AnalysisWorkbenchResult, _ workbench: WireObject) throws -> AnalysisWorkbenchResult {
         var output = result
         var rows = result.rows
         var columns = result.workingColumns
@@ -80,7 +80,7 @@ enum AnalysisWorkbench {
         output.window = result.window
         output.window["returnedRows"] = .int(rows.count)
         output.complete = complete
-        var coverage = result.coverage ?? JSObject()
+        var coverage = result.coverage ?? WireObject()
         coverage["complete"] = .bool(complete)
         coverage["status"] = .string(complete ? "complete" : "partial")
         output.coverage = coverage

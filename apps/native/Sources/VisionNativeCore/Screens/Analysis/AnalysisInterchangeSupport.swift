@@ -77,7 +77,7 @@ enum InterchangeJSON: Equatable, Sendable {
     }
     var isNull: Bool { self == .null }
     /// JavaScript `typeof value === "object"` (null, arrays and objects).
-    var isJSObject: Bool {
+    var isPlainObject: Bool {
         switch self {
         case .null, .array, .object: true
         default: false
@@ -97,13 +97,13 @@ enum InterchangeJSON: Equatable, Sendable {
         }
     }
     /// `String(value)`.
-    func jsString() -> String {
+    func coercedText() -> String {
         switch self {
         case .null: return "null"
         case .bool(let flag): return flag ? "true" : "false"
         case .number(let number): return JSNumber.string(number)
         case .string(let text): return text
-        case .array(let items): return items.map { $0.isNull ? "" : $0.jsString() }.joined(separator: ",")
+        case .array(let items): return items.map { $0.isNull ? "" : $0.coercedText() }.joined(separator: ",")
         case .object: return "[object Object]"
         }
     }

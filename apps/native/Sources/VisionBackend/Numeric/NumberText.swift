@@ -5,7 +5,7 @@ import Foundation
 /// decimal form, so the recorded corpus text is reproduced digit for digit.
 extension NumberText {
     /// `String(number)`.
-    static func text(_ number: Double) -> String { SQLArguments.javaScriptText(number) }
+    static func text(_ number: Double) -> String { SQLArguments.wireText(number) }
 
     /// `Math.round(number)`: the nearest integer, a tie going towards positive infinity.
     static func round(_ number: Double) -> Double {

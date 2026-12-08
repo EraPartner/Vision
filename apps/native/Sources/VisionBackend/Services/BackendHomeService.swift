@@ -30,7 +30,7 @@ public struct BackendHomeService: Sendable, HomeService {
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
                 startDate: nil, endDate: nil, allTime: false)
-            return try JSValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
+            return try WireValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
         }
     }
 
@@ -257,8 +257,8 @@ public struct BackendHomeService: Sendable, HomeService {
     {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = JSValue(value)
-            let expectedJSON = JSValue(expected)
+            let valueJSON = WireValue(value)
+            let expectedJSON = WireValue(expected)
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)

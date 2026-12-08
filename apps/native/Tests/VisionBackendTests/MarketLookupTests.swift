@@ -10,9 +10,9 @@ import VisionNativeCore
 /// their coerced dates) and the news publish-time coercion are pinned here instead, against
 /// the parsed payloads the Yahoo client hands the service.
 @Suite struct MarketLookupTests {
-    /// A `JSObject` from a JSON text, as `JSValue.parse` reads the client's answers.
-    static func object(_ text: String) -> JSObject? {
-        JSValue.parse(Data(text.utf8))?.objectValue
+    /// A `WireObject` from a JSON text, as `WireValue.parse` reads the client's answers.
+    static func object(_ text: String) -> WireObject? {
+        WireValue.parse(Data(text.utf8))?.objectValue
     }
 
     /// The expected reply as a `JSONValue`.
@@ -141,7 +141,7 @@ import VisionNativeCore
         let bare = try #require(MarketLookupService.buildQuote(quote, summary: nil))
         #expect(try Self.json(bare) == Self.expected(
             #"{"symbol":"AAPL","name":"AAPL","currency":"USD"}"#))
-        let unsummarized = try #require(MarketLookupService.buildQuote(quote, summary: JSObject()))
+        let unsummarized = try #require(MarketLookupService.buildQuote(quote, summary: WireObject()))
         #expect(try Self.json(unsummarized) == Self.expected(
             #"{"symbol":"AAPL","name":"AAPL","currency":"USD","analystConsensus":null,"recentAnalystActions":[]}"#))
     }

@@ -229,7 +229,7 @@ enum PortfolioImportCrossFormat {
     /// can only have taken it from `Bk Record Id`.
     private static func saxoWorkbookRecordIsOwnID(_ row: ReconciliationSourceRow) -> Bool {
         guard isSaxoWorkbookRow(row), let rawData = row.rawData,
-            case .array(let records)? = JSValue.parse(rawData)?.objectValue?["records"], !records.isEmpty
+            case .array(let records)? = WireValue.parse(rawData)?.objectValue?["records"], !records.isEmpty
         else { return false }
         // Any other shape (a record without header and cell arrays) cannot name the row's
         // own ids: not "own id".
@@ -239,7 +239,7 @@ enum PortfolioImportCrossFormat {
                 case .array(let cells)? = record["cells"]
             else { return false }
             for (index, header) in headers.enumerated()
-            where ownIDHeaders.contains(ImportInterop.headerName(header.javaScriptString)) {
+            where ownIDHeaders.contains(ImportInterop.headerName(header.wireString)) {
                 others.insert(text(index < cells.count ? ImportInterop.cellText(cells[index]) : nil))
             }
         }

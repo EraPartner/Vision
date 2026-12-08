@@ -50,12 +50,12 @@ enum SplitsArea {
     // MARK: - Validation helpers
 
     /// zod's "expected a value of type" message for an unparseable body.
-    static func expectedObject(_ body: JSValue?) -> String {
-        "Invalid input: expected object, received \(body?.zodTypeName ?? "undefined")"
+    static func expectedObject(_ body: WireValue?) -> String {
+        "Invalid input: expected object, received \(body?.validationTypeName ?? "undefined")"
     }
 
     /// A value is falsy the way the loose schemas read it: null, absent, false, 0 or "".
-    static func isFalsy(_ value: JSValue?) -> Bool {
+    static func isFalsy(_ value: WireValue?) -> Bool {
         guard let value else { return true }
         switch value {
         case .null: return true
@@ -67,7 +67,7 @@ enum SplitsArea {
     }
 
     /// `note || null`: an empty or absent note reads as null.
-    static func rawNote(_ value: JSValue?) -> String? {
+    static func rawNote(_ value: WireValue?) -> String? {
         guard let value, value != .null, let text = value.stringValue, !text.isEmpty else { return nil }
         return text
     }
@@ -144,7 +144,7 @@ enum SplitsArea {
     /// from zero, so the checks compare what the INSERT will write (Astra report 4, findings 9
     /// and 10). Swift only: the TypeScript checks a half-even rounding.
     static func storedAmount(_ value: Double) throws -> PrecisionDecimal {
-        try PrecisionDecimal.from(SQLArguments.javaScriptText(value)).toDecimalPlaces(4, .halfUp)
+        try PrecisionDecimal.from(SQLArguments.wireText(value)).toDecimalPlaces(4, .halfUp)
     }
 
     /// `validateSplitAllocation` at the NUMERIC(18,4) storage precision.
@@ -169,7 +169,7 @@ enum SplitsArea {
                 """,
                 [
                     .integer(Int64(transaction.rawValue)), .integer(Int64(recipient.rawValue)),
-                    .text(SQLArguments.javaScriptText(amount)), note.map { SQLValue.text($0) } ?? .null,
+                    .text(SQLArguments.wireText(amount)), note.map { SQLValue.text($0) } ?? .null,
                 ])
         else { throw SQLRowDecodingError(column: "transaction_splits", problem: "split INSERT returned no row") }
         guard
@@ -314,7 +314,7 @@ enum SplitsArea {
             ]) { _, new in new }
         }
         let remaining = DecimalMoney.roundToCents(
-            try sorted.map { try PrecisionDecimal.from(SQLArguments.javaScriptText($0.element.remaining)) }
+            try sorted.map { try PrecisionDecimal.from(SQLArguments.wireText($0.element.remaining)) }
                 .reduce(PrecisionDecimal.zero) { $0.plus($1) })
         let summary = JSONValue.object([
             "currency": .string(target), "remaining": AccountsArea.number(remaining.toNumber),
@@ -576,7 +576,7 @@ enum SplitsArea {
                 TransactionExportArea.escape(try row.optionalText("recipient_name")),
                 TransactionExportArea.escape(try row.optionalText("memo")),
                 TransactionExportArea.escape(
-                    SQLArguments.javaScriptText(
+                    SQLArguments.wireText(
                         try PrecisionDecimal.from(try row.text("amount")).toNumber)),
                 TransactionExportArea.escape(try row.optionalText("currency")),
                 TransactionExportArea.escape(try row.optionalText("balance")),
@@ -600,7 +600,7 @@ enum SplitsArea {
 
     /// `createSplitSchema`: presence, id and amount checks, loose over the raw body.
     static func createSplitFields(
-        _ body: JSValue?
+        _ body: WireValue?
     ) throws -> (transaction: TransactionID, recipient: RecipientID, amount: Double, note: String?) {
         guard let object = body?.objectValue else {
             throw BackendHTTPError.validation(expectedObject(body))
@@ -620,7 +620,7 @@ enum SplitsArea {
         guard let recipient = TransactionsArea.validId(rawRecipient) else {
             throw BackendHTTPError.validation("recipient_id must be a positive integer")
         }
-        let number = rawAmount?.javaScriptNumber ?? .nan
+        let number = rawAmount?.wireNumber ?? .nan
         guard number.isFinite else {
             throw BackendHTTPError.validation("amount must be a finite number")
         }
@@ -630,7 +630,7 @@ enum SplitsArea {
         )
     }
 
-    static func createSplit(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+    static func createSplit(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let split = try session.transaction { () throws -> JSONValue in
             let input = try createSplitFields(body)
             guard let totals = try splitTotals(session, input.transaction) else {
@@ -655,7 +655,7 @@ enum SplitsArea {
 
     /// `batchSplitsSchema`: every row parses or the request refuses before writing, and
     /// the 400 names every offending row.
-    static func batchFields(_ body: JSValue?) throws -> (transaction: TransactionID, splits: [PreparedSplit]) {
+    static func batchFields(_ body: WireValue?) throws -> (transaction: TransactionID, splits: [PreparedSplit]) {
         guard let object = body?.objectValue else {
             throw BackendHTTPError.validation(expectedObject(body))
         }
@@ -677,7 +677,7 @@ enum SplitsArea {
             var issues: [String] = []
             let recipient = TransactionsArea.validId(row["recipient_id"])
             if recipient == nil { issues.append("recipient_id: recipient_id must be a positive integer") }
-            let amount = row["amount"]?.javaScriptNumber ?? .nan
+            let amount = row["amount"]?.wireNumber ?? .nan
             if row["amount"] == nil || row["amount"] == .null || !amount.isFinite {
                 issues.append("amount: amount must be a finite number")
             }
@@ -696,7 +696,7 @@ enum SplitsArea {
         return (TransactionID(rawValue: transaction), prepared)
     }
 
-    static func createBatch(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+    static func createBatch(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let (transaction, prepared) = try batchFields(body)
         return try createBatch(session, transaction: transaction, splits: prepared)
     }
@@ -724,7 +724,7 @@ enum SplitsArea {
                 marks.append("(?, ?, vision_numeric(?, 18, 4), ?)")
                 arguments += [
                     .integer(Int64(transaction.rawValue)), .integer(Int64(split.recipient.rawValue)),
-                    .text(SQLArguments.javaScriptText(split.amount)),
+                    .text(SQLArguments.wireText(split.amount)),
                     split.note.map { SQLValue.text($0) } ?? .null,
                 ]
             }
@@ -734,7 +734,7 @@ enum SplitsArea {
                 VALUES \(marks.joined(separator: ", ")) RETURNING id
                 """,
                 arguments)
-            let ids = JSValue.array(try keys.map { .int(try $0.integerId("id")) }).jsonText
+            let ids = WireValue.array(try keys.map { .int(try $0.integerId("id")) }).jsonText
             let rows = try session.rows(
                 """
                 SELECT \(splitColumns), '0' AS amount_paid, r.name AS recipient_name
@@ -753,14 +753,14 @@ enum SplitsArea {
 
     /// `bulkSplitSchema`: ids all-or-nothing (each entry named), the mode a fixed
     /// preset, the note at most 500 characters.
-    static func bulkFields(_ body: JSValue?) throws -> (
+    static func bulkFields(_ body: WireValue?) throws -> (
         transactions: [TransactionID], recipient: RecipientID, mode: String, note: String?
     ) {
         guard let object = body?.objectValue else {
             throw BackendHTTPError.validation(expectedObject(body))
         }
         var issues: [String] = []
-        var rawIds: [JSValue]? = nil
+        var rawIds: [WireValue]? = nil
         if case .array(let ids)? = object["transaction_ids"], !ids.isEmpty, ids.count <= maxBulkIds {
             rawIds = ids
         } else {
@@ -782,7 +782,7 @@ enum SplitsArea {
                     issues.append("note: Too big: expected string to have <=500 characters")
                 }
             } else {
-                issues.append("note: Invalid input: expected string, received \(rawNote.zodTypeName)")
+                issues.append("note: Invalid input: expected string, received \(rawNote.validationTypeName)")
             }
         }
         guard issues.isEmpty, let ids = rawIds, let recipient else {
@@ -803,7 +803,7 @@ enum SplitsArea {
         return (transactions, RecipientID(rawValue: recipient), mode, note)
     }
 
-    static func createBulk(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+    static func createBulk(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let (ids, recipient, mode, note) = try bulkFields(body)
         return try createBulk(session, transactions: ids, recipient: recipient, mode: mode, note: note)
     }
@@ -857,18 +857,18 @@ enum SplitsArea {
     }
 
     /// `payBodySchema`: a positive amount; `paid_at` forwarded raw, today's day when unset.
-    static func payFields(_ body: JSValue?) throws -> (amount: Double, note: String?, paidAt: String?) {
+    static func payFields(_ body: WireValue?) throws -> (amount: Double, note: String?, paidAt: String?) {
         guard let object = body?.objectValue else {
             throw BackendHTTPError.validation(expectedObject(body))
         }
-        let number = object["amount"]?.javaScriptNumber ?? .nan
+        let number = object["amount"]?.wireNumber ?? .nan
         guard object["amount"] != nil, object["amount"] != .null, number.isFinite, number > 0 else {
             throw BackendHTTPError.validation("Payment amount must be a positive number")
         }
         return (number, rawNote(object["note"]), rawNote(object["paid_at"]))
     }
 
-    static func pay(_ session: BackendSession, id: SplitID, body: JSValue?) throws -> HandlerResult {
+    static func pay(_ session: BackendSession, id: SplitID, body: WireValue?) throws -> HandlerResult {
         let input = try payFields(body)
         return try pay(session, id: id, amount: input.amount, note: input.note, paidAt: input.paidAt)
     }
@@ -909,7 +909,7 @@ enum SplitsArea {
                     RETURNING id, split_id, amount, paid_at, note, created_at
                     """,
                     [
-                        .integer(Int64(id.rawValue)), .text(SQLArguments.javaScriptText(amount)),
+                        .integer(Int64(id.rawValue)), .text(SQLArguments.wireText(amount)),
                         note.map { SQLValue.text($0) } ?? .null, .text(paidDay),
                     ])
             else { throw SQLRowDecodingError(column: "split_payments", problem: "payment INSERT returned no row") }
@@ -989,20 +989,20 @@ enum SplitsArea {
             try await database.run { session in try SplitsArea.splitsByTransaction(session, request: request) }
         }
         backend.serve(OpenAPIOperations.CreateSplit.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             return try await database.run { session in try SplitsArea.createSplit(session, body: body) }
         }
         backend.serve(OpenAPIOperations.CreateSplitBatch.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             return try await database.run { session in try SplitsArea.createBatch(session, body: body) }
         }
         backend.serve(OpenAPIOperations.CreateBulkSplits.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             return try await database.run { session in try SplitsArea.createBulk(session, body: body) }
         }
         backend.serve(OpenAPIOperations.PaySplit.self) { request in
             let id = SplitID(rawValue: try SplitsArea.pathId(request))
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             return try await database.run { session in try SplitsArea.pay(session, id: id, body: body) }
         }
         backend.serve(OpenAPIOperations.GetSplitPayments.self) { request in

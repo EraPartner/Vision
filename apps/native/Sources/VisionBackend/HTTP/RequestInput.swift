@@ -230,7 +230,7 @@ func slugify(_ input: String) -> String {
 enum RequestID {
     /// `validateId`: a number, or a string of ASCII digits, that is an integer from 1 to
     /// 2147483647.
-    static func valid(_ value: JSValue) -> Double? {
+    static func valid(_ value: WireValue) -> Double? {
         let number: Double
         switch value {
         case .number(let raw): number = raw

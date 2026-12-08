@@ -99,7 +99,7 @@ public enum AnalysisInterchange {
         let body = Array(records.dropFirst())
         var columns: [(id: String, label: String, type: String)] = []
         for (index, label) in headers.enumerated() {
-            let trimmed = jsTrim(label)
+            let trimmed = trimmedWhitespace(label)
             columns.append(
                 (
                     ids[index], trimmed.isEmpty ? ids[index] : trimmed,
@@ -126,7 +126,7 @@ public enum AnalysisInterchange {
     }
 
     /// JavaScript `String.prototype.trim` (white space, line terminators and the byte order mark).
-    static func jsTrim(_ text: String) -> String {
+    static func trimmedWhitespace(_ text: String) -> String {
         var scalars = Substring(text).unicodeScalars
         let space: (Unicode.Scalar) -> Bool = { $0 == "\u{FEFF}" || CharacterSet.whitespacesAndNewlines.contains($0) }
         while let first = scalars.first, space(first) { scalars.removeFirst() }
@@ -137,7 +137,7 @@ public enum AnalysisInterchange {
     static func columnID(_ label: String, index: Int) -> String {
         var normalized = ""
         var pendingSeparator = false
-        for scalar in jsTrim(label).lowercased().unicodeScalars {
+        for scalar in trimmedWhitespace(label).lowercased().unicodeScalars {
             let alphanumeric = (scalar.value >= 0x61 && scalar.value <= 0x7A) || (scalar.value >= 0x30 && scalar.value <= 0x39)
             if alphanumeric {
                 if pendingSeparator, !normalized.isEmpty { normalized += "_" }
@@ -272,7 +272,7 @@ public enum AnalysisInterchange {
     /// `escapeCsvValue(value, { treatNumericStringsAsSafe: true })` of packages/shared-utils/src/csv.ts.
     static func escapeCSVValue(_ value: InterchangeJSON?) -> String {
         guard let value, !value.isNull else { return "" }
-        let raw = value.jsString()
+        let raw = value.coercedText()
         var safeNumeric = false
         switch value {
         case .number, .bool: safeNumeric = true
@@ -338,10 +338,10 @@ public enum AnalysisInterchange {
         let window = result["window"]
         let windowLabel: String
         if window?["kind"]?.stringValue == "truncated" {
-            windowLabel = "truncated:\(window?["reason"]?.jsString() ?? "undefined")"
+            windowLabel = "truncated:\(window?["reason"]?.coercedText() ?? "undefined")"
         } else if window?["hasMore"]?.boolValue == true {
             windowLabel =
-                "page:\(window?["offset"]?.jsString() ?? "undefined"):\(window?["returnedRows"]?.jsString() ?? "undefined")"
+                "page:\(window?["offset"]?.coercedText() ?? "undefined"):\(window?["returnedRows"]?.coercedText() ?? "undefined")"
         } else {
             windowLabel = "complete"
         }
@@ -374,7 +374,7 @@ public enum AnalysisInterchange {
 
     // MARK: Export snapshot validation
 
-    /// The Zod `exportPayload` schema: shape checks only; the captured objects stay as they are.
+    /// The ValidationSchema `exportPayload` schema: shape checks only; the captured objects stay as they are.
     static func validateExport(result: InterchangeJSON, context: InterchangeJSON) throws {
         func fail(_ message: String) -> AnalysisInterchangeError { AnalysisInterchangeError(message) }
         func isColumn(_ value: InterchangeJSON) -> Bool {

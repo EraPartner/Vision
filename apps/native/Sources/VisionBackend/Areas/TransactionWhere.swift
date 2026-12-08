@@ -104,10 +104,10 @@ struct TransactionWhere: Sendable {
         }
         let amountColumn = amountSigned ? "t.amount" : "dec_abs(t.amount)"
         if let amountMin, amountMin.isFinite {
-            add("dec_ge(\(amountColumn), ?)", [.text(SQLArguments.javaScriptText(amountMin))])
+            add("dec_ge(\(amountColumn), ?)", [.text(SQLArguments.wireText(amountMin))])
         }
         if let amountMax, amountMax.isFinite {
-            add("dec_le(\(amountColumn), ?)", [.text(SQLArguments.javaScriptText(amountMax))])
+            add("dec_le(\(amountColumn), ?)", [.text(SQLArguments.wireText(amountMax))])
         }
         if let recipientId {
             add(
@@ -192,7 +192,7 @@ struct TransactionWhere: Sendable {
                               AND tg.slug IN (SELECT value FROM json_each(?))
                               AND tg.is_active = 1
                           )
-                    """, [.text(JSValue.array(safe.map(JSValue.string)).jsonText)])
+                    """, [.text(WireValue.array(safe.map(WireValue.string)).jsonText)])
             }
         }
         return Clause(sql: clauses.joined(separator: " AND "), arguments: arguments)
@@ -201,9 +201,9 @@ struct TransactionWhere: Sendable {
 
 /// `parseAmountFilter`: `Number(value)` compared on magnitude unless `signed`; nil for a
 /// missing, empty or unparseable value.
-func parseAmountFilter(_ value: JSValue?, signed: Bool) -> Double? {
+func parseAmountFilter(_ value: WireValue?, signed: Bool) -> Double? {
     guard let value, value != .null, value != .string("") else { return nil }
-    let number = value.javaScriptNumber
+    let number = value.wireNumber
     guard number.isFinite else { return nil }
     return signed ? number : abs(number)
 }

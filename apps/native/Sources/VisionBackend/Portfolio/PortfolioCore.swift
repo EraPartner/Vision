@@ -206,7 +206,7 @@ enum PortfolioCore {
 
     // MARK: JS-shaped helpers
 
-    static func jsNumber(_ value: PrecisionDecimal) -> Double { value.toNumber }
+    static func coercedNumber(_ value: PrecisionDecimal) -> Double { value.toNumber }
     static func number(_ value: Double?) -> Double { value ?? 0 }
     static func min(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.lte(b) ? a : b }
     static func div(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { (try? a.dividedBy(b)) ?? .zero }
@@ -223,7 +223,7 @@ enum PortfolioCore {
     static func isNonZeroNumber(_ value: Double) -> Bool { value.isFinite && value != 0 }
 
     /// `Number(value)` of a free-typed investment column (a quoted rate parses).
-    static func jsToNumber(_ numeric: Numeric) -> Double {
+    static func decimalNumber(_ numeric: Numeric) -> Double {
         switch numeric {
         case .number(let value): return value
         case .text(let text): return NumberText.fromString(text)
@@ -318,17 +318,17 @@ enum PortfolioCore {
 
         init(cents: (PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal),
              units: PrecisionDecimal, avg: PrecisionDecimal, avgConv: PrecisionDecimal, oversold: Bool) {
-            totalUnits = jsNumber(units)
-            totalCost = jsNumber(cents.0.toDecimalPlaces(2))
-            avgCostBasis = jsNumber(avg)
-            realizedGain = jsNumber(cents.1.toDecimalPlaces(2))
-            totalBuyCost = jsNumber(cents.2.toDecimalPlaces(2))
-            totalSellProceeds = jsNumber(cents.3.toDecimalPlaces(2))
-            totalCostConv = jsNumber(cents.4.toDecimalPlaces(2))
-            avgCostBasisConv = jsNumber(avgConv)
-            realizedGainConv = jsNumber(cents.5.toDecimalPlaces(2))
-            totalBuyCostConv = jsNumber(cents.6.toDecimalPlaces(2))
-            totalSellProceedsConv = jsNumber(cents.7.toDecimalPlaces(2))
+            totalUnits = coercedNumber(units)
+            totalCost = coercedNumber(cents.0.toDecimalPlaces(2))
+            avgCostBasis = coercedNumber(avg)
+            realizedGain = coercedNumber(cents.1.toDecimalPlaces(2))
+            totalBuyCost = coercedNumber(cents.2.toDecimalPlaces(2))
+            totalSellProceeds = coercedNumber(cents.3.toDecimalPlaces(2))
+            totalCostConv = coercedNumber(cents.4.toDecimalPlaces(2))
+            avgCostBasisConv = coercedNumber(avgConv)
+            realizedGainConv = coercedNumber(cents.5.toDecimalPlaces(2))
+            totalBuyCostConv = coercedNumber(cents.6.toDecimalPlaces(2))
+            totalSellProceedsConv = coercedNumber(cents.7.toDecimalPlaces(2))
             self.oversold = oversold
         }
 
@@ -667,14 +667,14 @@ enum PortfolioCore {
             principalDays = principalDays.plus(
                 PrecisionDecimal.max(segmentPrincipal, ZERO).times(toDecimal(daysBetweenYmd(startDate, segmentEnd))))
         }
-        return jsNumber(principalDays.times(div(div(toDecimal(rate), toDecimal(100)), toDecimal(365))))
+        return coercedNumber(principalDays.times(div(div(toDecimal(rate), toDecimal(100)), toDecimal(365))))
     }
 
     /// `projectedAnnualInterest`.
     static func projectedAnnualInterest(_ principal: Double, _ ratePercent: Numeric) -> Double {
         guard case .number(let rate) = ratePercent, isNonZeroNumber(rate), !(principal <= 0) else { return 0 }
         if !principal.isFinite { return principal }
-        return jsNumber(toDecimal(principal).times(div(toDecimal(rate), toDecimal(100))))
+        return coercedNumber(toDecimal(principal).times(div(toDecimal(rate), toDecimal(100))))
     }
 
     // MARK: - The summary core
@@ -885,10 +885,10 @@ enum PortfolioCore {
             totalBuyCostC = totalBuyOrGiftAmountC
             totalSellProceedsC = totalSellAmountC
 
-            let parsedInterestRate = jsToNumber(inv.interestRate)
+            let parsedInterestRate = decimalNumber(inv.interestRate)
             let interestRate = isNonZeroNumber(parsedInterestRate) ? parsedInterestRate : 0
-            accruedInterest = toDecimal(calculateAccruedInterest(txns, jsNumber(totalInvested), .number(interestRate), todayYmd))
-            projectedInterest = toDecimal(projectedAnnualInterest(jsNumber(totalInvested), .number(interestRate)))
+            accruedInterest = toDecimal(calculateAccruedInterest(txns, coercedNumber(totalInvested), .number(interestRate), todayYmd))
+            projectedInterest = toDecimal(projectedAnnualInterest(coercedNumber(totalInvested), .number(interestRate)))
             currentValue = totalInvested.plus(accruedInterest)
             realizedGain = ZERO
             unrealizedGain = accruedInterest

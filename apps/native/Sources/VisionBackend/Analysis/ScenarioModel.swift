@@ -12,14 +12,14 @@ import VisionNativeCore
 enum ScenarioModel {
     /// `analysisScenarioModelSchema.parse(input ?? { attachments: [], joins: [] })`:
     /// the model as the parameters store it.
-    static func parse(_ input: JSValue?) throws -> JSValue {
+    static func parse(_ input: WireValue?) throws -> WireValue {
         guard let input, input != .null else {
-            return .object(JSObject([("attachments", .array([])), ("joins", .array([]))]))
+            return .object(WireObject([("attachments", .array([])), ("joins", .array([]))]))
         }
         guard case .object(let keys) = input else {
-            throw VisualCompiler.Failure(message: "Invalid input: expected object, received \(input.zodTypeName)")
+            throw VisualCompiler.Failure(message: "Invalid input: expected object, received \(input.validationTypeName)")
         }
-        var model = JSObject()
+        var model = WireObject()
         model["attachments"] = keys["attachments"] ?? .array([])
         model["joins"] = keys["joins"] ?? .array([])
         return .object(model)
@@ -32,7 +32,7 @@ enum ScenarioModel {
         let inputColumn: String
     }
 
-    private static func bindings(_ model: JSValue) -> [Binding] {
+    private static func bindings(_ model: WireValue) -> [Binding] {
         guard case .array(let items)? = model.objectValue?["joins"] else { return [] }
         return items.compactMap { join in
             guard case .object(let keys) = join,
@@ -46,12 +46,12 @@ enum ScenarioModel {
 
     /// `validateScenarioBindings`: every join names an attached input column and a
     /// compatible result column, and no input column replaces a result column.
-    static func validate(_ model: JSValue, resultColumns: [(id: String, type: String)]) throws -> JSValue {
+    static func validate(_ model: WireValue, resultColumns: [(id: String, type: String)]) throws -> WireValue {
         guard case .array(let attachments)? = model.objectValue?["attachments"] else { return model }
         let columns = Dictionary(resultColumns.map { ($0.id, $0.type) }, uniquingKeysWith: { first, _ in first })
         var produced = Set(columns.keys)
         for binding in bindings(model) {
-            let input = attachments.compactMap { attachment -> JSObject? in
+            let input = attachments.compactMap { attachment -> WireObject? in
                 guard case .object(let keys) = attachment,
                     keys["id"]?.stringValue == binding.inputId
                 else { return nil }

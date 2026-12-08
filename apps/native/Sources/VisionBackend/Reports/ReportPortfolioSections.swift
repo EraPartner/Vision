@@ -6,10 +6,10 @@ enum ReportPortfolioSections {
     private typealias F = ReportFormat
     private typealias M = ReportMarkup
     private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
-    private static func symbol(_ row: JSValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
+    private static func symbol(_ row: WireValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
 
     /// `renderPortfolioExecutiveSummary(data, { currency })`.
-    static func executiveSummary(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let summary = data["executiveSummary"]
         guard summary.isTruthy else {
@@ -75,7 +75,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderPortfolioAllocation(data, { currency })`.
-    static func allocation(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func allocation(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let latest = data["snapshots"].items.last
         let breakdown = data["breakdown"].items
@@ -118,7 +118,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderTopHoldings(data, { currency })`.
-    static func topHoldings(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func topHoldings(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let breakdown = data["breakdown"].items
         if breakdown.isEmpty {
@@ -168,7 +168,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderPerformanceTrend(data, { currency })`.
-    static func performanceTrend(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func performanceTrend(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let trend = data["performanceTrend"]
         let points = trend["points"].items
@@ -221,7 +221,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderAssetClassDetail(data, { currency })`.
-    static func assetClassDetail(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func assetClassDetail(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let latest = data["snapshots"].items.last
         let breakdown = data["breakdown"].items
@@ -272,7 +272,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderDividendIncome(data, { currency })`.
-    static func dividendIncome(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func dividendIncome(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let dividends = data["dividends"]
         let byMonth = dividends["byMonth"].items

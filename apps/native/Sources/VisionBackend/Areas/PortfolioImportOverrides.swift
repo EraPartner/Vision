@@ -33,7 +33,7 @@ enum PortfolioImportOverridesArea {
     }
 
     /// `validateId` of `lib/validation.ts`: a number, or a digits-only string, within its bound.
-    static func validId(_ value: JSValue, max: Double) -> Int? {
+    static func validId(_ value: WireValue, max: Double) -> Int? {
         switch value {
         case .number(let number):
             guard number.isFinite, number == number.rounded(), number >= 1, number <= max else { return nil }
@@ -48,20 +48,20 @@ enum PortfolioImportOverridesArea {
     }
 
     /// `req.body ?? {}` of the two routes: an absent or null body reads as the empty object.
-    static func body(_ parsed: JSValue?) throws -> JSValue {
+    static func body(_ parsed: WireValue?) throws -> WireValue {
         if case .object(let object)? = parsed { return .object(object) }
-        if parsed == nil || parsed == .null { return .object(JSObject()) }
+        if parsed == nil || parsed == .null { return .object(WireObject()) }
         return parsed ?? .null
     }
 
     /// `bulkInvestmentOverrideSchema` through `parseInput(bareMessages(...))`: the field checks in
     /// shape order, then the exactly-one-of refine, then the investment_id transform. Every issue
     /// joins into one message with `"; "`.
-    static func bulkBody(_ parsed: JSValue?) throws -> BulkBody {
+    static func bulkBody(_ parsed: WireValue?) throws -> BulkBody {
         let body = try self.body(parsed)
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body.zodTypeName)")
+                "Invalid input: expected object, received \(body.validationTypeName)")
         }
         var issues: [String] = []
         var rowIds: [Int]? = nil
@@ -119,7 +119,7 @@ enum PortfolioImportOverridesArea {
 
     /// `createInvestmentBodySchema.safeParse(body).success`: a plain object whose `create_new` is
     /// the literal `true` (loose: other keys pass).
-    static func wantsCreateNew(_ body: JSValue) -> Bool {
+    static func wantsCreateNew(_ body: WireValue) -> Bool {
         guard case .object(let object) = body, case .bool(true)? = object["create_new"] else {
             return false
         }
@@ -128,10 +128,10 @@ enum PortfolioImportOverridesArea {
 
     /// `investmentOverrideBodySchema` through `parseInput(bareMessages(...))`: `investment_id` is
     /// null/absent to clear, otherwise a real int4 id.
-    static func investmentIdBody(_ body: JSValue) throws -> Int? {
+    static func investmentIdBody(_ body: WireValue) throws -> Int? {
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body.zodTypeName)")
+                "Invalid input: expected object, received \(body.validationTypeName)")
         }
         guard let value = object["investment_id"], value != .null else { return nil }
         guard let id = validId(value, max: 2_147_483_647) else {
@@ -197,7 +197,7 @@ enum PortfolioImportOverridesArea {
 
     /// `storedConfigObject` narrowed to the `format` key the create path reads.
     static func storedConfigFormat(_ raw: String?) -> String? {
-        guard let raw, let value = JSValue.parse(raw), case .object(let object) = value,
+        guard let raw, let value = WireValue.parse(raw), case .object(let object) = value,
             case .string(let format)? = object["format"]
         else { return nil }
         return format
@@ -213,16 +213,16 @@ enum PortfolioImportOverridesArea {
             "asset_class": .string(try row.text("asset_class")),
             "currency": .string(try row.text("currency")),
             "current_price": try row.optionalDoubleText("current_price")
-                .map { InvestmentsArea.jsNumber($0) } ?? .null,
+                .map { InvestmentsArea.coercedNumber($0) } ?? .null,
             "interest_rate": try row.optionalDoubleText("interest_rate")
-                .map { InvestmentsArea.jsNumber($0) } ?? .null,
+                .map { InvestmentsArea.coercedNumber($0) } ?? .null,
             "maturity_date": try row.optionalText("maturity_date").map(JSONValue.string) ?? .null,
             "location": try row.optionalText("location").map(JSONValue.string) ?? .null,
             "municipality": try row.optionalText("municipality").map(JSONValue.string) ?? .null,
             "cadastral_income": try row.optionalDoubleText("cadastral_income")
-                .map { InvestmentsArea.jsNumber($0) } ?? .null,
+                .map { InvestmentsArea.coercedNumber($0) } ?? .null,
             "municipality_tax_rate": try row.optionalDoubleText("municipality_tax_rate")
-                .map { InvestmentsArea.jsNumber($0) } ?? .null,
+                .map { InvestmentsArea.coercedNumber($0) } ?? .null,
             "notes": try row.optionalText("notes").map(JSONValue.string) ?? .null,
             "is_active": .bool(try row.bool("is_active")),
             "price_provider": .string(try row.text("price_provider")),
@@ -478,7 +478,7 @@ enum PortfolioImportOverridesArea {
     /// `POST /batches/:id/rows/:rowId/investment-override`: `createInvestmentForRow` when the
     /// body carries `create_new: true`, otherwise the single-row `overrideInvestment`.
     static func overrideRow(
-        _ session: BackendSession, batch: Int, row: Int, _ body: JSValue
+        _ session: BackendSession, batch: Int, row: Int, _ body: WireValue
     ) throws -> HandlerResult {
         if wantsCreateNew(body) {
             return try session.transaction {
@@ -537,7 +537,7 @@ enum PortfolioImportOverridesArea {
         backend.serve(OpenAPIOperations.PortfolioImportRowsInvestmentOverride.self) { request in
             // express.json() rejects a malformed body before the route runs; the
             // route's batch-id check precedes the body's own validation.
-            let parsed = try RequestBody.parseJavaScript(request.body)
+            let parsed = try RequestBody.parseWire(request.body)
             let batchId = try PortfolioImportBatchesArea.batchId(request)
             let body = try PortfolioImportOverridesArea.bulkBody(parsed)
             return try await database.run { session in
@@ -545,7 +545,7 @@ enum PortfolioImportOverridesArea {
             }
         }
         backend.serve(OpenAPIOperations.PortfolioImportRowInvestmentOverride.self) { request in
-            let parsed = try RequestBody.parseJavaScript(request.body)
+            let parsed = try RequestBody.parseWire(request.body)
             let ids = try ImportReviewArea.batchRowIds(request)
             let body = try PortfolioImportOverridesArea.body(parsed)
             return try await database.run { session in

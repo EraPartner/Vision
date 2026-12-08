@@ -13,23 +13,23 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func bytes(_ value: JSValue?) -> [UInt8] {
+    private static func bytes(_ value: WireValue?) -> [UInt8] {
         Array(Data(base64Encoded: value?.stringValue ?? "") ?? Data())
     }
 
-    private static func config(_ wire: JSObject?) -> PortfolioParserConfig {
+    private static func config(_ wire: WireObject?) -> PortfolioParserConfig {
         let mapping = wire?["column_mapping"]?.objectValue
         func column(_ key: String) -> String? { mapping?[key]?.stringValue }
         var config = PortfolioParserConfig()
         config.format = wire?["format"]?.stringValue.flatMap(PortfolioParserConfig.Format.init(rawValue:))
         config.dateFormat = wire?["date_format"]?.stringValue
         config.separator = wire?["separator"]?.stringValue
-        config.skipRows = wire?["skip_rows"].map { Int($0.javaScriptNumber) } ?? 0
+        config.skipRows = wire?["skip_rows"].map { Int($0.wireNumber) } ?? 0
         config.encoding = wire?["encoding"]?.stringValue
         config.numberFormat = wire?["number_format"]
         config.zeroYieldBasis = wire?["yield_basis_policy"]?.stringValue == "zero"
         // `Number(value)`: null is 0, which is no account.
-        config.transferOriginAccount = wire?["transfer_origin_account_id"].map { $0 == .null ? 0 : $0.javaScriptNumber }
+        config.transferOriginAccount = wire?["transfer_origin_account_id"].map { $0 == .null ? 0 : $0.wireNumber }
         config.columns = .init(
             date: column("date"), type: column("type"), symbol: column("symbol"), name: column("name"),
             units: column("units"), price: column("price"), amount: column("amount"), fees: column("fees"),
@@ -38,12 +38,12 @@ import Testing
         return config
     }
 
-    private static func failure(_ kind: String, _ pairs: (String, JSValue)...) -> JSValue {
-        .object(JSObject([("error", .string(kind))] + pairs))
+    private static func failure(_ kind: String, _ pairs: (String, WireValue)...) -> WireValue {
+        .object(WireObject([("error", .string(kind))] + pairs))
     }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         do {
             switch name {
@@ -52,8 +52,8 @@ import Testing
                 var mapping: [String: String] = [:]
                 for (key, value) in at(2)?.objectValue?.entries ?? [] { mapping[key] = value.stringValue ?? "" }
                 switch PortfolioTypeNormalizer.normalize(at(1)?.stringValue, mapping: mapping, defaultType: at(3)?.stringValue) {
-                case .type(let type): return .object(JSObject([("type", .string(type))]))
-                case .error(let message): return .object(JSObject([("error", .string(message))]))
+                case .type(let type): return .object(WireObject([("type", .string(type))]))
+                case .error(let message): return .object(WireObject([("error", .string(message))]))
                 }
             case "format": return .string(PortfolioUpload.format(of: bytes(at(1))).rawValue)
             case "likely":

@@ -46,7 +46,7 @@ enum PortfolioImportProbeArea {
 
     /// `bareMessages(z.object({ separator, encoding, skipRows }))`: the issues joined with `; `
     /// in field order.
-    static func parseOptions(_ fields: JSObject) throws -> Options {
+    static func parseOptions(_ fields: WireObject) throws -> Options {
         var issues: [String] = []
         var separator: String?
         if let value = fields["separator"] {
@@ -70,7 +70,7 @@ enum PortfolioImportProbeArea {
                     issues.append("Invalid string: must match pattern /^\\d{1,6}$/")
                 }
             } else {
-                issues.append("Invalid input: expected string, received \(value.zodTypeName)")
+                issues.append("Invalid input: expected string, received \(value.validationTypeName)")
             }
         }
         guard issues.isEmpty else { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
@@ -236,12 +236,12 @@ enum PortfolioImportProbeArea {
         case .text(let text)?: return text
         case .number(let raw)?: return raw
         case .boolean(let flag)?: return flag ? "true" : "false"
-        case .date(let milliseconds)?: return javaScriptDateString(milliseconds)
+        case .date(let milliseconds)?: return wireDateString(milliseconds)
         }
     }
 
     /// `String(date)`: `Date.prototype.toString` in the process time zone.
-    static func javaScriptDateString(_ milliseconds: Double) -> String {
+    static func wireDateString(_ milliseconds: Double) -> String {
         guard milliseconds.isFinite else { return "Invalid Date" }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

@@ -62,7 +62,7 @@ private func rejected(_ json: String) throws -> Bool {
 
 /// Ports of apps/frontend/src/lib/research/__tests__/{presentation,indicators}.test.ts and
 /// apps/frontend/src/lib/__tests__/portfolioUnitMath.test.ts (deriveUnitMath), with the same fixtures
-/// and expected values, plus the Zod input schema of the removed presentation route.
+/// and expected values, plus the ValidationSchema input schema of the removed presentation route.
 @Suite("Research presentation port")
 struct ResearchPresentationTests {
     // MARK: presentation.test.ts
@@ -181,7 +181,7 @@ struct ResearchPresentationTests {
         #expect(chart["oscillatorRows"] == .array([]))
     }
 
-    // MARK: input schema (Zod)
+    // MARK: input schema (ValidationSchema)
 
     @Test func malformedSnapshotsAreRejectedBeforeAnyArithmetic() throws {
         let rejects = [
@@ -319,11 +319,11 @@ struct ResearchPresentationTests {
     // MARK: JavaScript number semantics the port relies on
 
     @Test func mathRoundRoundsHalvesTowardPositiveInfinity() {
-        #expect(ResearchMath.jsRound(2.5) == 3)
-        #expect(ResearchMath.jsRound(-2.5) == -2)
-        #expect(ResearchMath.jsRound(-0.5) == 0)
-        #expect(ResearchMath.jsRound(0.49999999999999994) == 0)
-        #expect(ResearchMath.jsRound(-1.4) == -1)
+        #expect(ResearchMath.roundHalfUp(2.5) == 3)
+        #expect(ResearchMath.roundHalfUp(-2.5) == -2)
+        #expect(ResearchMath.roundHalfUp(-0.5) == 0)
+        #expect(ResearchMath.roundHalfUp(0.49999999999999994) == 0)
+        #expect(ResearchMath.roundHalfUp(-1.4) == -1)
     }
     @Test func numbersPrintTheWayJSONStringifyPrintsThem() {
         let cases: [(Double, String)] = [

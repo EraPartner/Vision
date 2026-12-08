@@ -10,13 +10,13 @@ import Testing
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("analysis-formulas.jsonl")
 
-    private static func objects(_ value: JSValue?) -> [JSObject] {
+    private static func objects(_ value: WireValue?) -> [WireObject] {
         guard case .array(let items)? = value else { return [] }
         return items.compactMap(\.objectValue)
     }
 
     /// A recorded request body as the engine's request.
-    static func request(_ wire: JSObject) -> AnalysisFormulaRequest {
+    static func request(_ wire: WireObject) -> AnalysisFormulaRequest {
         var request = AnalysisFormulaRequest(rows: objects(wire["rows"]))
         request.formulas = objects(wire["formulas"])
         request.columns = objects(wire["columns"])
@@ -27,15 +27,15 @@ import Testing
     }
 
     /// What the recorder writes for one request: the result, or the error by code and message.
-    static func answer(_ wire: JSObject) -> String {
+    static func answer(_ wire: WireObject) -> String {
         do {
             return PlanFixture.canonical(try AnalysisFormulaEngine.evaluate(request(wire)).jsonValue)
         } catch let error as AnalysisFormulaError {
-            var object = JSObject([("code", .string(error.code.rawValue)), ("message", .string(error.message))])
+            var object = WireObject([("code", .string(error.code.rawValue)), ("message", .string(error.message))])
             if let formula = error.formula { object["formulaId"] = formula }
             return "error: " + PlanFixture.canonical(.object(object))
         } catch is FormulaStringLiteralError {
-            return "error: " + PlanFixture.canonical(.object(JSObject([("name", .string("SyntaxError"))])))
+            return "error: " + PlanFixture.canonical(.object(WireObject([("name", .string("SyntaxError"))])))
         } catch {
             return "error: \(error)"
         }
@@ -49,7 +49,7 @@ import Testing
             let expected =
                 recorded["result"].map(PlanFixture.canonical)
                 ?? "error: " + PlanFixture.canonical(recorded["error"] ?? .null)
-            let actual = answer(recorded["input"]?.objectValue ?? JSObject())
+            let actual = answer(recorded["input"]?.objectValue ?? WireObject())
             if actual != expected {
                 failures.append("case \(index + 1)\n  input    \(recorded["input"]?.jsonText ?? "")\n  expected \(expected)\n  actual   \(actual)")
             }

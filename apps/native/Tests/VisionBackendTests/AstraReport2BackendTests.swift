@@ -99,8 +99,8 @@ import VisionNativeCore
     /// a duplicate.
     @Test func manualIdentityMatchesTheTypeScriptBackend() async throws {
         let expected = "b3208f10b21f501db52405b341c2826f10b5b5431c7e613d49677d18ad2e04c6"
-        let bare = JSObject([("amount", .string("12.34565")), ("recipient_id", .number(1))])
-        let spelled = JSObject([
+        let bare = WireObject([("amount", .string("12.34565")), ("recipient_id", .number(1))])
+        let spelled = WireObject([
             ("amount", .number(12.3457)), ("recipient_id", .number(1)), ("memo", .string("")),
             ("currency", .string("eur")),
         ])
@@ -109,7 +109,7 @@ import VisionNativeCore
 
         let database = try Self.database([])
         try await database.run { session throws in
-            func fields(_ base: JSObject) -> JSObject {
+            func fields(_ base: WireObject) -> WireObject {
                 var fields = base
                 fields["date"] = .string("2026-01-05")
                 fields["account_id"] = .number(1)
@@ -270,7 +270,7 @@ import VisionNativeCore
         ])
         let linked = try await database.run { session throws in
             try PlannedArea.autoLink(
-                session, transaction: TransactionID(rawValue: 1), fields: JSObject([("amount", .number(-50))]),
+                session, transaction: TransactionID(rawValue: 1), fields: WireObject([("amount", .number(-50))]),
                 txDate: "2026-01-05", accountId: 1)
         }
         #expect(linked == 1)

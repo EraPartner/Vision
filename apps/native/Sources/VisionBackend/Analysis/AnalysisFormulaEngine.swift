@@ -4,24 +4,24 @@ import Foundation
 /// units stay the JSON the request held: the TypeScript engine validates them itself, and
 /// reads their fields untyped.
 struct AnalysisFormulaRequest: Equatable, Sendable {
-    var rows: [JSObject]
-    var formulas: [JSObject] = []
-    var assumptions = JSObject()
+    var rows: [WireObject]
+    var formulas: [WireObject] = []
+    var assumptions = WireObject()
     var inputComplete = true
-    var columns: [JSObject] = []
-    var assumptionUnits = JSObject()
+    var columns: [WireObject] = []
+    var assumptionUnits = WireObject()
 }
 
 /// One formula failure (`FormulaEvaluationError`).
 struct FormulaEvaluationIssue: Equatable, Sendable {
     /// `formulaId`: the formula's `id` as the request stated it.
-    var formula: JSValue?
+    var formula: WireValue?
     var rowIndex: Int?
     var code: String
     var message: String
 
-    var jsonValue: JSValue {
-        var object = JSObject()
+    var jsonValue: WireValue {
+        var object = WireObject()
         if let formula { object["formulaId"] = formula }
         if let rowIndex { object["rowIndex"] = .int(rowIndex) }
         object["code"] = .string(code)
@@ -34,8 +34,8 @@ struct FormulaEvaluationIssue: Equatable, Sendable {
 struct AnalysisFormulaEvaluation: Equatable, Sendable {
     static let languageVersion = "vision-formula-v1"
 
-    var rows: [JSObject]
-    var summaries: JSObject
+    var rows: [WireObject]
+    var summaries: WireObject
     var errors: [FormulaEvaluationIssue]
     /// The unit of each formula that has one, in evaluation order.
     var formulaUnits: [FormulaUnitEntry]
@@ -43,12 +43,12 @@ struct AnalysisFormulaEvaluation: Equatable, Sendable {
     var complete: Bool { errors.isEmpty }
 
     /// The JSON the TypeScript result serializes to.
-    var jsonValue: JSValue {
-        var units = JSObject()
+    var jsonValue: WireValue {
+        var units = WireObject()
         for entry in formulaUnits where !entry.unit.isFunction { units[entry.name] = .object(entry.unit.fields) }
         return .object(
-            JSObject([
-                ("rows", .array(rows.map(JSValue.object))), ("summaries", .object(summaries)),
+            WireObject([
+                ("rows", .array(rows.map(WireValue.object))), ("summaries", .object(summaries)),
                 ("errors", .array(errors.map(\.jsonValue))), ("complete", .bool(complete)),
                 ("formulaUnits", .object(units)), ("languageVersion", .string(Self.languageVersion)),
             ]))
@@ -99,11 +99,11 @@ enum AnalysisFormulaEngine {
     private struct Formula {
         /// `formula.id` as stated; a string unless the request sent `true` or an array whose
         /// text passes the identifier pattern.
-        let identity: JSValue
+        let identity: WireValue
         /// `String(formula.id)`: the row or summary key.
         let name: String
         let scope: Scope
-        let declaredUnit: JSValue?
+        let declaredUnit: WireValue?
         let expression: FormulaExpression
 
         /// The name the engine's error sets and its formula table know it by: only a string
@@ -121,15 +121,15 @@ enum AnalysisFormulaEngine {
         text.wholeMatch(of: /[A-Za-z][A-Za-z0-9._:\-]{0,127}/) != nil
     }
 
-    private static func parsed(_ formulas: [JSObject]) throws -> [Formula] {
+    private static func parsed(_ formulas: [WireObject]) throws -> [Formula] {
         var scopes: [Scope] = []
-        var seen: [JSValue] = []
+        var seen: [WireValue] = []
         for formula in formulas {
             let identity = formula[Key.identifier]
-            guard let identity, FormulaSemantics.truthy(identity), isIdentifier(identity.javaScriptString) else {
+            guard let identity, FormulaSemantics.truthy(identity), isIdentifier(identity.wireString) else {
                 throw AnalysisFormulaError(.invalidFormula, "Every formula needs a stable identifier")
             }
-            let name = identity.javaScriptString
+            let name = identity.wireString
             if seen.contains(where: { FormulaSemantics.strictlyEqual($0, identity) }) {
                 throw AnalysisFormulaError(.duplicateFormula, "Duplicate formula: \(name)", formula: identity)
             }
@@ -146,7 +146,7 @@ enum AnalysisFormulaEngine {
             let identity = formula[Key.identifier] ?? .null
             result.append(
                 Formula(
-                    identity: identity, name: identity.javaScriptString, scope: scope, declaredUnit: formula[Key.unit],
+                    identity: identity, name: identity.wireString, scope: scope, declaredUnit: formula[Key.unit],
                     expression: expression))
         }
         return result
@@ -228,7 +228,7 @@ enum AnalysisFormulaEngine {
     // MARK: Evaluation state
 
     /// `output(value)`: a decimal as text rounded to 12 places, anything else as it is.
-    private static func output(_ value: FormulaValue) throws -> JSValue {
+    private static func output(_ value: FormulaValue) throws -> WireValue {
         switch value {
         case .json(let json): return json
         case .decimal(let decimal) where abs(decimal.leadingExponent) <= maximumResultExponent:
@@ -246,15 +246,15 @@ enum AnalysisFormulaEngine {
     }
 
     private struct Entry {
-        let row: JSObject
+        let row: WireObject
         let value: FormulaValue
     }
 
     private struct Run {
         let request: AnalysisFormulaRequest
         /// `calculatedRows`: the rows with the formulas computed so far.
-        var rows: [JSObject]
-        var summaries = JSObject()
+        var rows: [WireObject]
+        var summaries = WireObject()
         var errors: [FormulaEvaluationIssue] = []
         var rowErrors: [Set<String>]
         var summaryErrors = Set<String>()
@@ -276,7 +276,7 @@ enum AnalysisFormulaEngine {
             if units.updateValue(unit, forKey: name) == nil { unitNames.append(name) }
         }
 
-        func column(_ name: String) -> JSObject? {
+        func column(_ name: String) -> WireObject? {
             request.columns.first { column in
                 if case .string(let identifier)? = column[Key.identifier] { return FormulaSemantics.sameText(identifier, name) }
                 return false
@@ -291,14 +291,14 @@ enum AnalysisFormulaEngine {
         }
 
         /// `row[unit.currencyColumn || "currency"]`.
-        private func currencyCell(_ unit: FormulaUnit, _ row: JSObject) -> JSValue? {
+        private func currencyCell(_ unit: FormulaUnit, _ row: WireObject) -> WireValue? {
             let column = unit[.currencyColumn]
-            return row[FormulaSemantics.truthy(column) ? column?.javaScriptString ?? Key.currency : Key.currency]
+            return row[FormulaSemantics.truthy(column) ? column?.wireString ?? Key.currency : Key.currency]
         }
 
         /// `inferFormulaUnit(ast, context)` over `rows`: the request's rows when a formula's
         /// own unit is inferred, the calculated ones when an aggregate checks its argument.
-        func inferUnit(_ expression: FormulaExpression, rows: [JSObject]) throws -> FormulaUnit? {
+        func inferUnit(_ expression: FormulaExpression, rows: [WireObject]) throws -> FormulaUnit? {
             switch expression {
             case .decimal, .string, .boolean, .null: return nil
             case .reference(let name): return try referenceUnit(name, rows: rows)
@@ -364,7 +364,7 @@ enum AnalysisFormulaEngine {
             }
         }
 
-        private func referenceUnit(_ name: String, rows: [JSObject]) throws -> FormulaUnit? {
+        private func referenceUnit(_ name: String, rows: [WireObject]) throws -> FormulaUnit? {
             if name.hasPrefix(Prefix.formula) { return unit(named: String(name.dropFirst(Prefix.formula.count))) }
             if name.hasPrefix(Prefix.assumption) {
                 let key = String(name.dropFirst(Prefix.assumption.count))
@@ -425,7 +425,7 @@ enum AnalysisFormulaEngine {
                     throw AnalysisFormulaError(.mixedCurrencies, "Money aggregates cannot combine different currencies")
                 }
                 if let column = unit[.currencyColumn], column != .string(""),
-                    entries.contains(where: { ($0.row[column.javaScriptString] ?? .null) == .null })
+                    entries.contains(where: { ($0.row[column.wireString] ?? .null) == .null })
                 {
                     throw AnalysisFormulaError(.currencyProvenanceRequired, "Money contributor provenance is missing")
                 }
@@ -442,10 +442,10 @@ enum AnalysisFormulaEngine {
                         .missingContributor, "Quantity aggregate withheld because a contributing value is missing")
                 }
                 // `instrumentId ?? (instrumentColumn ? row[instrumentColumn] : undefined)`
-                let values = entries.map { entry -> JSValue? in
+                let values = entries.map { entry -> WireValue? in
                     if let instrument, instrument != .null { return instrument }
                     guard let column, FormulaSemantics.truthy(column) else { return nil }
-                    return entry.row[column.javaScriptString]
+                    return entry.row[column.wireString]
                 }
                 if values.contains(where: { ($0 ?? .null) == .null }) || FormulaSemantics.distinctCount(values) > 1 {
                     throw AnalysisFormulaError(.mixedInstruments, "Quantity aggregates require one known instrument")
@@ -490,19 +490,19 @@ enum AnalysisFormulaEngine {
             if let declared = column(key)?[Key.unit]?.objectValue {
                 if let currencyColumn = declared[FormulaUnit.Field.currencyColumn.rawValue],
                     FormulaSemantics.truthy(currencyColumn),
-                    !FormulaSemantics.isCurrencyCode(row[currencyColumn.javaScriptString])
+                    !FormulaSemantics.isCurrencyCode(row[currencyColumn.wireString])
                 {
                     throw AnalysisFormulaError(
                         .currencyProvenanceRequired,
-                        "Column \(key) needs its source currency column \(currencyColumn.javaScriptString)")
+                        "Column \(key) needs its source currency column \(currencyColumn.wireString)")
                 }
                 if let instrumentColumn = declared[FormulaUnit.Field.instrumentColumn.rawValue],
                     FormulaSemantics.truthy(instrumentColumn),
-                    (row[instrumentColumn.javaScriptString] ?? .null) == .null
+                    (row[instrumentColumn.wireString] ?? .null) == .null
                 {
                     throw AnalysisFormulaError(
                         .instrumentProvenanceRequired,
-                        "Column \(key) needs its source instrument column \(instrumentColumn.javaScriptString)")
+                        "Column \(key) needs its source instrument column \(instrumentColumn.wireString)")
                 }
             }
             return .json(value)
@@ -594,7 +594,7 @@ enum AnalysisFormulaEngine {
                 // `toDecimalPlaces(Number(scale), ROUND_HALF_EVEN)` with `checkInt32(dp, 0, 1e9)`.
                 let places = list.count > 1 ? FormulaSemantics.number(list[1]) : 2
                 guard let whole = Int(exactly: places), (0...1_000_000_000).contains(whole) else {
-                    throw FormulaFault(message: "[DecimalError] Invalid argument: \(SQLArguments.javaScriptText(places))")
+                    throw FormulaFault(message: "[DecimalError] Invalid argument: \(SQLArguments.wireText(places))")
                 }
                 return .decimal(number.toDecimalPlaces(whole))
             case .year:
@@ -830,9 +830,9 @@ enum AnalysisFormulaEngine {
                 run.units[name].map { FormulaUnitEntry(name: name, unit: $0) }
             })
         // `Buffer.byteLength(JSON.stringify({ rows, summaries, errors }))`
-        let measured = JSValue.object(
-            JSObject([
-                ("rows", .array(evaluation.rows.map(JSValue.object))), ("summaries", .object(evaluation.summaries)),
+        let measured = WireValue.object(
+            WireObject([
+                ("rows", .array(evaluation.rows.map(WireValue.object))), ("summaries", .object(evaluation.summaries)),
                 ("errors", .array(evaluation.errors.map(\.jsonValue))),
             ]))
         if measured.jsonText.utf8.count > maximumResultBytes {

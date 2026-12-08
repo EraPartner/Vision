@@ -12,7 +12,7 @@ enum Warmup {
 
     /// `Boolean(source)`: a policy switch reads through JavaScript truthiness, so a
     /// non-boolean `1`/`0` (as the corpus pins) still decides.
-    private static func truthy(_ value: JSValue?) -> Bool {
+    private static func truthy(_ value: WireValue?) -> Bool {
         switch value {
         case .bool(let flag)?: return flag
         case .number(let number)?: return number != 0 && !number.isNaN
@@ -23,13 +23,13 @@ enum Warmup {
     }
 
     /// `policy.sources[key]` through `Boolean()`.
-    static func source(_ policy: JSObject, _ key: String) -> Bool {
+    static func source(_ policy: WireObject, _ key: String) -> Bool {
         guard case .object(let sources)? = policy["sources"] else { return false }
         return truthy(sources[key])
     }
 
     /// `policy.priceRefresh` as the Settings string it is.
-    private static func priceRefresh(_ policy: JSObject) -> String {
+    private static func priceRefresh(_ policy: WireObject) -> String {
         policy["priceRefresh"]?.stringValue ?? ""
     }
 
@@ -39,7 +39,7 @@ enum Warmup {
     /// never, custom only with a URL, Yahoo with a symbol or provider id, Kinesis with a
     /// provider id or a configured asset name (lowercased, trimmed), everything else with a
     /// provider id.
-    static func hasLivePriceRefreshConfig(_ investment: JSObject) -> Bool {
+    static func hasLivePriceRefreshConfig(_ investment: WireObject) -> Bool {
         guard let provider = investment["price_provider"]?.stringValue,
             !provider.isEmpty, provider != "manual"  // lint:allow string-literal-compare the manual provider never fetches
         else { return false }
@@ -61,7 +61,7 @@ enum Warmup {
     }
 
     /// `isValidStoredPrice(value)`: `Number(value)` is finite and above zero.
-    static func isValidStoredPrice(_ value: JSValue?) -> Bool {
+    static func isValidStoredPrice(_ value: WireValue?) -> Bool {
         PriceHistory.isValid(PriceHistory.number(value))
     }
 
@@ -71,8 +71,8 @@ enum Warmup {
     /// defers (the Dashboard reads stored prices and does not wait); everything else
     /// refreshes immediately. The cached-price map is built first, last duplicate id wins.
     static func splitStartupPriceRefresh(
-        _ rows: [JSValue?]
-    ) -> (immediate: [JSValue?], deferredKinesis: [JSValue?]) {
+        _ rows: [WireValue?]
+    ) -> (immediate: [WireValue?], deferredKinesis: [WireValue?]) {
         var cached: [Double: Double] = [:]
         for row in rows {
             guard let investment = row?.objectValue,
@@ -80,8 +80,8 @@ enum Warmup {
             else { continue }
             cached[id] = PriceHistory.number(investment["current_price"]) ?? Double.nan
         }
-        var immediate: [JSValue?] = []
-        var deferredKinesis: [JSValue?] = []
+        var immediate: [WireValue?] = []
+        var deferredKinesis: [WireValue?] = []
         for row in rows {
             var deferred = false
             if let investment = row?.objectValue,
@@ -101,11 +101,11 @@ enum Warmup {
     /// missing, NaN or cached price does not (a zero or negative one does, as the corpus
     /// pins). The entry order is the JavaScript object's; the price travels as it arrived.
     static func selectPersistedPrices(
-        _ prices: JSObject
-    ) -> [(investmentId: Int, price: JSValue)] {  // lint:allow raw-id the investment id a price refresh rewrites, as the TypeScript brands it
-        var updates: [(Int, JSValue)] = []
+        _ prices: WireObject
+    ) -> [(investmentId: Int, price: WireValue)] {  // lint:allow raw-id the investment id a price refresh rewrites, as the TypeScript brands it
+        var updates: [(Int, WireValue)] = []
         for (key, value) in prices.entries {
-            let priceData = value.objectValue ?? JSObject()
+            let priceData = value.objectValue ?? WireObject()
             guard let price = priceData["price"], price != .null,
                 priceData["source"]?.stringValue != "cached"  // lint:allow string-literal-compare a cached price never rewrites
             else { continue }
@@ -120,7 +120,7 @@ enum Warmup {
     /// `startupDataGates(online, policy)`: the startup outbound gates and the logged reason
     /// the launch price work is skipped.
     static func startupDataGates(
-        _ online: Bool, _ policy: JSObject
+        _ online: Bool, _ policy: WireObject
     ) -> (fxOnline: Bool, pricesOnline: Bool, skipReason: String?) {
         let fxOnline = online && source(policy, "exchangeRates")
         let pricesOnline =
@@ -142,7 +142,7 @@ enum Warmup {
     /// `exchangeRateTickActions(online, policy)`: the twelve-hour tick's actions in run
     /// order — nothing while offline, the exchange-rate cache and the inflation cache behind
     /// the same interval, each behind its own source switch.
-    static func exchangeRateTickActions(_ online: Bool, _ policy: JSObject) -> [String] {
+    static func exchangeRateTickActions(_ online: Bool, _ policy: WireObject) -> [String] {
         guard online else { return [] }
         var actions: [String] = []
         if source(policy, "exchangeRates") {
@@ -156,7 +156,7 @@ enum Warmup {
 
     /// `quotesTickAction(online, policy)`: the hourly quote tick's one action — the policy
     /// decides first, then whether the internet is reachable.
-    static func quotesTickAction(_ online: Bool, _ policy: JSObject) -> String {
+    static func quotesTickAction(_ online: Bool, _ policy: WireObject) -> String {
         guard source(policy, "marketData"),
             priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
         else { return "skip-policy" }
@@ -168,7 +168,7 @@ enum Warmup {
     /// `startupPriceDispatch(online, policy)`: what the delayed launch price work runs — the
     /// daily job when the refresh setting is daily, the launch work otherwise, nothing when
     /// the gates close it.
-    static func startupPriceDispatch(_ online: Bool, _ policy: JSObject) -> String? {
+    static func startupPriceDispatch(_ online: Bool, _ policy: WireObject) -> String? {
         guard online, source(policy, "marketData"),
             priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
         else { return nil }
@@ -178,13 +178,13 @@ enum Warmup {
 
     /// `dailyPriceRefreshDue(policy)`: the daily price job's first gate — the setting must
     /// still be `daily`.
-    static func dailyPriceRefreshDue(_ policy: JSObject) -> Bool {
+    static func dailyPriceRefreshDue(_ policy: WireObject) -> Bool {
         priceRefresh(policy) == "daily" && source(policy, "marketData")  // lint:allow string-literal-compare the daily setting takes the daily job
     }
 
     /// `holdingGapBackfillDue(policy)`: the daily holding-gap backfill is not done (the
     /// hourly tick retries) while market data is switched off or price fetching is manual.
-    static func holdingGapBackfillDue(_ policy: JSObject) -> Bool {
+    static func holdingGapBackfillDue(_ policy: WireObject) -> Bool {
         source(policy, "marketData")
             && priceRefresh(policy) != "manual"  // lint:allow string-literal-compare manual never auto-refreshes
     }

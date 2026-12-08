@@ -13,32 +13,32 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func items(_ value: JSValue?) -> [JSValue] {
+    private static func items(_ value: WireValue?) -> [WireValue] {
         if case .array(let items)? = value { return items }
         return []
     }
 
-    private static func files(_ value: JSValue?) -> [String: String]? {
+    private static func files(_ value: WireValue?) -> [String: String]? {
         guard let wire = value?.objectValue else { return nil }
         return Dictionary(uniqueKeysWithValues: wire.entries.map { ($0.0, $0.1.stringValue ?? "") })
     }
 
-    private static func ledger(_ value: JSValue?) -> [MigrationRules.Applied] {
+    private static func ledger(_ value: WireValue?) -> [MigrationRules.Applied] {
         items(value).map { row in
             let cells = items(row)
             return MigrationRules.Applied(
-                version: Int(cells[0].javaScriptNumber), name: cells[1].stringValue ?? "", sha256: cells[2].stringValue ?? "")
+                version: Int(cells[0].wireNumber), name: cells[1].stringValue ?? "", sha256: cells[2].stringValue ?? "")
         }
     }
 
-    private static func object(_ entries: [(String, JSValue)]) -> JSValue { .object(JSObject(entries)) }
-    private static func text(_ value: String?) -> JSValue { value.map(JSValue.string) ?? .null }
+    private static func object(_ entries: [(String, WireValue)]) -> WireValue { .object(WireObject(entries)) }
+    private static func text(_ value: String?) -> WireValue { value.map(WireValue.string) ?? .null }
 
     /// The directory the TypeScript ran in is recorded as `<dir>`.
     private static let directory = "<dir>/migrations"
 
-    static func evaluate(_ op: [JSValue], recorded: JSValue?) throws -> JSValue {
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
+    static func evaluate(_ op: [WireValue], recorded: WireValue?) throws -> WireValue {
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         do {
             switch name {
@@ -65,7 +65,7 @@ import Testing
                 let migrations = try MigrationRules.load(directory: directory, files: files(at(1)))
                 let run = try MigrationRules.run(
                     ledger: ledger(at(2)), hasApplicationObjects: op[3] == .bool(true), migrations: migrations,
-                    targetVersion: at(4).map { Int($0.javaScriptNumber) }, skipBackup: op[5] == .bool(true),
+                    targetVersion: at(4).map { Int($0.wireNumber) }, skipBackup: op[5] == .bool(true),
                     databaseFile: op[6] == .bool(true) ? "<dir>/vision.sqlite3" : ":memory:")
                 return object([
                     ("revision", text(run.revision)), ("applied", .array(run.pending.map { .string($0.name) })),
@@ -74,7 +74,7 @@ import Testing
             case "revert":
                 // The TypeScript migrated a new file up to the given version, then reverted once.
                 let migrations = try MigrationRules.load(directory: directory, files: files(at(1)))
-                let applied = migrations.prefix(Int(at(2)?.javaScriptNumber ?? 0)).map {
+                let applied = migrations.prefix(Int(at(2)?.wireNumber ?? 0)).map {
                     MigrationRules.Applied(version: $0.version, name: $0.name, sha256: $0.sha256)
                 }
                 let reverted = try MigrationRules.revert(
@@ -86,10 +86,10 @@ import Testing
                 let found = MigrationRules.violations(
                     rows.map { row in
                         let cells = items(row)
-                        let rowid: Int64? = cells[1] == .null ? nil : Int64(cells[1].javaScriptNumber)
+                        let rowid: Int64? = cells[1] == .null ? nil : Int64(cells[1].wireNumber)
                         return (cells[0].stringValue ?? "", rowid, cells[2].stringValue ?? "")
                     })
-                let message: JSValue =
+                let message: WireValue =
                     found.isEmpty ? .null : .string("Migrations left foreign key violations: \(found.joined(separator: "; "))")
                 return object([("rows", .array(rows)), ("message", message)])
             case "backup":
@@ -99,8 +99,8 @@ import Testing
                         "name",
                         .string(
                             MigrationRules.backupName(
-                                databaseFile: file, from: Int(at(2)?.javaScriptNumber ?? 0), to: Int(at(3)?.javaScriptNumber ?? 0),
-                                epochMs: Int64(at(4)?.javaScriptNumber ?? 0)))
+                                databaseFile: file, from: Int(at(2)?.wireNumber ?? 0), to: Int(at(3)?.wireNumber ?? 0),
+                                epochMs: Int64(at(4)?.wireNumber ?? 0)))
                     ),
                     ("directory", .string(MigrationRules.backupDirectory(databaseFile: file))),
                 ])
@@ -108,11 +108,11 @@ import Testing
                 // The copy the TypeScript wrote is newer than the past copies and older than
                 // the ones dated in the future (2100); it is left out of the answer.
                 let written = "\u{0}written.sqlite3"
-                var copies = items(at(1)).map { (name: items($0)[0].stringValue ?? "", modifiedMs: items($0)[1].javaScriptNumber) }
+                var copies = items(at(1)).map { (name: items($0)[0].stringValue ?? "", modifiedMs: items($0)[1].wireNumber) }
                 copies.append((written, 2_000_000_000_000))
                 let removed = Set(MigrationRules.copiesToRemove(copies))
                 let kept = copies.map(\.name).filter { !removed.contains($0) && $0 != written }
-                return .array(kept.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+                return .array(kept.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
             case "fingerprint":
                 return .string(
                     MigrationRules.schemaFingerprint(
@@ -123,7 +123,7 @@ import Testing
                                 sql: cells[3].stringValue)
                         }))
             case "boolean":
-                return object([("value", try SQLBooleanInput.read(op.count > 1 ? op[1] : nil).map(JSValue.bool) ?? .null)])
+                return object([("value", try SQLBooleanInput.read(op.count > 1 ? op[1] : nil).map(WireValue.bool) ?? .null)])
             default: throw UnknownOperation(name: name)
             }
         } catch let error as MigrationError {

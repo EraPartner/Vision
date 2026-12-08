@@ -35,7 +35,7 @@ struct AnalysisSandboxRequest: Sendable {
 struct AnalysisSandboxMessage: Sendable {
     enum Body: Sendable {
         case ready
-        case result(columns: [JSObject], rows: [JSObject], hasMore: Bool, special: [(Int, String, String)])
+        case result(columns: [WireObject], rows: [WireObject], hasMore: Bool, special: [(Int, String, String)])
         case failure(message: String, code: String?)
     }
 
@@ -44,7 +44,7 @@ struct AnalysisSandboxMessage: Sendable {
     static let ready = AnalysisSandboxMessage(body: .ready)
 
     static func result(
-        columns: [JSObject], rows: [JSObject], hasMore: Bool, special: [(Int, String, String)] = []
+        columns: [WireObject], rows: [WireObject], hasMore: Bool, special: [(Int, String, String)] = []
     ) -> AnalysisSandboxMessage {
         AnalysisSandboxMessage(body: .result(columns: columns, rows: rows, hasMore: hasMore, special: special))
     }
@@ -55,21 +55,21 @@ struct AnalysisSandboxMessage: Sendable {
 
     /// `JSON.stringify` of the message: `Infinity` JSON leaves as null, so the
     /// special numbers travel beside the rows.
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         switch body {
         case .ready:
-            return .object(JSObject([("kind", .string("ready"))]))
+            return .object(WireObject([("kind", .string("ready"))]))
         case .failure(let message, let code):
-            var object = JSObject([
+            var object = WireObject([
                 ("kind", .string("error")), ("message", .string(message)),
             ])
             if let code { object["code"] = .string(code) }
             return .object(object)
         case .result(let columns, let rows, let hasMore, let special):
-            var object = JSObject([
+            var object = WireObject([
                 ("kind", .string("result")),
-                ("columns", .array(columns.map(JSValue.object))),
-                ("rows", .array(rows.map(JSValue.object))),
+                ("columns", .array(columns.map(WireValue.object))),
+                ("rows", .array(rows.map(WireValue.object))),
                 ("hasMore", .bool(hasMore)),
             ])
             if !special.isEmpty {
@@ -219,10 +219,10 @@ enum AnalysisSandbox {
         let kinds = planned.enumerated().map { index, column in
             column.kind ?? inferKind(page.map { $0[index] })
         }
-        var rows: [JSObject] = []
+        var rows: [WireObject] = []
         var special: [(Int, String, String)] = []
         for (rowIndex, values) in page.enumerated() {
-            var row = JSObject()
+            var row = WireObject()
             // A repeated column name keeps its last value, as node-postgres did.
             for (index, column) in planned.enumerated() {
                 if let output = outputValue(values[index], kinds[index]) {
@@ -234,7 +234,7 @@ enum AnalysisSandbox {
         }
         return .result(
             columns: planned.enumerated().map { index, column in
-                JSObject([
+                WireObject([
                     ("id", .string(column.id)),
                     ("type", .string(kinds[index] == "bigint" ? "integer" : kinds[index])),  // lint:allow string-literal-compare the TypeScript sandbox's own column-kind spellings
                 ])
@@ -401,7 +401,7 @@ enum AnalysisSandbox {
     /// One output value: the JSON it becomes, with the special-number text a
     /// non-finite value records beside it.
     private struct Output {
-        var value: JSValue
+        var value: WireValue
         var special: String?
     }
 
@@ -429,7 +429,7 @@ enum AnalysisSandbox {
             }
         case "json", "string[]", "integer[]":  // lint:allow string-literal-compare the TypeScript sandbox's own column-kind spellings
             if let text = value.textValue {
-                return Output(value: JSValue.parse(text) ?? .string(text), special: nil)
+                return Output(value: WireValue.parse(text) ?? .string(text), special: nil)
             }
         default: break
         }
@@ -454,7 +454,7 @@ enum AnalysisSandbox {
     private static func numberText(_ value: SQLValue) -> String? {
         switch value {
         case .integer(let number): return String(number)
-        case .real(let number): return SQLArguments.javaScriptText(number)
+        case .real(let number): return SQLArguments.wireText(number)
         default: return nil
         }
     }

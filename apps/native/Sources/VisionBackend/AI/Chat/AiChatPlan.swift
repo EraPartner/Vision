@@ -55,9 +55,9 @@ enum AiChatPlan {
 
     /// `toolsForTurn`: the Apple helper picks its own tools; every other model selects.
     static func toolsForTurn(
-        _ model: String, schemas: [JSValue], question: String, previousQuestion: String?,
+        _ model: String, schemas: [WireValue], question: String, previousQuestion: String?,
         usedTools: [String], required: [String]
-    ) -> [JSValue] {
+    ) -> [WireValue] {
         guard !isAppleModel(model) else { return schemas }
         return selectToolSchemas(
             schemas: schemas, question: question, previousQuestion: previousQuestion,
@@ -65,7 +65,7 @@ enum AiChatPlan {
     }
 
     /// The names of the schemas the turn sends, in registry order.
-    static func selectedToolNames(_ schemas: [JSValue], _ selection: [JSValue]) -> [String] {
+    static func selectedToolNames(_ schemas: [WireValue], _ selection: [WireValue]) -> [String] {
         let sent = Set(selection.map { name($0) })
         return schemas.map(name).filter(sent.contains)
     }
@@ -73,9 +73,9 @@ enum AiChatPlan {
     /// `selectToolSchemas`: the matched tools, their small areas, the used and the required
     /// ones; every schema when nothing matches.
     static func selectToolSchemas(
-        schemas: [JSValue], question: String, previousQuestion: String?, usedTools: [String],
+        schemas: [WireValue], question: String, previousQuestion: String?, usedTools: [String],
         required: [String]
-    ) -> [JSValue] {
+    ) -> [WireValue] {
         let asked = Set(stems("\(question) \(previousQuestion ?? "")"))
         let scored = schemas
             .map { schema -> (name: String, score: Int) in
@@ -99,7 +99,7 @@ enum AiChatPlan {
     }
 
     /// `withCalledTools`: add the schemas of registered tools the model called unseen.
-    static func withCalledTools(_ sent: [JSValue], all: [JSValue], calledNames: [String]) -> [JSValue] {
+    static func withCalledTools(_ sent: [WireValue], all: [WireValue], calledNames: [String]) -> [WireValue] {
         var names = Set(sent.map(name))
         var added = false
         for called in calledNames {
@@ -115,14 +115,14 @@ enum AiChatPlan {
     /// `historyBudgetChars`: what the largest allowed window leaves after the tools, one
     /// tool result and the answer, never above the configured budget nor below a third.
     static func historyBudgetChars(
-        _ model: String, tools: [JSValue], tuner: ContextTuner
+        _ model: String, tools: [WireValue], tuner: ContextTuner
     ) async -> Int {
         let configured = AiSettings.contextBudgetChars
         if isAppleModel(model) { return configured }
         let ceiling = await tuner.ceilingFor(model)
         let fitting =
             ContextTuner.charsForTokens(ceiling - ContextTuner.answerReserveTokens)
-            - JSValue.array(tools).jsonText.count
+            - WireValue.array(tools).jsonText.count
             - AiSettings.maxToolResultChars
         return min(configured, max(configured / 3, fitting))
     }
@@ -134,17 +134,17 @@ enum AiChatPlan {
 
     /// `planModelCall`'s plan.
     struct ModelCallPlan: Sendable {
-        var options: JSObject
+        var options: WireObject
         var keepAlive: OllamaClient.KeepAlive?
         var context: ContextTuner.ContextChoice
     }
 
     /// `planModelCall`: the options and keep_alive for one model call.
     static func planModelCall(
-        _ model: String, messages: [JSValue], tools: [JSValue], tuner: ContextTuner
+        _ model: String, messages: [WireValue], tools: [WireValue], tuner: ContextTuner
     ) async throws -> ModelCallPlan {
         let context = await tuner.choose(model, .array(messages), tools.isEmpty ? nil : .array(tools))
-        var options = JSObject()
+        var options = WireObject()
         if isAppleModel(model) {
             options["num_ctx"] = .int(context.numCtx)
             return ModelCallPlan(options: options, keepAlive: nil, context: context)
@@ -158,12 +158,12 @@ enum AiChatPlan {
     // MARK: - The schema readers
 
     /// The schema's `function.name`.
-    static func name(_ schema: JSValue) -> String {
+    static func name(_ schema: WireValue) -> String {
         schema.objectValue?["function"]?.objectValue?["name"]?.stringValue ?? ""
     }
 
     /// The schema's `function.description`.
-    static func description(_ schema: JSValue) -> String {
+    static func description(_ schema: WireValue) -> String {
         schema.objectValue?["function"]?.objectValue?["description"]?.stringValue ?? ""
     }
 }

@@ -123,14 +123,14 @@ enum ForecastRoutesArea {
             byMethod[row.methodId, default: []].append(row)
         }
 
-        var methods: [JSValue] = []
+        var methods: [WireValue] = []
         for methodId in order {
             guard let history = byMethod[methodId] else { continue }
             let sorted = history.sorted {
                 Array($1.asOfMonth.utf16).lexicographicallyPrecedes(Array($0.asOfMonth.utf16))
             }
             guard let latest = sorted.first else { continue }
-            methods.append(.object(JSObject([
+            methods.append(.object(WireObject([
                 ("method_id", .string(methodId)),
                 ("as_of_month", .string(latest.asOfMonth)),
                 ("mae", ForecastJSON.number(latest.mae)),
@@ -138,7 +138,7 @@ enum ForecastRoutesArea {
                 ("mape", latest.mape.map { ForecastJSON.number($0) } ?? .null),
                 ("sample_days", .number(Double(latest.sampleDays))),
                 ("history", .array(sorted.map { row in
-                    .object(JSObject([
+                    .object(WireObject([
                         ("month", .string(row.asOfMonth)),
                         ("mae", ForecastJSON.number(row.mae)),
                         ("rmse", ForecastJSON.number(row.rmse)),
@@ -149,12 +149,12 @@ enum ForecastRoutesArea {
             ])))
         }
 
-        return HandlerResult(data: JSValue.object(JSObject([
-            ("data", .object(JSObject([
+        return HandlerResult(data: WireValue.object(WireObject([
+            ("data", .object(WireObject([
                 ("methods", .array(methods)),
                 ("limit_months", .number(Double(limitMonths))),
             ]))),
-            ("meta", .object(JSObject([
+            ("meta", .object(WireObject([
                 ("source", .string("db")),  // lint:allow string-literal-compare the accuracy route's fixed source label
                 ("userId", .string(userId)),
             ]))),

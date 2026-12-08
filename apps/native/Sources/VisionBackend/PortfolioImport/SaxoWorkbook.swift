@@ -37,16 +37,16 @@ extension SaxoStatement {
             + "\(pad(milliseconds / 60_000 % 60, 2)):\(pad(milliseconds / 1000 % 60, 2)).\(pad(milliseconds % 1000, 3))Z"
     }
 
-    private static func json(_ cell: XLSXCell?, dateAsText: Bool) throws -> JSValue {
+    private static func json(_ cell: XLSXCell?, dateAsText: Bool) throws -> WireValue {
         switch cell {
         case nil: return .null
         case .text(let text): return .string(text)
-        case .number(let raw): return .object(JSObject([("type", .string("number")), ("raw", .string(raw))]))
+        case .number(let raw): return .object(WireObject([("type", .string("number")), ("raw", .string(raw))]))
         case .boolean(let value): return .bool(value)
         case .date(let time):
             // `JSON.stringify(date)` is its ISO text, or null for an invalid date.
             if dateAsText { return time.isNaN ? .null : .string(try isoText(time)) }
-            return .object(JSObject([("type", .string("date")), ("value", .string(try isoText(time)))]))
+            return .object(WireObject([("type", .string("date")), ("value", .string(try isoText(time)))]))
         }
     }
 
@@ -56,16 +56,16 @@ extension SaxoStatement {
         guard let first = origins.first, origins.count == records.count else {
             throw StatementImportError.failed("Saxo record has no workbook metadata")
         }
-        let rows: [JSValue] = try origins.map { origin in
+        let rows: [WireValue] = try origins.map { origin in
             .object(
-                JSObject([
+                WireObject([
                     ("sheet", .string(origin.sheet)), ("row", .number(Double(origin.row))),
                     ("headers", .array(try origin.headers.map { try json($0, dateAsText: true) })),
                     ("cells", .array(try origin.cells.map { try json($0, dateAsText: false) })),
                 ]))
         }
-        return JSValue.object(
-            JSObject([
+        return WireValue.object(
+            WireObject([
                 ("format", .string("saxo_xlsx_v1")), ("sourceFileHash", .string(first.sourceFileHash)),
                 ("records", .array(rows)),
             ])

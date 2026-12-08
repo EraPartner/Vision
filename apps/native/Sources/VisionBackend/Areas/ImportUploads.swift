@@ -20,12 +20,12 @@ enum ImportUploadsArea {
         var size: Int { bytes.count }
     }
 
-    /// The parsed form: the file part and the text fields (`req.body`) as a `JSObject`, a
+    /// The parsed form: the file part and the text fields (`req.body`) as a `WireObject`, a
     /// repeated field arriving as an array exactly as multer leaves it.
-    static func form(_ request: InProcessRequest) throws -> (file: UploadedFile?, fields: JSObject) {
+    static func form(_ request: InProcessRequest) throws -> (file: UploadedFile?, fields: WireObject) {
         let parts = MultipartParts.parse(headers: request.headers, body: request.body) ?? []
         var file: UploadedFile? = nil
-        var fields = JSObject()
+        var fields = WireObject()
         for part in parts {
             if let filename = part.filename {
                 // `csvUpload.single("file")` in stream order: a file part under another field
@@ -44,7 +44,7 @@ enum ImportUploadsArea {
                     originalName: filename, mimetype: part.contentType,
                     bytes: [UInt8](part.data))
             } else {
-                let value = JSValue.string(String(decoding: part.data, as: UTF8.self))
+                let value = WireValue.string(String(decoding: part.data, as: UTF8.self))
                 if let existing = fields[part.name] {
                     if case .array(var items) = existing {
                         items.append(value)
@@ -112,7 +112,7 @@ enum ImportUploadsArea {
 
     /// `bankNameBodySchema`: one required text field; anything but a non-empty string
     /// (absent, empty or a repeated field's array) is the one message.
-    static func bankName(_ fields: JSObject, _ message: String) throws -> String {
+    static func bankName(_ fields: WireObject, _ message: String) throws -> String {
         guard case .string(let name)? = fields["bank_name"], !name.isEmpty else {
             throw BackendHTTPError.validation(message)
         }
@@ -121,7 +121,7 @@ enum ImportUploadsArea {
 
     /// `multipartTextField`: a falsy value normalizes to undefined, a truthy non-string
     /// (a repeated field) is a clean 400 carrying the field's name.
-    static func textField(_ fields: JSObject, _ name: String, _ issues: inout [String]) -> String? {
+    static func textField(_ fields: WireObject, _ name: String, _ issues: inout [String]) -> String? {
         guard let value = fields[name] else { return nil }
         if case .string(let text) = value { return text.isEmpty ? nil : text }
         if value.isFalsy { return nil }
@@ -131,7 +131,7 @@ enum ImportUploadsArea {
 
     /// `csvImportOptionsInput`: the `separator` and `encoding` multipart fields, in that
     /// issue order.
-    static func csvImportOptions(_ fields: JSObject) throws -> (separator: String, encoding: String) {
+    static func csvImportOptions(_ fields: WireObject) throws -> (separator: String, encoding: String) {
         var issues: [String] = []
         // separator: `looseText(value || ",")`, one UTF-16 unit.
         let separator: String
@@ -163,7 +163,7 @@ enum ImportUploadsArea {
     /// customConfig }`, the issues in the schema's field order. Any field issue answers
     /// alone; the superRefine's missing-parameters message runs only on an otherwise valid
     /// parse.
-    static func buildCustomCsvConfig(_ fields: JSObject) throws -> CustomSetup {
+    static func buildCustomCsvConfig(_ fields: WireObject) throws -> CustomSetup {
         var issues: [String] = []
         let bankName = textField(fields, "bank_name", &issues)
         let dateFormat = textField(fields, "date_format", &issues)
@@ -200,7 +200,7 @@ enum ImportUploadsArea {
         // skip_rows: `nanToZero(parseInt(String(value), 10))`; only a negative fails.
         var skipRows = 0
         if let value = fields["skip_rows"] {
-            let parsed = IntegralDouble.parse(value.javaScriptString) ?? 0
+            let parsed = IntegralDouble.parse(value.wireString) ?? 0
             let zeroed = parsed.isNaN ? 0 : parsed
             skipRows = IntegralDouble.saturating(zeroed)
         }
@@ -254,7 +254,7 @@ enum ImportUploadsArea {
         views: MaterializedViewRefresher
     ) throws -> HandlerResult {
         let upload = try uploadedFile(file)
-        var fields = JSObject()
+        var fields = WireObject()
         fields["bank_name"] = .string(bankName)
         fields["date_format"] = .string(config.dateFormat)
         fields["date_column"] = .string(config.dateColumn)
@@ -325,8 +325,8 @@ enum ImportUploadsArea {
     }
 
     /// `match_source_counts` for the raw SSE frames, where key order is the answer.
-    static func matchSourceCountsJSValue(_ counts: MatchSourceCounts) -> JSValue {
-        var fields = JSObject()
+    static func matchSourceCountsWireValue(_ counts: MatchSourceCounts) -> WireValue {
+        var fields = WireObject()
         fields["pattern"] = .number(Double(counts.pattern))
         fields["exact"] = .number(Double(counts.exact))
         fields["fuzzy"] = .number(Double(counts.fuzzy))
@@ -359,7 +359,7 @@ enum ImportUploadsArea {
     static func recipients(
         _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
     ) throws -> HandlerResult {
-        let options = try csvImportOptions(JSObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
+        let options = try csvImportOptions(WireObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
         let result = try importRecipientsCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
         let answer: [String: JSONValue] = [
@@ -387,7 +387,7 @@ enum ImportUploadsArea {
     static func categories(
         _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
     ) throws -> HandlerResult {
-        let options = try csvImportOptions(JSObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
+        let options = try csvImportOptions(WireObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
         let result = try importCategoriesCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
         let answer: [String: JSONValue] = [
@@ -404,7 +404,7 @@ enum ImportUploadsArea {
 
     /// `progressToPercent` (`lib/importProgress.ts`): the banding that maps the phases onto
     /// one 0-100 run.
-    static func progressToPercent(_ progress: PipelineProgress) -> (payload: JSValue, percent: Int) {
+    static func progressToPercent(_ progress: PipelineProgress) -> (payload: WireValue, percent: Int) {
         let frac = progress.total > 0 ? Double(progress.current) / Double(progress.total) : 0
         let percent: Double
         switch progress.phase {
@@ -414,7 +414,7 @@ enum ImportUploadsArea {
         case "committing": percent = 70 + (frac * 30).rounded()  // lint:allow string-literal-compare the pipeline's phase, as progressToPercent reads it
         default: percent = 100
         }
-        var fields = JSObject()
+        var fields = WireObject()
         fields["phase"] = .string(progress.phase)
         fields["current"] = .number(Double(progress.current))
         fields["total"] = .number(Double(progress.total))
@@ -422,7 +422,7 @@ enum ImportUploadsArea {
         fields["duplicates"] = .number(Double(progress.duplicates ?? 0))
         fields["errors"] = .number(Double(progress.errors ?? 0))
         fields["percent"] = .number(percent)
-        return (JSValue.object(fields), Int(percent))
+        return (WireValue.object(fields), Int(percent))
     }
 
     /// One event of a streamed import run, in the order the run produces it: the
@@ -437,19 +437,19 @@ enum ImportUploadsArea {
         case failure(detail: String, code: String)
 
         /// The event's SSE name and JSON payload, as `streamImport` writes them.
-        var wireFrame: (String, JSValue) {
+        var wireFrame: (String, WireValue) {
             switch self {
             case .progress(let progress, _):
                 return ("progress", ImportUploadsArea.progressToPercent(progress).payload)
             case .reviewRequired(let batchId, let counts, let percent):
                 // `skipped` is undefined for the transaction pipeline, so it never serialises.
-                var reviewFields = JSObject()
+                var reviewFields = WireObject()
                 reviewFields["batch_id"] = .number(Double(batchId))
-                reviewFields["match_source_counts"] = ImportUploadsArea.matchSourceCountsJSValue(counts)
+                reviewFields["match_source_counts"] = ImportUploadsArea.matchSourceCountsWireValue(counts)
                 reviewFields["percent"] = .number(Double(percent))
                 return ("review_required", .object(reviewFields))
             case .complete(let result):
-                var completeFields = JSObject()
+                var completeFields = WireObject()
                 completeFields["total_processed"] = .number(Double(result.total))
                 completeFields["imported"] = .number(Double(result.imported ?? 0))
                 completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
@@ -460,7 +460,7 @@ enum ImportUploadsArea {
                 completeFields["percent"] = .number(100)
                 return ("complete", .object(completeFields))
             case .failure(let detail, let code):
-                var fields = JSObject()
+                var fields = WireObject()
                 fields["detail"] = .string(detail)
                 fields["code"] = .string(code)
                 return ("error", .object(fields))
@@ -523,7 +523,7 @@ enum ImportUploadsArea {
     }
 
     /// `createSseWriter`: the padding comment, then one `event:`/`data:` block per frame.
-    static func sseText(_ frames: [(String, JSValue)]) -> String {
+    static func sseText(_ frames: [(String, WireValue)]) -> String {
         var text = ":" + String(repeating: " ", count: 2048) + "\n\n"
         for (name, payload) in frames {
             text += "event: \(name)\n"
@@ -628,20 +628,20 @@ enum ImportUploadsArea {
         let configJSON: String?
         if let customConfig {
             let config = customConfigJSON(customConfig)
-            var custom = JSObject()
+            var custom = WireObject()
             custom["bank_name"] = .string(config.bankName)
             custom["date_format"] = .string(config.dateFormat)
             custom["encoding"] = .string(config.encoding)
             custom["number_format"] = .string(config.numberFormat)
             custom["separator"] = .string(config.separator)
             custom["skip_rows"] = .number(Double(config.skipRows))
-            var mapping = JSObject()
+            var mapping = WireObject()
             mapping["date"] = .string(config.dateColumn)
             mapping["recipient"] = .string(config.recipientColumn)
             mapping["amount"] = .string(config.amountColumn)
             mapping["memo"] = .string(config.memoColumn)
             custom["column_mapping"] = .object(mapping)
-            configJSON = JSValue.object(custom).jsonText
+            configJSON = WireValue.object(custom).jsonText
         } else {
             configJSON = nil
         }
@@ -805,9 +805,9 @@ enum ImportUploadsArea {
             arguments.append(row.bankAccount.isEmpty ? .null : .text(row.bankAccount))
             arguments.append(row.recipient.isEmpty ? .null : .text(row.recipient))
             arguments.append(row.memo.isEmpty ? .null : .text(row.memo))
-            arguments.append(.text(SQLArguments.javaScriptText(row.amount)))
+            arguments.append(.text(SQLArguments.wireText(row.amount)))
             arguments.append(row.currency.map { SQLValue.text($0) } ?? .null)
-            arguments.append(row.balance.map { SQLValue.text(SQLArguments.javaScriptText($0)) } ?? .null)
+            arguments.append(row.balance.map { SQLValue.text(SQLArguments.wireText($0)) } ?? .null)
             arguments.append(row.recipientAccount.map { SQLValue.text($0) } ?? .null)
             arguments.append(row.recipientAddress.map { SQLValue.text($0) } ?? .null)
             arguments.append(row.recipientBankName.map { SQLValue.text($0) } ?? .null)
@@ -915,24 +915,24 @@ enum ImportUploadsArea {
         var seen = 0
         for start in stride(from: 0, to: total, by: 500) {
             let chunk = pending[start..<min(start + 500, total)]
-            var updateValues: [JSValue] = []
+            var updateValues: [WireValue] = []
             for row in chunk {
                 guard let identity = identityById[row.id] else {
                     throw PipelineFailure(text: "every pending row is one of batchRows, which keyed identityById")
                 }
-                var fields = JSObject()
+                var fields = WireObject()
                 if let issue = validateRow(row) {
                     errors += 1
                     fields["status"] = .string("error")
                     fields["fingerprint"] = .null
-                    fields["source_record_hash"] = identity.sourceRecordHash.map(JSValue.string) ?? .null
+                    fields["source_record_hash"] = identity.sourceRecordHash.map(WireValue.string) ?? .null
                     fields["fingerprint_version"] = .null
                     fields["occurrence"] = .null
                     fields["error_message"] = .string(issue)
                 } else {
                     fields["status"] = .string("validated")
                     fields["fingerprint"] = .string(identity.fingerprint)
-                    fields["source_record_hash"] = identity.sourceRecordHash.map(JSValue.string) ?? .null
+                    fields["source_record_hash"] = identity.sourceRecordHash.map(WireValue.string) ?? .null
                     fields["fingerprint_version"] = .number(Double(identity.version))
                     fields["occurrence"] = .number(Double(identity.occurrence))
                     fields["error_message"] = .null
@@ -941,7 +941,7 @@ enum ImportUploadsArea {
                 updateValues.append(.object(fields))
             }
             // One statement per chunk: the rows travel as one JSON array.
-            let array = JSValue.array(updateValues).jsonText
+            let array = WireValue.array(updateValues).jsonText
             _ = try session.rows(
                 """
                 UPDATE import_staging_rows
@@ -1049,8 +1049,8 @@ enum ImportUploadsArea {
             }
         }
         if !toUpsert.isEmpty {
-            let insert = JSValue.array(
-                toUpsert.map { JSValue.array([.string($0.upper), .string($0.normalized)]) }).jsonText
+            let insert = WireValue.array(
+                toUpsert.map { WireValue.array([.string($0.upper), .string($0.normalized)]) }).jsonText
             let inserted = try session.rows(
                 """
                 INSERT INTO recipients (name, normalized_name, is_active)
@@ -1070,7 +1070,7 @@ enum ImportUploadsArea {
             if !conflicted.isEmpty {
                 let existing = try session.rows(
                     "SELECT id, normalized_name FROM recipients WHERE normalized_name IN (SELECT value FROM json_each(?))",
-                    [.text(JSValue.array(conflicted.map { JSValue.string($0) }).jsonText)])
+                    [.text(WireValue.array(conflicted.map { WireValue.string($0) }).jsonText)])
                 for row in existing {
                     insertedByNorm[try row.text("normalized_name")] = try row.int64("id")
                 }
@@ -1089,17 +1089,17 @@ enum ImportUploadsArea {
         var seen = 0
         for start in stride(from: 0, to: staged.count, by: 500) {
             let chunk = staged[start..<min(start + 500, staged.count)]
-            var updateValues: [JSValue] = []
+            var updateValues: [WireValue] = []
             for row in chunk {
                 let raw = try row.optionalText("recipient_raw")
-                var fields = JSObject()
+                var fields = WireObject()
                 fields["id"] = .number(Double(try row.int64("id")))
                 if let raw, let info = resolved[raw] {
                     matched += 1
                     fields["recipient_id"] = .number(Double(info.recipientId))
                     fields["match_source"] = .string(info.matchSource)
-                    fields["match_similarity"] = info.matchSimilarity.map { JSValue.number(SQLText.float4Value($0)) } ?? .null
-                    fields["matched_pattern_id"] = info.matchedPatternId.map { JSValue.number(Double($0)) } ?? .null
+                    fields["match_similarity"] = info.matchSimilarity.map { WireValue.number(SQLText.float4Value($0)) } ?? .null
+                    fields["matched_pattern_id"] = info.matchedPatternId.map { WireValue.number(Double($0)) } ?? .null
                 } else {
                     unresolved += 1
                     fields["recipient_id"] = .null
@@ -1109,7 +1109,7 @@ enum ImportUploadsArea {
                 }
                 updateValues.append(.object(fields))
             }
-            let array = JSValue.array(updateValues).jsonText
+            let array = WireValue.array(updateValues).jsonText
             _ = try session.rows(
                 """
                 UPDATE import_staging_rows
@@ -1416,7 +1416,7 @@ enum ImportUploadsArea {
                 [.text(json)])
         }
         let pairsJSON = { (list: [CategoryPair]) in
-            JSValue.array(list.map { JSValue.array([.string($0.general), .string($0.detail)]) }).jsonText
+            WireValue.array(list.map { WireValue.array([.string($0.general), .string($0.detail)]) }).jsonText
         }
         for row in try select(pairsJSON(pairs)) {
             resolved[categoryKey(try row.text("general"), try row.text("detail"))] = (try row.int64("id"), false)
@@ -1460,7 +1460,7 @@ enum ImportUploadsArea {
             try session.rows(
                 "SELECT id, normalized_name, notes, default_category_id FROM recipients " +
                     "WHERE normalized_name IN (SELECT value FROM json_each(?))",
-                [.text(JSValue.array(normalized.map { JSValue.string($0) }).jsonText)])
+                [.text(WireValue.array(normalized.map { WireValue.string($0) }).jsonText)])
         }
         for row in try select(names.map { $0.normalized }) {
             resolved[try row.text("normalized_name")] = ResolvedRecipient(
@@ -1480,7 +1480,7 @@ enum ImportUploadsArea {
             ON CONFLICT (normalized_name) DO NOTHING
             RETURNING id, normalized_name
             """,
-            [.text(JSValue.array(missing.map { JSValue.array([.string($0.upper), .string($0.normalized)]) }).jsonText)])
+            [.text(WireValue.array(missing.map { WireValue.array([.string($0.upper), .string($0.normalized)]) }).jsonText)])
         for row in inserted {
             resolved[try row.text("normalized_name")] = ResolvedRecipient(
                 id: try row.int64("id"), created: true, notes: nil, defaultCategoryId: nil)
@@ -1580,8 +1580,8 @@ enum ImportUploadsArea {
 
         // Notes, then bank accounts, then default categories, as the loop ordered them.
         if !notesUpdates.isEmpty {
-            let updates = JSValue.array(
-                notesUpdates.map { JSValue.array([.number(Double($0.id)), .string($0.notes)]) }).jsonText
+            let updates = WireValue.array(
+                notesUpdates.map { WireValue.array([.number(Double($0.id)), .string($0.notes)]) }).jsonText
             _ = try session.rows(
                 """
                 UPDATE recipients SET notes = u.notes
@@ -1601,8 +1601,8 @@ enum ImportUploadsArea {
         }
         let payableCategoryUpdates = categoryUpdates.filter { outcomes[$0.rowIndex] != .error }
         if !payableCategoryUpdates.isEmpty {
-            let updates = JSValue.array(
-                payableCategoryUpdates.map { JSValue.array([.number(Double($0.id)), .number(Double($0.categoryId))]) }).jsonText
+            let updates = WireValue.array(
+                payableCategoryUpdates.map { WireValue.array([.number(Double($0.id)), .number(Double($0.categoryId))]) }).jsonText
             _ = try session.rows(
                 """
                 UPDATE recipients SET default_category_id = u.category_id
@@ -1743,8 +1743,8 @@ struct ImportCsvStreamRequest: APIOperation {
     public var contentType: String { "application/json" }
 }
 
-/// JavaScript truthiness of a `JSValue`.
-extension JSValue {
+/// JavaScript truthiness of a `WireValue`.
+extension WireValue {
     var isFalsy: Bool {
         switch self {
         case .null: return true
@@ -1835,8 +1835,8 @@ enum ImportIdentity {
     /// `canonicalTuple([values])`: `JSON.stringify` of the values. The version and the
     /// occurrence are JSON numbers, as in importIdentity.ts, so a row keeps the fingerprint the
     /// TypeScript backend gave it.
-    static func canonicalTuple(_ values: [JSValue]) -> String {
-        JSValue.array(values).jsonText
+    static func canonicalTuple(_ values: [WireValue]) -> String {
+        WireValue.array(values).jsonText
     }
 
     /// `budgetingIdentityBase` of one row of the validate projection.
@@ -1868,7 +1868,7 @@ enum ImportIdentity {
 
     private static func amountText(_ row: ImportUploadsArea.StagedValidateRow) -> String {
         if let text = row.amountText { return text }
-        if let number = row.amountNumber { return SQLArguments.javaScriptText(number) }
+        if let number = row.amountNumber { return SQLArguments.wireText(number) }
         return ""
     }
 

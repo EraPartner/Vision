@@ -76,7 +76,7 @@ public enum NativePaletteCalculator {
 
     /// `new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(value)`.
     static func formatArithmetic(_ value: Double, locale: Locale) -> String {
-        let decimal = Decimal(string: jsString(abs(value))) ?? Decimal(abs(value))
+        let decimal = Decimal(string: coercedText(abs(value))) ?? Decimal(abs(value))
         let text = decimal.formatted(
             Decimal.FormatStyle(locale: locale).precision(.fractionLength(0...6))
                 .rounded(rule: .toNearestOrAwayFromZero))
@@ -87,14 +87,14 @@ public enum NativePaletteCalculator {
     /// malformed code cannot reach here: `CurrencyCode` is validated); the source then shows
     /// the amount with two decimals and the code.
     static func formatCurrency(_ value: Double, code: CurrencyCode, locale: Locale, decimals: Int) -> String {
-        guard (0...20).contains(decimals), let amount = Decimal(string: jsString(value)) else {
+        guard (0...20).contains(decimals), let amount = Decimal(string: coercedText(value)) else {
             return String(format: "%.2f", value) + " " + code.rawValue
         }
         return VisionFormat.currency(amount, code: code, locale: locale, fractionDigits: decimals)
     }
 
     /// `String(number)` for the finite values the evaluator produces.
-    static func jsString(_ value: Double) -> String {
+    static func coercedText(_ value: Double) -> String {
         if value == value.rounded(), abs(value) < 1e21 { return String(format: "%.0f", value) }
         return "\(value)"
     }
@@ -142,7 +142,7 @@ public enum NativePaletteCalculator {
                 guard end < characters.count, characters[end].isASCII, characters[end].isNumber else { return nil }
                 while end < characters.count, isNumberCharacter(characters[end]) { end += 1 }
                 guard let value = number(String(characters[(index + 1)..<end]), format: format) else { return nil }
-                let digits = jsString(value)
+                let digits = coercedText(value)
                 guard digits.allSatisfy(\.isNumber), let literal = Double("0." + digits) else { return nil }
                 tokens.append(.number(literal))
                 index = end

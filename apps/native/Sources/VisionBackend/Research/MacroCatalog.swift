@@ -77,9 +77,9 @@ enum MacroCatalog {
     ]
 
     /// `toItem`: the wire `MacroSeriesItem` shape of one entry.
-    static func item(_ entry: Entry) -> JSValue {
+    static func item(_ entry: Entry) -> WireValue {
         .object(
-            JSObject([
+            WireObject([
                 ("provider", .string(entry.provider)),
                 ("seriesId", .string(entry.seriesId)),
                 ("title", .string(entry.title)),
@@ -92,7 +92,7 @@ enum MacroCatalog {
 
     /// `searchCatalog`: the case-insensitive AND-match of the query's terms over each entry's
     /// title, region and keywords.
-    static func search(_ provider: String, _ query: String) -> [JSValue] {
+    static func search(_ provider: String, _ query: String) -> [WireValue] {
         let q = TextWhitespace.trim(query)
         if q.isEmpty { return [] }
         let terms = UnicodeCase.lowercased(q)
@@ -231,20 +231,20 @@ enum MacroCatalog {
 
     /// `num` of `httpClient.ts`: null and the empty string answer undefined, anything else
     /// must coerce to a finite number.
-    static func num(_ value: JSValue?) -> Double? {
+    static func num(_ value: WireValue?) -> Double? {
         switch value {
         case nil, .null?, .string("")?:
             return nil
         case .number(let number)?:
             return number.isFinite ? number : nil
         default:
-            let number = value?.javaScriptNumber ?? .nan
+            let number = value?.wireNumber ?? .nan
             return number.isFinite ? number : nil
         }
     }
 
     /// `valueText` over a JSON leaf: primitives as their string form, objects as JSON.
-    static func valueText(_ value: JSValue?) -> String {
+    static func valueText(_ value: WireValue?) -> String {
         guard let value else { return "undefined" }
         switch value {
         case .null: return "null"
@@ -263,12 +263,12 @@ enum MacroAdapters {
     static let dbnomicsBase = "https://api.db.nomics.world/v22/series"
 
     /// `getJson`: a GET that fails on a non-2xx answer or an unparseable body.
-    static func getJson(_ fetcher: any ProviderFetching, _ urlString: String) async throws -> JSValue {
+    static func getJson(_ fetcher: any ProviderFetching, _ urlString: String) async throws -> WireValue {
         guard let url = URL(string: urlString),
             let response = try? await fetcher.get(url, timeout: 8.0)
         else { throw YahooError("fetch failed: \(urlString)") }
         guard response.ok else { throw YahooError("HTTP \(response.status)") }
-        guard let parsed = JSValue.parse(response.body) else {
+        guard let parsed = WireValue.parse(response.body) else {
             throw YahooError("JSON parse error")
         }
         return parsed
@@ -278,7 +278,7 @@ enum MacroAdapters {
         _ fetcher: any ProviderFetching,
         _ seriesId: String,  // lint:allow raw-id the provider's own series identifier
         range: String?
-    ) async throws -> JSObject {
+    ) async throws -> WireObject {
         let data = try await getJson(fetcher, "\(eurostatBase)/\(seriesId)")
         var points: [(time: Double, close: Double)] = []
         // `parseJsonStat`: the time index and the observations each come as a map or as a
@@ -291,10 +291,10 @@ enum MacroAdapters {
         let indexIsContainer = index?.objectValue != nil || index?.arrayValue != nil
         let valuesAreContainer = values?.objectValue != nil || values?.arrayValue != nil
         if let index, let values, indexIsContainer, valuesAreContainer {
-            let entries: [(String, JSValue)] =
-                index.arrayValue?.enumerated().map { ($1.javaScriptString, .number(Double($0))) }
+            let entries: [(String, WireValue)] =
+                index.arrayValue?.enumerated().map { ($1.wireString, .number(Double($0))) }
                 ?? index.objectValue?.entries ?? []
-            func observation(_ key: String) -> JSValue? {
+            func observation(_ key: String) -> WireValue? {
                 if let object = values.objectValue { return object[key] }
                 guard let items = values.arrayValue, let position = Int(key), String(position) == key,
                     position >= 0, position < items.count
@@ -302,7 +302,7 @@ enum MacroAdapters {
                 return items[position]
             }
             for (period, position) in entries {
-                guard let close = MacroCatalog.num(observation(position.javaScriptString)) else { continue }
+                guard let close = MacroCatalog.num(observation(position.wireString)) else { continue }
                 guard let time = MacroCatalog.periodToMs(period) else { continue }
                 points.append((time, close))
             }
@@ -310,7 +310,7 @@ enum MacroAdapters {
         points.sort { $0.time < $1.time }
         let trimmed = MacroCatalog.trim(points, range ?? "5y")
         let entry = MacroCatalog.entry("eurostat", seriesId)
-        var out = JSObject([
+        var out = WireObject([
             ("provider", .string("eurostat")),
             ("seriesId", .string(seriesId)),
             (
@@ -318,7 +318,7 @@ enum MacroAdapters {
                 .string(entry?.title ?? data.objectValue?["label"]?.stringValue ?? seriesId)
             ),
             ("points", .array(trimmed.map { point in
-                .object(JSObject([("time", .number(point.time)), ("close", .number(point.close))]))
+                .object(WireObject([("time", .number(point.time)), ("close", .number(point.close))]))
             })),
         ])
         if let units = entry?.units { out["units"] = .string(units) }
@@ -330,7 +330,7 @@ enum MacroAdapters {
         _ fetcher: any ProviderFetching,
         _ seriesId: String,  // lint:allow raw-id the provider's own series identifier
         range: String?
-    ) async throws -> JSObject {
+    ) async throws -> WireObject {
         let data = try await getJson(fetcher, "\(dbnomicsBase)/\(seriesId)?observations=1")
         let docs = data.objectValue?["series"]?.objectValue?["docs"]?.arrayValue ?? []
         guard let doc = docs.first?.objectValue else {
@@ -364,7 +364,7 @@ enum MacroAdapters {
         points.sort { $0.time < $1.time }
         let trimmed = MacroCatalog.trim(points, range ?? "5y")
         let entry = MacroCatalog.entry("dbnomics", seriesId)
-        var out = JSObject([
+        var out = WireObject([
             ("provider", .string("dbnomics")),
             ("seriesId", .string(seriesId)),
             (
@@ -372,7 +372,7 @@ enum MacroAdapters {
                 .string(entry?.title ?? doc["series_name"]?.stringValue ?? seriesId)
             ),
             ("points", .array(trimmed.map { point in
-                .object(JSObject([("time", .number(point.time)), ("close", .number(point.close))]))
+                .object(WireObject([("time", .number(point.time)), ("close", .number(point.close))]))
             })),
         ])
         if let units = entry?.units { out["units"] = .string(units) }

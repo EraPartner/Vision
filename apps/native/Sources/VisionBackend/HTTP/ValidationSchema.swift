@@ -1,9 +1,10 @@
 import Foundation
 
-/// One zod issue: its path, its English message, and zod's `continue` flag. `continues` is
+/// One validation issue of the recorded-message codec: its path, its English message as the
+/// wire contract records it, and whether validation continues after it. `continues` is
 /// `continue === true` (the parse may still run later checks); `stops` is `continue === false`
 /// (even checks with their own `when` are skipped). Neither is zod's implicit abort.
-struct ZodIssue: Equatable, Sendable {
+struct ValidationIssue: Equatable, Sendable {
     enum PathElement: Equatable, Sendable {
         case key(String)
         case index(Int)
@@ -28,7 +29,7 @@ struct ZodIssue: Equatable, Sendable {
         path.isEmpty ? message : path.map(\.text).joined(separator: ".") + ": " + message
     }
 
-    func prefixed(_ element: PathElement) -> ZodIssue {
+    func prefixed(_ element: PathElement) -> ValidationIssue {
         var copy = self
         copy.path.insert(element, at: 0)
         return copy
@@ -36,9 +37,9 @@ struct ZodIssue: Equatable, Sendable {
 }
 
 /// A zod parse in progress: the value (nil is `undefined`) and the issues so far.
-struct ZodPayload {
-    var value: JSValue?
-    var issues: [ZodIssue] = []
+struct ValidationPayload {
+    var value: WireValue?
+    var issues: [ValidationIssue] = []
 
     /// `util.aborted`: some issue does not say `continue: true`.
     func aborted(from start: Int = 0) -> Bool { issues[start...].contains { !$0.continues } }
@@ -47,43 +48,45 @@ struct ZodPayload {
 }
 
 /// A check run after a schema's own parse (`_zod.check`), in declaration order.
-struct ZodCheck: Sendable {
+struct ValidationCheck: Sendable {
     /// zod's `when`: nil runs the check unless the parse already aborted.
-    let when: (@Sendable (JSValue?) -> Bool)?
+    let when: (@Sendable (WireValue?) -> Bool)?
     /// Issues for the current value; the output value cannot change.
-    let run: @Sendable (JSValue?) -> [ZodIssue]
+    let run: @Sendable (WireValue?) -> [ValidationIssue]
     /// A length check (`_length` / `_size`): a leading run of them may cap an array's size.
     var isLengthCheck = false
     /// A max-length check: an oversized array fails it before its elements parse.
     var sizeCap: Int?
 }
 
-/// A zod 4.6 schema, as far as the routes use them, with zod's messages, issue order,
-/// abort rules and output values (`z.looseObject` keeps unknown keys, `z.object` strips them).
-indirect enum Zod: Sendable {
+/// The recorded-message codec's request schema (ADR-277): it validates a wire request and
+/// reports the 400 issue messages, issue order, abort rules and output values the corpus
+/// records (zod 4.6's, which the contract was recorded with). A loose object keeps unknown
+/// keys; a plain object strips them.
+indirect enum ValidationSchema: Sendable {
     case unknown
     case string
     case number
     case boolean
     /// `z.never()`: every value fails.
     case never
-    case literal(JSValue)
+    case literal(WireValue)
     case enumeration([String])
-    case arrayOf(Zod)
-    case object([(String, Zod)], UnknownKeys)
+    case arrayOf(ValidationSchema)
+    case object([(String, ValidationSchema)], UnknownKeys)
     /// `z.record(key, value)`; `partial` is `z.partialRecord` over an enum.
-    case record(key: Zod, value: Zod, partial: Bool)
+    case record(key: ValidationSchema, value: ValidationSchema, partial: Bool)
     /// `.default(v)`: an absent or undefined input parses as `v`.
-    case defaulted(Zod, JSValue)
-    case optionalOf(Zod)
-    case nullableOf(Zod)
-    case checked(Zod, [ZodCheck])
+    case defaulted(ValidationSchema, WireValue)
+    case optionalOf(ValidationSchema)
+    case nullableOf(ValidationSchema)
+    case checked(ValidationSchema, [ValidationCheck])
     /// `schema.transform(fn)`: fn may add issues and returns the new value.
-    case transform(Zod, @Sendable (JSValue?, inout [ZodIssue]) -> JSValue?)
+    case transform(ValidationSchema, @Sendable (WireValue?, inout [ValidationIssue]) -> WireValue?)
     /// A schema built with `{ error: message }`: the issues its own parse raises carry the
     /// message instead of zod's. Wrap only a schema without children or checks, whose issues
     /// are all its own (`z.string({ error })`, `z.enum(values, { error })`).
-    case errored(Zod, String)
+    case errored(ValidationSchema, String)
 
     enum UnknownKeys: Sendable {
         case strip
@@ -93,20 +96,20 @@ indirect enum Zod: Sendable {
 
     // MARK: - Builders
 
-    static func looseObject(_ shape: [(String, Zod)]) -> Zod { .object(shape, .loose) }
-    static func strictObject(_ shape: [(String, Zod)]) -> Zod { .object(shape, .strict) }
+    static func looseObject(_ shape: [(String, ValidationSchema)]) -> ValidationSchema { .object(shape, .loose) }
+    static func strictObject(_ shape: [(String, ValidationSchema)]) -> ValidationSchema { .object(shape, .strict) }
 
-    func check(_ checks: ZodCheck...) -> Zod {
+    func check(_ checks: ValidationCheck...) -> ValidationSchema {
         if case .checked(let inner, let existing) = self { return .checked(inner, existing + checks) }
         return .checked(self, checks)
     }
 
-    var optional: Zod { .optionalOf(self) }
+    var optional: ValidationSchema { .optionalOf(self) }
 
     /// `.default(v)`: undefined (or an absent key) parses as `v` with no issue.
-    func defaulted(_ value: JSValue) -> Zod { .defaulted(self, value) }
-    var nullable: Zod { .nullableOf(self) }
-    var nullish: Zod { .optionalOf(.nullableOf(self)) }
+    func defaulted(_ value: WireValue) -> ValidationSchema { .defaulted(self, value) }
+    var nullable: ValidationSchema { .nullableOf(self) }
+    var nullish: ValidationSchema { .optionalOf(.nullableOf(self)) }
 
     // MARK: - Optionality (`optin` / `optout`)
 
@@ -135,12 +138,12 @@ indirect enum Zod: Sendable {
     // MARK: - Parsing
 
     /// `schema.safeParse(value)`: the output value, or the issues.
-    func parse(_ value: JSValue?) -> Result<JSValue?, ZodFailure> {
-        let payload = run(ZodPayload(value: value))
-        return payload.issues.isEmpty ? .success(payload.value) : .failure(ZodFailure(issues: payload.issues))
+    func parse(_ value: WireValue?) -> Result<WireValue?, ValidationFailure> {
+        let payload = run(ValidationPayload(value: value))
+        return payload.issues.isEmpty ? .success(payload.value) : .failure(ValidationFailure(issues: payload.issues))
     }
 
-    func run(_ input: ZodPayload) -> ZodPayload {
+    func run(_ input: ValidationPayload) -> ValidationPayload {
         var payload = input
         switch self {
         case .unknown:
@@ -162,22 +165,22 @@ indirect enum Zod: Sendable {
             for index in payload.issues.indices[start...] { payload.issues[index].message = message }
         case .literal(let literal):
             if payload.value == literal { return payload }
-            payload.issues.append(ZodIssue(message: "Invalid input: expected \(Self.primitive(literal))"))
+            payload.issues.append(ValidationIssue(message: "Invalid input: expected \(Self.primitive(literal))"))
         case .enumeration(let values):
             if let text = payload.value?.stringValue, values.contains(text) { return payload }
             let message =
                 values.count == 1
                 ? "Invalid input: expected \"\(values[0])\""
                 : "Invalid option: expected one of " + values.map { "\"\($0)\"" }.joined(separator: "|")
-            payload.issues.append(ZodIssue(message: message))
+            payload.issues.append(ValidationIssue(message: message))
         case .arrayOf(let element):
             guard case .array(let items)? = payload.value else {
                 payload.issues.append(Self.invalidType("array", payload.value))
                 return payload
             }
-            var output: [JSValue] = []
+            var output: [WireValue] = []
             for (index, item) in items.enumerated() {
-                let result = element.run(ZodPayload(value: item))
+                let result = element.run(ValidationPayload(value: item))
                 payload.issues += result.issues.map { $0.prefixed(.index(index)) }
                 output.append(result.value ?? .null)
             }
@@ -220,7 +223,7 @@ indirect enum Zod: Sendable {
             // `handlePipeResult`: any issue but an unrecognized key stops the pipe.
             payload = inner.run(payload)
             if payload.issues.contains(where: { !$0.isUnrecognizedKeys }) { return payload }
-            var issues: [ZodIssue] = []
+            var issues: [ValidationIssue] = []
             let output = transform(payload.value, &issues)
             payload.issues += issues
             payload.value = output
@@ -229,7 +232,7 @@ indirect enum Zod: Sendable {
     }
 
     /// `runChecks` of `$ZodType`.
-    static func runChecks(_ input: ZodPayload, _ checks: [ZodCheck]) -> ZodPayload {
+    static func runChecks(_ input: ValidationPayload, _ checks: [ValidationCheck]) -> ValidationPayload {
         var payload = input
         var isAborted = payload.aborted()
         for check in checks {
@@ -246,25 +249,25 @@ indirect enum Zod: Sendable {
         return payload
     }
 
-    static func parseObject(_ input: ZodPayload, shape: [(String, Zod)], unknownKeys: UnknownKeys) -> ZodPayload {
+    static func parseObject(_ input: ValidationPayload, shape: [(String, ValidationSchema)], unknownKeys: UnknownKeys) -> ValidationPayload {
         var payload = input
         guard case .object(let object)? = payload.value else {
             payload.issues.append(invalidType("object", payload.value))
             return payload
         }
-        var output = JSObject()
+        var output = WireObject()
         for (key, schema) in shape where key != "__proto__" {
             // `handlePropertyResult`, with no defaulted schemas: an absent optional key adds nothing.
             let isPresent = object.has(key)
             if !isPresent, schema.mayOmit, schema.acceptsAbsent { continue }
-            let result = schema.run(ZodPayload(value: object[key]))
+            let result = schema.run(ValidationPayload(value: object[key]))
             if !result.issues.isEmpty {
                 payload.issues += result.issues.map { $0.prefixed(.key(key)) }
             }
             if !isPresent, !schema.acceptsAbsent {
                 if result.issues.isEmpty {
                     payload.issues.append(
-                        ZodIssue(path: [.key(key)], message: "Invalid input: expected nonoptional, received undefined"))
+                        ValidationIssue(path: [.key(key)], message: "Invalid input: expected nonoptional, received undefined"))
                 }
                 continue
             }
@@ -288,37 +291,37 @@ indirect enum Zod: Sendable {
         return payload
     }
 
-    static func parseRecord(_ input: ZodPayload, key keySchema: Zod, value valueSchema: Zod, partial: Bool)
-        -> ZodPayload
+    static func parseRecord(_ input: ValidationPayload, key keySchema: ValidationSchema, value valueSchema: ValidationSchema, partial: Bool)
+        -> ValidationPayload
     {
         var payload = input
         guard case .object(let object)? = payload.value else {
             payload.issues.append(invalidType("record", payload.value))
             return payload
         }
-        var output = JSObject()
+        var output = WireObject()
         var unrecognized: [String] = []
         let enumerable: Bool
         if case .enumeration = keySchema { enumerable = true } else { enumerable = false }
         if enumerable, !partial, case .enumeration(let values) = keySchema {
             for key in values where key != "__proto__" {
-                let result = valueSchema.run(ZodPayload(value: object[key]))
+                let result = valueSchema.run(ValidationPayload(value: object[key]))
                 payload.issues += result.issues.map { $0.prefixed(.key(key)) }
                 if let value = result.value { output[key] = value }
             }
             for key in object.keys where !values.contains(key) { unrecognized.append(key) }
         } else {
             for (key, value) in object.entries where key != "__proto__" {
-                let keyResult = keySchema.run(ZodPayload(value: .string(key)))
+                let keyResult = keySchema.run(ValidationPayload(value: .string(key)))
                 if !keyResult.issues.isEmpty {
                     if enumerable {
                         unrecognized.append(key)
                     } else {
-                        payload.issues.append(ZodIssue(path: [.key(key)], message: "Invalid key in record"))
+                        payload.issues.append(ValidationIssue(path: [.key(key)], message: "Invalid key in record"))
                     }
                     continue
                 }
-                let result = valueSchema.run(ZodPayload(value: value))
+                let result = valueSchema.run(ValidationPayload(value: value))
                 payload.issues += result.issues.map { $0.prefixed(.key(key)) }
                 if let parsed = result.value { output[key] = parsed }
             }
@@ -332,14 +335,14 @@ indirect enum Zod: Sendable {
 
     // MARK: - Messages
 
-    static func unrecognizedKeysIssue(_ keys: [String]) -> ZodIssue {
-        var issue = ZodIssue(message: unrecognizedKeys(keys), continues: true)
+    static func unrecognizedKeysIssue(_ keys: [String]) -> ValidationIssue {
+        var issue = ValidationIssue(message: unrecognizedKeys(keys), continues: true)
         issue.isUnrecognizedKeys = true
         return issue
     }
 
-    static func invalidType(_ expected: String, _ value: JSValue?) -> ZodIssue {
-        ZodIssue(message: "Invalid input: expected \(expected), received \(value?.zodTypeName ?? "undefined")")
+    static func invalidType(_ expected: String, _ value: WireValue?) -> ValidationIssue {
+        ValidationIssue(message: "Invalid input: expected \(expected), received \(value?.validationTypeName ?? "undefined")")
     }
 
     static func unrecognizedKeys(_ keys: [String]) -> String {
@@ -347,15 +350,15 @@ indirect enum Zod: Sendable {
     }
 
     /// `stringifyPrimitive`.
-    static func primitive(_ value: JSValue) -> String {
+    static func primitive(_ value: WireValue) -> String {
         if case .string(let text) = value { return "\"\(text)\"" }
-        return value.javaScriptString
+        return value.wireString
     }
 }
 
 /// The issues of a failed parse.
-struct ZodFailure: Error, Equatable, Sendable {
-    let issues: [ZodIssue]
+struct ValidationFailure: Error, Equatable, Sendable {
+    let issues: [ValidationIssue]
 
     /// `formatZodIssues(error, "; ")`.
     var message: String { issues.map(\.formatted).joined(separator: "; ") }
@@ -363,56 +366,56 @@ struct ZodFailure: Error, Equatable, Sendable {
 
 // MARK: - Checks
 
-extension ZodCheck {
-    private static func numeric(_ value: JSValue?) -> Double? {
+extension ValidationCheck {
+    private static func numeric(_ value: WireValue?) -> Double? {
         if case .number(let number)? = value { return number }
         return nil
     }
 
     /// `.min(n)` on a number (`>=`).
-    static func min(_ bound: Double) -> ZodCheck {
-        ZodCheck(when: nil) { value in
+    static func min(_ bound: Double) -> ValidationCheck {
+        ValidationCheck(when: nil) { value in
             guard let number = numeric(value), !(number >= bound) else { return [] }
             return [
-                ZodIssue(
-                    message: "Too small: expected number to be >=\(SQLArguments.javaScriptText(bound))", continues: true)
+                ValidationIssue(
+                    message: "Too small: expected number to be >=\(SQLArguments.wireText(bound))", continues: true)
             ]
         }
     }
 
     /// `.positive()` (`.gt(0)`): zod's exclusive bound and its own message.
-    static let positive = ZodCheck(when: nil) { value in
+    static let positive = ValidationCheck(when: nil) { value in
         guard let number = numeric(value), !(number > 0) else { return [] }
-        return [ZodIssue(message: "Too small: expected number to be >0", continues: true)]
+        return [ValidationIssue(message: "Too small: expected number to be >0", continues: true)]
     }
 
     /// `.max(n)` on a number (`<=`).
-    static func max(_ bound: Double) -> ZodCheck {
-        ZodCheck(when: nil) { value in
+    static func max(_ bound: Double) -> ValidationCheck {
+        ValidationCheck(when: nil) { value in
             guard let number = numeric(value), !(number <= bound) else { return [] }
             return [
-                ZodIssue(message: "Too big: expected number to be <=\(SQLArguments.javaScriptText(bound))", continues: true)
+                ValidationIssue(message: "Too big: expected number to be <=\(SQLArguments.wireText(bound))", continues: true)
             ]
         }
     }
 
     /// `.int()`: a non-integer stops the parse; an unsafe integer is out of range.
-    static let int = ZodCheck(when: nil) { value in
+    static let int = ValidationCheck(when: nil) { value in
         guard let number = numeric(value) else { return [] }
         guard number.rounded(.towardZero) == number, number.isFinite else {
-            return [ZodIssue(message: "Invalid input: expected int, received number", stops: true)]
+            return [ValidationIssue(message: "Invalid input: expected int, received number", stops: true)]
         }
         let safe = 9_007_199_254_740_991.0
         if number > safe {
-            return [ZodIssue(message: "Too big: expected int to be <=9007199254740991", continues: true)]
+            return [ValidationIssue(message: "Too big: expected int to be <=9007199254740991", continues: true)]
         }
         if number < -safe {
-            return [ZodIssue(message: "Too small: expected int to be >=-9007199254740991", continues: true)]
+            return [ValidationIssue(message: "Too small: expected int to be >=-9007199254740991", continues: true)]
         }
         return []
     }
 
-    private static func lengthable(_ value: JSValue?) -> (origin: String, unit: String, length: Int)? {
+    private static func lengthable(_ value: WireValue?) -> (origin: String, unit: String, length: Int)? {
         switch value {
         case .string(let text)?: return ("string", "characters", text.unicodeScalars.count)
         case .array(let items)?: return ("array", "items", items.count)
@@ -422,10 +425,10 @@ extension ZodCheck {
 
     /// `.max(n)` on a string (code points) or an array (items); it runs whenever the value has
     /// a length, even after a type issue.
-    static func maxLength(_ bound: Int) -> ZodCheck {
-        var check = ZodCheck(when: { lengthable($0) != nil }) { value in
+    static func maxLength(_ bound: Int) -> ValidationCheck {
+        var check = ValidationCheck(when: { lengthable($0) != nil }) { value in
             guard let (origin, unit, length) = lengthable(value), length > bound else { return [] }
-            return [ZodIssue(message: "Too big: expected \(origin) to have <=\(bound) \(unit)", continues: true)]
+            return [ValidationIssue(message: "Too big: expected \(origin) to have <=\(bound) \(unit)", continues: true)]
         }
         check.isLengthCheck = true
         check.sizeCap = bound
@@ -433,31 +436,31 @@ extension ZodCheck {
     }
 
     /// `.min(n)` on a string or an array.
-    static func minLength(_ bound: Int) -> ZodCheck {
-        var check = ZodCheck(when: { lengthable($0) != nil }) { value in
+    static func minLength(_ bound: Int) -> ValidationCheck {
+        var check = ValidationCheck(when: { lengthable($0) != nil }) { value in
             guard let (origin, unit, length) = lengthable(value), length < bound else { return [] }
-            return [ZodIssue(message: "Too small: expected \(origin) to have >=\(bound) \(unit)", continues: true)]
+            return [ValidationIssue(message: "Too small: expected \(origin) to have >=\(bound) \(unit)", continues: true)]
         }
         check.isLengthCheck = true
         return check
     }
 
     /// A string format (`.regex`, `z.iso.date()`): `test` stands in for the pattern.
-    static func format(_ message: String, _ test: @escaping @Sendable (String) -> Bool) -> ZodCheck {
-        ZodCheck(when: nil) { value in
+    static func format(_ message: String, _ test: @escaping @Sendable (String) -> Bool) -> ValidationCheck {
+        ValidationCheck(when: nil) { value in
             guard let text = value?.stringValue, !test(text) else { return [] }
-            return [ZodIssue(message: message, continues: true)]
+            return [ValidationIssue(message: message, continues: true)]
         }
     }
 
     /// `.refine(fn, message)`.
-    static func refine(_ message: String, _ test: @escaping @Sendable (JSValue?) -> Bool) -> ZodCheck {
-        ZodCheck(when: nil) { value in test(value) ? [] : [ZodIssue(message: message, continues: true)] }
+    static func refine(_ message: String, _ test: @escaping @Sendable (WireValue?) -> Bool) -> ValidationCheck {
+        ValidationCheck(when: nil) { value in test(value) ? [] : [ValidationIssue(message: message, continues: true)] }
     }
 
     /// `.superRefine(fn)`: the issues it adds continue.
-    static func superRefine(_ body: @escaping @Sendable (JSValue?) -> [ZodIssue]) -> ZodCheck {
-        ZodCheck(when: nil) { value in
+    static func superRefine(_ body: @escaping @Sendable (WireValue?) -> [ValidationIssue]) -> ValidationCheck {
+        ValidationCheck(when: nil) { value in
             body(value).map { issue in
                 var copy = issue
                 copy.continues = true
@@ -467,10 +470,10 @@ extension ZodCheck {
     }
 }
 
-extension Zod {
+extension ValidationSchema {
     // Number schemas.
-    static func number(min: Double? = nil, max: Double? = nil, int: Bool = false) -> Zod {
-        var checks: [ZodCheck] = []
+    static func number(min: Double? = nil, max: Double? = nil, int: Bool = false) -> ValidationSchema {
+        var checks: [ValidationCheck] = []
         if int { checks.append(.int) }
         if let min { checks.append(.min(min)) }
         if let max { checks.append(.max(max)) }
@@ -478,15 +481,15 @@ extension Zod {
     }
 
     // String schemas.
-    static func string(min: Int? = nil, max: Int? = nil) -> Zod {
-        var checks: [ZodCheck] = []
+    static func string(min: Int? = nil, max: Int? = nil) -> ValidationSchema {
+        var checks: [ValidationCheck] = []
         if let min { checks.append(.minLength(min)) }
         if let max { checks.append(.maxLength(max)) }
         return checks.isEmpty ? .string : .checked(.string, checks)
     }
 
     /// `z.iso.date()`: `YYYY-MM-DD` of a real calendar day.
-    static let isoDate = Zod.checked(.string, [.format("Invalid ISO date") { isISODate($0) }])
+    static let isoDate = ValidationSchema.checked(.string, [.format("Invalid ISO date") { isISODate($0) }])
 
     static func isISODate(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
@@ -504,8 +507,8 @@ extension Zod {
     }
 
     /// `z.array(element).min(min).max(max)`, the checks in that order.
-    static func array(_ element: Zod, min: Int? = nil, max: Int? = nil) -> Zod {
-        var checks: [ZodCheck] = []
+    static func array(_ element: ValidationSchema, min: Int? = nil, max: Int? = nil) -> ValidationSchema {
+        var checks: [ValidationCheck] = []
         if let min { checks.append(.minLength(min)) }
         if let max { checks.append(.maxLength(max)) }
         return checks.isEmpty ? .arrayOf(element) : .checked(.arrayOf(element), checks)

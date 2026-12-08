@@ -60,7 +60,7 @@ import Testing
         let now = Mutex<Double>(0)
         let policy = Mutex<String?>(nil)
         let flag = Mutex<Bool?>(nil)
-        let flagEvents = Mutex<[[JSValue]]>([])
+        let flagEvents = Mutex<[[WireValue]]>([])
     }
 
     /// The deps of one scenario over the scripted collaborators.
@@ -95,15 +95,15 @@ import Testing
     }
 
     /// One recorded scenario, answered by the Swift counterpart of the backfill.
-    static func evaluate(_ op: [JSValue]) async throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) async throws -> WireValue {
         let seed = (op[1].arrayValue ?? []).map { $0.stringValue ?? "" }
-        let scripted: [String: ScriptedAnswer] = (op[2].objectValue ?? JSObject())
+        let scripted: [String: ScriptedAnswer] = (op[2].objectValue ?? WireObject())
             .entries.reduce(into: [:]) { answers, entry in
                 if entry.1.stringValue == "fail" {
                     answers[entry.0] = .failure
                 } else if let answer = entry.1.objectValue {
                     answers[entry.0] = .response(
-                        status: Int(answer["status"]?.javaScriptNumber ?? 200),
+                        status: Int(answer["status"]?.wireNumber ?? 200),
                         body: answer["body"]?.stringValue ?? "")
                 }
             }
@@ -118,7 +118,7 @@ import Testing
         state.clearFetchCaches()
 
         if op[0].stringValue == "unindexed", let given = op[3].objectValue {
-            scenario.now.withLock { $0 = given["nowMs"]?.javaScriptNumber ?? 0 }
+            scenario.now.withLock { $0 = given["nowMs"]?.wireNumber ?? 0 }
             let datesByCurrency = (given["datesByCurrency"]?.arrayValue ?? []).compactMap {
                 entry -> (currency: String, dates: [String])? in
                 guard let pair = entry.arrayValue, let currency = pair.first?.stringValue else {
@@ -130,11 +130,11 @@ import Testing
             }
             let resolved = try await FxBackfill.unindexedRatesToEur(
                 datesByCurrency: datesByCurrency,
-                saveFetchedHistoricalRates: given["save"]?.javaScriptNumber != 0,
+                saveFetchedHistoricalRates: given["save"]?.wireNumber != 0,
                 state: state,
                 deps: deps(database, fetcher, scenario))
             return .object(
-                JSObject([
+                WireObject([
                     (
                         "resolved",
                         .array(
@@ -149,19 +149,19 @@ import Testing
         }
 
         let calls = op[3].arrayValue ?? []
-        if calls.first?.objectValue?["flag"]?.javaScriptNumber == 1 {
+        if calls.first?.objectValue?["flag"]?.wireNumber == 1 {
             scenario.flag.withLock { $0 = true }
         }
-        var answers: [JSValue] = []
+        var answers: [WireValue] = []
         for call in calls {
-            let record = call.objectValue ?? JSObject()
-            scenario.now.withLock { $0 = record["nowMs"]?.javaScriptNumber ?? 0 }
+            let record = call.objectValue ?? WireObject()
+            scenario.now.withLock { $0 = record["nowMs"]?.wireNumber ?? 0 }
             scenario.policy.withLock { $0 = record["policy"]?.stringValue }
             let result = try await FxBackfill.backfill(
                 state: state, deps: deps(database, fetcher, scenario))
             answers.append(
                 .object(
-                    JSObject([
+                    WireObject([
                         ("inserted", .int(result.inserted)),
                         ("missing", .int(result.missing)),
                         ("repaired", .int(result.repaired)),
@@ -169,7 +169,7 @@ import Testing
                     ])))
         }
         return .object(
-            JSObject([
+            WireObject([
                 ("calls", .array(answers)),
                 ("flag", .array(scenario.flagEvents.withLock { $0 }.map { .array($0) })),
                 ("fetchLog", .array(fetcher.log.map { .string($0) })),
@@ -179,7 +179,7 @@ import Testing
     }
 
     /// The persisted `exchange_rates` rows, as the recorder reads them back.
-    static func persistedRates(_ database: BackendDatabase) async throws -> JSValue {
+    static func persistedRates(_ database: BackendDatabase) async throws -> WireValue {
         try await database.run { session in
             .array(
                 try session
@@ -197,7 +197,7 @@ import Testing
     }
 
     /// The `portfolio_transactions` stamps, as the recorder reads them back.
-    static func stampedRows(_ database: BackendDatabase) async throws -> JSValue {
+    static func stampedRows(_ database: BackendDatabase) async throws -> WireValue {
         try await database.run { session in
             .array(
                 try session

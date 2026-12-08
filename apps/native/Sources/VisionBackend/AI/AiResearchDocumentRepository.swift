@@ -46,9 +46,9 @@ enum AiResearchDocumentRepository {
         var pageNumber: Int?
         var section: String?
         var content: String
-        var embedding: JSValue?
+        var embedding: WireValue?
 
-        init(ordinal: Int, section: String?, content: String, embedding: JSValue? = nil) {
+        init(ordinal: Int, section: String?, content: String, embedding: WireValue? = nil) {
             self.ordinal = ordinal
             pageNumber = nil
             self.section = section
@@ -315,9 +315,9 @@ enum AiResearchIngest {
                             ordinal: passage.ordinal,
                             section: passage.section,
                             content: passage.content,
-                            embedding: JSValue.object(JSObject([
+                            embedding: WireValue.object(WireObject([
                                 ("model", .string(result.model)),
-                                ("vector", .array(result.embeddings[offset].map(JSValue.number))),
+                                ("vector", .array(result.embeddings[offset].map(WireValue.number))),
                             ]))))
                 }
             }

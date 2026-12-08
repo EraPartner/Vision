@@ -25,7 +25,7 @@ enum SankeyArea {
     }
 
     /// The route: `sankeyQuery` (currency, the year filter, canonical exclusions) and the graph.
-    static func sankey(_ session: BackendSession, request: InProcessRequest) throws -> JSObject {
+    static func sankey(_ session: BackendSession, request: InProcessRequest) throws -> WireObject {
         var issues: [String] = []
         let target = AggregationsArea.targetCurrency(request)
         let excludedCategoryIds = AggregationsArea.idList(request, "excluded_category_ids", &issues)
@@ -45,7 +45,7 @@ enum SankeyArea {
     static func sankey(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         yearFilter: Int?
-    ) throws -> JSObject {
+    ) throws -> WireObject {
         let year = yearFilter ?? (Int(session.today().prefix(4)) ?? 1970)
 
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -75,7 +75,7 @@ enum SankeyArea {
             [.text("\(year)-01-01"), .text("\(year)-12-31")])
 
         var tally = AggregationsArea.UnconvertedTally()
-        var data = JSObject()
+        var data = WireObject()
         data["year"] = .number(Double(year))
         guard !rows.isEmpty else {
             data["nodes"] = .array([])
@@ -145,7 +145,7 @@ enum SankeyArea {
         let fundingGapCents = Swift.max(0, spendingCents - incomeCents)
         let incomeAppliedCents = Swift.min(incomeCents, spendingCents)
 
-        var nodes: [JSValue] = [
+        var nodes: [WireValue] = [
             try node(SankeyArea.incomeNode, fromCents(incomeCents)),
         ]
         if fundingGapCents > 0 { nodes.append(try node(SankeyArea.fundingGapNode, fromCents(fundingGapCents))) }
@@ -153,7 +153,7 @@ enum SankeyArea {
         for category in categoriesInCents { nodes.append(try node(category.id, fromCents(category.cents), label: category.label)) }
         if savingsCents > 0 { nodes.append(try node(SankeyArea.savingsNode, fromCents(savingsCents))) }
 
-        var links: [JSValue] = []
+        var links: [WireValue] = []
         if incomeAppliedCents > 0 {
             links.append(try link(SankeyArea.incomeNode, SankeyArea.spendingNode, fromCents(incomeAppliedCents)))
         }
@@ -172,16 +172,16 @@ enum SankeyArea {
         return data
     }
 
-    private static func node(_ id: String, _ value: Double, label: String? = nil) -> JSValue {
-        .object(JSObject([
+    private static func node(_ id: String, _ value: Double, label: String? = nil) -> WireValue {
+        .object(WireObject([
             ("id", .string(id)),
             ("label", .string(label ?? id)),
             ("value", ForecastJSON.number(value)),
         ]))
     }
 
-    private static func link(_ source: String, _ target: String, _ value: Double) -> JSValue {
-        .object(JSObject([
+    private static func link(_ source: String, _ target: String, _ value: Double) -> WireValue {
+        .object(WireObject([
             ("source", .string(source)),
             ("target", .string(target)),
             ("value", ForecastJSON.number(value)),

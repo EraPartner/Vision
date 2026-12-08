@@ -14,10 +14,10 @@ enum AnalysisPivot {
 
     /// `executeAnalysisPivot(plan, config, requestId)` over the session.
     static func execute(
-        _ session: BackendSession, plan: JSObject, config: JSObject?, requestId: String?  // lint:allow raw-id the analysis request and dataset ids the pivot reads
-    ) throws -> JSObject {
+        _ session: BackendSession, plan: WireObject, config: WireObject?, requestId: String?  // lint:allow raw-id the analysis request and dataset ids the pivot reads
+    ) throws -> WireObject {
         let datasetId = plan["datasetId"]?.stringValue ?? ""
-        func list(_ value: JSValue?) -> [String] {
+        func list(_ value: WireValue?) -> [String] {
             value?.arrayValue?.compactMap(\.stringValue) ?? []
         }
         func dedupe(_ values: [String]) -> [String] {
@@ -35,7 +35,7 @@ enum AnalysisPivot {
         if rows.contains(where: columns.contains) {
             throw Failure(message: "Pivot axes must be distinct")
         }
-        var filters: [JSValue] = plan["filters"]?.arrayValue ?? []
+        var filters: [WireValue] = plan["filters"]?.arrayValue ?? []
         filters += config?["filters"]?.arrayValue ?? []
         var partitions: [String] = []
         let currencyFixed = filters.contains { filter in
@@ -63,7 +63,7 @@ enum AnalysisPivot {
             throw Failure(message: "Invalid pivot request ID")
         }
         let financial = AnalysisFinancialDatasets.isFinancialDataset(datasetId)
-        var levels: [(rowDepth: Int, columnDepth: Int, groups: [String], columns: JSValue, rows: [JSObject])] = []
+        var levels: [(rowDepth: Int, columnDepth: Int, groups: [String], columns: WireValue, rows: [WireObject])] = []
         var totalRows = 0
         var unavailableRows = 0
         var financialComplete = true
@@ -76,9 +76,9 @@ enum AnalysisPivot {
                 }
                 var levelPlan = plan
                 levelPlan["filters"] = .array(filters)
-                levelPlan["groups"] = .array(groups.map(JSValue.string))
-                levelPlan["fields"] = .array(groups.map(JSValue.string))
-                levelPlan["measures"] = .array(measures.map(JSValue.string))
+                levelPlan["groups"] = .array(groups.map(WireValue.string))
+                levelPlan["fields"] = .array(groups.map(WireValue.string))
+                levelPlan["measures"] = .array(measures.map(WireValue.string))
                 levelPlan["orderBy"] = .array([])
                 levelPlan["limit"] = .int(1000)
                 if !financial {
@@ -89,7 +89,7 @@ enum AnalysisPivot {
                     session, plan: levelPlan, requestId: "\(requestId)-\(r)-\(c)", offset: 0, limit: 1000)
                 let window = result["window"]?.objectValue
                 if window?["kind"]?.stringValue != "page" || window?["hasMore"] == .bool(true)
-                    || (window?["offset"]?.javaScriptNumber ?? 0) != 0
+                    || (window?["offset"]?.wireNumber ?? 0) != 0
                 {
                     throw Failure(message: "Pivot exceeds the complete-output limit; narrow its filters")
                 }
@@ -97,7 +97,7 @@ enum AnalysisPivot {
                 financialComplete =
                     financialComplete && coverage?["status"]?.stringValue != "partial"
                 unavailableRows = max(
-                    unavailableRows, Int(coverage?["unavailableRows"]?.javaScriptNumber ?? 0))
+                    unavailableRows, Int(coverage?["unavailableRows"]?.wireNumber ?? 0))
                 totalRows += result["rows"]?.arrayValue?.count ?? 0
                 if totalRows > 4000 {
                     throw Failure(message: "Pivot exceeds 4,000 rows across its hierarchy; narrow its filters")
@@ -130,38 +130,38 @@ enum AnalysisPivot {
             let result = try AnalysisExecutor.execute(session, request)
             let window = result["window"]?.objectValue
             if window?["kind"]?.stringValue != "page" || window?["hasMore"] == .bool(true)
-                || (window?["offset"]?.javaScriptNumber ?? 0) != 0
+                || (window?["offset"]?.wireNumber ?? 0) != 0
             {
                 throw Failure(message: "Pivot exceeds the complete-output limit; narrow its filters")
             }
             totalRows = result["rows"]?.arrayValue?.count ?? 0
             let resultRows = result["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
             for level in compiledLevels {
-                var levelRows: [JSObject] = []
+                var levelRows: [WireObject] = []
                 for row in resultRows
-                where row["__row_depth"]?.javaScriptNumber == Double(level.rowDepth)
-                    && row["__column_depth"]?.javaScriptNumber == Double(level.columnDepth) {
-                    var projected = JSObject()
+                where row["__row_depth"]?.wireNumber == Double(level.rowDepth)
+                    && row["__column_depth"]?.wireNumber == Double(level.columnDepth) {
+                    var projected = WireObject()
                     for id in level.groups + measures {
                         if let value = row[id] { projected[id] = value }
                     }
                     levelRows.append(projected)
                 }
-                levels.append((level.rowDepth, level.columnDepth, level.groups, jsValue(.array(level.compiled.columns)), levelRows))
+                levels.append((level.rowDepth, level.columnDepth, level.groups, toWireValue(.array(level.compiled.columns)), levelRows))
             }
         }
         guard let totalsLevel = levels.first else {
             throw Failure(message: "Pivot produced no levels")
         }
         let totals = totalsLevel.rows
-        var levelValues: [JSValue] = []
+        var levelValues: [WireValue] = []
         for level in levels {
-            var rowsOut: [JSValue] = []
+            var rowsOut: [WireValue] = []
             for row in level.rows {
                 let total = totals.first { candidate in
                     partitions.allSatisfy { candidate[$0] == row[$0] }
                 }
-                var percentages = JSObject()
+                var percentages = WireObject()
                 for id in measures {
                     let cell = row[id] ?? .null
                     let denominator = total?[id] ?? .null
@@ -177,26 +177,26 @@ enum AnalysisPivot {
             }
             levelValues.append(
                 .object(
-                    JSObject([
+                    WireObject([
                         ("rowDepth", .int(level.rowDepth)),
                         ("columnDepth", .int(level.columnDepth)),
-                        ("groups", .array(level.groups.map(JSValue.string))),
+                        ("groups", .array(level.groups.map(WireValue.string))),
                         ("columns", level.columns),
                         ("rows", .array(rowsOut)),
                     ])))
         }
-        var data = JSObject()
+        var data = WireObject()
         data["levels"] = .array(levelValues)
-        data["partitions"] = .array(partitions.map(JSValue.string))
+        data["partitions"] = .array(partitions.map(WireValue.string))
         data["config"] = .object(
-            JSObject([
-                ("rows", .array(rows.map(JSValue.string))),
-                ("columns", .array(columns.map(JSValue.string))),
-                ("values", .array(measures.map(JSValue.string))),
+            WireObject([
+                ("rows", .array(rows.map(WireValue.string))),
+                ("columns", .array(columns.map(WireValue.string))),
+                ("values", .array(measures.map(WireValue.string))),
                 ("filters", .array(config?["filters"]?.arrayValue ?? [])),
             ]))
         data["coverage"] = .object(
-            JSObject([
+            WireObject([
                 ("complete", .bool(financialComplete)),
                 ("financialComplete", .bool(financialComplete)),
                 ("unavailableRows", .int(unavailableRows)),
@@ -209,23 +209,23 @@ enum AnalysisPivot {
     }
 
     /// A compiled spec's JSONValue as the result the route answers carries.
-    private static func jsValue(_ value: JSONValue) -> JSValue {
+    private static func toWireValue(_ value: JSONValue) -> WireValue {
         switch value {
         case .null: return .null
         case .bool(let flag): return .bool(flag)
         case .int(let number): return .number(Double(number))
         case .double(let number): return .number(number)
         case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(jsValue))
+        case .array(let items): return .array(items.map(toWireValue))
         case .object(let object):
-            var out = JSObject()
-            for (key, item) in object { out[key] = jsValue(item) }
+            var out = WireObject()
+            for (key, item) in object { out[key] = toWireValue(item) }
             return .object(out)
         }
     }
 
     /// `new Decimal(value)`: a result cell, numeric string or number.
-    private static func cellDecimal(_ value: JSValue) -> PrecisionDecimal {
+    private static func cellDecimal(_ value: WireValue) -> PrecisionDecimal {
         switch value {
         case .number(let number): return (try? PrecisionDecimal(number)) ?? .zero
         case .string(let text): return (try? PrecisionDecimal.from(text)) ?? .zero

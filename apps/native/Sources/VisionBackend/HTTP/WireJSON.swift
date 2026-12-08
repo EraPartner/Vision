@@ -8,8 +8,8 @@ import JavaScriptCore
 ///
 /// One context serves every call, under the same lock pattern as `JavaScriptRegExp`.
 // lint:allow unchecked-sendable every access to the engine holds the lock
-final class JavaScriptJSON: @unchecked Sendable {
-    static let shared = JavaScriptJSON()
+final class WireJSON: @unchecked Sendable {
+    static let shared = WireJSON()
 
     private final class Engine {
         let context: JSContext
@@ -49,17 +49,17 @@ final class JavaScriptJSON: @unchecked Sendable {
     }
 
     /// `JSON.parse(text)`: the parsed value, or the engine's error message.
-    func parse(_ text: String) -> Result<JSValue?, ParseFailure> {
+    func parse(_ text: String) -> Result<WireValue?, ParseFailure> {
         withEngine { engine in
             guard
                 let answer = engine.parse.call(withArguments: [text]),
                 let ok = answer.objectForKeyedSubscript("ok")?.toBool()
             else {
-                return .success(JSValue.parse(text))
+                return .success(WireValue.parse(text))
             }
             if ok {
                 let value = answer.objectForKeyedSubscript("text")?.toString()
-                return .success(value.flatMap(JSValue.parse))
+                return .success(value.flatMap(WireValue.parse))
             }
             let message = answer.objectForKeyedSubscript("error")?.toString() ?? "JSON Parse error"
             return .failure(ParseFailure(message: message))

@@ -8,7 +8,7 @@ public struct ResearchPresentationError: Error, LocalizedError, Equatable, Senda
 }
 
 /// Swift port of packages/shared-utils/src/research/{presentation,compare,indicators,unitMath}.ts and
-/// of the Zod input schema of the removed `POST /api/research/presentation` route. The TypeScript does
+/// of the ValidationSchema input schema of the removed `POST /api/research/presentation` route. The TypeScript does
 /// its arithmetic with IEEE-754 doubles (no decimal.js, no banker's rounding; `Math.round` rounds
 /// halves toward +Infinity), so this port uses `Double` in the same operation order and renders
 /// results as the numbers `JSON.stringify` would print. Pure and deterministic.
@@ -32,7 +32,7 @@ public enum ResearchPresentation {
         return .object(["kind": .string(kind), "result": result])
     }
 
-    // MARK: Input validation (the Zod schema)
+    // MARK: Input validation (the ValidationSchema schema)
 
     struct Reader {
         let value: TaxValue?
@@ -580,14 +580,14 @@ enum ResearchMath {
     static let unitMathTolerance = 0.01
 
     /// `Math.round`: halves round toward +Infinity (so -2.5 becomes -2).
-    static func jsRound(_ value: Double) -> Double {
+    static func roundHalfUp(_ value: Double) -> Double {
         guard value.isFinite else { return value }
         let floor = value.rounded(.down)
         return value - floor >= 0.5 ? floor + 1 : floor
     }
     static func roundUnitMath(_ value: Double, _ decimals: Int) -> Double {
         let factor = pow(10.0, Double(decimals))
-        return jsRound(value * factor) / factor
+        return roundHalfUp(value * factor) / factor
     }
 
     static func deriveUnitMath(amount: Double?, units: Double?, price: Double?, derive: Bool = true) -> UnitMathResult {

@@ -30,7 +30,7 @@ public struct BackendOnboardingService: NativeOnboardingService {
         let detail = category.detail
         try await call { (session: BackendSession) throws -> Void in
             let input = try CategoriesArea.legacyCreateBody(
-                .object(JSObject([("general", .string(general)), ("detail", .string(detail))])))
+                .object(WireObject([("general", .string(general)), ("detail", .string(detail))])))
             _ = try CategoriesArea.createOrGet(session, input)
         }
     }

@@ -131,12 +131,12 @@ enum AiToolsPortfolio {
         name: "getPortfolioHoldings",
         description:
             "Current portfolio holdings with market value per investment. Use for \"what do I own\", \"biggest position\", \"portfolio breakdown\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("assetClass", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("assetClass", .object(WireObject([
                     ("type", .string("string")),
-                    ("enum", .array(assetClasses.map(JSValue.string))),
+                    ("enum", .array(assetClasses.map(WireValue.string))),
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
@@ -147,15 +147,15 @@ enum AiToolsPortfolio {
         return try await AiToolSupport.withSession(context) { session in
             let summary = try canonicalSummary(context.cache, session)
             let allowed = Set(context.scope?.investmentIds ?? [])
-            var shaped: [JSValue] = []
+            var shaped: [WireValue] = []
             for item in summary.summaries {
                 guard allowed.isEmpty || allowed.contains(item.id) else { continue }
                 if let assetClass, item.assetClass != assetClass { continue }
                 guard AiToolSupport.dec(item.currentValue).gt(.zero) else { continue }
-                shaped.append(.object(JSObject([
+                shaped.append(.object(WireObject([
                     ("id", .int(item.id)),
                     ("name", .string(item.name)),
-                    ("symbol", item.symbol.map(JSValue.string) ?? .null),
+                    ("symbol", item.symbol.map(WireValue.string) ?? .null),
                     ("assetClass", .string(item.assetClass)),
                     ("currency", .string(summary.currency)),
                     ("originalCurrency", .string(item.originalCurrency)),
@@ -165,15 +165,15 @@ enum AiToolsPortfolio {
                 ])))
             }
             shaped.sort {
-                ($0.objectValue?["marketValue"]?.javaScriptNumber ?? 0)
-                    > ($1.objectValue?["marketValue"]?.javaScriptNumber ?? 0)
+                ($0.objectValue?["marketValue"]?.wireNumber ?? 0)
+                    > ($1.objectValue?["marketValue"]?.wireNumber ?? 0)
             }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
-                    ("assetClass", assetClass.map(JSValue.string) ?? .string("all")),
+                ("meta", .object(WireObject([
+                    ("assetClass", assetClass.map(WireValue.string) ?? .string("all")),
                     ("totalPositions", .int(shaped.count)),
                     ("scopedInvestmentIds", .array((context.scope?.investmentIds ?? []).map { .int($0) })),
                     ("currency", .string(summary.currency)),
@@ -191,14 +191,14 @@ enum AiToolsPortfolio {
         name: "getReturnsForRange",
         description:
             "Per-investment income minus recorded fees and taxes in a date range. This is income, not investment return or price performance.",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("assetClass", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("assetClass", .object(WireObject([
                     ("type", .string("string")),
-                    ("enum", .array(assetClasses.map(JSValue.string))),
+                    ("enum", .array(assetClasses.map(WireValue.string))),
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
@@ -213,7 +213,7 @@ enum AiToolsPortfolio {
         return try await AiToolSupport.withSession(context) { session in
             let range = try rangeDeltas(context.cache, session, from: from, to: to)
             let allowed = Set(context.scope?.investmentIds ?? [])
-            var rows: [JSValue] = []
+            var rows: [WireValue] = []
             for (current, previous) in range.rows {
                 guard allowed.isEmpty || allowed.contains(current.id) else { continue }
                 if let assetClass, current.assetClass != assetClass { continue }
@@ -224,10 +224,10 @@ enum AiToolsPortfolio {
                 let incomeNumber = AiToolSupport.cents(income)
                 let costsNumber = AiToolSupport.cents(costs)
                 guard incomeNumber != 0 || costsNumber != 0 else { continue }
-                rows.append(.object(JSObject([
+                rows.append(.object(WireObject([
                     ("id", .int(current.id)),
                     ("name", .string(current.name)),
-                    ("symbol", current.symbol.map(JSValue.string) ?? .null),
+                    ("symbol", current.symbol.map(WireValue.string) ?? .null),
                     ("assetClass", .string(current.assetClass)),
                     ("currency", .string(range.currency)),
                     ("income", .number(incomeNumber)),
@@ -236,17 +236,17 @@ enum AiToolsPortfolio {
                 ])))
             }
             rows.sort {
-                ($0.objectValue?["netIncome"]?.javaScriptNumber ?? 0)
-                    > ($1.objectValue?["netIncome"]?.javaScriptNumber ?? 0)
+                ($0.objectValue?["netIncome"]?.wireNumber ?? 0)
+                    > ($1.objectValue?["netIncome"]?.wireNumber ?? 0)
             }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
-                    ("assetClass", assetClass.map(JSValue.string) ?? .string("all")),
+                    ("assetClass", assetClass.map(WireValue.string) ?? .string("all")),
                     ("positionsWithFlows", .int(rows.count)),
                     ("scopedInvestmentIds", .array((context.scope?.investmentIds ?? []).map { .int($0) })),
                     ("metric", .string("netIncome")),
@@ -265,11 +265,11 @@ enum AiToolsPortfolio {
         name: "getDividendIncome",
         description:
             "Ordinary dividend income received in a date range, grouped by investment. Paired in-kind income is excluded and does not imply a tax classification. Use for \"how much did I earn in dividends\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
             ]))),
             ("required", .array([.string("from"), .string("to")])),
         ]))
@@ -280,30 +280,30 @@ enum AiToolsPortfolio {
 
         return try await AiToolSupport.withSession(context) { session in
             let range = try rangeDeltas(context.cache, session, from: from, to: to)
-            var rows: [JSValue] = []
+            var rows: [WireValue] = []
             var grandTotal = PrecisionDecimal.zero
             for (current, previous) in range.rows {
                 let total = AiToolSupport.cents(metricDelta(current, previous, \.totalDividends))
                 guard total != 0 else { continue }
                 grandTotal = grandTotal.plus(AiToolSupport.dec(total))
-                rows.append(.object(JSObject([
+                rows.append(.object(WireObject([
                     ("id", .int(current.id)),
                     ("name", .string(current.name)),
-                    ("symbol", current.symbol.map(JSValue.string) ?? .null),
+                    ("symbol", current.symbol.map(WireValue.string) ?? .null),
                     ("assetClass", .string(current.assetClass)),
                     ("currency", .string(range.currency)),
                     ("total", .number(total)),
                 ])))
             }
             rows.sort {
-                ($0.objectValue?["total"]?.javaScriptNumber ?? 0)
-                    > ($1.objectValue?["total"]?.javaScriptNumber ?? 0)
+                ($0.objectValue?["total"]?.wireNumber ?? 0)
+                    > ($1.objectValue?["total"]?.wireNumber ?? 0)
             }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("grandTotal", .number(AiToolSupport.cents(grandTotal))),
@@ -323,9 +323,9 @@ enum AiToolsPortfolio {
         name: "getAssetAllocation",
         description:
             "Current portfolio allocation grouped by asset class (stock, etf, crypto, …). Use for \"my asset mix\", \"how diversified am I\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject())),
+            ("properties", .object(WireObject())),
         ]))
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
@@ -343,9 +343,9 @@ enum AiToolsPortfolio {
 
             let total = summary.totalPortfolioValue
             let rows = byClass.values
-                .map { entry -> JSValue in
+                .map { entry -> WireValue in
                     let value = AiToolSupport.cents(entry.marketValue)
-                    return .object(JSObject([
+                    return .object(WireObject([
                         ("assetClass", .string(entry.assetClass)),
                         ("marketValue", .number(value)),
                         ("positions", .int(entry.positions)),
@@ -353,14 +353,14 @@ enum AiToolsPortfolio {
                     ]))
                 }
                 .sorted {
-                    ($0.objectValue?["marketValue"]?.javaScriptNumber ?? 0)
-                        > ($1.objectValue?["marketValue"]?.javaScriptNumber ?? 0)
+                    ($0.objectValue?["marketValue"]?.wireNumber ?? 0)
+                        > ($1.objectValue?["marketValue"]?.wireNumber ?? 0)
                 }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("grandTotal", .number(total)),
                     ("classCount", .int(rows.count)),
                     ("currency", .string(summary.currency)),
@@ -378,12 +378,12 @@ enum AiToolsPortfolio {
         name: "getUnrealizedGains",
         description:
             "Unrealized gain or loss per investment: cost basis from buy transactions vs current market value. Use for \"paper gains\", \"unrealized profit\", \"which positions are up or down\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("assetClass", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("assetClass", .object(WireObject([
                     ("type", .string("string")),
-                    ("enum", .array(assetClasses.map(JSValue.string))),
+                    ("enum", .array(assetClasses.map(WireValue.string))),
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
@@ -393,24 +393,24 @@ enum AiToolsPortfolio {
 
         return try await AiToolSupport.withSession(context) { session in
             let summary = try canonicalSummary(context.cache, session)
-            var rows: [JSValue] = []
+            var rows: [WireValue] = []
             for item in summary.summaries {
                 if let assetClass, item.assetClass != assetClass { continue }
                 guard AiToolSupport.dec(item.currentValue).gt(.zero) else { continue }
                 let marketValue = AiToolSupport.dec(item.currentValue)
                 let unrealized = AiToolSupport.dec(item.unrealizedGain)
                 let costBasis = marketValue.minus(unrealized)
-                let gainPercent: JSValue
+                let gainPercent: WireValue
                 if costBasis.gt(.zero) {
                     let ratio = (try? unrealized.dividedBy(costBasis)) ?? PrecisionDecimal.zero
                     gainPercent = .number((ratio.times(PrecisionDecimal(10_000)).toNumber).rounded() / 100)
                 } else {
                     gainPercent = .null
                 }
-                rows.append(.object(JSObject([
+                rows.append(.object(WireObject([
                     ("id", .int(item.id)),
                     ("name", .string(item.name)),
-                    ("symbol", item.symbol.map(JSValue.string) ?? .null),
+                    ("symbol", item.symbol.map(WireValue.string) ?? .null),
                     ("assetClass", .string(item.assetClass)),
                     ("currency", .string(summary.currency)),
                     ("originalCurrency", .string(item.originalCurrency)),
@@ -422,15 +422,15 @@ enum AiToolsPortfolio {
                 ])))
             }
             rows.sort {
-                ($0.objectValue?["unrealizedGain"]?.javaScriptNumber ?? 0)
-                    > ($1.objectValue?["unrealizedGain"]?.javaScriptNumber ?? 0)
+                ($0.objectValue?["unrealizedGain"]?.wireNumber ?? 0)
+                    > ($1.objectValue?["unrealizedGain"]?.wireNumber ?? 0)
             }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
-                    ("assetClass", assetClass.map(JSValue.string) ?? .string("all")),
+                ("meta", .object(WireObject([
+                    ("assetClass", assetClass.map(WireValue.string) ?? .string("all")),
                     ("positionsCount", .int(rows.count)),
                     ("currency", .string(summary.currency)),
                     ("renderAs", .string("bar")),
@@ -447,20 +447,20 @@ enum AiToolsPortfolio {
         name: "getBestWorstPerformers",
         description:
             "Highest and lowest net investment income in a date range. This ranks income minus recorded fees and taxes, not price performance or total return.",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("topN", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("topN", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Number of best and worst to return each. Default 5, max 20.")),
                     ("minimum", .int(1)),
                     ("maximum", .int(20)),
                 ]))),
-                ("assetClass", .object(JSObject([
+                ("assetClass", .object(WireObject([
                     ("type", .string("string")),
-                    ("enum", .array(assetClasses.map(JSValue.string))),
+                    ("enum", .array(assetClasses.map(WireValue.string))),
                     ("description", .string("Optional filter by asset class.")),
                 ]))),
             ]))),
@@ -499,11 +499,11 @@ enum AiToolsPortfolio {
             let bestIds = Set(best.map(\.id))
             let worst = all.suffix(topN).reversed().filter { !bestIds.contains($0.id) }
 
-            func row(_ row: Row, rank: String) -> JSValue {
-                .object(JSObject([
+            func row(_ row: Row, rank: String) -> WireValue {
+                .object(WireObject([
                     ("id", .int(row.id)),
                     ("name", .string(row.name)),
-                    ("symbol", row.symbol.map(JSValue.string) ?? .null),
+                    ("symbol", row.symbol.map(WireValue.string) ?? .null),
                     ("assetClass", .string(row.assetClass)),
                     ("currency", .string(range.currency)),
                     ("netIncome", .number(row.netIncome)),
@@ -512,14 +512,14 @@ enum AiToolsPortfolio {
             }
             let data = best.map { row($0, rank: "best") } + worst.map { row($0, rank: "worst") }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(data.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("topN", .int(topN)),
-                    ("assetClass", assetClass.map(JSValue.string) ?? .string("all")),
+                    ("assetClass", assetClass.map(WireValue.string) ?? .string("all")),
                     ("metric", .string("netIncome")),
                     ("currency", .string(range.currency)),
                     ("renderAs", .string("table")),
