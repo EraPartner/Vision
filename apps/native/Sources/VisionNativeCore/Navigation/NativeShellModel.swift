@@ -41,6 +41,10 @@ public struct NativeLeaveGuard {
 @MainActor
 @Observable
 public final class NativeShellModel {
+    /// The destination and overlay on screen (ADR-278).
+    public private(set) var link: DestinationURL.Link = NativeNavigationHistory.home
+    public var destination: Destination { link.destination }
+    /// Transitional: the link's canonical spelling, for screens that still read query text.
     public private(set) var route: NativeRoute = .home
     public private(set) var settings: NativeAppSettings = .defaults
     /// `false` until `app_settings` has been read once; native screens wait for it.
@@ -62,7 +66,6 @@ public final class NativeShellModel {
     public private(set) var hiddenSections: [NavSectionID: Bool]
     /// Native history: the route authority.
     public private(set) var nativeNavigation: NativeNavigationHistory
-    public var nativeNavigationLocation: NativeNavigationLocation { nativeNavigation.location }
     public var canGoBack: Bool { nativeNavigation.canGoBack }
     public var canGoForward: Bool { nativeNavigation.canGoForward }
     public let exchangeRates: ExchangeRatesModel
@@ -132,7 +135,7 @@ public final class NativeShellModel {
     /// ErrorBoundary's Reload page: View › Reload for the current graph (set by the app).
     public var reloadPage: (@MainActor () -> Void)?
     /// The navigation the Leave this page? alert holds while it asks (`blocker.location`).
-    public private(set) var leaveConfirmation: NativeRoute?
+    public private(set) var leaveConfirmation: DestinationURL.Link?
 
     @ObservationIgnored private let loadSettings: @Sendable () async throws -> NativeAppSettings
     @ObservationIgnored private let saveHiddenSections: @MainActor ([NavSectionID: Bool]) -> Void
@@ -150,7 +153,7 @@ public final class NativeShellModel {
 
     /// - Parameters:
     ///   - hiddenSections: the stored section choices; `nil` uses the `defaultHidden` flags.
-    ///   - nativeNavigation: the history to start from; `nil` starts at `initialRoute`.
+    ///   - nativeNavigation: the history to start from; `nil` starts at `initialLink`.
     ///   - nativeIntents: the session's intent coordinator, kept across graph rebuilds; `nil`
     ///     gives this graph its own.
     ///   - onSidebarVisibilityChange: the sidebar was shown or hidden.
@@ -186,7 +189,7 @@ public final class NativeShellModel {
         shellNotifications: NativeShellNotificationsModel? = nil,
         onboarding: NativeOnboardingModel? = nil,
         reports: NativeReportModel? = nil,
-        initialRoute: NativeRoute = .home,
+        initialLink: DestinationURL.Link = NativeNavigationHistory.home,
         nativeNavigation: NativeNavigationHistory? = nil,
         nativeIntents: NativeShellIntentCoordinator? = nil,
         hiddenSections: [NavSectionID: Bool]? = nil,
@@ -228,12 +231,12 @@ public final class NativeShellModel {
         self.reports = reports
         let coordinator = nativeIntents ?? NativeShellIntentCoordinator()
         let attachment = coordinator.attach(
-            initialHistory: nativeNavigation
-                ?? NativeNavigationHistory(initial: NativeNavigationLocation(initialRoute.string) ?? .home))
+            initialHistory: nativeNavigation ?? NativeNavigationHistory(initial: initialLink))
         self.nativeIntents = coordinator
         self.nativeIntentLease = attachment.lease
         self.nativeNavigation = attachment.history
-        self.route = attachment.history.location.route
+        self.link = attachment.history.link
+        self.route = Self.route(of: attachment.history.link)
         self.hiddenSections = hiddenSections ?? Self.defaultHiddenSections
         self.loadSettings = loadSettings
         self.saveHiddenSections = saveHiddenSections
@@ -299,22 +302,26 @@ public final class NativeShellModel {
 
     // MARK: Route
 
-    private var matchedScreen: NativeScreen? {
-        nativeNavigation.location.match?.screen
+    /// The transitional query-text spelling of a link.
+    static func route(of link: DestinationURL.Link) -> NativeRoute {
+        let raw = DestinationURL.encode(link)
+        let parts = raw.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let query = parts.count > 1 ? NativeRoute.parseQuery(String(parts[1])) : []
+        return NativeRoute(path: String(parts[0]), query: query)
     }
 
-    /// The native screen for the route, or the startup, not-found and unavailable states. A
+    private var isPresentingReportLink: Bool { link.showsReport }
+
+    /// The native screen for the destination, or the startup and unavailable states. A
     /// native screen is shown once the host marked the document ready and `app_settings` has
     /// been read (its formats and default currency); an admin screen only while it says admin
-    /// mode is on (the history redirects the route otherwise).
+    /// mode is on (the history redirects the destination otherwise).
     public var detail: NativeShellDetail {
         guard nativeDocumentState != .failed, !initialSettingsLoadFailed else { return .unavailable }
         guard nativeDocumentState == .ready, settingsLoaded, !isReloadingGraph else { return .loading }
-        guard route.value("settings") == nil || nativeSettings != nil,
-            route.value("export") != "pdf" || reports != nil
+        guard settingsSection == nil || nativeSettings != nil, !isPresentingReportLink || reports != nil
         else { return .unavailable }
-        guard let screen = matchedScreen else { return .notFound }
-        return nativeScreenDetail(screen)
+        return nativeScreenDetail(destination.screen)
     }
 
     /// The SDK must also apply its existing overlay, restore and operation fences.
@@ -341,13 +348,9 @@ public final class NativeShellModel {
     private func nativeScreenDetail(_ screen: NativeScreen) -> NativeShellDetail {
         if screen.requiresAdmin && !settings.adminMode { return .unavailable }
         if screen == .home && home == nil { return .unavailable }
-        if screen == .statistics && (statistics == nil || reports == nil && route.value("export") == "pdf") {
-            return .unavailable
-        }
-        if screen == .tax && (tax == nil || reports == nil && route.value("export") == "pdf") { return .unavailable }
-        if screen.isPortfolioSection {
-            if portfolio == nil || reports == nil && route.value("export") == "pdf" { return .unavailable }
-        }
+        if screen == .statistics && statistics == nil { return .unavailable }
+        if screen == .tax && tax == nil { return .unavailable }
+        if screen.isPortfolioSection && portfolio == nil { return .unavailable }
         if screen == .portfolioTax && tax == nil { return .unavailable }
         if screen == .portfolioImport && portfolioImports == nil { return .unavailable }
         if case .portfolioImportReview = screen, portfolioImports == nil { return .unavailable }
@@ -380,10 +383,11 @@ public final class NativeShellModel {
     /// Settings and global overlays cover the native view of the route they are shown over.
     public func isTemporarilyCovered(_ path: String) -> Bool {
         route.path == path
-            && (isPresentingNativeOverlay || route.value("settings") != nil)
+            && (isPresentingNativeOverlay || settingsSection != nil)
     }
 
-    private func applyRouteChange(_ next: NativeRoute) {
+    private func applyRouteChange(_ nextLink: DestinationURL.Link) {
+        let next = Self.route(of: nextLink)
         let pathChanged = next.path != route.path
         if next.path != TransactionsRoutes.path {
             nativeIntents.cancelNewTransaction(for: nativeIntentLease)
@@ -402,16 +406,17 @@ public final class NativeShellModel {
             if leaving == .aiChat { aiChat?.didDisappear() }
             if leaving == .researchMarketLookup { removeLeaveGuard(id: route.path) }
         }
+        link = nextLink
         route = next
         if let reports {
-            if next.value("export") == "pdf", let type = Self.reportType(for: next.path) {
+            if nextLink.showsReport, let type = Self.reportType(for: next.path) {
                 if !reports.isPresented { reports.configure(type: type, origin: next.string) }
             } else if reports.isPresented {
                 reports.didDisappear()
             }
         }
         if pathChanged { leaveConfirmation = nil }
-        if case .some(.tableEditor(let table)) = matchedScreen { admin.database.routeDidChange(table: table) }
+        if case .tableEditor(let table) = nextLink.destination { admin.database.routeDidChange(table: table) }
         else { admin.database.routeDidChange(table: nil) }
         if let section = NavigationRegistry.matchSection(path: next.path), hiddenSections[section] == true {
             // Landing inside a hidden section shows it for good, like the web sidebar.
@@ -435,39 +440,80 @@ public final class NativeShellModel {
     /// A sidebar click, a menu or shortcut navigation, or another native link: pushes a history
     /// entry. While a native screen has unsaved changes, a navigation to another path waits on
     /// the Leave this page? alert instead (`useBlocker`).
+    public func navigate(to destination: Destination) {
+        requestNativeNavigation(.push(DestinationURL.Link(destination)))
+    }
+
+    /// The current entry is replaced (Review import's Commit and Discard, a screen's own state).
+    /// Open overlays stay open.
+    public func replace(with destination: Destination) {
+        requestNativeNavigation(.replace(link.replacing(destination)))
+    }
+
+    /// A decoded link replaces the current entry (startup restore), overlay included.
+    public func replace(with next: DestinationURL.Link) {
+        requestNativeNavigation(.replace(next))
+    }
+
+    /// Transitional: a link a screen still spells as text; one the codec refuses is ignored.
     public func navigate(to url: String) {
-        guard let next = NativeNavigationLocation(url) else { return }
+        guard let next = DestinationURL.decode(url) else { return }
         requestNativeNavigation(.push(next))
     }
 
-    /// `navigate(url, { replace: true })` from a native screen (Review import's Commit and
-    /// Discard): the current history entry is replaced.
+    /// Transitional: `replace(with:)` for a link spelled as text.
     public func replace(with url: String) {
-        guard let next = NativeNavigationLocation(url) else { return }
+        guard let next = DestinationURL.decode(url) else { return }
         requestNativeNavigation(.replace(next))
     }
 
     /// The report overlay owns PDF rendering and report serialization.
     public func openStatisticsReport() {
-        guard route.path == InsightsRoutes.statistics else { return }
-        replaceQuery("export", with: "pdf")
+        guard case .statistics = destination else { return }
+        presentReportLink()
     }
 
     public func openTaxReport() {
-        guard route.screen == .tax else { return }
-        replaceQuery("export", with: "pdf")
+        guard case .tax = destination else { return }
+        presentReportLink()
     }
 
     public func openPortfolioReport() {
-        switch matchedScreen {
-        case .portfolio, .portfolioHoldings: break
+        switch destination {
+        case .portfolio, .portfolioHoldings: presentReportLink()
         default: return
         }
-        replaceQuery("export", with: "pdf")
+    }
+
+    private func presentReportLink() {
+        var next = link
+        next.showsReport = true
+        requestNativeNavigation(.replace(next))
     }
 
     public func goBack() { requestNativeNavigation(.traverse(-1)) }
     public func goForward() { requestNativeNavigation(.traverse(1)) }
+
+    /// The detail column's navigation stack path: the drill-down shown over its section root.
+    public var drilldownPath: [Destination.Drilldown] { destination.drilldown.map { [$0] } ?? [] }
+
+    /// The stack's own back: Back when the previous visit is this drill-down's section root,
+    /// otherwise the section root replaces the drill-down.
+    public func popDrilldown() {
+        guard destination.drilldown != nil else { return }
+        let root = destination.sectionRoot
+        if let previous = nativeNavigation.previousDestination, previous.isSameScreen(as: root) {
+            goBack()
+        } else {
+            requestNativeNavigation(.replace(link.replacing(root)))
+        }
+    }
+
+    /// ⌘[ pops a drill-down, else returns to the previous destination; ⌘] re-applies one Back
+    /// undid (ADR-278).
+    public func sectionBack() {
+        if destination.drilldown != nil { popDrilldown() } else { goBack() }
+    }
 
     private var nativeAdminMode: Bool? { settingsLoaded ? settings.adminMode : nil }
 
@@ -481,11 +527,11 @@ public final class NativeShellModel {
     private func applyNativeNavigation(_ outcome: NativeNavigationHistory.Outcome) {
         nativeIntents.checkpoint(nativeNavigation, for: nativeIntentLease)
         switch outcome {
-        case .committed(let location):
+        case .committed(let next):
             leaveConfirmation = nil
-            applyRouteChange(location.route)
-        case .blocked(let location):
-            leaveConfirmation = location.route
+            applyRouteChange(next)
+        case .blocked(let next):
+            leaveConfirmation = next
         case .waitingForSettings:
             leaveConfirmation = nil
         case .unchanged:
@@ -539,10 +585,10 @@ public final class NativeShellModel {
             }
             intent = .setTheme(mode)
         case .navigate:
-            guard let raw = action.payload, let location = NativeNavigationLocation(raw) else {
+            guard let raw = action.payload, let next = DestinationURL.decode(raw) else {
                 return true
             }
-            intent = .navigate(location, replace: false)
+            intent = .navigate(next, replace: false)
         case .toggleSidebar: intent = .toggleSidebar
         case .openPalette:
             guard commandPalette != nil else { return false }
@@ -579,10 +625,10 @@ public final class NativeShellModel {
         let readiness = nativeIntentReadiness
         nativeIntents.drain(for: nativeIntentLease, readiness: readiness) { [self] intent in
             switch intent {
-            case .openCSV: navigate(to: ImportRoutes.path)
-            case .newTransaction: navigate(to: TransactionsRoutes.path)
-            case .navigate(let location, let replace):
-                requestNativeNavigation(replace ? .replace(location) : .push(location))
+            case .openCSV: navigate(to: .importExport)
+            case .newTransaction: navigate(to: .transactions(.init()))
+            case .navigate(let next, let replace):
+                requestNativeNavigation(replace ? .replace(next) : .push(next))
             case .openSettings(let section): openNativeSettings(section: section)
             case .closeSettings: closeSettings()
             case .setTheme(let mode): nativeSettings?.updateTheme(["mode": .string(mode)])
@@ -727,16 +773,14 @@ public final class NativeShellModel {
 
     /// `setSearchParams(..., { replace: true })` for the current route; `nil` deletes the
     /// parameter (`useSearchParamState` writing a default value).
+    /// Transitional, for screens that still write query text: the codec decodes the result.
     public func replaceQuery(_ name: String, with value: String?) {
-        guard let next = nativeNavigation.location.setting(name, to: value) else { return }
-        requestNativeNavigation(.replace(next))
+        replace(with: (value.map { route.setting(name, to: $0) } ?? route.removing(name)).string)
     }
 
-    /// `setSearchParams(next, { replace: true })` with a whole new query for the current path
-    /// (the sort pair, written together).
+    /// Transitional: a whole new query for the current screen (the sort pair, written together).
     public func replaceQuery(_ query: [URLQueryItem]) {
-        guard let next = nativeNavigation.location.replacingQuery(query) else { return }
-        requestNativeNavigation(.replace(next))
+        replace(with: NativeRoute(path: route.path, query: query).string)
     }
 
     public func openSettings() {
@@ -744,16 +788,11 @@ public final class NativeShellModel {
     }
 
     public var settingsSection: String? {
-        guard let section = route.value("settings"),
-            NativeNavigationHistory.settingsSections.contains(section)
-        else { return nil }
-        return section
+        link.settingsSection
     }
     public var isPresentingNativeSettings: Bool { nativeSettings != nil && settingsSection != nil }
     public func selectSettingsSection(_ section: String) {
-        guard isPresentingNativeSettings,
-            NativeNavigationHistory.settingsSections.contains(section)
-        else { return }
+        guard isPresentingNativeSettings, DestinationURL.settingsSections.contains(section) else { return }
         openNativeSettings(section: section)
     }
     public func closeSettings() {
@@ -786,7 +825,11 @@ public final class NativeShellModel {
     public func closeShortcuts() { isPresentingShortcuts = false }
     public func closeReport() {
         reports?.didDisappear()
-        if route.value("export") == "pdf" { replaceQuery("export", with: nil) }
+        if isPresentingReportLink {
+            var next = link
+            next.showsReport = false
+            requestNativeNavigation(.replace(next))
+        }
     }
     public func closeNativeOverlay() async {
         switch nativeOverlayKind {
@@ -825,12 +868,19 @@ public final class NativeShellModel {
         }
     }
 
+    /// ⌘[ and ⌘]: Back and Forward through the section history.
+    private static let historyKeys: [String: Int] = ["[": -1, "]": 1]
+
     /// A key press on a native screen. Returns `false` when the key is not a shortcut.
     public func handleKey(
         _ key: String, command: Bool = false, control: Bool = false, option: Bool = false, shift: Bool = false,
         typing: Bool = false, now: Date = Date()
     ) -> Bool {
         guard !isReloadingGraph else { return true }
+        if command, !control, !option, !shift, let delta = Self.historyKeys[key] {
+            if delta < 0 { sectionBack() } else { goForward() }
+            return true
+        }
         switch shortcuts.handle(
             key: key, command: command, control: control, option: option, shift: shift, path: route.path,
             typing: typing, now: now)
@@ -909,7 +959,7 @@ public final class NativeShellModel {
         let outcome = history.settingsDidLoad(adminMode: next.adminMode, hasUnsavedChanges: hasGuardedUnsavedChanges)
         nativeNavigation = history
         applyNativeNavigation(outcome)
-        if firstSettingsLoad, outcome == .unchanged { applyRouteChange(history.location.route) }
+        if firstSettingsLoad, outcome == .unchanged { applyRouteChange(history.link) }
         // BelgianTaxProfileProvider wraps the whole web app, so the live tax year advances
         // after startup whichever page opens first.
         if firstSettingsLoad, let tax { Task { await tax.advanceLiveYearIfNeeded() } }

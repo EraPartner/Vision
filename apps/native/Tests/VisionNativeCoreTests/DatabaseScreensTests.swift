@@ -917,7 +917,7 @@ enum DatabaseFixture {
         shell.setLeaveGuard(editor.leaveGuard)
         // Without changes a navigation goes straight through.
         shell.navigate(to: "/admin/db/categories?x=1")
-        #expect(shell.nativeNavigationLocation.raw == "/admin/db/categories?x=1")
+        #expect(shell.link == "/admin/db/categories?x=1")
         editor.addRow()
         shell.navigate(to: "/transactions")
         #expect(shell.leaveConfirmation?.path == "/transactions")
@@ -929,7 +929,7 @@ enum DatabaseFixture {
         // A navigation on the same path (only the query changes) is not held.
         shell.navigate(to: "/admin/db/categories?x=2")
         #expect(shell.leaveConfirmation == nil)
-        #expect(shell.nativeNavigationLocation.raw == "/admin/db/categories?x=2")
+        #expect(shell.link == "/admin/db/categories?x=2")
         // The Back link, a shortcut or a menu item all go through `navigate`.
         shell.navigate(to: TableEditorRoute.maintenancePath)
         #expect(shell.leaveConfirmation?.path == "/admin/db")

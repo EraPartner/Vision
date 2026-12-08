@@ -3,9 +3,19 @@ import Testing
 
 @testable import VisionNativeCore
 
-@Suite("Native router parameter matching")
+/// Link path parameters decode as the web router matched them, so old links keep opening the same
+/// account, import review or table (ADR-278).
+@Suite("Link parameter matching")
 struct NativeNavigationParameterTests {
-    @Test func parametersMatchInstalledReactRouterEightPointThreeOracle() throws {
+    private func destination(_ raw: String) -> Destination? { DestinationURL.decode(raw)?.destination }
+    private static let maximumBatch = 9_007_199_254_740_991
+
+    /// The batch number the review screens load, when the parameter is a supported one.
+    private func supportedBatchId(_ raw: String) -> Int? {
+        NativeNavigationIdentifier(raw).positiveInteger(upTo: Self.maximumBatch)
+    }
+
+    @Test func parametersMatchInstalledReactRouterEightPointThreeOracle() {
         // Values from installed react-router 8.3.0 matchRoutes, including its
         // case-sensitive final %2F replacement after all-or-nothing decodePath.
         let cases = [
@@ -16,49 +26,40 @@ struct NativeNavigationParameterTests {
             ("%ED%A0%80", "%ED%A0%80"), ("%C3%A9", "é"), ("%25", "%"),
             ("one%2Ftwo%3Fq%23fragment", "one/two?q#fragment"),
         ]
-        for (template, name) in [
-            ("/accounts/{value}", "id"), ("/import/{value}/review", "batchId"),
-            ("/portfolio/import/{value}/review", "batchId"), ("/admin/db/{value}", "table"),
-        ] {
-            for (raw, expected) in cases {
-                let pathname = template.replacingOccurrences(of: "{value}", with: raw)
-                let location = try #require(NativeNavigationLocation(pathname + "?q=a+b&flag&x=%2f"))
-                #expect(location.match?.parameters == [name: expected])
-                #expect(location.path == pathname)
-                #expect(location.raw == pathname + "?q=a+b&flag&x=%2f")
-            }
+        for (raw, expected) in cases {
+            let query = "?q=a+b&flag&x=%2f"
+            let account = NativeNavigationIdentifier(expected).positiveInteger(upTo: Int(Int32.max)) ?? 0
+            #expect(destination("/accounts/\(raw)" + query) == .accountDetail(AccountID(rawValue: account), since: nil))
+            #expect(
+                destination("/import/\(raw)/review" + query)
+                    == supportedBatchId(expected).map { Destination.importReview(ImportBatchNumericID(rawValue: $0)) })
+            #expect(
+                destination("/portfolio/import/\(raw)/review" + query)
+                    == .portfolioImportReview(PortfolioImportBatchID(expected)))
+            #expect(destination("/admin/db/\(raw)" + query) == .tableEditor(table: expected))
         }
     }
 
-    @Test func malformedSegmentRetiresDecodingForTheWholePathBeforeMatching() throws {
+    @Test func malformedSegmentRetiresDecodingForTheWholePathBeforeMatching() {
         for raw in ["/%61dmin/db/%zz", "/acc%6Funts/%C3%28", "/im%70ort/%ED%A0%80/review"] {
-            #expect(try #require(NativeNavigationLocation(raw)).match == nil)
+            #expect(destination(raw) == nil)
         }
-        let table = try #require(NativeNavigationLocation("/admin/db/one%2Ftwo%zz"))
-        #expect(table.match?.screen == .tableEditor(table: "one/two%zz"))
-        #expect(table.match?.parameters["table"] == "one/two%zz")
-        #expect(table.raw == "/admin/db/one%2Ftwo%zz")
+        #expect(destination("/admin/db/one%2Ftwo%zz") == .tableEditor(table: "one/two%zz"))
     }
 
-    @Test func encodedStaticSegmentsAndTrailingSlashesDoNotRewriteDynamicDataOrSearch() throws {
+    @Test func encodedStaticSegmentsAndTrailingSlashesDoNotRewriteDynamicData() {
         let raw = "/PORTF%6FLIO/IM%70ORT/AbC%252FDeF/REV%69EW///?q=a+b&flag&x=%2f"
-        let location = try #require(NativeNavigationLocation(raw))
-        let resolved = try #require(NativeNavigationHistory.resolve(location, adminMode: true))
-        #expect(resolved.raw == "/portfolio/import/AbC%252FDeF/review?q=a+b&flag&x=%2f")
-        #expect(resolved.match?.screen == .portfolioImportReview(batchId: "AbC/DeF"))
-        #expect(resolved.match?.parameters["batchId"] == "AbC/DeF")
-        let numeric = try #require(NativeNavigationLocation("/im%70ort/%31/rev%69ew///?flag"))
-        #expect(NativeNavigationHistory.resolve(numeric, adminMode: true)?.raw == "/import/%31/review?flag")
-        #expect(numeric.match?.screen == .importReview(batchId: 1))
+        #expect(destination(raw) == .portfolioImportReview(PortfolioImportBatchID("AbC/DeF")))
+        #expect(destination("/im%70ort/%31/rev%69ew///?flag") == .importReview(ImportBatchNumericID(rawValue: 1)))
     }
 
-    @Test func decodedSlashesStayInsideParametersAndCannotBecomeStaticRouteBoundaries() throws {
+    @Test func decodedSlashesStayInsideParametersAndCannotBecomeStaticRouteBoundaries() {
         for raw in ["/admin%2Fdb/table", "/accounts/one/two", "/accounts//1", "/portfolio/import//review"] {
-            #expect(try #require(NativeNavigationLocation(raw)).match == nil)
+            #expect(destination(raw) == nil)
         }
-        #expect(try #require(NativeNavigationLocation("/admin/db/%2F")).match?.screen == .tableEditor(table: "/"))
-        #expect(try #require(NativeNavigationLocation("/transactions///")).match?.screen == .transactions)
-        #expect(try #require(NativeNavigationLocation("/")).match?.screen == .home)
+        #expect(destination("/admin/db/%2F") == .tableEditor(table: "/"))
+        #expect(destination("/transactions///") == .transactions(.init()))
+        #expect(destination("/") == .home(.init()))
     }
 
     @Test func routeAndScreenPathDecodingKeepTheirPolicies() throws {
@@ -69,46 +70,48 @@ struct NativeNavigationParameterTests {
         #expect(route.value("q") == "%C3%28%zz")
         #expect(NativeScreen.screen(forPath: "/admin/db/%252F") == .tableEditor(table: "%2F"))
         #expect(NativeScreen.screen(forPath: "/import/%31/review") == nil)
-        #expect(try #require(NativeNavigationLocation(raw)).match?.screen == .portfolioImportReview(batchId: "1"))
+        #expect(destination(raw)?.screen == .portfolioImportReview(batchId: "1"))
     }
 
-    @Test func supportedNumericAliasesReachMatchedAccountAndImportConsumerInputs() throws {
+    @Test func supportedNumericAliasesReachMatchedAccountAndImportConsumerInputs() {
         for (value, expected) in [
             ("01", 1), ("1e2", 100), ("+1", 1), ("%201%20", 1), ("0x10", 16),
             ("0b11", 3), ("0o17", 15), ("1.", 1), (".1e1", 1), ("%EF%BB%BF1%EF%BB%BF", 1),
         ] {
-            let account = try #require(NativeNavigationLocation("/accounts/\(value)?q=a+b&flag"))
-            let imported = try #require(NativeNavigationLocation("/import/\(value)/review?flag"))
-            let portfolio = try #require(NativeNavigationLocation("/portfolio/import/\(value)/review?flag"))
-            #expect(account.match?.screen == .accountDetail(id: AccountID(rawValue: expected)))
-            #expect(imported.match?.screen == .importReview(batchId: ImportBatchNumericID(rawValue: expected)))
-            #expect(imported.match?.supportedBatchId == expected)
-            #expect(portfolio.match?.supportedBatchId == expected)
-            #expect(account.raw == "/accounts/\(value)?q=a+b&flag")
-            #expect(imported.raw == "/import/\(value)/review?flag")
-            #expect(portfolio.raw == "/portfolio/import/\(value)/review?flag")
+            #expect(
+                destination("/accounts/\(value)?q=a+b&flag")
+                    == .accountDetail(AccountID(rawValue: expected), since: nil))
+            #expect(
+                destination("/import/\(value)/review?flag") == .importReview(ImportBatchNumericID(rawValue: expected)))
+            guard case .portfolioImportReview(let batchId)? = destination("/portfolio/import/\(value)/review?flag")
+            else {
+                Issue.record("no portfolio review for \(value)")
+                continue
+            }
+            #expect(supportedBatchId(batchId.rawValue) == expected)
         }
     }
 
-    @Test func matchedIdentifiersApplyBackendBoundsAfterSourceNumberRounding() throws {
+    @Test func matchedIdentifiersApplyBackendBoundsAfterSourceNumberRounding() {
         for (value, expected) in [("2147483648", 2_147_483_648), ("9007199254740991.1", 9_007_199_254_740_991)] {
-            #expect(try #require(NativeNavigationLocation("/accounts/\(value)")).match?.screen == .accountDetail(id: 0))
-            let imported = try #require(NativeNavigationLocation("/import/\(value)/review"))
-            #expect(imported.match?.screen == .importReview(batchId: ImportBatchNumericID(rawValue: expected)))
-            #expect(imported.match?.supportedBatchId == expected)
-            #expect(try #require(NativeNavigationLocation("/portfolio/import/\(value)/review"))
-                .match?.supportedBatchId == expected)
+            #expect(destination("/accounts/\(value)") == .accountDetail(AccountID(rawValue: 0), since: nil))
+            #expect(destination("/import/\(value)/review") == .importReview(ImportBatchNumericID(rawValue: expected)))
+            guard case .portfolioImportReview(let batchId)? = destination("/portfolio/import/\(value)/review") else {
+                Issue.record("no portfolio review for \(value)")
+                continue
+            }
+            #expect(supportedBatchId(batchId.rawValue) == expected)
         }
     }
 
-    @Test func invalidReviewQueryAndErrorContextRemainAnExplicitActivationGate() throws {
+    @Test func invalidReviewIdentifiersRemainAnExplicitActivationGate() {
         for value in ["0", "-1", "1.5", "Infinity", "not-a-number", "9007199254740992", "%2F"] {
-            let imported = try #require(NativeNavigationLocation("/import/\(value)/review"))
-            let portfolio = try #require(NativeNavigationLocation("/portfolio/import/\(value)/review"))
-            #expect(imported.match?.parameters["batchId"] != nil)
-            #expect(imported.match?.supportedBatchId == nil && imported.match?.screen == nil)
-            #expect(portfolio.match?.supportedBatchId == nil)
-            #expect(portfolio.match?.screen != nil)
+            #expect(destination("/import/\(value)/review") == nil)
+            guard case .portfolioImportReview(let batchId)? = destination("/portfolio/import/\(value)/review") else {
+                Issue.record("no portfolio review for \(value)")
+                continue
+            }
+            #expect(supportedBatchId(batchId.rawValue) == nil)
         }
     }
 
@@ -135,7 +138,7 @@ struct NativeNavigationParameterShellTests {
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             portfolio: PortfolioScreens(client: client),
             portfolioImports: PortfolioImportScreens(service: PortfolioImportClientService(client: client)),
-            nativeNavigation: NativeNavigationHistory(initial: NativeNavigationLocation(initial)!),
+            nativeNavigation: NativeNavigationHistory(initial: DestinationURL.decode(initial)!),
             loadSettings: { settings })
         shell.setNativeDocumentState(.ready)
         shell.apply(settings: settings)
@@ -147,7 +150,7 @@ struct NativeNavigationParameterShellTests {
         let shell = makeShell(initial: raw)
         #expect(shell.detail == .native(.tableEditor(table: "/")))
         #expect(shell.admin.database.editor?.table == "/")
-        #expect(shell.nativeNavigationLocation.raw == raw)
+        #expect(shell.link == DestinationURL.decode(raw))
         await shell.settingsSettled()
     }
 
@@ -155,7 +158,7 @@ struct NativeNavigationParameterShellTests {
         let raw = "/portfolio/import/%31/review?flag"
         let shell = makeShell(initial: raw)
         #expect(shell.detail == .native(.portfolioImportReview(batchId: "1")))
-        #expect(shell.route.path == "/portfolio/import/%31/review" && shell.nativeNavigationLocation.raw == raw)
+        #expect(shell.link == DestinationURL.decode(raw))
         await shell.settingsSettled()
     }
 
@@ -166,7 +169,7 @@ struct NativeNavigationParameterShellTests {
         ] {
             let shell = makeShell(initial: raw)
             #expect(shell.detail == .native(expected))
-            #expect(shell.nativeNavigationLocation.raw == raw)
+            #expect(shell.link == DestinationURL.decode(raw))
             await shell.settingsSettled()
         }
     }

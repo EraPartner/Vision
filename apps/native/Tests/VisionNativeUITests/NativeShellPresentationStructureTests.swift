@@ -18,7 +18,7 @@ struct NativeShellPresentationStructureTests {
         shell.reloadSettings()
         await shell.settingsSettled()
         let states: [(NativeDocumentState, NativeShellDetail)] = [
-            (.loading, .loading), (.ready, .notFound), (.failed, .unavailable), (.loading, .loading),
+            (.loading, .loading), (.ready, .unavailable), (.failed, .unavailable), (.loading, .loading),
         ]
         for (state, expected) in states {
             shell.setNativeDocumentState(state)
@@ -110,7 +110,9 @@ struct NativeShellPresentationStructureTests {
             accounts: AccountsModel(service: StaticAccountsService(), rates: rates),
             categories: CategoriesModel(service: StaticCategoriesService()),
             recipients: RecipientsModel(service: StaticRecipientsService()),
-            nativeNavigation: NativeNavigationHistory(initial: NativeNavigationLocation("/no-such-route")!),
+            // Home without its owner: a ready document that still shows no native page (ADR-278
+            // refuses unknown links, so the old not-found route no longer exists).
+            nativeNavigation: NativeNavigationHistory(),
             loadSettings: { .defaults })
     }
 }

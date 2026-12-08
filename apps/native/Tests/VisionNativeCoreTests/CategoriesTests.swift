@@ -256,7 +256,7 @@ enum CategoriesFixture {
         model.toggleExpanded(4)
         model.toggleExpanded(1)
         #expect(model.expandedIds == [4, 1])
-        #expect(shell.nativeNavigationLocation.raw == "/categories?expanded=4&expanded=1")
+        #expect(shell.link == "/categories?expanded=4&expanded=1")
         model.toggleExpanded(4)
         #expect(model.expandedIds == [1])
         model.toggleExpandAll()
@@ -276,11 +276,11 @@ enum CategoriesFixture {
         defer { withExtendedLifetime(shell) {} }
         let bills = try #require(model.tree.node(8))
         model.openTransactions(bills)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?category_id=8&filter_label=Bills")
+        #expect(shell.link == "/transactions?category_id=8&filter_label=Bills")
         model.disappear()
-        let before = shell.nativeNavigationLocation.raw
+        let before = shell.link
         model.openTransactions(bills)
-        #expect(shell.nativeNavigationLocation.raw == before)
+        #expect(shell.link == before)
     }
 
     @Test func addValidatesThenCreatesAndRefetches() async throws {

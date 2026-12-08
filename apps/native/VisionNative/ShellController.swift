@@ -212,7 +212,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         ShellPickerService(client: client, tags: NativeTagsService(database: AppRuntime.backendDatabase))
     }
 
-    private func makeShellModel(initialRoute: NativeRoute = .home) -> NativeShellModel {
+    private func makeShellModel(initialLink: DestinationURL.Link = NativeNavigationHistory.home) -> NativeShellModel {
         hasMadeShellModel = true
         let client = apiClient
         let settingsGeneration = UUID()
@@ -436,8 +436,8 @@ final class ShellController: NSObject, NSWindowDelegate {
                 write: { [weak self] data in
                     await self?.writeChartLayouts(data, generation: settingsGeneration) ?? false
                 }))
-        // A share link opens the app itself (`NativeDeepLink`): nothing serves a page (ADR-272).
-        researchCharts.shareOrigin = { NativeDeepLink.origin(scheme: AppRuntime.variant.urlScheme) }
+        // A share link opens the app itself (`DestinationURL`): nothing serves a page (ADR-272).
+        researchCharts.shareOrigin = { DestinationURL.linkOrigin(scheme: AppRuntime.variant.urlScheme) }
         researchCharts.copyText = { value in
             NSPasteboard.general.clearContents()
             guard NSPasteboard.general.setString(value, forType: .string) else {
@@ -576,9 +576,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             shellNotifications: notifications,
             onboarding: onboarding,
             reports: reports,
-            initialRoute: initialRoute,
-            // Native history owns every route (ADR-209).
-            nativeNavigation: NativeNavigationHistory(initial: NativeNavigationLocation(initialRoute.string) ?? .home),
+            // The typed section history owns navigation (ADR-278).
+            nativeNavigation: NativeNavigationHistory(initial: initialLink),
             nativeIntents: nativeIntents,
             hiddenSections: Self.loadHiddenSections(),
             loadSettings: {
@@ -1079,7 +1078,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         settingsWriter = SettingsWriter(transport: settingsTransport)
         // Capture after all teardown awaits. The initializer seeds location without
         // replaying navigation or starting route loads before document readiness.
-        let model = makeShellModel(initialRoute: old.route)
+        let model = makeShellModel(initialLink: old.link)
         holdNativeGraphInput(model)
         shellModel = model
         installShellHost(for: model, hidden: shellHost?.isHidden ?? false)
@@ -1622,14 +1621,15 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func applyNativeStartup(_ startup: inout NativeNavigationStartup, model: NativeShellModel) {
         guard !startup.hasResolved else { return }
-        let current = model.nativeNavigationLocation.raw
+        let current = DestinationURL.encode(model.link)
         let settings: NativeNavigationStartup.Settings =
             model.settingsLoaded ? .loaded(startupSection: model.settings.startupSection) : .loading
         switch startup.evaluate(currentLocation: current, settings: settings) {
         case .seedNewSession(let target), .replaceCurrentEntry(let target):
-            // Selections are raw; the route validator still admits them, as in the source.
-            guard target != current, NativeNavigationLocation(target) != nil else { return }
-            model.replace(with: target)
+            // Selections are raw stored text; the codec admits them, and refuses a link it
+            // cannot decode.
+            guard let next = DestinationURL.decode(target), next != model.link else { return }
+            model.replace(with: next)
         case .waitingForSettings, .unchanged:
             break
         }
@@ -1637,7 +1637,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// StartupRedirect's mirror of the hydrated startup section and the current page.
     private func persistNativeNavigation(model: NativeShellModel, generation: UUID) {
-        let route = model.nativeNavigationLocation.raw
+        let route = DestinationURL.encode(model.link)
         let section = model.settingsLoaded ? model.settings.startupSection.rawValue : nil
         Task { [weak self] in
             try? await self?.writeNativeLocalValue(route, key: .lastRoute, generation: generation)
@@ -1649,7 +1649,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func trackNativeNavigation(model: NativeShellModel, generation: UUID) {
         withObservationTracking {
-            _ = model.nativeNavigationLocation.raw
+            _ = model.link
             _ = model.settings.startupSection
         } onChange: { [weak self, weak model] in
             Task { @MainActor in
@@ -1680,12 +1680,12 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// menu's intent path, so a screen's unsaved-changes guard can hold it. Any other link is
     /// ignored.
     func openDeepLink(_ url: URL) {
-        guard let route = NativeDeepLink.route(from: url, scheme: AppRuntime.variant.urlScheme) else {
+        guard let link = DestinationURL.decode(url: url, scheme: AppRuntime.variant.urlScheme) else {
             logger.warning("[shell] ignored a link the app does not handle")
             return
         }
         showWindow()
-        _ = shellModel.acceptNativeMenuAction(.navigate(route.string))
+        _ = shellModel.acceptNativeMenuAction(.navigate(DestinationURL.encode(link)))
     }
 
     private nonisolated static func readCSV(_ url: URL) async -> Data? {

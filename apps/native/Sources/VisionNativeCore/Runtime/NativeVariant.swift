@@ -33,7 +33,7 @@ public enum NativeVariant: String, Sendable, CaseIterable {
 
     public var userDataName: String { appName }
 
-    /// The URL scheme of the variant's share links (`NativeDeepLink`); the demo has its own,
+    /// The URL scheme of the variant's share links (`DestinationURL`); the demo has its own,
     /// so a demo link never opens the app that holds real data. project.yml registers it.
     public var urlScheme: String {
         switch self {

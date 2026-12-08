@@ -140,7 +140,7 @@ final class ShellRecorder {
     }
 
     @Test func startupAndFailureCannotRevealOrPrintCachedNativePage() async throws {
-        let history = NativeNavigationHistory(initial: try #require(NativeNavigationLocation("/planned")))
+        let history = NativeNavigationHistory(initial: try #require(DestinationURL.decode("/planned")))
         let model = makeModel(recorder: ShellRecorder(), nativeNavigation: history)
         #expect(model.detail == .loading && model.printDisposition == .unavailable)
         model.reloadSettings()
@@ -166,17 +166,19 @@ final class ShellRecorder {
         model.setNativeDocumentState(.ready)
         // The fixture deliberately has no Home, Tax, Settings, or report owner.
         #expect(model.detail == .unavailable)
-        for route in ["/tax", "/planned?settings=general", "/planned?export=pdf", "/tax?export=pdf"] {
+        // The Planned page has no report, so only a report page's `export=pdf` asks for the owner.
+        for route in ["/tax", "/planned?settings=general", "/portfolio?export=pdf", "/tax?export=pdf"] {
             model.navigate(to: route)
             #expect(model.detail == .unavailable && model.printDisposition == .unavailable)
         }
+        // A link the codec cannot decode is refused; the shell stays where it is (ADR-278).
         model.navigate(to: "/no-such-route?unrelated=keep")
-        #expect(model.detail == .notFound && model.printDisposition == .unavailable)
+        #expect(model.link == "/tax?export=pdf" && model.printDisposition == .unavailable)
     }
 
     @Test func initialSettingsFailureIsNativeAndRetryCanRecover() async throws {
         let script = ShellInitialSettingsFailure()
-        let history = NativeNavigationHistory(initial: try #require(NativeNavigationLocation("/planned")))
+        let history = NativeNavigationHistory(initial: try #require(DestinationURL.decode("/planned")))
         let model = makeModel(
             recorder: ShellRecorder(), nativeNavigation: history, loadSettings: { try await script.read() })
         model.setNativeDocumentState(.ready)
@@ -202,11 +204,11 @@ final class ShellRecorder {
         model.openShortcuts()
         #expect(model.nativeOverlayKind == .shortcuts)
         model.openPalette()
-        #expect(model.nativeOverlayKind == .palette && model.route == route)
+        #expect(model.nativeOverlayKind == .palette && model.link == "/planned?settings=general&unrelated=keep")
         await model.closeNativeOverlay()
         #expect(model.nativeOverlayKind == .shortcuts)
         await model.closeNativeOverlay()
-        #expect(model.nativeOverlayKind == .settings && model.route == route)
+        #expect(model.nativeOverlayKind == .settings && model.link == "/planned?settings=general&unrelated=keep")
         recorder.acceptsClipboard = false
         model.activatePaletteAction(.copy("123.45"))
         #expect(model.notices.entries.isEmpty && recorder.clipboard.isEmpty)
@@ -235,11 +237,14 @@ final class ShellRecorder {
         #expect(report.type == .portfolio && report.customYear == "2014" && report.currency == "JPY")
         model.closeReport()
         #expect(!report.isPresented)
-        #expect(model.nativeNavigationLocation.raw == "/tax?year=2020&unrelated=keep")
+        #expect(model.link == "/tax?year=2020&unrelated=keep")
         model.show(try #require(NativeRoute("/tax?year=2020&export=pdf&unrelated=keep")))
         #expect(report.type == .portfolio && report.periodPreset == .year && report.currency == "JPY")
+        // Leaving the page retires the report's choices; an unknown link no longer leaves it (ADR-278).
         model.show(try #require(NativeRoute("/unknown?unrelated=keep")))
-        #expect(model.detail == .notFound)
+        #expect(model.link == "/tax?year=2020&export=pdf")
+        model.show(try #require(NativeRoute("/planned?unrelated=keep")))
+        #expect(model.detail == .native(.plannedPayments))
         model.show(try #require(NativeRoute("/tax?export=pdf")))
         #expect(report.type == .tax && report.periodPreset == .rolling12)
     }
@@ -270,7 +275,7 @@ final class ShellRecorder {
         let model = makeModel(recorder: ShellRecorder())
         model.show(try #require(NativeRoute("/statistics?tab=yearly&window=all")))
         model.openStatisticsReport()
-        #expect(model.nativeNavigationLocation.raw == "/statistics?tab=yearly&window=all&export=pdf")
+        #expect(model.link == "/statistics?tab=yearly&window=all&export=pdf")
         model.replaceQuery("export", with: nil)
         #expect(model.route.value("tab") == "yearly" && model.route.value("export") == nil)
     }
@@ -291,13 +296,13 @@ final class ShellRecorder {
         await model.settingsSettled()
         #expect(model.isPresentingNativeSettings && model.detail == .native(.plannedPayments))
         model.selectSettingsSection("backup")
-        #expect(model.nativeNavigationLocation.raw == "/planned?settings=backup&unrelated=keep")
-        let location = model.nativeNavigationLocation.raw
+        #expect(model.link == "/planned?settings=backup&unrelated=keep")
+        let location = model.link
         model.selectSettingsSection("unknown")
-        #expect(model.nativeNavigationLocation.raw == location)
+        #expect(model.link == location)
         model.closeSettings()
         #expect(!model.isPresentingNativeSettings && model.detail == .native(.plannedPayments))
-        #expect(model.route.value("unrelated") == "keep")
+        #expect(model.link == "/planned?unrelated=keep")
         #expect(model.nativeSettings === preferences)
     }
 
@@ -316,7 +321,7 @@ final class ShellRecorder {
         let model = makeModel(recorder: ShellRecorder())
         model.show(try #require(NativeRoute("/tax?year=2024")))
         model.openTaxReport()
-        #expect(model.nativeNavigationLocation.raw == "/tax?year=2024&export=pdf")
+        #expect(model.link == "/tax?year=2024&export=pdf")
         model.replaceQuery("export", with: nil)
         #expect(model.route.value("year") == "2024" && model.route.value("export") == nil)
         #expect(NativeScreen.screen(forPath: "/tax") == .tax)
@@ -363,9 +368,9 @@ final class ShellRecorder {
             recorder: ShellRecorder(), portfolio: PortfolioScreens(client: client), tax: TaxScreens(client: client))
         model.show(try #require(NativeRoute("/portfolio/tax?year=2024")))
         await model.settingsSettled()
-        let location = model.nativeNavigationLocation.raw
+        let location = model.link
         model.openPortfolioReport()
-        #expect(model.nativeNavigationLocation.raw == location)
+        #expect(model.link == location)
         #expect(model.detail == .native(.portfolioTax))
     }
 
@@ -402,7 +407,7 @@ final class ShellRecorder {
         model.show(route)
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
-        #expect(model.route == route)
+        #expect(model.link == DestinationURL.decode(route.string))
         #expect(!model.settings.adminMode)
 
         let omitted = makeModel(settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder())
@@ -475,7 +480,7 @@ final class ShellRecorder {
         await model.settingsSettled()
         charts.didReplaceRoute = { model.replaceQuery($0.query) }
         await charts.load(route: route)
-        #expect(model.nativeNavigationLocation.raw == "/research/charts?unrelated=keep")
+        #expect(model.link == "/research/charts?unrelated=keep")
         charts.addSeries(symbol: "AAPL")
         await charts.flushStorage()
         let savedState = charts.state
@@ -573,7 +578,7 @@ final class ShellRecorder {
         let entries = model.nativeNavigation.count
         model.replaceQuery("tab", with: "fallback")
         #expect(model.route.value("tab") == "fallback")
-        #expect(model.nativeNavigationLocation.raw == "/admin/exchange-rates?tab=fallback")
+        #expect(model.link == "/admin/exchange-rates?tab=fallback")
         #expect(model.nativeNavigation.count == entries)
     }
 

@@ -378,7 +378,7 @@ enum SplitFixture {
         #expect(!model.isAddPresented)
         #expect(model.addForm == nil)
         #expect(!model.hasUnsavedChanges)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?id=1001")
+        #expect(shell.link == "/transactions?id=1001")
         // The route selects the new row: the first page reloads and the row opens.
         await model.sync()
         #expect(model.selectedId == 1001)

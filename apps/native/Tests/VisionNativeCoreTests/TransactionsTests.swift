@@ -649,7 +649,7 @@ extension TransactionPatch {
         await model.commitSearch()
         #expect(model.search == "garage")
         #expect(shell.route.value("search") == "garage")
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?search=garage")
+        #expect(shell.link == "/transactions?search=garage")
         #expect(model.rows?.map(\.id) == [2, 4, 6])
         // A search the route brings (the palette) lands in the field.
         shell.show(try #require(NativeRoute("/transactions?search=bakery")))
@@ -665,25 +665,25 @@ extension TransactionPatch {
         let service = FakeTransactionsService(rows: TxFixture.rows(3))
         let (model, shell) = try await TxFixture.opened(service)
         await model.toggleSort(.amount)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?sort_key=amount&sort_dir=asc")
+        #expect(shell.link == "/transactions?sort_key=amount&sort_dir=asc")
         let entries = shell.nativeNavigation.count
         #expect(model.sort == LocalTableSort(key: "amount", ascending: true))
         #expect(model.query?.sort == LocalTableSort(key: "amount", ascending: true))
         await model.toggleSort(.tags)
         #expect(model.sort?.key == "amount")
         model.setNeedsCategory(true)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?sort_key=amount&sort_dir=asc&uncategorised=true")
+        #expect(shell.link == "/transactions?sort_key=amount&sort_dir=asc&uncategorised=true")
         #expect(shell.nativeNavigation.count == entries + 1)
         model.setAccountFilter(EditingFixture.account(7, "BE00 1234", display: "Everyday"))
         #expect(
-            shell.nativeNavigationLocation.raw
+            shell.link
                 == "/transactions?sort_key=amount&sort_dir=asc&uncategorised=true&account_id=7&filter_label=Everyday")
         model.searchText = "a"
         await model.commitSearch()
         let row = try #require(model.rows?.first)
         model.showAllFrom(row)
         #expect(model.searchText.isEmpty)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?recipient_id=1&filter_label=Bakery")
+        #expect(shell.link == "/transactions?recipient_id=1&filter_label=Bakery")
         await model.clearAll()
         #expect(shell.route.value("sort_key") == nil)
         #expect(model.sort == nil)
@@ -953,7 +953,7 @@ extension TransactionPatch {
         #expect(model.selectedId == 2)
         #expect(model.inspector?.id == 2)
         #expect(shell.route.string == "/transactions")
-        #expect(shell.nativeNavigationLocation.raw == "/transactions")
+        #expect(shell.link == "/transactions")
         model.dismissAdd()
         #expect(shell.detail == .native(.transactions))
         // The mounted screen acknowledges it (ShellRootView's `.task(id: screen)`), so the sheet

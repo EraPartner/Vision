@@ -482,13 +482,13 @@ enum AccountsFixture {
         let (model, shell) = try await AccountsFixture.opened(FakeAccountsService(list: [account]))
         defer { withExtendedLifetime(shell) {} }
         model.openDetail(account)
-        #expect(shell.nativeNavigationLocation.raw == "/accounts/5")
+        #expect(shell.link == "/accounts/5")
         model.openTransactions(account)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?account_id=5&filter_label=My%20Bank")
+        #expect(shell.link == "/transactions?account_id=5&filter_label=My%20Bank")
         model.disappear(.hub)
-        let before = shell.nativeNavigationLocation.raw
+        let before = shell.link
         model.openDetail(account)
-        #expect(shell.nativeNavigationLocation.raw == before)
+        #expect(shell.link == before)
     }
 
     @Test func reconcileShowsForDriftOrMultiCurrencyCashButNotHoldingsOnly() async throws {
@@ -809,7 +809,7 @@ enum AccountsFixture {
         model.openReconcile(account)
         model.showSince()
         #expect(model.reconcile == nil)
-        #expect(shell.nativeNavigationLocation.raw == "/accounts/7?since=2026-09-30")
+        #expect(shell.link == "/accounts/7?since=2026-09-30")
     }
 
     @Test func theOpeningBalancePrefillsFromTheStatementThenTheBase() async throws {
@@ -980,7 +980,7 @@ enum AccountsFixture {
         await model.confirmDelete()
         #expect(await service.log.contains("delete 6"))
         #expect(model.notice?.key == "accounts.deleted")
-        #expect(shell.nativeNavigationLocation.raw == "/accounts")
+        #expect(shell.link == "/accounts")
     }
 
     @Test func aStillReferencedAccountOpensCloseInstead() async throws {
@@ -1081,7 +1081,7 @@ enum AccountsFixture {
         #expect(!model.visibleLedger.isEmpty)
         #expect(!model.ledgerHasMore)
         model.clearSince()
-        #expect(shell.nativeNavigationLocation.raw == "/accounts/2")
+        #expect(shell.link == "/accounts/2")
         #expect(model.since == nil)
         #expect(model.ledgerHasMore)
     }

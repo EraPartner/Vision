@@ -19,23 +19,58 @@ struct NativeNavigationShellTests {
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             nativeSettings: NativeSettingsModel(client: APIClient(baseURL: { nil })),
-            reports: reports, nativeNavigation: NativeNavigationHistory(initial: NativeNavigationLocation(initial)!),
+            reports: reports, nativeNavigation: NativeNavigationHistory(initial: DestinationURL.decode(initial)!),
             loadSettings: loadSettings ?? { settings })
         if loaded { model.apply(settings: settings) }
         return model
     }
 
-    @Test func navigationCommitsLocallyAndKeepsTheRawLocation() async {
+    @Test func navigationCommitsLocallyAndKeepsTheDestination() async {
         let model = makeModel()
         model.navigate(to: "/ACCOUNTS/42/?q=a+b&x=%2f&flag")
         #expect(model.route.path == "/accounts/42")
         #expect(model.detail == .loading)
-        #expect(model.nativeNavigationLocation.raw == "/accounts/42?q=a+b&x=%2f&flag")
+        #expect(model.destination == .accountDetail(AccountID(rawValue: 42), since: nil))
         #expect(model.canGoBack)
         model.goBack()
         #expect(model.route.path == "/transactions" && model.canGoForward)
         model.goForward()
-        #expect(model.nativeNavigationLocation.raw == "/accounts/42?q=a+b&x=%2f&flag")
+        #expect(model.destination == .accountDetail(AccountID(rawValue: 42), since: nil))
+        await model.settingsSettled()
+    }
+
+    /// The detail column's stack: a drill-down sits on its section root, and the stack's own back
+    /// returns to that root (Back when the root was the previous visit, a replacement otherwise).
+    @Test func drilldownsPopToTheirSectionRoot() async {
+        let model = makeModel(initial: "/accounts")
+        #expect(model.drilldownPath.isEmpty)
+        model.navigate(to: .accountDetail(AccountID(rawValue: 3), since: nil))
+        #expect(model.drilldownPath == [.accountDetail(AccountID(rawValue: 3), since: nil)])
+        model.popDrilldown()
+        #expect(model.destination == .accounts && model.drilldownPath.isEmpty)
+        #expect(model.nativeNavigation.count == 2 && model.canGoForward)
+
+        let cross = makeModel(initial: "/planned")
+        cross.navigate(to: .tableEditor(table: "categories"))
+        let entries = cross.nativeNavigation.count
+        cross.popDrilldown()
+        #expect(cross.destination == .databaseMaintenance && cross.nativeNavigation.count == entries)
+        cross.goBack()
+        #expect(cross.destination == .plannedPayments(showAll: false))
+        await model.settingsSettled()
+        await cross.settingsSettled()
+    }
+
+    /// ⌘[ pops a drill-down, else goes Back; ⌘] goes Forward.
+    @Test func commandBracketsWalkTheSectionHistory() async {
+        let model = makeModel(initial: "/planned")
+        model.navigate(to: .accountDetail(AccountID(rawValue: 9), since: nil))
+        #expect(model.handleKey("[", command: true))
+        #expect(model.destination == .accounts)
+        #expect(model.handleKey("[", command: true))
+        #expect(model.destination == .plannedPayments(showAll: false))
+        #expect(model.handleKey("]", command: true))
+        #expect(model.destination == .accounts)
         await model.settingsSettled()
     }
 
@@ -78,9 +113,9 @@ struct NativeNavigationShellTests {
         model.selectSettingsSection("backup")
         #expect(model.settingsSection == "backup" && model.nativeNavigation.count == 2)
         model.closeSettings()
-        #expect(model.nativeNavigationLocation.raw == initial && model.nativeNavigation.index == 0)
+        #expect(model.link == DestinationURL.decode(initial) && model.nativeNavigation.index == 0)
         model.replaceQuery("search", with: "x y~*")
-        #expect(model.nativeNavigationLocation.raw == "/transactions?q=a+b&flag=&account_id=2&search=x+y%7E*")
+        #expect(model.link == "/transactions?q=a+b&flag=&account_id=2&search=x+y%7E*")
         #expect(model.leaveConfirmation == nil && discards == 0)
         await model.settingsSettled()
     }
@@ -89,18 +124,18 @@ struct NativeNavigationShellTests {
         let model = makeModel(initial: "/transactions?settings=about&export=pdf&account_id=7")
         model.closeSettings()
         #expect(model.nativeNavigation.count == 1 && !model.canGoBack)
-        #expect(model.nativeNavigationLocation.raw == "/transactions?export=pdf&account_id=7")
+        #expect(model.link == "/transactions?export=pdf&account_id=7")
         await model.settingsSettled()
     }
 
     @Test func hydrationAndLegacyRedirectsResolveWithoutAnyOtherNavigation() async {
         let admin = makeModel(initial: "/ADMIN/DB/?keep=discard", loaded: false, adminMode: false)
-        #expect(!admin.settingsLoaded && admin.route.path == "/ADMIN/DB/")
+        #expect(!admin.settingsLoaded && admin.destination == .databaseMaintenance)
         admin.apply(settings: NativeAppSettings(adminMode: false))
         #expect(admin.route == .home && admin.nativeNavigation.count == 1)
         let legacy = makeModel(initial: "/portfolio/performance?period=1y&q=a+b&flag")
         #expect(legacy.route.path == "/portfolio")
-        #expect(legacy.nativeNavigationLocation.raw == "/portfolio?period=1y&q=a+b&flag")
+        #expect(legacy.link == "/portfolio?period=1y&q=a+b&flag")
         #expect(legacy.nativeNavigation.count == 1)
         await admin.settingsSettled()
         await legacy.settingsSettled()
@@ -114,7 +149,7 @@ struct NativeNavigationShellTests {
         let model = makeModel(initial: "/tax?year=2024&export=pdf&q=a+b", reports: report)
         #expect(report.isPresented && report.type == .tax && model.route.value("year") == "2024")
         model.closeReport()
-        #expect(!report.isPresented && model.nativeNavigationLocation.raw == "/tax?year=2024&q=a+b")
+        #expect(!report.isPresented && model.link == "/tax?year=2024&q=a+b")
         #expect(model.nativeNavigation.count == 1)
         model.openTaxReport()
         #expect(report.isPresented && model.nativeNavigation.count == 1)

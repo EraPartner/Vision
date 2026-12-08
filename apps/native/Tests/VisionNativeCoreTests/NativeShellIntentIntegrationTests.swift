@@ -20,7 +20,7 @@ struct NativeShellIntentIntegrationTests {
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             nativeSettings: nativeSettings,
-            nativeNavigation: NativeNavigationHistory(initial: NativeNavigationLocation(initial)!),
+            nativeNavigation: NativeNavigationHistory(initial: DestinationURL.decode(initial)!),
             nativeIntents: session, loadSettings: { .defaults })
         model.setNativeDocumentState(documentReady ? .ready : .loading)
         if loaded { model.apply(settings: .defaults) }
@@ -61,7 +61,7 @@ struct NativeShellIntentIntegrationTests {
         first.isReloadingGraph = true
         #expect(first.newTransaction())
         let second = makeModel(session: session)
-        #expect(second.nativeNavigationLocation.raw == "/planned?year=2024" && second.canGoBack)
+        #expect(second.link == "/planned?year=2024" && second.canGoBack)
         #expect(!first.newTransaction() && !first.openImportFile(file("stale.csv")))
         first.isReloadingGraph = false
         first.nativeIntentReadinessDidChange()
@@ -79,7 +79,7 @@ struct NativeShellIntentIntegrationTests {
         #expect(!third.transactions.isAddPresented && third.route.path == "/transactions")
         third.goBack()
         third.goBack()
-        #expect(third.nativeNavigationLocation.raw == "/transactions?q=a+b&flag&raw=%2f")
+        #expect(third.link == "/transactions?q=a+b&flag&raw=%2f")
         await first.settingsSettled()
         await second.settingsSettled()
         await third.settingsSettled()

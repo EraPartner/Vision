@@ -61,7 +61,7 @@ public struct PortfolioImportReviewView: View {
     }
     private func load() async {
         guard case .native(.portfolioImportReview(let batchId)) = shell.detail else { return }
-        if let id = shell.nativeNavigationLocation.match?.supportedBatchId {
+        if let id = NativeNavigationIdentifier(batchId.rawValue).positiveInteger(upTo: 9_007_199_254_740_991) {
             await model.load(batchId: PortfolioImportBatchNumericID(id))
         } else {
             await model.load(rawBatchId: batchId.rawValue)

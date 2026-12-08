@@ -461,7 +461,7 @@ enum AdminFixture {
         #expect(model.admin.database.editor?.table == "transactions")
         // A tile moves the shell.
         model.navigate(to: "/admin/providers")
-        #expect(model.nativeNavigationLocation.raw == "/admin/providers")
+        #expect(model.link == "/admin/providers")
         await model.settingsSettled()
     }
 

@@ -18,7 +18,10 @@ import Testing
         #expect(destination("/tax") == .tax(year: nil))
         #expect(destination("/import") == .importExport)
         #expect(destination("/portfolio") == .portfolio(period: .all, fxNeutral: false))
-        #expect(destination("/portfolio/real-estate") == .portfolioHoldings(.realEstate))
+        #expect(destination("/portfolio/real-estate") == .portfolioHoldings(.realEstate, period: .all, fxNeutral: false))
+        #expect(
+            destination("/portfolio/stocks?period=1y&fx_neutral=true")
+                == .portfolioHoldings(.stocks, period: .oneYear, fxNeutral: true))
         #expect(destination("/portfolio/net-worth") == .netWorth(period: .year))
         #expect(destination("/portfolio/rebalance") == .rebalance(.defaults))
         #expect(destination("/research/charts") == .researchChartBuilder(sharedChart: nil))
@@ -31,10 +34,36 @@ import Testing
     /// Paths match case-insensitively with trailing slashes, as the web router matched them.
     @Test func legacyPathSpellingsStillOpen() {
         #expect(destination("/Transactions/") == .transactions(.init()))
-        #expect(destination("/PORTFOLIO/Stocks//") == .portfolioHoldings(.stocks))
+        #expect(destination("/PORTFOLIO/Stocks//") == .portfolioHoldings(.stocks, period: .all, fxNeutral: false))
         #expect(destination("/research%2Fmarkets") == nil)
         #expect(destination("/Accounts/7") == .accountDetail(AccountID(rawValue: 7), since: nil))
         #expect(destination("/IMPORT/12/Review") == .importReview(ImportBatchNumericID(rawValue: 12)))
+    }
+
+    /// Path segments decode all or nothing, as the web router's decodePath did: encoded static
+    /// segments match, an encoded slash stays inside its segment, and one malformed escape leaves
+    /// the whole path undecoded.
+    @Test func encodedPathSegmentsMatchAsTheRouterMatchedThem() {
+        #expect(destination("/tr%61nsactions/?q=a+b&x=%2f&flag") == .transactions(.init()))
+        #expect(destination("/acc%6Funts/42/") == .accountDetail(AccountID(rawValue: 42), since: nil))
+        #expect(destination("/im%70ort/123/rev%69ew/") == .importReview(ImportBatchNumericID(rawValue: 123)))
+        #expect(destination("/%61dmin/d%62/Transactions%2fArchive/") == .tableEditor(table: "Transactions/Archive"))
+        #expect(destination("/p%6Frtfolio/perf%6Frmance?period=1y&flag") == .portfolio(period: .oneYear, fxNeutral: false))
+        #expect(
+            destination("/portf%6Flio/im%70ort/AbC%2fDeF/rev%69ew/")
+                == .portfolioImportReview(PortfolioImportBatchID("AbC/DeF")))
+        #expect(destination("/ADMIN/DB/Transactions/") == .tableEditor(table: "Transactions"))
+        #expect(destination("/OWES/") == .owes)
+        for raw in ["/admin%2Fdb/Transactions", "/%74ransactions%2f", "/transactions/%2f", "/%2561dmin"] {
+            #expect(destination(raw) == nil)
+        }
+        for raw in ["/%61dmin/db/%zz", "/%61dmin/db/%C3%28", "/%61dmin/db/%ED%A0%80", "/%61dmin/db/%"] {
+            #expect(destination(raw) == nil)
+        }
+        // The same malformed parameter still matches when the static segments need no decoding.
+        #expect(destination("/admin/db/%zz") == .tableEditor(table: "%zz"))
+        #expect(destination("/admin/unknown?x=keep") == nil)
+        #expect(destination("/administer") == nil)
     }
 
     /// The retired performance page opens the portfolio with the link's query.
@@ -143,10 +172,16 @@ import Testing
 
     /// Settings and the print report were query parameters; they decode to overlays.
     @Test func overlaysDecodeFromTheirOldParameters() {
-        #expect(DestinationURL.decode("/tax?settings=backup")?.overlay == .settings(section: "backup"))
-        #expect(DestinationURL.decode("/tax?settings=bogus")?.overlay == nil)
-        #expect(DestinationURL.decode("/statistics?export=pdf")?.overlay == .report)
-        #expect(DestinationURL.decode("/?export=pdf")?.overlay == nil)
+        #expect(DestinationURL.decode("/tax?settings=backup")?.settingsSection == "backup")
+        #expect(DestinationURL.decode("/tax?settings=bogus")?.settingsSection == nil)
+        #expect(DestinationURL.decode("/statistics?export=pdf")?.showsReport == true)
+        #expect(DestinationURL.decode("/?export=pdf")?.showsReport == false)
+        #expect(DestinationURL.decode("/portfolio/stocks?export=pdf")?.showsReport == true)
+        #expect(DestinationURL.decode("/portfolio/net-worth?export=pdf")?.showsReport == true)
+        #expect(DestinationURL.decode("/portfolio/rebalance?export=pdf")?.showsReport == false)
+        // Settings opened over an open report keeps both.
+        let both = DestinationURL.decode("/tax?year=2024&settings=backup&export=pdf")
+        #expect(both?.settingsSection == "backup" && both?.showsReport == true)
     }
 
     @Test func malformedOrOversizedLinksAreRefused() {
@@ -167,7 +202,7 @@ import Testing
         #expect(DestinationURL.decode(url: URL(string: "vision://other/research/charts")!, scheme: "vision") == nil)
         #expect(DestinationURL.decode(url: URL(string: "https://open/research/charts")!, scheme: "vision") == nil)
         #expect(DestinationURL.decode(url: URL(string: "vision://u@open/")!, scheme: "vision") == nil)
-        #expect(DestinationURL.url(.researchChartBuilder(sharedChart: "a b"), scheme: "vision")?.absoluteString
+        #expect(DestinationURL.url(.init(.researchChartBuilder(sharedChart: "a b")), scheme: "vision")?.absoluteString
             == "vision://open/research/charts?chart=a+b")
     }
 
@@ -176,9 +211,13 @@ import Testing
         let label = Destination.transactions(.init(filters: Self.filters { $0.filterLabel = "Food & drink" }))
         #expect(DestinationURL.encode(label) == "/transactions?filter_label=Food+%26+drink")
         #expect(DestinationURL.encode(.home(.init())) == "/")
-        #expect(DestinationURL.encode(.statistics(tab: .overview, window: .all), overlay: .report) == "/statistics?export=pdf")
-        #expect(DestinationURL.encode(.home(.init()), overlay: .report) == "/")
-        #expect(DestinationURL.encode(.tax(year: 2025), overlay: .settings(section: "ai")) == "/tax?year=2025&settings=ai")
+        #expect(
+            DestinationURL.encode(DestinationURL.Link(.statistics(tab: .overview, window: .all), showsReport: true))
+                == "/statistics?export=pdf")
+        #expect(DestinationURL.encode(DestinationURL.Link(.home(.init()), showsReport: true)) == "/")
+        #expect(
+            DestinationURL.encode(DestinationURL.Link(.tax(year: 2025), settingsSection: "ai", showsReport: true))
+                == "/tax?year=2025&settings=ai&export=pdf")
         #expect(DestinationURL.encode(.tableEditor(table: "a/b c")) == "/admin/db/a%2Fb%20c")
         #expect(DestinationURL.encode(.portfolio(period: .all, fxNeutral: false)) == "/portfolio")
         #expect(DestinationURL.decode("/Portfolio/Performance/?period=all").map { DestinationURL.encode($0.destination) } == "/portfolio")
@@ -204,6 +243,7 @@ import Testing
             .tax(year: 2023), .portfolioTax(year: 2022),
             .importReview(ImportBatchNumericID(rawValue: 77)),
             .portfolio(period: .sixMonths, fxNeutral: true),
+            .portfolioHoldings(.savings, period: .oneYear, fxNeutral: true),
             .netWorth(period: .all),
             .rebalance(
                 RebalanceURLDraft(

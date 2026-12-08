@@ -8,7 +8,7 @@ public final class NativeShellIntentCoordinator {
     public enum Intent: Equatable, Sendable {
         case openCSV(ImportFile)
         case newTransaction
-        case navigate(NativeNavigationLocation, replace: Bool)
+        case navigate(DestinationURL.Link, replace: Bool)
         case openSettings(section: String)
         case closeSettings
         case setTheme(String)

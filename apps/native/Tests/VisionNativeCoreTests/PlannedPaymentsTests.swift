@@ -977,10 +977,10 @@ enum PlannedFixture {
         shell.replaceQuery(PlannedPaymentsRoute.showAllParameter, with: PlannedPaymentsRoute.showAllValue(true))
         #expect(shell.route.string == "/planned?show_all=true")
         #expect(PlannedPaymentsRoute.showAll(in: shell.route))
-        #expect(shell.nativeNavigationLocation.raw == "/planned?show_all=true")
+        #expect(shell.link == "/planned?show_all=true")
         shell.replaceQuery(PlannedPaymentsRoute.showAllParameter, with: PlannedPaymentsRoute.showAllValue(false))
         #expect(shell.route.string == "/planned")
-        #expect(shell.nativeNavigationLocation.raw == "/planned")
+        #expect(shell.link == "/planned")
         #expect(shell.detail == .native(.plannedPayments))
     }
 }

@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// Every place the app can show, with the screen's own state as typed values (ADR-278). It holds
 /// no URL text: `DestinationURL` is the only place that knows paths and query names.
@@ -19,7 +19,8 @@ public enum Destination: Equatable, Sendable {
     case importExport
     case importReview(ImportBatchNumericID)
     case portfolio(period: PortfolioPeriod, fxNeutral: Bool)
-    case portfolioHoldings(PortfolioHoldingsPage)
+    /// A holdings page reads the portfolio's period and FX-neutral switch, as the overview does.
+    case portfolioHoldings(PortfolioHoldingsPage, period: PortfolioPeriod, fxNeutral: Bool)
     case rebalance(RebalanceURLDraft)
     case netWorth(period: NetWorthPeriod)
     case portfolioTax(year: Int?)
@@ -227,12 +228,54 @@ public enum Destination: Equatable, Sendable {
         }
     }
 
+    /// The screen that draws this destination, without its state.
+    public var screen: NativeScreen {
+        switch self {
+        case .home: return .home
+        case .transactions: return .transactions
+        case .owes: return .owes
+        case .accounts: return .accounts
+        case .accountDetail(let id, _): return .accountDetail(id: id)
+        case .plannedPayments: return .plannedPayments
+        case .categories: return .categories
+        case .recipients: return .recipients
+        case .statistics: return .statistics
+        case .tax: return .tax
+        case .importExport: return .importExport
+        case .importReview(let batchId): return .importReview(batchId: batchId)
+        case .portfolio: return .portfolio
+        case .portfolioHoldings(let page, _, _): return .portfolioHoldings(page)
+        case .rebalance: return .rebalance
+        case .netWorth: return .netWorth
+        case .portfolioTax: return .portfolioTax
+        case .portfolioImport: return .portfolioImport
+        case .portfolioImportReview(let batchId): return .portfolioImportReview(batchId: batchId)
+        case .analysis: return .analysis
+        case .analysisMonitors: return .analysisMonitors
+        case .researchHome: return .researchHome
+        case .researchMarkets: return .researchMarkets
+        case .researchMarketLookup: return .researchMarketLookup
+        case .researchWatchlist: return .researchWatchlist
+        case .researchCompare: return .researchCompare
+        case .researchForecast: return .researchForecast
+        case .researchChartBuilder: return .researchChartBuilder
+        case .researchDossiers: return .researchDossiers
+        case .aiChat: return .aiChat
+        case .adminOverview: return .adminOverview
+        case .databaseMaintenance: return .databaseMaintenance
+        case .tableEditor(let table): return .tableEditor(table: table)
+        case .providerHealth: return .providerHealth
+        case .endpointLiveness: return .endpointLiveness
+        case .exchangeRates: return .exchangeRates
+        }
+    }
+
     /// The screens that can print a report (`?export=pdf` in older links).
     public var hasReport: Bool {
         switch self {
-        case .statistics, .tax, .portfolio: return true
+        case .statistics, .tax, .portfolio, .portfolioHoldings, .netWorth: return true
         case .home, .transactions, .owes, .accounts, .accountDetail, .plannedPayments, .categories, .recipients,
-            .importExport, .importReview, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax, .portfolioImport,
+            .importExport, .importReview, .rebalance, .portfolioTax, .portfolioImport,
             .portfolioImportReview, .analysis, .analysisMonitors, .researchHome, .researchMarkets,
             .researchMarketLookup, .researchWatchlist, .researchCompare, .researchForecast, .researchChartBuilder,
             .researchDossiers, .aiChat, .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth,
@@ -245,12 +288,4 @@ public enum Destination: Equatable, Sendable {
     public func isSameScreen(as other: Destination) -> Bool {
         DestinationURL.path(of: self) == DestinationURL.path(of: other)
     }
-}
-
-/// A shell overlay a link can open over its destination (older links spelled it in the query).
-public enum DestinationOverlay: Equatable, Sendable {
-    /// The Settings dialog at one of `NativeNavigationHistory.settingsSections`.
-    case settings(section: String)
-    /// The print report of a destination that `hasReport`.
-    case report
 }

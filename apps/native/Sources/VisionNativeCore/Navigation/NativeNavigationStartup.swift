@@ -34,7 +34,7 @@ public struct NativeNavigationStartup: Sendable {
             StartupSection.allCases.first { $0.rawValue == raw }
         }
         // Source readLastPage does not validate the complete route. Preserve that
-        // selection; NativeNavigationLocation must still admit it before navigation.
+        // selection; `DestinationURL.decode` must still admit it before navigation.
         self.lastRoute = lastRoute.flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 

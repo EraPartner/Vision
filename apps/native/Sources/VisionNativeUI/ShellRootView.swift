@@ -96,7 +96,7 @@ public struct ShellRootView: View {
                             // that inset measures the page's minimum size on every layout pass, which
                             // sizes the whole scroll view's content (a profile put it at about a third
                             // of the main thread while switching pages and scrolling).
-                            NativeScreenContainer(screen: screen, model: model)
+                            NativeDetailStack(model: model)
                                 .safeAreaPadding(.top, pageTopInset + bannersHeight)
                                 .overlay(alignment: .top) {
                                     VStack(spacing: 0) {
@@ -797,6 +797,31 @@ private struct SidebarSectionHeader: View {
 }
 
 /// Hosts the native screen for a route and gives it the page's keyboard shortcuts.
+/// The detail column's `NavigationStack` (ADR-278): the sidebar section is the root, and a
+/// drill-down (account detail, an import review, the table editor) is pushed onto it. The shell's
+/// section history owns the path; the stack's own back asks the shell to pop.
+struct NativeDetailStack: View {
+    let model: NativeShellModel
+
+    var body: some View {
+        NavigationStack(path: path) {
+            NativeScreenContainer(screen: model.destination.sectionRoot.screen, model: model)
+                // The shell's canvas stays visible behind every page of the stack.
+                .containerBackground(.clear, for: .navigation)
+                .navigationDestination(for: Destination.Drilldown.self) { drilldown in
+                    NativeScreenContainer(screen: drilldown.destination.screen, model: model)
+                        .containerBackground(.clear, for: .navigation)
+                }
+        }
+    }
+
+    private var path: Binding<[Destination.Drilldown]> {
+        Binding(
+            get: { model.drilldownPath },
+            set: { next in if next.isEmpty, !model.drilldownPath.isEmpty { model.popDrilldown() } })
+    }
+}
+
 struct NativeScreenContainer: View {
     let screen: NativeScreen
     let model: NativeShellModel
@@ -806,9 +831,9 @@ struct NativeScreenContainer: View {
     var body: some View {
         content
             .environment(\.visionContainerOwnsFocus, focused)
-            // PageTransition keys on the pathname.
+            // PageTransition keys on the screen.
             .modifier(PageEntrance())
-            .id(model.route.path)
+            .id(screen.path)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The canvas behind the page is `pageColumn`'s, so it outlives the page.
             .focusable()

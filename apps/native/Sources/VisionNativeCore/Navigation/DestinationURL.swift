@@ -17,14 +17,25 @@ public enum DestinationURL {
     /// The `vision://open<link>` host.
     public static let linkHost = "open"
 
-    /// A decoded link: where it goes and the overlay it opens there.
+    /// A decoded link: where it goes and the shell overlays it opens there. Settings can open over
+    /// an open report, so the two are independent (older links spelled both in the query).
     public struct Link: Equatable, Sendable {
         public var destination: Destination
-        public var overlay: DestinationOverlay?
+        /// The Settings dialog's section, one of `settingsSections`; `nil` when closed.
+        public var settingsSection: String?
+        /// The print report, for a destination that `hasReport`.
+        public var showsReport: Bool
 
-        public init(_ destination: Destination, overlay: DestinationOverlay? = nil) {
+        /// An unknown section closes Settings, and a destination without a report shows none.
+        public init(_ destination: Destination, settingsSection: String? = nil, showsReport: Bool = false) {
             self.destination = destination
-            self.overlay = overlay
+            self.settingsSection = settingsSection.flatMap { DestinationURL.settingsSections.contains($0) ? $0 : nil }
+            self.showsReport = showsReport && destination.hasReport
+        }
+
+        /// The same overlays over another destination.
+        public func replacing(_ destination: Destination) -> Link {
+            Link(destination, settingsSection: settingsSection, showsReport: showsReport)
         }
     }
 
@@ -37,7 +48,7 @@ public enum DestinationURL {
         let parts = raw.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         let query = Query(parts.count > 1 ? parts[1] : "")
         guard let destination = destination(path: String(parts[0]), query: query) else { return nil }
-        return Link(destination, overlay: overlay(query, destination: destination))
+        return Link(destination, settingsSection: query.first("settings"), showsReport: query.isValue("export", "pdf"))
     }
 
     /// A `vision://open<link>` URL; `nil` for another scheme or host, credentials, a port, a
@@ -63,14 +74,6 @@ public enum DestinationURL {
     }
 
     private static let forbiddenScalars: Set<Unicode.Scalar> = ["\\", "#"]
-
-    private static func overlay(_ query: Query, destination: Destination) -> DestinationOverlay? {
-        if let section = query.first("settings"), settingsSections.contains(section) {
-            return .settings(section: section)
-        }
-        if query.isValue("export", "pdf"), destination.hasReport { return .report }
-        return nil
-    }
 
     /// The paths without a parameter, lower-cased, with the state each reads from the query.
     private static let fixedPaths: [String: @Sendable (Query) -> Destination] = [
@@ -130,8 +133,11 @@ public enum DestinationURL {
     ]
 
     private static func portfolio(_ query: Query) -> Destination {
-        .portfolio(
-            period: PortfolioPeriod(rawValue: query.first("period") ?? "") ?? .all, fxNeutral: query.isTrue("fx_neutral"))
+        .portfolio(period: portfolioPeriod(query), fxNeutral: query.isTrue("fx_neutral"))
+    }
+
+    private static func portfolioPeriod(_ query: Query) -> PortfolioPeriod {
+        PortfolioPeriod(rawValue: query.first("period") ?? "") ?? .all
     }
 
     /// The path, matched case-insensitively with optional trailing slashes. Segments are
@@ -145,7 +151,9 @@ public enum DestinationURL {
         func parameter(_ index: Int) -> String { parts[index].replacingOccurrences(of: "%2F", with: "/") }
 
         if let fixed = fixedPaths[lower.count == 1 ? "/" : lower.joined(separator: "/")] { return fixed(query) }
-        if let page = holdingsPage(lower) { return .portfolioHoldings(page) }
+        if let page = holdingsPage(lower) {
+            return .portfolioHoldings(page, period: portfolioPeriod(query), fxNeutral: query.isTrue("fx_neutral"))
+        }
         if let at = parameterIndex(lower, ["accounts", nil]) {
             let id = NativeNavigationIdentifier(parameter(at)).positiveInteger(upTo: Int(Int32.max)) ?? 0
             let since = query.first("since").flatMap { AccountDates.isYmd($0) ? $0 : nil }
@@ -303,23 +311,30 @@ public enum DestinationURL {
 
     // MARK: - Encoding
 
-    /// The canonical link of a destination and overlay: its path, then its non-default state in
-    /// a fixed parameter order.
-    public static func encode(_ destination: Destination, overlay: DestinationOverlay? = nil) -> String {
-        var items = query(of: destination)
-        switch overlay {
-        case .settings(let section)?: items.append(("settings", section))
-        case .report?: if destination.hasReport { items.append(("export", "pdf")) }
-        case nil: break
-        }
-        let path = path(of: destination)
+    /// The canonical link: its path, then the destination's non-default state in a fixed
+    /// parameter order, then the open overlays.
+    public static func encode(_ link: Link) -> String {
+        var items = query(of: link.destination)
+        if let section = link.settingsSection { items.append(("settings", section)) }
+        if link.showsReport { items.append(("export", "pdf")) }
+        let path = path(of: link.destination)
         guard !items.isEmpty else { return path }
         return path + "?" + items.map { escape($0.0) + "=" + escape($0.1) }.joined(separator: "&")
     }
 
+    /// The canonical link of a destination with no overlay open.
+    public static func encode(_ destination: Destination) -> String {
+        encode(Link(destination))
+    }
+
+    /// The `vision://open` prefix a share link appends its link to.
+    public static func linkOrigin(scheme: String) -> String {
+        "\(scheme)://\(linkHost)"
+    }
+
     /// `vision://open<link>`.
-    public static func url(_ destination: Destination, overlay: DestinationOverlay? = nil, scheme: String) -> URL? {
-        URL(string: "\(scheme)://\(linkHost)" + encode(destination, overlay: overlay))
+    public static func url(_ link: Link, scheme: String) -> URL? {
+        URL(string: linkOrigin(scheme: scheme) + encode(link))
     }
 
     /// The canonical path, without state.
@@ -338,7 +353,7 @@ public enum DestinationURL {
         case .importExport: return "/import"
         case .importReview(let batchId): return "/import/\(batchId.rawValue)/review"
         case .portfolio: return "/portfolio"
-        case .portfolioHoldings(let page): return "/portfolio/" + page.rawValue
+        case .portfolioHoldings(let page, _, _): return "/portfolio/" + page.rawValue
         case .rebalance: return "/portfolio/rebalance"
         case .netWorth: return "/portfolio/net-worth"
         case .portfolioTax: return "/portfolio/tax"
@@ -400,7 +415,7 @@ public enum DestinationURL {
             return items
         case .tax(let year), .portfolioTax(let year):
             return year.map { [("year", String($0))] } ?? []
-        case .portfolio(let period, let fxNeutral):
+        case .portfolio(let period, let fxNeutral), .portfolioHoldings(_, let period, let fxNeutral):
             return (period == .all ? [] : [("period", period.rawValue)]) + (fxNeutral ? [("fx_neutral", "true")] : [])
         case .netWorth(let period):
             return period == .year ? [] : [("period", period.rawValue)]
@@ -434,7 +449,7 @@ public enum DestinationURL {
             return shared.map { [("chart", $0)] } ?? []
         case .aiChat(let conversation, let mode):
             return (conversation.map { [("c", $0.rawValue)] } ?? []) + (mode == .investigation ? [("mode", mode.rawValue)] : [])
-        case .owes, .accounts, .importExport, .importReview, .portfolioHoldings, .portfolioImport,
+        case .owes, .accounts, .importExport, .importReview, .portfolioImport,
             .portfolioImportReview, .analysisMonitors, .researchHome, .researchMarkets, .researchWatchlist,
             .researchForecast, .researchDossiers, .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth,
             .endpointLiveness, .exchangeRates:
