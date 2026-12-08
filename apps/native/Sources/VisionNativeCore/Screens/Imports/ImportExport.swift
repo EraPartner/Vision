@@ -242,12 +242,12 @@ public final class TransactionExportModel {
         do {
             let data = try await service.exportTransactions(format, filters: filters)
             if try await save(data, name) {
-                toasts.post(.success, "importPage.toast.exportSuccess")
+                importNotices.post(.success, "importPage.toast.exportSuccess")
             }
         } catch is CancellationError {
             return
         } catch {
-            toasts.post(.error, "importPage.toast.exportFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importPage.toast.exportFailed", detail: ImportErrorText.text(error, strings: strings))
         }
     }
 
@@ -353,7 +353,7 @@ public final class SimpleCSVImportModel {
     /// with `importPage.toast.noFile`; a new file clears the last result.
     public func chooseFile(_ next: ImportFile) {
         guard next.isCSV else {
-            toasts.post(.error, "importPage.toast.noFile")
+            importNotices.post(.error, "importPage.toast.noFile")
             return
         }
         file = next
@@ -363,7 +363,7 @@ public final class SimpleCSVImportModel {
     /// A dropped or picked file that could not be read (a folder, unreadable, or above
     /// `CSVHandoff.maximumBytes`): refused like a file that is not a CSV.
     public func fileUnreadable() {
-        toasts.post(.error, "importPage.toast.noFile")
+        importNotices.post(.error, "importPage.toast.noFile")
     }
 
     /// Remove: the file and the last result go.
@@ -378,7 +378,7 @@ public final class SimpleCSVImportModel {
     /// a failure notices the card's failure key with the reason.
     public func startImport(strings: any Localizing) async {
         guard let file else {
-            toasts.post(.error, "importPage.toast.noFileSel")
+            importNotices.post(.error, "importPage.toast.noFileSel")
             return
         }
         guard !isImporting else { return }

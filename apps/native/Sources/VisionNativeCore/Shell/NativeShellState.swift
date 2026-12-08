@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The shell's per-device settings: what this Mac remembers between launches and what a backup
 /// carries. Version 2 of `raw-state.json` persists exactly this value (ADR-275 §5).

@@ -739,7 +739,7 @@ public final class ImportReviewModel {
             }
             update(group) { $0.recipientSaving = false }
         } catch {
-            toasts.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
             groupStates[group.key] = nil
         }
     }
@@ -812,12 +812,12 @@ public final class ImportReviewModel {
         defer { isDiscarding = false }
         do {
             try await service.discardImportBatch(batchId: batchId)
-            toasts.post(.success, "importReview.toast.discarded")
+            importNotices.post(.success, "importReview.toast.discarded")
             onHistoryChanged()
             forget(batchId)
             navigationRequest = .replace(ImportRoutes.path)
         } catch {
-            toasts.post(.error, "importReview.toast.discardFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.discardFailed", detail: ImportErrorText.text(error, strings: strings))
         }
     }
 
@@ -843,7 +843,7 @@ public final class ImportReviewModel {
                     "errors": String(result.errors),
                 ])
             if let linked = result.autoLinkedCount, linked > 0 {
-                toasts.post(.success, "importReview.toast.autoLinked", ["n": String(linked)])
+                importNotices.post(.success, "importReview.toast.autoLinked", ["n": String(linked)])
             }
             if newAccounts > 0 {
                 importNotices.post(
@@ -865,7 +865,7 @@ public final class ImportReviewModel {
             forget(batchId)
             navigationRequest = .replace(ImportRoutes.path)
         } catch {
-            toasts.post(.error, "importReview.toast.commitFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.commitFailed", detail: ImportErrorText.text(error, strings: strings))
         }
     }
 

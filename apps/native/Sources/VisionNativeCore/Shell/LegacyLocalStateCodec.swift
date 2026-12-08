@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// The shell settings under their legacy storage names: the format of a backup bundle's
 /// `frontend-state.json` (`{ keys: { name: text } }`, written by the web app, by Electron and by

@@ -317,7 +317,7 @@ enum ImportFixture {
         #expect(model.notice?.key == "importPage.toast.noFile")
         model.recipientsCSV.fileUnreadable()
         #expect(model.recipientsCSV.file == nil)
-        #expect(model.toasts.notices.map { notice in notice.key } == ["importPage.toast.noFile", "importPage.toast.noFile"])
+        #expect(model.importNotices.notices.map { notice in notice.key } == ["importPage.toast.noFile", "importPage.toast.noFile"])
     }
 
     @Test func aSavedParserLoadsItsSetupAndCustomStartsBlank() async {
