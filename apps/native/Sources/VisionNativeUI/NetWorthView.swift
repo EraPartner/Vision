@@ -68,7 +68,10 @@ public struct NetWorthView: View {
                 if let error = model.pricesError { Text(error).font(.callout).foregroundStyle(theme.destructive) }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: currency.rawValue + String(settings.defaultPageSize) + shell.route.string + String(shell.settingsRevision)) {
+        .task(
+            id: currency.rawValue + String(settings.defaultPageSize) + DestinationURL.encode(shell.destination)
+                + String(shell.settingsRevision)
+        ) {
             await reload()
         }
         .onAppear { connectivity.start { model.isOnline = $0 } }
@@ -86,7 +89,7 @@ public struct NetWorthView: View {
     }
     private var refreshButton: some View {
         Button {
-            Task { await model.refreshPrices(route: shell.route) }
+            Task { await model.refreshPrices() }
         } label: {
             if model.isRefreshingPrices { ProgressView().controlSize(.small) }
             Label(strings.t(.portfolioRefreshPrices), systemImage: "arrow.clockwise")
@@ -239,7 +242,7 @@ public struct NetWorthView: View {
             }
         } trailing: {
             if row.accountId == nil {
-                Button(strings.t(.networthByAccountAssign)) { shell.navigate(to: "/portfolio") }
+                Button(strings.t(.networthByAccountAssign)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }
                     .buttonStyle(.visionLink)
                     .font(.footnote)
             }
@@ -331,7 +334,7 @@ public struct NetWorthView: View {
                             model.period = value
                             model.selection = nil
                             model.rangeStart = nil
-                            shell.replaceQuery("period", with: value == .year ? nil : value.rawValue)
+                            shell.replace(with: .netWorth(period: value))
                         }),
                     values: NetWorthPeriod.allCases, title: { strings.t("performance.period." + $0.rawValue) },
                     size: .sm, compact: true
@@ -462,7 +465,13 @@ public struct NetWorthView: View {
     private func tone(_ value: Decimal) -> Color {
         abs(value) <= Decimal.literal("0.005") ? theme.secondaryLabel : value > 0 ? theme.gain : theme.loss
     }
+    /// The period the destination carries.
+    private var requestedPeriod: NetWorthPeriod {
+        guard case .netWorth(let period) = shell.destination else { return .year }
+        return period
+    }
     private func reload(force: Bool = false) async {
-        await model.load(currency: currency, pageSize: settings.defaultPageSize, route: shell.route, force: force)
+        await model.load(
+            currency: currency, pageSize: settings.defaultPageSize, period: requestedPeriod, force: force)
     }
 }

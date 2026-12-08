@@ -46,7 +46,7 @@ public struct PortfolioImportView: View {
                 // A verified upload receipt opens its review without discarding the staged batch.
                 screens.advanced.discardDrafts()
                 shell.removeLeaveGuard(id: route)
-                shell.navigate(to: "/portfolio/import/\(id)/review")
+                shell.navigate(to: .portfolioImportReview(PortfolioImportBatchID(String(id.rawValue))))
             }
             shell.setLeaveGuard(
                 NativeLeaveGuard(

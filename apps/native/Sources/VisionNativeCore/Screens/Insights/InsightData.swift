@@ -232,25 +232,21 @@ public enum InsightsRoutes {
         month: InsightMonth? = nil, type: String? = nil,
         categoryIds: [CategoryID] = [], uncategorised: Bool = false, recipientId: RecipientID? = nil,
         label: String? = nil
-    ) -> NativeRoute {
-        var query: [URLQueryItem] = []
+    ) -> Destination {
+        var filters = TransactionFilters()
         if let month {
-            query += [
-                URLQueryItem(name: "start_date", value: String(month.period_start.prefix(10))),
-                URLQueryItem(name: "end_date", value: String(month.period_end.prefix(10))),
-            ]
+            filters.startDate = CalendarDay(String(month.period_start.prefix(10)))
+            filters.endDate = CalendarDay(String(month.period_end.prefix(10)))
         }
-        if let type { query.append(URLQueryItem(name: "transaction_type", value: type)) }
+        filters.transactionType = type.flatMap(TransactionTypeFilter.init(rawValue:))
         if categoryIds.count == 1 {
-            query.append(URLQueryItem(name: "category_id", value: String(categoryIds[0].rawValue)))
+            filters.categoryId = categoryIds[0]
         } else if !categoryIds.isEmpty {
-            query.append(
-                URLQueryItem(
-                    name: "category_ids", value: categoryIds.map { String($0.rawValue) }.joined(separator: ",")))
+            filters.categoryIds = categoryIds
         }
-        if uncategorised { query.append(URLQueryItem(name: "uncategorised", value: "true")) }
-        if let recipientId { query.append(URLQueryItem(name: "recipient_id", value: String(recipientId.rawValue))) }
-        if let label { query.append(URLQueryItem(name: "filter_label", value: label)) }
-        return NativeRoute(.transactions, query: query)
+        filters.uncategorised = uncategorised
+        filters.recipientId = recipientId
+        filters.filterLabel = label.flatMap { $0.isEmpty ? nil : $0 }
+        return .transactions(.init(filters: filters))
     }
 }

@@ -146,13 +146,14 @@ import Testing
 
     @Test func validLargeChartSharesRemainBoundedToTheChartRoute() throws {
         let token = String(repeating: "A", count: 20_000)
-        let route = try #require(NativeRoute("/research/charts?chart=" + token + "&unrelated=keep"))
+        let route = try #require(DestinationURL.Link(raw: "/research/charts?chart=" + token + "&unrelated=keep"))
         #expect(route.value("chart") == token)
-        #expect(route.value("unrelated") == "keep")
-        #expect(NativeRoute("/research/compare?chart=" + token) == nil)
-        #expect(NativeRoute("/research/charts/extra?chart=" + token) == nil)
-        #expect(NativeRoute("//research/charts?chart=" + token) == nil)
-        #expect(NativeRoute("/research/charts?chart=" + token + "#fragment") == nil)
-        #expect(NativeRoute("/research/charts?chart=" + String(repeating: "A", count: 32_768)) == nil)
+        // Unknown parameters are dropped from the canonical link (ADR-278).
+        #expect(route.value("unrelated") == nil)
+        #expect(DestinationURL.Link(raw: "/research/compare?chart=" + token) == nil)
+        #expect(DestinationURL.Link(raw: "/research/charts/extra?chart=" + token) == nil)
+        #expect(DestinationURL.Link(raw: "//research/charts?chart=" + token) == nil)
+        #expect(DestinationURL.Link(raw: "/research/charts?chart=" + token + "#fragment") == nil)
+        #expect(DestinationURL.Link(raw: "/research/charts?chart=" + String(repeating: "A", count: 32_768)) == nil)
     }
 }

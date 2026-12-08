@@ -30,7 +30,7 @@ public struct ImportExportView: View {
             VisionPageHeader(title: strings.t(.importPageTitle), subtitle: strings.t(.importPageSubtitle), symbol: symbol)
             if let receipt = model.commitReceipt {
                 ImportCommitReceiptCard(receipt: receipt, strings: strings) {
-                    shell.navigate(to: receipt.transactionsRoute(filterLabel: strings.t(.importPageImportedFilterLabel)))
+                    shell.navigate(to: receipt.transactionsDestination(filterLabel: strings.t(.importPageImportedFilterLabel)))
                 } dismiss: {
                     model.dismissCommitReceipt()
                 }

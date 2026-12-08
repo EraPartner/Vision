@@ -5,28 +5,29 @@ import Testing
 
 @MainActor @Suite("Research Compare URL, server authority, cache and stale scopes")
 struct ResearchCompareTests {
-    @Test func repeatedSymbolsNormalizeDeduplicateCapAndRetainUnrelatedURLState() throws {
+    @Test func repeatedSymbolsNormalizeDeduplicateAndCap() throws {
         let route = try #require(
-            NativeRoute(
+            DestinationURL.Link(raw: 
                 "/research/compare?symbol=+aapl+&symbol=AAPL&symbol=bad+symbol&symbol=MSFT&symbol=ASML.AS&symbol=BTC-USD&symbol=%5EGSPC&symbol=EURUSD%3DX&symbol=EXTRA&range=bad&tab=bad&sort=bad&keep=yes"
             ))
-        let state = ResearchCompareURLState(route: route)
+        guard case .researchCompare(let state) = route.destination else { Issue.record("not Compare"); return }
         #expect(state.symbols == ["AAPL", "MSFT", "ASML.AS", "BTC-USD", "^GSPC", "EURUSD=X"])
         #expect(state.range == "1y" && state.tab == .performance && state.sort == nil)
-        #expect(state.adding("NEXT", to: route) == route)
-        let removed = state.removing("MSFT", from: route)
-        #expect(ResearchCompareURLState(route: removed).symbols == ["AAPL", "ASML.AS", "BTC-USD", "^GSPC", "EURUSD=X"])
-        #expect(removed.value("keep") == "yes")
-        #expect(state.settingRange("1y", in: route).value("range") == nil)
-        #expect(state.settingTab(.performance, in: route).value("tab") == "performance")
+        #expect(state.adding("NEXT") == state)
+        let removed = state.removing("MSFT")
+        #expect(removed.symbols == ["AAPL", "ASML.AS", "BTC-USD", "^GSPC", "EURUSD=X"])
+        // The canonical link drops unknown parameters and default values (ADR-278).
+        #expect(DestinationURL.Link(.researchCompare(removed)).value("keep") == nil)
+        #expect(DestinationURL.Link(.researchCompare(state.settingRange("1y"))).value("range") == nil)
+        #expect(DestinationURL.Link(.researchCompare(state.settingTab(.fundamentals))).value("tab") == "fundamentals")
         for symbol in ["AAPL", "BRK.B", "BTC-USD", "^GSPC", "EURUSD=X", "GC=F", "ABC/DEF", "\u{FEFF} aapl \u{FEFF}"] {
-            #expect(ResearchCompareURLState.normalizeSymbol(symbol) != nil)
+            #expect(ResearchCompareSymbols.normalize(symbol) != nil)
         }
-        #expect(ResearchCompareURLState.normalizeSymbol(String(repeating: "A", count: 33)) == nil)
-        #expect(ResearchCompareURLState.normalizeSymbol("bad symbol") == nil)
-        #expect(ResearchCompareURLState.normalizeSymbol("\u{0085}AAPL\u{0085}") == nil)
-        #expect(ResearchCompareURLState.normalizeSymbol("AAPL\u{0085}") == nil)
-        #expect(ResearchCompareURLState.normalizeSymbol("\u{2028} aapl \u{2029}") == "AAPL")
+        #expect(ResearchCompareSymbols.normalize(String(repeating: "A", count: 33)) == nil)
+        #expect(ResearchCompareSymbols.normalize("bad symbol") == nil)
+        #expect(ResearchCompareSymbols.normalize("\u{0085}AAPL\u{0085}") == nil)
+        #expect(ResearchCompareSymbols.normalize("AAPL\u{0085}") == nil)
+        #expect(ResearchCompareSymbols.normalize("\u{2028} aapl \u{2029}") == "AAPL")
     }
     @Test func nullMetricsStayUnavailableAndWrongSymbolMatricesAreRejected() throws {
         let raw = compareReply(symbols: ["AAPL", "MSFT"], allNull: true)
@@ -41,7 +42,7 @@ struct ResearchCompareTests {
     @Test func bothTabsFetchChartAndScorecardOnceAndPreserveRawMetaAndDecimals() async throws {
         let transport = CompareTransport()
         let model = compareModel(transport)
-        let route = try #require(NativeRoute("/research/compare?symbol=AAPL&tab=fundamentals"))
+        let route = try #require(DestinationURL.Link(raw: "/research/compare?symbol=AAPL&tab=fundamentals"))
         await model.load(route: route)
         #expect(await transport.chartReads == 1)
         #expect(await transport.scorecardReads == 1)
@@ -72,7 +73,7 @@ struct ResearchCompareTests {
         await transport.pausePresentation()
         let old = Task {
             await model.load(
-                route: NativeRoute(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
+                route: DestinationURL.Link(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
         }
         await transport.waitForPause()
         let next = model.selectRange("3mo")
@@ -87,7 +88,7 @@ struct ResearchCompareTests {
     @Test func reconnectWhileHiddenDoesNotStartProviderReadsAndLeavingClearsSearch() async throws {
         let transport = CompareTransport()
         let model = compareModel(transport)
-        await model.load(route: NativeRoute(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
+        await model.load(route: DestinationURL.Link(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
         model.search.searchText = "MSFT"
         model.didDisappear()
         #expect(model.search.searchText.isEmpty && model.search.items.isEmpty && !model.search.isOpen)
@@ -105,7 +106,7 @@ struct ResearchCompareTests {
         let model = compareModel(transport)
         let load = Task {
             await model.load(
-                route: NativeRoute(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
+                route: DestinationURL.Link(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
         }
         await transport.waitForScorecardPause()
         for _ in 0..<200 {
@@ -124,7 +125,7 @@ struct ResearchCompareTests {
     @Test func unavailableScorecardsRetainMetadataAndDoNotCreateValuesOrGrades() async throws {
         let transport = CompareTransport(unavailable: true)
         let model = compareModel(transport)
-        await model.load(route: NativeRoute(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
+        await model.load(route: DestinationURL.Link(path: "/research/compare", query: [.init(name: "symbol", value: "AAPL")]))
         #expect(model.fundamentals["AAPL"]?.data == nil)
         #expect(model.fundamentals["AAPL"]?.meta.source == "unavailable")
         #expect(model.fundamentals["AAPL"]?.meta.provider == "synthetic")
@@ -132,7 +133,7 @@ struct ResearchCompareTests {
     }
     @Test func metricSortingIsStableWithMissingValuesLastAndClearsOnSecondClick() async throws {
         let model = compareModel(CompareTransport())
-        let route = NativeRoute(
+        let route = DestinationURL.Link(
             path: "/research/compare",
             query: [
                 .init(name: "symbol", value: "MSFT"), .init(name: "symbol", value: "AAPL"),

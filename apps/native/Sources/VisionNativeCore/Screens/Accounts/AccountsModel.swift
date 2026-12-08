@@ -221,9 +221,9 @@ public final class AccountsModel {
     }
 
     /// The shell this screen navigates through, only while it is shown.
-    func navigate(to url: String) {
+    func navigate(to destination: Destination) {
         guard visible != nil else { return }
-        shell?.navigate(to: url)
+        shell?.navigate(to: destination)
     }
 
     // MARK: Accounts
@@ -464,17 +464,17 @@ public final class AccountsModel {
 
     /// A row or View details: `/accounts/:id`.
     public func openDetail(_ account: OpenAPI.Account) {
-        navigate(to: AccountsRoutes.detailPath(account.id))
+        navigate(to: .accountDetail(account.id, since: nil))
     }
 
     /// View transactions: `/transactions?account_id=<id>&filter_label=<label>`.
     public func openTransactions(_ account: OpenAPI.Account) {
-        navigate(to: AccountsRoutes.transactionsLink(account))
+        navigate(to: .transactions(.init(filters: AccountsRoutes.transactionsFilters(account))))
     }
 
     /// All accounts: `/accounts`.
     public func backToHub() {
-        navigate(to: AccountsRoutes.path)
+        navigate(to: .accounts)
     }
 
     // MARK: Detail
@@ -564,16 +564,16 @@ public final class AccountsModel {
 
     // MARK: Ledger
 
-    /// `?since=`, when it reads as a day.
+    /// The `YYYY-MM-DD` start the destination carries.
     public var since: String? {
-        guard case .detail = visible, let shell else { return nil }
-        return AccountsRoutes.since(in: shell.route)
+        guard case .detail = visible, case .accountDetail(_, let since)? = shell?.destination else { return nil }
+        return since
     }
 
-    /// The since banner's ×: removes `since` with a replace write.
+    /// The since banner's ×: drops the start with a replace write.
     public func clearSince() {
-        guard visible != nil else { return }
-        shell?.replaceQuery(AccountsRoutes.sinceParameter, with: nil)
+        guard visible != nil, case .accountDetail(let id, _)? = shell?.destination else { return }
+        shell?.replace(with: .accountDetail(id, since: nil))
     }
 
     /// The rows the ledger shows: on or after `since`.

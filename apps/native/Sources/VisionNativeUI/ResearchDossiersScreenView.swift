@@ -10,25 +10,24 @@ struct ResearchDossiersScreenView: View {
     private let path = "/research/dossiers"
 
     private var visitKey: String {
-        shell.route.string + "|" + String(shell.settingsRevision) + "|" + String(model.isOnline)
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(model.isOnline)
     }
 
     var body: some View {
         ResearchDossiersView(model: model, shell: shell)
             .task(id: visitKey) {
-                let route = shell.route
-                guard route.path == path else { return }
+                guard shell.destination.screen == .researchDossiers else { return }
                 model.configure(settings: shell.settings)
-                await model.didAppear(route: route)
+                await model.didAppear()
             }
             .onAppear {
                 visible = true
                 connectivity.start { if visible { model.isOnline = $0 } }
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active, visible, shell.route.path == path else { return }
+                guard phase == .active, visible, shell.destination.screen == .researchDossiers else { return }
                 Task {
-                    guard visible, shell.route.path == path else { return }
+                    guard visible, shell.destination.screen == .researchDossiers else { return }
                     model.configure(settings: shell.settings)
                     await model.load()
                 }

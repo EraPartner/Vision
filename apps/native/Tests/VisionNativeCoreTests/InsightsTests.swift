@@ -101,27 +101,28 @@ struct InsightsTests {
         let json = insightMonthsJSON.replacingOccurrences(of: "2026-09", with: "2024-02")
             .replacingOccurrences(of: "2024-02-30", with: "2024-02-29")
         let month = try insightFixture(InsightMonthlySummary.self, json).months[0]
-        let route = InsightsRoutes.drill(
-            month: month, type: "expense", categoryIds: [4, 8], label: "Food & cafés")
+        let route = DestinationURL.Link(
+            InsightsRoutes.drill(month: month, type: "expense", categoryIds: [4, 8], label: "Food & cafés"))
         #expect(route.value("start_date") == "2024-02-01")
         #expect(route.value("end_date") == "2024-02-29")
         #expect(route.value("category_ids") == "4,8")
         #expect(route.value("transaction_type") == "expense")
-        #expect(NativeRoute(route.string)?.value("filter_label") == "Food & cafés")
+        #expect(route.value("filter_label") == "Food & cafés")
     }
 
     @Test func payeeDrillOpensTransactionsFilteredToThePayee() throws {
-        let route = try #require(NativeRoute(InsightsRoutes.drill(recipientId: 42, label: "Delhaize").string))
+        let route = DestinationURL.Link(InsightsRoutes.drill(recipientId: 42, label: "Delhaize"))
         #expect(route.path == "/transactions")
         #expect(route.value("recipient_id") == "42")
         #expect(route.value("filter_label") == "Delhaize")
-        #expect(TransactionFilters(route: route).recipientId == 42)
+        guard case .transactions(let state) = route.destination else { Issue.record("not a ledger link"); return }
+        #expect(state.filters.recipientId == 42)
     }
 
     @Test func homeIncomeAndSpendingDrillsCarryTheirCardLabel() throws {
         let month = try insightFixture(InsightMonthlySummary.self, insightMonthsJSON).months[0]
         for (type, label) in [("income", "Latest month's income"), ("expense", "Latest month's spending")] {
-            let route = try #require(NativeRoute(InsightsRoutes.drill(month: month, type: type, label: label).string))
+            let route = DestinationURL.Link(InsightsRoutes.drill(month: month, type: type, label: label))
             #expect(route.path == "/transactions")
             #expect(route.value("start_date") == "2026-09-01")
             #expect(route.value("end_date") == "2026-09-30")
@@ -155,15 +156,19 @@ struct InsightsTests {
                 == 4)
     }
 
-    @Test func forecastRoutesPreserveUnrelatedParametersAndValidateWindow() {
-        let route = NativeRoute("/?forecastMode=rolling&rollingDays=180&tab=kept")!
-        var options = InsightForecastOptions(route: route)
+    @Test func forecastLinksKeepTheModeAndWindowAndValidateTheWindow() {
+        let route: DestinationURL.Link = "/?forecastMode=rolling&rollingDays=180&tab=kept"
+        guard case .home(let forecast) = route.destination else { Issue.record("not a Home link"); return }
+        var options = InsightForecastOptions(forecast)
         #expect(options.rollingDays == 180)
         #expect(options.mode == .rolling)
         #expect(options.queryItems.filter { $0.name == "mc_percentiles" }.map(\.value) == ["25", "75"])
         options.mode = .month
-        #expect(options.applying(to: route).value("tab") == "kept")
-        #expect(InsightForecastOptions(route: NativeRoute("/?rollingDays=999")!).rollingDays == 90)
+        // Unknown parameters are dropped from the canonical link (ADR-278).
+        #expect(DestinationURL.encode(.home(options.forecast)) == "/?rollingDays=180")
+        let invalid: DestinationURL.Link = "/?rollingDays=999"
+        guard case .home(let fallback) = invalid.destination else { Issue.record("not a Home link"); return }
+        #expect(InsightForecastOptions(fallback).rollingDays == 90)
     }
 
     @Test func diagnosticsReadTheServerEnsembleWeights() throws {
@@ -244,7 +249,7 @@ struct HomeModelTests {
         let service = HomeFixtureService()
         let home = HomeModel(service: service)
         #expect(home.plannedIncoming == 0 && home.plannedOutgoing == 0)
-        await home.appear(settings: .defaults, route: .home)
+        await home.appear(settings: .defaults, forecast: .init())
         #expect(home.plannedIncoming == 120)
         #expect(home.plannedOutgoing == -45)
         #expect(await service.plannedTotalCurrencies == [LedgerCurrency.display(.defaults)])
@@ -262,7 +267,7 @@ struct HomeModelTests {
             ],
             converted: [(1, 10, []), (2, 450, []), (3, 0, ["CHF"]), (4, 300, []), (5, 9000, [])])
         let home = HomeModel(service: service)
-        await home.appear(settings: .defaults, route: .home)
+        await home.appear(settings: .defaults, forecast: .init())
         #expect(home.sortedAccounts.map(\.id) == [2, 4, 1, 3])
     }
 
@@ -284,7 +289,7 @@ struct HomeModelTests {
         var badge = 0
         notifications.didChangeDockBadge = { badge = $0 }
         await notifications.load()
-        await home.appear(settings: .defaults, route: .home)
+        await home.appear(settings: .defaults, forecast: .init())
         #expect(await service.plannedLimits.isEmpty)
         #expect(!local.reads.contains("dismissed_upcoming_planned_payments"))
         #expect(home.upcomingRows.map(\.id) == [1, 2] && badge == 2)
@@ -301,7 +306,7 @@ struct HomeModelTests {
         await service.pauseFirstMonthly()
         let local = HomeSharedLocalFixture()
         let home = HomeModel(service: service, readLocal: local.read, writeLocal: local.write)
-        let loading = Task { await home.appear(settings: .defaults, route: .home) }
+        let loading = Task { await home.appear(settings: .defaults, forecast: .init()) }
         await service.waitForPausedMonthly()
         home.applySharedUpcoming([Self.sharedPayment(1), Self.sharedPayment(2)])
         home.applyUpcomingDismissals(["1:2026-10-15"])
@@ -342,7 +347,7 @@ struct HomeModelTests {
         local.pauseRead = true
         let home = HomeModel(service: HomeFixtureService(), readLocal: local.read, writeLocal: local.write)
         home.useSharedUpcoming()
-        let loading = Task { await home.appear(settings: .defaults, route: .home) }
+        let loading = Task { await home.appear(settings: .defaults, forecast: .init()) }
         await local.waitForRead()
         await home.dismissInactivity(try Self.inactiveAccount())
         local.releaseRead()
@@ -367,11 +372,11 @@ struct HomeModelTests {
         let service = HomeFixtureService()
         await service.pauseFirstMonthly()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        let old = Task { await model.appear(settings: .defaults, route: .home) }
+        let old = Task { await model.appear(settings: .defaults, forecast: .init()) }
         await service.waitForPausedMonthly()
         model.invalidate()
         await service.chooseExclusions([8])
-        await model.appear(settings: .defaults, route: .home, force: true)
+        await model.appear(settings: .defaults, forecast: .init(), force: true)
         #expect(model.monthly?.latest?.total_income == 2000)
         await service.releaseMonthly()
         await old.value
@@ -380,10 +385,10 @@ struct HomeModelTests {
     @Test func changingExclusionsDoesNotDisplayTotalsFromThePreviousScopeAfterFailure() async {
         let service = HomeFixtureService()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         await service.chooseExclusions([8])
         await service.failMonthly()
-        await model.appear(settings: .defaults, route: .home, force: true)
+        await model.appear(settings: .defaults, forecast: .init(), force: true)
         #expect(model.monthly == nil)
         #expect(model.isFullPageError)
     }
@@ -406,10 +411,10 @@ struct HomeModelTests {
     @Test func failedRefreshKeepsLastSuccessfulMoney() async {
         let service = HomeFixtureService()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         #expect(model.monthly?.latest?.total_income == Decimal(string: "1000.99"))
         await service.failMonthly()
-        await model.appear(settings: .defaults, route: .home, force: true)
+        await model.appear(settings: .defaults, forecast: .init(), force: true)
         #expect(model.monthly?.latest?.total_income == Decimal(string: "1000.99"))
         #expect(model.errors["monthly"] != nil)
         #expect(!model.isLoading)
@@ -420,7 +425,7 @@ struct HomeModelTests {
         let service = HomeFixtureService()
         await service.failExclusions()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         #expect(model.monthly == nil)
         #expect(model.isFullPageError)
         #expect(await service.monthlyCalls == 0)
@@ -429,7 +434,7 @@ struct HomeModelTests {
     @Test func failedWidgetSaveRollsBackAndPreservesBaseline() async {
         let service = HomeFixtureService()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         #expect(model.isVisible("hero"))
         await service.failWidgetSave()
         await model.setWidget("hero", visible: false)
@@ -442,7 +447,7 @@ struct HomeModelTests {
     @Test func successfulWidgetSaveUsesCompareAndSwapAndRetainsOtherPages() async {
         let service = HomeFixtureService()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         await model.setWidget("hero", visible: false)
         #expect(!model.isVisible("hero"))
         #expect(
@@ -457,9 +462,9 @@ struct HomeModelTests {
     @Test func repeatedAppearanceReusesFreshQueries() async {
         let service = HomeFixtureService()
         let model = HomeModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         let calls = await service.monthlyCalls
-        await model.appear(settings: .defaults, route: .home)
+        await model.appear(settings: .defaults, forecast: .init())
         #expect(await service.monthlyCalls == calls)
     }
 }
@@ -804,7 +809,7 @@ struct StatisticsDataTests {
 struct StatisticsModelTests {
     @Test func pivotTotalsFollowMetricAndYearChangesAfterRepeatedReads() async {
         let model = StatisticsModel(service: HomeFixtureService(), now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         model.pivotYear = 2026
         model.categoryMetric = .expense
         #expect(model.pivotGroups.first?.total == 400)
@@ -829,7 +834,7 @@ struct StatisticsModelTests {
     }
     @Test func anOffMainPivotForInputsThatMovedOnIsDropped() async {
         let model = StatisticsModel(service: HomeFixtureService(), now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         model.pivotYear = 2026
         model.categoryMetric = .expense
         #expect(model.pivotGrandTotal == 400)
@@ -844,11 +849,11 @@ struct StatisticsModelTests {
         let service = HomeFixtureService()
         await service.pauseFirstMonthly()
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
-        let old = Task { await model.appear(settings: .defaults, route: NativeRoute("/statistics")!) }
+        let old = Task { await model.appear(settings: .defaults, link: "/statistics") }
         await service.waitForPausedMonthly()
         model.invalidate()
         await service.chooseExclusions([8])
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!, force: true)
+        await model.appear(settings: .defaults, link: "/statistics", force: true)
         #expect(model.filtered?.totalIncome == 2000)
         await service.releaseMonthly()
         await old.value
@@ -857,19 +862,19 @@ struct StatisticsModelTests {
     @Test func changingExclusionsDoesNotRetainMoneyFromThePreviousScope() async {
         let service = HomeFixtureService()
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         await service.chooseExclusions([8])
         await service.failMonthly()
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!, force: true)
+        await model.appear(settings: .defaults, link: "/statistics", force: true)
         #expect(model.filtered == nil)
         #expect(model.error != nil)
     }
     @Test func tabChangesReuseTheSameAggregationSnapshot() async {
         let service = HomeFixtureService()
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         let calls = await service.monthlyCalls
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics?tab=categories")!)
+        await model.appear(settings: .defaults, link: "/statistics?tab=categories")
         #expect(model.tab == .categories)
         #expect(await service.monthlyCalls == calls)
         #expect(model.data(for: "monthly") == model.filtered)
@@ -879,12 +884,12 @@ struct StatisticsModelTests {
     @Test func leftSnapshotsAreReleasedAfterTheDelayAndReloadOnReturn() async throws {
         let service = HomeFixtureService()
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         #expect(model.filtered != nil)
         // Returning before the delay keeps them.
         model.releaseDelay = .seconds(60)
         model.didLeavePage()
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         try await Task.sleep(for: .milliseconds(30))
         #expect(model.filtered != nil)
         model.releaseDelay = .milliseconds(10)
@@ -892,16 +897,16 @@ struct StatisticsModelTests {
         for _ in 0..<200 where model.filtered != nil { try await Task.sleep(for: .milliseconds(5)) }
         #expect(model.filtered == nil)
         #expect(model.isLoading)
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         #expect(model.filtered != nil)
     }
     @Test func failedRefreshKeepsPriorFilteredTotalsAndReportsTheFailure() async {
         let service = HomeFixtureService()
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         let previous = model.filtered
         await service.failMonthly()
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!, force: true)
+        await model.appear(settings: .defaults, link: "/statistics", force: true)
         #expect(model.filtered == previous)
         #expect(model.error != nil)
         #expect(!model.isFetching)
@@ -909,7 +914,7 @@ struct StatisticsModelTests {
     @Test func metricDrillsIncludeUncategorisedAndSelectedMonthBoundaries() async {
         let service = HomeFixtureService()
         let model = StatisticsModel(service: service, now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics?window=all")!)
+        await model.appear(settings: .defaults, link: "/statistics?window=all")
         model.categoryMetric = .income
         let route = model.pivotDrill(
             categoryIds: [], period: "2026-09", label: "Synthetic uncategorised", uncategorised: true)
@@ -922,7 +927,7 @@ struct StatisticsModelTests {
     }
     @Test func pivotGroupsStartExpandedAndTheMasterToggleCollapsesOnlyExpandableGroups() async {
         let model = StatisticsModel(service: HomeFixtureService(), now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics?window=all")!)
+        await model.appear(settings: .defaults, link: "/statistics?window=all")
         #expect(model.collapsedGroups.isEmpty)
         #expect(model.pivotExpandableGroupIds == ["id:1"])
         #expect(model.isGroupExpanded("id:1"))
@@ -938,7 +943,7 @@ struct StatisticsModelTests {
     }
     @Test func changingThePivotYearReturnsToTheLatestPeriodWindow() async {
         let model = StatisticsModel(service: HomeFixtureService(), now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics?window=all")!)
+        await model.appear(settings: .defaults, link: "/statistics?window=all")
         model.pivotPage = 2
         model.pivotYear = 2026
         #expect(model.pivotPage == 0)
@@ -958,9 +963,9 @@ struct StatisticsModelTests {
         #expect(StatisticsWindow.all.routeValue == nil)
         #expect(StatisticsWindow.rolling24.routeValue == "24m")
         let model = StatisticsModel(service: HomeFixtureService(), now: { PlannedFixture.today })
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics")!)
+        await model.appear(settings: .defaults, link: "/statistics")
         #expect(model.window == .all)
-        await model.appear(settings: .defaults, route: NativeRoute("/statistics?window=24m")!)
+        await model.appear(settings: .defaults, link: "/statistics?window=24m")
         #expect(model.window == .rolling24)
     }
     @Test func periodLabelsMatchTheWebMonthPatterns() {

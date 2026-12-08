@@ -2,21 +2,22 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// Settings/export query changes cover a visit; other route or graph changes retire its opener.
+/// Settings and the report cover a visit; another destination or graph retires its opener.
 struct NativeOverlayFocusContext: Equatable {
     let graph: ObjectIdentifier
-    let route: NativeRoute
+    /// The page under the overlays: opening Settings or the report does not change it.
+    let destination: Destination
     let isBlocked: Bool
 
-    init(graph: ObjectIdentifier, route: NativeRoute, isBlocked: Bool = false) {
+    init(graph: ObjectIdentifier, destination: Destination, isBlocked: Bool = false) {
         self.graph = graph
-        self.route = route.removing("settings").removing("export")
+        self.destination = destination
         self.isBlocked = isBlocked
     }
 
     @MainActor init(shell: NativeShellModel) {
         self.init(
-            graph: ObjectIdentifier(shell), route: shell.route,
+            graph: ObjectIdentifier(shell), destination: shell.destination,
             isBlocked: shell.isReloadingGraph || shell.nativeSettings?.isSuspendedForRestore == true)
     }
 }

@@ -75,7 +75,7 @@ struct AnalysisMonitorsCreationView: View {
                 HStack(spacing: 8) {
                     Text(strings.t(.monitorsNoEligibleAnalyses)).font(.callout)
                     Spacer(minLength: 0)
-                    Button(strings.t(.monitorsOpenAnalysis)) { shell.navigate(to: "/analysis") }
+                    Button(strings.t(.monitorsOpenAnalysis)) { shell.navigate(to: .analysis(savedAnalysis: nil)) }
                         .buttonStyle(.vision(.outline, size: .sm))
                 }
                 .visionInsetPanel(padding: 12, cornerRadius: DesignTokens.Radius.control, bordered: true)
@@ -100,7 +100,7 @@ struct AnalysisMonitorsCreationView: View {
                 ) { await model.loadDossiers() }
             } else if !model.dossiersLoading && model.dossiers?.total == 0 {
                 Text(strings.t(.monitorsNoDossiers)).font(.callout)
-                Button(strings.t(.monitorsOpenDossiers)) { shell.navigate(to: "/research/dossiers") }
+                Button(strings.t(.monitorsOpenDossiers)) { shell.navigate(to: .researchDossiers) }
                     .buttonStyle(.visionOutline)
             }
             if let page = model.dossiers, page.total > 500 || model.dossierOffset > 0 {

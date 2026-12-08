@@ -1,7 +1,7 @@
 import Foundation
 
 public enum NativeCommandPaletteAction: Equatable, Sendable {
-    case navigate(NativeRoute)
+    case navigate(Destination)
     case newTransaction
     case theme(String)
     case settings

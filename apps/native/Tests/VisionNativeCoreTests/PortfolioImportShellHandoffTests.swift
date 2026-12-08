@@ -28,7 +28,7 @@ import Testing
         let shell = NativeShellModelTests().makeModel(
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(),
             portfolio: PortfolioScreens(client: client), portfolioImports: imports)
-        shell.show(try #require(NativeRoute("/portfolio/import")))
+        shell.show("/portfolio/import")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.portfolioImport))
         shell.setLeaveGuard(
@@ -36,10 +36,10 @@ import Testing
                 id: "/portfolio/import", hasUnsavedChanges: { imports.isDirty }, discard: { imports.discardDrafts() }))
         shell.navigate(to: "/portfolio/import/invalid/review")
         #expect(shell.leaveConfirmation?.path == "/portfolio/import/invalid/review")
-        #expect(shell.route.path == "/portfolio/import")
+        #expect(shell.link.path == "/portfolio/import")
         shell.leavePage()
         await imports.session.flushCheckpoint()
-        #expect(shell.route.path == "/portfolio/import/invalid/review")
+        #expect(shell.link.path == "/portfolio/import/invalid/review")
         #expect(imports.advanced.file == nil && !imports.isDirty)
         #expect(imports.session.ids == [7] && imports.session.statements.first?.file == nil)
         let checkpoint = try #require(store.values[PortfolioImportSessionModel.sessionKey])

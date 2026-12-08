@@ -20,7 +20,10 @@ public struct PlannedPaymentsView: View {
 
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
-    private var showAll: Bool { PlannedPaymentsRoute.showAll(in: shell.route) }
+    private var showAll: Bool {
+        if case .plannedPayments(let showAll) = shell.destination { return showAll }
+        return false
+    }
 
     /// What the list depends on: the `show_all` view and the default currency.
     private struct LoadKey: Equatable {
@@ -180,9 +183,9 @@ public struct PlannedPaymentsView: View {
         .buttonStyle(.visionPrimary)
     }
 
-    /// `setShowAll`: written with replace, deleted when false.
+    /// `setShowAll`: replaces the current entry.
     private func setShowAll(_ value: Bool) {
-        shell.replaceQuery(PlannedPaymentsRoute.showAllParameter, with: PlannedPaymentsRoute.showAllValue(value))
+        shell.replace(with: .plannedPayments(showAll: value))
     }
 
     // MARK: Loading and error

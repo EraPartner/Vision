@@ -177,7 +177,7 @@ extension AccountsModel {
     public func showSince() {
         guard let draft = reconcile, let since = draft.sinceDate else { return }
         reconcile = nil
-        navigate(to: AccountsRoutes.sinceRoute(draft.account.id, since: since))
+        navigate(to: .accountDetail(draft.account.id, since: since))
     }
 
     // MARK: Set opening balance
@@ -493,7 +493,7 @@ extension AccountsModel {
         do {
             try await service.deleteAccount(id: account.id)
             post(.success, "accounts.deleted")
-            navigate(to: AccountsRoutes.path)
+            navigate(to: .accounts)
             await refreshAfterWrite()
         } catch {
             if case .client(let failure) = APIError.wrapping(error), failure.status == 409 {

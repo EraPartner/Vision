@@ -90,6 +90,10 @@ import Testing
         #expect(filtered == .transactions(.init(filters: Self.filters { $0.filterLabel = "Food & drink" })))
         let malformed = destination("/transactions?search=50%25+off%zz")
         #expect(malformed == .transactions(.init(search: "50% off%zz")))
+        #expect(destination("/transactions?search=[1]") == .transactions(.init(search: "[1]")))
+        #expect(destination("/transactions?search=b=c") == .transactions(.init(search: "b=c")))
+        #expect(destination("/transactions?search=live&") == .transactions(.init(search: "live")))
+        #expect(destination("/transactions?search") == .transactions(.init(search: "")))
     }
 
     @Test func transactionStateDecodesEveryFilter() {
@@ -186,6 +190,9 @@ import Testing
 
     @Test func malformedOrOversizedLinksAreRefused() {
         #expect(DestinationURL.decode("transactions") == nil)
+        for raw in ["", "admin", "//evil.example/x", "https://evil.example/", "/a#b", "/a\\b", "/a\nb"] {
+            #expect(DestinationURL.decode(raw) == nil, "\(raw)")
+        }
         #expect(DestinationURL.decode("//evil") == nil)
         #expect(DestinationURL.decode("/transactions#x") == nil)
         #expect(DestinationURL.decode("/transactions?search=a\\b") == nil)

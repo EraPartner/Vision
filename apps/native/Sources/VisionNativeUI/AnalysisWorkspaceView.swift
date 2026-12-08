@@ -70,10 +70,10 @@ public struct AnalysisWorkspaceView: View {
         .task(id: String(shell.settingsRevision)) {
             if let screens = shell.analysis, screens.workspace === model, screens.workbench === workbench {
                 screens.configure(settings: shell.settings)
-                await screens.didAppear(route: shell.route)
+                await screens.didAppear(shell.destination)
             } else {
                 model.configure(settings: shell.settings)
-                await model.load(route: shell.route)
+                await model.load(destination: shell.destination)
             }
         }
         .onDisappear {

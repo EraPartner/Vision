@@ -5,12 +5,13 @@ import Testing
 
 @MainActor @Suite("Tax route loading and dependent read races")
 struct TaxRouteLoadTests {
-    @Test func malformedYearCanonicalizesTheLiveYearPreservingOtherQueryItems() async throws {
+    @Test func malformedYearCanonicalizesTheLiveYear() async throws {
         let transport = try TaxRouteTransport()
         let screens = TaxScreens(client: routeClient(transport), now: { routeFixtureNow })
-        let requested = try #require(NativeRoute("/portfolio/tax?year=2024oops&keep=a%2Bb&keep=c"))
+        let requested = try #require(DestinationURL.Link(raw: "/portfolio/tax?year=2024oops&keep=a%2Bb&keep=c"))
         let canonical = try #require(await screens.loadRoute(route: requested, currency: .eur))
-        #expect(canonical.string == "/portfolio/tax?year=2025&keep=a%2Bb&keep=c")
+        // Unknown parameters are dropped from the canonical link (ADR-278).
+        #expect(canonical.string == "/portfolio/tax?year=2025")
         #expect(screens.dashboard.error == nil)
         #expect(screens.overview.overview?.year == 2025 && screens.dashboard.data?.year == 2025)
         #expect(screens.routeLoadError == nil && screens.overview.error == nil)
@@ -18,7 +19,7 @@ struct TaxRouteLoadTests {
     @Test func storedOldSnapshotIsAcceptedOutsideTheLiveYearWindow() async throws {
         let transport = try TaxRouteTransport()
         let screens = TaxScreens(client: routeClient(transport), now: { routeFixtureNow })
-        let requested = try #require(NativeRoute("/tax?year=1980&keep=x"))
+        let requested = try #require(DestinationURL.Link(raw: "/tax?year=1980&keep=x"))
         #expect(await screens.loadRoute(route: requested, currency: .eur) == requested)
         #expect(screens.overview.overview?.year == 1980 && screens.overview.overview?.hasSnapshot == true)
         #expect(screens.dashboard.data?.year == 1980 && screens.deductions.data?.year == 2025)
@@ -29,10 +30,10 @@ struct TaxRouteLoadTests {
         // The startup live-year check reads the live year too; it is done before the paused probe.
         await screens.advanceLiveYearIfNeeded()
         await transport.pauseOverview(year: nil)
-        let oldRoute = try #require(NativeRoute("/tax?year=2024&old=1"))
+        let oldRoute = try #require(DestinationURL.Link(raw: "/tax?year=2024&old=1"))
         let old = Task { await screens.loadRoute(route: oldRoute, currency: .eur) }
         await transport.waitForPause()
-        let current = try #require(NativeRoute("/portfolio/tax?year=2023&new=1"))
+        let current = try #require(DestinationURL.Link(raw: "/portfolio/tax?year=2023&new=1"))
         #expect(await screens.loadRoute(route: current, currency: PortfolioCurrency.code("USD")) == current)
         await transport.release()
         #expect(await old.value == nil)
@@ -44,11 +45,11 @@ struct TaxRouteLoadTests {
         let transport = try TaxRouteTransport()
         let screens = TaxScreens(client: routeClient(transport), now: { routeFixtureNow })
         await transport.pauseOverview(year: 2024)
-        let oldRoute = try #require(NativeRoute("/tax?year=2024"))
+        let oldRoute = try #require(DestinationURL.Link(raw: "/tax?year=2024"))
         let old = Task { await screens.loadRoute(route: oldRoute, currency: .eur) }
         await transport.waitForPause()
         await transport.failLiveProbe()
-        let current = try #require(NativeRoute("/tax?year=2023"))
+        let current = try #require(DestinationURL.Link(raw: "/tax?year=2023"))
         #expect(await screens.loadRoute(route: current, currency: PortfolioCurrency.code("USD")) == nil)
         let newError = try #require(screens.routeLoadError)
         await transport.release()

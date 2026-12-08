@@ -20,9 +20,9 @@ public struct TransactionsView: View {
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
 
-    /// What the list depends on: the route and the page size.
+    /// What the list depends on: the destination and the page size.
     private struct LoadKey: Equatable {
-        let route: NativeRoute
+        let destination: Destination
         let pageSize: Int
     }
 
@@ -46,7 +46,7 @@ public struct TransactionsView: View {
         } action: { width in
             pageWidth = width
         }
-        .task(id: LoadKey(route: shell.route, pageSize: settings.defaultPageSize)) { await model.sync() }
+        .task(id: LoadKey(destination: shell.destination, pageSize: settings.defaultPageSize)) { await model.sync() }
         .task { await model.pickers.load() }
         .task { await model.loadAllAccounts() }
         .task { await model.refreshNeedsCategoryCount() }
@@ -149,7 +149,7 @@ public struct TransactionsView: View {
         VisionPageHeader(title: strings.t(.txPageTitle), subtitle: subtitle, symbol: symbol) {
             HStack(spacing: 8) {
                 Button {
-                    shell.navigate(to: "/import")
+                    shell.navigate(to: .importExport)
                 } label: {
                     Label(strings.t(.txPageImportLink), systemImage: "square.and.arrow.down")
                 }

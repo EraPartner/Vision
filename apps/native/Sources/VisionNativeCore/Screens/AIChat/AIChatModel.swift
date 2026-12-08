@@ -67,7 +67,8 @@ import Observation
             isLoadingModels = false
         }
     }
-    public var didReplaceRoute: (@MainActor (NativeRoute) -> Void)?
+    /// The page's conversation or mode changed: the shell mirrors it with replace.
+    public var didReplaceDestination: (@MainActor (Destination) -> Void)?
     public var detail: AIChatConversationDetail? {
         selectedID.flatMap { streams.details[$0] } ?? (selectedID == nil ? nil : placeholderDetail)
     }
@@ -102,7 +103,8 @@ import Observation
     @ObservationIgnored private let now: @Sendable () -> Date
     private var settings = NativeAppSettings.defaults
     private var placeholderDetail: AIChatConversationDetail?
-    @ObservationIgnored private var route = NativeRoute(.aiChat)
+    /// The conversation the destination names, as last read or written.
+    @ObservationIgnored private var conversation: AiConversationID?
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var visit = UUID()
     @ObservationIgnored private var selectionRevision = UUID()
@@ -149,15 +151,19 @@ import Observation
         guard isActive else { return }
         residency.update(model: activeModel, ollamaOK: status?.ok == true)
     }
-    public func load(route: NativeRoute, force: Bool = false) async {
+    /// `requested` is the destination's conversation; without one the first streaming
+    /// conversation is selected and mirrored.
+    public func load(conversation requested: AiConversationID?, mode requestedMode: AIChatMode, force: Bool = false)
+        async
+    {
         let beginningVisit = !isActive
         if !isActive {
             isActive = true
             visit = UUID()
         }
-        self.route = route
-        mode = route.value("mode").flatMap(AIChatMode.init(rawValue:)) == .investigation ? .investigation : .chat
-        let id = route.value("c").map { AiConversationID($0) } ?? streams.activeIDs.first
+        conversation = requested
+        mode = requestedMode
+        let id = requested ?? streams.activeIDs.first
         let selectionChanged = selectedID != id
         if selectionChanged {
             placeholderDetail = detail
@@ -165,9 +171,9 @@ import Observation
             selectionRevision = UUID()
             isLoadingDetail = false
         }
-        if route.value("c") == nil, let id {
-            self.route = route.setting("c", to: id.rawValue)
-            didReplaceRoute?(self.route)
+        if requested == nil, let id {
+            conversation = id
+            didReplaceDestination?(.aiChat(conversation: id, mode: mode))
         }
         syncResidency()
         if beginningVisit || force {
@@ -186,8 +192,7 @@ import Observation
     }
     public func setMode(_ mode: AIChatMode) {
         self.mode = mode
-        route = route.setting("mode", to: mode.rawValue)
-        didReplaceRoute?(route)
+        didReplaceDestination?(.aiChat(conversation: conversation, mode: mode))
     }
     public func select(id: AiConversationID?) async {
         guard selectedID != id else { return }
@@ -195,8 +200,8 @@ import Observation
         selectedID = id
         selectionRevision = UUID()
         isLoadingDetail = false
-        route = id.map { route.setting("c", to: $0.rawValue) } ?? route.removing("c")
-        didReplaceRoute?(route)
+        conversation = id
+        didReplaceDestination?(.aiChat(conversation: id, mode: mode))
         syncResidency()
         await loadDetail()
     }

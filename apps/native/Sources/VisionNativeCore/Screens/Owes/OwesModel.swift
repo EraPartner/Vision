@@ -352,21 +352,18 @@ public final class OwesModel {
         return text
     }
 
-    /// `/transactions?transaction_id=<id>&filter_label=<label>`.
-    public nonisolated static func transactionLink(_ id: TransactionID, label: String) -> String {
-        NativeRoute(
-            path: TransactionsRoutes.path,
-            query: [
-                URLQueryItem(name: "transaction_id", value: String(id.rawValue)),
-                URLQueryItem(name: "filter_label", value: label),
-            ]
-        ).string
+    /// The one transaction, labelled: `/transactions?transaction_id=<id>&filter_label=<label>`.
+    public nonisolated static func transactionDestination(_ id: TransactionID, label: String) -> Destination {
+        var filters = TransactionFilters()
+        filters.transactionId = id
+        filters.filterLabel = label
+        return .transactions(.init(filters: filters))
     }
 
     /// The title link, the Recent transactions description link.
     public func openTransaction(_ id: TransactionID, label: String) {
         guard isVisible else { return }
-        shell?.navigate(to: Self.transactionLink(id, label: label))
+        shell?.navigate(to: Self.transactionDestination(id, label: label))
     }
 
     // MARK: Record payment

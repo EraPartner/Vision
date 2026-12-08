@@ -64,8 +64,7 @@ public struct ResearchComparePresentation: Equatable, Sendable {
 @MainActor @Observable
 public final class ResearchCompareModel {
     public let search: ResearchSearchModel
-    public private(set) var route = NativeRoute(.compare)
-    public var state: ResearchCompareURLState { .init(route: route) }
+    public private(set) var state = Destination.Compare()
     public private(set) var charts: [String: ResearchSnapshot<ResearchChartData>] = [:]
     public private(set) var fundamentals: [String: ResearchSnapshot<ResearchScorecardData?>] = [:]
     public private(set) var chartFetching: Set<String> = []
@@ -127,35 +126,35 @@ public final class ResearchCompareModel {
         let codes = state.symbols.map(priceCurrency)
         return Set(codes).count == 1 && !codes.contains(nil)
     }
-    public func addSymbol(_ raw: String) -> NativeRoute {
-        let next = state.adding(raw, to: route)
+    public func addSymbol(_ raw: String) -> Destination.Compare {
+        let next = state.adding(raw)
         search.clear()
-        acceptRoute(next)
+        accept(next)
         return next
     }
-    public func removeSymbol(_ symbol: String) -> NativeRoute {
-        let next = state.removing(symbol, from: route)
-        acceptRoute(next)
+    public func removeSymbol(_ symbol: String) -> Destination.Compare {
+        let next = state.removing(symbol)
+        accept(next)
         return next
     }
-    public func selectRange(_ range: String) -> NativeRoute {
-        let next = state.settingRange(range, in: route)
-        acceptRoute(next)
+    public func selectRange(_ range: String) -> Destination.Compare {
+        let next = state.settingRange(range)
+        accept(next)
         return next
     }
-    public func selectTab(_ tab: ResearchCompareTab) -> NativeRoute {
-        let next = state.settingTab(tab, in: route)
-        acceptRoute(next)
+    public func selectTab(_ tab: ResearchCompareTab) -> Destination.Compare {
+        let next = state.settingTab(tab)
+        accept(next)
         return next
     }
-    public func toggleSort(_ key: String) -> NativeRoute {
-        let next = state.togglingSort(key, in: route)
-        acceptRoute(next)
+    public func toggleSort(_ key: String) -> Destination.Compare {
+        let next = state.togglingSort(key)
+        accept(next)
         return next
     }
-    private func acceptRoute(_ next: NativeRoute) {
+    private func accept(_ next: Destination.Compare) {
         let previous = state
-        route = next
+        state = next
         if previous.sourceKey != state.sourceKey {
             cancelReads()
             presentation = nil
@@ -171,9 +170,9 @@ public final class ResearchCompareModel {
             fundamentalsErrors = fundamentalsErrors.filter { state.symbols.contains($0.key) }
         }
     }
-    public func load(route: NativeRoute, force: Bool = false) async {
-        acceptRoute(route)
-        guard isOnline, route.path == "/research/compare" else { return }
+    public func load(_ requested: Destination.Compare, force: Bool = false) async {
+        accept(requested)
+        guard isOnline else { return }
         let source = state
         guard force || loadedKey != source.sourceKey else {
             await readTask?.value

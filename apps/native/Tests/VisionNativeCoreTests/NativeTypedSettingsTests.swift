@@ -148,14 +148,14 @@ struct NativeTypedSettingsTests {
 
     @Test func routeDestinationsAreTheRegistryPages() {
         let registry = Set(NavigationRegistry.allItems.map(\.url))
-        #expect(Set(NativeRoute.Destination.allCases.map(\.rawValue)) == registry)
-        #expect(NativeRoute.home == NativeRoute(path: "/"))
-        #expect(NativeRoute(.marketLookup).path == "/research/market")
-        let search = NativeRoute(.transactions, query: [URLQueryItem(name: "search", value: "a b")])
-        #expect(search == NativeRoute(path: "/transactions", query: [URLQueryItem(name: "search", value: "a b")]))
-        #expect(search.string == "/transactions?search=a%20b")
-        #expect(NativeRoute(path: "/portfolio/net-worth").destination == .netWorth)
-        #expect(NativeRoute(path: "/accounts/4").destination == nil)
+        #expect(Set(NavigationRegistry.Page.allCases.map(\.rawValue)) == registry)
+        #expect(NavigationRegistry.Page.marketLookup.rawValue == "/research/market")
+        #expect(NavigationRegistry.Page(rawValue: "/portfolio/net-worth") == .netWorth)
+        #expect(NavigationRegistry.Page(rawValue: "/accounts/4") == nil)
+        // Every registry page decodes to a destination on that same path.
+        for page in NavigationRegistry.Page.allCases {
+            #expect(DestinationURL.decode(page.rawValue).map { DestinationURL.path(of: $0.destination) } == page.rawValue)
+        }
     }
 
     @Test func startupSectionsOpenTheirRegistryPages() {

@@ -64,7 +64,7 @@ struct NativeNavigationParameterTests {
 
     @Test func routeAndScreenPathDecodingKeepTheirPolicies() throws {
         let raw = "/portfolio/import/%31/review?q=%C3%28%zz"
-        let route = try #require(NativeRoute(raw))
+        let route = try #require(DestinationURL.Link(raw: raw))
         #expect(route.path == "/portfolio/import/%31/review")
         #expect(NativeScreen.screen(forPath: route.path) == .portfolioImportReview(batchId: "%31"))
         #expect(route.value("q") == "%C3%28%zz")

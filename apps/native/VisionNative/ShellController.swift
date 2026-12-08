@@ -444,9 +444,9 @@ final class ShellController: NSObject, NSWindowDelegate {
                 throw APIError.invalidRequest("Clipboard write failed")
             }
         }
-        researchCharts.didReplaceRoute = { [weak self] route in
-            guard let self, self.shellModel.route.path == route.path else { return }
-            self.shellModel.replaceQuery(route.query)
+        researchCharts.didReplaceDestination = { [weak self] destination in
+            guard let self, self.shellModel.destination.isSameScreen(as: destination) else { return }
+            self.shellModel.replace(with: destination)
         }
         let dossiers = ResearchDossiersModel(service: Self.researchService())
         dossiers.saveExport = { [weak self] data, name in
@@ -455,7 +455,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         dossiers.didMutate = { [weak self, weak analysisMonitors] in
             analysisMonitors?.invalidate()
-            if self?.shellModel.route.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
+            if self?.shellModel.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
         }
         // The chat's turns and the research document uploads run natively (ADR-275 phase 3);
         // the other AI reads still use the client.
@@ -463,9 +463,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             client: client, turns: BackendAIChatTurns(dependencies: AppRuntime.appBackend),
             documents: BackendAIResearchDocumentUploads(dependencies: AppRuntime.appBackend))
         bindNativeSettingsAI(settingsAI, chat: aiChat)
-        aiChat.chat.didReplaceRoute = { [weak self] route in
-            guard let self, self.shellModel.route.path == route.path else { return }
-            self.shellModel.replaceQuery(route.query)
+        aiChat.chat.didReplaceDestination = { [weak self] destination in
+            guard let self, self.shellModel.destination.isSameScreen(as: destination) else { return }
+            self.shellModel.replace(with: destination)
         }
         aiChat.investigation.pickDocument = { [weak self] in
             guard let self else { return nil }
@@ -478,7 +478,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         analysis.didMutate = { [weak self, weak analysisMonitors] in
             analysisMonitors?.invalidate()
-            if self?.shellModel.route.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
+            if self?.shellModel.path == "/analysis/monitors" { await analysisMonitors?.load(force: true) }
         }
         let portfolio = PortfolioScreens(service: Self.portfolioService())
         research.lookup.action.brokerContext = { [weak portfolio] investmentId in
@@ -512,7 +512,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             await self?.shellModel.portfolioImportDidMutate()
         }
         portfolioImports.navigateToReview = { [weak self] batchId in
-            self?.shellModel.navigate(to: "/portfolio/import/\(batchId)/review")
+            self?.shellModel.navigate(to: .portfolioImportReview(PortfolioImportBatchID(String(batchId.rawValue))))
         }
         tax.didInvalidate = { [weak portfolio] in portfolio?.tax.invalidate() }
         portfolio.tax.didSave = { [weak tax, weak portfolio] in
@@ -621,7 +621,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         notifications.fx.didRefreshRates = { [weak model] in
             model?.exchangeRatesDidRefresh()
-            if let model, model.route.path == "/admin/exchange-rates" { await model.exchangeRates.retry() }
+            if let model, model.path == "/admin/exchange-rates" { await model.exchangeRates.retry() }
         }
         model.exchangeRates.didRefreshRates = { [weak self, weak model, weak notifications] in
             guard let self, (try? self.requireNativeGeneration(settingsGeneration)) != nil else { return }
@@ -1059,7 +1059,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         await dataSession.retireForReload()
         old.analysis?.didDisappear()
-        old.research?.didDisappear(route: old.route)
+        old.research?.didDisappear(screen: old.destination.screen)
         old.researchForecast?.didDisappear()
         old.researchChartBuilder?.didDisappear()
         old.researchDossiers?.didDisappear()
@@ -1522,7 +1522,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         return true
     }
 
-    var perfRoutePath: String { shellModel.route.path }
+    var perfRoutePath: String { shellModel.path }
 
     /// The Go menu's navigation: the same intent path as `run(.action(.navigate(_)))`.
     func perfNavigate(to path: String) {
@@ -1721,7 +1721,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func capturePagePrintSnapshot() -> PagePrintSnapshot? {
         guard shellModel.printDisposition == .nativePage else { return nil }
-        return switch shellModel.route.path {
+        return switch shellModel.path {
         case "/tax": (try? NativeTaxPrintSnapshot.capture(shell: shellModel)).map(PagePrintSnapshot.tax)
         case "/statistics":
             (try? NativeStatisticsPrintSnapshot.capture(shell: shellModel)).map(PagePrintSnapshot.statistics)
@@ -1746,7 +1746,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         guard canPrintCurrentPage else { return }
         guard let snapshot = capturePagePrintSnapshot() else { return }
         let generation = nativeSettingsGeneration
-        let route = shellModel.route.string
+        let route = DestinationURL.encode(shellModel.link)
         isPrintingCurrentPage = true
         Task { [weak self] in
             guard let self else { return }
@@ -1775,7 +1775,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                     }
                 }
                 try self.requireNativeGeneration(generation)
-                guard self.shellModel.route.string == route, !self.restoreFenceEntered,
+                guard DestinationURL.encode(self.shellModel.link) == route, !self.restoreFenceEntered,
                     self.shellModel.printDisposition == .nativePage,
                     self.pendingRestoreReload == nil, !self.shellModel.isPresentingNativeOverlay,
                     !self.shellModel.isReloadingGraph, self.shellModel.nativeSettings?.isSuspendedForRestore != true

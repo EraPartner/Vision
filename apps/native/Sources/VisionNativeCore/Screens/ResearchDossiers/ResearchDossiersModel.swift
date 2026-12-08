@@ -52,7 +52,7 @@ import Observation
     public init(service: any DossiersService) { self.service = service }
     public convenience init(client: APIClient) { self.init(service: client) }
     public func configure(settings: NativeAppSettings) { self.settings = settings }
-    public func didAppear(route: NativeRoute? = nil) async { await load() }
+    public func didAppear() async { await load() }
     public func load(force: Bool = false) async {
         active = true
         let visit = visit

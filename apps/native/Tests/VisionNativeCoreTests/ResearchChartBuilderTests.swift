@@ -302,16 +302,17 @@ struct ResearchChartBuilderTests {
         var imported = chartTestState()
         imported.range = "3mo"
         let encoded = try ResearchChartLayoutCodec.encodeShared(imported)
-        var replaced: NativeRoute?
-        model.didReplaceRoute = { replaced = $0 }
+        var replaced: DestinationURL.Link?
+        model.didReplaceDestination = { replaced = DestinationURL.Link($0) }
         await model.load(
-            route: NativeRoute(
+            route: DestinationURL.Link(
                 path: "/research/charts",
                 query: [.init(name: "keep", value: "value"), .init(name: "chart", value: encoded)]))
         #expect(model.pendingConfirmation == .share)
         #expect(model.state == library.draft)
-        #expect(replaced?.value("chart") == nil)
-        #expect(replaced?.value("keep") == "value")
+        // The consumed share is removed; unknown parameters are dropped (ADR-278).
+        #expect(replaced != nil && replaced?.value("chart") == nil)
+        #expect(replaced?.value("keep") == nil)
         model.confirmPending()
         await model.flushStorage()
         #expect(model.state == imported)
@@ -324,9 +325,9 @@ struct ResearchChartBuilderTests {
         #expect(model.state == .default)
         #expect(model.library.layouts.count == 1)
     }
-    @Test func shareCopyCapturesCurrentLibraryKeepsOtherParametersAndUsesAppOrigin() async throws {
+    @Test func shareCopyCapturesCurrentLibraryAndUsesAppOrigin() async throws {
         let model = chartTestModel(ChartTestTransport(), store: ChartTestStore())
-        await model.load(route: NativeRoute(path: "/research/charts", query: [.init(name: "keep", value: "opaque")]))
+        await model.load(route: DestinationURL.Link(path: "/research/charts", query: [.init(name: "keep", value: "opaque")]))
         var copied: String?
         model.shareOrigin = { "http://localhost:54321" }
         model.copyText = { copied = $0 }
@@ -335,7 +336,8 @@ struct ResearchChartBuilderTests {
         #expect(url.host == "localhost")
         #expect(url.port == 54321)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        #expect(items.first { $0.name == "keep" }?.value == "opaque")
+        // The share link is the canonical link: unknown parameters are dropped (ADR-278).
+        #expect(items.first { $0.name == "keep" } == nil)
         let shared = try #require(items.first { $0.name == "chart" }?.value)
         #expect(ResearchChartLayoutCodec.decodeShared(shared) == model.state)
     }
@@ -500,7 +502,7 @@ struct ResearchChartBuilderTests {
         #expect(model.presentation?.oscillatorRows.first?["rsi"] == .number(42))
     }
 }
-private let chartTestRoute = NativeRoute(path: "/research/charts")
+private let chartTestRoute = DestinationURL.Link(path: "/research/charts")
 private func chartTestState() -> ResearchChartBuilderState {
     .init(series: [.init(id: "price", symbol: "SYNTH")], oscillatorSeriesId: "price")
 }

@@ -1,15 +1,9 @@
 public import Foundation
 
-/// The routes of `/accounts` and `/accounts/:id` (apps/frontend/src/pages/AccountsPage.tsx and
-/// AccountDetailPage.tsx). The hub reads no query parameters, so the retired
-/// `/accounts?account=<id>` form opens the hub. The detail reads `since`.
-///
-/// Phase 3f part B adds `/categories` and `/recipients` (`NativeScreen` gains their cases then);
-/// until then both stay web pages.
+/// The Accounts paths (apps/frontend/src/pages/AccountsPage.tsx and AccountDetailPage.tsx) and
+/// the View transactions link.
 public enum AccountsRoutes {
     public static let path = "/accounts"
-    /// `?since=YYYY-MM-DD`: the Reconcile dialog's "Show transactions since {date}" exit.
-    public static let sinceParameter = "since"
 
     /// `/accounts/:id`.
     public static func detailPath(_ id: AccountID) -> String {
@@ -28,26 +22,12 @@ public enum AccountsRoutes {
         return TransactionFilters.parseId(decoded) ?? AccountID(0)
     }
 
-    /// `since` when it matches `YYYY-MM-DD`, else `nil`.
-    public static func since(in route: NativeRoute) -> String? {
-        guard let raw = route.value(sinceParameter), AccountDates.isYmd(raw) else { return nil }
-        return raw
-    }
-
-    /// `/accounts/:id?since=<date>`.
-    public static func sinceRoute(_ id: AccountID, since: String) -> String {
-        NativeRoute(path: detailPath(id), query: [URLQueryItem(name: sinceParameter, value: since)]).string
-    }
-
-    /// `/transactions?account_id=<id>&filter_label=<label>` (View transactions).
-    public static func transactionsLink(_ account: OpenAPI.Account) -> String {
-        NativeRoute(
-            path: TransactionsRoutes.path,
-            query: [
-                URLQueryItem(name: "account_id", value: String(account.id.rawValue)),
-                URLQueryItem(name: "filter_label", value: AccountKinds.label(account)),
-            ]
-        ).string
+    /// View transactions: `account_id=<id>&filter_label=<label>`.
+    public static func transactionsFilters(_ account: OpenAPI.Account) -> TransactionFilters {
+        var filters = TransactionFilters()
+        filters.accountId = account.id
+        filters.filterLabel = AccountKinds.label(account)
+        return filters
     }
 }
 

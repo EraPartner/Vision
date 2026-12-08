@@ -44,8 +44,8 @@ public final class NativeShellModel {
     /// The destination and overlay on screen (ADR-278).
     public private(set) var link: DestinationURL.Link = NativeNavigationHistory.home
     public var destination: Destination { link.destination }
-    /// Transitional: the link's canonical spelling, for screens that still read query text.
-    public private(set) var route: NativeRoute = .home
+    /// The canonical path of the destination, without its state.
+    public var path: String { DestinationURL.path(of: destination) }
     public private(set) var settings: NativeAppSettings = .defaults
     /// `false` until `app_settings` has been read once; native screens wait for it.
     public private(set) var settingsLoaded = false
@@ -236,7 +236,6 @@ public final class NativeShellModel {
         self.nativeIntentLease = attachment.lease
         self.nativeNavigation = attachment.history
         self.link = attachment.history.link
-        self.route = Self.route(of: attachment.history.link)
         self.hiddenSections = hiddenSections ?? Self.defaultHiddenSections
         self.loadSettings = loadSettings
         self.saveHiddenSections = saveHiddenSections
@@ -302,13 +301,6 @@ public final class NativeShellModel {
 
     // MARK: Route
 
-    /// The transitional query-text spelling of a link.
-    static func route(of link: DestinationURL.Link) -> NativeRoute {
-        let raw = DestinationURL.encode(link)
-        let parts = raw.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-        let query = parts.count > 1 ? NativeRoute.parseQuery(String(parts[1])) : []
-        return NativeRoute(path: String(parts[0]), query: query)
-    }
 
     private var isPresentingReportLink: Bool { link.showsReport }
 
@@ -377,40 +369,40 @@ public final class NativeShellModel {
 
     /// The URL of the sidebar row to highlight.
     public var selectedItemURL: String? {
-        NavigationRegistry.matchItem(path: route.path)?.url
+        NavigationRegistry.matchItem(path: path)?.url
     }
 
     /// Settings and global overlays cover the native view of the route they are shown over.
     public func isTemporarilyCovered(_ path: String) -> Bool {
-        route.path == path
+        self.path == path
             && (isPresentingNativeOverlay || settingsSection != nil)
     }
 
     private func applyRouteChange(_ nextLink: DestinationURL.Link) {
-        let next = Self.route(of: nextLink)
-        let pathChanged = next.path != route.path
-        if next.path != TransactionsRoutes.path {
+        let next = nextLink.destination
+        let nextPath = DestinationURL.path(of: next)
+        let pathChanged = !next.isSameScreen(as: destination)
+        if nextPath != TransactionsRoutes.path {
             nativeIntents.cancelNewTransaction(for: nativeIntentLease)
         }
         if pathChanged {
             nativeIntentConsumer = nil
             reports?.didLeavePage()
-            if route.path == TransactionsRoutes.path { transactions.didLeavePage() }
-            let leaving = route.screen
+            let leaving = destination.screen
+            if leaving == .transactions { transactions.didLeavePage() }
             if leaving == .statistics { statistics?.model.didLeavePage() }
             if leaving == .analysis { analysis?.didDisappear() }
-            research?.didDisappear(route: route)
+            research?.didDisappear(screen: leaving)
             if leaving == .researchForecast { researchForecast?.didDisappear() }
             if leaving == .researchChartBuilder { researchChartBuilder?.didDisappear() }
             if leaving == .researchDossiers { researchDossiers?.didDisappear() }
             if leaving == .aiChat { aiChat?.didDisappear() }
-            if leaving == .researchMarketLookup { removeLeaveGuard(id: route.path) }
+            if leaving == .researchMarketLookup { removeLeaveGuard(id: path) }
         }
         link = nextLink
-        route = next
         if let reports {
-            if nextLink.showsReport, let type = Self.reportType(for: next.path) {
-                if !reports.isPresented { reports.configure(type: type, origin: next.string) }
+            if nextLink.showsReport, let type = Self.reportType(for: next) {
+                if !reports.isPresented { reports.configure(type: type, origin: DestinationURL.encode(next)) }
             } else if reports.isPresented {
                 reports.didDisappear()
             }
@@ -418,21 +410,21 @@ public final class NativeShellModel {
         if pathChanged { leaveConfirmation = nil }
         if case .tableEditor(let table) = nextLink.destination { admin.database.routeDidChange(table: table) }
         else { admin.database.routeDidChange(table: nil) }
-        if let section = NavigationRegistry.matchSection(path: next.path), hiddenSections[section] == true {
+        if let section = NavigationRegistry.matchSection(path: nextPath), hiddenSections[section] == true {
             // Landing inside a hidden section shows it for good, like the web sidebar.
             setSection(section, expanded: true)
         }
         // Another page may have changed `app_settings` (admin mode, formats).
         if pathChanged { reloadSettings() }
-        if pathChanged && next.path == InsightsRoutes.home { home?.invalidate() }
-        if pathChanged && next.path == InsightsRoutes.statistics { statistics?.model.invalidate() }
         let entering = next.screen
+        if pathChanged && entering == .home { home?.invalidate() }
+        if pathChanged && entering == .statistics { statistics?.model.invalidate() }
         if pathChanged && entering == .tax { tax?.invalidate() }
         if pathChanged && entering == .portfolioTax { tax?.invalidate() }
-        if pathChanged && (next.path == NativeScreen.portfolio.path || next.path.hasPrefix("/portfolio/")) {
+        if pathChanged && (nextPath == NativeScreen.portfolio.path || nextPath.hasPrefix("/portfolio/")) {
             portfolio?.invalidate()
         }
-        if pathChanged && next.path.hasPrefix(NativeScreen.portfolioImport.path) { portfolioImports?.invalidate() }
+        if pathChanged && nextPath.hasPrefix(NativeScreen.portfolioImport.path) { portfolioImports?.invalidate() }
         if pathChanged && entering == .analysis { analysis?.invalidate() }
         if pathChanged && entering == .analysisMonitors { analysisMonitors?.invalidate() }
     }
@@ -713,24 +705,27 @@ public final class NativeShellModel {
         portfolio?.dataDidChange()
         transactions.invalidate()
         accounts.invalidate()
-        let currentRoute = route
+        let current = link
         let currentSettings = settings
         guard case .native(let screen) = detail else { return }
         switch screen {
         case .home:
-            await home?.appear(settings: currentSettings, route: currentRoute, force: true)
+            guard case .home(let forecast) = current.destination else { return }
+            await home?.appear(settings: currentSettings, forecast: forecast, force: true)
         case .statistics:
-            await statistics?.model.appear(settings: currentSettings, route: currentRoute, force: true)
-            if route == currentRoute { await statistics?.digest.load(force: true) }
+            guard case .statistics(let tab, let window) = current.destination else { return }
+            await statistics?.model.appear(settings: currentSettings, tab: tab, window: window, force: true)
+            if link == current { await statistics?.digest.load(force: true) }
         case .transactions:
             await transactions.reload()
         case .accounts:
             await accounts.load(force: true)
-            if route == currentRoute { await accounts.loadPortfolio(force: true) }
+            if link == current { await accounts.loadPortfolio(force: true) }
         case .accountDetail:
             await accounts.load(force: true)
         case .tax:
-            _ = await tax?.loadRoute(route: currentRoute, currency: TaxScreens.currency, force: true)
+            guard case .tax(let year) = current.destination else { return }
+            _ = await tax?.loadYear(requested: year, currency: TaxScreens.currency, force: true)
         case .researchForecast:
             researchForecast?.configure(settings: currentSettings)
             await researchForecast?.load(force: true)
@@ -769,18 +764,6 @@ public final class NativeShellModel {
         let outcome = history.confirmPending(adminMode: nativeAdminMode)
         nativeNavigation = history
         applyNativeNavigation(outcome)
-    }
-
-    /// `setSearchParams(..., { replace: true })` for the current route; `nil` deletes the
-    /// parameter (`useSearchParamState` writing a default value).
-    /// Transitional, for screens that still write query text: the codec decodes the result.
-    public func replaceQuery(_ name: String, with value: String?) {
-        replace(with: (value.map { route.setting(name, to: $0) } ?? route.removing(name)).string)
-    }
-
-    /// Transitional: a whole new query for the current screen (the sort pair, written together).
-    public func replaceQuery(_ query: [URLQueryItem]) {
-        replace(with: NativeRoute(path: route.path, query: query).string)
     }
 
     public func openSettings() {
@@ -844,7 +827,7 @@ public final class NativeShellModel {
     public func activatePaletteAction(_ action: NativeCommandPaletteAction) {
         guard !isReloadingGraph, nativeSettings?.isSuspendedForRestore != true else { return }
         switch action {
-        case .navigate(let route): navigate(to: route.string)
+        case .navigate(let destination): navigate(to: destination)
         case .newTransaction:
             if !newTransaction() { navigate(to: TransactionsRoutes.newTransactionRoute) }
         case .theme(let mode): nativeSettings?.updateTheme(["mode": .string(mode)])
@@ -859,13 +842,11 @@ public final class NativeShellModel {
             }
         }
     }
-    private static func reportType(for path: String) -> NativeReportType? {
-        switch NativeScreen.screen(forPath: path) {
-        case .statistics: return .financial
-        case .tax: return .tax
-        case .portfolio, .netWorth, .portfolioHoldings: return .portfolio
-        default: return nil
-        }
+    private static func reportType(for destination: Destination) -> NativeReportType? {
+        if case .statistics = destination { return .financial }
+        if case .tax = destination { return .tax }
+        if destination.hasReport { return .portfolio }
+        return nil
     }
 
     /// ⌘[ and ⌘]: Back and Forward through the section history.
@@ -882,7 +863,7 @@ public final class NativeShellModel {
             return true
         }
         switch shortcuts.handle(
-            key: key, command: command, control: control, option: option, shift: shift, path: route.path,
+            key: key, command: command, control: control, option: option, shift: shift, path: path,
             typing: typing, now: now)
         {
         case .ignored:
@@ -922,7 +903,7 @@ public final class NativeShellModel {
     public func isSectionExpanded(_ section: NavSection) -> Bool {
         guard section.collapsible else { return true }
         if hiddenSections[section.id] != true { return true }
-        return section.items.contains { $0.isActive(path: route.path) }
+        return section.items.contains { $0.isActive(path: path) }
     }
 
     public func setSection(_ id: NavSectionID, expanded: Bool) {
@@ -989,10 +970,9 @@ public final class NativeShellModel {
     /// The first settings answer starts Home's fetch at once instead of when the page's first layout
     /// runs its `.task`; the page's own call then joins the request in flight.
     private func prefetchHome() {
-        guard route.screen == .home, let home else { return }
+        guard case .home(let forecast) = destination, let home else { return }
         let settings = settings
-        let route = route
-        Task { await home.appear(settings: settings, route: route) }
+        Task { await home.appear(settings: settings, forecast: forecast) }
     }
 
     /// Server-owned projections read persisted Settings. Retire only their actual

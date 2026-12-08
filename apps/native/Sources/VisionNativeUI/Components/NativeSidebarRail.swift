@@ -121,7 +121,7 @@ struct NativeSidebarRail: View {
             symbol: item.symbol, label: title, tooltip: tooltip, isActive: model.selectedItemURL == item.url,
             badge: item.badge.map { model.badgeCount($0) } ?? 0, badgeLabel: model.sidebarBadgeLabel(item)
         ) {
-            if item.url != model.route.path { model.navigate(to: item.url) }
+            if item.url != model.path { model.navigate(to: item.url) }
         }
     }
 

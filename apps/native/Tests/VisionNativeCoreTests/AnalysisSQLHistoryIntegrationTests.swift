@@ -15,7 +15,7 @@ struct AnalysisSQLHistoryIntegrationTests {
         let screens = AnalysisScreens(client: client, sqlRead: { persisted }, sqlWrite: { persisted = $0 })
         let shell = NativeShellModelTests().makeModel(
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(), analysis: screens)
-        let route = try #require(NativeRoute("/analysis?savedAnalysis=invalid"))
+        let route = try #require(DestinationURL.Link(raw: "/analysis?savedAnalysis=invalid"))
         shell.show(route)
         await shell.settingsSettled()
         #expect(shell.detail == .native(.analysis))

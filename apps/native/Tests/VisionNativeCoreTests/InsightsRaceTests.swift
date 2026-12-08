@@ -26,7 +26,7 @@ struct InsightsRaceTests {
         let service = RaceHomeService()
         await service.pauseNextWidgetRead()
         let home = HomeModel(service: service)
-        let loading = Task { await home.appear(settings: .defaults, route: .home) }
+        let loading = Task { await home.appear(settings: .defaults, forecast: .init()) }
         await service.waitForWidgetRead()
         for _ in 0..<1000 where home.monthly == nil { await Task.yield() }
         #expect(home.monthly != nil)
@@ -40,7 +40,7 @@ struct InsightsRaceTests {
     @Test func recentCardIsPendingUntilItsRowsAnswer() async {
         let home = HomeModel(service: RaceHomeService())
         #expect(home.isRecentPending)
-        await home.appear(settings: .defaults, route: .home)
+        await home.appear(settings: .defaults, forecast: .init())
         #expect(!home.isRecentPending)
     }
     @Test func yearlyCategoryBarsTakeMagnitudeAfterSignedMonthsAreBucketed() throws {
@@ -69,9 +69,9 @@ struct InsightsRaceTests {
         let nextId = screen == .home ? "attention" : "netTrend"
         @MainActor func load() async {
             if screen == .home {
-                await home.appear(settings: .defaults, route: NativeRoute("/")!, force: true)
+                await home.appear(settings: .defaults, forecast: .init(), force: true)
             } else {
-                await statistics.appear(settings: .defaults, route: NativeRoute("/statistics")!, force: true)
+                await statistics.appear(settings: .defaults, link: "/statistics", force: true)
             }
         }
         @MainActor func set(_ id: String) async {

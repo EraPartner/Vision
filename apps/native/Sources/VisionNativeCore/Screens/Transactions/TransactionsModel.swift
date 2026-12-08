@@ -251,24 +251,26 @@ public final class TransactionsModel {
 
     // MARK: Route
 
-    /// The filters of the route the screen shows.
-    public var filters: TransactionFilters {
-        shell.map { TransactionFilters(route: $0.route) } ?? TransactionFilters()
+    /// The destination's state while the page shows.
+    private var state: Destination.Transactions? {
+        guard case .transactions(let state)? = shell?.destination else { return nil }
+        return state
     }
 
-    /// The URL's sort.
-    public var sort: LocalTableSort? {
-        shell.flatMap { TransactionsRoutes.sort(in: $0.route) }
-    }
+    /// The filters of the destination the screen shows.
+    public var filters: TransactionFilters { state?.filters ?? TransactionFilters() }
 
-    /// The route moved (or the screen appeared): a palette search lands in the search field,
-    /// `new=1` and `id` are handled and removed with replace, and the list loads for the
-    /// filters, search, sort, Show excluded and page size.
+    /// The destination's sort.
+    public var sort: LocalTableSort? { state?.sort }
+
+    /// The destination moved (or the screen appeared): a palette search lands in the search
+    /// field, the one-shot Add sheet and selection are handled and dropped with replace, and the
+    /// list loads for the filters, search, sort, Show excluded and page size.
     public func sync() async {
-        guard let shell, shell.route.path == TransactionsRoutes.path else { return }
+        guard let shell, var next = state else { return }
         releaseTask?.cancel()
         releaseTask = nil
-        let param = shell.route.value(TransactionsRoutes.searchParameter)
+        let param = next.search.isEmpty ? nil : next.search
         if param != lastSearchParam {
             lastSearchParam = param
             if let param {
@@ -276,70 +278,83 @@ public final class TransactionsModel {
                 search = param
             }
         }
-        if TransactionsRoutes.wantsNewTransaction(shell.route) {
+        let consumesIntent = next.opensNewTransaction || next.selection != nil
+        if next.opensNewTransaction {
             requestAdd()
-            shell.replaceQuery(TransactionsRoutes.newParameter, with: nil)
+            next.opensNewTransaction = false
         }
-        if shell.route.value(TransactionsRoutes.selectParameter) != nil {
-            if let id = TransactionsRoutes.selectedId(shell.route) { select(id) }
-            shell.replaceQuery(TransactionsRoutes.selectParameter, with: nil)
+        if let id = next.selection {
+            select(id)
+            next.selection = nil
         }
+        if consumesIntent { shell.replace(with: .transactions(next)) }
         await load(currentQuery())
         await loadBannerRecipient()
     }
 
     private func currentQuery() -> TransactionListQuery {
-        let route = shell?.route ?? NativeRoute(path: TransactionsRoutes.path)
         let pageSize = settings.defaultPageSize > 0 ? settings.defaultPageSize : 50
         return TransactionListQuery(
-            filters: TransactionFilters(route: route), search: search, sort: TransactionsRoutes.sort(in: route),
-            includeExcluded: showAll, pageSize: pageSize)
+            filters: filters, search: search, sort: sort, includeExcluded: showAll, pageSize: pageSize)
     }
 
-    /// A filter control's new route: pushed like `setSearchParams`.
-    public func apply(_ route: NativeRoute) {
-        shell?.navigate(to: route.string)
+    /// A filter control's change: the new filter set is pushed like `setSearchParams`; the
+    /// search and the sort stay.
+    private func applyFilters(_ change: (inout TransactionFilters) -> Void) {
+        var next = state ?? Destination.Transactions()
+        change(&next.filters)
+        shell?.navigate(to: .transactions(next))
     }
 
-    private var route: NativeRoute { shell?.route ?? NativeRoute(path: TransactionsRoutes.path) }
-
+    /// `handleAccountFilterChange`: the account and its label, or neither.
     public func setAccountFilter(_ account: OpenAPI.Account?) {
-        var selection: (id: AccountID, label: String)?
-        if let account { selection = (id: account.id, label: Self.accountLabel(account)) }
-        apply(TransactionsRoutes.route(route, account: selection))
+        applyFilters { filters in
+            filters.accountId = account?.id
+            filters.filterLabel = account.map(Self.accountLabel)
+        }
     }
 
+    /// `handleCategoryFilterChange`: a subtree filter always goes; the category and its label
+    /// are set, or both go.
     public func setCategoryFilter(_ id: CategoryID?) {
-        var selection: (id: CategoryID, label: String)?
-        if let id, let label = pickers.categoryLabel(id) { selection = (id: id, label: label) }
-        apply(TransactionsRoutes.route(route, category: selection))
+        let label = id.flatMap { pickers.categoryLabel($0) }
+        applyFilters { filters in
+            filters.categoryIds = nil
+            filters.categoryId = label == nil ? nil : id
+            filters.filterLabel = label
+        }
     }
 
+    /// `handleDatePresetChange`.
     public func setDatePreset(_ preset: TransactionDatePreset) {
-        apply(TransactionsRoutes.route(route, datePreset: preset, today: today, calendar: calendar))
+        let range = preset.range(today: today, calendar: calendar)
+        applyFilters { filters in
+            filters.startDate = range.flatMap { CalendarDay($0.start) }
+            filters.endDate = range.flatMap { CalendarDay($0.end) }
+        }
     }
 
     public func setType(_ type: TransactionTypeFilter?) {
-        apply(TransactionsRoutes.route(route, type: type))
+        applyFilters { $0.transactionType = type }
     }
 
     public func setNeedsCategory(_ on: Bool) {
-        apply(TransactionsRoutes.route(route, needsCategory: on))
+        applyFilters { $0.uncategorised = on }
     }
 
     /// A search suggestion: its parameters merge into the filter set.
     public func applyQuickFilter(_ parameters: [QuickFilterParameter]) {
-        apply(TransactionsRoutes.route(route, applying: parameters))
+        applyFilters { $0 = DestinationURL.applying(parameters, to: $0) }
     }
 
     /// The banner's clear: every filter goes, the sort stays.
     public func clearFilters() {
-        apply(TransactionsRoutes.clearingFilters(route))
+        shell?.navigate(to: .transactions((state ?? Destination.Transactions()).clearingFilters))
     }
 
     /// The banner's tag clear.
     public func clearTags() {
-        apply(route.removing(TransactionsRoutes.tagsParameter))
+        applyFilters { $0.tags = nil }
     }
 
     /// The account's label: its display name, else its name.
@@ -385,8 +400,9 @@ public final class TransactionsModel {
         search = searchText
         let value = search.isEmpty ? nil : search
         lastSearchParam = value
-        if let shell, shell.route.value(TransactionsRoutes.searchParameter) != value {
-            shell.replaceQuery(TransactionsRoutes.searchParameter, with: value)
+        if var next = state, next.search != search {
+            next.search = search
+            shell?.replace(with: .transactions(next))
         }
         await load(currentQuery())
     }
@@ -399,9 +415,9 @@ public final class TransactionsModel {
 
     /// A header click: none → ascending → descending → none, written with replace.
     public func toggleSort(_ column: TransactionColumn) async {
-        guard column.sortable, let shell else { return }
-        let next = TransactionsRoutes.route(shell.route, sortedBy: LocalTableSort.cycled(sort, key: column.rawValue))
-        shell.replaceQuery(next.query)
+        guard column.sortable, var next = state else { return }
+        next.sort = LocalTableSort.cycled(sort, key: column.rawValue)
+        shell?.replace(with: .transactions(next))
         await load(currentQuery())
     }
 
@@ -409,8 +425,9 @@ public final class TransactionsModel {
     public func clearAll() async {
         columnFilters.removeAll()
         searchText = ""
-        if let shell, sort != nil {
-            shell.replaceQuery(TransactionsRoutes.route(shell.route, sortedBy: nil).query)
+        if var next = state, next.sort != nil {
+            next.sort = nil
+            shell?.replace(with: .transactions(next))
         }
         if search.isEmpty {
             await load(currentQuery())
@@ -518,7 +535,7 @@ public final class TransactionsModel {
 
     private func releaseRows() {
         releaseTask = nil
-        guard shell?.route.path != TransactionsRoutes.path, rows != nil, inFlight == nil, !isFetchingMore,
+        guard state == nil, rows != nil, inFlight == nil, !isFetchingMore,
             updatesInFlight == 0, !deletePending, deferredDeletes.isEmpty
         else { return }
         listVersion += 1
@@ -1072,7 +1089,10 @@ public final class TransactionsModel {
         searchText = ""
         search = ""
         lastSearchParam = nil
-        apply(TransactionsRoutes.showingAll(from: recipientId, name: row.recipient(labels)))
+        var filters = TransactionFilters()
+        filters.recipientId = recipientId
+        filters.filterLabel = row.recipient(labels)
+        shell?.navigate(to: .transactions(.init(filters: filters)))
     }
 
     /// Delete…: asks first.
@@ -1288,7 +1308,7 @@ public final class TransactionsModel {
 
     /// Edit rule…: `/recipients`.
     public func editRule() {
-        shell?.navigate(to: "/recipients")
+        shell?.navigate(to: .recipients(.init()))
     }
 
     /// The attachment delete failed: the page's toast.

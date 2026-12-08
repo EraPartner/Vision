@@ -73,7 +73,7 @@ public struct PerfRunSettings: Equatable, Sendable {
 
 /// The pages and dwell times of scripts/mac-baseline.ts (`DEFAULT_PAGES`).
 public enum PerfRunScript {
-    public static let pages: [NativeRoute.Destination] = [
+    public static let pages: [NavigationRegistry.Page] = [
         .home, .transactions, .accounts, .statistics, .plannedPayments, .portfolio,
     ]
     /// Passes over `pages` in the page-switch phase.
@@ -86,7 +86,7 @@ public enum PerfRunScript {
     public static let sustainedOtherPages = 3
 
     /// The pages a sustained cycle visits after the ledger scroll.
-    public static func sustainedPages() -> [NativeRoute.Destination] {
+    public static func sustainedPages() -> [NavigationRegistry.Page] {
         Array(pages.filter { $0 != .transactions }.prefix(sustainedOtherPages))
     }
 }

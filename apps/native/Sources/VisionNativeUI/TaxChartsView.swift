@@ -155,7 +155,7 @@ struct TaxTrendStripView: View {
                 ) {
                     ForEach(years, id: \.year) { year in
                         Button {
-                            shell.replaceQuery("year", with: String(year.year))
+                            shell.replace(with: .tax(year: year.year))
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {

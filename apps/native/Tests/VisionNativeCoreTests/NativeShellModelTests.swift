@@ -197,7 +197,7 @@ final class ShellRecorder {
         let client = APIClient(baseURL: { nil })
         let model = makeModel(
             recorder: recorder, nativeSettings: NativeSettingsModel(client: client), commandPalette: makePalette())
-        let route = try #require(NativeRoute("/planned?settings=general&unrelated=keep"))
+        let route: DestinationURL.Link = "/planned?settings=general&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
         #expect(model.detail == .native(.plannedPayments) && model.nativeOverlayKind == .settings)
@@ -224,28 +224,28 @@ final class ShellRecorder {
             callbacks: NativeReportCallbacks(
                 preferences: { .init() }, theme: { .object([:]) }, save: { _, _ in true }, close: {}, notice: { _ in }))
         let model = makeModel(recorder: ShellRecorder(), reports: report)
-        model.show(try #require(NativeRoute("/planned?unrelated=keep")))
+        model.show("/planned?unrelated=keep")
         await model.settingsSettled()
-        model.show(try #require(NativeRoute("/tax?year=2020&export=pdf&unrelated=keep")))
+        model.show("/tax?year=2020&export=pdf&unrelated=keep")
         #expect(report.isPresented && report.type == .tax)
         #expect(report.periodPreset == .rolling12)
         report.setType(.portfolio)
         report.periodPreset = .year
         report.customYear = "2014"
         report.currency = "JPY"
-        model.show(try #require(NativeRoute("/tax?year=2020&export=pdf&unrelated=keep")))
+        model.show("/tax?year=2020&export=pdf&unrelated=keep")
         #expect(report.type == .portfolio && report.customYear == "2014" && report.currency == "JPY")
         model.closeReport()
         #expect(!report.isPresented)
         #expect(model.link == "/tax?year=2020&unrelated=keep")
-        model.show(try #require(NativeRoute("/tax?year=2020&export=pdf&unrelated=keep")))
+        model.show("/tax?year=2020&export=pdf&unrelated=keep")
         #expect(report.type == .portfolio && report.periodPreset == .year && report.currency == "JPY")
         // Leaving the page retires the report's choices; an unknown link no longer leaves it (ADR-278).
-        model.show(try #require(NativeRoute("/unknown?unrelated=keep")))
+        model.show("/unknown?unrelated=keep")
         #expect(model.link == "/tax?year=2020&export=pdf")
-        model.show(try #require(NativeRoute("/planned?unrelated=keep")))
+        model.show("/planned?unrelated=keep")
         #expect(model.detail == .native(.plannedPayments))
-        model.show(try #require(NativeRoute("/tax?export=pdf")))
+        model.show("/tax?export=pdf")
         #expect(report.type == .tax && report.periodPreset == .rolling12)
     }
 
@@ -273,11 +273,11 @@ final class ShellRecorder {
 
     @Test func theStatisticsReportOpensOnTheSameRouteAndKeepsTheTab() throws {
         let model = makeModel(recorder: ShellRecorder())
-        model.show(try #require(NativeRoute("/statistics?tab=yearly&window=all")))
+        model.show("/statistics?tab=yearly&window=all")
         model.openStatisticsReport()
         #expect(model.link == "/statistics?tab=yearly&window=all&export=pdf")
         model.replaceQuery("export", with: nil)
-        #expect(model.route.value("tab") == "yearly" && model.route.value("export") == nil)
+        #expect(model.link.value("tab") == "yearly" && model.link.value("export") == nil)
     }
 
     @Test func repeatedSettingsReadsRefreshNativePagesEvenWhenFormatsStayTheSame() {
@@ -291,7 +291,7 @@ final class ShellRecorder {
     @Test func nativeSettingsSectionChangesPreserveTheRouteAndCloseThroughHistory() async throws {
         let preferences = NativeSettingsModel(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), nativeSettings: preferences)
-        let route = try #require(NativeRoute("/planned?settings=general&unrelated=keep"))
+        let route: DestinationURL.Link = "/planned?settings=general&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
         #expect(model.isPresentingNativeSettings && model.detail == .native(.plannedPayments))
@@ -319,11 +319,11 @@ final class ShellRecorder {
 
     @Test func theTaxReportOpensOnTheSameRouteAndKeepsTheYear() throws {
         let model = makeModel(recorder: ShellRecorder())
-        model.show(try #require(NativeRoute("/tax?year=2024")))
+        model.show("/tax?year=2024")
         model.openTaxReport()
         #expect(model.link == "/tax?year=2024&export=pdf")
         model.replaceQuery("export", with: nil)
-        #expect(model.route.value("year") == "2024" && model.route.value("export") == nil)
+        #expect(model.link.value("year") == "2024" && model.link.value("export") == nil)
         #expect(NativeScreen.screen(forPath: "/tax") == .tax)
     }
 
@@ -334,16 +334,16 @@ final class ShellRecorder {
     func portfolioReportPreservesItsOriginAndQueryAndReturnsToNative(path: String) async throws {
         let screens = PortfolioScreens(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), portfolio: screens)
-        let original = try #require(NativeRoute(path + "?period=1y&fx_neutral=true"))
+        let original = try #require(DestinationURL.decode(path + "?period=1y&fx_neutral=true"))
         model.show(original)
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
         model.openPortfolioReport()
-        #expect(model.route == original.setting("export", to: "pdf"))
+        #expect(model.link == DestinationURL.decode(path + "?period=1y&fx_neutral=true&export=pdf"))
         model.replaceQuery("export", with: nil)
-        #expect(model.route == original)
+        #expect(model.link == original)
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
-        #expect(model.route.value("period") == "1y" && model.route.value("fx_neutral") == "true")
+        #expect(model.link.value("period") == "1y" && model.link.value("fx_neutral") == "true")
     }
 
     @Test(arguments: [
@@ -356,17 +356,17 @@ final class ShellRecorder {
             portfolio: PortfolioScreens(client: client),
             portfolioImports: PortfolioImportScreens(service: PortfolioImportClientService(client: client)),
             tax: TaxScreens(client: client))
-        model.show(try #require(NativeRoute(path + "?year=2024")))
+        model.show(try #require(DestinationURL.decode(path + "?year=2024")))
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
-        #expect(model.route.value("year") == "2024")
+        #expect(model.link.value("year") == "2024")
     }
 
     @Test func portfolioTaxHasNoPortfolioPDFAction() async throws {
         let client = APIClient(baseURL: { nil })
         let model = makeModel(
             recorder: ShellRecorder(), portfolio: PortfolioScreens(client: client), tax: TaxScreens(client: client))
-        model.show(try #require(NativeRoute("/portfolio/tax?year=2024")))
+        model.show("/portfolio/tax?year=2024")
         await model.settingsSettled()
         let location = model.link
         model.openPortfolioReport()
@@ -380,13 +380,13 @@ final class ShellRecorder {
         let model = makeModel(
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(),
             analysis: AnalysisScreens(client: client), analysisMonitors: AnalysisMonitorsModel(service: client))
-        model.show(try #require(NativeRoute(path + "?savedAnalysis=synthetic")))
+        model.show(try #require(DestinationURL.decode(path + "?savedAnalysis=synthetic")))
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
-        #expect(model.route.value("savedAnalysis") == "synthetic")
+        #expect(model.link.value("savedAnalysis") == "synthetic")
 
         let omitted = makeModel(settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder())
-        omitted.show(try #require(NativeRoute(path)))
+        omitted.show(try #require(DestinationURL.decode(path)))
         await omitted.settingsSettled()
         #expect(omitted.detail == .unavailable)
     }
@@ -403,7 +403,7 @@ final class ShellRecorder {
             research: ResearchScreens(client: client), researchForecast: ResearchForecastScreens(client: client),
             researchChartBuilder: ResearchChartBuilderModel(client: client, store: ResearchChartLayoutMemoryStore()),
             researchDossiers: ResearchDossiersModel(client: client), aiChat: AIChatScreens(client: client))
-        let route = try #require(NativeRoute(path + "?symbol=AAPL&symbol=MSFT&tab=analyst&unrelated=keep"))
+        let route = try #require(DestinationURL.decode(path + "?symbol=AAPL&symbol=MSFT&tab=analyst&unrelated=keep"))
         model.show(route)
         await model.settingsSettled()
         #expect(model.detail == .native(try #require(NativeScreen.screen(forPath: path))))
@@ -419,10 +419,10 @@ final class ShellRecorder {
     @Test func coveredAIKeepsBothWorkflowDraftsAndActualExitRetiresPageState() async throws {
         let screens = AIChatScreens(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), aiChat: screens)
-        let route = try #require(NativeRoute("/ai-chat?mode=investigation&unrelated=keep"))
+        let route: DestinationURL.Link = "/ai-chat?mode=investigation&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
-        await screens.didAppear(route: route)
+        await screens.didAppear(route.destination)
         let retainedStreams = screens.chat.streams
         screens.chat.draft = "Synthetic unsent chat"
         screens.investigation.question = "Synthetic investigation"
@@ -430,7 +430,7 @@ final class ShellRecorder {
         #expect(model.isTemporarilyCovered(route.path))
         #expect(screens.chat.draft == "Synthetic unsent chat")
         #expect(screens.investigation.question == "Synthetic investigation")
-        model.show(NativeRoute(path: "/research/dossiers"))
+        model.show("/research/dossiers")
         #expect(screens.chat.draft.isEmpty)
         #expect(screens.investigation.question.isEmpty)
         #expect(screens.chat.streams === retainedStreams)
@@ -439,10 +439,10 @@ final class ShellRecorder {
     @Test func coveredDossierRetainsItsEditorWithoutAddingARouteLeaveGuard() async throws {
         let dossiers = ResearchDossiersModel(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), researchDossiers: dossiers)
-        let route = NativeRoute(path: "/research/dossiers")
+        let route: DestinationURL.Link = "/research/dossiers"
         model.show(route)
         await model.settingsSettled()
-        await dossiers.didAppear(route: route)
+        await dossiers.didAppear()
         dossiers.requestNew()
         dossiers.draft?.title = "Synthetic draft"
         #expect(dossiers.hasUnsavedChanges)
@@ -450,7 +450,7 @@ final class ShellRecorder {
         model.openSettings()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(dossiers.draft?.title == "Synthetic draft")
-        model.show(NativeRoute(path: "/ai-chat"))
+        model.show("/ai-chat")
         #expect(dossiers.draft == nil)
         #expect(!model.hasGuardedUnsavedChanges)
     }
@@ -458,15 +458,15 @@ final class ShellRecorder {
     @Test func coveredForecastRetainsInputsAndActualRouteExitResetsTheVisit() async throws {
         let screens = ResearchForecastScreens(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), researchForecast: screens)
-        let route = NativeRoute(path: "/research/forecast")
+        let route: DestinationURL.Link = "/research/forecast"
         model.show(route)
         await model.settingsSettled()
-        await screens.didAppear(route: route)
+        await screens.didAppear()
         screens.model.contributionText = "250"
         model.openSettings()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(screens.model.contributionText == "250")
-        model.show(NativeRoute(path: "/research/charts"))
+        model.show("/research/charts")
         #expect(screens.model.contributionText.isEmpty)
         #expect(!model.isTemporarilyCovered(route.path))
     }
@@ -475,11 +475,12 @@ final class ShellRecorder {
         let charts = ResearchChartBuilderModel(
             client: APIClient(baseURL: { nil }), store: ResearchChartLayoutMemoryStore())
         let model = makeModel(recorder: ShellRecorder(), researchChartBuilder: charts)
-        let route = try #require(NativeRoute("/research/charts?chart=invalid&unrelated=keep"))
+        let route: DestinationURL.Link = "/research/charts?chart=invalid&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
-        charts.didReplaceRoute = { model.replaceQuery($0.query) }
-        await charts.load(route: route)
+        charts.didReplaceDestination = { model.replace(with: $0) }
+        guard case .researchChartBuilder(let shared) = route.destination else { Issue.record("not a chart link"); return }
+        await charts.load(sharedChart: shared)
         #expect(model.link == "/research/charts?unrelated=keep")
         charts.addSeries(symbol: "AAPL")
         await charts.flushStorage()
@@ -487,7 +488,7 @@ final class ShellRecorder {
         model.openSettings()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(charts.state == savedState)
-        model.show(NativeRoute(path: "/research"))
+        model.show("/research")
         #expect(charts.state == savedState)
         #expect(!charts.isSearchOpen)
     }
@@ -495,10 +496,10 @@ final class ShellRecorder {
     @Test func settingsAndPaletteCoveragePreserveAnalysisDraftUntilARealRouteExit() async throws {
         let screens = AnalysisScreens(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), analysis: screens, commandPalette: makePalette())
-        let route = try #require(NativeRoute("/analysis"))
+        let route: DestinationURL.Link = "/analysis"
         model.show(route)
         await model.settingsSettled()
-        await screens.didAppear(route: route)
+        await screens.didAppear(route.destination)
         screens.workspace.name = "Synthetic unsaved query"
         model.openSettings()
         #expect(model.isTemporarilyCovered("/analysis"))
@@ -509,17 +510,17 @@ final class ShellRecorder {
         #expect(model.handleKey("k", command: true))
         #expect(model.isTemporarilyCovered("/analysis"))
         await model.closeNativeOverlay()
-        model.show(try #require(NativeRoute("/research")))
+        model.show("/research")
         #expect(screens.workspace.name.isEmpty)
     }
 
     @Test func coveredLookupRetainsItsDirtyGuardAndLeavingRetiresTheVisit() async throws {
         let screens = ResearchScreens(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), research: screens)
-        let route = try #require(NativeRoute("/research/market"))
+        let route: DestinationURL.Link = "/research/market"
         model.show(route)
         await model.settingsSettled()
-        await screens.didAppear(route: route)
+        await screens.didAppear(route.destination)
         screens.lookup.action.investment.name = "Synthetic unsaved holding"
         model.setLeaveGuard(
             NativeLeaveGuard(
@@ -532,9 +533,9 @@ final class ShellRecorder {
         model.closeSettings()
         // The guard holds the navigation until the user leaves.
         model.navigate(to: "/research/watchlist")
-        #expect(model.leaveConfirmation?.path == "/research/watchlist" && model.route.path == route.path)
+        #expect(model.leaveConfirmation?.path == "/research/watchlist" && model.link.path == route.path)
         model.leavePage()
-        #expect(model.route.path == "/research/watchlist")
+        #expect(model.link.path == "/research/watchlist")
         #expect(!model.hasGuardedUnsavedChanges)
         #expect(!screens.lookup.action.isDirty)
         #expect(!model.isTemporarilyCovered(route.path))
@@ -542,7 +543,7 @@ final class ShellRecorder {
 
     @Test func theExchangeRatesScreenIsNativeOnlyInAdminMode() async throws {
         let model = makeModel(recorder: ShellRecorder())
-        model.show(try #require(NativeRoute("/admin/exchange-rates")))
+        model.show("/admin/exchange-rates")
         // Settings are not known yet: the admin route waits instead of showing.
         #expect(model.detail == .loading)
         await model.settingsSettled()
@@ -554,30 +555,30 @@ final class ShellRecorder {
 
     @Test func withoutAdminModeAnAdminRouteRedirectsHome() async throws {
         let model = makeModel(settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder())
-        model.show(try #require(NativeRoute("/admin/exchange-rates?tab=fallback")))
+        model.show("/admin/exchange-rates?tab=fallback")
         await model.settingsSettled()
-        #expect(model.route == .home)
+        #expect(model.link == "/")
         #expect(!model.sections.contains { $0.id == .admin })
     }
 
     @Test func sidebarClicksNavigateAtOnce() throws {
         let model = makeModel(recorder: ShellRecorder())
-        #expect(model.route == .home)
+        #expect(model.link == "/")
         model.navigate(to: "/transactions")
-        #expect(model.route.path == "/transactions")
+        #expect(model.link.path == "/transactions")
         #expect(model.selectedItemURL == NavigationRegistry.matchItem(path: "/transactions")?.url)
         model.navigate(to: "https://example.com")
-        #expect(model.route.path == "/transactions")
+        #expect(model.link.path == "/transactions")
     }
 
     @Test func aQueryValueIsWrittenWithReplace() async throws {
         let model = makeModel(recorder: ShellRecorder())
-        model.show(try #require(NativeRoute("/admin/exchange-rates")))
+        model.show("/admin/exchange-rates")
         await model.settingsSettled()
-        #expect(model.route.value("tab") == nil)
+        #expect(model.link.value("tab") == nil)
         let entries = model.nativeNavigation.count
         model.replaceQuery("tab", with: "fallback")
-        #expect(model.route.value("tab") == "fallback")
+        #expect(model.link.value("tab") == "fallback")
         #expect(model.link == "/admin/exchange-rates?tab=fallback")
         #expect(model.nativeNavigation.count == entries)
     }
@@ -587,7 +588,7 @@ final class ShellRecorder {
         let now = Date(timeIntervalSinceReferenceDate: 0)
         #expect(model.handleKey("g", now: now))
         #expect(model.handleKey("t", now: now + 0.1))
-        #expect(model.route.path == "/transactions")
+        #expect(model.link.path == "/transactions")
         #expect(!model.handleKey("q", now: now + 5))
     }
 
@@ -603,7 +604,7 @@ final class ShellRecorder {
         #expect(!model.isSectionExpanded(money))
         #expect(recorder.saved.last?[.money] == true)
         // Landing inside a hidden section shows it for good.
-        model.show(try #require(NativeRoute("/research/markets")))
+        model.show("/research/markets")
         #expect(model.isSectionExpanded(research))
         #expect(model.hiddenSections[.research] == false)
     }

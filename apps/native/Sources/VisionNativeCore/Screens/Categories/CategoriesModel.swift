@@ -194,17 +194,17 @@ public final class CategoriesModel {
 
     // MARK: Route state
 
-    /// `show_all`, read only while shown.
-    public var showAll: Bool {
-        guard visible, let shell else { return false }
-        return CategoriesRoutes.showAll(in: shell.route)
+    /// The destination's state, read only while shown.
+    private var state: Destination.Categories? {
+        guard visible, case .categories(let state)? = shell?.destination else { return nil }
+        return state
     }
 
-    /// The `expanded` ids in URL order.
-    public var expandedIds: [CategoryID] {
-        guard visible, let shell else { return [] }
-        return CategoriesRoutes.expanded(in: shell.route)
-    }
+    /// Inactive categories are included.
+    public var showAll: Bool { state?.showAll ?? false }
+
+    /// The open branches, in the order they were opened.
+    public var expandedIds: [CategoryID] { state?.expanded ?? [] }
 
     public var expanded: Set<CategoryID> { Set(expandedIds) }
 
@@ -222,10 +222,11 @@ public final class CategoriesModel {
         return strings.t(.categoriesPageSubtitle, ["n": String(tree.visible.count), "g": String(tree.roots.count)])
     }
 
-    /// View menu: Show inactive (`show_all=true`, or removed).
+    /// View menu: Show inactive.
     public func setShowAll(_ on: Bool) {
-        guard visible else { return }
-        shell?.replaceQuery(CategoriesRoutes.showAllParameter, with: on ? "true" : nil)
+        guard var next = state else { return }
+        next.showAll = on
+        shell?.replace(with: .categories(next))
     }
 
     /// View menu: Expand all, or Collapse all once every branch is open.
@@ -248,14 +249,16 @@ public final class CategoriesModel {
     }
 
     private func writeExpanded(_ ids: [CategoryID]) {
-        guard visible, let shell else { return }
-        shell.replaceQuery(CategoriesRoutes.writingExpanded(ids, to: shell.route))
+        guard var next = state else { return }
+        next.expanded = ids
+        shell?.replace(with: .categories(next))
     }
 
     /// The name link: the node's (or its subtree's) transactions.
     public func openTransactions(_ node: OpenAPI.CategoryNode) {
         guard visible else { return }
-        shell?.navigate(to: CategoriesRoutes.transactionsLink(node, subtreeIds: tree.subtreeIds(node.id)))
+        let filters = CategoriesRoutes.transactionsFilters(node, subtreeIds: tree.subtreeIds(node.id))
+        shell?.navigate(to: .transactions(.init(filters: filters)))
     }
 
     // MARK: Add / Edit category

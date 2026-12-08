@@ -21,7 +21,7 @@ public struct ResearchCompareView: View {
                         HStack(spacing: 8) { selectedSymbols }
                         VStack(alignment: .leading, spacing: 8) { selectedSymbols }
                     }.accessibilityLabel(strings.t(.researchCompareSelected))
-                    if model.state.symbols.count < ResearchCompareURLState.maximumSymbols {
+                    if model.state.symbols.count < Destination.Compare.maximumSymbols {
                         ResearchSymbolSearchView(
                             text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
                             items: model.search.items, isOpen: model.search.isOpen,
@@ -101,7 +101,7 @@ public struct ResearchCompareView: View {
                     Spacer()
                     VisionSegmentedControl(
                         selection: Binding(get: { model.state.range }, set: { replace(model.selectRange($0)) }),
-                        values: ResearchCompareURLState.ranges, title: { strings.t("research.range." + $0) }
+                        values: Destination.Compare.ranges, title: { strings.t("research.range." + $0) }
                     ).accessibilityLabel(strings.t(.researchCompareRebased)).frame(maxWidth: 360)
                 }
                 Text(strings.t(.researchCompareRebasedHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
@@ -125,7 +125,7 @@ public struct ResearchCompareView: View {
             }
         }
     }
-    private func replace(_ route: NativeRoute) { shell.replace(with: route.string) }
+    private func replace(_ next: Destination.Compare) { shell.replace(with: .researchCompare(next)) }
 }
 
 enum ResearchCompareStyle {

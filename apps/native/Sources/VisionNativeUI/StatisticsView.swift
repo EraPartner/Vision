@@ -82,7 +82,7 @@ public struct StatisticsView: View {
                         selection: Binding(
                             get: { model.window },
                             set: { value in
-                                shell.replaceQuery("window", with: value.routeValue)
+                                shell.replace(with: .statistics(tab: model.tab, window: value))
                             }),
                         options: [
                             VisionSegmentOption(
@@ -111,7 +111,7 @@ public struct StatisticsView: View {
                 } else if !model.hasData {
                     Text(strings.t(.statsPageNoDataTitle)).font(.title2)
                     Text(strings.t(.statsPageNoDataDesc)).foregroundStyle(theme.secondaryLabel)
-                    Button(strings.t(.statsPageImportBtn)) { shell.navigate(to: "/import") }.buttonStyle(.visionPrimary)
+                    Button(strings.t(.statsPageImportBtn)) { shell.navigate(to: .importExport) }.buttonStyle(.visionPrimary)
                 } else {
                     // The monthly summary covers every transaction of the window (ADR-216).
                     if let unconverted = model.unfiltered?.monthly.unconvertedCount, unconverted > 0 {
@@ -125,7 +125,7 @@ public struct StatisticsView: View {
                                 get: { model.tab },
                                 set: { value in
                                     model.selectTab(value)
-                                    shell.replaceQuery("tab", with: value.rawValue)
+                                    shell.replace(with: .statistics(tab: value, window: model.window))
                                 }),
                             values: StatisticsTab.allCases, title: { strings.t($0.labelKey) }
                         ).accessibilityLabel(strings.t(.statsPageTitle)).fixedSize()
@@ -135,7 +135,9 @@ public struct StatisticsView: View {
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
         .insightsWindowWidth($windowWidth)
-        .task(id: shell.route.string + currency.rawValue + String(shell.settingsRevision)) { await reload() }
+        .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
+            await reload()
+        }
         // Saved-chart toasts go to the shell's notice host, like the screens it wires itself.
         .onDisappear {
             model.printLocalState = .init()
@@ -173,8 +175,14 @@ public struct StatisticsView: View {
             }
         }
     }
+    /// The tab and window the destination carries.
+    private var requested: (StatisticsTab, StatisticsWindow) {
+        guard case .statistics(let tab, let window) = shell.destination else { return (.overview, .all) }
+        return (tab, window)
+    }
     private func reload(force: Bool = false) async {
-        async let stats: Void = model.appear(settings: settings, route: shell.route, force: force)
+        let (tab, window) = requested
+        async let stats: Void = model.appear(settings: settings, tab: tab, window: window, force: force)
         async let digest: Void = screens.digest.load(force: force)
         _ = await (stats, digest)
     }
@@ -619,10 +627,10 @@ public struct StatisticsView: View {
                 Button {
                     shell.navigate(
                         to: toTransactions
-                            ? "/transactions"
+                            ? .transactions(.init())
                             : model.pivotDrill(
                                 categoryIds: ids, period: period, label: name, uncategorised: uncategorised
-                            ).string)
+                            ))
                 } label: {
                     Text(money(value))
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -688,7 +696,7 @@ public struct StatisticsView: View {
             .bodyMaxHeight(700)
             // A double click opens the payee's transactions, as the pivot cells drill into theirs.
             .rowDoubleClicked { row in
-                shell.navigate(to: InsightsRoutes.drill(recipientId: row.recipientId, label: row.name).string)
+                shell.navigate(to: InsightsRoutes.drill(recipientId: row.recipientId, label: row.name))
             }
         }
     }

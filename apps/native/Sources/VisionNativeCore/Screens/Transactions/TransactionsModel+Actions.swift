@@ -145,12 +145,13 @@ extension TransactionsModel {
         dismissAdd()
         fetchedAt = nil
         selection.clear()
-        if let shell, shell.route.path == TransactionsRoutes.path {
-            // `id` is read and removed by `sync`, which then selects the row in the first page.
-            shell.replace(with: "\(TransactionsRoutes.path)?\(TransactionsRoutes.selectParameter)=\(created.id)")
-        } else if let shell, shell.route.path == InsightsRoutes.home {
-            shell.home?.invalidate()
-            shell.navigate(to: "\(TransactionsRoutes.path)?\(TransactionsRoutes.selectParameter)=\(created.id)")
+        // The selection is read and dropped by `sync`, which then selects the row in the first page.
+        let selected = Destination.transactions(.init(selection: created.id))
+        if case .transactions? = shell?.destination {
+            shell?.replace(with: selected)
+        } else if case .home? = shell?.destination {
+            shell?.home?.invalidate()
+            shell?.navigate(to: selected)
         }
         await refreshNeedsCategoryCount()
     }

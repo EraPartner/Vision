@@ -101,10 +101,8 @@ public final class StatisticsModel {
         flow = value.flow
         flowError = value.flowError
     }
-    func matchesPrintRoute(_ route: NativeRoute, currency: CurrencyCode) -> Bool {
-        self.currency == currency
-            && window == StatisticsWindow(routeValue: route.value("window"))
-            && tab == (StatisticsTab(rawValue: route.value("tab") ?? "") ?? .overview)
+    func matchesPrint(tab: StatisticsTab, window: StatisticsWindow, currency: CurrencyCode) -> Bool {
+        self.currency == currency && self.window == window && self.tab == tab
     }
     public var isLoading: Bool { filtered == nil && error == nil }
     public var hasData: Bool { !(filtered?.monthly.months.isEmpty ?? true) }
@@ -126,12 +124,14 @@ public final class StatisticsModel {
         tab = next
     }
 
-    public func appear(settings: NativeAppSettings, route: NativeRoute, force: Bool = false) async {
+    public func appear(
+        settings: NativeAppSettings, tab nextTab: StatisticsTab = .overview, window nextWindow: StatisticsWindow = .all,
+        force: Bool = false
+    ) async {
         onPage = true
         releaseTask?.cancel()
         releaseTask = nil
-        let nextWindow = StatisticsWindow(routeValue: route.value("window"))
-        tab = StatisticsTab(rawValue: route.value("tab") ?? "") ?? .overview
+        tab = nextTab
         let nextDay = StatisticsWindow.day(now(), calendar: calendar)
         let changed = currency != LedgerCurrency.display(settings) || window != nextWindow || day != nextDay
         if changed {
@@ -337,7 +337,7 @@ public final class StatisticsModel {
         if collapsedGroups.contains(id) { collapsedGroups.remove(id) } else { collapsedGroups.insert(id) }
     }
     public func pivotDrill(categoryIds: [CategoryID], period: String?, label: String, uncategorised: Bool = false)
-        -> NativeRoute
+        -> Destination
     {
         let month = period.flatMap { target in filtered?.monthly.months.first { $0.id == target } }
         return InsightsRoutes.drill(

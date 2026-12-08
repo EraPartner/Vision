@@ -5,7 +5,6 @@ import Observation
 @Observable
 public final class RebalanceModel {
     public private(set) var draft = RebalanceURLDraft.defaults
-    public private(set) var route = NativeRoute(path: "/portfolio/rebalance")
     public private(set) var reserveFloor = "0"
     public private(set) var inputs: RebalanceResult?
     public private(set) var result: RebalanceResult?
@@ -76,7 +75,8 @@ public final class RebalanceModel {
         cancelPlansRead()
         resetComputation()
     }
-    public func load(route: NativeRoute, settings: NativeAppSettings, force: Bool = false) async {
+    /// `requested` is the draft the destination carries.
+    public func load(draft requested: RebalanceURLDraft, settings: NativeAppSettings, force: Bool = false) async {
         let currency = PortfolioCurrency.reporting(settings)
         let before = signature
         if currency != self.currency {
@@ -86,8 +86,7 @@ public final class RebalanceModel {
             self.currency = currency
         }
         self.numberFormat = settings.numberFormat
-        self.route = route
-        draft = RebalanceURLState.parse(route)
+        draft = RebalanceURLState.normalized(requested)
         if signature != before { resetComputation() }
         async let inputs: Void = loadInputs(force: force)
         async let plans: Void = loadPlans(force: force)
@@ -103,8 +102,7 @@ public final class RebalanceModel {
         let before = signature
         var next = draft
         change(&next)
-        route = RebalanceURLState.write(next, preserving: route)
-        draft = RebalanceURLState.parse(route)
+        draft = RebalanceURLState.normalized(next)
         if before != signature { resetComputation() }
         errorKey = nil
         actionError = nil
@@ -382,7 +380,8 @@ public final class RebalanceModel {
             updateDraft { $0.source = "custom" }
             return
         }
-        if !route.query.contains(where: { $0.name == "target" }) { apply(plan) }
+        // A plan link without its own targets reads as the default rows: the plan fills them.
+        if draft.rows == RebalanceURLDraft.defaults.rows { apply(plan) }
     }
     private func apply(_ plan: RebalancePlan) {
         updateDraft {

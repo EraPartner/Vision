@@ -82,9 +82,9 @@ public enum NavigationRegistry {
     public static let settingsSymbol = "gearshape"
 }
 
-extension NativeRoute {
-    /// Every page of the sidebar registry, by its path. Build a route with `NativeRoute(_:query:)`.
-    public enum Destination: String, CaseIterable, Sendable {
+extension NavigationRegistry {
+    /// Every page of the sidebar registry, by its path.
+    public enum Page: String, CaseIterable, Sendable {
         case home = "/"
         case transactions = "/transactions"
         case accounts = "/accounts"

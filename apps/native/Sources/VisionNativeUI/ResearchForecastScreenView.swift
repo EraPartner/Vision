@@ -10,25 +10,24 @@ struct ResearchForecastScreenView: View {
     private let path = "/research/forecast"
 
     private var visitKey: String {
-        shell.route.string + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
     }
 
     var body: some View {
         ResearchForecastView(model: screens.model, shell: shell)
             .task(id: visitKey) {
-                let route = shell.route
-                guard route.path == path else { return }
+                guard shell.destination.screen == .researchForecast else { return }
                 screens.configure(settings: shell.settings)
-                await screens.didAppear(route: route)
+                await screens.didAppear()
             }
             .onAppear {
                 visible = true
                 connectivity.start { if visible { screens.isOnline = $0 } }
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active, visible, shell.route.path == path else { return }
+                guard phase == .active, visible, shell.destination.screen == .researchForecast else { return }
                 Task {
-                    guard visible, shell.route.path == path else { return }
+                    guard visible, shell.destination.screen == .researchForecast else { return }
                     screens.configure(settings: shell.settings)
                     await screens.load()
                 }

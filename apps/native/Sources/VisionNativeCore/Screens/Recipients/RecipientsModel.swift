@@ -138,7 +138,7 @@ public final class RecipientsModel {
     /// loads (a fresh one is reused).
     public func appear() async {
         visible = true
-        if let shell { searchText = RecipientsRoutes.search(in: shell.route) }
+        searchText = state?.search ?? ""
         await load()
     }
 
@@ -164,26 +164,26 @@ public final class RecipientsModel {
 
     // MARK: Route state
 
-    public var showAll: Bool {
-        guard visible, let shell else { return false }
-        return RecipientsRoutes.showAll(in: shell.route)
+    /// The destination's state, read only while shown.
+    private var state: Destination.Recipients? {
+        guard visible, case .recipients(let state)? = shell?.destination else { return nil }
+        return state
     }
 
-    public var uncategorizedOnly: Bool {
-        guard visible, let shell else { return false }
-        return RecipientsRoutes.uncategorized(in: shell.route)
+    private func write(_ change: (inout Destination.Recipients) -> Void) {
+        guard var next = state else { return }
+        change(&next)
+        shell?.replace(with: .recipients(next))
     }
 
-    /// The server search in the URL.
-    public var search: String {
-        guard visible, let shell else { return "" }
-        return RecipientsRoutes.search(in: shell.route)
-    }
+    public var showAll: Bool { state?.showAll ?? false }
 
-    public var sort: LocalTableSort? {
-        guard visible, let shell else { return nil }
-        return RecipientsRoutes.sort(in: shell.route)
-    }
+    public var uncategorizedOnly: Bool { state?.uncategorized ?? false }
+
+    /// The committed server search.
+    public var search: String { state?.search ?? "" }
+
+    public var sort: LocalTableSort? { state?.sort }
 
     /// `appSettings.defaultPageSize`.
     public var pageSize: Int { settings.defaultPageSize > 0 ? settings.defaultPageSize : 50 }
@@ -200,14 +200,14 @@ public final class RecipientsModel {
     /// View menu: Show inactive.
     public func setShowAll(_ on: Bool) async {
         guard visible else { return }
-        shell?.replaceQuery(RecipientsRoutes.showAllParameter, with: on ? "true" : nil)
+        write { $0.showAll = on }
         await load()
     }
 
     /// View menu: Uncategorized only.
     public func setUncategorizedOnly(_ on: Bool) async {
         guard visible else { return }
-        shell?.replaceQuery(RecipientsRoutes.uncategorizedParameter, with: on ? "true" : nil)
+        write { $0.uncategorized = on }
         await load()
     }
 
@@ -216,7 +216,7 @@ public final class RecipientsModel {
         guard visible else { return }
         let gated = RecipientsRoutes.gate(searchText)
         if gated != search {
-            shell?.replaceQuery(RecipientsRoutes.searchParameter, with: gated.isEmpty ? nil : gated)
+            write { $0.search = gated }
         }
         await load()
     }
@@ -227,8 +227,9 @@ public final class RecipientsModel {
     }
 
     public func setSort(_ next: LocalTableSort?) async {
-        guard visible, let shell else { return }
-        shell.replaceQuery(RecipientsRoutes.writingSort(next, to: shell.route))
+        guard visible else { return }
+        // `handleSortChange`: a sort on an unknown column clears it.
+        write { $0.sort = next.flatMap { RecipientsRoutes.sortKeys.contains($0.key) ? $0 : nil } }
         await load()
     }
 
@@ -239,11 +240,13 @@ public final class RecipientsModel {
 
     /// Clear all: the search, the column filters and the sort.
     public func clearAll() async {
-        guard visible, let shell else { return }
+        guard visible else { return }
         searchText = ""
         columnFilters.removeAll()
-        let cleared = RecipientsRoutes.writingSort(nil, to: shell.route.removing(RecipientsRoutes.searchParameter))
-        shell.replaceQuery(cleared)
+        write { state in
+            state.search = ""
+            state.sort = nil
+        }
         await load()
     }
 
@@ -404,7 +407,7 @@ public final class RecipientsModel {
     /// The name link.
     public func openTransactions(_ payee: OpenAPI.Recipient) {
         guard visible else { return }
-        shell?.navigate(to: RecipientsRoutes.transactionsLink(payee))
+        shell?.navigate(to: .transactions(.init(filters: RecipientsRoutes.transactionsFilters(payee))))
     }
 
     /// The default category badge's text.

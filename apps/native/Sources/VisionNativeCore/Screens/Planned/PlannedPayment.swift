@@ -1,20 +1,8 @@
 public import Foundation
 
-/// The route of the Planned page and its one URL parameter.
+/// The Planned page's path, its identity for the leave guard.
 public enum PlannedPaymentsRoute {
     public static let path = "/planned"
-    /// `show_all`: `true` includes paused payments; anything else, or no value, does not.
-    public static let showAllParameter = "show_all"
-
-    /// `booleanSearchParamCodec.parse`.
-    public static func showAll(in route: NativeRoute) -> Bool {
-        route.value(showAllParameter) == "true"
-    }
-
-    /// `booleanSearchParamCodec.serialize`: `true` is written, `false` deletes the parameter.
-    public static func showAllValue(_ showAll: Bool) -> String? {
-        showAll ? "true" : nil
-    }
 }
 
 /// The recurrence vocabulary of `PlannedPayment.frequency`, with the view-model-only

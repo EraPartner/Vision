@@ -87,7 +87,7 @@ struct AIChatResidencyTests {
     @Test func theChatPageWarmsItsActiveModelAndReleasesItOnLeave() async {
         let (service, gate, _) = fixture()
         let model = AIChatModel(service: service, sleep: { try await gate.sleep($0) })
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(model.residency.target == "status-model")
         await gate.waitUntilSleeping(1)
         await gate.tick()

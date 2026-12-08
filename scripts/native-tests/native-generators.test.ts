@@ -956,10 +956,10 @@ void test("the sidebar registry emits a typed route destination per page", () =>
     "layout.settings",
   ];
   const swift = generateNavigation(navigation("ArrowLeftRight"), keys);
-  assert.match(swift, /extension NativeRoute \{/);
+  assert.match(swift, /extension NavigationRegistry \{/);
   assert.match(
     swift,
-    /public enum Destination: String, CaseIterable, Sendable \{\n {8}case home = "\/"\n {8}case exchangeRates = "\/admin\/exchange-rates"\n {8}case aiChat = "\/ai-chat"\n {4}\}/,
+    /public enum Page: String, CaseIterable, Sendable \{\n {8}case home = "\/"\n {8}case exchangeRates = "\/admin\/exchange-rates"\n {8}case aiChat = "\/ai-chat"\n {4}\}/,
   );
   assert.equal(swift, generateNavigation(navigation("ArrowLeftRight"), keys));
   const twice = navigation("ArrowLeftRight");

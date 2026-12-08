@@ -104,7 +104,6 @@ public final class NetWorthModel {
     @ObservationIgnored private var revision = UUID()
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var latestRoute: NativeRoute?
 
     public init(service: any NetWorthService, now: @escaping @Sendable () -> Date = { Date() }) {
         self.service = service
@@ -118,9 +117,7 @@ public final class NetWorthModel {
         isFetching = false
         isFetchingMore = false
     }
-    public func load(currency: CurrencyCode, pageSize: Int, route: NativeRoute, force: Bool = false) async {
-        latestRoute = route
-        let nextPeriod = NetWorthPeriod(route: route)
+    public func load(currency: CurrencyCode, pageSize: Int, period nextPeriod: NetWorthPeriod, force: Bool = false) async {
         if period != nextPeriod {
             selection = nil
             rangeStart = nil
@@ -179,7 +176,7 @@ public final class NetWorthModel {
         await fetchTable(token: token, initial: false)
         if token == revision { isFetchingMore = false }
     }
-    public func refreshPrices(route: NativeRoute) async {
+    public func refreshPrices() async {
         guard isOnline, !isRefreshingPrices else { return }
         isRefreshingPrices = true
         defer {
@@ -210,10 +207,7 @@ public final class NetWorthModel {
         // A missing acknowledgement can follow successful provider writes. Read the
         // authoritative financial state on either outcome, retaining the refresh error.
         invalidate()
-        let currentRoute = latestRoute ?? route
-        let refreshedRoute =
-            period == .year ? currentRoute.removing("period") : currentRoute.setting("period", to: period.rawValue)
-        await load(currency: currency, pageSize: pageSize, route: refreshedRoute, force: true)
+        await load(currency: currency, pageSize: pageSize, period: period, force: true)
         if let refreshFailure { pricesError = refreshFailure }
     }
     public func attachNotices(_ center: NativeNoticeCenter) {

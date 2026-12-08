@@ -463,7 +463,7 @@ struct TransactionsTableCard: View {
                 symbol: "tray", title: strings.t(.txPageEmpty), description: strings.t(.transactionsNoTransactions)
             ) {
                 Button(strings.t(.txPageImportLink)) {
-                    shell.navigate(to: "/import")
+                    shell.navigate(to: .importExport)
                 }
                 .buttonStyle(.visionOutline)
             }

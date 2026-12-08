@@ -23,28 +23,30 @@ import Observation
         chat.configure(settings: settings)
         investigation.configure(settings: settings)
     }
-    public func load(route: NativeRoute, force: Bool = false) async {
-        guard route.path == "/ai-chat", !Task.isCancelled else { return }
+    public func load(_ destination: Destination, force: Bool = false) async {
+        guard case .aiChat = destination, !Task.isCancelled else { return }
         if !isActive {
             isActive = true
             visitRevision = UUID()
         }
         let visit = visitRevision
-        async let transcript: Void = loadChat(route: route, visit: visit, force: force)
+        async let transcript: Void = loadChat(destination, visit: visit, force: force)
         async let research: Void = loadInvestigation(visit: visit)
         _ = await (transcript, research)
     }
-    public func refresh(route: NativeRoute) async {
-        guard route.path == "/ai-chat", isActive, !Task.isCancelled else { return }
+    public func refresh(_ destination: Destination) async {
+        guard case .aiChat = destination, isActive, !Task.isCancelled else { return }
         let visit = visitRevision
-        await loadChat(route: route, visit: visit, force: false)
+        await loadChat(destination, visit: visit, force: false)
         async let transcript: Void = refreshChat(visit: visit)
         async let research: Void = loadInvestigation(visit: visit)
         _ = await (transcript, research)
     }
-    private func loadChat(route: NativeRoute, visit: UUID, force: Bool) async {
-        guard isActive, visit == visitRevision, !Task.isCancelled else { return }
-        await chat.load(route: route, force: force)
+    private func loadChat(_ destination: Destination, visit: UUID, force: Bool) async {
+        guard isActive, visit == visitRevision, !Task.isCancelled,
+            case .aiChat(let conversation, let mode) = destination
+        else { return }
+        await chat.load(conversation: conversation, mode: mode, force: force)
     }
     private func refreshChat(visit: UUID) async {
         guard isActive, visit == visitRevision, !Task.isCancelled else { return }
@@ -54,7 +56,7 @@ import Observation
         guard isActive, visit == visitRevision, !Task.isCancelled else { return }
         await investigation.load()
     }
-    public func didAppear(route: NativeRoute) async { await load(route: route) }
+    public func didAppear(_ destination: Destination) async { await load(destination) }
     public func didDisappear() {
         isActive = false
         visitRevision = UUID()

@@ -59,7 +59,7 @@ public struct PortfolioHoldingsView: View {
                                 }
                             }
                             Button(strings.t(.navPortfolioImport), systemImage: "square.and.arrow.down") {
-                                shell.navigate(to: "/portfolio/import")
+                                shell.navigate(to: .portfolioImport)
                             }
                         } label: {
                             Image(systemName: "ellipsis").visionChipChrome()
@@ -336,13 +336,8 @@ public struct PortfolioHoldingsView: View {
                         if let symbol = holding.symbol {
                             Button(symbol) {
                                 shell.navigate(
-                                    to: NativeRoute(
-                                        path: "/research/market",
-                                        query: [
-                                            URLQueryItem(name: "symbol", value: symbol),
-                                            URLQueryItem(name: "investmentId", value: String(holding.id.rawValue)),
-                                        ]
-                                    ).string)
+                                    to: .researchMarketLookup(
+                                        .init(symbol: symbol, investmentText: String(holding.id.rawValue))))
                             }
                             .buttonStyle(.plain)
                             // `font-mono` at the cell's body size, the name under it `type-footnote`.

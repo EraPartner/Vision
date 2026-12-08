@@ -289,7 +289,7 @@ enum AccountsFixture {
     ) async throws -> (AccountsModel, NativeShellModel) {
         let model = model(service, keys: keys)
         let shell = shell(model)
-        let parsed = try #require(NativeRoute(route))
+        let parsed = try #require(DestinationURL.Link(raw: route))
         shell.show(parsed)
         await shell.settingsSettled()
         let id = AccountsRoutes.detailId(forPath: parsed.path)
@@ -318,19 +318,16 @@ enum AccountsFixture {
     }
 
     @Test func sinceAcceptsOnlyADay() throws {
-        let good = try #require(NativeRoute("/accounts/3?since=2026-09-01"))
-        #expect(AccountsRoutes.since(in: good) == "2026-09-01")
-        let bad = try #require(NativeRoute("/accounts/3?since=2026-9-1"))
-        #expect(AccountsRoutes.since(in: bad) == nil)
-        #expect(AccountsRoutes.sinceRoute(3, since: "2026-09-01") == "/accounts/3?since=2026-09-01")
+        #expect(DestinationURL.decode("/accounts/3?since=2026-09-01")?.destination == .accountDetail(3, since: "2026-09-01"))
+        #expect(DestinationURL.decode("/accounts/3?since=2026-9-1")?.destination == .accountDetail(3, since: nil))
+        #expect(DestinationURL.encode(.accountDetail(3, since: "2026-09-01")) == "/accounts/3?since=2026-09-01")
         #expect(AccountDates.daysBetween("2026-08-01", "2026-09-15") == 45)
     }
 
     @Test func viewTransactionsHitsTheTransactionsDeepLink() throws {
         let account = AccountsFixture.account(5, "kbc", displayName: "My Bank")
-        let link = AccountsRoutes.transactionsLink(account)
-        #expect(link == "/transactions?account_id=5&filter_label=My%20Bank")
-        let filters = TransactionFilters(route: try #require(NativeRoute(link)))
+        let filters = AccountsRoutes.transactionsFilters(account)
+        #expect(DestinationURL.encode(.transactions(.init(filters: filters))) == "/transactions?account_id=5&filter_label=My+Bank")
         #expect(filters.accountId == 5)
         #expect(filters.filterLabel == "My Bank")
     }
@@ -506,7 +503,7 @@ enum AccountsFixture {
     @Test func accountsIsNativeWithoutAdminMode() async throws {
         let model = AccountsFixture.idleModel()
         let shell = AccountsFixture.shell(model)
-        shell.show(try #require(NativeRoute("/accounts/4?since=2026-01-01")))
+        shell.show("/accounts/4?since=2026-01-01")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.accountDetail(id: 4)))
     }

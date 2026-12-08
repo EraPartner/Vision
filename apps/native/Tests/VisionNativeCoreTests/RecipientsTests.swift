@@ -189,7 +189,7 @@ enum RecipientsFixture {
     ) async throws -> (RecipientsModel, NativeShellModel) {
         let model = RecipientsModel(service: service)
         let shell = shell(model, settings: settings)
-        shell.show(try #require(NativeRoute(route)))
+        shell.show(try #require(DestinationURL.Link(raw: route)))
         await shell.settingsSettled()
         await model.appear()
         return (model, shell)
@@ -206,17 +206,18 @@ enum RecipientsFixture {
     }
 
     @Test func theSortNeedsBothValidHalves() throws {
-        let good = try #require(NativeRoute("/recipients?sort_key=notes&sort_dir=desc"))
-        #expect(RecipientsRoutes.sort(in: good) == LocalTableSort(key: "notes", ascending: false))
-        let badKey = try #require(NativeRoute("/recipients?sort_key=created_at&sort_dir=asc"))
-        #expect(RecipientsRoutes.sort(in: badKey) == nil)
-        let badDir = try #require(NativeRoute("/recipients?sort_key=name&sort_dir=up"))
-        #expect(RecipientsRoutes.sort(in: badDir) == nil)
-        let base = try #require(NativeRoute("/recipients?show_all=true&sort_key=name&sort_dir=asc"))
-        let cleared = RecipientsRoutes.writingSort(nil, to: base)
-        #expect(cleared.map(\.name) == ["show_all"])
-        let written = RecipientsRoutes.writingSort(LocalTableSort(key: "is_active", ascending: true), to: base)
-        #expect(written.map { "\($0.name)=\($0.value ?? "")" } == ["show_all=true", "sort_key=is_active", "sort_dir=asc"])
+        func sort(_ raw: String) -> LocalTableSort? {
+            guard case .recipients(let state)? = DestinationURL.decode(raw)?.destination else { return nil }
+            return state.sort
+        }
+        #expect(sort("/recipients?sort_key=notes&sort_dir=desc") == LocalTableSort(key: "notes", ascending: false))
+        #expect(sort("/recipients?sort_key=created_at&sort_dir=asc") == nil)
+        #expect(sort("/recipients?sort_key=name&sort_dir=up") == nil)
+        var state = Destination.Recipients(showAll: true, sort: LocalTableSort(key: "name", ascending: true))
+        state.sort = nil
+        #expect(DestinationURL.encode(.recipients(state)) == "/recipients?show_all=true")
+        state.sort = LocalTableSort(key: "is_active", ascending: true)
+        #expect(DestinationURL.encode(.recipients(state)) == "/recipients?show_all=true&sort_key=is_active&sort_dir=asc")
     }
 
     @Test func theSearchStartsAtThreeCharacters() {
@@ -226,10 +227,12 @@ enum RecipientsFixture {
     }
 
     @Test func theNameLinkFiltersThePayee() throws {
-        let link = RecipientsRoutes.transactionsLink(RecipientsFixture.payee(4, "Albert & Co"))
-        let filters = TransactionFilters(route: try #require(NativeRoute(link)))
+        let filters = RecipientsRoutes.transactionsFilters(RecipientsFixture.payee(4, "Albert & Co"))
         #expect(filters.recipientId == 4)
         #expect(filters.filterLabel == "Albert & Co")
+        #expect(
+            DestinationURL.encode(.transactions(.init(filters: filters)))
+                == "/transactions?recipient_id=4&filter_label=Albert+%26+Co")
     }
 
     @Test func columnValuesAndTheCategoryBadge() {
@@ -364,15 +367,15 @@ enum RecipientsFixture {
         defer { withExtendedLifetime(shell) {} }
         await model.setShowAll(true)
         await model.setUncategorizedOnly(true)
-        #expect(shell.route.string == "/recipients?show_all=true&uncategorized=true")
+        #expect(shell.link.string == "/recipients?show_all=true&uncategorized=true")
         #expect(await service.queries.last?.active == false)
         #expect(await service.queries.last?.uncategorized == true)
         model.searchText = "ab"
         await model.commitSearch()
-        #expect(shell.route.value("search") == nil)
+        #expect(shell.link.value("search") == nil)
         model.searchText = " abc "
         await model.commitSearch()
-        #expect(shell.route.value("search") == "abc")
+        #expect(shell.link.value("search") == "abc")
         #expect(await service.queries.last?.search == "abc")
         await model.toggleSort("name")
         #expect(model.sort == LocalTableSort(key: "name", ascending: true))
@@ -380,13 +383,13 @@ enum RecipientsFixture {
         #expect(model.sort == LocalTableSort(key: "name", ascending: false))
         await model.toggleSort("name")
         #expect(model.sort == nil)
-        #expect(shell.route.value("sort_key") == nil)
+        #expect(shell.link.value("sort_key") == nil)
         await model.toggleSort("notes")
         model.setColumnFilter(PayeeColumns.name, to: "kbc")
         await model.clearAll()
         #expect(model.searchText.isEmpty)
         #expect(model.columnFilters.isEmpty)
-        #expect(shell.route.string == "/recipients?show_all=true&uncategorized=true")
+        #expect(shell.link.string == "/recipients?show_all=true&uncategorized=true")
     }
 
     @Test func columnFiltersNarrowOnlyTheLoadedRows() async throws {

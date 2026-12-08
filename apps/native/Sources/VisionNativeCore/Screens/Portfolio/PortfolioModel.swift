@@ -8,9 +8,6 @@ public enum PortfolioPeriod: String, CaseIterable, Sendable {
     case oneYear = "1y"
     case threeYears = "3y"
     case all
-    public func applying(to route: NativeRoute) -> NativeRoute {
-        self == .all ? route.removing("period") : route.setting("period", to: rawValue)
-    }
 }
 public enum PortfolioHoldingsSort: String, CaseIterable, Sendable { case value, returnRate }
 /// Captures the price mutation's acknowledgement before subsequent financial reads.
@@ -302,10 +299,10 @@ public final class PortfolioModel {
         isNewsLoading = false
         isExposureLoading = false
     }
-    public func load(currency: CurrencyCode, route: NativeRoute, force: Bool = false) async {
-        showFxNeutral = route.value("fx_neutral") == "true"
-        await load(
-            currency: currency, period: PortfolioPeriod(rawValue: route.value("period") ?? "") ?? .all, force: force)
+    /// The period and FX-neutral switch the destination carries.
+    public func load(currency: CurrencyCode, period: PortfolioPeriod, fxNeutral: Bool, force: Bool = false) async {
+        showFxNeutral = fxNeutral
+        await load(currency: currency, period: period, force: force)
     }
     public func load(currency: CurrencyCode, force: Bool = false) async {
         await load(currency: currency, period: period, force: force)

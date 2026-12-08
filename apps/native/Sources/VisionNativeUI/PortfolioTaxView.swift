@@ -18,7 +18,10 @@ public struct PortfolioTaxView: View {
         self.dataRevision = dataRevision
     }
     private var strings: any Localizing { shell.strings }
-    private var requestedYear: Int? { TaxYearRoute.parse(shell.route.value("year")) }
+    private var requestedYear: Int? {
+        guard case .portfolioTax(let year) = shell.destination else { return nil }
+        return year
+    }
     private var currency: CurrencyCode { shell.settings.portfolioCurrency }
     private var overview: OpenAPI.BelgianTaxOverview? {
         guard let source = tax.overview.overview, source.year == (requestedYear ?? source.liveYear) else { return nil }
@@ -56,7 +59,7 @@ public struct PortfolioTaxView: View {
                 }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: shell.route.string + currency.rawValue + String(shell.settingsRevision) + "|" + String(dataRevision)) {
+        .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision) + "|" + String(dataRevision)) {
             await reload()
         }
         .onDisappear { model.closeAdjustments() }
@@ -65,11 +68,11 @@ public struct PortfolioTaxView: View {
         }
         .onChange(of: tax.overview.overview) { _, source in
             guard let source, source.year == (requestedYear ?? source.liveYear) else { return }
-            let route = shell.route
+            let destination = shell.destination
             let requestedCurrency = currency
             Task {
                 await tax.dashboard.load(year: source.year, currency: requestedCurrency, force: true)
-                guard !Task.isCancelled, shell.route == route, currency == requestedCurrency,
+                guard !Task.isCancelled, shell.destination == destination, currency == requestedCurrency,
                     overview?.year == source.year
                 else { return }
                 await model.load(year: source.year, liveYear: source.liveYear, currency: requestedCurrency, force: true)
@@ -202,7 +205,7 @@ public struct PortfolioTaxView: View {
                 VisionEmptyState(
                     symbol: Self.symbol, title: strings.t(.taxNoData), description: strings.t(.taxNoDataDesc)
                 ) {
-                    Button(strings.t(.taxNoDataCta)) { shell.navigate(to: "/portfolio") }.buttonStyle(.visionOutline)
+                    Button(strings.t(.taxNoDataCta)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }.buttonStyle(.visionOutline)
                 }
             }
         } else {
@@ -263,7 +266,7 @@ public struct PortfolioTaxView: View {
                     }.disabled(tax.actions.isSaving)
                 }
                 Button(strings.t(.taxHistoricalBannerReturnCta, ["year": String(overview.liveYear)])) {
-                    shell.replaceQuery("year", with: String(overview.liveYear))
+                    shell.replace(with: .portfolioTax(year: overview.liveYear))
                 }
             }
         }
@@ -278,13 +281,14 @@ public struct PortfolioTaxView: View {
         if await tax.actions.perform(action) { await reload(force: true) }
     }
     private func reload(force: Bool = false) async {
-        let route = shell.route
+        let destination = shell.destination
+        let requested = requestedYear
         let requestedCurrency = currency
-        guard let canonical = await tax.loadRoute(route: route, currency: TaxScreens.currency, force: force),
-            !Task.isCancelled, shell.route == route, currency == requestedCurrency
+        guard let selected = await tax.loadYear(requested: requested, currency: TaxScreens.currency, force: force),
+            !Task.isCancelled, shell.destination == destination, currency == requestedCurrency
         else { return }
-        if canonical != route {
-            shell.replaceQuery(canonical.query)
+        if selected != requested {
+            shell.replace(with: .portfolioTax(year: selected))
             return
         }
         guard tax.overview.error == nil, let overview else { return }

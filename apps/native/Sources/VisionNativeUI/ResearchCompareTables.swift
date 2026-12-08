@@ -119,7 +119,7 @@ struct ResearchCompareFundamentalsView: View {
                             Text(shell.strings.t(.researchScorecardHealth))
                             ForEach(ResearchCompareMetric.all) { metric in
                                 Button {
-                                    shell.replace(with: model.toggleSort(metric.id).string)
+                                    shell.replace(with: .researchCompare(model.toggleSort(metric.id)))
                                 } label: {
                                     HStack(spacing: 5) {
                                         Text(shell.strings.t(metric.labelKey))

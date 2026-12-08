@@ -615,7 +615,7 @@ enum EditingFixture {
             accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             loadSettings: { NativeAppSettings() })
-        shell.show(try #require(NativeRoute("/planned")))
+        shell.show("/planned")
         await shell.settingsSettled()
         shell.setLeaveGuard(model.leaveGuard)
         // An untouched sheet does not hold the navigation.
@@ -630,7 +630,7 @@ enum EditingFixture {
         shell.navigate(to: "/transactions")
         shell.leavePage()
         #expect(model.editor == nil)
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
         shell.removeLeaveGuard(id: PlannedPaymentsRoute.path)
         #expect(!shell.hasGuardedUnsavedChanges)
     }

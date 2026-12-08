@@ -5,7 +5,8 @@ public struct HomeCategorySlice: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let count: Int
-    public let route: NativeRoute
+    /// The drill-down the slice opens.
+    public let destination: Destination
 }
 
 /// Home's independent queries keep successful data on refetch failures. Settings and
@@ -98,7 +99,7 @@ public final class HomeModel {
         return widgets.isVisible(widget, page: "dashboard")
     }
 
-    public func appear(settings: NativeAppSettings, route: NativeRoute, force: Bool = false) async {
+    public func appear(settings: NativeAppSettings, forecast: Destination.Forecast, force: Bool = false) async {
         let nextCurrency = LedgerCurrency.display(settings)
         let currencyChanged = nextCurrency != currency
         if currencyChanged {
@@ -120,7 +121,7 @@ public final class HomeModel {
             fetchedAt = nil
         }
         currency = nextCurrency
-        let routeOptions = InsightForecastOptions(route: route)
+        let routeOptions = InsightForecastOptions(forecast)
         let forecastChanged =
             routeOptions.mode != forecastOptions.mode
             || routeOptions.rollingDays != forecastOptions.rollingDays
@@ -371,14 +372,14 @@ public final class HomeModel {
             let label = String(detail.prefix(1)) + detail.dropFirst().lowercased()
             return HomeCategorySlice(
                 id: String(id.rawValue), name: label, count: rows.count,
-                route: InsightsRoutes.drill(categoryIds: [id], label: name))
+                destination: InsightsRoutes.drill(categoryIds: [id], label: name))
         }
         if !uncategorisedRows.isEmpty {
             let label = strings.t(.txPageFieldUncategorized)
             slices.append(
                 HomeCategorySlice(
                     id: "uncategorised", name: label, count: uncategorisedRows.count,
-                    route: InsightsRoutes.drill(uncategorised: true, label: label)))
+                    destination: InsightsRoutes.drill(uncategorised: true, label: label)))
         }
         let others = sorted.dropFirst(5)
         if !others.isEmpty {
@@ -386,7 +387,7 @@ public final class HomeModel {
             slices.append(
                 HomeCategorySlice(
                     id: "other", name: label, count: others.reduce(0) { $0 + $1.value.count },
-                    route: InsightsRoutes.drill(categoryIds: others.map(\.key), label: label)))
+                    destination: InsightsRoutes.drill(categoryIds: others.map(\.key), label: label)))
         }
         return slices
     }

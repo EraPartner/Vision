@@ -155,7 +155,7 @@ public struct ShellRootView: View {
                     .modifier(PageModalTopbarHiding(active: pageModalOpen))
             }
         }
-        .onChange(of: model.route.path) {
+        .onChange(of: model.path) {
             pageScrolled = false
             pageVeiled = false
         }
@@ -227,7 +227,7 @@ public struct ShellRootView: View {
         .tint(theme.primary)
         .environment(\.visionVisualEffects, model.nativeSettings?.effectiveVisualEffects ?? .standard)
         .environment(\.visionFullEffects, model.nativeSettings?.fullEffects ?? false)
-        .environment(\.visionWealthCanvasTint, model.route.path.hasPrefix("/portfolio"))
+        .environment(\.visionWealthCanvasTint, model.path.hasPrefix("/portfolio"))
         .environment(\.visionStaticAtmosphere, model.nativeSettings?.isLargeDisplay ?? false)
         .environment(\.locale, Locale(identifier: model.strings.language.rawValue))
         .environment(\.nativeNoticeCenter, model.notices)
@@ -434,7 +434,7 @@ struct NativeSidebar: View {
             guard scenePhase == .active, !UserPresence.shared.isAway else { return }
             await model.sidebarBadges?.run()
         }
-        .task(id: model.route.path) { await model.sidebarBadges?.refresh() }
+        .task(id: model.path) { await model.sidebarBadges?.refresh() }
         // The automatic update check: at launch and then daily, on the same activity gate, and
         // only while Settings › Privacy leaves it on and offline mode is off (ADR-271). It waits
         // for the stored settings: the defaults before the first load would check even when the
@@ -463,7 +463,7 @@ struct NativeSidebar: View {
         guard !items.isEmpty else { return }
         let current = items.firstIndex { $0.url == model.selectedItemURL }
         let next = current.map { $0 + offset } ?? (offset > 0 ? 0 : items.count - 1)
-        guard items.indices.contains(next), items[next].url != model.route.path else { return }
+        guard items.indices.contains(next), items[next].url != model.path else { return }
         model.navigate(to: items[next].url)
     }
 
@@ -494,7 +494,7 @@ struct NativeSidebar: View {
             let isActive = model.selectedItemURL == item.url
             let title = model.strings.t(item.titleKey)
             Button {
-                if item.url != model.route.path { model.navigate(to: item.url) }
+                if item.url != model.path { model.navigate(to: item.url) }
             } label: {
                 HStack(spacing: 10) {
                     // VisionSymbol: a nav item may name one of Vision's own glyphs (the metals gold bar).
@@ -906,16 +906,18 @@ struct NativeScreenContainer: View {
             if let portfolio = model.portfolio {
                 RebalanceView(model: portfolio.rebalance, shell: model)
                     .task(id: portfolio.dataRevision) {
-                        await portfolio.rebalance.load(route: model.route, settings: model.settings)
+                        guard case .rebalance(let draft) = model.destination else { return }
+                        await portfolio.rebalance.load(draft: draft, settings: model.settings)
                     }
             }
         case .netWorth:
             if let portfolio = model.portfolio {
                 NetWorthView(model: portfolio.netWorth, shell: model)
                     .task(id: portfolio.dataRevision) {
+                        guard case .netWorth(let period) = model.destination else { return }
                         await portfolio.netWorth.load(
                             currency: model.settings.defaultCurrency, pageSize: model.settings.defaultPageSize,
-                            route: model.route)
+                            period: period)
                     }
             }
         case .adminOverview:

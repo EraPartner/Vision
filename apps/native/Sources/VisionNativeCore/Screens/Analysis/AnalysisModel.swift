@@ -266,8 +266,11 @@ public final class AnalysisModel {
         if query { invalidateQueryReads() }
         didChange?()
     }
-    public func load(force: Bool = false, route: NativeRoute? = nil) async {
-        if let route { requestedSavedId = route.value("savedAnalysis").map { SavedAnalysisID($0) } }
+    /// A given destination sets the saved analysis to open: its own, or none on any other page.
+    public func load(force: Bool = false, destination: Destination? = nil) async {
+        if let destination {
+            if case .analysis(let saved) = destination { requestedSavedId = saved } else { requestedSavedId = nil }
+        }
         let epoch = selectedEpoch
         await restoreHistory()
         guard epoch == selectedEpoch else { return }

@@ -120,7 +120,7 @@ struct NativeTopbar: View {
 
     private var title: String? {
         if let pageTitle, !pageTitle.isEmpty { return pageTitle }
-        return NavigationRegistry.matchItem(path: model.route.path).map { model.strings.t($0.titleKey) }
+        return NavigationRegistry.matchItem(path: model.path).map { model.strings.t($0.titleKey) }
     }
 }
 

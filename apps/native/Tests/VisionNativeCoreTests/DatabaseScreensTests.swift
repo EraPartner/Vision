@@ -909,7 +909,7 @@ enum DatabaseFixture {
 
     @Test func pendingEditsHoldANavigationUntilStayOrLeave() async throws {
         let shell = makeShell(database: FakeDatabaseService())
-        shell.show(try #require(NativeRoute("/admin/db/categories")))
+        shell.show("/admin/db/categories")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.tableEditor(table: "categories")))
         let editor = try #require(shell.admin.database.editor)
@@ -921,7 +921,7 @@ enum DatabaseFixture {
         editor.addRow()
         shell.navigate(to: "/transactions")
         #expect(shell.leaveConfirmation?.path == "/transactions")
-        #expect(shell.route.path == "/admin/db/categories")
+        #expect(shell.link.path == "/admin/db/categories")
         // Stay on page cancels the navigation and keeps the changes.
         shell.stayOnPage()
         #expect(shell.leaveConfirmation == nil)
@@ -936,13 +936,13 @@ enum DatabaseFixture {
         shell.leavePage()
         #expect(shell.leaveConfirmation == nil)
         #expect(!editor.hasPending)
-        #expect(shell.route.path == "/admin/db")
+        #expect(shell.link.path == "/admin/db")
         #expect(shell.detail == .native(.databaseMaintenance))
         let dropped = shell.admin.database.editor == nil
         #expect(dropped)
         // Leaving without a held navigation does nothing.
         shell.leavePage()
-        #expect(shell.route.path == "/admin/db")
+        #expect(shell.link.path == "/admin/db")
     }
 
     @Test func quitAsksWhileTheGuardReportsChanges() async {
@@ -971,30 +971,30 @@ enum DatabaseFixture {
         shell.removeLeaveGuard(id: editor.leaveGuard.id)
         shell.navigate(to: "/transactions")
         #expect(shell.leaveConfirmation == nil)
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
     }
 
     @Test func theEditorKeepsPendingChangesWhenTheRouteMovesOnItsOwn() async throws {
         let shell = makeShell(database: FakeDatabaseService())
-        shell.show(try #require(NativeRoute("/admin/db/categories")))
+        shell.show("/admin/db/categories")
         await shell.settingsSettled()
         let editor = try #require(shell.admin.database.editor)
         await editor.appear()
         editor.addRow()
         // The command palette moved the shell: the pending changes stay for that table.
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         let kept = shell.admin.database.editor === editor
         #expect(kept)
-        shell.show(try #require(NativeRoute("/admin/db/categories")))
+        shell.show("/admin/db/categories")
         let reused = shell.admin.database.editor === editor
         #expect(reused)
         // Another table starts fresh.
-        shell.show(try #require(NativeRoute("/admin/db/budgets")))
+        shell.show("/admin/db/budgets")
         #expect(shell.admin.database.editor?.table == "budgets")
         let replaced = shell.admin.database.editor !== editor
         #expect(replaced)
         // Without pending changes the editor goes with the route.
-        shell.show(try #require(NativeRoute("/admin/db")))
+        shell.show("/admin/db")
         let dropped = shell.admin.database.editor == nil
         #expect(dropped)
     }

@@ -831,9 +831,11 @@ enum ImportFixture {
         #expect(ImportCommitReceipt(imported: -1, duplicates: 0, errors: 0) == nil)
         let receipt = ImportCommitReceipt(imported: 2, duplicates: 0, errors: 0, dateFrom: "2026-10-01", dateTo: "10/09/2026")
         #expect(receipt?.dateTo == nil)
-        #expect(receipt?.transactionsRoute(filterLabel: "Imported") == "/transactions?start_date=2026-10-01&filter_label=Imported")
+        #expect(
+            receipt.map { DestinationURL.encode($0.transactionsDestination(filterLabel: "Imported")) }
+                == "/transactions?start_date=2026-10-01&filter_label=Imported")
         let plain = ImportCommitReceipt(imported: 2, duplicates: 0, errors: 0)
-        #expect(plain?.transactionsRoute(filterLabel: "Imported") == "/transactions")
+        #expect(plain.map { DestinationURL.encode($0.transactionsDestination(filterLabel: "Imported")) } == "/transactions")
     }
 
     @Test func batchesReadTheirStatusTitleAndStart() throws {
@@ -910,11 +912,11 @@ enum ImportFixture {
 
     @Test func importIsNativeWithoutAdminModeOnceSettingsLoad() async throws {
         let shell = makeShell(ImportFixture.model())
-        shell.show(try #require(NativeRoute("/import")))
+        shell.show("/import")
         #expect(shell.detail == .loading)
         await shell.settingsSettled()
         #expect(shell.detail == .native(.importExport))
-        shell.show(try #require(NativeRoute("/import/3/review")))
+        shell.show("/import/3/review")
         #expect(shell.detail == .native(.importReview(batchId: 3)))
     }
 
@@ -922,10 +924,10 @@ enum ImportFixture {
         let imports = ImportFixture.model()
         let shell = makeShell(imports)
         let file = ImportFixture.file()
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         #expect(shell.openImportFile(file))
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         await imports.appear(strings: ImportFixture.strings)
         shell.nativeIntentConsumerDidBecomeReady(for: .importExport)
         #expect(imports.file == file)
@@ -935,7 +937,7 @@ enum ImportFixture {
         let next = ImportFixture.file("second.csv")
         #expect(shell.openImportFile(next))
         #expect(shell.nativeNavigation.count == entries + 1)
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         #expect(imports.file == next)
     }
 
@@ -945,8 +947,8 @@ enum ImportFixture {
         let file = ImportFixture.file()
         // Cold launch: the file waits for the document and the settings.
         #expect(shell.openImportFile(file))
-        #expect(shell.route == .home)
-        shell.show(try #require(NativeRoute("/import")))
+        #expect(shell.link == "/")
+        shell.show("/import")
         #expect(shell.detail == .loading)
         // `app_settings` is read: `/import` draws natively and its card has the file.
         await shell.settingsSettled()
@@ -962,22 +964,22 @@ enum ImportFixture {
     @Test func aChosenFileHoldsANavigationUntilStayOrLeave() async throws {
         let imports = ImportFixture.model()
         let shell = makeShell(imports)
-        shell.show(try #require(NativeRoute("/import")))
+        shell.show("/import")
         await shell.settingsSettled()
         shell.setLeaveGuard(imports.leaveGuard)
         shell.navigate(to: "/transactions")
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
         shell.navigate(to: "/import")
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         imports.chooseFile(ImportFixture.file())
         shell.navigate(to: "/transactions")
         #expect(shell.leaveConfirmation?.path == "/transactions")
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         shell.stayOnPage()
         #expect(imports.file != nil)
         shell.navigate(to: "/transactions")
         shell.leavePage()
         #expect(imports.file == nil)
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
     }
 }

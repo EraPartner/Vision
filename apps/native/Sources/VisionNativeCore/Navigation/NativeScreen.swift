@@ -1,116 +1,4 @@
-public import Foundation
-
-/// A route of the web app's router: a path and its query, as `pathname + search`.
-public struct NativeRoute: Equatable, Sendable {
-    public static let home = NativeRoute(.home)
-    /// `shell:route-changed` messages above this size are refused.
-    public static let maximumLength = 2048
-    /// Chart Builder shares allow a 20,000-character payload plus the route and other query values.
-    public static let chartBuilderMaximumLength = 32_768
-
-    public let path: String
-    public let query: [URLQueryItem]
-
-    public init(path: String, query: [URLQueryItem] = []) {
-        self.path = path
-        self.query = query
-    }
-
-    /// A route to a page of the sidebar registry (`NavigationRegistry`), with an optional query.
-    /// Use this for every page the registry lists; `init(path:query:)` and `init?(_:)` stay the
-    /// parse and serialize edge for paths that arrive as text.
-    public init(_ destination: Destination, query: [URLQueryItem] = []) {
-        self.init(path: destination.rawValue, query: query)
-    }
-
-    /// The registry page this route's path names, or `nil` for any other path.
-    public var destination: Destination? { Destination(rawValue: path) }
-
-    /// The native screen this route's path names, or `nil` for a path the web app draws.
-    public var screen: NativeScreen? { NativeScreen.screen(forPath: path) }
-
-    /// An app-relative route: one leading `/` (not `//`), no fragment, backslash or
-    /// control character. Chart Builder alone admits its larger, bounded share URL.
-    public static func isValid(_ raw: String) -> Bool {
-        let chartBuilder = raw == "/research/charts" || raw.hasPrefix("/research/charts?")
-        let limit = chartBuilder ? chartBuilderMaximumLength : maximumLength
-        guard raw.hasPrefix("/"), !raw.hasPrefix("//"), raw.utf8.count <= limit else { return false }
-        return !raw.unicodeScalars.contains { scalar in
-            scalar.value < 0x20 || scalar.value == 0x7F || scalar == "\\" || scalar == "#"
-        }
-    }
-
-    /// Parses `pathname + search`; `nil` for anything `isValid` refuses.
-    public init?(_ raw: String) {
-        guard Self.isValid(raw) else { return nil }
-        let parts = raw.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-        let path = String(parts.first ?? "/")
-        let query = parts.count > 1 ? Self.parseQuery(String(parts[1])) : []
-        self.init(path: path, query: query)
-    }
-
-    /// `new URLSearchParams(search)`: pairs split on `&`, then on the first `=`; `+` is a
-    /// space, and a malformed percent-escape stays as written instead of failing.
-    static func parseQuery(_ search: String) -> [URLQueryItem] {
-        search.split(separator: "&", omittingEmptySubsequences: true).map { pair in
-            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            let name = decode(parts[0])
-            let value = parts.count > 1 ? decode(parts[1]) : ""
-            return URLQueryItem(name: name, value: value)
-        }
-    }
-
-    private static func decode(_ raw: Substring) -> String {
-        let spaced = raw.replacingOccurrences(of: "+", with: " ")
-        return spaced.removingPercentEncoding ?? spaced
-    }
-
-    /// `pathname + search`, with query values escaped like `URLSearchParams`.
-    public var string: String {
-        guard !query.isEmpty else { return path }
-        let search = query.map { item in
-            let name = Self.escape(item.name)
-            return item.value.map { "\(name)=\(Self.escape($0))" } ?? name
-        }
-        return "\(path)?\(search.joined(separator: "&"))"
-    }
-
-    /// `searchParams.get(name)`: the first value.
-    public func value(_ name: String) -> String? {
-        query.first { $0.name == name }?.value
-    }
-
-    /// `next.set(name, value)`: replaces every value of `name` in place of the first,
-    /// keeping the other parameters.
-    public func setting(_ name: String, to value: String) -> NativeRoute {
-        var items: [URLQueryItem] = []
-        var replaced = false
-        for item in query {
-            if item.name == name {
-                if !replaced { items.append(URLQueryItem(name: name, value: value)) }
-                replaced = true
-            } else {
-                items.append(item)
-            }
-        }
-        if !replaced { items.append(URLQueryItem(name: name, value: value)) }
-        return NativeRoute(path: path, query: items)
-    }
-
-    /// `next.delete(name)`: removes every value of `name`, keeping the other parameters.
-    public func removing(_ name: String) -> NativeRoute {
-        NativeRoute(path: path, query: query.filter { $0.name != name })
-    }
-
-    private static let unreserved = CharacterSet(
-        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-
-    private static func escape(_ text: String) -> String {
-        text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
-    }
-}
-
-/// The screens Vision Native draws itself; every other route shows the web app.
+/// The screens of the app, without their state (`Destination.screen`).
 public enum NativeScreen: Equatable, Hashable, Sendable {
     /// `/`, Home (phase 3g).
     case home
@@ -178,7 +66,7 @@ public enum NativeScreen: Equatable, Hashable, Sendable {
         .importExport, .transactions, .accounts, .categories, .recipients,
     ]
 
-    /// The route path it replaces.
+    /// Its canonical link path.
     public var path: String {
         switch self {
         case .home: return InsightsRoutes.home

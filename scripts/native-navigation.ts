@@ -22,10 +22,10 @@ import {
  * Every label key must be listed in apps/native/i18n-keys.txt, so the String
  * Catalog carries it.
  *
- * It also emits `NativeRoute.Destination`, one case per registry url named after
+ * It also emits `NavigationRegistry.Page`, one case per registry url named after
  * the item's title key (`nav.marketLookup` -> `.marketLookup`), so native code
- * builds a route from a case instead of a path literal. `NativeRoute(path:)`
- * stays the parse and serialize edge for paths that are not registry pages.
+ * names a sidebar page by a case instead of a path literal. Typed screen state
+ * lives in `Destination` (ADR-278).
  */
 
 export const OUTPUT =
@@ -165,7 +165,7 @@ function sectionLiteral(section: NavSection, indent: string): string {
   ].join("\n");
 }
 
-/** `nav.marketLookup` -> `marketLookup`: the `NativeRoute.Destination` case of an item. */
+/** `nav.marketLookup` -> `marketLookup`: the `NavigationRegistry.Page` case of an item. */
 function destinationCase(item: NavItem): string {
   const match = /^nav\.([a-z][A-Za-z0-9]*)$/.exec(item.titleKey);
   if (!match) {
@@ -197,9 +197,9 @@ function destinationEnum(items: readonly NavItem[]): string[] {
     cases.push(`        case ${name} = ${swiftString(item.url)}`);
   }
   return [
-    "extension NativeRoute {",
-    "    /// Every page of the sidebar registry, by its path. Build a route with `NativeRoute(_:query:)`.",
-    "    public enum Destination: String, CaseIterable, Sendable {",
+    "extension NavigationRegistry {",
+    "    /// Every page of the sidebar registry, by its path.",
+    "    public enum Page: String, CaseIterable, Sendable {",
     ...cases,
     "    }",
     "}",

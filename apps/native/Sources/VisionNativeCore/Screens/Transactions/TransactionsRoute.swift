@@ -1,130 +1,14 @@
 public import Foundation
 
-/// The routes of `/transactions` and `/owes` and the query parameters of `/transactions`
-/// (apps/frontend/src/pages/TransactionsPage.tsx).
+/// The paths of `/transactions` and `/owes` (apps/frontend/src/pages/TransactionsPage.tsx).
 public enum TransactionsRoutes {
     public static let path = "/transactions"
     public static let owesPath = "/owes"
     /// `/owes` draws natively (`OwesModel`).
     public static let owesIsNative = true
 
-    /// `new=1`: opens the Add transaction sheet, then is removed with replace.
-    public static let newParameter = "new"
-    /// Vision Native's stand-in for the web's `selectTransactionId` router state: the row to
-    /// select and open in the inspector, removed with replace once read.
-    public static let selectParameter = "id"
-    public static let searchParameter = "search"
-    public static let sortKeyParameter = "sort_key"
-    public static let sortDirParameter = "sort_dir"
-    public static let tagsParameter = "tags"
-
     /// The ⌘N, dock menu and `N` shortcut target (`/transactions?new=1`).
-    public static let newTransactionRoute = "\(path)?\(newParameter)=1"
-
-    /// `?transaction_id={id}`: one transaction.
-    public static func transactionRoute(_ id: TransactionID) -> String {
-        "\(path)?transaction_id=\(id)"
-    }
-
-    /// `new=1` asks for the Add transaction sheet.
-    public static func wantsNewTransaction(_ route: NativeRoute) -> Bool {
-        route.value(newParameter) == "1"
-    }
-
-    /// The row the route asks to select, if a positive whole number.
-    public static func selectedId(_ route: NativeRoute) -> TransactionID? {
-        route.value(selectParameter).flatMap { TransactionFilters.parseId($0) }
-    }
-
-    /// The typed search the URL mirrors (`?search=`).
-    public static func search(in route: NativeRoute) -> String {
-        route.value(searchParameter) ?? ""
-    }
-
-    /// `sort_key` + `sort_dir`, honoured only together; a half-set pair reads as unsorted.
-    public static func sort(in route: NativeRoute) -> LocalTableSort? {
-        guard let direction = route.value(sortDirParameter), direction == "asc" || direction == "desc",
-            let key = route.value(sortKeyParameter), !key.isEmpty
-        else { return nil }
-        return LocalTableSort(key: key, ascending: direction == "asc")
-    }
-
-    /// `handleSortChange`: the pair written, or both removed.
-    public static func route(_ route: NativeRoute, sortedBy sort: LocalTableSort?) -> NativeRoute {
-        guard let sort else { return route.removing(sortKeyParameter).removing(sortDirParameter) }
-        return route.setting(sortKeyParameter, to: sort.key).setting(sortDirParameter, to: sort.ascending ? "asc" : "desc")
-    }
-
-    /// The mirrored search: written when not empty, removed otherwise.
-    public static func route(_ route: NativeRoute, searching search: String) -> NativeRoute {
-        search.isEmpty ? route.removing(searchParameter) : route.setting(searchParameter, to: search)
-    }
-
-    /// The banner's clear: only `sort_key` and `sort_dir` stay, and only as a pair.
-    public static func clearingFilters(_ route: NativeRoute) -> NativeRoute {
-        var query: [URLQueryItem] = []
-        if let key = route.value(sortKeyParameter), let direction = route.value(sortDirParameter), !key.isEmpty,
-            !direction.isEmpty
-        {
-            query = [
-                URLQueryItem(name: sortKeyParameter, value: key), URLQueryItem(name: sortDirParameter, value: direction),
-            ]
-        }
-        return NativeRoute(path: route.path, query: query)
-    }
-
-    /// Show all from a payee: a fresh filter set of `recipient_id` and `filter_label`.
-    public static func showingAll(from recipientId: RecipientID, name: String) -> NativeRoute {
-        NativeRoute(
-            path: path,
-            query: [
-                URLQueryItem(name: "recipient_id", value: String(recipientId.rawValue)),
-                URLQueryItem(name: "filter_label", value: name),
-            ])
-    }
-
-    /// `handleAccountFilterChange`: `account_id` and `filter_label`, or both removed.
-    public static func route(_ route: NativeRoute, account: (id: AccountID, label: String)?) -> NativeRoute {
-        guard let account else { return route.removing("account_id").removing("filter_label") }
-        return route.setting("account_id", to: String(account.id.rawValue)).setting("filter_label", to: account.label)
-    }
-
-    /// `handleCategoryFilterChange`: `category_ids` always goes; `category_id` and
-    /// `filter_label` are set or removed.
-    public static func route(_ route: NativeRoute, category: (id: CategoryID, label: String)?) -> NativeRoute {
-        let base = route.removing("category_ids")
-        guard let category else { return base.removing("category_id").removing("filter_label") }
-        return base.setting("category_id", to: String(category.id.rawValue)).setting("filter_label", to: category.label)
-    }
-
-    /// `handleDatePresetChange`.
-    public static func route(
-        _ route: NativeRoute, datePreset preset: TransactionDatePreset, today: PlannedDay, calendar: Calendar
-    ) -> NativeRoute {
-        guard let range = preset.range(today: today, calendar: calendar) else {
-            return route.removing("start_date").removing("end_date")
-        }
-        return route.setting("start_date", to: range.start).setting("end_date", to: range.end)
-    }
-
-    /// `handleTypeChange`.
-    public static func route(_ route: NativeRoute, type: TransactionTypeFilter?) -> NativeRoute {
-        type.map { route.setting("transaction_type", to: $0.rawValue) } ?? route.removing("transaction_type")
-    }
-
-    /// `handleNeedsCategoryChange`.
-    public static func route(_ route: NativeRoute, needsCategory: Bool) -> NativeRoute {
-        needsCategory ? route.setting("uncategorised", to: "true") : route.removing("uncategorised")
-    }
-
-    /// `handleApplyQuickFilter`: the suggestion's parameters merge into the filter set; an
-    /// empty value removes its key.
-    public static func route(_ route: NativeRoute, applying patch: [QuickFilterParameter]) -> NativeRoute {
-        patch.reduce(route) { next, parameter in
-            guard let value = parameter.value, !value.isEmpty else { return next.removing(parameter.name) }
-            return next.setting(parameter.name, to: value)
-        }
-    }
+    public static let newTransactionRoute = "\(path)?new=1"
 }
 
 /// One URL parameter a search suggestion sets; `nil` removes it.
@@ -213,30 +97,6 @@ public struct TransactionFilters: Equatable, Sendable {
     public var tags: [String]?
 
     public init() {}
-
-    public init(route: NativeRoute) {
-        func text(_ name: String) -> String? {
-            guard let value = route.value(name), !value.isEmpty else { return nil }
-            return value
-        }
-        transactionId = text("transaction_id").flatMap { Self.parseId($0) }
-        recipientId = text("recipient_id").flatMap { Self.parseId($0) }
-        categoryId = text("category_id").flatMap { Self.parseId($0) }
-        let ids: [CategoryID] = text("category_ids")?.split(separator: ",").compactMap { Self.parseId(String($0)) } ?? []
-        categoryIds = ids.isEmpty ? nil : ids
-        uncategorised = route.value("uncategorised") == "true"
-        filterLabel = text("filter_label")
-        startDate = text("start_date").flatMap { CalendarDay($0) }
-        endDate = text("end_date").flatMap { CalendarDay($0) }
-        accountId = text("account_id").flatMap { Self.parseId($0) }
-        bankAccount = text("bank_account")
-        transactionType = route.value("transaction_type").flatMap(TransactionTypeFilter.init(rawValue:))
-        amountMin = text("amount_min").flatMap(JSInteger.number)
-        amountMax = text("amount_max").flatMap(JSInteger.number)
-        amountSigned = route.value("amount_signed") == "true"
-        let slugs = text("tags")?.split(separator: ",").map(String.init).filter { !$0.isEmpty } ?? []
-        tags = slugs.isEmpty ? nil : slugs
-    }
 
     /// A positive whole number (the backend's id rule); anything else is no filter.
     public static func parseId<Tag: IdentifierTag>(_ text: String) -> IntIdentifier<Tag>? {

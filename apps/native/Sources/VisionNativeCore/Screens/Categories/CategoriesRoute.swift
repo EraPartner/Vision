@@ -1,49 +1,20 @@
 public import Foundation
 
-/// The route of `/categories` (apps/frontend/src/pages/CategoriesPage.tsx): `show_all`
-/// (`true` includes inactive categories) and one `expanded` parameter per open branch, both
-/// written with replace.
+/// The Categories page's path and its name link (apps/frontend/src/pages/CategoriesPage.tsx).
 public enum CategoriesRoutes {
     public static let path = "/categories"
-    public static let showAllParameter = "show_all"
-    public static let expandedParameter = "expanded"
 
-    /// `booleanSearchParamCodec`: only `true` is on.
-    public static func showAll(in route: NativeRoute) -> Bool {
-        route.value(showAllParameter) == "true"
-    }
-
-    /// `searchParams.getAll("expanded").map(Number)`, in URL order without repeats; a value
-    /// that is not a whole number matches no node and is left out.
-    public static func expanded(in route: NativeRoute) -> [CategoryID] {
-        var ids: [CategoryID] = []
-        for item in route.query where item.name == expandedParameter {
-            guard let text = item.value?.trimmingCharacters(in: .whitespaces), let number = Int(text),
-                case let id = CategoryID(rawValue: number), !ids.contains(id)
-            else { continue }
-            ids.append(id)
+    /// The name link's filters: `category_id` for a leaf, or `category_ids` for a branch's
+    /// subtree, with `filter_label=<path>`.
+    public static func transactionsFilters(_ node: OpenAPI.CategoryNode, subtreeIds: [CategoryID]) -> TransactionFilters {
+        var filters = TransactionFilters()
+        if subtreeIds.count == 1 {
+            filters.categoryId = node.id
+        } else {
+            filters.categoryIds = subtreeIds
         }
-        return ids
-    }
-
-    /// `writeExpanded`: every `expanded` goes, then one per id is appended; the other
-    /// parameters stay.
-    public static func writingExpanded(_ ids: [CategoryID], to route: NativeRoute) -> [URLQueryItem] {
-        route.query.filter { $0.name != expandedParameter }
-            + ids.map { URLQueryItem(name: expandedParameter, value: String($0.rawValue)) }
-    }
-
-    /// The name link: `/transactions?category_id=<id>` for a leaf, or
-    /// `category_ids=<subtree ids>` for a branch, with `filter_label=<path>`.
-    public static func transactionsLink(_ node: OpenAPI.CategoryNode, subtreeIds: [CategoryID]) -> String {
-        let filter =
-            subtreeIds.count == 1
-            ? URLQueryItem(name: "category_id", value: String(node.id.rawValue))
-            : URLQueryItem(name: "category_ids", value: subtreeIds.map { String($0.rawValue) }.joined(separator: ","))
-        return NativeRoute(
-            path: TransactionsRoutes.path,
-            query: [filter, URLQueryItem(name: "filter_label", value: CategoryTree.pathLabel(node))]
-        ).string
+        filters.filterLabel = CategoryTree.pathLabel(node)
+        return filters
     }
 }
 

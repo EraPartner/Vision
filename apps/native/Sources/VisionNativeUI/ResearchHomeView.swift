@@ -110,7 +110,7 @@ public struct ResearchHomeView: View {
                 Spacer()
                 if !model.watchlist.isEmpty {
                     Button {
-                        shell.navigate(to: "/research/watchlist")
+                        shell.navigate(to: .researchWatchlist)
                     } label: {
                         HStack(spacing: 4) {
                             Text(shell.strings.t(.researchViewAll))
@@ -122,7 +122,7 @@ public struct ResearchHomeView: View {
             if model.watchlist.isEmpty {
                 VisionEmptyState(symbol: "star", title: shell.strings.t(.researchWatchlistEmpty)) {
                     Button(shell.strings.t(.researchWatchlistEmptyCta), systemImage: "plus") {
-                        shell.navigate(to: "/research/watchlist")
+                        shell.navigate(to: .researchWatchlist)
                     }.buttonStyle(.visionOutline)
                 }.padding(.vertical, 28)
             } else {

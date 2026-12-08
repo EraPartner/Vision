@@ -151,7 +151,7 @@ public enum Destination: Equatable, Sendable {
         ) {
             var unique: [String] = []
             for raw in symbols {
-                guard unique.count < Self.maximumSymbols, let symbol = ResearchCompareURLState.normalizeSymbol(raw),
+                guard unique.count < Self.maximumSymbols, let symbol = ResearchCompareSymbols.normalize(raw),
                     !unique.contains(symbol)
                 else { continue }
                 unique.append(symbol)
@@ -287,5 +287,36 @@ public enum Destination: Equatable, Sendable {
     /// Whether two destinations show the same screen, whatever its state.
     public func isSameScreen(as other: Destination) -> Bool {
         DestinationURL.path(of: self) == DestinationURL.path(of: other)
+    }
+}
+
+extension Destination {
+    /// The period and FX-neutral switch the portfolio overview and its holdings pages share;
+    /// `nil` elsewhere.
+    public var portfolioView: (period: PortfolioPeriod, fxNeutral: Bool)? {
+        if case .portfolio(let period, let fxNeutral) = self { return (period, fxNeutral) }
+        if case .portfolioHoldings(_, let period, let fxNeutral) = self { return (period, fxNeutral) }
+        return nil
+    }
+
+    /// The same portfolio page with another period or FX-neutral switch; any other
+    /// destination is returned unchanged.
+    public func withPortfolioView(period: PortfolioPeriod? = nil, fxNeutral: Bool? = nil) -> Destination {
+        guard let current = portfolioView else { return self }
+        let nextPeriod = period ?? current.period
+        let nextFxNeutral = fxNeutral ?? current.fxNeutral
+        if case .portfolioHoldings(let page, _, _) = self {
+            return .portfolioHoldings(page, period: nextPeriod, fxNeutral: nextFxNeutral)
+        }
+        return .portfolio(period: nextPeriod, fxNeutral: nextFxNeutral)
+    }
+}
+
+extension Destination {
+    /// The same tax page for another year; any other destination is returned unchanged.
+    public func withTaxYear(_ year: Int) -> Destination {
+        if case .tax = self { return .tax(year: year) }
+        if case .portfolioTax = self { return .portfolioTax(year: year) }
+        return self
     }
 }

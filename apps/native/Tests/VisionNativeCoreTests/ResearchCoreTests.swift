@@ -251,8 +251,8 @@ struct ResearchCoreTests {
     @Test func coordinatorIgnoresOldRouteDisappearAndPortfolioChangesRefreshOnlyHeldRows() async throws {
         let transport = ResearchCoreTransport()
         let screens = ResearchScreens(client: researchCoreClient(transport))
-        let home = NativeRoute(path: "/research")
-        let markets = NativeRoute(path: "/research/markets")
+        let home = DestinationURL.Link(path: "/research")
+        let markets = DestinationURL.Link(path: "/research/markets")
         await screens.didAppear(route: home)
         await screens.didAppear(route: markets)
         screens.didDisappear(route: home)

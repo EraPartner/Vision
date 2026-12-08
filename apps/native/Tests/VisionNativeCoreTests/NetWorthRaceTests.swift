@@ -9,7 +9,7 @@ struct NetWorthRaceTests {
     @Test func fullReloadDuringPaginationDoesNotLeaveTheLoadingFlagStuck() async throws {
         let service = NetWorthRaceService()
         let model = NetWorthModel(service: service)
-        let route = NativeRoute(path: "/portfolio/net-worth")
+        let route = DestinationURL.Link(path: "/portfolio/net-worth")
         await model.load(currency: "EUR", pageSize: 2, route: route)
         await service.pauseNextPage()
         let oldPage = Task { await model.loadMore() }
@@ -35,8 +35,8 @@ struct NetWorthRaceTests {
         model.attachNotices(center)
         var receipts: [PortfolioPriceRefreshReceipt] = []
         model.didPriceRefresh = { receipts.append($0) }
-        let initial = try #require(NativeRoute("/portfolio/net-worth?period=1m"))
-        let updated = try #require(NativeRoute("/portfolio/net-worth?period=all"))
+        let initial = try #require(DestinationURL.Link(raw: "/portfolio/net-worth?period=1m"))
+        let updated = try #require(DestinationURL.Link(raw: "/portfolio/net-worth?period=all"))
         await model.load(currency: "EUR", pageSize: 2, route: initial)
         #expect(model.period == .month)
         await service.pauseRefresh()

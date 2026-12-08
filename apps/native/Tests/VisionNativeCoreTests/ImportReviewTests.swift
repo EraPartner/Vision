@@ -744,11 +744,11 @@ enum ReviewFixture {
         #expect(NativeScreen.screen(forPath: "/import/abc/review") == nil)
         #expect(NativeScreen.screen(forPath: "/import/42") == nil)
         let shell = ImportShellTests().makeShell(ReviewFixture.model())
-        shell.show(try #require(NativeRoute("/import/42/review")))
+        shell.show("/import/42/review")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.importReview(batchId: 42)))
         shell.replace(with: "/import")
-        #expect(shell.route.path == "/import" && shell.nativeNavigation.count == 1)
+        #expect(shell.link.path == "/import" && shell.nativeNavigation.count == 1)
     }
 
     @Test func theToastCenterStacksThreeAndKeepsActions() {

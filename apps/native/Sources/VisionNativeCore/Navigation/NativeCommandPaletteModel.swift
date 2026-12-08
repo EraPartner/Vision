@@ -97,13 +97,13 @@ import Observation
     public func activate(_ entry: NativeCommandPaletteEntry) {
         guard !isRetired, isOpen else { return }
         close()
-        if case .navigate(let route) = entry.action {
+        if case .navigate(let destination) = entry.action {
             let precedingWrite = recentWriteTask
             recentWriteTask = Task {
                 await precedingWrite?.value
                 let raw: String? = try? await readRecents()
                 let current = NativeCommandPaletteQueries.recents(raw)
-                let next = NativeCommandPaletteQueries.pushing(route.string, into: current)
+                let next = NativeCommandPaletteQueries.pushing(DestinationURL.encode(destination), into: current)
                 if let encoded = try? JSONEncoder().encode(next), let raw = String(data: encoded, encoding: .utf8) {
                     try? await writeRecents(raw)
                 }
@@ -159,8 +159,7 @@ import Observation
                     .init(
                         id: "ticker", title: symbol, symbol: "chart.xyaxis.line",
                         hint: quote == nil ? strings.t(.commandPaletteLookingUp) : nil,
-                        action: .navigate(
-                            .init(.marketLookup, query: [.init(name: "symbol", value: symbol)])),
+                        action: .navigate(.researchMarketLookup(.init(symbol: symbol))),
                         quote: quote)
                 ]
             ) { _ in "market \(symbol) \(self.quote?.name ?? "")" }
@@ -184,8 +183,7 @@ import Observation
                         id: "transaction-search",
                         title: strings.t(.commandPaletteSearchTransactions, ["q": trimmedQuery]),
                         symbol: "list.bullet.rectangle.portrait", hint: nil,
-                        action: .navigate(
-                            .init(.transactions, query: [.init(name: "search", value: trimmedQuery)])))
+                        action: .navigate(.transactions(.init(search: trimmedQuery))))
                 ]
             ) { _ in "tx-search \(query)" }
         }
@@ -194,13 +192,7 @@ import Observation
             recipients.map {
                 .init(
                     id: "recipient-\($0.id.rawValue)", title: $0.name, symbol: "person.2", hint: nil,
-                    action: .navigate(
-                        .init(
-                            .transactions,
-                            query: [
-                                .init(name: "recipient_id", value: String($0.id.rawValue)),
-                                .init(name: "filter_label", value: $0.name),
-                            ])))
+                    action: .navigate(.transactions(.init(filters: RecipientsRoutes.transactionsFilters($0)))))
             }
         ) { "recipient \($0.title) \(query)" }
         let pages = Self.pageGroups(adminMode: settings.adminMode).flatMap(\.pages)
@@ -214,7 +206,7 @@ import Observation
             ) { "recent \($0.title) \(navigationURL($0.action))" }
         }
         for section in Self.pageGroups(adminMode: settings.adminMode) {
-            let entries = section.pages.map { pageEntry($0, strings: strings) }
+            let entries = section.pages.compactMap { pageEntry($0, strings: strings) }
             let ranked = ranked(entries) { $0.title + " " + navigationURL($0.action) }
             if !ranked.isEmpty {
                 filtered.append(
@@ -266,14 +258,15 @@ import Observation
     }
 
     private func pageEntry(_ page: NavItem, strings: any Localizing, prefix: String = "page-")
-        -> NativeCommandPaletteEntry
+        -> NativeCommandPaletteEntry?
     {
-        .init(
+        guard let destination = DestinationURL.decode(page.url)?.destination else { return nil }
+        return .init(
             id: prefix + page.url, title: strings.t(page.titleKey), symbol: page.symbol,
-            hint: page.shortcutKey.map { "G \($0.uppercased())" }, action: .navigate(.init(path: page.url)))
+            hint: page.shortcutKey.map { "G \($0.uppercased())" }, action: .navigate(destination))
     }
     private func navigationURL(_ action: NativeCommandPaletteAction) -> String {
-        if case .navigate(let route) = action { return route.string }
+        if case .navigate(let destination) = action { return DestinationURL.encode(destination) }
         return ""
     }
     private func ranked(_ entries: [NativeCommandPaletteEntry], value: (NativeCommandPaletteEntry) -> String)

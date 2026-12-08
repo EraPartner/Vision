@@ -23,7 +23,9 @@ struct PortfolioScreenView: View {
             screens.editing.configure(settings: shell.settings, strings: shell.strings)
         }
         .task(id: screens.dataRevision) {
-            await screens.model.load(currency: shell.settings.portfolioCurrency, route: shell.route)
+            let view = shell.destination.portfolioView ?? (period: .all, fxNeutral: false)
+            await screens.model.load(
+                currency: shell.settings.portfolioCurrency, period: view.period, fxNeutral: view.fxNeutral)
         }
         .onAppear {
             connectivity.start { screens.model.isOnline = $0 }

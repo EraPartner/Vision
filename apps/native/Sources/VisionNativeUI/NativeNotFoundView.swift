@@ -18,14 +18,14 @@ public struct NativeNotFoundView: View {
             }
             Text(shell.strings.t(.notFoundDescription)).foregroundStyle(theme.secondaryLabel)
             Button {
-                shell.navigate(to: "/")
+                shell.navigate(to: .home(.init()))
             } label: {
                 Label(shell.strings.t(.notFoundBackHome), systemImage: "arrow.left")
             }.buttonStyle(.visionPrimary)
             HStack(spacing: 12) {
-                Button(shell.strings.t(.navTransactions)) { shell.navigate(to: "/transactions") }
+                Button(shell.strings.t(.navTransactions)) { shell.navigate(to: .transactions(.init())) }
                 Text("·").accessibilityHidden(true)
-                Button(shell.strings.t(.navImportExport)) { shell.navigate(to: "/import") }
+                Button(shell.strings.t(.navImportExport)) { shell.navigate(to: .importExport) }
             }.buttonStyle(.plain).font(.callout).foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isLink)
         }.multilineTextAlignment(.center).frame(maxWidth: 448).padding(32)

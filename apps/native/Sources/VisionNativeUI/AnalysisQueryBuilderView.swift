@@ -40,7 +40,7 @@ struct AnalysisQueryBuilderView: View {
             if let error = model.catalogError {
                 Text(strings.t(.analysisCatalogError)).font(.headline)
                 Text(error).foregroundStyle(theme.destructive)
-                Button(strings.t(.commonRetry)) { Task { await model.load(force: true, route: shell.route) } }
+                Button(strings.t(.commonRetry)) { Task { await model.load(force: true, destination: shell.destination) } }
                     .buttonStyle(.visionOutline)
             } else if model.catalog == nil {
                 ProgressView(strings.t(.analysisCatalogLoading)).frame(maxWidth: .infinity).padding(30)

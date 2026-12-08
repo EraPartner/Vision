@@ -193,7 +193,7 @@ final class PerfRun {
     }
 
     /// A Go-menu navigation, then the harness's dwell. `settleMs` is the time until the route changed.
-    private func navigate(to destination: NativeRoute.Destination) async throws -> PerfStep {
+    private func navigate(to destination: NavigationRegistry.Page) async throws -> PerfStep {
         let interval = NativePerformance.begin("Harness.routeTransition")
         defer { NativePerformance.end("Harness.routeTransition", interval) }
         let path = destination.rawValue

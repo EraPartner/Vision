@@ -16,7 +16,7 @@
         private let settings = NativeAppSettings(showDecimalPlaces: 12)
 
         private func loaded(_ tab: String) async throws
-            -> (StatisticsScreens, StatisticsRowsPrintTransport, NativeRoute)
+            -> (StatisticsScreens, StatisticsRowsPrintTransport, Destination)
         {
             let transport = StatisticsRowsPrintTransport()
             let client = APIClient(
@@ -24,18 +24,19 @@
             let model = StatisticsModel(service: client, now: { Date(timeIntervalSince1970: 1_791_936_000) })
             let screens = StatisticsScreens(
                 model: model, saved: SavedChartsModel(service: client), digest: StatisticsDigestModel(service: client))
-            let route = NativeRoute("/statistics?window=all&tab=" + tab)!
-            await model.appear(settings: settings, route: route)
+            let statisticsTab = try #require(StatisticsTab(rawValue: tab))
+            let route = Destination.statistics(tab: statisticsTab, window: .all)
+            await model.appear(settings: settings, tab: statisticsTab, window: .all)
             try #require(model.hasData, "\(model.error ?? "Missing frozen synthetic Statistics data")")
             return (screens, transport, route)
         }
-        private func capture(_ screens: StatisticsScreens, route: NativeRoute) throws
+        private func capture(_ screens: StatisticsScreens, route: Destination) throws
             -> NativeStatisticsPrintPresentation
         {
             NativeStatisticsPrintPresentation.prepare(
                 try NativeStatisticsPrintSnapshot(
                     screens: screens, settings: settings, strings: strings, theme: .init(appearance: .dark),
-                    route: route))
+                    destination: route))
         }
 
         @Test(arguments: [CGFloat(451), CGFloat(540)])

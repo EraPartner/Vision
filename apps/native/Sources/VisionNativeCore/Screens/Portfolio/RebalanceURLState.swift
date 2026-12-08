@@ -37,41 +37,11 @@ public struct RebalanceURLDraft: Equatable, Sendable {
 }
 
 public enum RebalanceURLState {
-    public static func parse(_ route: NativeRoute) -> RebalanceURLDraft {
-        let source = validSource(route.value("source"))
-        let rows = route.query.filter { $0.name == "target" }.prefix(8).compactMap { item -> RebalanceDraftRow? in
-            let text = item.value ?? ""
-            guard let separator = text.firstIndex(of: ":") else { return nil }
-            let sleeve = String(text[..<separator])
-            guard sleeve.isEmpty || RebalanceURLDraft.sleeves.contains(sleeve) else { return nil }
-            return RebalanceDraftRow(sleeve: sleeve, pct: limit(String(text[text.index(after: separator)...]), 32))
-        }
-        return RebalanceURLDraft(
-            source: source, rows: rows.isEmpty ? RebalanceURLDraft.defaults.rows : rows,
-            name: limit(route.value("name") ?? "", 80), capEnabled: route.query.contains { $0.name == "cap" },
-            cap: limit(route.value("cap") ?? "", 32))
-    }
-    public static func write(_ draft: RebalanceURLDraft, preserving route: NativeRoute) -> NativeRoute {
-        var items = route.query.filter { !["source", "target", "name", "cap"].contains($0.name) }
-        if draft.source != "model:sixty_forty" { items.append(.init(name: "source", value: validSource(draft.source))) }
-        if !draft.source.hasPrefix("model:") {
-            items += draft.rows.prefix(8).map { .init(name: "target", value: "\($0.sleeve):\(limit($0.pct, 32))") }
-            if !draft.name.isEmpty { items.append(.init(name: "name", value: limit(draft.name, 80))) }
-            if draft.capEnabled { items.append(.init(name: "cap", value: limit(draft.cap, 32))) }
-        }
-        return NativeRoute(path: route.path, query: items)
-    }
-    private static func validSource(_ input: String?) -> String {
-        guard let input else { return "model:sixty_forty" }
-        if input == "custom" || RebalancePreset.allCases.contains(where: { "model:\($0.rawValue)" == input })
-            || (input.hasPrefix("plan:") && input.utf16.count > 5 && input.utf16.count <= 133)
-        {
-            return input
-        }
-        return "model:sixty_forty"
-    }
-    /// JavaScript slice limits code units; URLSearchParams replaces an isolated surrogate.
-    private static func limit(_ value: String, _ count: Int) -> String {
-        String(decoding: value.utf16.prefix(count), as: UTF16.self)
+    /// The draft as a link keeps it: a preset drops its rows, the text fields are cut to their
+    /// link lengths and an unknown source falls back to 60/40 (the codec's write-then-read).
+    public static func normalized(_ draft: RebalanceURLDraft) -> RebalanceURLDraft {
+        guard case .rebalance(let kept)? = DestinationURL.decode(DestinationURL.encode(.rebalance(draft)))?.destination
+        else { return .defaults }
+        return kept
     }
 }

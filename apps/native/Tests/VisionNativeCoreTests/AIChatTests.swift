@@ -198,7 +198,7 @@ struct AIChatTests {
     @Test func streamContinuesAcrossPageLeaveAndNoSelectionReattachesOnReturn() async throws {
         let service = ChatFixtureService()
         let model = AIChatModel(service: service)
-        await model.load(route: NativeRoute(path: "/ai-chat", query: [.init(name: "c", value: "a")]))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat", query: [.init(name: "c", value: "a")]))
         model.draft = "hello"
         let sending = Task { await model.send() }
         await service.waitForStream("a")
@@ -206,7 +206,7 @@ struct AIChatTests {
         #expect(model.streams.snapshot(id: "a").isStreaming)
         try await service.push("a", event: "token", raw: .string("while away"))
         await waitUntil { model.streams.snapshot(id: "a").assistantDraft == "while away" }
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(model.selectedID == "a")
         #expect(model.streamSnapshot.assistantDraft == "while away")
         model.stop()
@@ -217,14 +217,15 @@ struct AIChatTests {
         let service = ChatFixtureService()
         let model = AIChatModel(service: service)
         await model.load(
-            route: NativeRoute(
+            route: DestinationURL.Link(
                 path: "/ai-chat", query: [.init(name: "c", value: "a"), .init(name: "keep", value: "yes")]))
-        var route: NativeRoute?
-        model.didReplaceRoute = { route = $0 }
+        var route: DestinationURL.Link?
+        model.didReplaceDestination = { route = DestinationURL.Link($0) }
         model.draft = "unsent"
         model.setMode(.investigation)
         #expect(model.draft == "unsent")
-        #expect(route?.value("keep") == "yes")
+        // The replaced link carries the new mode; unknown parameters are dropped (ADR-278).
+        #expect(route?.value("mode") == "investigation" && route?.value("keep") == nil)
         model.setMode(.chat)
         model.modelOverride = "override"
         model.useTools = false
@@ -247,7 +248,7 @@ struct AIChatTests {
         let service = ChatFixtureService()
         let model = AIChatModel(service: service)
         model.configure(settings: .init(aiDefaultModel: "app-model"))
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(model.activeModel == "app-model")
         #expect(model.statusPollInterval == 30)
         #expect(await service.modelReads == 1)
@@ -272,7 +273,7 @@ struct AIChatTests {
         let service = ChatFixtureService()
         let clock = ChatFixtureClock()
         let model = AIChatModel(service: service, now: { clock.date })
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(await service.modelReads == 1)
         clock.advance(30)
         await model.pollStatus()
@@ -289,12 +290,12 @@ struct AIChatTests {
             client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         )
         screens.isOnline = false
-        await screens.load(route: NativeRoute(path: "/ai-chat"))
+        await screens.load(route: DestinationURL.Link(path: "/ai-chat"))
         let requests = await transport.recorded
         #expect(!screens.chat.isOnline)
         #expect(requests.map(\.url.path) == ["/api/ai-research/documents"])
         screens.didDisappear()
-        await screens.refresh(route: NativeRoute(path: "/ai-chat"))
+        await screens.refresh(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(await transport.recorded.count == requests.count)
     }
     @Test func cancelledCoordinatorEntryDoesNotStartLatePageReadsOrReactivateChildren() async throws {
@@ -302,7 +303,7 @@ struct AIChatTests {
         let screens = AIChatScreens(
             client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         )
-        let entering = Task { await screens.load(route: NativeRoute(path: "/ai-chat")) }
+        let entering = Task { await screens.load(route: DestinationURL.Link(path: "/ai-chat")) }
         entering.cancel()
         screens.didDisappear()
         await entering.value
@@ -312,7 +313,7 @@ struct AIChatTests {
         let service = ChatFixtureService()
         let clock = ChatFixtureClock()
         let model = AIChatModel(service: service, now: { clock.date })
-        let route = NativeRoute(path: "/ai-chat", query: [.init(name: "c", value: "a")])
+        let route = DestinationURL.Link(path: "/ai-chat", query: [.init(name: "c", value: "a")])
         await model.load(route: route)
         clock.advance(61)
         await model.load(route: route.setting("mode", to: "investigation"))
@@ -340,13 +341,13 @@ struct AIChatTests {
     @Test func sendWaitingForCreationSurvivesLeaveWithoutSelectingOrClearingNewContext() async throws {
         let service = ChatFixtureService()
         let model = AIChatModel(service: service)
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         await service.pauseCreate()
         model.draft = "original request"
         let sending = Task { await model.send() }
         await service.waitForCreate()
         model.didDisappear()
-        await model.load(route: NativeRoute(path: "/ai-chat", query: [.init(name: "c", value: "b")]))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat", query: [.init(name: "c", value: "b")]))
         model.draft = "new page draft"
         await service.releaseCreate()
         await service.waitForStream("created")
@@ -360,7 +361,7 @@ struct AIChatTests {
     @Test func lateConversationReadCannotReplaceNewSelectionOrMergeMessagesIntoWrongID() async throws {
         let service = ChatFixtureService()
         let model = AIChatModel(service: service)
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         await service.pauseDetail("a")
         let old = Task { await model.select(id: "a") }
         await service.waitForDetail()
@@ -375,7 +376,7 @@ struct AIChatTests {
         let service = ChatFixtureService()
         await service.setPagedList()
         let model = AIChatModel(service: service)
-        await model.load(route: NativeRoute(path: "/ai-chat"))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat"))
         #expect(model.conversations.count == 50 && model.hasMore)
         await model.loadMore()
         #expect(model.conversations.count == 51 && !model.hasMore)
@@ -384,7 +385,7 @@ struct AIChatTests {
     @Test func deleteStopsItsStreamDeselectsBeforeRequestAndFailedRenameKeepsServerRefresh() async throws {
         let service = ChatFixtureService()
         let model = AIChatModel(service: service)
-        await model.load(route: NativeRoute(path: "/ai-chat", query: [.init(name: "c", value: "a")]))
+        await model.load(route: DestinationURL.Link(path: "/ai-chat", query: [.init(name: "c", value: "a")]))
         model.draft = "message"
         let turn = Task { await model.send() }
         await service.waitForStream("a")

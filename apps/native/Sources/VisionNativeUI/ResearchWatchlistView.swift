@@ -223,9 +223,7 @@ private struct ResearchWatchlistRow: View {
     }
     private func lookup() {
         guard let symbol = item.symbol else { return }
-        var components = URLComponents()
-        components.queryItems = [URLQueryItem(name: "symbol", value: symbol)]
-        shell.navigate(to: "/research/market?" + (components.percentEncodedQuery ?? ""))
+        shell.navigate(to: .researchMarketLookup(.init(symbol: symbol)))
     }
 }
 

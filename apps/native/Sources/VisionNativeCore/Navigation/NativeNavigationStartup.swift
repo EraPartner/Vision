@@ -70,7 +70,7 @@ public struct NativeNavigationStartup: Sendable {
     }
 
     private static let sectionHomes: [StartupSection: String] = [
-        .budgeting: NativeRoute.Destination.home.rawValue, .portfolio: NativeRoute.Destination.portfolio.rawValue,
-        .research: NativeRoute.Destination.researchHome.rawValue, .aiChat: NativeRoute.Destination.aiChat.rawValue,
+        .budgeting: NavigationRegistry.Page.home.rawValue, .portfolio: NavigationRegistry.Page.portfolio.rawValue,
+        .research: NavigationRegistry.Page.researchHome.rawValue, .aiChat: NavigationRegistry.Page.aiChat.rawValue,
     ]
 }

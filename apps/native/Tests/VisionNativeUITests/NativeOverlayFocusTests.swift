@@ -46,7 +46,7 @@
             let fixture = try OverlayFocusWindow()
             defer { fixture.close() }
             let graph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusBridge.Coordinator(kind: .settings, context: context)
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -63,7 +63,7 @@
             let fixture = try OverlayFocusWindow()
             defer { fixture.close() }
             let graph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -88,7 +88,7 @@
             let selection = NSRange(location: 5, length: 4)
             originalEditor.setSelectedRange(selection)
             let graph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -114,7 +114,7 @@
             original.selectText(nil)
             _ = try #require(fixture.window.firstResponder as? NSTextView)
             let graph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -141,7 +141,7 @@
             }
             try fixture.makeKey()
             let graph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -167,7 +167,7 @@
             defer { fixture.close() }
             let graph = NSObject()
             let replacementGraph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -177,8 +177,10 @@
             try #require(fixture.window.makeFirstResponder(fixture.other))
             let changed = NativeOverlayFocusContext(
                 graph: ObjectIdentifier(change == "graph" ? replacementGraph : graph),
-                route: NativeRoute(
-                    change == "route" ? "/accounts" : change == "query" ? "/?period=all" : "/")!,
+                destination: try #require(
+                    DestinationURL.decode(
+                        change == "route" ? "/accounts" : change == "query" ? "/?forecastMode=rolling" : "/")
+                ).destination,
                 isBlocked: change == "restore")
             await coordinator.didDismiss(context: changed, isPresented: false)?.value
             #expect(fixture.window.firstResponder === fixture.other)
@@ -189,10 +191,13 @@
             defer { fixture.close() }
             let graph = NSObject()
             let plain = NativeOverlayFocusContext(
-                graph: ObjectIdentifier(graph), route: NativeRoute("/statistics?period=all")!)
+                graph: ObjectIdentifier(graph),
+                destination: try #require(DestinationURL.decode("/statistics?window=24m")).destination)
             let covered = NativeOverlayFocusContext(
                 graph: ObjectIdentifier(graph),
-                route: NativeRoute("/statistics?period=all&export=pdf&settings=general")!)
+                destination: try #require(
+                    DestinationURL.decode("/statistics?window=24m&export=pdf&settings=general")
+                ).destination)
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
@@ -208,7 +213,7 @@
             let fixture = try OverlayFocusWindow()
             defer { fixture.close() }
             let graph = NSObject()
-            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), route: .home)
+            let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
             let coordinator = NativeOverlayFocusReturnCoordinator()
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
