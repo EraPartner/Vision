@@ -21,7 +21,8 @@ related_code:
   [
     "apps/native/Sources/VisionNativeCore/Navigation/",
     "apps/native/Sources/VisionNativeUI/ShellRootView.swift",
-    "apps/native/Sources/VisionNativeCore/API/NativeAPIInspector.swift",
+    "apps/native/Sources/VisionNativeCore/API/ServiceCallLog.swift",
+    "apps/native/Sources/VisionBackend/Services/BackendDatabaseService.swift",
     "apps/native/Sources/VisionBackend/Routing/RoutingAPITransport.swift",
   ]
 ---
@@ -108,7 +109,9 @@ Two smaller web-era pieces remain:
 
 4. **A typed service-call log replaces the API Inspector.**
    - **What it records.** Each native screen-service call (service, operation, start, duration,
-     outcome, typed error) is recorded in a bounded in-memory log, admin mode only.
+     outcome, typed error kind) is recorded in a bounded in-memory log. It records in every mode,
+     because the topbar's refresh cue reads it, as it read the inspector; only the overlay is
+     admin-only.
    - **Where.** The backend services' duplicated private `call` helpers fold into one shared helper,
      which is the single instrumentation point.
    - **Remaining client operations.** Operations that still go through the generated client are

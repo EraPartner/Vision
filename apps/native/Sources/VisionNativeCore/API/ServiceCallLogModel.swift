@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+public import Observation
 
 /// The admin-mode service-call log (ADR-278): the calls in flight, the newest finished calls and
 /// their metrics, in memory only. Fed by `ServiceCallLog`; nothing is persisted.
