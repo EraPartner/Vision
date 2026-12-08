@@ -110,7 +110,7 @@ public struct HomeView: View {
     }
 
     /// The forecast mode and window Home's destination carries.
-    private var forecast: Destination.Forecast {
+    private var requestedForecast: Destination.Forecast {
         guard case .home(let forecast) = shell.destination else { return Destination.Forecast() }
         return forecast
     }
@@ -123,7 +123,7 @@ public struct HomeView: View {
     }()
 
     private func reload(force: Bool = false) async {
-        async let home: Void = model.appear(settings: settings, forecast: forecast, force: force)
+        async let home: Void = model.appear(settings: settings, forecast: requestedForecast, force: force)
         async let pickers: Void = shell.transactions.pickers.load()
         _ = await (home, pickers)
     }
