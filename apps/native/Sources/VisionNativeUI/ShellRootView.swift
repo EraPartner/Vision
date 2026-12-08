@@ -806,11 +806,8 @@ struct NativeDetailStack: View {
     var body: some View {
         NavigationStack(path: path) {
             NativeScreenContainer(screen: model.destination.sectionRoot.screen, model: model)
-                // The shell's canvas stays visible behind every page of the stack.
-                .containerBackground(.clear, for: .navigation)
                 .navigationDestination(for: Destination.Drilldown.self) { drilldown in
                     NativeScreenContainer(screen: drilldown.destination.screen, model: model)
-                        .containerBackground(.clear, for: .navigation)
                 }
         }
     }
