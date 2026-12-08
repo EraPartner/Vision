@@ -27,7 +27,7 @@ enum AiToolsResearch {
 
     /// `symbol`.
     private static func symbol(_ value: JSValue?) throws -> String {
-        let normalized = JavaScriptWhitespace.trim(AiChatTools.argText(value)).uppercased()
+        let normalized = TextWhitespace.trim(AiChatTools.argText(value)).uppercased()
         guard normalized.range(of: symbolPattern, options: .regularExpression) != nil else {
             throw AiChatTools.ToolValidationError(
                 message: "symbol must be a public market symbol", field: "symbol")
@@ -150,7 +150,7 @@ enum AiToolsResearch {
         ]))
     ) { args, context in
         try requireExternal(context)
-        let query = JavaScriptWhitespace.trim(AiChatTools.argText(args["query"]))
+        let query = TextWhitespace.trim(AiChatTools.argText(args["query"]))
         guard !query.isEmpty, query.count <= 120 else {
             throw AiChatTools.ToolValidationError(
                 message: "query must contain 1 to 120 characters", field: "query")
@@ -197,7 +197,7 @@ enum AiToolsResearch {
         try requireExternal(context)
         let provider = try AiChatTools.parseEnum(
             args["provider"], "provider", macroProviders, required: true)
-        let seriesId = JavaScriptWhitespace.trim(AiChatTools.argText(args["seriesId"]))
+        let seriesId = TextWhitespace.trim(AiChatTools.argText(args["seriesId"]))
         let range = try AiChatTools.parseEnum(args["range"], "range", ranges, defaultValue: "5y") ?? "5y"
         guard seriesId.range(of: "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$", options: .regularExpression) != nil
         else {
@@ -306,7 +306,7 @@ enum AiToolsResearch {
             ("additionalProperties", .bool(false)),
         ]))
     ) { args, context in
-        let query = JavaScriptWhitespace.trim(AiChatTools.argText(args["query"]))
+        let query = TextWhitespace.trim(AiChatTools.argText(args["query"]))
         let mode = try AiChatTools.parseEnum(
             args["mode"], "mode", ["keyword", "semantic", "hybrid"], defaultValue: "hybrid") ?? "hybrid"
         let limit = try AiChatTools.parsePositiveInt(

@@ -66,7 +66,7 @@ enum ExposureArea {
     /// `exposureQuery`: `looseText(raw || "EUR")` uppercased, then the ISO-4217 regex.
     static func currencyQuery(_ request: InProcessRequest) throws -> String {
         let raw = request.query("currency") ?? ""
-        let upper = JavaScriptCase.uppercased(raw.isEmpty ? "EUR" : raw)
+        let upper = UnicodeCase.uppercased(raw.isEmpty ? "EUR" : raw)
         guard AccountsArea.isCurrencyCode(upper) else {
             throw BackendHTTPError.validation("currency: must be an ISO 4217 code")
         }
@@ -149,7 +149,7 @@ enum ExposureArea {
                 Issue(code: "invalid_type", path: path, message: "Invalid input: expected string, received \(value.zodTypeName)"))
             return nil
         }
-        let trimmed = JavaScriptWhitespace.trim(raw)
+        let trimmed = TextWhitespace.trim(raw)
         if trimmed.isEmpty {
             issues.append(
                 Issue(code: "too_small", path: path, message: "Too small: expected string to have at least 1 characters"))
@@ -259,7 +259,7 @@ enum ExposureArea {
         var collapsed = ""
         var previousWasSpace = false
         for scalar in text.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 if !previousWasSpace { collapsed.append(" ") }
                 previousWasSpace = true
             } else {
@@ -880,7 +880,7 @@ extension ExposureArea {
 
     /// `normalizedName`: trim, collapse whitespace, `toLocaleLowerCase("en")`.
     private static func normalizedName(_ value: String) -> String {
-        JavaScriptCase.lowercased(ExposureArea.collapseWhitespace(JavaScriptWhitespace.trim(value)))
+        UnicodeCase.lowercased(ExposureArea.collapseWhitespace(TextWhitespace.trim(value)))
     }
 
     /// `issuerIdFor`: the own id, the matching stored name's id, or `name:<key>` cut to 128.
@@ -974,7 +974,7 @@ extension ExposureArea {
             set.append((
                 item.investmentId,
                 issuerIdFor(name: item.issuerName, own: own[item.investmentId], byName: byName),
-                ExposureArea.collapseWhitespace(JavaScriptWhitespace.trim(item.issuerName)),
+                ExposureArea.collapseWhitespace(TextWhitespace.trim(item.issuerName)),
                 item.sector, item.country))
         }
         try storeManual(session, set: set, clear: changes.clear)
@@ -987,7 +987,7 @@ extension ExposureArea {
 extension ExposureArea {
     /// One holding's (or fund constituent's) share of the portfolio value.
     private struct Contribution: Sendable {
-        var amount: DecimalJS
+        var amount: PrecisionDecimal
         var sourceType: String
         var investmentId: Int  // lint:allow raw-id the fund's or holding's id
         var investmentName: String
@@ -998,24 +998,24 @@ extension ExposureArea {
     }
 
     /// `emit`: `Number(toString(2dp half-even))`.
-    private static func emitAmount(_ value: DecimalJS) -> JSONValue {
-        JSValue.number(JavaScriptNumber.fromString(
+    private static func emitAmount(_ value: PrecisionDecimal) -> JSONValue {
+        JSValue.number(NumberText.fromString(
             value.toDecimalPlaces(2, .halfEven).javaScriptString)).envelopeValue
     }
 
     /// `weight`: `total.isZero() ? 0 : emit(amount * 100 / total)`.
-    private static func weight(_ amount: DecimalJS, _ total: DecimalJS) -> JSONValue {
-        guard !total.isZero, let divided = try? amount.times(DecimalJS(100)).dividedBy(total) else {
+    private static func weight(_ amount: PrecisionDecimal, _ total: PrecisionDecimal) -> JSONValue {
+        guard !total.isZero, let divided = try? amount.times(PrecisionDecimal(100)).dividedBy(total) else {
             return .int(0)
         }
         return emitAmount(divided)
     }
 
     /// A document amount (a weight is text or a number) as `Decimal`.
-    private static func money(_ value: JSValue?) throws -> DecimalJS {
+    private static func money(_ value: JSValue?) throws -> PrecisionDecimal {
         guard let value, value != .null else { return .zero }
-        if let text = value.stringValue { return try DecimalJS.from(text) }
-        if case .number(let number) = value { return try DecimalJS(number) }
+        if let text = value.stringValue { return try PrecisionDecimal.from(text) }
+        if case .number(let number) = value { return try PrecisionDecimal(number) }
         return .zero
     }
 
@@ -1040,17 +1040,17 @@ extension ExposureArea {
 
     /// `aggregateDimension`: one dimension's rows and totals.
     private static func dimension(
-        _ contributions: [Contribution], _ grouping: Grouping, _ totalValue: DecimalJS
+        _ contributions: [Contribution], _ grouping: Grouping, _ totalValue: PrecisionDecimal
     ) -> [String: JSONValue] {
         struct Row {
             var id: String
             var label: String
-            var amount: DecimalJS
+            var amount: PrecisionDecimal
             var contributions: [JSONValue] = []
         }
         var rows: [String: Row] = [:]
         var rowOrder: [String] = []
-        var unclassified = DecimalJS.zero
+        var unclassified = PrecisionDecimal.zero
         for contribution in contributions {
             guard let classification = contribution.classification,
                 let key = grouping.key(of: classification)
@@ -1075,7 +1075,7 @@ extension ExposureArea {
             ]))
             rows[key] = current
         }
-        let classified = rowOrder.reduce(DecimalJS.zero) { total, key in total.plus(rows[key]!.amount) }  // lint:allow force-unwrap rowOrder holds inserted keys
+        let classified = rowOrder.reduce(PrecisionDecimal.zero) { total, key in total.plus(rows[key]!.amount) }  // lint:allow force-unwrap rowOrder holds inserted keys
         let sorted = rowOrder.map { rows[$0]! }.sorted { left, right in  // lint:allow force-unwrap rowOrder holds inserted keys
             // JS `sort` of emitted amounts, descending, stable in first-seen order.
             let comparison = left.amount.toDecimalPlaces(2, .halfEven)
@@ -1118,15 +1118,15 @@ extension ExposureArea {
         for item in stored.documents { documents[item.investmentId] = item }
 
         var contributions: [Contribution] = []
-        var uncovered = DecimalJS.zero
-        var coveredCash = DecimalJS.zero
+        var uncovered = PrecisionDecimal.zero
+        var coveredCash = PrecisionDecimal.zero
         var warnings: [JSONValue] = []
         var fundSources: [JSONValue] = []
 
         for holding in summary.holdings {
-            let value = try DecimalJS(holding.currentValue)
+            let value = try PrecisionDecimal(holding.currentValue)
             guard let source = documents[holding.id] else {
-                let lower = JavaScriptCase.lowercased(holding.assetClass)
+                let lower = UnicodeCase.lowercased(holding.assetClass)
                 if lower == "etf" || lower == "fund", direct[holding.id] == nil {  // lint:allow string-literal-compare fixed asset-class checks of the aggregate
                     uncovered = uncovered.plus(value)
                 } else {
@@ -1143,7 +1143,7 @@ extension ExposureArea {
             let staleness = document["staleness"]?.objectValue ?? JSObject()
             let coverage = document["coverage"]?.objectValue ?? JSObject()
             // Saturating: a stored document with an unvalidated number must not trap here.
-            let maximumAgeDays = JavaScriptInteger.saturating(staleness["maximumAgeDays"]?.javaScriptNumber ?? 0)
+            let maximumAgeDays = IntegralDouble.saturating(staleness["maximumAgeDays"]?.javaScriptNumber ?? 0)
             let ageDays = Int(max(0, PortfolioCore.daysBetweenYmd(asOfDate, evaluationDate).rounded(.down)))
             let stale = ageDays > maximumAgeDays
             fundSources.append(.object([
@@ -1167,7 +1167,7 @@ extension ExposureArea {
                 ]))
             }
             for row in (document["holdings"]?.arrayValue ?? []).compactMap({ $0.objectValue }) {
-                let amount = try value.times(try money(row["weightPercent"])).dividedBy(DecimalJS(100))
+                let amount = try value.times(try money(row["weightPercent"])).dividedBy(PrecisionDecimal(100))
                 if row["exposureStatus"]?.stringValue == "unsupported" {  // lint:allow string-literal-compare the document contract's enum
                     uncovered = uncovered.plus(amount)
                     continue
@@ -1191,7 +1191,7 @@ extension ExposureArea {
                     if let provenance = row["provenance"]?.objectValue,
                         let number = provenance["rowNumber"]?.javaScriptNumber
                     {
-                        rowNumber = JavaScriptInteger.saturating(number)
+                        rowNumber = IntegralDouble.saturating(number)
                     }
                     uncovered = uncovered.plus(amount)
                     warnings.append(.object([
@@ -1206,12 +1206,12 @@ extension ExposureArea {
                     investmentName: row["name"]?.stringValue ?? "", sourceFundName: holding.name,
                     sourceAsOfDate: asOfDate, stale: stale, classification: matches.first))
             }
-            if let missing = try? value.times(try money(coverage["missingWeightPercent"])).dividedBy(DecimalJS(100)) {
+            if let missing = try? value.times(try money(coverage["missingWeightPercent"])).dividedBy(PrecisionDecimal(100)) {
                 uncovered = uncovered.plus(missing)
             }
         }
 
-        let totalValue = try DecimalJS(summary.totalPortfolioValue)
+        let totalValue = try PrecisionDecimal(summary.totalPortfolioValue)
         return [
             "currency": .string(summary.currency),
             "computedAt": .string(summary.computedAt),

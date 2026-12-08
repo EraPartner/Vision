@@ -210,7 +210,7 @@ struct AiChatService {
         guard AiSettings.aiChatEnabled else {
             throw Failure("AI chat is disabled", code: "AI_CHAT_DISABLED", status: 503)
         }
-        guard !JavaScriptWhitespace.trim(message).isEmpty else {
+        guard !TextWhitespace.trim(message).isEmpty else {
             throw Failure("message is required", code: "INVALID_INPUT", status: 400)
         }
         do {

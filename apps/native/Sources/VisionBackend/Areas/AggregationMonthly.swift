@@ -35,19 +35,19 @@ extension AggregationsArea {
         let income = try roundMoney(month.totalIncome)
         rounded.totalSpending = spending
         rounded.totalIncome = income
-        rounded.netAmount = try DecimalMoney.roundMoney(DecimalJS(income).plus(DecimalJS(spending)))
+        rounded.netAmount = try DecimalMoney.roundMoney(PrecisionDecimal(income).plus(PrecisionDecimal(spending)))
         return rounded
     }
 
     /// `buildMonthlySummary`: the whole window's totals over the rounded months.
     static func monthlySummaryTotals(_ months: [MonthTotals]) throws -> JSObject {
-        var spending = DecimalJS.zero
-        var income = DecimalJS.zero
-        var net = DecimalJS.zero
+        var spending = PrecisionDecimal.zero
+        var income = PrecisionDecimal.zero
+        var net = PrecisionDecimal.zero
         for month in months {
-            spending = try spending.plus(DecimalJS(month.totalSpending))
-            income = try income.plus(DecimalJS(month.totalIncome))
-            net = try net.plus(DecimalJS(month.netAmount))
+            spending = try spending.plus(PrecisionDecimal(month.totalSpending))
+            income = try income.plus(PrecisionDecimal(month.totalIncome))
+            net = try net.plus(PrecisionDecimal(month.netAmount))
         }
         var summary = JSObject()
         summary["total_spending"] = ForecastJSON.number(spending.toNumber)
@@ -239,8 +239,8 @@ extension AggregationsArea {
         var incomeRows: [ConvertibleRow] = []
         var spendingRows: [ConvertibleRow] = []
         for row in dailyRows {
-            let income = (try? DecimalJS.from(try row.text("income_amount")).toNumber) ?? 0
-            let spending = (try? DecimalJS.from(try row.text("spending_amount")).toNumber) ?? 0
+            let income = (try? PrecisionDecimal.from(try row.text("income_amount")).toNumber) ?? 0
+            let spending = (try? PrecisionDecimal.from(try row.text("spending_amount")).toNumber) ?? 0
             let count = Double((try? row.int64("cnt")) ?? 0)
             incomeRows.append(ConvertibleRow(
                 amount: income, currency: try row.text("currency"), date: try row.text("day"), count: Int(count)))
@@ -278,9 +278,9 @@ extension AggregationsArea {
                 continue
             }
             var totals = existing
-            totals.totalIncome = try DecimalJS(totals.totalIncome).plus(DecimalJS(income)).toNumber
-            totals.totalSpending = try DecimalJS(totals.totalSpending).plus(DecimalJS(spending)).toNumber
-            totals.netAmount = try DecimalJS(totals.totalIncome).plus(DecimalJS(totals.totalSpending)).toNumber
+            totals.totalIncome = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(income)).toNumber
+            totals.totalSpending = try PrecisionDecimal(totals.totalSpending).plus(PrecisionDecimal(spending)).toNumber
+            totals.netAmount = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(totals.totalSpending)).toNumber
             totals.transactionCount += Double((try? row.int64("cnt")) ?? 0)
             monthMap[key] = totals
         }
@@ -335,11 +335,11 @@ extension AggregationsArea {
             let currency = try row.text("currency")
             let count = Int(Double((try? row.int64("transaction_count")) ?? 0))
             merged.append(MergedRow(
-                currency: currency, amount: (try? DecimalJS.from(try row.text("total_income")).toNumber) ?? 0,
+                currency: currency, amount: (try? PrecisionDecimal.from(try row.text("total_income")).toNumber) ?? 0,
                 key: yearMonthKey(year, month), income: true,
                 month: month, year: year, monthStart: monthStart, count: count))
             merged.append(MergedRow(
-                currency: currency, amount: (try? DecimalJS.from(try row.text("total_spending")).toNumber) ?? 0,
+                currency: currency, amount: (try? PrecisionDecimal.from(try row.text("total_spending")).toNumber) ?? 0,
                 key: yearMonthKey(year, month), income: false,
                 month: month, year: year, monthStart: monthStart, count: count))
         }
@@ -359,11 +359,11 @@ extension AggregationsArea {
             }
             var totals = monthMap[row.key]!  // lint:allow force-unwrap seeded in the nil check above
             if row.income {
-                totals.totalIncome = try DecimalJS(totals.totalIncome).plus(DecimalJS(amountEur)).toNumber
+                totals.totalIncome = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(amountEur)).toNumber
             } else {
-                totals.totalSpending = try DecimalJS(totals.totalSpending).plus(DecimalJS(amountEur)).toNumber
+                totals.totalSpending = try PrecisionDecimal(totals.totalSpending).plus(PrecisionDecimal(amountEur)).toNumber
             }
-            totals.netAmount = try DecimalJS(totals.totalIncome).plus(DecimalJS(totals.totalSpending)).toNumber
+            totals.netAmount = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(totals.totalSpending)).toNumber
             totals.transactionCount += Double(row.count)
             monthMap[row.key] = totals
         }
@@ -462,7 +462,7 @@ extension AggregationsArea {
         func readRows(_ sql: String, _ args: [SQLValue]) throws -> [ConvertibleRow] {
             try session.rows(sql, args).map { row in
                 ConvertibleRow(
-                    amount: (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0,
+                    amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
                     currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                     date: String(try row.text("date").prefix(10)),
                     count: Int(Double((try? row.int64("cnt")) ?? 0)))
@@ -484,11 +484,11 @@ extension AggregationsArea {
             guard let eur = row.amountEur, eur < 0 else { continue }
             let monthKey = String(row.date.prefix(7))
             if monthlySpending[monthKey] == nil { monthOrder.append(monthKey) }
-            monthlySpending[monthKey] = try DecimalJS(monthlySpending[monthKey] ?? 0)
-                .plus(DecimalJS(abs(eur))).toNumber
+            monthlySpending[monthKey] = try PrecisionDecimal(monthlySpending[monthKey] ?? 0)
+                .plus(PrecisionDecimal(abs(eur))).toNumber
         }
-        var totalMonthlySpending = DecimalJS.zero
-        for key in monthOrder { totalMonthlySpending = try totalMonthlySpending.plus(DecimalJS(monthlySpending[key] ?? 0)) }
+        var totalMonthlySpending = PrecisionDecimal.zero
+        for key in monthOrder { totalMonthlySpending = try totalMonthlySpending.plus(PrecisionDecimal(monthlySpending[key] ?? 0)) }
 
         // `countObservedMonths`: the inclusive span from the ledger's first in-window
         // transaction through the last complete month, clamped to the window and to at least 1.
@@ -513,19 +513,19 @@ extension AggregationsArea {
             if dailyMap[row.date] == nil { dayOrder.append(row.date) }
             var day = dailyMap[row.date] ?? (0, 0)
             if eur < 0 {
-                day.spending = try DecimalJS(day.spending).plus(DecimalJS(abs(eur))).toNumber
+                day.spending = try PrecisionDecimal(day.spending).plus(PrecisionDecimal(abs(eur))).toNumber
             } else {
-                day.income = try DecimalJS(day.income).plus(DecimalJS(eur)).toNumber
+                day.income = try PrecisionDecimal(day.income).plus(PrecisionDecimal(eur)).toNumber
             }
             dailyMap[row.date] = day
         }
         var dailyData: [JSValue] = []
-        var totalCurrentSpending = DecimalJS.zero
+        var totalCurrentSpending = PrecisionDecimal.zero
         for date in dayOrder.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)
-            totalCurrentSpending = try totalCurrentSpending.plus(DecimalJS(spending))
+            totalCurrentSpending = try totalCurrentSpending.plus(PrecisionDecimal(spending))
             dailyData.append(.object(JSObject([
                 ("date", .string(date)),
                 ("spending", ForecastJSON.number(spending)),

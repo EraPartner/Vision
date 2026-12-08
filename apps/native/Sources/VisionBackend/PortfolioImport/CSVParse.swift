@@ -160,7 +160,7 @@ enum CSVParse {
             if options.trim, !wasQuoting {
                 // `trimRight`.
                 let scalars = text.unicodeScalars
-                if let last = scalars.lastIndex(where: { !JavaScriptWhitespace.contains($0) }) {
+                if let last = scalars.lastIndex(where: { !TextWhitespace.contains($0) }) {
                     text = String(scalars[...last])
                 } else {
                     text = ""

@@ -57,14 +57,14 @@ enum BelgianTaxDashboard {
     /// `yearOf(date)`: the 4-digit year prefix of an ISO date, nil when `Number` is not finite.
     private static func yearOf(_ date: String?) -> Double? {
         guard let date else { return nil }
-        let year = JavaScriptNumber.fromString(String(date.prefix(4)))
+        let year = NumberText.fromString(String(date.prefix(4)))
         return year.isFinite ? year : nil
     }
 
     /// `Object.hasOwn(snapshots, year)`: a household snapshot for `year`, keyed as the overview
     /// writes it.
     private static func hasSnapshot(_ snapshots: JSObject, _ year: Double) -> Bool {
-        snapshots.has(JavaScriptNumber.text(year))
+        snapshots.has(NumberText.text(year))
     }
 
     /// `object(value)`: a plain object or the empty object.
@@ -109,7 +109,7 @@ enum BelgianTaxDashboard {
             }
             terms.append(convert(TaxMath.orZero(transaction["taxes"]?.javaScriptNumber), transaction.text("currency")))
         }
-        return try terms.reduce(DecimalJS.zero) { try $0.plus(DecimalJS($1)) }.toNumber
+        return try terms.reduce(PrecisionDecimal.zero) { try $0.plus(PrecisionDecimal($1)) }.toNumber
     }
 
     /// `buildTaxDashboard(overview, months, pivot, investments, convert, currency,
@@ -148,7 +148,7 @@ enum BelgianTaxDashboard {
                 if let income = cell["income"]?.javaScriptNumber, income > 0,
                     path.contains(where: liveSelected.contains)
                 {
-                    transactionYears.insert(JavaScriptNumber.fromString(String(period.prefix(4))))
+                    transactionYears.insert(NumberText.fromString(String(period.prefix(4))))
                 }
                 guard path.contains(where: selected.contains) else { continue }
                 let income = cell["income"]?.javaScriptNumber ?? 0
@@ -179,7 +179,7 @@ enum BelgianTaxDashboard {
             if year == (overview["liveYear"]?.javaScriptNumber ?? 0) {
                 return object(overview["liveHousehold"])
             }
-            if let snapshot = object(overview["householdSnapshots"])[JavaScriptNumber.text(year)] {
+            if let snapshot = object(overview["householdSnapshots"])[NumberText.text(year)] {
                 return snapshot.objectValue ?? JSObject()
             }
             var live = object(overview["liveHousehold"])
@@ -187,7 +187,7 @@ enum BelgianTaxDashboard {
             return live
         }
         func metadataFor(_ year: Double) -> JSObject {
-            object(object(overview["snapshotMetas"])[JavaScriptNumber.text(year)])
+            object(object(overview["snapshotMetas"])[NumberText.text(year)])
         }
         func pitForGross(_ gross: Double, _ year: Double, _ owners: JSObject?) throws -> Double {
             guard gross > 0 else { return 0 }
@@ -213,7 +213,7 @@ enum BelgianTaxDashboard {
         let monthly = stableSorted(
             months.map { month -> (period: String, income: Double) in
                 (
-                    "\(JavaScriptNumber.text(month["year"]?.javaScriptNumber ?? 0))-"
+                    "\(NumberText.text(month["year"]?.javaScriptNumber ?? 0))-"
                         + String(format: "%02d", Int(month["month"]?.javaScriptNumber ?? 0)),
                     month["total_income"]?.javaScriptNumber ?? 0
                 )
@@ -221,7 +221,7 @@ enum BelgianTaxDashboard {
         ) { $0.period < $1.period }
         var yearIncome: [Double: Double] = [:]
         for month in monthly {
-            let year = JavaScriptNumber.fromString(String(month.period.prefix(4)))
+            let year = NumberText.fromString(String(month.period.prefix(4)))
             let income = hasIncomeSources ? (incomeByMonth[month.period] ?? 0) : month.income
             yearIncome[year] = (yearIncome[year] ?? 0) + income
         }
@@ -231,11 +231,11 @@ enum BelgianTaxDashboard {
                 let estimatedTax = try pitForGross(
                     income, year,
                     hasIncomeSources
-                        ? ownersFor(ownersOrder.filter { $0.hasPrefix("\(JavaScriptNumber.text(year))-") })
+                        ? ownersFor(ownersOrder.filter { $0.hasPrefix("\(NumberText.text(year))-") })
                         : nil)
                 return .object(
                     JSObject([
-                        ("year", .string(JavaScriptNumber.text(year))),
+                        ("year", .string(NumberText.text(year))),
                         ("income", TaxJSON.number(income)),
                         ("estimatedTax", TaxJSON.number(estimatedTax)),
                         ("netAfterTax", TaxJSON.number(max(income - estimatedTax, 0))),
@@ -246,7 +246,7 @@ enum BelgianTaxDashboard {
             .filter { hasIncomeSources ? incomeByMonth[$0.period] != nil : $0.income > 0 }
             .filter { month in
                 let isHistorical = overview.flag("isHistorical")
-                let yearText = JavaScriptNumber.text(overview["year"]?.javaScriptNumber ?? 0)
+                let yearText = NumberText.text(overview["year"]?.javaScriptNumber ?? 0)
                 return !isHistorical || month.period.hasPrefix("\(yearText)-")
             }
         let series = (overview.flag("isHistorical") ? filtered : Array(filtered.suffix(12)))
@@ -261,7 +261,7 @@ enum BelgianTaxDashboard {
         let referenceYear =
             (overview.flag("isHistorical"))
             ? overview["year"]?.javaScriptNumber ?? 0
-            : (series.last.map { JavaScriptNumber.fromString(String($0.period.prefix(4))) } ?? 0)
+            : (series.last.map { NumberText.fromString(String($0.period.prefix(4))) } ?? 0)
         let annualPIT =
             gross > 0
             ? try pitForGross(
@@ -291,14 +291,14 @@ enum BelgianTaxDashboard {
                     || transaction["type"] == .string("tax")
                     || transaction["type"] == .string("fee")
                 {
-                    let year = JavaScriptNumber.fromString(
+                    let year = NumberText.fromString(
                         String((transaction.text("date") ?? "").prefix(4)))
                     if year.isFinite { transactionYears.insert(year) }
                 }
             }
         }
         let viewedIncome = incomeByMonth
-            .filter { $0.key.hasPrefix("\(JavaScriptNumber.text(yearOfOverview))-") }
+            .filter { $0.key.hasPrefix("\(NumberText.text(yearOfOverview))-") }
             .reduce(0) { $0 + $1.value }
         let recordedIncomeByPartner: JSValue?
         if hasIncomeSources,
@@ -306,7 +306,7 @@ enum BelgianTaxDashboard {
         {
             let attributed = RecordedIncomeAttribution.attribute(
                 viewedIncome,
-                ownersFor(ownersOrder.filter { $0.hasPrefix("\(JavaScriptNumber.text(yearOfOverview))-") }),
+                ownersFor(ownersOrder.filter { $0.hasPrefix("\(NumberText.text(yearOfOverview))-") }),
                 hasPartnerB: true)
             recordedIncomeByPartner = .object(
                 JSObject([("A", TaxJSON.number(attributed.a)), ("B", TaxJSON.number(attributed.b))]))
@@ -318,12 +318,12 @@ enum BelgianTaxDashboard {
         years.insert(overview["liveYear"]?.javaScriptNumber ?? 0)
         years.formUnion(
             object(overview["householdSnapshots"]).keys.compactMap {
-                let year = JavaScriptNumber.fromString($0)
+                let year = NumberText.fromString($0)
                 return year.isFinite ? year : nil
             })
         years.formUnion(
             object(overview["snapshotMetas"]).keys.compactMap {
-                let year = JavaScriptNumber.fromString($0)
+                let year = NumberText.fromString($0)
                 return year.isFinite ? year : nil
             })
         years.formUnion(transactionYears)

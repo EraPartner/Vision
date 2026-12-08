@@ -26,7 +26,7 @@ import VisionNativeCore
                 actual = PlanFixture.canonical(PlanFixture.recorded(try PortfolioImportReconciliation.buildPlan(input)))
             } catch let error as BackendHTTPError {
                 actual = "error: \(error.message)"
-            } catch let error as DecimalJSError {
+            } catch let error as PrecisionDecimalError {
                 actual = "error: [DecimalError] Invalid argument: \(error.input)"
             }
             if actual != expected { failures.append("case \(index + 1)\n  expected \(expected)\n  actual   \(actual)") }
@@ -41,22 +41,22 @@ import VisionNativeCore
     /// One recorded operation, answered by the Swift counterpart of the JavaScript behaviour.
     private static func evaluate(_ op: [JSValue]) throws -> JSValue {
         func text(_ index: Int) -> String { op.count > index ? op[index].stringValue ?? "" : "" }
-        func decimal(_ index: Int) throws -> DecimalJS { try DecimalJS(text(index)) }
+        func decimal(_ index: Int) throws -> PrecisionDecimal { try PrecisionDecimal(text(index)) }
         func number(_ value: Double) -> JSValue { .string(value.isNaN ? "NaN" : SQLArguments.javaScriptText(value)) }
         let name = text(0)
         switch name {
         case "new":
-            switch DecimalJS.parse(text(1)) {
+            switch PrecisionDecimal.parse(text(1)) {
             case .finite(let value): return .string(value.toFixed)
             case .infinity(let negative): return .string(negative ? "-Infinity" : "Infinity")
             case .notANumber: return .string("NaN")
-            case .invalid: throw DecimalJSError(input: text(1))
+            case .invalid: throw PrecisionDecimalError(input: text(1))
             }
         case "pow": return .string(try decimal(1).pow(try decimal(2)).toFixed)
         case "sqrt": return .string(try decimal(1).squareRoot.toFixed)
-        case "sum": return .string(DecimalJS.sum(try op.indices.dropFirst().map { try decimal($0) }).toFixed)
+        case "sum": return .string(PrecisionDecimal.sum(try op.indices.dropFirst().map { try decimal($0) }).toFixed)
         case "text": return .string(try decimal(1).javaScriptString)
-        case "fromNumber": return .string(try DecimalJS(op[1].javaScriptNumber).toFixed)
+        case "fromNumber": return .string(try PrecisionDecimal(op[1].javaScriptNumber).toFixed)
         case "plus": return .string(try decimal(1).plus(try decimal(2)).toFixed)
         case "minus": return .string(try decimal(1).minus(try decimal(2)).toFixed)
         case "times": return .string(try decimal(1).times(try decimal(2)).toFixed)

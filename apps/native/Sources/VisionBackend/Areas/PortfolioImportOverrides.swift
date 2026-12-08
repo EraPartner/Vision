@@ -274,15 +274,15 @@ enum PortfolioImportOverridesArea {
         }
         let nameRaw = try source.optionalText("name_raw") ?? ""
         let symbolRaw = try source.optionalText("symbol_raw") ?? ""
-        let name = JavaScriptWhitespace.trim(
+        let name = TextWhitespace.trim(
             !nameRaw.isEmpty ? nameRaw : (!symbolRaw.isEmpty ? symbolRaw : ""))
         guard !name.isEmpty else {
             throw BackendHTTPError.validation(
                 "row has no symbol or name to create a holding from")
         }
-        let symbol = JavaScriptCase.uppercased(JavaScriptWhitespace.trim(symbolRaw))
-        let rawCurrency = JavaScriptCase.uppercased(
-            JavaScriptWhitespace.trim(try source.optionalText("currency") ?? ""))
+        let symbol = UnicodeCase.uppercased(TextWhitespace.trim(symbolRaw))
+        let rawCurrency = UnicodeCase.uppercased(
+            TextWhitespace.trim(try source.optionalText("currency") ?? ""))
         let format = storedConfigFormat(try source.optionalText("custom_config"))
         let assetClass =
             format == "kinesis_transaction_history"  // lint:allow string-literal-compare the stored custom_config format values

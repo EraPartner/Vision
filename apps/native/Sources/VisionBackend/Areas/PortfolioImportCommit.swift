@@ -501,8 +501,8 @@ extension PortfolioImportCommitArea {
     /// `equalNumber` of the reconciliation service: both parse, then compare at `places`.
     static func equalNumber(_ left: String?, _ right: String?, _ places: Int) throws -> Bool {
         guard let left, let right else { return left == nil && right == nil }
-        return try DecimalJS.from(left).toDecimalPlaces(places)
-            .eq(try DecimalJS.from(right).toDecimalPlaces(places))
+        return try PrecisionDecimal.from(left).toDecimalPlaces(places)
+            .eq(try PrecisionDecimal.from(right).toDecimalPlaces(places))
     }
 
     /// The `IbkrCashProof` + snapshot envelope the journal's data columns hold.
@@ -656,8 +656,8 @@ extension PortfolioImportCommitArea {
                 storedSource == event.sourceAccountID.rawValue,
                 storedDestination == event.destinationAccountID.rawValue,
                 storedDate == event.day,
-                try DecimalJS.from(storedUnits ?? "0").eq(try DecimalJS.from(event.units)),
-                try DecimalJS.from(storedFeeUnits ?? "0").eq(try DecimalJS.from(event.feeUnits))
+                try PrecisionDecimal.from(storedUnits ?? "0").eq(try PrecisionDecimal.from(event.units)),
+                try PrecisionDecimal.from(storedFeeUnits ?? "0").eq(try PrecisionDecimal.from(event.feeUnits))
             else {
                 throw BackendHTTPError.conflict(
                     "Asset transfer source identity conflicts with existing custody history")
@@ -683,7 +683,7 @@ extension PortfolioImportCommitArea {
             else {
                 throw PortfolioImportReconciliationArea.RequiredValueError(message: "the validated history holds the transfer_out leg")
             }
-            let lots = (leg.assetFeeLots ?? []).filter { $0.units.gt(DecimalJS.zero) }
+            let lots = (leg.assetFeeLots ?? []).filter { $0.units.gt(PrecisionDecimal.zero) }
             feeBasisAllocations[method] = .object([
                 "feeUnits": .string(event.feeUnits),
                 "lots": .array(lots.map { lot in
@@ -734,8 +734,8 @@ extension PortfolioImportCommitArea {
             ("source", .int(event.sourceAccountID.rawValue)),
             ("destination", .int(event.destinationAccountID.rawValue)),
             ("date", .string(event.day)),
-            ("units", .string((try? DecimalJS.from(event.units).toFixed) ?? event.units)),
-            ("feeUnits", .string((try? DecimalJS.from(event.feeUnits).toFixed) ?? event.feeUnits)),
+            ("units", .string((try? PrecisionDecimal.from(event.units).toFixed) ?? event.units)),
+            ("feeUnits", .string((try? PrecisionDecimal.from(event.feeUnits).toFixed) ?? event.feeUnits)),
             ("adjustmentKind", .null),
             ("basisPolicy", .null),
             ("eligibleSourceHashes", .null),
@@ -839,7 +839,7 @@ extension PortfolioImportCommitArea {
             guard storedInvestment == event.investmentID.rawValue,
                 storedAccount == event.accountID.rawValue,
                 storedDate == event.day,
-                try DecimalJS.from(storedUnits ?? "0").eq(try DecimalJS.from(event.units)),
+                try PrecisionDecimal.from(storedUnits ?? "0").eq(try PrecisionDecimal.from(event.units)),
                 storedKind == event.kind.rawValue,
                 storedPolicy == event.basisPolicy.rawValue
             else {
@@ -883,7 +883,7 @@ extension PortfolioImportCommitArea {
                         "currency": lot.currency.map { JSONValue.string($0) } ?? .null,
                         "units": .string(lot.units.description),
                         "nativeBasis": .string(lot.costBasis.description),
-                        "eurBasis": lot.costBasis.eq(DecimalJS.zero)
+                        "eurBasis": lot.costBasis.eq(PrecisionDecimal.zero)
                             ? .string("0")
                             : (lot.fxResolved ? .string(lot.costBasisConv.description) : .null),
                     ])
@@ -938,7 +938,7 @@ extension PortfolioImportCommitArea {
             ("source", .null),
             ("destination", .null),
             ("date", .string(event.day)),
-            ("units", .string((try? DecimalJS.from(event.units).toFixed) ?? event.units)),
+            ("units", .string((try? PrecisionDecimal.from(event.units).toFixed) ?? event.units)),
             ("feeUnits", .null),
             ("adjustmentKind", .string(event.kind.rawValue)),
             ("basisPolicy", .string(event.basisPolicy.rawValue)),
@@ -1099,7 +1099,7 @@ extension PortfolioImportCommitArea {
     /// `Number(value ?? 0)`: a staged decimal text as the number JavaScript parsed.
     static func pipelineNumber(_ text: String?) -> Double? {
         guard let text else { return nil }
-        let parsed = JavaScriptNumber.fromString(text)
+        let parsed = NumberText.fromString(text)
         return parsed.isFinite ? parsed : Double.nan
     }
 
@@ -1412,7 +1412,7 @@ extension PortfolioImportCommitArea {
         {
             let brokerName = [batch?.accountInstitution, batch?.accountName]
                 .compactMap { $0 }
-                .map { JavaScriptWhitespace.trim($0) }
+                .map { TextWhitespace.trim($0) }
                 .filter { !$0.isEmpty }
                 .first
             if let brokerName {
@@ -2050,8 +2050,8 @@ extension PortfolioImportCommitArea {
                 try persisted.optionalInt64("investment_id").flatMap({ Int(exactly: $0) })
                     == event.investmentId,
                 try persisted.optionalText("date") == event.day,
-                try DecimalJS.from(persisted.optionalText("units") ?? "0")
-                    .eq(try DecimalJS.from(event.units)),
+                try PrecisionDecimal.from(persisted.optionalText("units") ?? "0")
+                    .eq(try PrecisionDecimal.from(event.units)),
                 try persisted.optionalText("source_record_hash") == event.sourceRecordHash
             else {
                 throw BackendHTTPError.conflict(

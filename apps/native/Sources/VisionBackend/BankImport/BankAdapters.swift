@@ -60,8 +60,8 @@ enum BankAdapters {
         guard let name, !name.isEmpty else { return nil }
         var key = String.UnicodeScalarView()
         var inRun = false
-        for scalar in JavaScriptCase.lowercased(name).unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+        for scalar in UnicodeCase.lowercased(name).unicodeScalars {
+            if TextWhitespace.contains(scalar) {
                 if !inRun { key.append("_") }
                 inRun = true
             } else {
@@ -84,7 +84,7 @@ enum BankAdapters {
         let text = Text.withoutByteOrderMark(sample)
         func lines(_ limit: Int) -> [String] { Array(Text.lines(keepingByteOrderMark: text).prefix(limit)) }
         let firstLine = Text.split(text, "\n").first ?? ""
-        let lower = JavaScriptCase.lowercased(firstLine)
+        let lower = UnicodeCase.lowercased(firstLine)
         switch bank {
         case .belfius:
             let head = lines(15)
@@ -108,7 +108,7 @@ enum BankAdapters {
             return head.contains { Text.hasPrefix($0, "Rekeningnummer") }
                 || head.contains { Text.contains($0, "Vrije Mededeling") }
         case .vision:
-            let columns = Text.split(JavaScriptCase.lowercased(Text.trim(firstLine)), ",").map(Text.trim)
+            let columns = Text.split(UnicodeCase.lowercased(Text.trim(firstLine)), ",").map(Text.trim)
             let wanted = ["date", "bank account", "recipient", "memo", "amount", "currency"]
             return columns.count >= wanted.count && zip(columns, wanted).allSatisfy { Text.same($0, $1) }
         case .sabb:
@@ -196,7 +196,7 @@ enum BankAdapters {
         return stems.contains { Text.contains(folded, $0) }
     }
 
-    private static func upper(_ text: String) -> String { JavaScriptCase.uppercased(text) }
+    private static func upper(_ text: String) -> String { UnicodeCase.uppercased(text) }
 
     // MARK: Belfius
 
@@ -270,10 +270,10 @@ enum BankAdapters {
         } else if rows[0].row.day < rows[rows.count - 1].row.day {
             order.reverse()
         }
-        var balance = try DecimalJS(lastBalance)
+        var balance = try PrecisionDecimal(lastBalance)
         for index in order {
             rows[index].row.balance = DecimalMoney.roundMoney(balance)
-            balance = balance.minus(try DecimalJS(rows[index].row.amount))
+            balance = balance.minus(try PrecisionDecimal(rows[index].row.amount))
         }
     }
 
@@ -455,7 +455,7 @@ enum BankAdapters {
 
     /// The fee to four places, without the zeros past the cents: `1.5000` is `1.50`.
     private static func revolutFee(_ fee: Double) -> String {
-        var all = Text.units(JavaScriptNumber.toFixed(fee, 4))
+        var all = Text.units(NumberText.toFixed(fee, 4))
         let count = all.count
         guard count >= 5, all[count - 5] == 0x2E, all[(count - 4)...].allSatisfy(Text.isDigit), all[count - 1] == 0x30
         else { return Text.text(all) }
@@ -487,7 +487,7 @@ enum BankAdapters {
         if fee != 0 {
             // Past the finite numbers the difference is no amount at all: the row contract fails.
             guard gross.isFinite, fee.isFinite else { throw StatementImportError.contract(adapter: Bank.revolut.rawValue) }
-            amount = DecimalMoney.roundMoney(try DecimalJS(gross).minus(try DecimalJS(fee)))
+            amount = DecimalMoney.roundMoney(try PrecisionDecimal(gross).minus(try PrecisionDecimal(fee)))
         }
         let balance = balanceText.isEmpty ? Double.nan : Text.decimal(balanceText)
         var comment: [String] = []

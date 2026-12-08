@@ -44,7 +44,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to)
 
-            var byCategory: [String: (category: String, total: DecimalJS, count: Int)] = [:]
+            var byCategory: [String: (category: String, total: PrecisionDecimal, count: Int)] = [:]
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.gte(.zero) { continue }
@@ -162,7 +162,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to)
 
-            var byRecipient: [String: (recipient: String, total: DecimalJS, count: Int)] = [:]
+            var byRecipient: [String: (recipient: String, total: PrecisionDecimal, count: Int)] = [:]
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.gte(.zero) { continue }
@@ -304,7 +304,7 @@ enum AiToolsExpenses {
 
     /// `aggregateByMonthCategory`.
     static func aggregateByMonthCategory(_ rows: [TransactionRow], topN: Int) -> [JSValue] {
-        var byMonth: [String: [String: (total: DecimalJS, count: Int)]] = [:]
+        var byMonth: [String: [String: (total: PrecisionDecimal, count: Int)]] = [:]
         for row in rows {
             let amount = AiToolSupport.dec(row.amount)
             if amount.gte(.zero) { continue }
@@ -366,11 +366,11 @@ enum AiToolsExpenses {
         ]))
     ) { args, context in
         let rawQuery = AiChatTools.argText(args["query"])
-        guard !JavaScriptWhitespace.trim(rawQuery).isEmpty else {
+        guard !TextWhitespace.trim(rawQuery).isEmpty else {
             throw AiChatTools.ToolValidationError(
                 message: "query is required and must be non-empty", field: "query")
         }
-        let searchQuery = JavaScriptWhitespace.trim(rawQuery)
+        let searchQuery = TextWhitespace.trim(rawQuery)
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 200, defaultValue: 50) ?? 50
         let from = try args["from"].map { try AiChatTools.requireDate($0, "from") }
         let to = try args["to"].map { try AiChatTools.requireDate($0, "to") }
@@ -491,7 +491,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to, categoryId: categoryId)
 
-            var byMonth: [String: (bucket: String, total: DecimalJS, count: Int)] = [:]
+            var byMonth: [String: (bucket: String, total: PrecisionDecimal, count: Int)] = [:]
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.gte(.zero) { continue }
@@ -566,8 +566,8 @@ enum AiToolsExpenses {
             let prevRows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: "\(prevYear)-01-01", to: "\(prevYear)-12-31")
 
-            func sumByCategory(_ rows: [TransactionRow]) -> [String: DecimalJS] {
-                var map: [String: DecimalJS] = [:]
+            func sumByCategory(_ rows: [TransactionRow]) -> [String: PrecisionDecimal] {
+                var map: [String: PrecisionDecimal] = [:]
                 for row in rows {
                     let amount = AiToolSupport.dec(row.amount)
                     if amount.gte(.zero) { continue }

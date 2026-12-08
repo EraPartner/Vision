@@ -358,7 +358,7 @@ extension SavedAnalysesArea {
     private static func expectedVersionNumber(_ value: JSValue?) -> Double? {
         guard let value, value != .null else { return nil }
         if case .number(let number) = value { return number }
-        if case .string(let text) = value { return JavaScriptNumber.fromString(text) }
+        if case .string(let text) = value { return NumberText.fromString(text) }
         return Double.nan
     }
 

@@ -1,9 +1,9 @@
 import Foundation
 
-/// The JavaScript number operations the TypeScript backend's output depends on and Swift
-/// spells differently: `Number.prototype.toFixed`, `toPrecision` and `Math.round`. Each rounds
-/// the double's exact binary value, as ECMA-262 requires, not its shortest decimal form.
-extension JavaScriptNumber {
+/// Fixed-decimal and significant-digit text of a double, and the half-up integer rounding the
+/// wire contract records. Each rounds the double's exact binary value, not its shortest
+/// decimal form, so the recorded corpus text is reproduced digit for digit.
+extension NumberText {
     /// `String(number)`.
     static func text(_ number: Double) -> String { SQLArguments.javaScriptText(number) }
 

@@ -90,7 +90,7 @@ enum SettingSchemas {
             Zod.string(max: 80).check(
                 .refine("name must not be blank") { value in
                     guard let text = value?.stringValue else { return true }
-                    return !JavaScriptWhitespace.trim(text).isEmpty
+                    return !TextWhitespace.trim(text).isEmpty
                 })
         ),
         (
@@ -404,7 +404,7 @@ enum SettingSchemas {
             var issues: [ZodIssue] = []
             for (key, household) in snapshots.entries {
                 let taxYear = household.objectValue?["taxYear"]
-                if taxYear != .number(JavaScriptNumber.fromString(key)) {
+                if taxYear != .number(NumberText.fromString(key)) {
                     issues.append(
                         ZodIssue(path: [.key(key), .key("taxYear")], message: "must equal the snapshot key \(key)"))
                 }

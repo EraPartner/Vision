@@ -83,11 +83,11 @@ enum ResearchMappingsArea {
     /// `single` over a body value.
     static func single(_ value: JSValue?) throws -> String {
         if case .array(let items)? = value {
-            return items.isEmpty ? "" : JavaScriptWhitespace.trim(looseText(items.first))
+            return items.isEmpty ? "" : TextWhitespace.trim(looseText(items.first))
         }
         // `if (value == null) return ""`.
         guard let value, value != .null else { return "" }
-        return JavaScriptWhitespace.trim(looseText(value))
+        return TextWhitespace.trim(looseText(value))
     }
 
     /// `bodyFields`: a missing or non-object body has no fields.

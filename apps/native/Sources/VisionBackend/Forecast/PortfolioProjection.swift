@@ -128,12 +128,12 @@ enum PortfolioProjection {
 
     // MARK: The projection
 
-    private static func round2(_ value: Double) -> Double { JavaScriptNumber.round(value * 100) / 100 }
-    private static func round4(_ value: Double) -> Double { JavaScriptNumber.round(value * 10000) / 10000 }
+    private static func round2(_ value: Double) -> Double { NumberText.round(value * 100) / 100 }
+    private static func round4(_ value: Double) -> Double { NumberText.round(value * 10000) / 10000 }
 
     private static func clampInteger(_ value: Double?, _ lower: Double, _ upper: Double, _ fallback: Double) -> Double {
         guard let value, value.isFinite else { return fallback }
-        return min(upper, max(lower, JavaScriptNumber.round(value)))
+        return min(upper, max(lower, NumberText.round(value)))
     }
 
     private static func number(_ object: JSObject?, _ key: String) -> Double {
@@ -149,7 +149,7 @@ enum PortfolioProjection {
 
     private static func forward(_ holding: Holding, _ providers: (String) -> ProviderData) -> Forward? {
         guard let symbol = holding.symbol, !symbol.isEmpty,
-            forwardEligible.contains(JavaScriptCase.lowercased(holding.assetClass ?? ""))
+            forwardEligible.contains(UnicodeCase.lowercased(holding.assetClass ?? ""))
         else { return nil }
         let data = providers(symbol)
         let price = number(data.quote, "price")
@@ -186,7 +186,7 @@ enum PortfolioProjection {
         _ input: Input, summary: Summary, snapshots: [Snapshot], today: String,
         providers: (String) -> ProviderData = { _ in ProviderData() }
     ) throws -> JSObject {
-        let currency = JavaScriptCase.uppercased(input.currency.flatMap { $0.isEmpty ? nil : $0 } ?? "EUR")
+        let currency = UnicodeCase.uppercased(input.currency.flatMap { $0.isEmpty ? nil : $0 } ?? "EUR")
         let horizonMonths = clampInteger(input.horizonMonths, 1, maximumHorizonMonths, 120)
         let horizon = Int(horizonMonths)
         let monthlyContribution =
@@ -215,7 +215,7 @@ enum PortfolioProjection {
         let goalMonth: Double? =
             targetValue != nil && input.goalMonth != nil
             ? clampInteger(input.goalMonth, 1, horizonMonths, horizonMonths) : nil
-        let text = JavaScriptNumber.text
+        let text = NumberText.text
         let seed =
             input.seed.flatMap { $0.isEmpty ? nil : $0 }
             ?? "pf:\(currency):\(text(horizonMonths)):\(text(paths)):\(method):\(text(forwardBlend)):\(text(monthlyContribution))"

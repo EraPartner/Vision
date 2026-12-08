@@ -74,7 +74,7 @@ enum AiModelsArea {
     /// `modelQuerySchema` (`omitPaths`): an optional non-blank `model` query parameter.
     static func modelQuery(_ request: InProcessRequest) throws -> String? {
         guard let raw = request.query("model") else { return nil }
-        guard !JavaScriptWhitespace.trim(raw).isEmpty else {
+        guard !TextWhitespace.trim(raw).isEmpty else {
             throw BackendHTTPError.validation("\"model\" must be a non-empty string")
         }
         return raw
@@ -88,7 +88,7 @@ enum AiModelsArea {
             throw BackendHTTPError.validation(InputIssues.expected("object", received: body))
         }
         guard let value = object["model"] else { return nil }
-        guard case .string(let model) = value, !JavaScriptWhitespace.trim(model).isEmpty else {
+        guard case .string(let model) = value, !TextWhitespace.trim(model).isEmpty else {
             throw BackendHTTPError.validation("\"model\" must be a non-empty string")
         }
         return OpenAPI.AiModelResidencyRequest(model: model)

@@ -205,7 +205,7 @@ enum CategoriesArea {
 
     /// `z.string().trim().min(1).max(100)`: the trim overwrites before the length checks.
     static let nameField = Zod.checked(
-        Zod.transform(.string) { value, _ in value?.stringValue.map { .string(JavaScriptWhitespace.trim($0)) } ?? value },
+        Zod.transform(.string) { value, _ in value?.stringValue.map { .string(TextWhitespace.trim($0)) } ?? value },
         [.minLength(1), .maxLength(100)])
 
     static let descriptionField = Zod.string(max: 500).nullable.optional
@@ -302,7 +302,7 @@ enum CategoriesArea {
 
     /// The hierarchy name rule after the schema: upper case, 1 to 100 UTF-16 units.
     static func normalizedName(_ name: String) throws -> String {
-        let normalized = JavaScriptWhitespace.trim(name).uppercased()
+        let normalized = TextWhitespace.trim(name).uppercased()
         if normalized.isEmpty || normalized.utf16.count > 100 {
             throw BackendHTTPError.validation("Category name must contain 1 to 100 characters")
         }
@@ -392,7 +392,7 @@ enum CategoriesArea {
             guard let existing = try session.row("SELECT * FROM categories WHERE id = ?", [id.sqlValue]).map(CategoryRow.init)
             else { return nil }
             if let name {
-                let trimmed = JavaScriptWhitespace.trim(name)
+                let trimmed = TextWhitespace.trim(name)
                 if trimmed.isEmpty || trimmed.utf16.count > 100 {
                     throw BackendHTTPError.validation("Category name must contain 1 to 100 characters")
                 }
@@ -403,7 +403,7 @@ enum CategoriesArea {
             case .null: nextParent = nil
             case .absent: nextParent = existing.parentId
             }
-            let nextName = name.map { JavaScriptWhitespace.trim($0).uppercased() } ?? existing.name
+            let nextName = name.map { TextWhitespace.trim($0).uppercased() } ?? existing.name
             if let nextParent { try requireActiveParent(session, nextParent) }
             // A root may not take a name another root's legacy redirect holds, or later legacy
             // creations would land under it (Astra report 1, finding 52).
@@ -684,8 +684,8 @@ enum CategoriesArea {
     /// `categoryRepository.createOrGet`: a merge redirect, else insert, else the existing row;
     /// 201 when created, else 200.
     static func createOrGet(_ session: BackendSession, _ input: OpenAPI.CategoryCreate) throws -> HandlerResult {
-        let general = JavaScriptWhitespace.trim(input.general.uppercased())
-        let detail = JavaScriptWhitespace.trim(input.detail.uppercased())
+        let general = TextWhitespace.trim(input.general.uppercased())
+        let detail = TextWhitespace.trim(input.detail.uppercased())
         let (category, created) = try session.transaction { () throws -> (CategoryRow?, Bool) in
             if let alias = try session.row(
                 "SELECT target_category_id AS id FROM category_merge_aliases WHERE general = ? AND detail = ?",

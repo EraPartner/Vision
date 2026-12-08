@@ -30,7 +30,7 @@ public enum BelgianInflation {
         init(month: String, unroundedRate: Double) {
             self.init(
                 month: month,
-                monthlyRate: (try? DecimalMoney.roundMoney(DecimalJS(unroundedRate), places: Rate.rateDecimals))
+                monthlyRate: (try? DecimalMoney.roundMoney(PrecisionDecimal(unroundedRate), places: Rate.rateDecimals))
                     ?? unroundedRate)
         }
     }
@@ -43,7 +43,7 @@ public enum BelgianInflation {
         case .bool(let flag): return flag
         case .number(let number): return number == 1
         case .string(let text):
-            let normalized = JavaScriptWhitespace.trim(text).lowercased()
+            let normalized = TextWhitespace.trim(text).lowercased()
             return normalized == "true" || normalized == "1"  // lint:allow string-literal-compare the truthy strings of `isTruthy`
         default: return false
         }
@@ -78,9 +78,9 @@ public enum BelgianInflation {
                 let allowed = (48...57).contains(scalar.value) || scalar == "." || scalar == "+" || scalar == "-"
                 if allowed { sanitized.unicodeScalars.append(scalar) }
             }
-            let trimmed = JavaScriptWhitespace.trim(sanitized)
+            let trimmed = TextWhitespace.trim(sanitized)
             guard !trimmed.isEmpty else { return nil }
-            let parsed = JavaScriptNumber.fromString(trimmed)
+            let parsed = NumberText.fromString(trimmed)
             return parsed.isFinite ? parsed : nil
         default: return nil
         }
@@ -92,7 +92,7 @@ public enum BelgianInflation {
     /// date prefix.
     static func normalizeMonthInput(_ value: JSValue) -> String? {
         if isFalsey(value) { return nil }
-        let text = JavaScriptWhitespace.trim(value.javaScriptString)
+        let text = TextWhitespace.trim(value.javaScriptString)
         let bytes = Array(text.utf8)
         func digits(_ range: Range<Int>) -> Bool {
             range.allSatisfy { (48...57).contains(bytes[$0]) }
@@ -175,15 +175,15 @@ public enum BelgianInflation {
     /// `parseMonthName`.
     static func parseMonthName(_ value: JSValue) -> Int? {
         if isFalsey(value) { return nil }
-        return monthNumberForName(JavaScriptWhitespace.trim(value.javaScriptString).lowercased())
+        return monthNumberForName(TextWhitespace.trim(value.javaScriptString).lowercased())
     }
 
     /// `parseStatbelMonthString`: 'January 2024' and its neighbours, from 1900 to 2100.
     static func parseStatbelMonthString(_ value: JSValue) -> String? {
         if isFalsey(value) { return nil }
-        let text = JavaScriptWhitespace.trim(value.javaScriptString)
+        let text = TextWhitespace.trim(value.javaScriptString)
         let parts = text
-            .split(whereSeparator: { $0.unicodeScalars.allSatisfy(JavaScriptWhitespace.contains) })
+            .split(whereSeparator: { $0.unicodeScalars.allSatisfy(TextWhitespace.contains) })
             .map(String.init)
         guard parts.count >= 2, let monthNumber = monthNumberForName(parts[0].lowercased()),
             let year = parseNumeric(.string(parts[parts.count - 1])), year >= 1900, year <= 2100

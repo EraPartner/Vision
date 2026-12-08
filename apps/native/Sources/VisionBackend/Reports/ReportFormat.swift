@@ -76,7 +76,7 @@ enum ReportFormat {
     static func number(_ value: Double, minimumFraction: Int, maximumFraction: Int) -> String {
         if value.isNaN { return "NaN" }
         if value.isInfinite { return value < 0 ? "-∞" : "∞" }
-        guard let decimal = try? DecimalJS(value) else { return "NaN" }
+        guard let decimal = try? PrecisionDecimal(value) else { return "NaN" }
         let rounded = decimal.toDecimalPlaces(maximumFraction, .halfUp)
         var text = rounded.abs.toFixed(maximumFraction, .halfUp)
         var fraction = ""
@@ -108,7 +108,7 @@ enum ReportFormat {
     /// `fmtPct(value, isRaw, digits)`.
     static func percent(_ value: Double, raw: Bool = false, digits: Int = 1) -> String {
         let percent = raw ? value : value * 100
-        return "\(percent < 0 ? "-" : "+")\(JavaScriptNumber.toFixed(Swift.abs(percent), digits))%"
+        return "\(percent < 0 ? "-" : "+")\(NumberText.toFixed(Swift.abs(percent), digits))%"
     }
 
     static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -168,9 +168,9 @@ enum ReportFormat {
 
     /// `toNumber(addAll(values))`: the decimal sum of the numbers' shortest texts.
     static func decimalSum(_ values: [Double]) -> Double {
-        var total = DecimalJS.zero
+        var total = PrecisionDecimal.zero
         for value in values {
-            guard let decimal = try? DecimalJS(value) else { return .nan }
+            guard let decimal = try? PrecisionDecimal(value) else { return .nan }
             total = total.plus(decimal)
         }
         return total.toNumber

@@ -48,7 +48,7 @@ enum ResearchDossiersArea {
         .checked(
             .transform(.string) { value, _ in
                 guard let text = value?.stringValue else { return value }
-                return .string(JavaScriptWhitespace.trim(text))
+                return .string(TextWhitespace.trim(text))
             },
             [.minLength(1), .maxLength(max)])
     }

@@ -213,7 +213,7 @@ enum AnalysisExecutor {
                 hasMore = more
                 for (index, key, value) in special {
                     if index < rows.count {
-                        rows[index][key] = .number(JavaScriptNumber.fromString(value))
+                        rows[index][key] = .number(NumberText.fromString(value))
                     }
                 }
             }

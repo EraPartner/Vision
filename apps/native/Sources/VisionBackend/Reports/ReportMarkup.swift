@@ -4,8 +4,8 @@ import Foundation
 /// cards and the SVG charts. The strings are the TypeScript's, white space included.
 enum ReportMarkup {
     private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
-    private static func fixed(_ value: Double, _ digits: Int) -> String { JavaScriptNumber.toFixed(value, digits) }
-    private static func text(_ value: Double) -> String { JavaScriptNumber.text(value) }
+    private static func fixed(_ value: Double, _ digits: Int) -> String { NumberText.toFixed(value, digits) }
+    private static func text(_ value: Double) -> String { NumberText.text(value) }
 
     /// `sectionPage({ title, subtitle, content, pageBreak })`.
     static func page(title: String, subtitle: String, content: String, pageBreak: Bool = false) -> String {

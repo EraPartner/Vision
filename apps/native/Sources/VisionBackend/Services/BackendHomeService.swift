@@ -110,7 +110,7 @@ public struct BackendHomeService: Sendable, HomeService {
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = JavaScriptInteger(value: 1)
+            query.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
         }
     }
@@ -118,8 +118,8 @@ public struct BackendHomeService: Sendable, HomeService {
     public func homeTransactions(offset: Int, limit: Int) async throws -> HomeTransactionPage {
         try await call { session in
             var query = TransactionsArea.ListQuery()
-            query.limit = JavaScriptInteger(value: Double(limit))
-            query.offset = JavaScriptInteger(value: Double(offset))
+            query.limit = IntegralDouble(value: Double(limit))
+            query.offset = IntegralDouble(value: Double(offset))
             let page = try TransactionsArea.list(session, query).data
                 .decode(OpenAPI.TransactionList.self)
             return HomeTransactionPage(items: page.items, total: page.total)
@@ -199,7 +199,7 @@ public struct BackendHomeService: Sendable, HomeService {
                     .decode(OpenAPIOperations.GetCategoryTree.Response.self).data
                 let filters = CategoriesArea.ListFilters(
                     general: nil, detail: nil, search: nil, active: false,
-                    page: PageParams(limit: JavaScriptInteger(value: 1000), offset: JavaScriptInteger(value: 0)))
+                    page: PageParams(limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0)))
                 let legacy = try CategoriesArea.list(session, filters)
                     .data.decode(OpenAPIOperations.GetCategories.Response.self)
                 return (tree, legacy)

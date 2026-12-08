@@ -75,8 +75,8 @@ enum ImportCommitArea {
                 CategoryID(rawValue: Int($0))
             }
             effectiveRecipient = override ?? resolved
-            memoNormalized = JavaScriptWhitespace.trim(memo ?? "")
-            let trimmedCurrency = JavaScriptWhitespace.trim(currency ?? "")
+            memoNormalized = TextWhitespace.trim(memo ?? "")
+            let trimmedCurrency = TextWhitespace.trim(currency ?? "")
             currencyKey = trimmedCurrency.isEmpty ? "EUR" : trimmedCurrency
             category = overrideCategory ?? recipientDefaultCategory
             pattern = override != nil ? nil : matchedPattern

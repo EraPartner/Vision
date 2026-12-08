@@ -53,7 +53,7 @@ enum Warmup {
         case "kinesis":  // lint:allow string-literal-compare the Kinesis provider's asset rule
             if truthy(investment["price_provider_id"]) { return true }
             let fallback = truthy(investment["name"]) ? investment["name"] : investment["symbol"]
-            let assetName = JavaScriptWhitespace.trim(fallback?.stringValue ?? "").lowercased()
+            let assetName = TextWhitespace.trim(fallback?.stringValue ?? "").lowercased()
             return !assetName.isEmpty && PriceProviders.kinesisAssets[assetName] != nil
         default:
             return truthy(investment["price_provider_id"])
@@ -110,7 +110,7 @@ enum Warmup {
                 priceData["source"]?.stringValue != "cached"  // lint:allow string-literal-compare a cached price never rewrites
             else { continue }
             if case .number(let number) = price, number.isNaN { continue }
-            updates.append((Int(JavaScriptNumber.fromString(key)), price))
+            updates.append((Int(NumberText.fromString(key)), price))
         }
         return updates.map { (investmentId: $0.0, price: $0.1) }
     }

@@ -383,8 +383,8 @@ enum NetWorthSeries {
         points = sanitizeInvestmentSpikes(points)
 
         if !current.isEmpty, var last = points.last {
-            var liquidNow = DecimalJS.zero
-            var liabilitiesNow = DecimalJS.zero
+            var liquidNow = PrecisionDecimal.zero
+            var liabilitiesNow = PrecisionDecimal.zero
             for (row, amount) in current {
                 if row.isLiability {
                     liabilitiesNow = liabilitiesNow.plus(decimal(amount))
@@ -542,7 +542,7 @@ enum NetWorthSeries {
     /// `roundMoney(number)`: half-even cents through decimal.js.
     static func cents(_ value: Double) -> Double { PortfolioSummaryResponse.round(decimal(value)) }
 
-    static func decimal(_ value: Double) -> DecimalJS { PortfolioSummaryResponse.decimal(value) }
+    static func decimal(_ value: Double) -> PrecisionDecimal { PortfolioSummaryResponse.decimal(value) }
 
     static func number(_ value: Double) -> JSONValue { InfoArea.number(value) }
 

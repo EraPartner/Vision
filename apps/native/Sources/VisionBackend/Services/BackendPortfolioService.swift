@@ -41,8 +41,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioInvestments(limit: Int, offset: Int) async throws -> PortfolioPage<PortfolioInvestment> {
         try await call { session in
             let options = InvestmentsArea.ListOptions(
-                limit: JavaScriptInteger.clamped(String(limit), min: 1, max: 1000, fallback: 200),
-                offset: JavaScriptInteger.clamped(String(offset), min: 0, fallback: 0),
+                limit: IntegralDouble.clamped(String(limit), min: 1, max: 1000, fallback: 200),
+                offset: IntegralDouble.clamped(String(offset), min: 0, fallback: 0),
                 assetClass: nil,
                 // `false` means all rows; inactive holdings are selected from their explicit flag.
                 active: false)
@@ -58,8 +58,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             let options = InvestmentsArea.TransactionsOptions(
                 investmentId: id,
                 type: nil,
-                limit: JavaScriptInteger.clamped(String(limit), min: 1, max: 1000, fallback: 200),
-                offset: JavaScriptInteger.clamped(String(offset), min: 0, fallback: 0))
+                limit: IntegralDouble.clamped(String(limit), min: 1, max: 1000, fallback: 200),
+                offset: IntegralDouble.clamped(String(offset), min: 0, fallback: 0))
             return try InvestmentsArea.transactions(session, options).data
                 .decode(PortfolioPage<PortfolioTransaction>.self)
         }
@@ -102,7 +102,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         let joined = symbols.joined(separator: ",")
         let list = joined
             .split(separator: ",", omittingEmptySubsequences: false)
-            .map { JavaScriptWhitespace.trim(String($0)) }
+            .map { TextWhitespace.trim(String($0)) }
             .filter { !$0.isEmpty }
         let quotes = await market.getQuotes(list, basic: true)
         return try JSONValue.object(quotes).decode(PortfolioPage<PortfolioQuote>.self).items
@@ -227,8 +227,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                         try await self.call { session in
                             let options = InvestmentsArea.TransactionsOptions(
                                 investmentId: id, type: nil,
-                                limit: JavaScriptInteger.clamped("1000", min: 1, max: 1000, fallback: 200),
-                                offset: JavaScriptInteger(value: 0))
+                                limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
+                                offset: IntegralDouble(value: 0))
                             return try InvestmentsArea.transactions(session, options).data
                                 .decode(PortfolioPage<PortfolioTransaction>.self).items
                         }
@@ -345,8 +345,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 page = nil
             } else {
                 page = PageParams(
-                    limit: JavaScriptInteger.clamped(limit.map(String.init), min: 1, max: 5000, fallback: 50),
-                    offset: JavaScriptInteger.clamped(offset.map(String.init), min: 0, fallback: 0))
+                    limit: IntegralDouble.clamped(limit.map(String.init), min: 1, max: 5000, fallback: 50),
+                    offset: IntegralDouble.clamped(offset.map(String.init), min: 0, fallback: 0))
             }
             return try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: page).data
                 .decode(OpenAPI.NetWorthResponse.self)
@@ -367,8 +367,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             let current = offset
             let page = try await call { session in
                 let options = InvestmentsArea.ListOptions(
-                    limit: JavaScriptInteger.clamped("1000", min: 1, max: 1000, fallback: 200),
-                    offset: JavaScriptInteger.clamped(String(current), min: 0, fallback: 0),
+                    limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
+                    offset: IntegralDouble.clamped(String(current), min: 0, fallback: 0),
                     assetClass: nil, active: true)
                 return try InvestmentsArea.list(session, options).data
                     .decode(NetWorthPricePage.self)

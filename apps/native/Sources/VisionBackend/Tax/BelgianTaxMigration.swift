@@ -241,9 +241,9 @@ enum HouseholdMigration {
     /// `upgradeSnapshotsV1ToV2(snapshots)`.
     static func upgradeSnapshots(_ snapshots: JSObject) throws -> JSObject {
         var result = JSObject()
-        let years = snapshots.keys.map(JavaScriptNumber.fromString).sorted { $0 < $1 }
+        let years = snapshots.keys.map(NumberText.fromString).sorted { $0 < $1 }
         for year in years {
-            let key = JavaScriptNumber.text(year)
+            let key = NumberText.text(year)
             guard let value = snapshots[key] else { continue }
             result[key] = .object(try upgrade(value.objectValue ?? JSObject()))
         }

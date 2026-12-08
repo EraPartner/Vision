@@ -220,7 +220,7 @@ enum AdminDatabaseArea {
     /// `clampInt`: `Number.parseInt` with NaN falling back, clamped to the bounds.
     static func clampInt(_ value: String?, fallback: Int, min: Int, max: Int) -> Int {
         guard let value else { return fallback }
-        guard let n = JavaScriptInteger.parse(value), n.isFinite, n.rounded(.towardZero) == n else {
+        guard let n = IntegralDouble.parse(value), n.isFinite, n.rounded(.towardZero) == n else {
             return fallback
         }
         return Swift.min(Swift.max(Int(n), min), max)
@@ -542,7 +542,7 @@ enum AdminDatabaseArea {
                 guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
                     throw invalidInput(kind, value)
                 }
-                n = JavaScriptNumber.fromString(text)
+                n = NumberText.fromString(text)
             default:
                 throw invalidInput(kind, value)
             }

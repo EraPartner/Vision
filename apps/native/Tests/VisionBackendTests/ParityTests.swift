@@ -757,7 +757,7 @@ import VisionNativeCore
             ("12", 12), (" +7x", 7), ("-0", 0), ("1e3", 1), ("0x10", 0), ("abc", nil), ("", nil), ("\u{00A0} 42", 42),
             ("99999999999999999999", 1e20), ("9007199254740993", 9_007_199_254_740_992), ("-5", -5),
         ]
-        for (input, value) in cases { #expect(JavaScriptInteger.parse(input) == value, "\(input)") }
+        for (input, value) in cases { #expect(IntegralDouble.parse(input) == value, "\(input)") }
     }
 
     /// The wire-query codec reads queries as the recorded corpus does.
@@ -789,7 +789,7 @@ import VisionNativeCore
             (" ", "0"),
         ]
         for (input, text) in cases {
-            #expect(SQLArguments.javaScriptText(JavaScriptNumber.fromString(input)) == text, "\(input)")
+            #expect(SQLArguments.javaScriptText(NumberText.fromString(input)) == text, "\(input)")
         }
     }
 

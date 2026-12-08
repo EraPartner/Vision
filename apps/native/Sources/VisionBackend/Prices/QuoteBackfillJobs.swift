@@ -83,7 +83,7 @@ extension QuoteBackfill {
             }
             entries[entries.count - 1].transactions.append(HoldingTx(
                 id: try row.integerId("tx_id"), type: try row.text("tx_type"), date: try row.text("tx_date"),
-                units: JavaScriptNumber.fromString(try row.optionalText("tx_units") ?? "0")))
+                units: NumberText.fromString(try row.optionalText("tx_units") ?? "0")))
         }
         return entries.compactMap { entry in
             let windows = holdingWindows(entry.transactions)

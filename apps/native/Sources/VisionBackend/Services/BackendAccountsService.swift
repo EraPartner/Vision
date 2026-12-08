@@ -51,8 +51,8 @@ public struct BackendAccountsService: AccountsService, Sendable {
             var query = TransactionsArea.ListQuery()
             query.filters.accountId = accountId
             query.filters.active = true
-            query.limit = JavaScriptInteger(value: Double(limit))
-            query.offset = JavaScriptInteger(value: Double(offset))
+            query.limit = IntegralDouble(value: Double(limit))
+            query.offset = IntegralDouble(value: Double(offset))
             query.sortBy = "date"
             query.sortDir = "desc"
             query.includeBalance = true

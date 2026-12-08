@@ -67,7 +67,7 @@ enum ExchangeRatesArea {
                 .object(
                     JSObject([
                         ("currency", .string(try row.text("currency_code"))),
-                        ("rate_to_eur", .number(JavaScriptNumber.fromString(try row.text("rate_to_eur")))),
+                        ("rate_to_eur", .number(NumberText.fromString(try row.text("rate_to_eur")))),
                         ("rate_date", .string(date)),
                         ("fetched_at", .string(fetched.text)),
                     ])))
@@ -292,9 +292,9 @@ extension ExchangeRatesArea {
         if byDate.isEmpty { return nil }
         let parts = date.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         var ts = utcFromParts(
-            year: parts.count > 0 ? JavaScriptNumber.fromString(parts[0]) : .nan,
-            monthIndex: parts.count > 1 ? JavaScriptNumber.fromString(parts[1]) - 1 : .nan,
-            day: parts.count > 2 ? JavaScriptNumber.fromString(parts[2]) : .nan)
+            year: parts.count > 0 ? NumberText.fromString(parts[0]) : .nan,
+            monthIndex: parts.count > 1 ? NumberText.fromString(parts[1]) - 1 : .nan,
+            day: parts.count > 2 ? NumberText.fromString(parts[2]) : .nan)
         for _ in 0...maxLookbackDays {
             guard ts.isFinite else { throw RateHistoryError.invalidDate }
             if case .object(let rates)? = byDate[utcYmd(ms: ts)], let rate = rates[currency] {
@@ -312,14 +312,14 @@ extension ExchangeRatesArea {
         var order: [String] = []
         var byCurrency: [String: [HistoricalRatePoint]] = [:]
         for row in rows {
-            let currency = JavaScriptWhitespace.trim(row["currency_code"]?.stringValue ?? "").uppercased()
+            let currency = TextWhitespace.trim(row["currency_code"]?.stringValue ?? "").uppercased()
             let date = row["rate_date"].flatMap(normalizeDateInput)
             let rate: Double
             switch row["rate_to_eur"] {
             case .number(let value)?: rate = value
-            case .string(let text)?: rate = text.isEmpty ? 0 : try DecimalJS(text).toNumber
+            case .string(let text)?: rate = text.isEmpty ? 0 : try PrecisionDecimal(text).toNumber
             case .null?, nil: rate = 0
-            case .some(let other): rate = try DecimalJS(other.javaScriptString).toNumber
+            case .some(let other): rate = try PrecisionDecimal(other.javaScriptString).toNumber
             }
             guard !currency.isEmpty, let date, rate.isFinite else { continue }
             if byCurrency[currency] == nil { order.append(currency) }

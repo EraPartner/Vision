@@ -340,8 +340,8 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     ) -> [Message] {
         let systemMessage = Message(role: "system", content: buildSystemPrompt(toolNames), toolCalls: nil, name: nil)
         let userMessage: Message? =
-            !JavaScriptWhitespace.trim(userInput).isEmpty
-            ? Message(role: "user", content: JavaScriptWhitespace.trim(userInput), toolCalls: nil, name: nil) : nil
+            !TextWhitespace.trim(userInput).isEmpty
+            ? Message(role: "user", content: TextWhitespace.trim(userInput), toolCalls: nil, name: nil) : nil
         let firstIndex = max(0, history.count - maxHistoryMessages)
         let window = history[firstIndex...].map { toOllamaMessage($0, maxToolResultChars: maxToolResultChars) }
         let candidates = window.compactMap { $0 }

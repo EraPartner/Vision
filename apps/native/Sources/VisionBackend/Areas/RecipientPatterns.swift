@@ -100,7 +100,7 @@ enum RecipientPatterns {
     /// `validatePattern`: the 400 of an empty, overlong, backtracking-prone or uncompilable
     /// pattern.
     static func validate(pattern: String, kind: String, caseSensitive: Bool) throws {
-        if pattern.isEmpty || JavaScriptWhitespace.trim(pattern).isEmpty {
+        if pattern.isEmpty || TextWhitespace.trim(pattern).isEmpty {
             throw BackendHTTPError.validation("Pattern must not be empty")
         }
         if pattern.utf16.count > 500 { throw BackendHTTPError.validation("Pattern must not exceed 500 characters") }

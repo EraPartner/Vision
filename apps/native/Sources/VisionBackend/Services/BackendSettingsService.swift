@@ -74,7 +74,7 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     /// The recipients the settings screens offer (`GET /api/recipients?limit=1000`).
     public func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] {
         let filters = RecipientsArea.ListFilters(
-            limit: JavaScriptInteger(value: 1000), offset: JavaScriptInteger(value: 0), name: nil,
+            limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0), name: nil,
             search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil, active: true,
             uncategorized: false)
         return try await database.run { session in

@@ -4,21 +4,21 @@ import VisionNativeCore
 /// The money helpers of `packages/shared-utils/src/money.ts`: running sums go through the
 /// decimal type and round once on emit, half to even.
 ///
-/// `toDecimal(value)` is `DecimalJS.from(_:)` for text and `DecimalJS(_:)` for a number.
-/// Unlike decimal.js, `DecimalJS` holds finite values only, so the text `Infinity` or `NaN`
+/// `toDecimal(value)` is `PrecisionDecimal.from(_:)` for text and `PrecisionDecimal(_:)` for a number.
+/// Unlike decimal.js, `PrecisionDecimal` holds finite values only, so the text `Infinity` or `NaN`
 /// throws here where `toDecimal` returns a non-finite decimal.
 enum DecimalMoney {
     /// `addAll(values)`: the sum, rounded to the working precision after each addition.
-    static func addAll(_ values: [DecimalJS]) -> DecimalJS {
+    static func addAll(_ values: [PrecisionDecimal]) -> PrecisionDecimal {
         values.reduce(.zero) { $0.plus($1) }
     }
 
     /// `roundToCents(value)`.
-    static func roundToCents(_ value: DecimalJS) -> DecimalJS { value.toDecimalPlaces(2, .halfEven) }
+    static func roundToCents(_ value: PrecisionDecimal) -> PrecisionDecimal { value.toDecimalPlaces(2, .halfEven) }
 
     /// `roundMoney(value, places)`: rounded half to even, as the nearest double.
     // lint:allow double-money the emit boundary: the TypeScript helper answers a JSON number
-    static func roundMoney(_ value: DecimalJS, places: Int = 2) -> Double {
+    static func roundMoney(_ value: PrecisionDecimal, places: Int = 2) -> Double {
         value.toDecimalPlaces(places, .halfEven).toNumber
     }
 
@@ -27,11 +27,11 @@ enum DecimalMoney {
     // lint:allow double-money the read boundary: a stored decimal leaves as a JSON number
     static func numericColumn(_ text: String?) throws -> Double? {
         guard let text, !text.isEmpty else { return nil }
-        return try DecimalJS(text).toNumber
+        return try PrecisionDecimal(text).toNumber
     }
 }
 
-extension DecimalJS {
+extension PrecisionDecimal {
     /// `isInteger()`.
     var isInteger: Bool { exponent >= 0 }
 
@@ -51,12 +51,12 @@ extension DecimalJS {
 /// Totals that may span currencies take it, so a caller has to say which currency every figure
 /// is in. A mix throws the core module's `CurrencyMismatchError`.
 struct MoneyAmount: Equatable, Sendable {
-    var amount: DecimalJS
+    var amount: PrecisionDecimal
     var currency: CurrencyCode
 
     /// `sumMoney(items, currency)`: the sum of `items`, all of which must be in `currency`.
     static func sum(_ items: [MoneyAmount], in currency: CurrencyCode) throws -> MoneyAmount {
-        var total = DecimalJS.zero
+        var total = PrecisionDecimal.zero
         for item in items {
             if item.currency != currency { throw CurrencyMismatchError(expected: currency, actual: item.currency) }
             total = total.plus(item.amount)

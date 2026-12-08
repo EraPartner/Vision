@@ -224,9 +224,9 @@ enum AnalysisFinancialDatasets {
     /// `strictDatedConversion`: convert at the most recent stored rate strictly on or
     /// before the date; a missing rate is never a 1:1 estimate.
     static func strictDatedConversion(
-        _ amount: DecimalJS, from: String, to: String, date: String, rates: [String: [StoredRate]]
+        _ amount: PrecisionDecimal, from: String, to: String, date: String, rates: [String: [StoredRate]]
     ) -> (value: String?, coverage: String) {
-        func rate(_ code: String) -> DecimalJS? {
+        func rate(_ code: String) -> PrecisionDecimal? {
             guard code != "EUR" else { return .one }
             guard let entries = rates[code] else { return nil }
             var lo = 0
@@ -244,23 +244,23 @@ enum AnalysisFinancialDatasets {
         guard let source = rate(from), let target = rate(to) else {
             return (nil, "partial")
         }
-        return (((try? amount.times(source).dividedBy(target)) ?? DecimalJS.zero).description, "complete")
+        return (((try? amount.times(source).dividedBy(target)) ?? PrecisionDecimal.zero).description, "complete")
     }
 
     /// The rate as `toDecimal(value).gt(0)` reads it; text `toDecimal` refuses counts as absent.
-    private static func decimalGTZero(_ text: String) -> DecimalJS? {
-        guard let value = try? DecimalJS.from(text) else { return nil }
+    private static func decimalGTZero(_ text: String) -> PrecisionDecimal? {
+        guard let value = try? PrecisionDecimal.from(text) else { return nil }
         return value.gt(.zero) ? value : nil
     }
 
     /// `toDecimal` of `lib/money.ts`: null, undefined and "" are 0; a number is its digits.
-    private static func toDecimal(_ value: JSValue) throws -> DecimalJS {
+    private static func toDecimal(_ value: JSValue) throws -> PrecisionDecimal {
         switch value {
         case .null: return .zero
-        case .number(let number): return (try? DecimalJS(number)) ?? .zero
+        case .number(let number): return (try? PrecisionDecimal(number)) ?? .zero
         case .string(let text):
             if text.isEmpty { return .zero }
-            guard let decimal = try? DecimalJS.from(text) else {
+            guard let decimal = try? PrecisionDecimal.from(text) else {
                 throw Failure(message: "[not a valid decimal]")
             }
             return decimal
@@ -392,9 +392,9 @@ enum AnalysisFinancialDatasets {
                 let convertedValue: String?
                 if rowCurrency == currency {
                     convertedValue = "1"
-                } else if let stamped, (try? DecimalJS.from(stamped))?.gt(.zero) == true {
+                } else if let stamped, (try? PrecisionDecimal.from(stamped))?.gt(.zero) == true {
                     convertedValue = strictDatedConversion(
-                        (try? DecimalJS.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
+                        (try? PrecisionDecimal.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
                 } else {
                     convertedValue = strictDatedConversion(
                         .one, from: rowCurrency, to: currency, date: rowDate, rates: rates).value
@@ -435,7 +435,7 @@ enum AnalysisFinancialDatasets {
             let quoteMissing =
                 PortfolioCore.unitBasedClasses.contains(assetClass)
                 && core.core.totalUnits.gt(.zero)
-                && (price == nil || price == "" || (try? DecimalJS.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                && (price == nil || price == "" || (try? PrecisionDecimal.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             let valuationMissing = missing || quoteMissing
             return rowObject([
                 ("investment_id", .number(id)),
@@ -671,9 +671,9 @@ enum AnalysisFinancialDatasets {
                     }
                     let decimals = try values.map(toDecimal)
                     if measure.hasPrefix("sum_") || measure.hasPrefix("avg_") {
-                        value = decimals.reduce(DecimalJS.zero) { $0.plus($1) }
+                        value = decimals.reduce(PrecisionDecimal.zero) { $0.plus($1) }
                     }
-                    if measure.hasPrefix("avg_") { value = (try? value.dividedBy(DecimalJS(decimals.count))) ?? value }
+                    if measure.hasPrefix("avg_") { value = (try? value.dividedBy(PrecisionDecimal(decimals.count))) ?? value }
                     if measure.hasPrefix("min_") { value = decimals.reduce(decimals[0]) { $0.lt($1) ? $0 : $1 } }
                     if measure.hasPrefix("max_") { value = decimals.reduce(decimals[0]) { $0.gt($1) ? $0 : $1 } }
                     out[measure] = .string(value.description)

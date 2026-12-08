@@ -221,7 +221,7 @@ enum AnalysisMonitorChecks {
         guard text.range(of: "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$", options: .regularExpression) != nil else {
             return nil
         }
-        guard let decimal = try? DecimalJS.from(text) else { return nil }
+        guard let decimal = try? PrecisionDecimal.from(text) else { return nil }
         return decimal.description
     }
 
@@ -229,12 +229,12 @@ enum AnalysisMonitorChecks {
     private static func evaluateThreshold(
         previousValue: String?, currentValue: String, op: String, threshold: String
     ) -> (met: Bool, crossed: Bool) {
-        let current = (try? DecimalJS.from(currentValue)) ?? DecimalJS.zero
-        let boundary = (try? DecimalJS.from(threshold)) ?? DecimalJS.zero
+        let current = (try? PrecisionDecimal.from(currentValue)) ?? PrecisionDecimal.zero
+        let boundary = (try? PrecisionDecimal.from(threshold)) ?? PrecisionDecimal.zero
         let met = op == "above" ? current.gt(boundary) : current.lt(boundary)  // lint:allow string-literal-compare the TypeScript monitor service's own kind, status and operator spellings
         let previousMet: Bool?
         if let previousValue {
-            let previous = (try? DecimalJS.from(previousValue)) ?? DecimalJS.zero
+            let previous = (try? PrecisionDecimal.from(previousValue)) ?? PrecisionDecimal.zero
             previousMet = op == "above" ? previous.gt(boundary) : previous.lt(boundary)  // lint:allow string-literal-compare the TypeScript monitor service's own kind, status and operator spellings
         } else {
             previousMet = nil

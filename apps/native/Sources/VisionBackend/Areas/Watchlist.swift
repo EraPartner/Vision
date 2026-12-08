@@ -50,7 +50,7 @@ struct WatchlistRow: Sendable {
 
     /// `numericColumn` of `@vision/shared-utils/money`.
     static func number(_ text: String) -> JSONValue {
-        guard let decimal = try? DecimalJS.from(text) else { return .null }
+        guard let decimal = try? PrecisionDecimal.from(text) else { return .null }
         return JSValue.number(decimal.toNumber).envelopeValue
     }
 }
@@ -156,7 +156,7 @@ enum WatchlistArea {
     static func currencyField(_ value: JSValue) -> (String?, String?) {
         if value == .null { return (nil, "currency must be a 3-letter ISO code") }
         if case .string("") = value { return (nil, "currency must be a 3-letter ISO code") }
-        let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.javaScriptString.uppercased())
         guard AccountsArea.isCurrencyCode(code) else { return (nil, "currency must be a 3-letter ISO code") }
         return (code, nil)
     }
@@ -168,7 +168,7 @@ enum WatchlistArea {
         var issues: [String] = []
         func present(_ key: String) -> JSValue? { body[key] }
         if let value = present("name") {
-            if value == .null || JavaScriptWhitespace.trim(looseText(value)).isEmpty {
+            if value == .null || TextWhitespace.trim(looseText(value)).isEmpty {
                 issues.append("name: name cannot be empty")
             } else if let message = assertMaxLength(value, 200, "name") {
                 issues.append("name: \(message)")

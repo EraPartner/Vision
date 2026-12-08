@@ -19,7 +19,7 @@ import Testing
     }
 
     private static func number(_ value: Double) -> JSValue {
-        value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value))
+        value.isFinite ? .number(value) : .string(NumberText.text(value))
     }
 
     private static func cell(_ cell: XLSXCell?) -> JSValue {
@@ -65,7 +65,7 @@ import Testing
                 return .object(JSObject([("events", .array(events))]))
             case "dateFormat": return .bool(XLSXWorkbook.isDateFormat(Array((at(1)?.stringValue ?? "").utf16)))
             case "serial":
-                let serial = at(1).map { $0.stringValue.map(JavaScriptNumber.fromString) ?? $0.javaScriptNumber } ?? .nan
+                let serial = at(1).map { $0.stringValue.map(NumberText.fromString) ?? $0.javaScriptNumber } ?? .nan
                 return number(XLSXWorkbook.serialTime(serial, epoch1904: at(2) == .bool(true)))
             case "sheets":
                 guard let sheets = try? XLSXWorkbook.read(bytes(at(1)), trim: at(2) != .bool(false)) else {

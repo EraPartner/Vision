@@ -71,7 +71,7 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
     /// The name rule the wire schema enforced (`z.string().trim().min(1).max(100)`): trimmed,
     /// 1 to 100 UTF-16 units.
     static func validatedName(_ name: String) throws -> String {
-        let trimmed = JavaScriptWhitespace.trim(name)
+        let trimmed = TextWhitespace.trim(name)
         guard (1...100).contains(trimmed.utf16.count) else {
             throw DomainError.validation("Category name must contain 1 to 100 characters")
         }

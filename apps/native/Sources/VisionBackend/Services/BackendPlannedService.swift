@@ -57,7 +57,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         try await call { session in
             var query = TransactionsArea.ListQuery()
             query.filters.transactionId = id
-            query.limit = JavaScriptInteger(value: 1)
+            query.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, query).data
                 .decode(OpenAPI.TransactionList.self).items.first
         }
@@ -147,7 +147,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             } else {
                 list.filters.active = query.active
             }
-            list.limit = JavaScriptInteger(value: 50)
+            list.limit = IntegralDouble(value: 50)
             return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).items
         }

@@ -147,7 +147,7 @@ struct PlannedRow: Sendable {
     /// `toNumber(toDecimal(text))`, or nil for a NULL column.
     static func money(_ text: String?) throws -> JSONValue? {
         guard let text else { return nil }
-        return JSValue.number(try DecimalJS.from(text).toNumber).envelopeValue
+        return JSValue.number(try PrecisionDecimal.from(text).toNumber).envelopeValue
     }
 
     /// `ymd`: a DATE value as the calendar-day string it stores.
@@ -233,8 +233,8 @@ enum PlannedArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.GetPlannedTransactions.self) { request in
             let query = try PlannedArea.listQuery(request)
-            let limit = JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
-            let offset = JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0)
+            let limit = IntegralDouble.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
+            let offset = IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0)
             return try await database.run { session in
                 let page = try PlannedArea.getAll(
                     session, query, limit: limit.intValue, offset: offset.intValue)
@@ -465,7 +465,7 @@ enum PlannedArea {
         var rows = try page.map(PlannedRow.init)
         var total = 0
         if let count = page.first.flatMap({ try? $0.optionalText("total_count") }) {
-            total = Int(JavaScriptInteger.parse(count) ?? 0)
+            total = Int(IntegralDouble.parse(count) ?? 0)
         } else if page.isEmpty {
             if let row = try session.row(
                 """
@@ -474,7 +474,7 @@ enum PlannedArea {
                 """, clause.arguments),
                 let count = try row.optionalText("count")
             {
-                total = Int(JavaScriptInteger.parse(count) ?? 0)
+                total = Int(IntegralDouble.parse(count) ?? 0)
             }
         }
         if rows.isEmpty { return (rows, total) }
@@ -539,7 +539,7 @@ enum PlannedArea {
             throw BackendHTTPError.validation("currency must be a single value")
         }
         if text.isEmpty { return "EUR" }
-        let currency = JavaScriptWhitespace.trim(text.uppercased())
+        let currency = TextWhitespace.trim(text.uppercased())
         guard AccountsArea.isCurrencyCode(currency) else {
             throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
         }
@@ -629,35 +629,35 @@ enum PlannedArea {
 
     /// A Money figure: the amount with its stored currency (`money()` of `lib/money.ts`).
     struct Money: Sendable {
-        let amount: DecimalJS
+        let amount: PrecisionDecimal
         let currency: String
     }
 
     /// `plannedAmount`: `money(row.amount, currencyCode(row.currency))`.
     static func plannedAmount(_ row: Commitment) throws -> Money {
-        Money(amount: try DecimalJS.from(row.amount), currency: AccountsArea.storedCurrencyCode(row.currency))
+        Money(amount: try PrecisionDecimal.from(row.amount), currency: AccountsArea.storedCurrencyCode(row.currency))
     }
 
     /// `times`: `money(multiply(value.amount, factor), value.currency)`.
-    static func times(_ value: Money, _ factor: DecimalJS) -> Money {
+    static func times(_ value: Money, _ factor: PrecisionDecimal) -> Money {
         Money(amount: value.amount.times(factor), currency: value.currency)
     }
 
     /// `sumMoney` over one currency: the exact sum.
-    static func sum(_ values: [DecimalJS]) -> DecimalJS {
-        var total = DecimalJS.zero
+    static func sum(_ values: [PrecisionDecimal]) -> PrecisionDecimal {
+        var total = PrecisionDecimal.zero
         for value in values { total = total.plus(value) }
         return total
     }
 
     /// `roundMoney`: half-even to two places, as a number.
-    static func roundMoney(_ value: DecimalJS) -> Double { value.toDecimalPlaces(2).toNumber }
+    static func roundMoney(_ value: PrecisionDecimal) -> Double { value.toDecimalPlaces(2).toNumber }
 
     /// `roundedSum` of `plannedTotalsService`.
-    static func roundedSum(_ values: [DecimalJS]) -> Double { roundMoney(sum(values)) }
+    static func roundedSum(_ values: [PrecisionDecimal]) -> Double { roundMoney(sum(values)) }
 
     /// `convertAtLatestRates`: through EUR, nil when either side has no stored rate.
-    static func convert(_ value: Money, to target: String, rates: [String: DecimalJS]) throws -> Money? {
+    static func convert(_ value: Money, to target: String, rates: [String: PrecisionDecimal]) throws -> Money? {
         let source = AccountsArea.storedCurrencyCode(value.currency)
         if source == target { return Money(amount: value.amount, currency: target) }
         guard let fromRate = rates[source], let toRate = rates[target] else { return nil }
@@ -674,8 +674,8 @@ enum PlannedArea {
 
         // restOfMonthTotals
         let monthEnd = try CalendarDays.adding(-1, to: CalendarDays.firstOfMonth(today, monthOffset: 1))
-        var restIncoming: [DecimalJS] = []
-        var restOutgoing: [DecimalJS] = []
+        var restIncoming: [PrecisionDecimal] = []
+        var restOutgoing: [PrecisionDecimal] = []
         var restUnconverted = 0
         for row in rows {
             let count = try occurrencesBetween(row, today, monthEnd).count
@@ -684,12 +684,12 @@ enum PlannedArea {
                 restUnconverted += 1
                 continue
             }
-            let total = times(converted, try DecimalJS.from(String(count))).amount
+            let total = times(converted, try PrecisionDecimal.from(String(count))).amount
             if converted.amount.lt(.zero) { restOutgoing.append(total) } else { restIncoming.append(total) }
         }
 
         // monthlyEquivalent
-        var equivalents: [DecimalJS] = []
+        var equivalents: [PrecisionDecimal] = []
         var equivalentsUnconverted = 0
         for row in rows {
             guard row.isRecurring else { continue }
@@ -707,8 +707,8 @@ enum PlannedArea {
         for offset in 0..<8 { dates.append(try CalendarDays.adding(offset, to: today)) }
         let lastDate = dates[7]
         struct DayBucket {
-            var incoming: [DecimalJS] = []
-            var outgoing: [DecimalJS] = []
+            var incoming: [PrecisionDecimal] = []
+            var outgoing: [PrecisionDecimal] = []
             var unconverted = 0
         }
         var days = Dictionary(uniqueKeysWithValues: dates.map { ($0, DayBucket()) })
@@ -875,7 +875,7 @@ enum PlannedArea {
                             transactionDate: .string(transaction.transactionDate)))
                 }
                 if candidates.isEmpty { continue }
-                let plannedAmount = try DecimalJS.from(planned.amount).toNumber
+                let plannedAmount = try PrecisionDecimal.from(planned.amount).toNumber
                 let plannedFields: [String: JSONValue] = [
                     "id": .int(planned.id),
                     "recipient_id": planned.recipientId.map { JSONValue.int($0.rawValue) } ?? .null,
@@ -889,7 +889,7 @@ enum PlannedArea {
                     .object([
                         "id": .int(transaction.id.rawValue),
                         "recipient_name": transaction.recipientName.map(JSONValue.string) ?? .null,
-                        "amount": .double(try DecimalJS.from(transaction.amount).toNumber),
+                        "amount": .double(try PrecisionDecimal.from(transaction.amount).toNumber),
                         "transaction_date": .string(transaction.transactionDate),
                         "currency": transaction.currency.map(JSONValue.string) ?? .null,
                         "memo": transaction.memo.map(JSONValue.string) ?? .null,
@@ -947,7 +947,7 @@ enum PlannedArea {
     /// as `formatZodIssues` prefixes the path.
     static func currencyField(_ value: JSValue?, issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string("") else { return nil }
-        let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.javaScriptString.uppercased())
         guard AccountsArea.isCurrencyCode(code) else {
             issues.append("currency: currency must be a 3-letter ISO code")
             return nil
@@ -1535,7 +1535,7 @@ enum PlannedArea {
         if let name = fields["category_name"], truthy(name),
             !(fields["category_id"].map(truthy) ?? false)
         {
-            let normalized = JavaScriptWhitespace.trim(AccountsArea.looseText(name).uppercased())
+            let normalized = TextWhitespace.trim(AccountsArea.looseText(name).uppercased())
             let byPath = try session.rows(
                 "SELECT id FROM categories WHERE path_name = ? AND is_active = 1 ORDER BY id LIMIT 2",
                 [.text(normalized)])
@@ -1550,8 +1550,8 @@ enum PlannedArea {
                     throw BackendHTTPError.validation(
                         "Invalid category name format '\(normalized)'. Select a category id or use 'General:Detail'.")
                 }
-                let general = JavaScriptWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
-                let detail = JavaScriptWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
+                let general = TextWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
+                let detail = TextWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
                 let legacy = try session.rows(
                     """
                     SELECT id FROM categories WHERE general = ? AND detail = ? AND is_active = 1
@@ -1660,7 +1660,7 @@ enum PlannedArea {
         var sanitized: [(String, JSValue)] = []
         var tags: [JSValue]?
         for (key, value) in fields.entries {
-            let normalized = JavaScriptWhitespace.trim(key.lowercased())
+            let normalized = TextWhitespace.trim(key.lowercased())
             if ["tags"].contains(key) {
                 if case .array(let slugs) = value { tags = slugs }
                 continue
@@ -1921,7 +1921,7 @@ enum PlannedArea {
                     fields[1] = ("is_executed", .integer(0))
                     fields.append(("planned_date", .text(next.due)))
                     // The next installment's whole payment (finding 5).
-                    fields.append(("amount", .text(try DecimalJS.from(next.payment).abs.negated.description)))
+                    fields.append(("amount", .text(try PrecisionDecimal.from(next.payment).abs.negated.description)))
                 } else {
                     fields[1] = ("is_executed", .integer(1))
                 }
@@ -2149,7 +2149,7 @@ enum PlannedMatching {
     static func normalizeDateLikeToYmd(_ value: JSValue?) -> String? {
         guard let value, value != .null else { return nil }
         guard case .string(let text) = value else { return nil }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         if trimmed.isEmpty || isBareNumber(trimmed) { return nil }
         let prefix = String(decoding: Array(trimmed.utf16.prefix(10)), as: UTF16.self)
         if TransactionsArea.isYmdShape(prefix), (try? CalendarDays.epochDay(prefix)) != nil {

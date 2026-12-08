@@ -6,7 +6,7 @@ struct PricePoint: Equatable, Sendable {
     var price: Double
 
     var jsonValue: JSValue {
-        func number(_ value: Double) -> JSValue { value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value)) }
+        func number(_ value: Double) -> JSValue { value.isFinite ? .number(value) : .string(NumberText.text(value)) }
         return .object(JSObject([("timestampMs", number(timestampMs)), ("price", number(price))]))
     }
 }
@@ -47,7 +47,7 @@ enum PriceHistory {
     /// (`YYYY-MM-DD`, then anything), NaN for anything else. (The TypeScript also takes a `Date`
     /// and other date text through the engine's parser; the price layer passes it day text only.)
     static func noon(_ dateOnly: String) -> Double {
-        let units = Array(Array(JavaScriptWhitespace.trim(dateOnly).utf16).prefix(10))
+        let units = Array(Array(TextWhitespace.trim(dateOnly).utf16).prefix(10))
         guard units.count == 10, units[4] == 0x2D, units[7] == 0x2D,
             units.enumerated().allSatisfy({ $0.offset == 4 || $0.offset == 7 || ($0.element >= 0x30 && $0.element <= 0x39) })
         else { return .nan }

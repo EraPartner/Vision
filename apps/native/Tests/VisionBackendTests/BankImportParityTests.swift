@@ -15,7 +15,7 @@ import Testing
 
     /// A number as the recorder keeps it: NaN and the infinities by name.
     private static func number(_ value: Double) -> JSValue {
-        value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value))
+        value.isFinite ? .number(value) : .string(NumberText.text(value))
     }
 
     private static func day(_ value: Int?) -> JSValue { value.map { .number(Double($0)) } ?? .null }
@@ -65,7 +65,7 @@ import Testing
                 if let wire = at(3)?.objectValue {
                     return try BankAdapters.parse(custom: config(wire), bytes(at(2))).jsonValue
                 }
-                if JavaScriptCase.lowercased(text) == "generic" {
+                if UnicodeCase.lowercased(text) == "generic" {
                     return failure("failed", ("message", .string("Generic adapter requires a customConfig")))
                 }
                 guard let bank = BankAdapters.bank(named: text) else { throw UnknownOperation(name: text) }

@@ -50,10 +50,10 @@ enum CrossWorkspaceAnalytics {
     /// `resolveDeployableCash`: negative cash floors at 0, a cap clamps to [0, available],
     /// and the answer rounds half-even to cents.
     static func resolveDeployableCash(availableCash: Double, cap: Double?) throws -> Double {
-        let avail = try DecimalJS.from(SQLArguments.javaScriptText(availableCash))
-        let base = avail.lt(.zero) ? DecimalJS.zero : avail
+        let avail = try PrecisionDecimal.from(SQLArguments.javaScriptText(availableCash))
+        let base = avail.lt(.zero) ? PrecisionDecimal.zero : avail
         guard let cap else { return DecimalMoney.roundToCents(base).toNumber }
-        var capped = try DecimalJS.from(SQLArguments.javaScriptText(cap))
+        var capped = try PrecisionDecimal.from(SQLArguments.javaScriptText(cap))
         if capped.lt(.zero) { capped = .zero }
         if capped.gt(base) { capped = base }
         return DecimalMoney.roundToCents(capped).toNumber
@@ -65,19 +65,19 @@ enum CrossWorkspaceAnalytics {
     static func rebalanceDeployment(
         actualValues: [(String, Double)], targetWeights: [(String, Double)], availableCash: Double
     ) throws -> [(String, Double)] {
-        let cash = try DecimalJS.from(SQLArguments.javaScriptText(availableCash))
+        let cash = try PrecisionDecimal.from(SQLArguments.javaScriptText(availableCash))
         if cash.lte(.zero) { return [] }
-        var actualTotal = DecimalJS.zero
+        var actualTotal = PrecisionDecimal.zero
         for (_, value) in actualValues {
-            actualTotal = actualTotal.plus(try DecimalJS.from(SQLArguments.javaScriptText(value)))
+            actualTotal = actualTotal.plus(try PrecisionDecimal.from(SQLArguments.javaScriptText(value)))
         }
         let totalAfter = actualTotal.plus(cash)
 
-        var shortfalls: [(String, DecimalJS)] = []
-        var shortfallSum = DecimalJS.zero
+        var shortfalls: [(String, PrecisionDecimal)] = []
+        var shortfallSum = PrecisionDecimal.zero
         for (sleeve, weight) in targetWeights {
-            let desired = totalAfter.times(try DecimalJS.from(SQLArguments.javaScriptText(weight)))
-            let actual = try DecimalJS.from(
+            let desired = totalAfter.times(try PrecisionDecimal.from(SQLArguments.javaScriptText(weight)))
+            let actual = try PrecisionDecimal.from(
                 SQLArguments.javaScriptText(actualValues.first { $0.0 == sleeve }?.1 ?? 0))
             let short = desired.minus(actual)
             if short.gt(.zero) {
@@ -90,9 +90,9 @@ enum CrossWorkspaceAnalytics {
         let deployable = cash.gt(shortfallSum) ? shortfallSum : cash
 
         var out: [(String, Double)] = []
-        var allocated = DecimalJS.zero
-        var topSleeve: (String, DecimalJS)?
-        var topShort = try DecimalJS.from("-1")
+        var allocated = PrecisionDecimal.zero
+        var topSleeve: (String, PrecisionDecimal)?
+        var topShort = try PrecisionDecimal.from("-1")
         for (sleeve, short) in shortfalls {
             let amount = DecimalMoney.roundToCents(try deployable.times(short).dividedBy(shortfallSum))
             out.append((sleeve, amount.toNumber))
@@ -106,7 +106,7 @@ enum CrossWorkspaceAnalytics {
             let residual = DecimalMoney.roundToCents(deployable.minus(allocated))
             if !residual.isZero {
                 let updated = DecimalMoney.roundToCents(
-                    try DecimalJS.from(SQLArguments.javaScriptText(
+                    try PrecisionDecimal.from(SQLArguments.javaScriptText(
                         out.first { $0.0 == topSleeve.0 }!.1)).plus(residual))
                 out = out.map { $0.0 == topSleeve.0 ? ($0.0, updated.toNumber) : $0 }
             }
@@ -136,31 +136,31 @@ enum CommitmentAwareCashCore {
         currentCash: Double, reserveFloor: Double, today: String, horizonEnd: String,
         occurrences: [(date: String, amount: Double)]
     ) throws -> Projection {
-        let starting = try DecimalJS.from(SQLArguments.javaScriptText(currentCash))
-        let floor = try DecimalJS.from(SQLArguments.javaScriptText(reserveFloor))
+        let starting = try PrecisionDecimal.from(SQLArguments.javaScriptText(currentCash))
+        let floor = try PrecisionDecimal.from(SQLArguments.javaScriptText(reserveFloor))
         if starting.toNumber.isNaN || floor.toNumber.isNaN || floor.lt(.zero) {
             throw CashEstimateUnavailable(
                 message: "Current cash and reserve floor must be finite; reserve floor cannot be negative")
         }
 
-        var byDay: [String: DecimalJS] = [:]
+        var byDay: [String: PrecisionDecimal] = [:]
         var dayOrder: [String] = []
         for occurrence in occurrences {
             if occurrence.date > horizonEnd { continue }
             let day = occurrence.date < today ? today : occurrence.date
-            let amount = try DecimalJS.from(SQLArguments.javaScriptText(occurrence.amount))
+            let amount = try PrecisionDecimal.from(SQLArguments.javaScriptText(occurrence.amount))
             if amount.toNumber.isNaN {
                 throw CashEstimateUnavailable(message: "Planned amount must be finite")
             }
             if byDay[day] == nil { dayOrder.append(day) }
-            byDay[day] = (byDay[day] ?? DecimalJS.zero).plus(amount)
+            byDay[day] = (byDay[day] ?? PrecisionDecimal.zero).plus(amount)
         }
 
         var balance = starting
         var minimum = starting
         var minimumDate = today
         for day in dayOrder.sorted(by: precedes) {
-            balance = balance.plus(byDay[day] ?? DecimalJS.zero)
+            balance = balance.plus(byDay[day] ?? PrecisionDecimal.zero)
             if balance.lt(minimum) {
                 minimum = balance
                 minimumDate = day
@@ -173,7 +173,7 @@ enum CommitmentAwareCashCore {
             reserveFloor: DecimalMoney.roundToCents(floor).toNumber,
             minimumProjectedBalance: DecimalMoney.roundToCents(minimum).toNumber,
             minimumDate: minimumDate,
-            candidateCashCap: DecimalMoney.roundToCents(room.gt(.zero) ? room : DecimalJS.zero).toNumber,
+            candidateCashCap: DecimalMoney.roundToCents(room.gt(.zero) ? room : PrecisionDecimal.zero).toNumber,
             occurrenceCount: occurrences.count)
     }
 }
@@ -281,7 +281,7 @@ enum CrossWorkspaceArea {
         for row in try PlannedArea.commitments(session, horizonEnd: horizonEnd) {
             // A spending cap must not depend on future income arriving as planned:
             // `if (Number(row.amount) >= 0) continue` keeps only the outflows.
-            let amount = JavaScriptNumber.fromString(row.amount)
+            let amount = NumberText.fromString(row.amount)
             if amount >= 0 { continue }
             let remaining = row.maxOccurrences.map { max(0, $0 - row.executionCount) }
             if remaining == 0 { continue }
@@ -498,7 +498,7 @@ enum CrossWorkspaceArea {
             """).map { row in
             StoredRate(
                 code: try row.text("currency_code"),
-                rate: (try? DecimalJS.from(row.optionalText("rate_to_eur")).toNumber) ?? Double.nan,
+                rate: (try? PrecisionDecimal.from(row.optionalText("rate_to_eur")).toNumber) ?? Double.nan,
                 rateDate: try row.optionalText("rate_date").map { String($0.prefix(10)) })
         }
     }
@@ -553,7 +553,7 @@ enum CrossWorkspaceArea {
             let key = sleeveRollup[assetClass] ?? assetClass
             let current = (actual[key]?.javaScriptNumber ?? 0) + item.currentValue
             actual[key] = .number(
-                DecimalMoney.roundToCents(try DecimalJS.from(SQLArguments.javaScriptText(current))).toNumber)
+                DecimalMoney.roundToCents(try PrecisionDecimal.from(SQLArguments.javaScriptText(current))).toNumber)
         }
 
         let rows = try session.rows(
@@ -567,12 +567,12 @@ enum CrossWorkspaceArea {
             [.text(session.today())])
 
         var out = RebalanceInputs(actualValues: actual.entries.map { ($0.0, $0.1.javaScriptNumber) })
-        var availableCash = DecimalJS.zero
+        var availableCash = PrecisionDecimal.zero
         let rateTable = rates ?? latestDoubleRates(session, target)
         for row in rows {
             let accountCurrency = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
             let parts = try AccountsArea.balanceParts(try row.optionalText("balance_parts"))
-            var accountTotal = DecimalJS.zero
+            var accountTotal = PrecisionDecimal.zero
             var accountUnconverted: [String] = []
             for part in parts {
                 let partCurrency = AccountsArea.storedCurrencyCode(part.currency)
@@ -585,7 +585,7 @@ enum CrossWorkspaceArea {
                     }
                     continue
                 }
-                accountTotal = accountTotal.plus(try DecimalJS.from(SQLArguments.javaScriptText(converted)))
+                accountTotal = accountTotal.plus(try PrecisionDecimal.from(SQLArguments.javaScriptText(converted)))
             }
             availableCash = availableCash.plus(accountTotal)
             out.cashAccounts.append(

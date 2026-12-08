@@ -101,11 +101,11 @@ enum HouseholdTaxSettings {
         var result = JSObject()
         guard let snapshots = value?.objectValue else { return result }
         for (key, snapshot) in snapshots.entries {
-            let year = JavaScriptNumber.fromString(key)
+            let year = NumberText.fromString(key)
             guard year.isFinite, year.rounded(.down) == year, let snapshot = snapshot.objectValue else { continue }
             var profile = merged(defaults, HouseholdMigration.withoutNullFields(snapshot))
             profile["taxYear"] = .number(year)
-            result[JavaScriptNumber.text(year)] = .object(profile)
+            result[NumberText.text(year)] = .object(profile)
         }
         return result
     }
@@ -244,7 +244,7 @@ enum HouseholdTaxSettings {
 /// `recordedIncomeAttribution.ts`: recorded income split between the partners by account owner.
 enum RecordedIncomeAttribution {
     // lint:allow double-money the TypeScript helper rounds a JavaScript number to cents
-    private static func cents(_ value: Double) -> Double { JavaScriptNumber.round(value * 100) / 100 }
+    private static func cents(_ value: Double) -> Double { NumberText.round(value * 100) / 100 }
 
     /// `householdHasPartnerB(household)`.
     static func hasPartnerB(_ household: JSObject?) -> Bool {

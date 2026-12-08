@@ -57,7 +57,7 @@ struct TransactionWhere: Sendable {
 
     /// `list.slice(0, 50).map(trim).filter(Boolean)`.
     private static func trimmedList(_ values: [String]) -> [String] {
-        values.prefix(maxListSize).map(JavaScriptWhitespace.trim).filter { !$0.isEmpty }
+        values.prefix(maxListSize).map(TextWhitespace.trim).filter { !$0.isEmpty }
     }
 
     var clause: Clause {
@@ -129,7 +129,7 @@ struct TransactionWhere: Sendable {
         }
         if let recipientName, !recipientName.isEmpty { add("ilike(r.name, ?)", [.text("%\(recipientName)%")]) }
         let searchText = search ?? ""
-        if JavaScriptWhitespace.trim(searchText).utf16.count >= Self.minSearchLength {
+        if TextWhitespace.trim(searchText).utf16.count >= Self.minSearchLength {
             let term = SQLValue.text("%\(searchText)%")
             let matchingCategories =
                 "SELECT sc.id FROM categories sc WHERE ilike(sc.path_name, ?) OR ilike(sc.general, ?) OR ilike(sc.detail, ?)"

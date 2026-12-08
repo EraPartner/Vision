@@ -47,7 +47,7 @@ import VisionNativeCore
             for row in try session.rows(
                 "SELECT price_date, close_price FROM asset_price_history WHERE investment_id = 1")
             {
-                closes[try row.text("price_date")] = JavaScriptNumber.fromString(try row.text("close_price"))
+                closes[try row.text("price_date")] = NumberText.fromString(try row.text("close_price"))
             }
             return closes
         }

@@ -56,7 +56,7 @@ enum LoanSchedule {
 
     /// `roundMoney(value, 2)`: half-even to two places, doubles in and out.
     static func money(_ value: Double) -> Double {
-        guard let decimal = try? DecimalJS.from(SQLArguments.javaScriptText(value)) else { return value }
+        guard let decimal = try? PrecisionDecimal.from(SQLArguments.javaScriptText(value)) else { return value }
         return decimal.toDecimalPlaces(2).toNumber
     }
 
@@ -76,7 +76,7 @@ enum LoanSchedule {
     /// means 1900 to 1999, as `Date.UTC` reads it.
     static func addMonthsAtDay(_ baseDateStr: String, _ monthOffset: Int, _ preferredDay: Int) -> String {
         let parts = baseDateStr.split(separator: "-", omittingEmptySubsequences: false)
-            .map { JavaScriptNumber.fromString(String($0)) }
+            .map { NumberText.fromString(String($0)) }
         let year = parts.count > 0 ? parts[0] : .nan
         let month = parts.count > 1 ? parts[1] : .nan
         guard month.isFinite, year.isFinite,
@@ -129,7 +129,7 @@ enum LoanSchedule {
         }
         let termMonths = config.loanTermMonths?.javaScriptNumber ?? .nan
         let paymentDay = config.loanPaymentDay?.javaScriptNumber ?? .nan
-        let loanType = JavaScriptWhitespace.trim(truthy(config.loanType ?? .null)
+        let loanType = TextWhitespace.trim(truthy(config.loanType ?? .null)
             ? config.loanType?.javaScriptString ?? ""
             : "")
         if loanType.isEmpty { errors.append("loan_type is required for loan planned transactions") }

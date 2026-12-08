@@ -23,7 +23,7 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
 
     public func payeePage(_ query: PayeePageQuery, offset: Int, limit: Int) async throws -> PayeePage {
         let filters = RecipientsArea.ListFilters(
-            limit: JavaScriptInteger(value: Double(limit)), offset: JavaScriptInteger(value: Double(offset)),
+            limit: IntegralDouble(value: Double(limit)), offset: IntegralDouble(value: Double(offset)),
             name: nil, search: query.search, sortBy: query.sortBy, sortDir: query.sortDir,
             defaultCategoryId: nil, active: query.active, uncategorized: query.uncategorized ?? false)
         return try await call { session in

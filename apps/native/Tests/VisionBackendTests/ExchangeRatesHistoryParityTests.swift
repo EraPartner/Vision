@@ -81,7 +81,7 @@ import Testing
             }
         } catch let error as RateHistoryError {
             return object([("error", .string(error.message))])
-        } catch let error as DecimalJSError {
+        } catch let error as PrecisionDecimalError {
             return object([("error", .string("[DecimalError] Invalid argument: \(error.input)"))])
         }
     }

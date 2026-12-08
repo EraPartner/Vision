@@ -119,13 +119,13 @@ enum AiToolsPlanned {
             let (items, _) = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
 
             var rows: [JSValue] = []
-            var total = DecimalJS.zero
+            var total = PrecisionDecimal.zero
             for row in items {
                 let amount = AiToolSupport.dec(row.amount)
                 guard amount.lt(.zero) else { continue }
                 guard let multiplier = recurrenceToMonthly[row.recurrencePattern ?? ""] else { continue }
                 var normalized = amount.abs.times(AiToolSupport.dec(multiplier))
-                if period == "yearly" { normalized = normalized.times(DecimalJS(12)) }  // lint:allow string-literal-compare the tool period literal
+                if period == "yearly" { normalized = normalized.times(PrecisionDecimal(12)) }  // lint:allow string-literal-compare the tool period literal
                 let normalizedNumber = AiToolSupport.cents(normalized)
                 total = total.plus(normalized)
                 rows.append(.object(JSObject([
@@ -271,7 +271,7 @@ enum AiToolsPlanned {
             filters.active = true
             let (items, _) = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
 
-            var plannedNet = DecimalJS.zero
+            var plannedNet = PrecisionDecimal.zero
             var plannedRows: [JSValue] = []
             for row in items {
                 let amount = AiToolSupport.dec(row.amount)
@@ -379,7 +379,7 @@ enum AiToolsTax {
             let currency = try AiToolSupport.displayCurrency(context.cache, session)
             let monthly = try AiToolSupport.canonicalCashflow(
                 context.cache, session, from: from, to: to, groupBy: "month")
-            var transactionIncome = DecimalJS.zero
+            var transactionIncome = PrecisionDecimal.zero
             for row in monthly.rows {
                 transactionIncome = transactionIncome.plus(
                     AiToolSupport.dec(row.objectValue?["income"]?.javaScriptNumber ?? 0))
@@ -389,7 +389,7 @@ enum AiToolsTax {
                 context.cache, session, throughDate: to, activeInvestmentsOnly: false)
             let beforeYear = try AiToolsPortfolio.canonicalSummary(
                 context.cache, session, throughDate: "\(year - 1)-12-31", activeInvestmentsOnly: false)
-            func total(_ totals: [String: JSONValue], _ key: String) -> DecimalJS {
+            func total(_ totals: [String: JSONValue], _ key: String) -> PrecisionDecimal {
                 switch totals[key] {
                 case .int(let value)?: return AiToolSupport.dec(Double(value))
                 case .double(let value)?: return AiToolSupport.dec(value)
@@ -472,14 +472,14 @@ enum AiToolsTax {
 
             var rows: [JSValue] = []
             var unsupported: Set<String> = []
-            var totalProceeds = DecimalJS.zero
-            var totalRealizedGain = DecimalJS.zero
+            var totalProceeds = PrecisionDecimal.zero
+            var totalRealizedGain = PrecisionDecimal.zero
             for current in throughYear.summaries {
                 let previous = beforeById[current.id]
                 let proceeds = AiToolSupport.dec(current.totalSellProceeds)
                     .minus(AiToolSupport.dec(previous?.totalSellProceeds ?? 0))
                 let realizedSupported = AiToolsPortfolio.unitBasedClasses.contains(current.assetClass)
-                let realizedGain: DecimalJS? = realizedSupported
+                let realizedGain: PrecisionDecimal? = realizedSupported
                     ? AiToolSupport.dec(current.realizedGain).minus(AiToolSupport.dec(previous?.realizedGain ?? 0))
                     : nil
                 if proceeds.isZero, realizedGain?.isZero ?? true { continue }

@@ -76,8 +76,8 @@ enum ImportBatchesArea {
     /// `GET /batches` (`listBatches`): the batches newest first, always paginated.
     static func list(_ session: BackendSession, limit: Double, offset: Double) throws -> HandlerResult {
         let page = PageParams(
-            limit: JavaScriptInteger(value: limit),
-            offset: JavaScriptInteger(value: offset))
+            limit: IntegralDouble(value: limit),
+            offset: IntegralDouble(value: offset))
         let rows = try session.rows(
             """
             SELECT \(columns), COUNT(t.id) AS transactions_remaining
@@ -199,8 +199,8 @@ enum ImportBatchesArea {
             try await database.run { session in
                 try ImportBatchesArea.list(
                     session,
-                    limit: JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 200, fallback: 50).value,
-                    offset: JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0).value)
+                    limit: IntegralDouble.clamped(request.query("limit"), min: 1, max: 200, fallback: 50).value,
+                    offset: IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0).value)
             }
         }
         backend.serve(OpenAPIOperations.DeleteImportBatch.self) { request in

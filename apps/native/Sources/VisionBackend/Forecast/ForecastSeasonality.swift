@@ -45,8 +45,8 @@ enum ForecastCalendar {
 
     /// `toNumber(divide(addAll(values), n))`: the mean through the decimal type.
     static func decimalMean(_ values: [Double]) throws -> Double {
-        let total = DecimalMoney.addAll(try values.map { try DecimalJS($0) })
-        return try total.dividedBy(DecimalJS(values.count)).toNumber
+        let total = DecimalMoney.addAll(try values.map { try PrecisionDecimal($0) })
+        return try total.dividedBy(PrecisionDecimal(values.count)).toNumber
     }
 
     /// `densifyDailyHistory(history, endIso)`: every calendar day from the first observed one

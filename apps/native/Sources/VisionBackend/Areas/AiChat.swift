@@ -124,7 +124,7 @@ enum AiChatArea {
         case nil, .null:
             issues.append("\"message\" is required")
         case .string(let text):
-            if JavaScriptWhitespace.trim(text).isEmpty {
+            if TextWhitespace.trim(text).isEmpty {
                 issues.append("\"message\" is required")
             } else if text.count > maxMessageLength {
                 issues.append("\"message\" must be <= \(maxMessageLength) chars")
@@ -137,7 +137,7 @@ enum AiChatArea {
 
         var model: String? = nil
         if let value = object["model"], value != .null {
-            if case .string(let text) = value, !JavaScriptWhitespace.trim(text).isEmpty {
+            if case .string(let text) = value, !TextWhitespace.trim(text).isEmpty {
                 model = text
             } else {
                 issues.append("\"model\" must be a non-empty string")
@@ -286,7 +286,7 @@ enum AiChatArea {
         case nil, .null:
             return (nil, message)
         case .string(let text):
-            return JavaScriptWhitespace.trim(text).isEmpty ? (nil, message) : (text, nil)
+            return TextWhitespace.trim(text).isEmpty ? (nil, message) : (text, nil)
         default:
             return (nil, message)
         }
@@ -346,8 +346,8 @@ enum AiChatArea {
     static func truncateTitle(_ text: String?, maxLen: Int = 60) -> String {
         var collapsed = ""
         var inWhitespace = false
-        for scalar in JavaScriptWhitespace.trim(text ?? "").unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+        for scalar in TextWhitespace.trim(text ?? "").unicodeScalars {
+            if TextWhitespace.contains(scalar) {
                 if !inWhitespace { collapsed.append(" ") }
                 inWhitespace = true
                 continue

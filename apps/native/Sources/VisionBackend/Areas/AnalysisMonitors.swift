@@ -94,7 +94,7 @@ enum AnalysisMonitors {
         func number(_ field: String, lower: Int, upper: Int, fallback: Int) throws -> Int {
             let values = request.queryItems.filter { $0.name == field }.map { $0.value ?? "" }
             guard let text = values.first else { return fallback }
-            let coerced = JavaScriptNumber.fromString(text)
+            let coerced = NumberText.fromString(text)
             guard coerced.isFinite else {
                 throw BackendHTTPError.validation(
                     "\(field): Invalid input: expected number, received NaN")

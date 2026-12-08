@@ -19,7 +19,7 @@ enum BelgianTaxCalculation {
     /// `toBelgianTaxCalculation(result, household)`.
     static func json(_ result: HouseholdTaxResult, _ household: TaxHousehold) -> JSValue {
         let number = TaxJSON.number
-        let text = JavaScriptNumber.text
+        let text = NumberText.text
         let table = BelgianTaxTable.table(for: result.incomeYear)
         let all = result.partners
         let lines = all.filter(isIncomeLine)
@@ -89,7 +89,7 @@ enum BelgianTaxCalculation {
         breakdown.append(row("Net after Social Security", netAfterSS))
         breakdown.append(row("Professional Expenses Deduction", -expenses))
         if household.partners.contains(where: { TaxMath.isNonZero($0.alimonyPaid) }) {
-            let percent = text(JavaScriptNumber.round(table.alimonyDeductibleFraction * 100))
+            let percent = text(NumberText.round(table.alimonyDeductibleFraction * 100))
             breakdown.append(row("Alimony paid (\(percent)% deductible)", -otherDeductions))
         }
         if unionDues > 0 {

@@ -14,7 +14,7 @@ enum FundHoldingsContract {
         .checked(
             .transform(.string, { value, _ in
                 guard case .string(let text)? = value else { return value }
-                return .string(JavaScriptWhitespace.trim(text))
+                return .string(TextWhitespace.trim(text))
             }),
             [.minLength(min), .maxLength(max)])
     }

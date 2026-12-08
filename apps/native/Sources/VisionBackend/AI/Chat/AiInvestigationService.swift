@@ -291,7 +291,7 @@ struct AiInvestigationService {
         let options = JSObject([("num_ctx", .int(choice.numCtx))])
         let response = try await stack.client.chat(
             model: model, messages: messages, tools: nil, options: options, keepAlive: keepAlive)
-        return (JavaScriptWhitespace.trim(response.content), "ollama")
+        return (TextWhitespace.trim(response.content), "ollama")
     }
 
     // MARK: - The plan

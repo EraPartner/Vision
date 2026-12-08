@@ -512,7 +512,7 @@ enum AnalysisFormulaEngine {
 
         private static func number(_ value: Int) -> FormulaValue { .json(.int(value)) }
 
-        private static func optional(_ value: DecimalJS?) -> FormulaValue { value.map(FormulaValue.decimal) ?? .null }
+        private static func optional(_ value: PrecisionDecimal?) -> FormulaValue { value.map(FormulaValue.decimal) ?? .null }
 
         /// `argument(ast, index)`.
         private static func argument(_ function: FormulaFunction, _ arguments: [FormulaExpression], _ index: Int) throws
@@ -567,7 +567,7 @@ enum AnalysisFormulaEngine {
         }
 
         /// The entries' numbers; a missing cell, `""` included, is skipped.
-        private static func decimals(_ entries: [Entry]) throws -> [DecimalJS] {
+        private static func decimals(_ entries: [Entry]) throws -> [PrecisionDecimal] {
             try entries.compactMap { try FormulaSemantics.decimal($0.value) }
         }
 
@@ -619,10 +619,10 @@ enum AnalysisFormulaEngine {
                 let list = try Self.decimals(entries)
                 guard let first = list.first else { return .null }
                 switch function {
-                case .sum: return .decimal(DecimalJS.sum(list))
-                case .average: return .decimal(try DecimalJS.sum(list).dividedBy(DecimalJS(list.count)))
-                case .minimum: return .decimal(list.dropFirst().reduce(first, DecimalJS.min))
-                default: return .decimal(list.dropFirst().reduce(first, DecimalJS.max))
+                case .sum: return .decimal(PrecisionDecimal.sum(list))
+                case .average: return .decimal(try PrecisionDecimal.sum(list).dividedBy(PrecisionDecimal(list.count)))
+                case .minimum: return .decimal(list.dropFirst().reduce(first, PrecisionDecimal.min))
+                default: return .decimal(list.dropFirst().reduce(first, PrecisionDecimal.max))
                 }
             case .countIf, .sumIf:
                 let expectedArity = function == .countIf ? 3 : 4
@@ -640,7 +640,7 @@ enum AnalysisFormulaEngine {
                 if function == .countIf { return Self.number(selected.count) }
                 let entries = try entries(arguments[3], frame, rows: selected)
                 try assertAggregateUnits(arguments[3], entries)
-                return .decimal(DecimalJS.sum(try entries.map { try FormulaSemantics.decimal($0.value) ?? .zero } + [.zero]))
+                return .decimal(PrecisionDecimal.sum(try entries.map { try FormulaSemantics.decimal($0.value) ?? .zero } + [.zero]))
             case .median, .standardDeviation, .variance:
                 if arguments.count != 1 {
                     throw AnalysisFormulaError(.arity, "\(function.rawValue) requires one argument")
@@ -653,14 +653,14 @@ enum AnalysisFormulaEngine {
                     list.sort { $0.lt($1) }
                     let middle = list.count / 2
                     if list.count % 2 != 0 { return .decimal(list[middle]) }
-                    return .decimal(try list[middle - 1].plus(list[middle]).dividedBy(DecimalJS(2)))
+                    return .decimal(try list[middle - 1].plus(list[middle]).dividedBy(PrecisionDecimal(2)))
                 }
                 if list.count < 2 {
                     throw AnalysisFormulaError(.insufficientData, "\(function.rawValue) requires at least two values")
                 }
-                let mean = try DecimalJS.sum(list).dividedBy(DecimalJS(list.count))
-                let squares = try list.map { try $0.minus(mean).pow(DecimalJS(2)) }
-                let variance = try DecimalJS.sum(squares).dividedBy(DecimalJS(list.count - 1))
+                let mean = try PrecisionDecimal.sum(list).dividedBy(PrecisionDecimal(list.count))
+                let squares = try list.map { try $0.minus(mean).pow(PrecisionDecimal(2)) }
+                let variance = try PrecisionDecimal.sum(squares).dividedBy(PrecisionDecimal(list.count - 1))
                 return .decimal(function == .standardDeviation ? variance.squareRoot : variance)
             case .netPresentValue, .presentValue, .futureValue, .payment:
                 let parsed = try values().map { try FormulaSemantics.decimal($0) }
@@ -670,19 +670,19 @@ enum AnalysisFormulaEngine {
             }
         }
 
-        private func financial(_ function: FormulaFunction, _ numbers: [DecimalJS]) throws -> FormulaValue {
+        private func financial(_ function: FormulaFunction, _ numbers: [PrecisionDecimal]) throws -> FormulaValue {
             let name = function.rawValue
             if function == .netPresentValue {
                 guard numbers.count >= 2 else {
                     throw AnalysisFormulaError(.arity, "NPV requires rate and one or more end-of-period cash flows")
                 }
                 let rate = numbers[0]
-                if rate.lte(DecimalJS(-1)) { throw AnalysisFormulaError(.typeError, "NPV rate must exceed -1") }
+                if rate.lte(PrecisionDecimal(-1)) { throw AnalysisFormulaError(.typeError, "NPV rate must exceed -1") }
                 let growth = rate.plus(.one)
                 return .decimal(
-                    DecimalJS.sum(
+                    PrecisionDecimal.sum(
                         try numbers.dropFirst().enumerated().map { index, flow in
-                            try flow.dividedBy(try growth.pow(DecimalJS(index + 1)))
+                            try flow.dividedBy(try growth.pow(PrecisionDecimal(index + 1)))
                         }))
             }
             guard (3...5).contains(numbers.count) else {
@@ -695,11 +695,11 @@ enum AnalysisFormulaEngine {
             let other = numbers.count > 3 ? numbers[3] : .zero
             let timing = numbers.count > 4 ? numbers[4] : .zero
             let timingNumber = timing.toNumber
-            if rate.lte(DecimalJS(-1)) || !periods.gt(.zero) || !(timingNumber == 0 || timingNumber == 1) {
+            if rate.lte(PrecisionDecimal(-1)) || !periods.gt(.zero) || !(timingNumber == 0 || timingNumber == 1) {
                 throw AnalysisFormulaError(
                     .typeError, "Financial formulas require rate above -1, positive periods, and timing 0 or 1")
             }
-            if periods.gt(DecimalJS(10000)) || rate.abs.gt(DecimalJS(100)) {
+            if periods.gt(PrecisionDecimal(10000)) || rate.abs.gt(PrecisionDecimal(100)) {
                 throw AnalysisFormulaError(
                     .numericRange,
                     "Financial formulas allow at most 10000 periods and rates with absolute value at most 100")
@@ -735,7 +735,7 @@ enum AnalysisFormulaEngine {
             case let error as FormulaFault:
                 code = evaluationErrorCode
                 message = error.message
-            case let error as DecimalJSError:
+            case let error as PrecisionDecimalError:
                 code = evaluationErrorCode
                 message = error.description
             default: throw error

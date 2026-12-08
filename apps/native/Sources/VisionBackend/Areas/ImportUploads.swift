@@ -65,8 +65,8 @@ enum ImportUploadsArea {
 
     /// `isLikelyCsvFile`: the `csvUpload` fileFilter reads the part's own name and type.
     static func isLikelyCsvFile(name: String, contentType: String) -> Bool {
-        let original = JavaScriptCase.lowercased(name)
-        let mime = JavaScriptCase.lowercased(contentType)
+        let original = UnicodeCase.lowercased(name)
+        let mime = UnicodeCase.lowercased(contentType)
         let hasCsvExtension = original.hasSuffix(".csv")
         let hasLikelyCsvMimeType = mime.contains("csv")  // lint:allow string-literal-compare the fileFilter's MIME key, as csvUpload reads it
             || mime.contains("text/plain")  // lint:allow string-literal-compare the fileFilter's MIME key, as csvUpload reads it
@@ -200,9 +200,9 @@ enum ImportUploadsArea {
         // skip_rows: `nanToZero(parseInt(String(value), 10))`; only a negative fails.
         var skipRows = 0
         if let value = fields["skip_rows"] {
-            let parsed = JavaScriptInteger.parse(value.javaScriptString) ?? 0
+            let parsed = IntegralDouble.parse(value.javaScriptString) ?? 0
             let zeroed = parsed.isNaN ? 0 : parsed
-            skipRows = JavaScriptInteger.saturating(zeroed)
+            skipRows = IntegralDouble.saturating(zeroed)
         }
         if skipRows < 0 {
             issues.append("skip_rows must be zero or a positive integer")
@@ -215,12 +215,12 @@ enum ImportUploadsArea {
         }
         var config = CustomBankParserConfig(
             columns: CustomBankParserConfig.Columns(
-                date: JavaScriptWhitespace.trim(dateColumn),
-                recipient: JavaScriptWhitespace.trim(recipientColumn),
-                amount: JavaScriptWhitespace.trim(amountColumn),
-                memo: memoColumn.map { JavaScriptWhitespace.trim($0) } ?? ""))
-        config.bankName = JavaScriptWhitespace.trim(bankName)
-        config.dateFormat = JavaScriptWhitespace.trim(dateFormat)
+                date: TextWhitespace.trim(dateColumn),
+                recipient: TextWhitespace.trim(recipientColumn),
+                amount: TextWhitespace.trim(amountColumn),
+                memo: memoColumn.map { TextWhitespace.trim($0) } ?? ""))
+        config.bankName = TextWhitespace.trim(bankName)
+        config.dateFormat = TextWhitespace.trim(dateFormat)
         config.encoding = encoding ?? "utf-8"
         config.numberFormat = .string(numberFormat ?? "auto")
         config.separator = separator
@@ -976,7 +976,7 @@ enum ImportUploadsArea {
         if row.amountText == nil && row.amountNumber == nil { return "missing amount" }
         let number: Double
         if let text = row.amountText {
-            number = JavaScriptNumber.fromString(text)
+            number = NumberText.fromString(text)
         } else {
             number = row.amountNumber ?? Double.nan
         }
@@ -1013,7 +1013,7 @@ enum ImportUploadsArea {
         var distinctRaw: [String] = []
         var seenRaw: Set<String> = []
         for row in staged {
-            guard let raw = try row.optionalText("recipient_raw"), !JavaScriptWhitespace.trim(raw).isEmpty else { continue }
+            guard let raw = try row.optionalText("recipient_raw"), !TextWhitespace.trim(raw).isEmpty else { continue }
             if !seenRaw.contains(raw) {
                 seenRaw.insert(raw)
                 distinctRaw.append(raw)
@@ -1045,7 +1045,7 @@ enum ImportUploadsArea {
             let normalized = RecipientText.normalizeForMatching(raw)
             if !normalized.isEmpty {
                 toUpsert.append(
-                    (raw, JavaScriptWhitespace.trim(JavaScriptCase.uppercased(raw)), normalized))
+                    (raw, TextWhitespace.trim(UnicodeCase.uppercased(raw)), normalized))
             }
         }
         if !toUpsert.isEmpty {
@@ -1174,7 +1174,7 @@ enum ImportUploadsArea {
         guard !patterns.isEmpty else { return result }
         for raw in distinctRaw {
             guard !raw.isEmpty else { continue }
-            let upper = JavaScriptCase.uppercased(JavaScriptWhitespace.trim(raw))
+            let upper = UnicodeCase.uppercased(TextWhitespace.trim(raw))
             for pattern in patterns {
                 guard let regex = patternRegExp(pattern) else { continue }
                 let matches = JavaScriptRegExp.shared.test(
@@ -1302,10 +1302,10 @@ enum ImportUploadsArea {
         var rows: [RecipientCsvRow] = []
         let keys = parsed.columns.compactMap { $0 }
         func value(of record: CSVParse.Record, name: String) -> String {
-            guard let match = keys.first(where: { JavaScriptWhitespace.trim(JavaScriptCase.lowercased($0)) == name }),
+            guard let match = keys.first(where: { TextWhitespace.trim(UnicodeCase.lowercased($0)) == name }),
                 let cell = record[match]
             else { return "" }
-            return JavaScriptWhitespace.trim(cell)
+            return TextWhitespace.trim(cell)
         }
         for record in parsed.records {
             let name = value(of: record, name: "name")
@@ -1349,14 +1349,14 @@ enum ImportUploadsArea {
         // Prefer a "category" header, else the first column.
         let keys = parsed.columns.compactMap { $0 }
         let categoryKey =
-            keys.first { JavaScriptWhitespace.trim(JavaScriptCase.lowercased($0)) == "category" }  // lint:allow string-literal-compare the header the importer prefers, as the route reads it
+            keys.first { TextWhitespace.trim(UnicodeCase.lowercased($0)) == "category" }  // lint:allow string-literal-compare the header the importer prefers, as the route reads it
                 ?? keys.first
         var rows: [CustomCategoryRow] = []
         for record in parsed.records {
             // A header row without column names no key: every cell reads as missing.
             let cell = categoryKey.flatMap { record[$0] } ?? ""
             _ = firstRecord
-            let trimmed = JavaScriptWhitespace.trim(cell)
+            let trimmed = TextWhitespace.trim(cell)
             if trimmed.isEmpty {
                 results.errors += 1
                 continue
@@ -1381,13 +1381,13 @@ enum ImportUploadsArea {
     /// whole text is the general half and `detail` is empty.
     static func parseCategoryPair(_ text: String) -> CategoryPair {
         if let colon = text.firstIndex(of: ":") {
-            let general = JavaScriptWhitespace.trim(String(text[..<colon]))
-            let detail = JavaScriptWhitespace.trim(String(text[text.index(after: colon)...]))
+            let general = TextWhitespace.trim(String(text[..<colon]))
+            let detail = TextWhitespace.trim(String(text[text.index(after: colon)...]))
             return CategoryPair(
-                general: JavaScriptCase.uppercased(general), detail: JavaScriptCase.uppercased(detail))
+                general: UnicodeCase.uppercased(general), detail: UnicodeCase.uppercased(detail))
         }
         return CategoryPair(
-            general: JavaScriptCase.uppercased(JavaScriptWhitespace.trim(text)), detail: "")
+            general: UnicodeCase.uppercased(TextWhitespace.trim(text)), detail: "")
     }
 
     /// `resolveCategories` (`selectCategories` + the upsert): the alias-merging select, the
@@ -1509,7 +1509,7 @@ enum ImportUploadsArea {
         for row in rows {
             let normalized = RecipientText.normalizeForMatching(row.name)
             if distinctNames[normalized] == nil {
-                let stored = (JavaScriptWhitespace.trim(JavaScriptCase.uppercased(row.name)), normalized)
+                let stored = (TextWhitespace.trim(UnicodeCase.uppercased(row.name)), normalized)
                 distinctNames[normalized] = stored
                 orderedNames.append(stored)
             }
@@ -1627,7 +1627,7 @@ enum ImportUploadsArea {
         _ session: BackendSession, recipientId: Int64, accountNumber: String
     ) throws {
         guard !accountNumber.isEmpty else { throw PipelineFailure(text: "Account number is required") }
-        let normalized = JavaScriptCase.uppercased(JavaScriptWhitespace.trim(accountNumber))
+        let normalized = UnicodeCase.uppercased(TextWhitespace.trim(accountNumber))
         _ = normalized
         if let _ = try session.row(
             "SELECT id FROM recipient_bank_accounts WHERE account_number = ?", [.text(normalized)]) {
@@ -1780,11 +1780,11 @@ enum ImportIdentity {
 
     /// `normalizeIdentityText`: NFKC, JS trim, collapsed whitespace, upper case.
     static func normalizeIdentityText(_ text: String) -> String {
-        let normalized = JavaScriptWhitespace.trim(text.precomposedStringWithCompatibilityMapping)
+        let normalized = TextWhitespace.trim(text.precomposedStringWithCompatibilityMapping)
         var collapsed = ""
         var inRun = false
         for scalar in normalized.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 if !inRun { collapsed.append(" ") }
                 inRun = true
             } else {
@@ -1792,12 +1792,12 @@ enum ImportIdentity {
                 collapsed.unicodeScalars.append(scalar)
             }
         }
-        return JavaScriptCase.uppercased(collapsed)
+        return UnicodeCase.uppercased(collapsed)
     }
 
     /// `normalizeIdentityDecimal`: the canonical decimal form, or the source text.
     static func normalizeIdentityDecimal(_ text: String) -> String {
-        let source = JavaScriptWhitespace.trim(text)
+        let source = TextWhitespace.trim(text)
         guard !source.isEmpty else { return "" }
         let scalars = Array(source.unicodeScalars)
         var index = 0

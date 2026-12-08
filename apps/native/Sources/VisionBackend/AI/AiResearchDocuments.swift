@@ -129,7 +129,7 @@ enum AiResearchDocuments {
     static func search(
         _ database: BackendDatabase, stack: AiChatStack, query: String, mode: String, limit: Int
     ) async throws -> (passages: [JSValue], meta: JSValue) {
-        let normalized = JavaScriptWhitespace.trim(query)
+        let normalized = TextWhitespace.trim(query)
         guard !normalized.isEmpty else {
             throw OllamaError("Search query is required", code: "INVALID_INPUT")
         }

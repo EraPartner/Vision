@@ -282,7 +282,7 @@ struct TaxHousehold: Sendable {
         var partnerID: HouseholdPartnerID?
 
         /// `Number(event.date.slice(0, 4))`.
-        var year: Double { JavaScriptNumber.fromString(String(date.prefix(4))) }
+        var year: Double { NumberText.fromString(String(date.prefix(4))) }
     }
 
     /// `HouseholdDependents`.

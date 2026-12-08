@@ -68,7 +68,7 @@ enum TransactionExportArea {
         if let accountIds { selection.accountIds = Array(accountIds.prefix(TransactionWhere.maxListSize)) }
         if let raw = TransactionsArea.raw(request, "bank_accounts"), raw != .null {
             let list = AccountsArea.looseText(raw).split(separator: ",")
-                .map { JavaScriptWhitespace.trim(String($0)) }
+                .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
         }
@@ -164,7 +164,7 @@ enum TransactionExportArea {
         }
         var body = ""
         var rowCount = 0
-        var runningBalances: [Int?: DecimalJS] = [:]
+        var runningBalances: [Int?: PrecisionDecimal] = [:]
         var cursorDate: String?
         // lint:allow raw-id the keyset cursor rows are identified by their plain row id
         var cursorId: Int?
@@ -199,8 +199,8 @@ enum TransactionExportArea {
                     var running: String?
                     if includeBalance {
                         let key = row.accountId
-                        let amount = try DecimalJS.from(row.amount)
-                        let next = (runningBalances[key] ?? DecimalJS.zero).plus(amount)
+                        let amount = try PrecisionDecimal.from(row.amount)
+                        let next = (runningBalances[key] ?? PrecisionDecimal.zero).plus(amount)
                         runningBalances[key] = next
                         running = next.description
                     }
@@ -286,7 +286,7 @@ enum TransactionExportArea {
         let joined = bankAccounts.joined(separator: ",")
         if !joined.isEmpty {
             let list = AccountsArea.looseText(JSValue.string(joined)).split(separator: ",")
-                .map { JavaScriptWhitespace.trim(String($0)) }
+                .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
         }
@@ -330,7 +330,7 @@ enum TransactionExportArea {
         }
         var body2 = ""
         var rowCount = 0
-        var runningBalances: [Int?: DecimalJS] = [:]
+        var runningBalances: [Int?: PrecisionDecimal] = [:]
         // Keyset cursor: each chunk continues strictly after the previous chunk's last row.
         var cursorDate: String?
         // lint:allow raw-id the keyset cursor rows are identified by their plain row id
@@ -366,8 +366,8 @@ enum TransactionExportArea {
                     var running: String?
                     if includeBalance {
                         let key = row.accountId
-                        let amount = try DecimalJS.from(row.amount)
-                        let next = (runningBalances[key] ?? DecimalJS.zero).plus(amount)
+                        let amount = try PrecisionDecimal.from(row.amount)
+                        let next = (runningBalances[key] ?? PrecisionDecimal.zero).plus(amount)
                         runningBalances[key] = next
                         running = next.description
                     }

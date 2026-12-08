@@ -417,7 +417,7 @@ extension AnalysisProposals {
         var issues: [String] = []
         var instruction = ""
         if case .string(let text)? = fields["instruction"] {
-            instruction = JavaScriptWhitespace.trim(text)
+            instruction = TextWhitespace.trim(text)
             if !(1...2000).contains(instruction.utf16.count) {
                 issues.append("instruction: AI edit instruction must contain 1 to 2000 characters")
             }

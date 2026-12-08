@@ -73,7 +73,7 @@ enum AiToolsInsights {
                 return .object(object)
             }
 
-            var total = DecimalJS.zero
+            var total = PrecisionDecimal.zero
             for account in accounts {
                 total = total.plus(
                     AiToolSupport.dec(account.objectValue?["balance"]?.javaScriptNumber ?? 0))
@@ -200,7 +200,7 @@ enum AiToolsInsights {
             filters.recipientId = recipientId.map { RecipientID(rawValue: $0) }
             var query = TransactionsArea.ListQuery()
             query.filters = filters
-            query.limit = JavaScriptInteger(value: Double(scanLimit))
+            query.limit = IntegralDouble(value: Double(scanLimit))
             let (rows, _) = try TransactionsArea.allWithCount(session, query)
             let truncated = rows.count >= scanLimit
 
@@ -208,8 +208,8 @@ enum AiToolsInsights {
                 var recipient: String
                 var recipientId: Int?  // lint:allow raw-id the insight row own id, not a typed entity
                 var count = 0
-                var totalSpend = DecimalJS.zero
-                var totalIncome = DecimalJS.zero
+                var totalSpend = PrecisionDecimal.zero
+                var totalIncome = PrecisionDecimal.zero
                 var lastDate: String?
             }
             var byRecipient: [String: Entry] = [:]
@@ -240,7 +240,7 @@ enum AiToolsInsights {
                         ("avgSpend", .number(
                             entry.count > 0
                                 ? AiToolSupport.cents(
-                                    (try? entry.totalSpend.dividedBy(DecimalJS(entry.count))) ?? .zero)
+                                    (try? entry.totalSpend.dividedBy(PrecisionDecimal(entry.count))) ?? .zero)
                                 : 0)),
                         ("lastDate", entry.lastDate.map(JSValue.string) ?? .null),
                     ]))
@@ -297,7 +297,7 @@ enum AiToolsInsights {
             let answer = try WatchlistArea.list(
                 session, assetClass: assetClass,
                 page: PageParams(
-                    limit: JavaScriptInteger(value: 500), offset: JavaScriptInteger(value: 0)))
+                    limit: IntegralDouble(value: 500), offset: IntegralDouble(value: 0)))
             let payload = data(answer) ?? JSObject()
             let count = payload["total"]?.javaScriptNumber ?? 0
             let items = (payload["items"]?.arrayValue ?? []).compactMap { item -> Item? in
@@ -376,12 +376,12 @@ enum AiToolsInsights {
             ]))),
         ]))
     ) { args, context in
-        let search = JavaScriptWhitespace.trim(AiChatTools.argText(args["search"]))
+        let search = TextWhitespace.trim(AiChatTools.argText(args["search"]))
 
         return try await AiToolSupport.withSession(context) { session in
             let filters = CategoriesArea.ListFilters(
                 general: nil, detail: nil, search: search.isEmpty ? nil : search, active: true,
-                page: PageParams(limit: JavaScriptInteger(value: 500), offset: JavaScriptInteger(value: 0)))
+                page: PageParams(limit: IntegralDouble(value: 500), offset: IntegralDouble(value: 0)))
             let answer = try CategoriesArea.list(session, filters)
             let items = (data(answer)?["items"]?.arrayValue ?? []).compactMap { item -> JSValue? in
                 guard let object = item.objectValue else { return nil }

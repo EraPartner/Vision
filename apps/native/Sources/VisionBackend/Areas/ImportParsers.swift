@@ -39,7 +39,7 @@ enum ImportParsersArea {
     /// `normalizeParserName`: trimmed text, or one `ValidationError`.
     static func normalizeName(_ value: JSValue?) throws -> String? {
         guard case .string(let text)? = value else { return nil }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         guard !trimmed.isEmpty else { return nil }
         return trimmed
     }
@@ -51,7 +51,7 @@ enum ImportParsersArea {
             issues.append("Unsupported CSV encoding")
             return "utf-8"
         }
-        let encoding = JavaScriptWhitespace.trim(raw.lowercased())
+        let encoding = TextWhitespace.trim(raw.lowercased())
         if utf8Encodings.contains(encoding) { return "utf-8" }
         if latin1Encodings.contains(encoding) { return "latin1" }
         if windowsEncodings.contains(encoding) { return "windows-1252" }
@@ -77,7 +77,7 @@ enum ImportParsersArea {
     /// The required columns of `parserConfigSchema`: `config.<key> is required`.
     static func requiredColumn(_ object: JSObject, _ key: String) -> (String, Bool) {
         guard case .string(let text)? = object[key] else { return ("", false) }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         return trimmed.isEmpty ? ("", false) : (trimmed, true)
     }
 
@@ -100,13 +100,13 @@ enum ImportParsersArea {
         }
         // memoColumn: a string trimmed, anything else (and an absent key) the empty string.
         if case .string(let memo)? = input["memoColumn"] {
-            output["memoColumn"] = .string(JavaScriptWhitespace.trim(memo))
+            output["memoColumn"] = .string(TextWhitespace.trim(memo))
         } else {
             output["memoColumn"] = .string("")
         }
         // dateFormat: a non-empty string, else %Y-%m-%d.
-        if case .string(let format)? = input["dateFormat"], !JavaScriptWhitespace.trim(format).isEmpty {
-            output["dateFormat"] = .string(JavaScriptWhitespace.trim(format))
+        if case .string(let format)? = input["dateFormat"], !TextWhitespace.trim(format).isEmpty {
+            output["dateFormat"] = .string(TextWhitespace.trim(format))
         } else {
             output["dateFormat"] = .string("%Y-%m-%d")
         }
@@ -406,7 +406,7 @@ extension ImportParsersArea {
             output["encoding"] = .string(normalizeEncoding(present, issues: &issues))
         }
         // dateColumn: required, kept as written (the transaction schema trims; this one does not).
-        if case .string(let raw)? = input["dateColumn"], !JavaScriptWhitespace.trim(raw).isEmpty {
+        if case .string(let raw)? = input["dateColumn"], !TextWhitespace.trim(raw).isEmpty {
             output["dateColumn"] = .string(raw)
         } else {
             issues.append("config.dateColumn is required")
@@ -460,7 +460,7 @@ extension ImportParsersArea {
     /// `symbolColumn`/`nameColumn` as the refine reads them.
     private static func symbolColumnFilled(_ value: JSValue?) -> Bool {
         guard case .string(let text)? = value else { return false }
-        return !JavaScriptWhitespace.trim(text).isEmpty
+        return !TextWhitespace.trim(text).isEmpty
     }
 
     /// `parseInput(bodySchemas.create, ...)` with the portfolio normaliser.

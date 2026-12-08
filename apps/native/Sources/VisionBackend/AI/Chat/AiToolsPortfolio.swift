@@ -121,7 +121,7 @@ enum AiToolsPortfolio {
     /// `metricDelta`.
     static func metricDelta(
         _ current: Investment?, _ previous: Investment?, _ value: (Investment) -> Double
-    ) -> DecimalJS {
+    ) -> PrecisionDecimal {
         AiToolSupport.dec(current.map(value) ?? 0).minus(AiToolSupport.dec(previous.map(value) ?? 0))
     }
 
@@ -281,7 +281,7 @@ enum AiToolsPortfolio {
         return try await AiToolSupport.withSession(context) { session in
             let range = try rangeDeltas(context.cache, session, from: from, to: to)
             var rows: [JSValue] = []
-            var grandTotal = DecimalJS.zero
+            var grandTotal = PrecisionDecimal.zero
             for (current, previous) in range.rows {
                 let total = AiToolSupport.cents(metricDelta(current, previous, \.totalDividends))
                 guard total != 0 else { continue }
@@ -330,7 +330,7 @@ enum AiToolsPortfolio {
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
             let summary = try canonicalSummary(context.cache, session)
-            var byClass: [String: (assetClass: String, marketValue: DecimalJS, positions: Int)] = [:]
+            var byClass: [String: (assetClass: String, marketValue: PrecisionDecimal, positions: Int)] = [:]
             for item in summary.summaries {
                 let marketValue = AiToolSupport.dec(item.currentValue)
                 guard marketValue.gt(.zero) else { continue }
@@ -402,8 +402,8 @@ enum AiToolsPortfolio {
                 let costBasis = marketValue.minus(unrealized)
                 let gainPercent: JSValue
                 if costBasis.gt(.zero) {
-                    let ratio = (try? unrealized.dividedBy(costBasis)) ?? DecimalJS.zero
-                    gainPercent = .number((ratio.times(DecimalJS(10_000)).toNumber).rounded() / 100)
+                    let ratio = (try? unrealized.dividedBy(costBasis)) ?? PrecisionDecimal.zero
+                    gainPercent = .number((ratio.times(PrecisionDecimal(10_000)).toNumber).rounded() / 100)
                 } else {
                     gainPercent = .null
                 }

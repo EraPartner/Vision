@@ -86,7 +86,7 @@ struct TransactionRow: Sendable {
     }
 
     /// `toNumber(toDecimal(text))`.
-    static func number(_ text: String) -> Double { JavaScriptNumber.fromString(text) }
+    static func number(_ text: String) -> Double { NumberText.fromString(text) }
 
     static func json(_ value: Double) -> JSONValue { JSValue.number(value).envelopeValue }
 
@@ -271,8 +271,8 @@ enum TransactionsArea {
 
     struct ListQuery: Sendable {
         var filters = TransactionWhere()
-        var limit = JavaScriptInteger(value: 50)
-        var offset = JavaScriptInteger(value: 0)
+        var limit = IntegralDouble(value: 50)
+        var offset = IntegralDouble(value: 0)
         var sortBy: String?
         var sortDir: String?
         var includeBalance = false
@@ -314,7 +314,7 @@ enum TransactionsArea {
         filters.amountMax = exact ?? parseAmountFilter(value("amount_max"), signed: signed)
         if let tags = value("tags"), tags != .string("") {
             let slugs = tags.javaScriptString.split(separator: ",", omittingEmptySubsequences: false)
-                .map { JavaScriptWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
             filters.tagSlugs = slugs.isEmpty ? nil : slugs
         }
         return (filters, query)
@@ -584,7 +584,7 @@ enum TransactionsArea {
     /// `(value || "EUR").toUpperCase().trim()`.
     static func currencyKey(_ value: String?) -> String {
         guard let value, !value.isEmpty else { return "EUR" }
-        return JavaScriptWhitespace.trim(value.uppercased())
+        return TextWhitespace.trim(value.uppercased())
     }
 
     /// `convertRowsToEur` at the latest rates, marking each row it cannot convert; returns the
@@ -659,7 +659,7 @@ enum TransactionsArea {
     /// `assertCurrency`: null and "" clear; anything else must read as ISO (upper-cased).
     static func currencyCode(_ value: JSValue?, issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string("") else { return nil }
-        let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.javaScriptString.uppercased())
         guard AccountsArea.isCurrencyCode(code) else {
             issues.append("currency: currency must be a 3-letter ISO code")
             return nil
@@ -771,7 +771,7 @@ enum TransactionsArea {
         if case .number(let number)? = amount { text = SQLArguments.javaScriptText(number) } else {
             text = amount?.javaScriptString ?? ""
         }
-        guard let decimal = try? DecimalJS.from(text) else {
+        guard let decimal = try? PrecisionDecimal.from(text) else {
             throw UnhandledJSError("[decimaljs] Invalid argument: not a valid number")
         }
         return decimal.toDecimalPlaces(4, .halfUp).description
@@ -780,14 +780,14 @@ enum TransactionsArea {
     /// `(memo || "").trim().toUpperCase()`: an absent, null or empty memo is "".
     static func manualMemoIdentity(_ data: JSObject) -> String {
         let memo = orNull(data["memo"]).map(\.javaScriptString) ?? ""
-        return JavaScriptWhitespace.trim(memo).uppercased()
+        return TextWhitespace.trim(memo).uppercased()
     }
 
     /// `(currency || "EUR").trim().toUpperCase()`: an absent, null or empty currency is EUR,
     /// the currency the insert stores.
     static func manualCurrencyIdentity(_ data: JSObject) -> String {
         let currency = orNull(data["currency"]).map(\.javaScriptString) ?? "EUR"
-        return JavaScriptWhitespace.trim(currency).uppercased()
+        return TextWhitespace.trim(currency).uppercased()
     }
 
     /// `createManualTransactionHash`: the versioned identity of a manual create.
@@ -1104,7 +1104,7 @@ enum TransactionsArea {
         if let name = orNull(fields["category_name"]), fields["category_id"] == nil
             || fields["category_id"] == .null
         {
-            let normalized = JavaScriptWhitespace.trim(AccountsArea.looseText(name).uppercased())
+            let normalized = TextWhitespace.trim(AccountsArea.looseText(name).uppercased())
             let byPath = try session.rows(
                 "SELECT id FROM categories WHERE path_name = ? AND is_active = 1 ORDER BY id LIMIT 2",
                 [.text(normalized)])
@@ -1119,8 +1119,8 @@ enum TransactionsArea {
                     throw BackendHTTPError.validation(
                         "Invalid category name format '\(normalized)'. Select a category id or use 'General:Detail'.")
                 }
-                let general = JavaScriptWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
-                let detail = JavaScriptWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
+                let general = TextWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
+                let detail = TextWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
                 let legacy = try session.rows(
                     """
                     SELECT id FROM categories WHERE general = ? AND detail = ? AND is_active = 1
@@ -1146,7 +1146,7 @@ enum TransactionsArea {
                 if case .array(let slugs) = value { tags = slugs }
                 continue
             }
-            let normalized = JavaScriptWhitespace.trim(key.lowercased())
+            let normalized = TextWhitespace.trim(key.lowercased())
             if TransactionsArea.updatableColumns.contains(normalized) { sanitized.append((normalized, value)) }
         }
         // A PATCH that moves a ledger balance must find both accounts open.
@@ -1156,7 +1156,7 @@ enum TransactionsArea {
         var targetAccount: Int?
         if let index = sanitized.firstIndex(where: { $0.0 == "account_id" }) {  // lint:allow string-literal-compare the column key is a TypeScript literal
             if case .number(let number) = sanitized[index].1, number != 0 {
-                targetAccount = JavaScriptInteger.saturating(number)
+                targetAccount = IntegralDouble.saturating(number)
             }
         }
 

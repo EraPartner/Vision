@@ -48,7 +48,7 @@ enum InfoFiguresArea {
         let currency = try single(request, "currency")
         let alias = try single(request, "target_currency")
         guard let raw = currency ?? alias, !raw.isEmpty else { return "EUR" }
-        let text = JavaScriptWhitespace.trim(raw.uppercased())
+        let text = TextWhitespace.trim(raw.uppercased())
         return AccountsArea.isCurrencyCode(text) ? text : "EUR"
     }
 
@@ -157,7 +157,7 @@ enum InfoFiguresArea {
                 let gainLoss = value.minus(invested)
                 snapshot.gainLoss = gainLoss.toNumber
                 snapshot.returnPct = invested.gt(.zero)
-                    ? ((try? gainLoss.dividedBy(invested))?.times(DecimalJS(100)).toNumber ?? 0) : 0
+                    ? ((try? gainLoss.dividedBy(invested))?.times(PrecisionDecimal(100)).toNumber ?? 0) : 0
                 snapshots.append(snapshot)
             }
 

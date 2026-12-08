@@ -65,11 +65,11 @@ import VisionNativeCore
 
     /// Finding 11: a huge or non-finite page size saturates instead of trapping.
     @Test func hugeIntegersSaturate() {
-        #expect(JavaScriptInteger.saturating(1e300) == Int.max)
-        #expect(JavaScriptInteger.saturating(-1e300) == Int.min)
-        #expect(JavaScriptInteger.saturating(.infinity) == Int.max)
-        #expect(JavaScriptInteger.saturating(.nan) == 0)
-        #expect(JavaScriptInteger.saturating(42) == 42)
+        #expect(IntegralDouble.saturating(1e300) == Int.max)
+        #expect(IntegralDouble.saturating(-1e300) == Int.min)
+        #expect(IntegralDouble.saturating(.infinity) == Int.max)
+        #expect(IntegralDouble.saturating(.nan) == 0)
+        #expect(IntegralDouble.saturating(42) == 42)
     }
 
     /// Finding 1: the import fingerprints are the ones Bun computes (importIdentity.ts, run on
@@ -311,7 +311,7 @@ import VisionNativeCore
         let lots = try #require(out.assetFeeLots)
         #expect(lots.map(\.acquiredDate) == ["2026-01-01", "2026-01-02"])
         #expect(lots.map(\.units.description) == ["1", "1"])
-        let basis = lots.reduce(DecimalJS.zero) { $0.plus($1.costBasis) }
+        let basis = lots.reduce(PrecisionDecimal.zero) { $0.plus($1.costBasis) }
         #expect(basis == out.assetFeeBasis)
     }
 

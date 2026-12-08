@@ -142,7 +142,7 @@ enum ReportPortfolioSections {
       <td class="num">\(F.currency(value, currency))</td>
       <td class="num \(F.sign(gain))">\(F.currency(gain, currency))</td>
       <td class="num \(F.sign(gain))">\(F.percent(row["gainLossPercent"].n, raw: true))</td>
-      <td class="num" style="color:hsl(var(--muted))">\(JavaScriptNumber.toFixed(share, 1))%</td>
+      <td class="num" style="color:hsl(var(--muted))">\(NumberText.toFixed(share, 1))%</td>
     </tr>
 """
         }.joined()
@@ -248,7 +248,7 @@ enum ReportPortfolioSections {
       <td class="num">\(F.currency(c.value, currency))</td>
       <td class="num \(cls)">\(F.currency(gain, currency))</td>
       <td class="num \(cls)">\(F.percent(c.invested > 0 ? gain / c.invested * 100 : 0, raw: true))</td>
-      <td class="num" style="color:hsl(var(--muted))">\(JavaScriptNumber.toFixed(total > 0 ? c.value / total * 100 : 0, 1))%</td>
+      <td class="num" style="color:hsl(var(--muted))">\(NumberText.toFixed(total > 0 ? c.value / total * 100 : 0, 1))%</td>
     </tr>
 """
         }.joined()
@@ -281,7 +281,7 @@ enum ReportPortfolioSections {
         let currencies = dividends["unconvertedCurrencies"].items.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")
         let warning =
             unconverted > 0
-            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(currencies)); \(unconverted == 1 ? "1 dividend was" : "\(JavaScriptNumber.text(unconverted)) dividends were") left out of these figures.</p>"
+            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(currencies)); \(unconverted == 1 ? "1 dividend was" : "\(NumberText.text(unconverted)) dividends were") left out of these figures.</p>"
             : ""
         if byMonth.isEmpty && byInvestment.isEmpty && unconverted == 0 {
             return M.emptySection(

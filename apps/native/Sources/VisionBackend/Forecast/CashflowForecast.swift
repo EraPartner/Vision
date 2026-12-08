@@ -128,7 +128,7 @@ enum CashflowForecast {
         func grouped(_ sql: String, _ args: [SQLValue]) throws -> [GroupedRow] {
             try session.rows(sql, args).map { row in
                 GroupedRow(
-                    amount: (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0,
+                    amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
                     count: Int(try row.optionalInt64("cnt::bigint") ?? 1),
                     currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
                     date: String(try row.text("date").prefix(10)))
@@ -171,13 +171,13 @@ enum CashflowForecast {
 
         // `aggregateByDate`: per-day Decimal sums of the converted amounts, date ascending.
         func aggregate(_ rows: [GroupedRow], cutoff: ((String) -> Bool)? = nil) -> [DailyNet] {
-            var byDate: [String: DecimalJS] = [:]
+            var byDate: [String: PrecisionDecimal] = [:]
             var order: [String] = []
             for row in rows {
                 guard let amount = row.amountEur, cutoff?(row.date) ?? true else { continue }
                 if byDate[row.date] == nil { order.append(row.date) }
-                let sum = byDate[row.date] ?? DecimalJS.zero
-                byDate[row.date] = (try? sum.plus(DecimalJS(amount))) ?? sum
+                let sum = byDate[row.date] ?? PrecisionDecimal.zero
+                byDate[row.date] = (try? sum.plus(PrecisionDecimal(amount))) ?? sum
             }
             return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
                 .compactMap { date in byDate[date].map { DailyNet(date: date, net: $0.toNumber) } }

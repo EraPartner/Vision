@@ -225,10 +225,10 @@ enum AnalysisPivot {
     }
 
     /// `new Decimal(value)`: a result cell, numeric string or number.
-    private static func cellDecimal(_ value: JSValue) -> DecimalJS {
+    private static func cellDecimal(_ value: JSValue) -> PrecisionDecimal {
         switch value {
-        case .number(let number): return (try? DecimalJS(number)) ?? .zero
-        case .string(let text): return (try? DecimalJS.from(text)) ?? .zero
+        case .number(let number): return (try? PrecisionDecimal(number)) ?? .zero
+        case .string(let text): return (try? PrecisionDecimal.from(text)) ?? .zero
         default: return .zero
         }
     }

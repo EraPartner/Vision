@@ -392,7 +392,7 @@ enum PricesArea {
 
     /// The raw Binance id of an investment, uppercased (`(inv.price_provider_id || "").toUpperCase()`).
     static func binanceID(_ investment: Investment) -> String {
-        JavaScriptCase.uppercased(investment.providerID ?? "")
+        UnicodeCase.uppercased(investment.providerID ?? "")
     }
 
     /// `PROVIDERS.binance` over one bucket: the batched `/ticker/price` answer. Its internal
@@ -564,9 +564,9 @@ enum PricesArea {
 
     /// `convertCodeAtLatestRates(...).toNumber()` through the stored latest rates.
     static func latestConvert(
-        _ amount: Double, _ source: String, _ target: String, _ rates: [String: DecimalJS]
+        _ amount: Double, _ source: String, _ target: String, _ rates: [String: PrecisionDecimal]
     ) -> Double? {
-        guard let decimal = try? DecimalJS.from(SQLArguments.javaScriptText(amount)),
+        guard let decimal = try? PrecisionDecimal.from(SQLArguments.javaScriptText(amount)),
             let converted = try? AccountsArea.convert(decimal, from: source, to: target, rates: rates)
         else { return nil }
         return converted.toNumber
@@ -813,7 +813,7 @@ enum PricesArea {
     /// The Binance symbol of a historical window (`(provider_id || "").trim().toUpperCase()`,
     /// the stable-quote suffix deciding the pair).
     static func binanceHistorySymbol(_ investment: Investment) -> String {
-        let symbol = JavaScriptCase.uppercased(JavaScriptWhitespace.trim(investment.providerID ?? ""))
+        let symbol = UnicodeCase.uppercased(TextWhitespace.trim(investment.providerID ?? ""))
         let suffixes = ["EUR", "USDT", "USDC", "BUSD", "BTC", "ETH"]
         if suffixes.contains(where: { symbol.hasSuffix($0) }) { return symbol }
         return symbol.isEmpty ? "" : "\(symbol)USDT"
@@ -880,7 +880,7 @@ enum PricesArea {
             return try await persistAndResolve(
                 investment.id, points, "kinesis", cached, from: from, to: to, database: database)
         }
-        let latest: [String: DecimalJS]
+        let latest: [String: PrecisionDecimal]
         let index: [String: [(day: String, rate: Double)]]
         do {
             latest = try await database.run { session in
@@ -929,7 +929,7 @@ enum PricesArea {
                 let day = try row.optionalText("rate_date"),
                 !day.isEmpty, let text = try row.optionalText("rate_to_eur")
             else { continue }
-            let rate = JavaScriptNumber.fromString(text)
+            let rate = NumberText.fromString(text)
             guard rate.isFinite else { continue }
             index[currency, default: []].append((day, rate))
         }
@@ -993,7 +993,7 @@ enum PricesArea {
             points.append(
                 PricePoint(
                     timestampMs: PriceHistory.noon(try row.text("price_date")),
-                    price: JavaScriptNumber.fromString(try row.optionalText("close_price") ?? "")))
+                    price: NumberText.fromString(try row.optionalText("close_price") ?? "")))
         }
         return try PriceHistory.normalize(points)
     }
@@ -1019,7 +1019,7 @@ enum PricesArea {
         for row in rows {
             latest[try row.integerId("investment_id")] = (
                 timestampMs: PriceHistory.noon(try row.text("price_date")),
-                price: try row.optionalText("close_price").map { JavaScriptNumber.fromString($0) }
+                price: try row.optionalText("close_price").map { NumberText.fromString($0) }
             )
         }
         return latest

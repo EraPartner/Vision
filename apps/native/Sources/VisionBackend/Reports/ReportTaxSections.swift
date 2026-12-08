@@ -44,7 +44,7 @@ enum ReportTaxSections {
         let fxWarning =
             unconverted.isEmpty
             ? ""
-            : "<p style=\"\(warningStyle)\"><strong>Incomplete:</strong> no exchange rate was available for \(unconverted.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")); \(unconvertedCount == 1 ? "1 transaction was" : "\(JavaScriptNumber.text(unconvertedCount)) transactions were") left out of these totals.</p>"
+            : "<p style=\"\(warningStyle)\"><strong>Incomplete:</strong> no exchange rate was available for \(unconverted.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")); \(unconvertedCount == 1 ? "1 transaction was" : "\(NumberText.text(unconvertedCount)) transactions were") left out of these totals.</p>"
         let profile = data["taxProfile"]
         func field(_ value: JSValue?) -> String { value.isNullish ? "" : value.s }
         let profileLine =
@@ -52,7 +52,7 @@ enum ReportTaxSections {
             ? "<p style=\"\(mutedStyle)\">Tax profile: \(escape(field(profile["filingStatus"]))) · \(escape(field(profile["region"])))</p>" : ""
         let conventionWarning =
             unknownConvention > 0
-            ? "<p style=\"\(warningStyle)\"><strong>Incomplete dividend metrics:</strong> \(JavaScriptNumber.text(unknownConvention)) dividend \(unknownConvention == 1 ? "row has" : "rows have") an unknown gross/net amount convention. Recorded amounts and taxes remain shown, but the effective withholding rate and net dividend result are unavailable.</p>"
+            ? "<p style=\"\(warningStyle)\"><strong>Incomplete dividend metrics:</strong> \(NumberText.text(unknownConvention)) dividend \(unknownConvention == 1 ? "row has" : "rows have") an unknown gross/net amount convention. Recorded amounts and taxes remain shown, but the effective withholding rate and net dividend result are unavailable.</p>"
             : ""
         func share(_ value: Double) -> String { costs > 0 ? F.percent(value / costs * 100, raw: true) : "—" }
         let small = "font-size:18px;"
@@ -291,10 +291,10 @@ enum ReportTaxSections {
         let bars = rows.map { M.Bar(label: $0.label, value: $0.fees, formatted: F.currency($0.fees, currency)) }
         // `toNumber(multiply(divide(fees, totalFees), 100))`, in decimal arithmetic.
         func share(_ fees: Double) -> Double {
-            guard totalFees > 0, let part = try? DecimalJS(fees), let whole = try? DecimalJS(totalFees),
+            guard totalFees > 0, let part = try? PrecisionDecimal(fees), let whole = try? PrecisionDecimal(totalFees),
                 let ratio = try? part.dividedBy(whole)
             else { return 0 }
-            return ratio.times(DecimalJS(100)).toNumber
+            return ratio.times(PrecisionDecimal(100)).toNumber
         }
         let tableRows = rows.map { row in
             """
@@ -390,7 +390,7 @@ enum ReportTaxSections {
         let label = id == .some(.string("A")) ? "You" : id == .some(.string("B")) ? "Partner" : "undefined"
         let partner = household["partners"].items.first { $0["id"] == id }
         guard case .string(let name)? = partner?["displayName"] else { return label }
-        let trimmed = JavaScriptWhitespace.trim(name)
+        let trimmed = TextWhitespace.trim(name)
         return trimmed.isEmpty ? label : "\(label) (\(trimmed))"
     }
 

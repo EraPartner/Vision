@@ -29,7 +29,7 @@ enum NonFiniteDecimal: Equatable, Sendable {
 /// A value a formula expression evaluates to: a `Decimal` the engine computed, or a cell,
 /// assumption or literal as JSON holds it.
 enum FormulaValue: Equatable, Sendable {
-    case decimal(DecimalJS)
+    case decimal(PrecisionDecimal)
     case nonFinite(NonFiniteDecimal)
     case json(JSValue)
 
@@ -87,16 +87,16 @@ enum FormulaSemantics {
 
     /// `decimal(value)`: `nil` for a missing value (`null`, `undefined`, `""`), the number
     /// otherwise, or a `TYPE_ERROR` for anything `new Decimal` refuses or reads as non-finite.
-    static func decimal(_ value: FormulaValue?) throws -> DecimalJS? {
+    static func decimal(_ value: FormulaValue?) throws -> PrecisionDecimal? {
         guard let value else { return nil }
         switch value {
         case .decimal(let decimal): return decimal
         case .json(.null): return nil
         case .json(.string(let text)):
             if text.isEmpty { return nil }
-            if case .finite(let decimal) = DecimalJS.parse(text) { return decimal }
+            if case .finite(let decimal) = PrecisionDecimal.parse(text) { return decimal }
         case .json(.number(let number)):
-            if let decimal = try? DecimalJS(number) { return decimal }
+            if let decimal = try? PrecisionDecimal(number) { return decimal }
         case .nonFinite, .json(.bool), .json(.array), .json(.object): break
         }
         throw AnalysisFormulaError(.typeError, "Expected a decimal, received \(valueText(value))")
@@ -127,7 +127,7 @@ enum FormulaSemantics {
         case .json(.number(let number)): return number != 0
         case .json(.string(let text)) where looksNumeric(text):
             // A numeric pattern always parses; an exponent out of range is an infinity or zero.
-            if case .finite(let decimal) = DecimalJS.parse(text) { return !decimal.isZero }
+            if case .finite(let decimal) = PrecisionDecimal.parse(text) { return !decimal.isZero }
             return true
         case .json(let json): return truthy(json)
         }
@@ -170,7 +170,7 @@ enum FormulaSemantics {
 
         var number: Double {
             switch self {
-            case .text(let text): return JavaScriptNumber.fromString(text)
+            case .text(let text): return NumberText.fromString(text)
             case .number(let number): return number
             }
         }
@@ -206,7 +206,7 @@ enum FormulaSemantics {
         // Two numeric texts (decimal columns arrive as text) compare as numbers, so "10" > "2"
         // (Astra report 1, finding 30).
         if case .json(.string(let a)) = left, case .json(.string(let b)) = right, looksNumeric(a), looksNumeric(b),
-            case .finite(let x) = DecimalJS.parse(a), case .finite(let y) = DecimalJS.parse(b)
+            case .finite(let x) = PrecisionDecimal.parse(a), case .finite(let y) = PrecisionDecimal.parse(b)
         {
             return result(x.compared(to: y))
         }

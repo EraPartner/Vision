@@ -25,9 +25,9 @@ enum SplitsArea {
             "recipient_name": try row.optionalText("recipient_name").flatMap {
                 $0.isEmpty ? nil : JSONValue.string($0)
             } ?? .null,
-            "amount": AccountsArea.number(try DecimalJS.from(try row.text("amount")).toNumber),
+            "amount": AccountsArea.number(try PrecisionDecimal.from(try row.text("amount")).toNumber),
             "amount_paid": AccountsArea.number(
-                try DecimalJS.from(try row.text("amount_paid")).toNumber),
+                try PrecisionDecimal.from(try row.text("amount_paid")).toNumber),
             "note": try row.optionalText("note").map(JSONValue.string) ?? .null,
             "is_settled": .bool(try row.bool("is_settled")),
             "created_at": .string(try row.instant("created_at").text),
@@ -40,7 +40,7 @@ enum SplitsArea {
         .object([
             "id": .int(try row.integerId("id")),
             "split_id": .int(try row.integerId("split_id")),
-            "amount": AccountsArea.number(try DecimalJS.from(try row.text("amount")).toNumber),
+            "amount": AccountsArea.number(try PrecisionDecimal.from(try row.text("amount")).toNumber),
             "paid_at": .string(try row.text("paid_at")),
             "note": try row.optionalText("note").map(JSONValue.string) ?? .null,
             "created_at": .string(try row.instant("created_at").text),
@@ -88,7 +88,7 @@ enum SplitsArea {
     /// `?currency=` for the converted owed figures; EUR when absent.
     static func owedCurrency(_ request: InProcessRequest) throws -> String {
         guard let raw = request.query("currency"), !raw.isEmpty else { return "EUR" }
-        let code = JavaScriptWhitespace.trim(raw.uppercased())
+        let code = TextWhitespace.trim(raw.uppercased())
         guard AccountsArea.isCurrencyCode(code) else {
             throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
         }
@@ -118,7 +118,7 @@ enum SplitsArea {
     /// `lockAndGetTotals`: the transaction's absolute amount and its current split sum.
     static func splitTotals(
         _ session: BackendSession, _ transaction: TransactionID
-    ) throws -> (total: DecimalJS, splits: DecimalJS)? {
+    ) throws -> (total: PrecisionDecimal, splits: PrecisionDecimal)? {
         guard
             try session.row("SELECT id FROM transactions WHERE id = ?", [.integer(Int64(transaction.rawValue))]) != nil
         else { return nil }
@@ -135,20 +135,20 @@ enum SplitsArea {
                 [.integer(Int64(transaction.rawValue))])
         else { throw SQLRowDecodingError(column: "transactions", problem: "split totals returned no row") }
         return (
-            try DecimalJS.from(try row.text("transaction_total")),
-            try DecimalJS.from(try row.text("current_split_total"))
+            try PrecisionDecimal.from(try row.text("transaction_total")),
+            try PrecisionDecimal.from(try row.text("current_split_total"))
         )
     }
 
     /// A split or payment amount in its stored form: `vision_numeric(?, 18, 4)` rounds half away
     /// from zero, so the checks compare what the INSERT will write (Astra report 4, findings 9
     /// and 10). Swift only: the TypeScript checks a half-even rounding.
-    static func storedAmount(_ value: Double) throws -> DecimalJS {
-        try DecimalJS.from(SQLArguments.javaScriptText(value)).toDecimalPlaces(4, .halfUp)
+    static func storedAmount(_ value: Double) throws -> PrecisionDecimal {
+        try PrecisionDecimal.from(SQLArguments.javaScriptText(value)).toDecimalPlaces(4, .halfUp)
     }
 
     /// `validateSplitAllocation` at the NUMERIC(18,4) storage precision.
-    static func validateAllocation(new: DecimalJS, transactionTotal: DecimalJS, currentSplitTotal: DecimalJS) throws {
+    static func validateAllocation(new: PrecisionDecimal, transactionTotal: PrecisionDecimal, currentSplitTotal: PrecisionDecimal) throws {
         guard new.gt(.zero) else { throw BackendHTTPError.validation("Split amount must be a positive number") }
         let projected = currentSplitTotal.plus(new).toDecimalPlaces(4)
         if projected.gt(transactionTotal.toDecimalPlaces(4)) {
@@ -192,8 +192,8 @@ enum SplitsArea {
         let recipientId: RecipientID
         let name: String
         let currency: String
-        let totalOwed: DecimalJS
-        let totalPaid: DecimalJS
+        let totalOwed: PrecisionDecimal
+        let totalPaid: PrecisionDecimal
         let splitCount: Int
     }
 
@@ -221,15 +221,15 @@ enum SplitsArea {
                 recipientId: RecipientID(rawValue: try row.integerId("recipient_id")),
                 name: try row.text("recipient_name"),
                 currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
-                totalOwed: try DecimalJS.from(try row.text("total_owed")),
-                totalPaid: try DecimalJS.from(try row.text("total_paid")),
+                totalOwed: try PrecisionDecimal.from(try row.text("total_owed")),
+                totalPaid: try PrecisionDecimal.from(try row.text("total_paid")),
                 splitCount: Int(try row.text("split_count")) ?? 0)
         }
         let rates = try AccountsArea.latestRatesToEur(session)
         struct Entry {
             var name = ""
-            var owed: [DecimalJS] = []
-            var paid: [DecimalJS] = []
+            var owed: [PrecisionDecimal] = []
+            var paid: [PrecisionDecimal] = []
             var splitCount = 0
             var unconvertedCount = 0
             var unconvertedCurrencies: Set<String> = []
@@ -260,14 +260,14 @@ enum SplitsArea {
         var projected: [(recipientId: RecipientID, fields: [String: JSONValue], remaining: Double)] = []
         for (offset, id) in order.enumerated() {
             let entry = recipients[offset]
-            let exactOwed = entry.owed.reduce(DecimalJS.zero) { $0.plus($1) }
-            let exactPaid = entry.paid.reduce(DecimalJS.zero) { $0.plus($1) }
+            let exactOwed = entry.owed.reduce(PrecisionDecimal.zero) { $0.plus($1) }
+            let exactPaid = entry.paid.reduce(PrecisionDecimal.zero) { $0.plus($1) }
             let totalOwed = DecimalMoney.roundToCents(exactOwed).toNumber
             let totalPaid = DecimalMoney.roundToCents(exactPaid).toNumber
             // Subtract the exact sums, then round once, as the recipient detail does: rounding
             // each side first could hide a recipient who still owes a cent (Astra report 4,
             // finding 11, Tor's choice). Swift only.
-            let remaining = DecimalMoney.roundToCents(DecimalJS.max(.zero, exactOwed.minus(exactPaid))).toNumber
+            let remaining = DecimalMoney.roundToCents(PrecisionDecimal.max(.zero, exactOwed.minus(exactPaid))).toNumber
             guard remaining > 0 else { continue }
             projected.append((
                 id,
@@ -314,8 +314,8 @@ enum SplitsArea {
             ]) { _, new in new }
         }
         let remaining = DecimalMoney.roundToCents(
-            try sorted.map { try DecimalJS.from(SQLArguments.javaScriptText($0.element.remaining)) }
-                .reduce(DecimalJS.zero) { $0.plus($1) })
+            try sorted.map { try PrecisionDecimal.from(SQLArguments.javaScriptText($0.element.remaining)) }
+                .reduce(PrecisionDecimal.zero) { $0.plus($1) })
         let summary = JSONValue.object([
             "currency": .string(target), "remaining": AccountsArea.number(remaining.toNumber),
             "unconverted_count": .int(allUnconvertedCount),
@@ -339,12 +339,12 @@ enum SplitsArea {
             """,
             [.integer(Int64(recipient.rawValue))])
         let rates = try AccountsArea.latestRatesToEur(session)
-        var amounts: [DecimalJS] = []
+        var amounts: [PrecisionDecimal] = []
         var unconvertedCount = 0
         var unconvertedCurrencies: Set<String> = []
         for row in rows {
             let from = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
-            let remaining = try DecimalJS.from(try row.text("remaining"))
+            let remaining = try PrecisionDecimal.from(try row.text("remaining"))
             let count = Int(try row.int64("split_count"))
             if let converted = try AccountsArea.convert(remaining, from: from, to: target, rates: rates) {
                 amounts.append(converted)
@@ -353,7 +353,7 @@ enum SplitsArea {
                 unconvertedCurrencies.insert(from)
             }
         }
-        let remaining = DecimalMoney.roundToCents(amounts.reduce(DecimalJS.zero) { $0.plus($1) })
+        let remaining = DecimalMoney.roundToCents(amounts.reduce(PrecisionDecimal.zero) { $0.plus($1) })
         return .object([
             "currency": .string(target), "remaining": AccountsArea.number(remaining.toNumber),
             "unconverted_count": .int(unconvertedCount),
@@ -392,19 +392,19 @@ enum SplitsArea {
             arguments)
         return try rows.map { row in
             var fields = try splitFields(row)
-            let owed = try DecimalJS.from(try row.text("amount"))
-            let paidAmount = try DecimalJS.from(try row.text("amount_paid"))
+            let owed = try PrecisionDecimal.from(try row.text("amount"))
+            let paidAmount = try PrecisionDecimal.from(try row.text("amount_paid"))
             let remaining = owed.minus(paidAmount)
             fields["transaction_date"] = .string(try row.text("transaction_date"))
             fields["transaction_memo"] = try row.optionalText("transaction_memo").map(JSONValue.string) ?? .null
             fields["transaction_amount"] = AccountsArea.number(
-                try DecimalJS.from(try row.text("transaction_amount")).toNumber)
+                try PrecisionDecimal.from(try row.text("transaction_amount")).toNumber)
             fields["transaction_currency"] = .string(try row.text("transaction_currency"))
             fields["bank_account"] = try row.optionalText("bank_account").map(JSONValue.string) ?? .null
             fields["transaction_recipient_name"] =
                 try row.optionalText("transaction_recipient_name").map(JSONValue.string) ?? .null
             fields["remaining"] = AccountsArea.number(
-                DecimalMoney.roundToCents(remaining.lt(.zero) ? DecimalJS.zero : remaining).toNumber)
+                DecimalMoney.roundToCents(remaining.lt(.zero) ? PrecisionDecimal.zero : remaining).toNumber)
             return fields
         }
     }
@@ -577,7 +577,7 @@ enum SplitsArea {
                 TransactionExportArea.escape(try row.optionalText("memo")),
                 TransactionExportArea.escape(
                     SQLArguments.javaScriptText(
-                        try DecimalJS.from(try row.text("amount")).toNumber)),
+                        try PrecisionDecimal.from(try row.text("amount")).toNumber)),
                 TransactionExportArea.escape(try row.optionalText("currency")),
                 TransactionExportArea.escape(try row.optionalText("balance")),
                 TransactionExportArea.escape(try row.optionalText("category_name")),
@@ -714,7 +714,7 @@ enum SplitsArea {
                     throw BackendHTTPError.validation("Split amount must be a positive number")
                 }
             }
-            let sum = try splits.reduce(DecimalJS.zero) {
+            let sum = try splits.reduce(PrecisionDecimal.zero) {
                 $0.plus(try storedAmount($1.amount))
             }
             try validateAllocation(new: sum, transactionTotal: totals.total, currentSplitTotal: totals.splits)
@@ -835,7 +835,7 @@ enum SplitsArea {
                 // `computeBulkSplitAmount`: half or the whole absolute total, on cents.
                 let share = DecimalMoney.roundToCents(
                     // lint:allow string-literal-compare the two bulk preset labels of lib/calculations/splits.ts
-                    mode == "full" ? totals.total.abs : try totals.total.abs.dividedBy(DecimalJS.from("2")))
+                    mode == "full" ? totals.total.abs : try totals.total.abs.dividedBy(PrecisionDecimal.from("2")))
                 if share.isZero || !share.toNumber.isFinite {
                     skippedZero += 1
                     continue
@@ -896,8 +896,8 @@ enum SplitsArea {
             let paidRow = try session.row(
                 "SELECT COALESCE(dec_sum(amount), '0') AS paid FROM split_payments WHERE split_id = ?",
                 [.integer(Int64(id.rawValue))])
-            let alreadyPaid = try DecimalJS.from(try (paidRow?.text("paid")) ?? "0")
-            if alreadyPaid.plus(exactAmount).gt(try DecimalJS.from(try split.text("amount")).toDecimalPlaces(4)) {
+            let alreadyPaid = try PrecisionDecimal.from(try (paidRow?.text("paid")) ?? "0")
+            if alreadyPaid.plus(exactAmount).gt(try PrecisionDecimal.from(try split.text("amount")).toDecimalPlaces(4)) {
                 throw BackendHTTPError.validation("Payment would exceed split outstanding balance")
             }
             let paidDay = paidAt ?? session.today()

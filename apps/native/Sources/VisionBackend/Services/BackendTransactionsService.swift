@@ -41,7 +41,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             list.filters.recipientId = recipientId
             list.filters.active = true
             list.uncategorised = true
-            list.limit = JavaScriptInteger(value: 1)
+            list.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).total
         }
@@ -278,7 +278,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         }
         if let tags = query.filters.tags {
             let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
-                .map { JavaScriptWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
             filters.tagSlugs = slugs.isEmpty ? nil : slugs
         }
         var list = TransactionsArea.ListQuery()
@@ -287,8 +287,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         list.sortDir = query.sort.map { $0.ascending ? "asc" : "desc" }
         list.includeBalance = true
         list.uncategorised = query.filters.uncategorised
-        list.limit = JavaScriptInteger(value: Double(query.pageSize))
-        list.offset = JavaScriptInteger(value: Double(offset))
+        list.limit = IntegralDouble(value: Double(query.pageSize))
+        list.offset = IntegralDouble(value: Double(offset))
         if list.uncategorised {
             list.filters.categoryId = nil
             list.filters.categoryIds = nil

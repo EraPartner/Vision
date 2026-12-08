@@ -221,8 +221,8 @@ enum RecipientsArea {
     // MARK: - GET /api/recipients
 
     struct ListFilters: Sendable {
-        var limit: JavaScriptInteger
-        var offset: JavaScriptInteger
+        var limit: IntegralDouble
+        var offset: IntegralDouble
         var name: String?
         var search: String?
         var sortBy: String?
@@ -447,7 +447,7 @@ enum RecipientsArea {
     /// an empty category or note filled, never overwritten (finding 53).
     static func create(_ session: BackendSession, _ input: CreateInput) throws -> HandlerResult {
         let name = input.name
-        let upperName = JavaScriptWhitespace.trim(name.uppercased())
+        let upperName = TextWhitespace.trim(name.uppercased())
         let normalized = RecipientText.normalizeForMatching(name)
         try assertNotSystem(name)
         let category = input.defaultCategoryId
@@ -474,7 +474,7 @@ enum RecipientsArea {
                 if let category, let category, recipient.defaultCategoryId == nil {
                     changes.append(("default_category_id", category.sqlValue))
                 }
-                if let notes, let notes, JavaScriptWhitespace.trim(recipient.notes ?? "").isEmpty {
+                if let notes, let notes, TextWhitespace.trim(recipient.notes ?? "").isEmpty {
                     changes.append(("notes", .text(notes)))
                 }
             }
@@ -545,7 +545,7 @@ enum RecipientsArea {
         var changes: [(String, SQLValue)] = []
         if let name = patch.name {
             try assertNotSystem(name)
-            changes.append(("name", .text(JavaScriptWhitespace.trim(name.uppercased()))))
+            changes.append(("name", .text(TextWhitespace.trim(name.uppercased()))))
             changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
         }
         if let category = patch.defaultCategoryId {
@@ -560,7 +560,7 @@ enum RecipientsArea {
         var changes: [(String, SQLValue)] = []
         if case .string(let name)? = body["name"] {
             try assertNotSystem(name)
-            changes.append(("name", .text(JavaScriptWhitespace.trim(name.uppercased()))))
+            changes.append(("name", .text(TextWhitespace.trim(name.uppercased()))))
             changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
         }
         if let category = body["default_category_id"] { changes.append(("default_category_id", sqlValue(category))) }

@@ -92,7 +92,7 @@ extension AggregationsArea {
                     firstSeen: row.firstSeen, lastSeen: row.lastSeen)
             }
             var seen = recipientAgg[rid]!  // lint:allow force-unwrap seeded in the nil check above
-            seen.totalSpend = try DecimalJS(seen.totalSpend).plus(DecimalJS(eur)).toNumber
+            seen.totalSpend = try PrecisionDecimal(seen.totalSpend).plus(PrecisionDecimal(eur)).toNumber
             seen.transactionCount += Double(row.count)
             if let firstSeen = row.firstSeen, firstSeen < (seen.firstSeen ?? "") || seen.firstSeen == nil {
                 seen.firstSeen = firstSeen
@@ -150,7 +150,7 @@ extension AggregationsArea {
         let momConverted = try convert(
             session, rows: try momRows.map { row in
                 ConvertibleRow(
-                    amount: (try? DecimalJS.from(try row.text("abs_amount")).toNumber) ?? 0,
+                    amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
                     currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                     date: String(try row.text("date").prefix(10)),
                     count: 1,
@@ -187,9 +187,9 @@ extension AggregationsArea {
             }
             var agg = momAgg[rid]!  // lint:allow force-unwrap seeded in the nil check above
             if row.period == currentPeriod {
-                agg.current = try DecimalJS(agg.current).plus(DecimalJS(eur)).toNumber
+                agg.current = try PrecisionDecimal(agg.current).plus(PrecisionDecimal(eur)).toNumber
             } else if row.period == prevPeriod {
-                agg.previous = try DecimalJS(agg.previous).plus(DecimalJS(eur)).toNumber
+                agg.previous = try PrecisionDecimal(agg.previous).plus(PrecisionDecimal(eur)).toNumber
             }
             momAgg[rid] = agg
         }
@@ -227,7 +227,7 @@ extension AggregationsArea {
     /// One grouped merchant row of the insights queries.
     private static func merchantRow(_ row: SQLRow) throws -> ConvertibleRow {
         var convertible = ConvertibleRow(
-            amount: (try? DecimalJS.from(try row.text("total_abs_amount")).toNumber) ?? 0,
+            amount: (try? PrecisionDecimal.from(try row.text("total_abs_amount")).toNumber) ?? 0,
             currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
             date: String(try row.text("date").prefix(10)),
             count: Int(Double((try? row.int64("tx_count")) ?? 0)),
@@ -289,7 +289,7 @@ extension AggregationsArea {
             let converted = try convert(
                 session, rows: try rows.map { row in
                     ConvertibleRow(
-                        amount: (try? DecimalJS.from(try row.text("abs_amount")).toNumber) ?? 0,
+                        amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
                         currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                         date: String(try row.text("date").prefix(10)),
                         count: Int(Double((try? row.int64("cnt")) ?? 0)),
@@ -312,7 +312,7 @@ extension AggregationsArea {
                 let rid = row.entityId
                 if byYear[year]?[rid] == nil { order[year, default: []].append(rid) }
                 var recipient = byYear[year]?[rid] ?? YearRecipient(recipientId: rid, name: row.label)
-                recipient.totalSpend = try DecimalJS(recipient.totalSpend).plus(DecimalJS(abs(eur))).toNumber
+                recipient.totalSpend = try PrecisionDecimal(recipient.totalSpend).plus(PrecisionDecimal(abs(eur))).toNumber
                 recipient.transactionCount += Double(row.count)
                 byYear[year, default: [:]][rid] = recipient
             }
@@ -357,7 +357,7 @@ extension AggregationsArea {
         var tally = UnconvertedTally()
         for row in rows {
             if row.usedFallbackRate, row.amountEur != nil {
-                let code = JavaScriptWhitespace.trim(row.currency.uppercased())
+                let code = TextWhitespace.trim(row.currency.uppercased())
                 if !code.isEmpty { fellBack.insert(code) }
             }
             if row.amountEur == nil { tally.note(row.currency, row.count) }
@@ -493,7 +493,7 @@ extension AggregationsArea {
             let converted = try convert(
                 session, rows: try rows.map { row in
                     ConvertibleRow(
-                        amount: (try? DecimalJS.from(try row.text("abs_amount")).toNumber) ?? 0,
+                        amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
                         currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                         date: String(try row.text("date").prefix(10)),
                         count: Int(Double((try? row.int64("cnt")) ?? 0)),
@@ -581,7 +581,7 @@ extension AggregationsArea {
             let converted = try convert(
                 session, rows: try rows.map { row in
                     ConvertibleRow(
-                        amount: (try? DecimalJS.from(try row.text("abs_amount")).toNumber) ?? 0,
+                        amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
                         currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                         date: String(try row.text("date").prefix(10)),
                         count: Int(Double((try? row.int64("cnt")) ?? 0)),
@@ -723,7 +723,7 @@ extension AggregationsArea {
                 let currency = AccountsArea.storedCurrencyCode(try row.text("currency"))
                 let date = String(try row.text("date").prefix(10))
                 func amount(_ column: String) -> Double {
-                    (try? DecimalJS.from(try? row.optionalText(column)).toNumber) ?? 0
+                    (try? PrecisionDecimal.from(try? row.optionalText(column)).toNumber) ?? 0
                 }
                 func leg(_ column: String, _ legName: String, legCount: Int = 0) {
                     legs.append(ConvertibleRow(

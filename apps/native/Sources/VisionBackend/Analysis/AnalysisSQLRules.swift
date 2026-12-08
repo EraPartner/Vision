@@ -84,7 +84,7 @@ enum AnalysisSQLRules {
     /// `\s` of a JavaScript regular expression, which is also what `trim` removes.
     static func isSpace(_ u: UInt16) -> Bool {
         guard let scalar = Unicode.Scalar(u) else { return false }
-        return JavaScriptWhitespace.contains(scalar)
+        return TextWhitespace.contains(scalar)
     }
 
     static func isIdentifierStart(_ u: UInt16) -> Bool { isWord(u) && !(u >= 0x30 && u <= 0x39) }
@@ -224,7 +224,7 @@ enum AnalysisSQLRules {
 
     /// `checkAnalysisSql`. `sql` is nil when the caller's value is not a string.
     static func check(_ sql: String?, datasetIds: [String]) throws -> Checked {
-        guard let sql, !JavaScriptWhitespace.trim(sql).isEmpty else { throw Violation(message: "SQL is required") }
+        guard let sql, !TextWhitespace.trim(sql).isEmpty else { throw Violation(message: "SQL is required") }
         if sql.utf8.count > maxBytes { throw Violation(message: "SQL exceeds the 100 KB limit") }
         let maskedUnits = mask(Array(sql.utf16))
         let trimmed = withoutFinalSemicolon(maskedUnits)
@@ -332,7 +332,7 @@ enum AnalysisSQLRules {
                 if let second = namePart(units, at: k) { end = second }
             }
             let kept = units[start..<end].filter { $0 != unit("\"") && !isSpace($0) }
-            names.append(JavaScriptCase.lowercased(text(kept[...])))
+            names.append(UnicodeCase.lowercased(text(kept[...])))
             p = end
         }
         return names
@@ -377,7 +377,7 @@ enum AnalysisSQLRules {
 
     /// `columnKind`: nil for a column SQLite reports without a declared type.
     static func columnKind(column: String, declaredType: String) -> String? {
-        let type = JavaScriptWhitespace.trim(declaredType).uppercased()
+        let type = TextWhitespace.trim(declaredType).uppercased()
         if type.isEmpty { return nil }
         if type == "BOOLEAN" { return "boolean" }
         if type == "BIGINT" { return "bigint" }
@@ -393,7 +393,7 @@ enum AnalysisSQLRules {
 
     /// `storedValueHint`: the alias hint that reads a column's stored value unchanged.
     static func storedValueHint(declaredType: String) -> String {
-        let type = JavaScriptWhitespace.trim(declaredType).uppercased()
+        let type = TextWhitespace.trim(declaredType).uppercased()
         if type == "BOOLEAN" || type.contains("INT") { return "::bigint" }
         if ["DATE_TEXT", "TIMESTAMPTZ_TEXT", "JSON_TEXT", "JSONB_TEXT", "TEXT_ARRAY"].contains(type) { return "::text" }
         return ""
@@ -418,8 +418,8 @@ enum AnalysisSQLRules {
     }
 }
 
-/// `String.prototype.toLowerCase`: the Unicode default mapping, with the final-sigma rule.
-enum JavaScriptCase {
+/// Unicode default case mapping of whole strings; lowercasing applies the final-sigma rule.
+enum UnicodeCase {
     static func lowercased(_ text: String) -> String {
         let scalars = Array(text.unicodeScalars)
         if scalars.allSatisfy(\.isASCII) { return text.lowercased() }
@@ -434,7 +434,7 @@ enum JavaScriptCase {
         return out
     }
 
-    /// `String.prototype.toUpperCase`: the Unicode default mapping.
+    /// The Unicode default uppercase mapping.
     static func uppercased(_ text: String) -> String {
         text.unicodeScalars.allSatisfy(\.isASCII)
             ? text.uppercased() : text.unicodeScalars.map(\.properties.uppercaseMapping).joined()

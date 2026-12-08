@@ -42,7 +42,7 @@ enum ResearchForecastArea {
         let requestedHorizon = fields["horizon_months"]?.javaScriptNumber
         let horizon =
             (requestedHorizon ?? .nan).isFinite
-            ? TaxMath.min(600, TaxMath.max(1, JavaScriptNumber.round(requestedHorizon ?? 120)))
+            ? TaxMath.min(600, TaxMath.max(1, NumberText.round(requestedHorizon ?? 120)))
             : 120
         var schedule: [Double]? = nil
         if let raw = fields["monthly_contribution_schedule"], raw != .null {
@@ -102,7 +102,7 @@ enum ResearchForecastArea {
     /// `runPortfolioForecast` with its default dependencies: the portfolio summary, the value
     /// snapshots, the aggregator's forward view and today, in the app timezone.
     static func run(_ input: Input, stack: ResearchStack) async throws -> JSObject {
-        let currency = JavaScriptCase.uppercased(input.currency ?? "EUR")
+        let currency = UnicodeCase.uppercased(input.currency ?? "EUR")
         let projectionInput = PortfolioProjection.Input(
             horizonMonths: number(input.horizonMonths),
             monthlyContribution: number(input.monthlyContribution),
@@ -160,7 +160,7 @@ enum ResearchForecastArea {
             for holding in summary.holdings where holding.currentValue > 0 {
                 guard let symbol = holding.symbol, !symbol.isEmpty,
                     PortfolioProjection.forwardEligible.contains(
-                        JavaScriptCase.lowercased(holding.assetClass ?? ""))
+                        UnicodeCase.lowercased(holding.assetClass ?? ""))
                 else { continue }
                 guard providerData[symbol] == nil else { continue }
                 func data(_ result: ResearchStack.FetchResult?) -> JSObject? {

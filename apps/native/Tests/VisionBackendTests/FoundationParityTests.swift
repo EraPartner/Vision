@@ -28,20 +28,20 @@ import VisionNativeCore
         func number(_ index: Int) -> Double { op.count > index ? op[index].javaScriptNumber : .nan }
         func integer(_ index: Int) -> Int { Int(number(index)) }
         func numbers(from index: Int) -> [Double] { op.dropFirst(index).map(\.javaScriptNumber) }
-        func rendered(_ value: Double) -> JSValue { .string(JavaScriptNumber.text(value)) }
+        func rendered(_ value: Double) -> JSValue { .string(NumberText.text(value)) }
         func zone(_ index: Int) throws -> AppTimeZone { try AppTimeZone(identifier: text(index)) }
         let name = text(0)
         switch name {
-        case "toFixed": return .string(JavaScriptNumber.toFixed(number(1), integer(2)))
-        case "toPrecision": return .string(JavaScriptNumber.toPrecision(number(1), integer(2)))
-        case "round": return rendered(JavaScriptNumber.round(number(1)))
-        case "roundMoney": return rendered(DecimalMoney.roundMoney(try DecimalJS.from(text(1)), places: integer(2)))
-        case "roundToCents": return .string(DecimalMoney.roundToCents(try DecimalJS.from(text(1))).toFixed)
+        case "toFixed": return .string(NumberText.toFixed(number(1), integer(2)))
+        case "toPrecision": return .string(NumberText.toPrecision(number(1), integer(2)))
+        case "round": return rendered(NumberText.round(number(1)))
+        case "roundMoney": return rendered(DecimalMoney.roundMoney(try PrecisionDecimal.from(text(1)), places: integer(2)))
+        case "roundToCents": return .string(DecimalMoney.roundToCents(try PrecisionDecimal.from(text(1))).toFixed)
         case "addAll":
-            return .string(DecimalMoney.addAll(try op.indices.dropFirst().map { try DecimalJS.from(text($0)) }).toFixed)
+            return .string(DecimalMoney.addAll(try op.indices.dropFirst().map { try PrecisionDecimal.from(text($0)) }).toFixed)
         case "decimalToFixed":
-            return .string(try DecimalJS(text(1)).toFixed(integer(2), op[3] == .string("up") ? .halfUp : .halfEven))
-        case "isInteger": return .bool(try DecimalJS(text(1)).isInteger)
+            return .string(try PrecisionDecimal(text(1)).toFixed(integer(2), op[3] == .string("up") ? .halfUp : .halfEven))
+        case "isInteger": return .bool(try PrecisionDecimal(text(1)).isInteger)
         case "numericColumn":
             return try DecimalMoney.numericColumn(op[1] == .null ? nil : text(1)).map(rendered) ?? .null
         case "median": return RobustStatistics.median(numbers(from: 1)).map(rendered) ?? .null
@@ -116,8 +116,8 @@ import VisionNativeCore
     }
 
     @Test func mixedCurrenciesAreRefused() throws {
-        let euros = MoneyAmount(amount: try DecimalJS("1.10"), currency: .eur)
-        let dollars = MoneyAmount(amount: try DecimalJS("2"), currency: try CurrencyCode(validating: "USD"))
+        let euros = MoneyAmount(amount: try PrecisionDecimal("1.10"), currency: .eur)
+        let dollars = MoneyAmount(amount: try PrecisionDecimal("2"), currency: try CurrencyCode(validating: "USD"))
         #expect(try euros.adding(euros).amount.toFixed == "2.2")
         #expect(throws: CurrencyMismatchError(expected: .eur, actual: dollars.currency)) { try euros.adding(dollars) }
         #expect(try MoneyAmount.sum([], in: .eur).amount.isZero)

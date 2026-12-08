@@ -68,7 +68,7 @@ enum IbkrFundingHistory {
             guard value.utf16.count <= 10_000,
                 !value.unicodeScalars.contains(where: { $0.value < 32 && ![9, 10, 13].contains($0.value) })
             else { throw fail("contains an unsupported literal value") }
-            return JavaScriptWhitespace.trim(value)
+            return TextWhitespace.trim(value)
         }
     }
 
@@ -118,8 +118,8 @@ enum IbkrFundingHistory {
             guard whole.count == 1 || whole.first != 0x30 else { throw shape }
         }
         guard IbkrFundingFacts.fundingCurrencies.contains(currency) else { throw shape }
-        let amount = try DecimalJS(String(decoding: digits.filter { $0 != 0x2C }, as: UTF16.self))
-        guard amount.gt(.zero), !amount.gt(try DecimalJS("999999999999")) else {
+        let amount = try PrecisionDecimal(String(decoding: digits.filter { $0 != 0x2C }, as: UTF16.self))
+        guard amount.gt(.zero), !amount.gt(try PrecisionDecimal("999999999999")) else {
             throw fail("contains an unsupported funding amount")
         }
         return (currency, amount.toFixed)
@@ -188,7 +188,7 @@ enum IbkrFundingHistory {
                 let blank = cells.allSatisfy { cell in
                     switch cell {
                     case nil: return true
-                    case .text(let value): return JavaScriptWhitespace.trim(value).isEmpty
+                    case .text(let value): return TextWhitespace.trim(value).isEmpty
                     default: return false
                     }
                 }
@@ -217,7 +217,7 @@ enum IbkrFundingHistory {
                     units[8] * 10 + units[9])
                 parsed.rows.append(
                     ParsedPortfolioRow(
-                        day: day, typeRaw: source.name, amount: JavaScriptNumber.fromString(facts.amount),
+                        day: day, typeRaw: source.name, amount: NumberText.fromString(facts.amount),
                         currency: facts.currency,
                         note: "IBKR \(facts.deposit ? "deposit" : "withdrawal") (\(facts.method), \(facts.status))"
                             + (facts.institution.map { " — \($0)" } ?? ""),

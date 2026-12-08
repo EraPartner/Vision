@@ -174,7 +174,7 @@ enum AiChatTools {
     private static func validatedId(_ value: JSValue?) -> Int? {
         switch value {
         case .string(let text):
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             guard !trimmed.isEmpty, trimmed.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
             return Int(trimmed)
         case .number(let number):
@@ -248,7 +248,7 @@ enum AiChatTools {
         case .object(let object):
             return object
         case .string(let text):
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             guard !trimmed.isEmpty else { return JSObject() }
             guard let parsed = JSValue.parse(trimmed) else {
                 throw ToolValidationError(

@@ -145,7 +145,7 @@ enum PortfolioTransactionsArea {
                 issues.append("\(field): \(field) must be a number")
                 return nil
             }
-            let parsed = JavaScriptNumber.fromString(text)
+            let parsed = NumberText.fromString(text)
             guard parsed.isFinite else {
                 issues.append("\(field): \(field) must be a finite number")
                 return nil
@@ -345,12 +345,12 @@ extension PortfolioTransactionsArea {
     static let epsilon = 1e-8
 
     /// Decimal helpers on the money shift the rules engine uses.
-    static func decimal(_ value: Double) -> DecimalJS { (try? DecimalJS(value)) ?? .zero }
-    static func decimalText(_ value: JSValue?) -> DecimalJS {
+    static func decimal(_ value: Double) -> PrecisionDecimal { (try? PrecisionDecimal(value)) ?? .zero }
+    static func decimalText(_ value: JSValue?) -> PrecisionDecimal {
         guard let value, value != .null else { return .zero }
         switch value {
         case .number(let number): return decimal(number)
-        case .string(let text): return (try? DecimalJS(text)) ?? .zero
+        case .string(let text): return (try? PrecisionDecimal(text)) ?? .zero
         default: return .zero
         }
     }
@@ -488,7 +488,7 @@ extension PortfolioTransactionsArea {
 
     /// `replayUnits`: the engine's unit walk over a history.
     static func replayUnits(_ rows: [PortfolioCore.Txn]) -> Double {
-        var net = DecimalJS.zero
+        var net = PrecisionDecimal.zero
         for row in rows {
             let units = row.units.decimal
             switch row.kind {
@@ -497,7 +497,7 @@ extension PortfolioTransactionsArea {
             case .transferOut, .assetFee, .unitReversal:
                 net = net.minus(units)
             case .sell:
-                net = DecimalJS.max(DecimalJS.zero, net.minus(units))
+                net = PrecisionDecimal.max(PrecisionDecimal.zero, net.minus(units))
             case .split where units.gt(.zero) && net.gt(.zero):
                 net = units
             default:
@@ -860,7 +860,7 @@ extension PortfolioTransactionsArea {
             """,
             [.text(code), .text(date), .text(date)]
         ) else { return nil }
-        let rate = JavaScriptNumber.fromString(try row.text("rate_to_eur"))
+        let rate = NumberText.fromString(try row.text("rate_to_eur"))
         return rate.isFinite ? rate : nil
     }
 
@@ -1849,7 +1849,7 @@ extension PortfolioTransactionsArea {
                 investment, beforeRows.map { $0.txn(fxMultiplier: nil) }, opts: options).core
             let after = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                 investment, afterRows.map { $0.txn(fxMultiplier: nil) }, opts: options).core
-            func drifted(_ afterValue: DecimalJS, _ beforeValue: DecimalJS, _ field: String) throws {
+            func drifted(_ afterValue: PrecisionDecimal, _ beforeValue: PrecisionDecimal, _ field: String) throws {
                 if afterValue.minus(beforeValue).abs.gt(epsilonDecimal) {
                     throw BackendHTTPError.validation(
                         "re-tag would change \(field) for investment \(investmentId)"
@@ -1895,7 +1895,7 @@ extension PortfolioTransactionsArea {
                 let afterTarget = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                     investment, withTargetFx(afterRows), opts: options
                 ).core.converted
-                func driftedConverted(_ afterValue: DecimalJS, _ beforeValue: DecimalJS, _ field: String) throws {
+                func driftedConverted(_ afterValue: PrecisionDecimal, _ beforeValue: PrecisionDecimal, _ field: String) throws {
                     if afterValue.minus(beforeValue).abs.gt(epsilonDecimal) {
                         throw BackendHTTPError.validation(
                             "re-tag would change \(target) \(field) for investment \(investmentId)"

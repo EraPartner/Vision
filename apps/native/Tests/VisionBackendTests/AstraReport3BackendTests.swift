@@ -164,7 +164,7 @@ import VisionNativeCore
         }
         let rates = try await database.run { session in try AccountsArea.latestRatesToEur(session) }
         let expected = try #require(PricesArea.latestConvert(100, "USD", "EUR", rates))
-        let price = JavaScriptNumber.fromString(try #require(stored))
+        let price = NumberText.fromString(try #require(stored))
         #expect(abs(price - expected) < 0.000001)
         #expect(price > 50)
     }

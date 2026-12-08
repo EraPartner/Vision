@@ -93,13 +93,13 @@ enum MacroCatalog {
     /// `searchCatalog`: the case-insensitive AND-match of the query's terms over each entry's
     /// title, region and keywords.
     static func search(_ provider: String, _ query: String) -> [JSValue] {
-        let q = JavaScriptWhitespace.trim(query)
+        let q = TextWhitespace.trim(query)
         if q.isEmpty { return [] }
-        let terms = JavaScriptCase.lowercased(q)
+        let terms = UnicodeCase.lowercased(q)
             .split(whereSeparator: { $0.isWhitespace }).map(String.init)
         return catalog.filter { entry in
             guard entry.provider == provider else { return false }
-            let hay = JavaScriptCase.lowercased(
+            let hay = UnicodeCase.lowercased(
                 "\(entry.title) \(entry.region) \(entry.keywords.joined(separator: " "))")
             return terms.allSatisfy { hay.contains($0) }
         }.map(item)
@@ -166,14 +166,14 @@ enum MacroCatalog {
         else { return points }
         let parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: last.time / 1000))
         let start = Double(
-            CalendarDays.utc(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
+            CalendarDays.carriedEpochMilliseconds(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
         return points.filter { $0.time >= start }
     }
 
     /// `periodToMs`: the statistical period shapes, at their period starts, in UTC.
     static func periodToMs(_ period: String?) -> Double? {
         guard let period, !period.isEmpty else { return nil }
-        let s = JavaScriptWhitespace.trim(period)
+        let s = TextWhitespace.trim(period)
         let bytes = Array(s.utf8)
         func digits(_ range: Range<Int>) -> Bool {
             range.allSatisfy { (48...57).contains(bytes[$0]) }
@@ -182,7 +182,7 @@ enum MacroCatalog {
             range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) }
         }
         func at(_ year: Int, _ monthIndex: Int, _ day: Int) -> Double {
-            Double(CalendarDays.utc(year: year, monthIndex: monthIndex, day: day))
+            Double(CalendarDays.carriedEpochMilliseconds(year: year, monthIndex: monthIndex, day: day))
         }
         guard bytes.count >= 4, digits(0..<4) else { return Self.parsed(s) }
         let year = number(0..<4)
@@ -220,13 +220,13 @@ enum MacroCatalog {
         let month = Int(String(decoding: bytes[5..<7], as: UTF8.self)) ?? 0
         guard (1...12).contains(month) else { return MarketLookupService.parsedDate(text) }
         if bytes.count == 7 {
-            return Double(CalendarDays.utc(year: year, monthIndex: month - 1, day: 1))
+            return Double(CalendarDays.carriedEpochMilliseconds(year: year, monthIndex: month - 1, day: 1))
         }
         guard bytes[7] == UInt8(ascii: "-"), digits(8..<10) else {
             return MarketLookupService.parsedDate(text)
         }
         let day = Int(String(decoding: bytes[8..<10], as: UTF8.self)) ?? 0
-        return Double(CalendarDays.utc(year: year, monthIndex: month - 1, day: day))
+        return Double(CalendarDays.carriedEpochMilliseconds(year: year, monthIndex: month - 1, day: day))
     }
 
     /// `num` of `httpClient.ts`: null and the empty string answer undefined, anything else

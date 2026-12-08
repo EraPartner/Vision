@@ -1,12 +1,13 @@
 import Foundation
 
-// The rest of `decimal.js` 10.6 that the analysis formula engine reaches: the full text
-// grammar of `new Decimal(text)`, `Decimal.sum`, `pow`, `sqrt` and `toString`.
+// What the analysis formula engine needs beyond the service arithmetic: the full decimal
+// text grammar (with infinities and not-a-number), sums, powers, square roots and the
+// canonical text form.
 
-extension DecimalJS {
+extension PrecisionDecimal {
     /// What `new Decimal(text)` holds.
     enum Parsed: Equatable, Sendable {
-        case finite(DecimalJS)
+        case finite(PrecisionDecimal)
         case infinity(negative: Bool)
         case notANumber
         /// `decimal.js` throws `[DecimalError] Invalid argument`.
@@ -23,11 +24,11 @@ extension DecimalJS {
     var leadingExponent: Int { coefficient.isZero ? 0 : exponent + coefficient.digitCount - 1 }
 
     /// `finalise(x, precision, rounding)`.
-    var roundedToPrecision: DecimalJS { Self.finalised(coefficient, exponent) }
+    var roundedToPrecision: PrecisionDecimal { Self.finalised(coefficient, exponent) }
 
     /// The product with every digit kept (`times` while `external` is off).
-    private func exactTimes(_ other: DecimalJS) -> DecimalJS {
-        DecimalJS(normalizing: coefficient * other.coefficient, exponent: exponent + other.exponent)
+    private func exactTimes(_ other: PrecisionDecimal) -> PrecisionDecimal {
+        PrecisionDecimal(normalizing: coefficient * other.coefficient, exponent: exponent + other.exponent)
     }
 
     // MARK: Text
@@ -128,7 +129,7 @@ extension DecimalJS {
         let leading = exponent - fractionDigits + magnitude.digitCount - 1
         if leading > exponentLimit { return .infinity(negative: negative) }
         if leading < -exponentLimit { return .finite(.zero) }
-        return .finite(DecimalJS(normalizing: negative ? -magnitude : magnitude, exponent: exponent - fractionDigits))
+        return .finite(PrecisionDecimal(normalizing: negative ? -magnitude : magnitude, exponent: exponent - fractionDigits))
     }
 
     /// `parseOther` after its decimal and non-finite cases: a hexadecimal, binary or octal
@@ -176,11 +177,11 @@ extension DecimalJS {
         let halvings = bitsPerDigit * fractionDigits
         var five = ExactInteger.one
         for _ in 0..<halvings { five = five * ExactInteger(5) }
-        var value = DecimalJS(normalizing: (negative ? -mantissa : mantissa) * five, exponent: -halvings)
+        var value = PrecisionDecimal(normalizing: (negative ? -mantissa : mantissa) * five, exponent: -halvings)
         guard binaryExponent != 0 else { return .finite(value) }
         if Swift.abs(binaryExponent) < 54 {
             // `x.times(Math.pow(2, p))` with every digit kept; the factor is the double's text.
-            guard let factor = try? DecimalJS(Foundation.pow(2, Double(binaryExponent))) else { return .invalid }
+            guard let factor = try? PrecisionDecimal(Foundation.pow(2, Double(binaryExponent))) else { return .invalid }
             value = value.exactTimes(factor)
             return .finite(value)
         }
@@ -188,8 +189,8 @@ extension DecimalJS {
         let rangeLimit = 29_000_000_000_000_000
         if binaryExponent > rangeLimit { return .infinity(negative: negative) }
         if binaryExponent < -rangeLimit { return .finite(.zero) }
-        let power = integerPower(DecimalJS(2), Swift.abs(binaryExponent))
-        guard let factor = binaryExponent < 0 ? try? DecimalJS.one.dividedBy(power) : power.roundedToPrecision else {
+        let power = integerPower(PrecisionDecimal(2), Swift.abs(binaryExponent))
+        guard let factor = binaryExponent < 0 ? try? PrecisionDecimal.one.dividedBy(power) : power.roundedToPrecision else {
             return .invalid
         }
         return .finite(value.times(factor))
@@ -210,7 +211,7 @@ extension DecimalJS {
     // MARK: Sums and order
 
     /// `Decimal.sum(...values)`: added with every digit kept, rounded once.
-    static func sum(_ values: [DecimalJS]) -> DecimalJS {
+    static func sum(_ values: [PrecisionDecimal]) -> PrecisionDecimal {
         guard let first = values.first else { return .zero }
         var coefficient = first.coefficient
         var exponent = first.exponent
@@ -223,14 +224,14 @@ extension DecimalJS {
         return finalised(coefficient, exponent)
     }
 
-    static func min(_ a: DecimalJS, _ b: DecimalJS) -> DecimalJS { a.gt(b) ? b : a }
+    static func min(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.gt(b) ? b : a }
 
     // MARK: Powers
 
     /// `truncate(x.d, words)`: `decimal.js` holds digits in words of seven, aligned to the
     /// decimal point, and drops the words past `words`. Returns the kept value unnormalized,
     /// whether anything was dropped, and whether the last kept word is zero.
-    private static func truncated(_ value: DecimalJS, words: Int) -> (
+    private static func truncated(_ value: PrecisionDecimal, words: Int) -> (
         coefficient: ExactInteger, exponent: Int, dropped: Bool, lastWordZero: Bool
     ) {
         let wordDigits = 7
@@ -248,10 +249,10 @@ extension DecimalJS {
 
     /// `intPow(Ctor, x, n, precision)`: exponentiation by squaring on truncated words. The
     /// result is not rounded to the precision.
-    static func integerPower(_ base: DecimalJS, _ power: Int) -> DecimalJS {
+    static func integerPower(_ base: PrecisionDecimal, _ power: Int) -> PrecisionDecimal {
         // `Math.ceil(pr / LOG_BASE + 4)` words.
         let words = (precision + 6) / 7 + 4
-        var result = DecimalJS.one
+        var result = PrecisionDecimal.one
         var square = base
         var remaining = power
         while true {
@@ -263,28 +264,28 @@ extension DecimalJS {
                     // if it is zero."
                     let sticky = product.dropped && product.lastWordZero
                     let unit = product.coefficient.signum < 0 ? -ExactInteger.one : ExactInteger.one
-                    return DecimalJS(
+                    return PrecisionDecimal(
                         normalizing: sticky ? product.coefficient + unit : product.coefficient,
                         exponent: product.exponent)
                 }
-                result = DecimalJS(normalizing: product.coefficient, exponent: product.exponent)
+                result = PrecisionDecimal(normalizing: product.coefficient, exponent: product.exponent)
             } else {
                 remaining /= 2
                 if remaining == 0 { return result }
             }
             let squared = truncated(square.exactTimes(square), words: words)
-            square = DecimalJS(normalizing: squared.coefficient, exponent: squared.exponent)
+            square = PrecisionDecimal(normalizing: squared.coefficient, exponent: squared.exponent)
         }
     }
 
     /// `pow(y)` for the cases the ported callers reach: any base with a whole exponent, or a
     /// positive base with any exponent. Anything else (`NaN` or an infinity in `decimal.js`)
     /// throws.
-    func pow(_ power: DecimalJS) throws -> DecimalJS {
+    func pow(_ power: PrecisionDecimal) throws -> PrecisionDecimal {
         if isZero || power.isZero {
             // `Math.pow(+x, +y)`
             if power.isZero { return .one }
-            guard power.coefficient.signum > 0 else { throw DecimalJSError(input: "\(self) ** \(power)") }
+            guard power.coefficient.signum > 0 else { throw PrecisionDecimalError(input: "\(self) ** \(power)") }
             return .zero
         }
         if eq(.one) { return self }
@@ -294,15 +295,15 @@ extension DecimalJS {
             whole <= Int64(Self.maximumSafeInteger)
         {
             let raised = Self.integerPower(self, Int(whole))
-            return power.coefficient.signum < 0 ? try DecimalJS.one.dividedBy(raised) : raised.roundedToPrecision
+            return power.coefficient.signum < 0 ? try PrecisionDecimal.one.dividedBy(raised) : raised.roundedToPrecision
         }
-        guard coefficient.signum > 0 else { throw DecimalJSError(input: "\(self) ** \(power)") }
+        guard coefficient.signum > 0 else { throw PrecisionDecimalError(input: "\(self) ** \(power)") }
         // exp(y × ln x), which `decimal.js` rounds correctly but for ties it cannot reach.
         return FixedPoint.exponential(FixedPoint.scaled(power, times: FixedPoint.naturalLogarithm(self)))
     }
 
     /// `sqrt()` of a value that is not negative, correctly rounded.
-    var squareRoot: DecimalJS {
+    var squareRoot: PrecisionDecimal {
         guard coefficient.signum > 0 else { return .zero }
         var shift = Swift.max(0, 2 * (Self.precision + 2) - coefficient.digitCount)
         if (exponent - shift) % 2 != 0 { shift += 1 }
@@ -339,7 +340,7 @@ extension DecimalJS {
         }
 
         /// ln x for x > 0.
-        static func naturalLogarithm(_ x: DecimalJS) -> ExactInteger {
+        static func naturalLogarithm(_ x: PrecisionDecimal) -> ExactInteger {
             let digits = x.coefficient.digitCount
             var tens = x.exponent + digits - 1
             // The significand in [1, 10), then in [0.32, 3.2) so the series converges quickly.
@@ -366,14 +367,14 @@ extension DecimalJS {
         }
 
         /// `factor × value` for a fixed-point `value`.
-        static func scaled(_ factor: DecimalJS, times value: ExactInteger) -> ExactInteger {
+        static func scaled(_ factor: PrecisionDecimal, times value: ExactInteger) -> ExactInteger {
             let product = factor.coefficient * value
             return factor.exponent >= 0
                 ? product.timesPow10(factor.exponent) : product / ExactInteger.pow10(-factor.exponent)
         }
 
         /// e^t rounded to the precision.
-        static func exponential(_ t: ExactInteger) -> DecimalJS {
+        static func exponential(_ t: ExactInteger) -> PrecisionDecimal {
             // t = tens × ln 10 + rest with rest in [0, ln 10).
             var (tens, rest) = t.quotientAndRemainder(dividingBy: ln10)
             if rest.signum < 0 {
@@ -393,7 +394,7 @@ extension DecimalJS {
             }
             for _ in 0..<halvings { sum = multiply(sum, sum) }
             let exponent = Int(tens.int64Value ?? 0) - places
-            return DecimalJS.finalised(sum, exponent, inexact: true)
+            return PrecisionDecimal.finalised(sum, exponent, inexact: true)
         }
 
         /// ⌊√n⌋ by Newton's iteration from above.

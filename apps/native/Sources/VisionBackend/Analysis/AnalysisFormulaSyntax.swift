@@ -118,7 +118,7 @@ enum FormulaFunction: String, Sendable {
 
 /// A parsed formula (`FormulaAst`).
 indirect enum FormulaExpression: Equatable, Sendable {
-    case decimal(DecimalJS)
+    case decimal(PrecisionDecimal)
     case string(String)
     case boolean(Bool)
     case null
@@ -179,7 +179,7 @@ enum FormulaParser {
     }
 
     private static func isSpace(_ unit: UInt16) -> Bool {
-        Unicode.Scalar(unit).map(JavaScriptWhitespace.contains) ?? false
+        Unicode.Scalar(unit).map(TextWhitespace.contains) ?? false
     }
 
     private static func text(_ units: ArraySlice<UInt16>) -> String { String(decoding: units, as: UTF16.self) }
@@ -188,7 +188,7 @@ enum FormulaParser {
     /// `\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*")|([A-Za-z_][A-Za-z0-9_.]*)|(<=|>=|!=|==|[()+\-*/<>,]))`
     /// over UTF-16 code units, so positions in messages are JavaScript string positions.
     private static func tokenize(_ source: JSValue?) throws -> [Token] {
-        guard case .string(let expression)? = source, !JavaScriptWhitespace.trim(expression).isEmpty else {
+        guard case .string(let expression)? = source, !TextWhitespace.trim(expression).isEmpty else {
             throw AnalysisFormulaError(.emptyExpression, "Formula expression is required")
         }
         let units = Array(expression.utf16)
@@ -278,7 +278,7 @@ enum FormulaParser {
             switch token {
             case .number(let digits):
                 index += 1
-                return .decimal(try DecimalJS(digits))
+                return .decimal(try PrecisionDecimal(digits))
             case .string(let value):
                 index += 1
                 return .string(value)

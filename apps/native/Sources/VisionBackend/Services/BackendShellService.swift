@@ -54,7 +54,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = JavaScriptInteger(value: 1)
+            query.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
         }
     }

@@ -309,7 +309,7 @@ public enum MigrationRules {
         var collapsed: [Unicode.Scalar] = []
         var inSpace = false
         for scalar in sql.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 inSpace = true
                 continue
             }
@@ -355,7 +355,7 @@ public enum SQLBooleanInput {
     ]
 
     public static func read(_ raw: String) throws -> Bool {
-        let text = JavaScriptWhitespace.trim(raw).lowercased()
+        let text = TextWhitespace.trim(raw).lowercased()
         if text == "1" { return true }
         if text == "0" { return false }
         let length = text.utf16.count
@@ -369,7 +369,7 @@ public enum SQLBooleanInput {
         case nil, .null?: return nil
         case .bool(let flag)?: return flag
         case .string(let text)?: return try read(text)
-        case .number(let number)?: return try read(JavaScriptNumber.text(number))
+        case .number(let number)?: return try read(NumberText.text(number))
         case .array?: return try read("[object Array]")
         case .object?: return try read("[object Object]")
         }

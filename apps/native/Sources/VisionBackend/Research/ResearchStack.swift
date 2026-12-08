@@ -526,9 +526,9 @@ final class ResearchStack: Sendable {
 
     /// `searchMacro`: the parallel union over the macro providers' catalog searches.
     func searchMacro(_ query: String) async -> MacroSearchResult {
-        let q = JavaScriptWhitespace.trim(query)
+        let q = TextWhitespace.trim(query)
         if q.isEmpty { return MacroSearchResult(items: [], source: .live) }
-        let key = "macro_search::\(JavaScriptCase.lowercased(q))"
+        let key = "macro_search::\(UnicodeCase.lowercased(q))"
         if let cached = await cache.get(key), case .array(let items)? = cached.data {
             return MacroSearchResult(items: items, source: .cache)
         }

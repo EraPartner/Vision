@@ -44,7 +44,7 @@ struct SimulationSummary: Equatable, Sendable {
             }
             series.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(dailySorted, 50)))
         }
-        let keys = percentiles.map { "p" + JavaScriptNumber.text($0) }
+        let keys = percentiles.map { "p" + NumberText.text($0) }
         return SimulationSummary(
             series: series, bands: merged(keys, daily), cumulativeBands: merged(keys, running))
     }
@@ -103,7 +103,7 @@ enum MonteCarloForecast {
             let zeros = dates.map { ForecastPoint(date: $0, value: 0) }
             var bands: [(key: String, points: [ForecastPoint])] = []
             for q in percentiles {
-                let key = "p" + JavaScriptNumber.text(q)
+                let key = "p" + NumberText.text(q)
                 if !bands.contains(where: { $0.key == key }) { bands.append((key, zeros)) }
             }
             return SimulationSummary(series: zeros, bands: bands, cumulativeBands: bands)

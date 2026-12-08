@@ -76,7 +76,7 @@ enum BelgianTaxArea {
         }
         let values = AggregationsArea.queryValues(request, "year")
         guard let raw = values.first else { return nil }
-        return Int(JavaScriptNumber.fromString(raw))
+        return Int(NumberText.fromString(raw))
     }
 
     /// The `year` field's issue text (the overview's plain pattern, the dashboard's bounds),
@@ -89,7 +89,7 @@ enum BelgianTaxArea {
         }
         guard isYearText(raw) else { return "year: \(yearPatternMessage)" }
         if bounds {
-            let year = JavaScriptNumber.fromString(raw)
+            let year = NumberText.fromString(raw)
             if year < 1900 { return "year: Too small: expected number to be >=1900" }
             if year > 2200 { return "year: Too big: expected number to be <=2200" }
         }
@@ -178,7 +178,7 @@ enum BelgianTaxArea {
         if let failure = yearFailure(request, bounds: true) {
             issues.append(failure)
         } else {
-            year = AggregationsArea.queryValues(request, "year").first.map { Int(JavaScriptNumber.fromString($0)) }
+            year = AggregationsArea.queryValues(request, "year").first.map { Int(NumberText.fromString($0)) }
         }
         let currency = currencyValue(request, issues: &issues)
         // `parseInput` throws the schema's issues before the range and id checks run.
@@ -201,7 +201,7 @@ enum BelgianTaxArea {
         if let failure = yearFailure(request, bounds: true) {
             issues.append(failure)
         } else {
-            year = AggregationsArea.queryValues(request, "year").first.map { Int(JavaScriptNumber.fromString($0)) }
+            year = AggregationsArea.queryValues(request, "year").first.map { Int(NumberText.fromString($0)) }
         }
         let currency = currencyValue(request, issues: &issues)
         guard issues.isEmpty else { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
@@ -233,7 +233,7 @@ enum BelgianTaxArea {
     // lint:allow double-money `Number` of the driver's text, the TypeScript tax figures are numbers
     private static func number(_ text: String?) -> Double {
         guard let text, !text.isEmpty else { return 0 }
-        return (try? DecimalJS.from(text))?.toNumber ?? 0
+        return (try? PrecisionDecimal.from(text))?.toNumber ?? 0
     }
 
     /// An envelope's JSONValue as the JSObject the tax engine reads.
@@ -282,7 +282,7 @@ enum BelgianTaxArea {
             let to = AccountsArea.storedCurrencyCode(target)
             if from == to { return amount }
             guard let converted = (try? AccountsArea.convert(
-                DecimalJS(amount), from: from, to: to, rates: latest)) ?? nil
+                PrecisionDecimal(amount), from: from, to: to, rates: latest)) ?? nil
             else { return nil }
             return converted.toNumber
         }
@@ -325,7 +325,7 @@ enum BelgianTaxArea {
         var dated: [DatedTaxRow] = []
         for row in try PortfolioSummaryService.mathRows(session, activeOnly: false) {
             let rateText = row.fxRateToEur
-            let stamped = rateText.map { JavaScriptNumber.fromString($0) }
+            let stamped = rateText.map { NumberText.fromString($0) }
             dated.append(
                 DatedTaxRow(
                     investmentId: 0, type: row.type, date: row.date.isEmpty ? nil : row.date,
@@ -382,7 +382,7 @@ enum BelgianTaxArea {
             let from = currencyOf(row)
             if from == to || row.date == nil { return row }
             let day = String(row.date?.prefix(10) ?? "")
-            let stamped = row.rate.map { JavaScriptNumber.fromString($0) }
+            let stamped = row.rate.map { NumberText.fromString($0) }
             // lint:allow double-money an exchange rate, the TypeScript's `Number`
             let rateFrom: Double?
             if from == "EUR" {  // lint:allow string-literal-compare the fixed base currency of the FX index
@@ -394,10 +394,10 @@ enum BelgianTaxArea {
             }
             let rateTo = to == "EUR" ? 1 : PricesArea.findRate(index, to, day)  // lint:allow string-literal-compare the fixed base currency of the FX index
             guard let rateFrom, let rateTo, rateTo > 0 else { return row }
-            let multiplier = try DecimalJS(rateFrom).dividedBy(DecimalJS(rateTo))
+            let multiplier = try PrecisionDecimal(rateFrom).dividedBy(PrecisionDecimal(rateTo))
             // lint:allow double-money the TypeScript multiplies JavaScript numbers
             func restate(_ value: Double?) throws -> Double? {
-                try value.map { try DecimalJS($0).times(multiplier).toNumber }
+                try value.map { try PrecisionDecimal($0).times(multiplier).toNumber }
             }
             var restated = row
             restated.amount = try restate(row.amount)
@@ -435,8 +435,8 @@ enum BelgianTaxArea {
         // lint:allow double-money the summary's realized gain, a JavaScript number
         var realizedInYear: [Int: Double] = [:]  // lint:allow raw-id investment ids
         for investment in through.summaries {
-            let delta = try DecimalJS(investment.realizedGain)
-                .minus(DecimalJS(earlier[investment.id] ?? 0))
+            let delta = try PrecisionDecimal(investment.realizedGain)
+                .minus(PrecisionDecimal(earlier[investment.id] ?? 0))
                 .toDecimalPlaces(2, .halfEven).toNumber
             realizedInYear[investment.id] = delta
         }
@@ -478,7 +478,7 @@ enum BelgianTaxArea {
                 [.text(ids)])
             for row in rows {
                 let rateText = try row.optionalText("fx_rate_to_eur")
-                let stamped = rateText.map { JavaScriptNumber.fromString($0) }
+                let stamped = rateText.map { NumberText.fromString($0) }
                 dated.append(
                     DatedTaxRow(
                         investmentId: try row.integerId("investment_id"), type: try row.text("type"),

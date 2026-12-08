@@ -1,23 +1,21 @@
 import Foundation
 
-/// A value `decimal.js` cannot hold as a finite number, or text it refuses.
-struct DecimalJSError: Error, Equatable, Sendable, CustomStringConvertible {
+/// Text that is not a finite decimal number. The description is the recorded wire message.
+struct PrecisionDecimalError: Error, Equatable, Sendable, CustomStringConvertible {
     let input: String
     var description: String { "[DecimalError] Invalid argument: \(input)" }
 }
 
-/// `decimal.js` arithmetic as `packages/shared-utils/src/money.ts` configures it
-/// (`precision: 30`, `ROUND_HALF_EVEN`), for the services that compute with `toDecimal`
-/// and the analysis formula engine, which computes with `Decimal` directly (ADR-270). The
-/// persistence layer's `ExactDecimal` is PostgreSQL NUMERIC and rounds
-/// differently, so a ported service that compared or printed `Decimal` values uses this type.
+/// Decimal arithmetic at 30 significant digits with half-even rounding: the money and
+/// formula arithmetic of the services and the analysis formula engine (ADR-270, ADR-277).
+/// The persistence layer's `ExactDecimal` is the stored NUMERIC value and rounds differently;
+/// a service that compares or prints computed amounts uses this type.
 ///
-/// A value is `coefficient × 10^exponent` without trailing zeros, as `decimal.js` normalizes
-/// it. The constructor keeps every digit; `plus`, `minus`, `times` and `dividedBy` round the
-/// result to 30 significant digits. Only finite values exist here: text that `decimal.js`
-/// reads as `NaN` or an infinity is reported by `parse` and refused by `init`. The sign of
-/// zero is not kept; no ported caller can observe it.
-struct DecimalJS: Sendable, Hashable, CustomStringConvertible {
+/// A value is `coefficient × 10^exponent` without trailing zeros. The constructor keeps every
+/// digit; `plus`, `minus`, `times` and `dividedBy` round the result to 30 significant digits.
+/// Only finite values exist: text that reads as not-a-number or an infinity is reported by
+/// `parse` and refused by `init`. The sign of zero is not kept.
+struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     enum Rounding: Sendable {
         /// `Decimal.ROUND_HALF_EVEN`, the module default.
         case halfEven
@@ -26,8 +24,8 @@ struct DecimalJS: Sendable, Hashable, CustomStringConvertible {
     }
 
     static let precision = 30
-    static let zero = DecimalJS(normalizing: .zero, exponent: 0)
-    static let one = DecimalJS(normalizing: .one, exponent: 0)
+    static let zero = PrecisionDecimal(normalizing: .zero, exponent: 0)
+    static let one = PrecisionDecimal(normalizing: .one, exponent: 0)
 
     let coefficient: ExactInteger
     let exponent: Int
@@ -54,20 +52,20 @@ struct DecimalJS: Sendable, Hashable, CustomStringConvertible {
 
     /// `new Decimal(text)` for text that holds a finite value; see `parse` for the grammar.
     init(_ text: String) throws {
-        guard case .finite(let value) = Self.parse(text) else { throw DecimalJSError(input: text) }
+        guard case .finite(let value) = Self.parse(text) else { throw PrecisionDecimalError(input: text) }
         self = value
     }
 
     /// `new Decimal(number)`: the digits of JavaScript's `String(number)`.
     init(_ number: Double) throws {
-        guard number.isFinite else { throw DecimalJSError(input: SQLArguments.javaScriptText(number)) }
+        guard number.isFinite else { throw PrecisionDecimalError(input: SQLArguments.javaScriptText(number)) }
         try self.init(SQLArguments.javaScriptText(number))
     }
 
     /// `toDecimal(value)` of `money.ts`: nullish and the empty string are zero.
-    static func from(_ text: String?) throws -> DecimalJS {
+    static func from(_ text: String?) throws -> PrecisionDecimal {
         guard let text, !text.isEmpty else { return .zero }
-        return try DecimalJS(text)
+        return try PrecisionDecimal(text)
     }
 
     // MARK: Rounding
@@ -99,67 +97,67 @@ struct DecimalJS: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// `finalise(x, precision, rounding)`: at most 30 significant digits.
-    static func finalised(_ coefficient: ExactInteger, _ exponent: Int, inexact: Bool = false) -> DecimalJS {
+    static func finalised(_ coefficient: ExactInteger, _ exponent: Int, inexact: Bool = false) -> PrecisionDecimal {
         let excess = coefficient.isZero ? 0 : coefficient.digitCount - precision
-        guard excess > 0 else { return DecimalJS(normalizing: coefficient, exponent: exponent) }
-        return DecimalJS(
+        guard excess > 0 else { return PrecisionDecimal(normalizing: coefficient, exponent: exponent) }
+        return PrecisionDecimal(
             normalizing: dropDigits(coefficient, excess, .halfEven, inexact: inexact), exponent: exponent + excess)
     }
 
     /// `toDecimalPlaces(places, rounding)`.
-    func toDecimalPlaces(_ places: Int, _ rounding: Rounding = .halfEven) -> DecimalJS {
+    func toDecimalPlaces(_ places: Int, _ rounding: Rounding = .halfEven) -> PrecisionDecimal {
         let drop = -exponent - places
         guard drop > 0 else { return self }
-        return DecimalJS(normalizing: Self.dropDigits(coefficient, drop, rounding), exponent: -places)
+        return PrecisionDecimal(normalizing: Self.dropDigits(coefficient, drop, rounding), exponent: -places)
     }
 
     // MARK: Arithmetic
 
-    private static func aligned(_ a: DecimalJS, _ b: DecimalJS) -> (ExactInteger, ExactInteger, Int) {
+    private static func aligned(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> (ExactInteger, ExactInteger, Int) {
         let exponent = Swift.min(a.exponent, b.exponent)
         return (a.coefficient.timesPow10(a.exponent - exponent), b.coefficient.timesPow10(b.exponent - exponent), exponent)
     }
 
-    func plus(_ other: DecimalJS) -> DecimalJS {
+    func plus(_ other: PrecisionDecimal) -> PrecisionDecimal {
         let (left, right, exponent) = Self.aligned(self, other)
         return Self.finalised(left + right, exponent)
     }
 
-    func minus(_ other: DecimalJS) -> DecimalJS {
+    func minus(_ other: PrecisionDecimal) -> PrecisionDecimal {
         let (left, right, exponent) = Self.aligned(self, other)
         return Self.finalised(left - right, exponent)
     }
 
-    func times(_ other: DecimalJS) -> DecimalJS {
+    func times(_ other: PrecisionDecimal) -> PrecisionDecimal {
         Self.finalised(coefficient * other.coefficient, exponent + other.exponent)
     }
 
     /// `dividedBy`. A zero divisor gives an infinity or `NaN` in `decimal.js`; refused here.
-    func dividedBy(_ other: DecimalJS) throws -> DecimalJS {
-        guard !other.coefficient.isZero else { throw DecimalJSError(input: "\(self) / 0") }
+    func dividedBy(_ other: PrecisionDecimal) throws -> PrecisionDecimal {
+        guard !other.coefficient.isZero else { throw PrecisionDecimalError(input: "\(self) / 0") }
         // Enough quotient digits that 30 significant ones and a guard digit are exact.
         let shift = Swift.max(0, Self.precision + 2 + other.coefficient.digitCount - coefficient.digitCount)
         let (quotient, remainder) = coefficient.timesPow10(shift).quotientAndRemainder(dividingBy: other.coefficient)
         return Self.finalised(quotient, exponent - other.exponent - shift, inexact: !remainder.isZero)
     }
 
-    var abs: DecimalJS { DecimalJS(normalizing: coefficient.magnitude, exponent: exponent) }
-    var negated: DecimalJS { DecimalJS(normalizing: -coefficient, exponent: exponent) }
+    var abs: PrecisionDecimal { PrecisionDecimal(normalizing: coefficient.magnitude, exponent: exponent) }
+    var negated: PrecisionDecimal { PrecisionDecimal(normalizing: -coefficient, exponent: exponent) }
     var isZero: Bool { coefficient.isZero }
 
     /// `cmp`: -1, 0 or 1.
-    func compared(to other: DecimalJS) -> Int {
+    func compared(to other: PrecisionDecimal) -> Int {
         let (left, right, _) = Self.aligned(self, other)
         return left < right ? -1 : (left == right ? 0 : 1)
     }
 
-    func eq(_ other: DecimalJS) -> Bool { compared(to: other) == 0 }
-    func gt(_ other: DecimalJS) -> Bool { compared(to: other) > 0 }
-    func gte(_ other: DecimalJS) -> Bool { compared(to: other) >= 0 }
-    func lt(_ other: DecimalJS) -> Bool { compared(to: other) < 0 }
-    func lte(_ other: DecimalJS) -> Bool { compared(to: other) <= 0 }
+    func eq(_ other: PrecisionDecimal) -> Bool { compared(to: other) == 0 }
+    func gt(_ other: PrecisionDecimal) -> Bool { compared(to: other) > 0 }
+    func gte(_ other: PrecisionDecimal) -> Bool { compared(to: other) >= 0 }
+    func lt(_ other: PrecisionDecimal) -> Bool { compared(to: other) < 0 }
+    func lte(_ other: PrecisionDecimal) -> Bool { compared(to: other) <= 0 }
 
-    static func max(_ a: DecimalJS, _ b: DecimalJS) -> DecimalJS { a.gte(b) ? a : b }
+    static func max(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.gte(b) ? a : b }
 
     // MARK: Output
 

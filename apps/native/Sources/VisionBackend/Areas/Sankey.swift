@@ -33,7 +33,7 @@ enum SankeyArea {
         let yearText = AggregationsArea.singleString(request, "year", &issues)
         try AggregationsArea.queryIssues(issues)
         // Years up to 2000 and unparseable values mean "no year filter".
-        let yearFilter = JavaScriptInteger.parse(yearText ?? "").flatMap { Int(exactly: $0) }.flatMap { $0 > 2000 ? $0 : nil }
+        let yearFilter = IntegralDouble.parse(yearText ?? "").flatMap { Int(exactly: $0) }.flatMap { $0 > 2000 ? $0 : nil }
         return try sankey(
             session, target: target, excludedCategoryIds: excludedCategoryIds,
             excludedRecipientIds: excludedRecipientIds, yearFilter: yearFilter)
@@ -99,7 +99,7 @@ enum SankeyArea {
         var spendingByCategory: [String: (id: String, label: String, value: Double)] = [:]
         var categoryOrder: [String] = []
         for row in rows {
-            let amount = (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0
+            let amount = (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0
             let converted = convert(abs(amount), try row.text("currency"))
             guard let eur = converted else {
                 tally.note(try row.text("currency"), Int(Double((try? row.int64("cnt")) ?? 0)))
@@ -135,8 +135,8 @@ enum SankeyArea {
         }
 
         // The wire graph reconciles in integer cents.
-        func toCents(_ value: Double) throws -> Int { Int((DecimalMoney.roundMoney(try DecimalJS(value)) * 100).rounded()) }
-        func fromCents(_ cents: Int) throws -> Double { (try DecimalJS(cents).dividedBy(DecimalJS(100))).toNumber }
+        func toCents(_ value: Double) throws -> Int { Int((DecimalMoney.roundMoney(try PrecisionDecimal(value)) * 100).rounded()) }
+        func fromCents(_ cents: Int) throws -> Double { (try PrecisionDecimal(cents).dividedBy(PrecisionDecimal(100))).toNumber }
         let categoriesInCents = try sortedCategories.map { (id: $0.id, label: $0.label, cents: try toCents($0.value)) }
             .filter { $0.cents > 0 }
         let incomeCents = try toCents(totalIncome)

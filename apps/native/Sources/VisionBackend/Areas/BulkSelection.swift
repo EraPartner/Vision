@@ -103,12 +103,12 @@ enum BulkSelection {
         if items.isEmpty { return nil }
         return try items.map { item in
             guard case .string(let text) = item,
-                !JavaScriptWhitespace.trim(text).isEmpty
+                !TextWhitespace.trim(text).isEmpty
             else {
                 throw BackendHTTPError.validation(
                     "\(field) contains invalid value: \(AccountsArea.looseText(item))")
             }
-            return JavaScriptWhitespace.trim(text)
+            return TextWhitespace.trim(text)
         }
     }
 
@@ -121,7 +121,7 @@ enum BulkSelection {
             list = items.map { $0.javaScriptString }
         } else if case .string(let text)? = value {
             list = text.split(separator: ",").map {
-                JavaScriptWhitespace.trim(String($0)).lowercased()
+                TextWhitespace.trim(String($0)).lowercased()
             }
         } else {
             throw BackendHTTPError.validation(
@@ -129,7 +129,7 @@ enum BulkSelection {
         }
         if list.isEmpty { return nil }
         return try list.map { entry in
-            guard !JavaScriptWhitespace.trim(entry).isEmpty else {
+            guard !TextWhitespace.trim(entry).isEmpty else {
                 throw BackendHTTPError.validation(
                     "\(field) contains invalid value: \"\(entry)\"")
             }

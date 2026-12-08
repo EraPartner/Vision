@@ -78,7 +78,7 @@ enum ResearchProviderKeysArea {
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
         }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         guard !trimmed.isEmpty else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
         }
@@ -109,7 +109,7 @@ final class ResearchProviderKeyService: Sendable {
         overrides.withLock { map in
             map.removeAll()
             for (provider, key) in rows where !provider.isEmpty && !key.isEmpty {
-                map[provider] = JavaScriptWhitespace.trim(key)
+                map[provider] = TextWhitespace.trim(key)
             }
         }
         hydrated.withLock { $0 = true }
@@ -118,7 +118,7 @@ final class ResearchProviderKeyService: Sendable {
     /// `envKey`: the provider's variable from the environment, trimmed, when set.
     static func envKey(_ envVar: String) -> String? {
         let value = ProcessInfo.processInfo.environment[envVar]
-        guard let trimmed = value.map(JavaScriptWhitespace.trim), !trimmed.isEmpty else { return nil }
+        guard let trimmed = value.map(TextWhitespace.trim), !trimmed.isEmpty else { return nil }
         return trimmed
     }
 

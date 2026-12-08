@@ -225,7 +225,7 @@ enum SavedChartsArea {
     /// other value goes to the engine.
     static func dateIsValid(_ value: JSValue?) -> Bool {
         if case .string(let text)? = value {
-            let bytes = Array(JavaScriptWhitespace.trim(text).utf8)
+            let bytes = Array(TextWhitespace.trim(text).utf8)
             if bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
                 [0, 1, 2, 3, 5, 6, 8, 9].allSatisfy({ (48...57).contains(bytes[$0]) })
             {
@@ -241,7 +241,7 @@ enum SavedChartsArea {
     static func nameField(_ message: String) -> Zod {
         Zod.transform(.errored(Zod.string, message)) { value, issues in
             guard case .string(let text)? = value else { return value }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if trimmed.isEmpty {
                 issues.append(ZodIssue(message: message))
                 return nil

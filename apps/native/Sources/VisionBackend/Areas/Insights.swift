@@ -222,7 +222,7 @@ enum InsightsArea {
     /// One raw expense row of the detector's query.
     struct OutlierExpenseRow: Sendable {
         let date: String
-        let amount: DecimalJS
+        let amount: PrecisionDecimal
         let categoryId: Int  // lint:allow raw-id the expense row's category id the TypeScript passes as a number
         let categoryName: String?
     }
@@ -233,7 +233,7 @@ enum InsightsArea {
         let categoryName: String
         let monthKey: String
         let comparisonEndDay: Int
-        let currentAmount: DecimalJS
+        let currentAmount: PrecisionDecimal
         let baselineMedian: Double
         let deviation: Double
     }
@@ -289,7 +289,7 @@ enum InsightsArea {
 
         struct Group {
             var categoryName: String
-            var months: [(key: String, spend: DecimalJS)] = []
+            var months: [(key: String, spend: PrecisionDecimal)] = []
         }
         var byCategory: [Int: Group] = [:]
         var categoryOrder: [Int] = []
@@ -301,7 +301,7 @@ enum InsightsArea {
                 byCategory[row.categoryId] = Group(categoryName: row.categoryName ?? "Unknown")
                 categoryOrder.append(row.categoryId)
             }
-            let spend = row.amount.lt(.zero) ? DecimalJS.zero.minus(row.amount) : row.amount
+            let spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
             if var group = byCategory[row.categoryId] {
                 if let index = group.months.firstIndex(where: { $0.key == key }) {
                     group.months[index].spend = group.months[index].spend.plus(spend)
@@ -313,11 +313,11 @@ enum InsightsArea {
         }
 
         let modifiedZScale = 0.6745
-        let nearZeroMadEur = DecimalJS.one
+        let nearZeroMadEur = PrecisionDecimal.one
         var findings: [OutlierFinding] = []
         for categoryId in categoryOrder {
             guard let group = byCategory[categoryId] else { continue }
-            func monthSpend(_ key: String) -> DecimalJS? {
+            func monthSpend(_ key: String) -> PrecisionDecimal? {
                 group.months.first { $0.key == key }?.spend
             }
             // The baseline sample: populated prior months only.
@@ -402,7 +402,7 @@ enum InsightsArea {
         let expense: [OutlierExpenseRow] = try rows.map { row in
             OutlierExpenseRow(
                 date: String(try row.text("date").prefix(10)),
-                amount: try DecimalJS.from(try row.text("amount")),
+                amount: try PrecisionDecimal.from(try row.text("amount")),
                 categoryId: try row.integerId("category_id"),
                 categoryName: try? row.optionalText("category_name"))
         }
@@ -476,7 +476,7 @@ enum InsightsArea {
 
     /// `roundMoney(value)` of `lib/money.ts`: the nearest double at two places.
     static func roundMoney(_ value: Double) -> Double {
-        (try? DecimalMoney.roundMoney(DecimalJS(value))) ?? value
+        (try? DecimalMoney.roundMoney(PrecisionDecimal(value))) ?? value
     }
 
     /// The Monte Carlo method ids (`MC_METHOD_IDS`).
@@ -521,7 +521,7 @@ enum InsightsArea {
             [.text("\(month)-01"), .text(currency), .text(methodId)])
         else { return nil }
         // The column is canonical decimal text; `Number(value)`.
-        return try row.optionalText("month_end_net_cashflow").map(JavaScriptNumber.fromString)
+        return try row.optionalText("month_end_net_cashflow").map(NumberText.fromString)
     }
 
     /// `saveProjection`: the upsert plus the two-month retention prune in one transaction.

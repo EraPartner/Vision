@@ -117,8 +117,8 @@ extension JSValue {
         case .null: return 0
         case .bool(let flag): return flag ? 1 : 0
         case .number(let value): return value
-        case .string(let text): return JavaScriptNumber.fromString(text)
-        case .array, .object: return JavaScriptNumber.fromString(javaScriptString)
+        case .string(let text): return NumberText.fromString(text)
+        case .array, .object: return NumberText.fromString(javaScriptString)
         }
     }
 
@@ -405,10 +405,12 @@ private struct JSONTextParser {
     }
 }
 
-/// JavaScript's string-to-number conversion (`StringToNumber`).
-enum JavaScriptNumber {
+/// Number text: reading a number from request text (surrounding whitespace ignored, `0x`/`0o`/`0b`
+/// radix prefixes, `Infinity`, an empty text reading 0 and anything else not-a-number) and the
+/// fixed-decimal and significant-digit forms in `NumberText.swift`.
+enum NumberText {
     static func fromString(_ text: String) -> Double {
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         if trimmed.isEmpty { return 0 }
         let bytes = Array(trimmed.utf8)
         if bytes.count > 2, bytes[0] == 48 {
@@ -562,7 +564,7 @@ extension RequestBody {
     /// the offending token: `JSON Parse error: Unrecognized token '<c>'`.
     static func strictViolationMessage(_ data: Data) -> String {
         let text = String(decoding: data, as: UTF8.self)
-        guard let index = text.unicodeScalars.firstIndex(where: { !JavaScriptWhitespace.contains($0) })
+        guard let index = text.unicodeScalars.firstIndex(where: { !TextWhitespace.contains($0) })
         else { return malformed.message }
         return "JSON Parse error: Unrecognized token '\(text.unicodeScalars[index])'"
     }

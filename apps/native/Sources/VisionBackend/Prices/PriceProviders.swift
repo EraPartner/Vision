@@ -54,7 +54,7 @@ enum PriceProviders {
 
     /// `value || ''` then `.trim()`.
     private static func filled(_ values: String?...) -> String {
-        JavaScriptWhitespace.trim(values.compactMap { $0 }.first { !$0.isEmpty } ?? "")
+        TextWhitespace.trim(values.compactMap { $0 }.first { !$0.isEmpty } ?? "")
     }
 
     // MARK: Settings
@@ -62,8 +62,8 @@ enum PriceProviders {
     /// `resolveYahooSymbol(inv)`: the provider id, else the symbol, upper-cased.
     static func yahooSymbol(_ settings: Settings?) -> String {
         let provider = filled(settings?.providerID)
-        if !provider.isEmpty { return JavaScriptCase.uppercased(provider) }
-        return JavaScriptCase.uppercased(filled(settings?.symbol))
+        if !provider.isEmpty { return UnicodeCase.uppercased(provider) }
+        return UnicodeCase.uppercased(filled(settings?.symbol))
     }
 
     /// `_resolveCustomLatestConfig(inv)`.
@@ -101,7 +101,7 @@ enum PriceProviders {
     ) -> Kinesis {
         let provider = filled(settings?.providerID)
         let named = [settings?.name, settings?.symbol].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        let asset = JavaScriptWhitespace.trim(JavaScriptCase.lowercased(named))
+        let asset = TextWhitespace.trim(UnicodeCase.lowercased(named))
         let mapped = kinesisEuroSymbols.first { BankImportText.same($0.key, provider) }?.value
         var out = Kinesis(
             symbol: mapped ?? provider, timeframe: defaultTimeframe, fromDate: defaultFromDate, needsUsdToEur: mapped != nil)
@@ -118,7 +118,7 @@ enum PriceProviders {
 
     /// `_splitPath(path)`: trimmed, non-empty segments.
     static func segments(_ path: String) -> [String] {
-        BankImportText.split(JavaScriptWhitespace.trim(path), ".").map(JavaScriptWhitespace.trim).filter { !$0.isEmpty }
+        BankImportText.split(TextWhitespace.trim(path), ".").map(TextWhitespace.trim).filter { !$0.isEmpty }
     }
 
     /// `_readPathValue(input, path)`: an object's own property, an array's element or
@@ -278,7 +278,7 @@ enum PriceProviders {
 
     private static func upper(_ ids: [String?]) -> [String] {
         var seen: Set<[UInt16]> = []
-        return ids.map { JavaScriptCase.uppercased($0 ?? "") }.filter { !$0.isEmpty && seen.insert(Array($0.utf16)).inserted }
+        return ids.map { UnicodeCase.uppercased($0 ?? "") }.filter { !$0.isEmpty && seen.insert(Array($0.utf16)).inserted }
     }
 
     /// The Binance strategy over one `/ticker/price` answer: a quote per requested symbol the
@@ -292,7 +292,7 @@ enum PriceProviders {
             let text: String
             switch item["price"] {
             case .string(let value)?: text = value
-            case .number(let value)?: text = JavaScriptNumber.text(value)
+            case .number(let value)?: text = NumberText.text(value)
             default: continue
             }
             let parsed = BankImportText.parseFloat(text)
@@ -341,7 +341,7 @@ enum PriceProviders {
         var quotes: [[UInt16]: Quote] = [:]
         for entry in entries {
             guard let quote = entry.objectValue, case .string(let name)? = quote["symbol"] else { continue }
-            let symbol = JavaScriptCase.uppercased(name)
+            let symbol = UnicodeCase.uppercased(name)
             guard !symbol.isEmpty else { continue }
             var currency = "USD"
             if case .string(let text)? = quote["currency"], !text.isEmpty { currency = text }

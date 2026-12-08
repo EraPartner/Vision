@@ -151,14 +151,14 @@ extension SnapshotBuilder {
             \Row.stocksEtfsValue, \Row.cryptoValue, \Row.metalsValue, \Row.valueFxNeutral,
         ]
 
-        func sumOf(_ row: Row, _ fields: [WritableKeyPath<Row, Double>]) -> DecimalJS? {
-            var legs: [DecimalJS] = []
+        func sumOf(_ row: Row, _ fields: [WritableKeyPath<Row, Double>]) -> PrecisionDecimal? {
+            var legs: [PrecisionDecimal] = []
             for field in fields {
                 let leg = row[keyPath: field]
                 guard leg.isFinite else { return nil }
                 legs.append(decimal(leg))
             }
-            return legs.reduce(DecimalJS.zero) { $0.plus($1) }
+            return legs.reduce(PrecisionDecimal.zero) { $0.plus($1) }
         }
 
         func decomposes(_ row: Row) -> Bool {
@@ -346,15 +346,15 @@ extension SnapshotBuilder {
     }
 
     /// `createSleeveAccumulator`.
-    static func sleeveAccumulator() -> [String: DecimalJS] {
-        var sleeves: [String: DecimalJS] = [:]
+    static func sleeveAccumulator() -> [String: PrecisionDecimal] {
+        var sleeves: [String: PrecisionDecimal] = [:]
         for sleeve in self.sleeves { sleeves[sleeve] = .zero }
         return sleeves
     }
 
     /// `addToSleeve`.
     static func addToSleeve(
-        _ accumulator: inout [String: DecimalJS], _ assetClass: String?, _ value: DecimalJS
+        _ accumulator: inout [String: PrecisionDecimal], _ assetClass: String?, _ value: PrecisionDecimal
     ) {
         guard let assetClass, let sleeve = sleeveByAssetClass[assetClass] else { return }
         accumulator[sleeve] = (accumulator[sleeve] ?? .zero).plus(value)
@@ -388,24 +388,24 @@ extension SnapshotBuilder {
     }
 
     /// `roundMoney(value)`: half-even through decimal.js.
-    static func round(_ value: DecimalJS, places: Int = 2) -> Double {
+    static func round(_ value: PrecisionDecimal, places: Int = 2) -> Double {
         PortfolioSummaryResponse.round(value, places)
     }
 
     /// `toDecimal(number)`.
-    static func decimal(_ value: Double) -> DecimalJS {
+    static func decimal(_ value: Double) -> PrecisionDecimal {
         PortfolioSummaryResponse.decimal(value)
     }
 
     /// `toDecimal(text || 0)`.
-    static func decimalFrom(_ text: String) -> DecimalJS {
+    static func decimalFrom(_ text: String) -> PrecisionDecimal {
         PortfolioSummaryResponse.decimal(text)
     }
 
     /// `Number(text)`: the JavaScript number the text names.
     static func number(text: String?) -> Double {
         guard let text else { return 0 }
-        return JavaScriptNumber.fromString(text)
+        return NumberText.fromString(text)
     }
 
     /// `nanToZero`.

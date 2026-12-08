@@ -105,7 +105,7 @@ enum ReportFinancialSections {
             M.Card(label: "Net Position", value: F.currency(netAmount, currency), cls: F.sign(netAmount)),
             M.Card(
                 label: "Transactions", value: F.count(txCount),
-                sub: "avg \(JavaScriptNumber.text(JavaScriptNumber.round(txCount / Double(max(months.count, 1)))))/mo"),
+                sub: "avg \(NumberText.text(NumberText.round(txCount / Double(max(months.count, 1)))))/mo"),
         ])
         let averages = M.grid(
             [
@@ -157,7 +157,7 @@ enum ReportFinancialSections {
             func difference(_ value: Double, isCount: Bool = false) -> String {
                 if value == 0 { return "<span class=\"badge badge-neutral\">—</span>" }
                 let sign = value > 0 ? "+" : ""
-                let formatted = isCount ? "\(sign)\(JavaScriptNumber.text(value))" : "\(sign)\(F.currency(value, currency))"
+                let formatted = isCount ? "\(sign)\(NumberText.text(value))" : "\(sign)\(F.currency(value, currency))"
                 let percent = isCount && txCount != 0 ? " (\(F.percent(value / txCount * 100, raw: true)))" : ""
                 return "<span class=\"badge \(value > 0 ? "badge-pos" : "badge-neg")\">\(escape(formatted + percent))</span>"
             }
@@ -525,7 +525,7 @@ enum ReportFinancialSections {
       </div>
       <div class="stat-row">
         <span class="stat-label">Pace ratio</span>
-        <span class="stat-value">\(pace.map { "\(JavaScriptNumber.toFixed($0 * 100, 0))%" } ?? "—")</span>
+        <span class="stat-value">\(pace.map { "\(NumberText.toFixed($0 * 100, 0))%" } ?? "—")</span>
       </div>
       <div class="stat-row">
         <span class="stat-label">Days elapsed</span>

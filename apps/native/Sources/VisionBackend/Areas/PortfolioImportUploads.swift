@@ -112,12 +112,12 @@ enum PortfolioImportUploadsArea {
         var issues: [String] = []
         func trimOrEmpty(_ name: String) -> String {
             guard case .string(let text)? = fields[name] else { return "" }
-            return JavaScriptWhitespace.trim(text)
+            return TextWhitespace.trim(text)
         }
         func defaulted(_ name: String, _ fallback: String) -> String {
             guard let value = fields[name], !value.isFalsy else { return fallback }
             let text = AccountsArea.looseText(value)
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             return trimmed.isEmpty ? fallback : trimmed
         }
 
@@ -125,7 +125,7 @@ enum PortfolioImportUploadsArea {
         var dateColumn: String? = nil
         if let value = fields["date_column"], !value.isFalsy {
             let text = AccountsArea.looseText(value)
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if !trimmed.isEmpty { dateColumn = trimmed }
         }
         if dateColumn == nil { issues.append("date_column is required") }
@@ -149,7 +149,7 @@ enum PortfolioImportUploadsArea {
                 issues.append("\(name) must be a string")
                 return nil
             }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if trimmed.isEmpty { return nil }
             if trimmed.utf16.count > 200 {
                 issues.append("Too big: expected string to have <=200 characters")
@@ -257,7 +257,7 @@ enum PortfolioImportUploadsArea {
                 issues.append("Invalid input: expected string, received \(value.zodTypeName)")
                 return try throwIssues(issues)
             }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if trimmed.isEmpty {
                 issues.append("Too small: expected string to have >=1 characters")
             } else if trimmed.utf16.count > 500 {
@@ -266,7 +266,7 @@ enum PortfolioImportUploadsArea {
                 var symbols: [String] = []
                 for symbol in trimmed.split(separator: ",", omittingEmptySubsequences: false) {
                     symbols.append(
-                        JavaScriptWhitespace.trim(String(symbol)).uppercased())
+                        TextWhitespace.trim(String(symbol)).uppercased())
                 }
                 var unique: [String] = []
                 for symbol in symbols where !unique.contains(symbol) {
@@ -395,7 +395,7 @@ enum PortfolioImportUploadsArea {
 
     /// `parseInt(String(value), 10)`: the leading integer run, NaN reads as 0.
     static func parseIntRadix10(_ text: String) -> Int {
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         var digits = ""
         var index = trimmed.startIndex
         if index < trimmed.endIndex, trimmed[index] == "+" || trimmed[index] == "-" { // lint:allow string-literal-compare parseInt's sign characters
@@ -971,12 +971,12 @@ enum PortfolioImportUploadsArea {
 
     /// `toDecimal(row.units || 0).gt(0)`: a staged magnitude is positive.
     static func positiveUnits(_ text: String?) -> Bool {
-        (try? DecimalJS.from(text ?? "0").gt(DecimalJS.zero)) ?? false
+        (try? PrecisionDecimal.from(text ?? "0").gt(PrecisionDecimal.zero)) ?? false
     }
 
     /// `classifyBrokerageRow`'s target: the row's ledger.
     static func classifyCashTarget(kind rawKind: String?, hasInstrument: Bool?) -> String {
-        let kind = JavaScriptWhitespace.trim((rawKind ?? "").lowercased())
+        let kind = TextWhitespace.trim((rawKind ?? "").lowercased())
         let cashInflowKinds: Set<String> = [
             "deposit", "deposits", "cash deposit", "transfer in", "storting", "inleg",
             "terugbetaling", "einzahlung",
@@ -1072,7 +1072,7 @@ enum PortfolioImportUploadsArea {
 
         var symbols = Set<String>()
         for row in pending {
-            let symbol = JavaScriptWhitespace.trim(row.symbol ?? "").lowercased()
+            let symbol = TextWhitespace.trim(row.symbol ?? "").lowercased()
             if !symbol.isEmpty { symbols.insert(symbol) }
         }
         var symbolMatches: [String: (id: Int, count: Int)] = [:]
@@ -1094,7 +1094,7 @@ enum PortfolioImportUploadsArea {
 
         var aliasSymbols = Set<String>()
         for row in pending {
-            let symbol = JavaScriptWhitespace.trim(row.symbol ?? "").lowercased()
+            let symbol = TextWhitespace.trim(row.symbol ?? "").lowercased()
             if !symbol.isEmpty, symbolMatches[symbol] == nil { aliasSymbols.insert(symbol) }
         }
         var aliasMatches: [String: (id: Int, count: Int)] = [:]
@@ -1126,12 +1126,12 @@ enum PortfolioImportUploadsArea {
 
         var names = Set<String>()
         for row in pending {
-            let symbol = JavaScriptWhitespace.trim(row.symbol ?? "")
+            let symbol = TextWhitespace.trim(row.symbol ?? "")
             let lower = symbol.lowercased()
             if !symbol.isEmpty,
                 symbolMatches[lower] != nil || aliasMatches[lower] != nil
             { continue }
-            let name = JavaScriptWhitespace.trim(row.name ?? "").lowercased()
+            let name = TextWhitespace.trim(row.name ?? "").lowercased()
             if !name.isEmpty { names.insert(name) }
         }
         var nameMatches: [String: (id: Int, count: Int)] = [:]
@@ -1159,7 +1159,7 @@ enum PortfolioImportUploadsArea {
             var resolved = cache[key]
             if resolved == nil {
                 var match: (investmentId: Int?, matchSource: String?) = (nil, nil)  // lint:allow raw-id the investment one staged row resolves to
-                let symbol = JavaScriptWhitespace.trim(row.symbol ?? "")
+                let symbol = TextWhitespace.trim(row.symbol ?? "")
                 if !symbol.isEmpty {
                     let entry = symbolMatches[symbol.lowercased()]
                         ?? aliasMatches[symbol.lowercased()]
@@ -1168,7 +1168,7 @@ enum PortfolioImportUploadsArea {
                     }
                 }
                 if match.investmentId == nil, match.matchSource == nil {
-                    let name = JavaScriptWhitespace.trim(row.name ?? "")
+                    let name = TextWhitespace.trim(row.name ?? "")
                     if !name.isEmpty {
                         let entry = nameMatches[name.lowercased()]
                         if let entry, entry.count == 1 {
@@ -1220,10 +1220,10 @@ enum PortfolioImportUploadsArea {
         symbol: String?, name: String?, assetClass: String?,  // lint:allow raw-id the holding the alias resolves
         provider: String?, providerId: String?  // lint:allow raw-id the provider symbol the alias derives from
     ) -> String? {
-        let providerSymbol = JavaScriptWhitespace.trim(providerId ?? "")
+        let providerSymbol = TextWhitespace.trim(providerId ?? "")
         if provider == "yahoo", assetClass == "crypto" { // lint:allow string-literal-compare the price provider the alias derives from
             let quote = providerSymbol.isEmpty
-                ? JavaScriptWhitespace.trim(symbol ?? "") : providerSymbol
+                ? TextWhitespace.trim(symbol ?? "") : providerSymbol
             let upper = quote.uppercased()
             let pair = upper.split(separator: "-", omittingEmptySubsequences: false)
             if pair.count == 2 {
@@ -1248,7 +1248,7 @@ enum PortfolioImportUploadsArea {
             }
         }
         if provider == "kinesis" { // lint:allow string-literal-compare the price provider the alias derives from
-            let assetName = JavaScriptWhitespace.trim((name ?? symbol ?? "").lowercased())
+            let assetName = TextWhitespace.trim((name ?? symbol ?? "").lowercased())
             let quote = providerSymbol.isEmpty
                 ? (kinesisAssets.first { BankImportText.same($0.key, assetName) }?.value ?? "")
                 : providerSymbol

@@ -115,7 +115,7 @@ enum PortfolioCustodyPreviews {
 
     /// `toDecimal(row.units === "" ? 0 : (row.units ?? 0)).gt(0)` with a transaction date.
     private static func datedPositiveUnits(_ row: ReconciliationSourceRow) throws -> (day: String, units: String)? {
-        guard let day = row.day, !day.isEmpty, let units = row.units, try DecimalJS.from(units).gt(.zero) else {
+        guard let day = row.day, !day.isEmpty, let units = row.units, try PrecisionDecimal.from(units).gt(.zero) else {
             return nil
         }
         return (String(day.prefix(10)), units)
@@ -152,7 +152,7 @@ enum PortfolioCustodyPreviews {
         if feeValue == .null || feeValue == .string("") { feeValue = .number(0) }
         let fee = try ImportInterop.decimal(feeValue)
         guard details["basisStatus"]?.stringValue == carriedBasis, !fee.lt(.zero),
-            !fee.gte(try DecimalJS.from(dated.units))
+            !fee.gte(try PrecisionDecimal.from(dated.units))
         else { return .error(.unresolvedTransferFeeBasis) }
         guard let identity = identity(row) else { return .error(.missingTransferIdentity) }
         return .event(

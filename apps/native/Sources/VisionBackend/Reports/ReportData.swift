@@ -19,7 +19,7 @@ enum ReportData {
         case "custom":  // lint:allow string-literal-compare the request period kinds
             return (period["from"].s, period["to"].s)
         case "year":  // lint:allow string-literal-compare the request period kinds
-            let periodYear = JavaScriptNumber.text(period["year"].n)
+            let periodYear = NumberText.text(period["year"].n)
             return ("\(periodYear)-01-01", "\(periodYear)-12-31")
         default:
             return ("\(year - 1)-01-01", today)
@@ -62,7 +62,7 @@ enum ReportData {
 
     /// `Number(text)`.
     // lint:allow double-money `Number` of the driver's text, as the fetchers read it
-    static func number(_ text: String?) -> Double { text.map(JavaScriptNumber.fromString) ?? .nan }
+    static func number(_ text: String?) -> Double { text.map(NumberText.fromString) ?? .nan }
 
     /// `toNumber(addAll(values))`.
     // lint:allow double-money the fetchers' JSON numbers, summed through the decimal type
@@ -72,7 +72,7 @@ enum ReportData {
 
     /// `(code || "EUR").toUpperCase().trim()`.
     static func currencyKey(_ code: String?) -> String {
-        let text = JavaScriptWhitespace.trim((code ?? "").uppercased())
+        let text = TextWhitespace.trim((code ?? "").uppercased())
         return text.isEmpty ? "EUR" : text
     }
 
@@ -227,7 +227,7 @@ enum ReportData {
             var id: Int?  // lint:allow raw-id a category id read back into JSON
             var name: String
             var count = 0
-            var total = DecimalJS.zero
+            var total = PrecisionDecimal.zero
         }
         // `Object.values` of the id-keyed map: integer keys ascending, then the "null" key.
         var totals: [Int: Total] = [:]  // lint:allow raw-id category ids
@@ -235,7 +235,7 @@ enum ReportData {
         for row in rows {
             let currency = try row.optionalText("currency")
             let count = Int(try row.int64("cnt"))
-            let amount = (try? DecimalJS.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
             guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
                 tally.note(currency, count)
                 continue
@@ -306,8 +306,8 @@ enum ReportData {
         let rates = try currentRates(session)
         var tally = AggregationsArea.UnconvertedTally()
         struct Day {
-            var income = DecimalJS.zero
-            var expenses = DecimalJS.zero
+            var income = PrecisionDecimal.zero
+            var expenses = PrecisionDecimal.zero
             var transactions: [JSValue] = []
         }
         var days: [String: Day] = [:]
@@ -315,7 +315,7 @@ enum ReportData {
         var occurrenceCount = 0
         for row in rows {
             let currency = try row.optionalText("currency")
-            let amount = (try? DecimalJS.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
             guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
                 tally.note(currency)
                 continue
@@ -586,7 +586,7 @@ enum ReportData {
         }
         var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
         var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
-        var totalInKindIncome = DecimalJS.zero
+        var totalInKindIncome = PrecisionDecimal.zero
         var tally = AggregationsArea.UnconvertedTally()
         for row in rows {
             let currency = try row.text("currency")
@@ -612,7 +612,7 @@ enum ReportData {
             }
             let year = try row.double("year")
             let month = try row.double("month")
-            let key = "\(JavaScriptNumber.text(year))-\(month < 10 ? "0" : "")\(JavaScriptNumber.text(month))"
+            let key = "\(NumberText.text(year))-\(month < 10 ? "0" : "")\(NumberText.text(month))"
             byMonth[key] = (year, month, (byMonth[key]?.amount ?? 0) + converted)
             let investmentId = try row.integerId("investment_id")
             if investments[investmentId] == nil {
@@ -663,12 +663,12 @@ enum ReportData {
     /// when the period spans years.
     static func taxContext(_ period: JSValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
         let currentYear = Double(Int(today.prefix(4)) ?? 1970)
-        let current = JavaScriptNumber.text(currentYear)
+        let current = NumberText.text(currentYear)
         switch period["kind"]?.stringValue {
         case "ytd":  // lint:allow string-literal-compare the request period kinds
             return (currentYear, "\(current)-01-01", today, nil)
         case "year":  // lint:allow string-literal-compare the request period kinds
-            let year = JavaScriptNumber.text(period["year"].n)
+            let year = NumberText.text(period["year"].n)
             return (period["year"].n, "\(year)-01-01", "\(year)-12-31", nil)
         case "rolling":  // lint:allow string-literal-compare the request period kinds
             let months = period["months"].n
@@ -676,17 +676,17 @@ enum ReportData {
             let startYear = Double(Int(startDate.prefix(4)) ?? 1970)
             let note =
                 startYear != currentYear
-                ? "Rolling \(JavaScriptNumber.text(months))-month window spans \(JavaScriptNumber.text(startYear))–\(current); brackets use \(current) rates."
+                ? "Rolling \(NumberText.text(months))-month window spans \(NumberText.text(startYear))–\(current); brackets use \(current) rates."
                 : nil
             return (currentYear, startDate, today, note)
         case "custom":  // lint:allow string-literal-compare the request period kinds
             let from = period["from"].s
             let to = period["to"].s
-            let fromYear = JavaScriptNumber.fromString(String(from.prefix(4)))
-            let toYear = JavaScriptNumber.fromString(String(to.prefix(4)))
+            let fromYear = NumberText.fromString(String(from.prefix(4)))
+            let toYear = NumberText.fromString(String(to.prefix(4)))
             let note =
                 fromYear != toYear
-                ? "Custom date range spans \(JavaScriptNumber.text(fromYear))–\(JavaScriptNumber.text(toYear)); brackets use \(JavaScriptNumber.text(fromYear)) rates."
+                ? "Custom date range spans \(NumberText.text(fromYear))–\(NumberText.text(toYear)); brackets use \(NumberText.text(fromYear)) rates."
                 : nil
             return (fromYear, from, to, note)
         default:
@@ -860,7 +860,7 @@ enum ReportData {
 
             let year = try row.double("year")
             let month = try row.double("month")
-            let monthKey = "\(JavaScriptNumber.text(year))-\(month < 10 ? "0" : "")\(JavaScriptNumber.text(month))"
+            let monthKey = "\(NumberText.text(year))-\(month < 10 ? "0" : "")\(NumberText.text(month))"
             if months[monthKey] == nil {
                 monthOrder.append(monthKey)
                 months[monthKey] = Month(year: year, month: month)

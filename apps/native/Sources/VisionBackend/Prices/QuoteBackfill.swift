@@ -147,7 +147,7 @@ enum QuoteBackfill {
         for row in rows {
             transactions.append(HoldingTx(
                 id: try row.integerId("tx_id"), type: try row.text("tx_type"), date: try row.text("tx_date"),
-                units: JavaScriptNumber.fromString(try row.optionalText("tx_units") ?? "0")))
+                units: NumberText.fromString(try row.optionalText("tx_units") ?? "0")))
         }
         let windows = holdingWindows(transactions)
         guard !windows.isEmpty else { return nil }

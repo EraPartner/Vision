@@ -32,9 +32,9 @@ import VisionNativeCore
         return numeric(value)
     }
 
-    private static func wireDecimal(_ value: JSValue?) -> DecimalJS? {
+    private static func wireDecimal(_ value: JSValue?) -> PrecisionDecimal? {
         guard let value, value != .null else { return nil }
-        return (try? DecimalJS(value.stringValue ?? value.javaScriptString)) ?? .zero
+        return (try? PrecisionDecimal(value.stringValue ?? value.javaScriptString)) ?? .zero
     }
 
     private static func hashes(_ value: JSValue?) -> [String?] {
@@ -124,9 +124,9 @@ import VisionNativeCore
 
     // MARK: answer wiring
 
-    private static func dec(_ value: DecimalJS) -> JSValue { .string(value.toFixed) }
+    private static func dec(_ value: PrecisionDecimal) -> JSValue { .string(value.toFixed) }
 
-    private static func decimalWire(_ value: DecimalJS?) -> JSValue {
+    private static func decimalWire(_ value: PrecisionDecimal?) -> JSValue {
         value.map { .string($0.toFixed) } ?? .null
     }
 
@@ -316,7 +316,7 @@ import VisionNativeCore
                 actual = try Self.evaluate(op)
             } catch let error as PortfolioCore.Failure {
                 actual = .string(error.message)
-            } catch let error as DecimalJSError {
+            } catch let error as PrecisionDecimalError {
                 actual = .string(error.description)
             } catch is UnknownOperation {
                 throw PlanFixture.Malformed(what: String(line))

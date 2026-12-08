@@ -97,7 +97,7 @@ enum InvestmentWrites {
         for (field, max) in leadingLengths { checkLength(fields[field], field, max, &issues) }
         if let value = fields["currency"] {
             // `currencyField`: `assertCurrency`, then the route's own message when it read no code.
-            let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+            let code = TextWhitespace.trim(value.javaScriptString.uppercased())
             if value == .null || value == .string("") || !AccountsArea.isCurrencyCode(code) {
                 issues.append("currency: currency must be a 3-letter ISO code")
             } else {
@@ -142,7 +142,7 @@ enum InvestmentWrites {
     /// unique symbol, then the INSERT with each column's default.
     static func create(_ session: BackendSession, _ fields: JSObject) throws -> HandlerResult {
         var name = fields["name"] ?? .null
-        if case .string(let text) = name { name = .string(JavaScriptWhitespace.trim(text)) }
+        if case .string(let text) = name { name = .string(TextWhitespace.trim(text)) }
         guard isTruthy(name) else { throw BackendHTTPError.validation("name is required") }
         let assetClassValue = fields["asset_class"] ?? .null
         guard case .string(let assetClass) = assetClassValue, assetClasses.contains(assetClass) else {
@@ -299,7 +299,7 @@ enum InvestmentWrites {
     /// `normalizeSymbol`: a string is trimmed and upper-cased; anything else is unchanged.
     static func normalizeSymbol(_ value: JSValue?) -> JSValue? {
         guard case .string(let text)? = value else { return value }
-        return .string(JavaScriptWhitespace.trim(text).uppercased())
+        return .string(TextWhitespace.trim(text).uppercased())
     }
 
     /// `ensureSymbolIsUnique`: SQLite's `LOWER` on both sides, the symbol bound as given.

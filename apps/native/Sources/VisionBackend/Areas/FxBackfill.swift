@@ -474,7 +474,7 @@ public enum FxBackfill {
 
     /// `(code || "").toUpperCase().trim()`.
     static func normalized(_ code: String) -> String {
-        JavaScriptWhitespace.trim(code).uppercased()
+        TextWhitespace.trim(code).uppercased()
     }
 
     /// `[...new Set(items)]`.

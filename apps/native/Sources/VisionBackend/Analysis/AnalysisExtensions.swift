@@ -106,14 +106,14 @@ enum AnalysisExtensions {
     }
 
     /// `cellDecimal`: untyped cells go straight to `new Decimal`.
-    static func cellDecimal(_ value: JSValue?) throws -> DecimalJS? {
+    static func cellDecimal(_ value: JSValue?) throws -> PrecisionDecimal? {
         guard let value, value != .null else { return nil }
         switch value {
         case .string(let text):
             if text.isEmpty { return nil }
-            if case .finite(let decimal) = DecimalJS.parse(text) { return decimal }
+            if case .finite(let decimal) = PrecisionDecimal.parse(text) { return decimal }
         case .number(let number):
-            if let decimal = try? DecimalJS(number) { return decimal }
+            if let decimal = try? PrecisionDecimal(number) { return decimal }
         case .null, .bool, .array, .object: break
         }
         throw AnalysisExtensionFailure(code: nil, message: "[DecimalError] Invalid argument: \(valueText(value))")
@@ -146,7 +146,7 @@ enum AnalysisExtensions {
             if type == "integer" && !result.isInteger {  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
                 try fail("Cannot convert \(valueText(value)) to integer")
             }
-            if type == "integer" && result.abs.gt(DecimalJS(9_007_199_254_740_991)) {  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+            if type == "integer" && result.abs.gt(PrecisionDecimal(9_007_199_254_740_991)) {  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
                 try fail("Integer exceeds the safe integer range")
             }
             if type == "integer" { return .number(result.toNumber) }  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
@@ -631,7 +631,7 @@ enum AnalysisExtensions {
             try fail("Pivot output column conflicts with a retained group column")
         }
         var slotOrder: [String] = []
-        var slots: [String: (row: JSObject, values: [String: [DecimalJS?]])] = [:]
+        var slots: [String: (row: JSObject, values: [String: [PrecisionDecimal?]])] = [:]
         for row in data {
             let groupKey = try key(row, groups, schema)
             if slots[groupKey] == nil {
@@ -676,15 +676,15 @@ enum AnalysisExtensions {
     }
 
     /// The aggregate of one pivot slot's contributor values.
-    private static func pivotValue(_ values: [DecimalJS?], _ aggregate: String) throws -> JSValue {
+    private static func pivotValue(_ values: [PrecisionDecimal?], _ aggregate: String) throws -> JSValue {
         if values.isEmpty || values.contains(where: { $0 == nil }) { return .null }
         let present = values.compactMap { $0 }
         switch aggregate {
         case "count": return .string(String(values.count))  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "min": return .string(present.dropFirst().reduce(present[0], DecimalJS.min).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "max": return .string(present.dropFirst().reduce(present[0], DecimalJS.max).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "average": return .string(try DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        default: return .string(DecimalJS.sum(present).toFixed)
+        case "min": return .string(present.dropFirst().reduce(present[0], PrecisionDecimal.min).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "max": return .string(present.dropFirst().reduce(present[0], PrecisionDecimal.max).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "average": return .string(try PrecisionDecimal.sum(present).dividedBy(PrecisionDecimal(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        default: return .string(PrecisionDecimal.sum(present).toFixed)
         }
     }
 
@@ -755,7 +755,7 @@ enum AnalysisExtensions {
         try requireUnits(rows, columns, groupColumns, valueColumns)
 
         var partitionOrder: [String] = []
-        var partitions: [String: (group: JSObject, periods: [String: [String: [DecimalJS?]]])] = [:]
+        var partitions: [String: (group: JSObject, periods: [String: [String: [PrecisionDecimal?]]])] = [:]
         for row in sortedByDate(rows, dateColumn) {
             let partitionKey = try key(row, groupColumns, columns)
             if partitions[partitionKey] == nil {
@@ -766,7 +766,7 @@ enum AnalysisExtensions {
             }
             let period = try bucketDate(row[dateColumn] ?? .null, bucket).text
             if partitions[partitionKey]?.periods[period] == nil {
-                partitions[partitionKey]?.periods[period] = [String: [DecimalJS?]](
+                partitions[partitionKey]?.periods[period] = [String: [PrecisionDecimal?]](
                     valueColumns.map { ($0, []) }, uniquingKeysWith: { first, _ in first })
             }
             for id in valueColumns {
@@ -817,7 +817,7 @@ enum AnalysisExtensions {
             }
             var byDate: [String: JSObject] = [:]
             for row in series { byDate[row[dateColumn]?.stringValue ?? ""] = row }
-            var totals = [String: DecimalJS](valueColumns.map { ($0, .zero) }, uniquingKeysWith: { first, _ in first })
+            var totals = [String: PrecisionDecimal](valueColumns.map { ($0, .zero) }, uniquingKeysWith: { first, _ in first })
             var incomplete: Set<String> = []
             for (i, var row) in series.enumerated() {
                 for id in valueColumns {
@@ -835,7 +835,7 @@ enum AnalysisExtensions {
                     if let current, let prior, prior != .null, let priorDecimal = try cellDecimal(prior),
                         !priorDecimal.isZero {
                         row["\(id)_change_percent"] = .string(
-                            try current.minus(priorDecimal).dividedBy(priorDecimal.abs).times(DecimalJS(100)).toFixed)
+                            try current.minus(priorDecimal).dividedBy(priorDecimal.abs).times(PrecisionDecimal(100)).toFixed)
                     } else { row["\(id)_change_percent"] = .null }
                     if let current, let yoy, yoy != .null, let yoyDecimal = try cellDecimal(yoy) {
                         row["\(id)_yoy_change"] = .string(current.minus(yoyDecimal).toFixed)
@@ -843,7 +843,7 @@ enum AnalysisExtensions {
                     if let current, let yoy, yoy != .null, let yoyDecimal = try cellDecimal(yoy),
                         !yoyDecimal.isZero {
                         row["\(id)_yoy_percent"] = .string(
-                            try current.minus(yoyDecimal).dividedBy(yoyDecimal.abs).times(DecimalJS(100)).toFixed)
+                            try current.minus(yoyDecimal).dividedBy(yoyDecimal.abs).times(PrecisionDecimal(100)).toFixed)
                     } else { row["\(id)_yoy_percent"] = .null }
                     let windowValues = series[max(0, i - window + 1)...i].map { $0[id] ?? .null }
                     if windowValues.contains(where: { $0 == .null }) {
@@ -851,7 +851,7 @@ enum AnalysisExtensions {
                     } else {
                         let decimals = try windowValues.compactMap { try cellDecimal($0) }
                         row["\(id)_rolling_average"] = .string(
-                            try DecimalJS.sum(decimals).dividedBy(DecimalJS(windowValues.count)).toFixed)
+                            try PrecisionDecimal.sum(decimals).dividedBy(PrecisionDecimal(windowValues.count)).toFixed)
                     }
                     if let current {
                         totals[id] = try present(totals[id], "running total").plus(current)
@@ -910,7 +910,7 @@ enum AnalysisExtensions {
 
     /// The cell of one period: its aggregate, or the fill for a missing one.
     private static func periodValue(
-        _ values: [DecimalJS?]?, _ aggregation: String, _ missing: String
+        _ values: [PrecisionDecimal?]?, _ aggregation: String, _ missing: String
     ) throws -> JSValue {
         guard let values, !values.isEmpty else {
             return missing == "zero" && values == nil ? .string("0") : .null  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
@@ -919,8 +919,8 @@ enum AnalysisExtensions {
         let present = values.compactMap { $0 }
         switch aggregation {
         case "last": return .string(present[present.count - 1].toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "average": return .string(try DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        default: return .string(DecimalJS.sum(present).toFixed)
+        case "average": return .string(try PrecisionDecimal.sum(present).dividedBy(PrecisionDecimal(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        default: return .string(PrecisionDecimal.sum(present).toFixed)
         }
     }
 
@@ -1095,7 +1095,7 @@ enum AnalysisExtensions {
             try fail("Invalid Goal Seek configuration")
         }
         let iterationLimit = Int(maxIterations)
-        func attempt(_ value: DecimalJS) throws -> DecimalJS {
+        func attempt(_ value: PrecisionDecimal) throws -> PrecisionDecimal {
             var assumptions = body["assumptions"]?.objectValue ?? JSObject()
             assumptions[variableId] = .string(value.toFixed)
             let computed = try evaluation(
@@ -1126,7 +1126,7 @@ enum AnalysisExtensions {
             var lo = try decimalInput(body, "lower")
             var hi = try decimalInput(body, "upper")
             let desired = try decimalInput(body, "target")
-            let epsilon: DecimalJS
+            let epsilon: PrecisionDecimal
             if body["tolerance"] != nil {
                 epsilon = try decimalInput(body, "tolerance")
             } else {
@@ -1158,7 +1158,7 @@ enum AnalysisExtensions {
             var outcome = lowOutcome
             iterationsRun = 1
             while iterationsRun <= iterationLimit {
-                value = try lo.plus(hi).dividedBy(DecimalJS(2))
+                value = try lo.plus(hi).dividedBy(PrecisionDecimal(2))
                 outcome = try attempt(value)
                 let delta = outcome.minus(desired)
                 if delta.abs.lte(epsilon) {
@@ -1195,7 +1195,7 @@ enum AnalysisExtensions {
     }
 
     /// A bound of the goal seek, the string or number the request held.
-    private static func decimalInput(_ body: JSObject, _ key: String) throws -> DecimalJS {
+    private static func decimalInput(_ body: JSObject, _ key: String) throws -> PrecisionDecimal {
         switch body[key] {
         case .string(let text)?: return try decimalText(text)
         case .number(let number)?: return try decimalText(SQLArguments.javaScriptText(number))
@@ -1203,8 +1203,8 @@ enum AnalysisExtensions {
         }
     }
 
-    private static func decimalText(_ text: String) throws -> DecimalJS {
-        guard case .finite(let decimal) = DecimalJS.parse(text) else {
+    private static func decimalText(_ text: String) throws -> PrecisionDecimal {
+        guard case .finite(let decimal) = PrecisionDecimal.parse(text) else {
             try fail("Goal Seek requires finite ordered bounds and positive tolerance")
         }
         return decimal

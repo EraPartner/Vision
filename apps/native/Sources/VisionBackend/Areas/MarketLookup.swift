@@ -54,10 +54,10 @@ enum MarketLookupArea {
             guard let symbols, !symbols.isEmpty else {
                 throw BackendHTTPError.validation("symbols parameter required")
             }
-            let basic = detail.map { JavaScriptWhitespace.trim($0) } == Self.basicDetail
+            let basic = detail.map { TextWhitespace.trim($0) } == Self.basicDetail
             let list = symbols
                 .split(separator: ",", omittingEmptySubsequences: false)
-                .map { JavaScriptWhitespace.trim(String($0)) }
+                .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             let quotes = await service.getQuotes(list, basic: basic)
             return HandlerResult(data: .object(quotes))
@@ -227,7 +227,7 @@ final class MarketLookupService: Sendable {
 
     /// `nonZeroOr(parseInt(count, 10), 20)`, capped at 50.
     static func newsCount(_ count: String?) -> Int {
-        let parsed = count.flatMap { JavaScriptInteger.parse($0) }
+        let parsed = count.flatMap { IntegralDouble.parse($0) }
         let nonZero = parsed.flatMap { $0 == 0 ? nil : $0 } ?? 20
         return Int(Swift.min(nonZero, 50))
     }
@@ -441,7 +441,7 @@ final class MarketLookupService: Sendable {
         else { return nil }
         if bytes.count == 10 {
             return Double(
-                CalendarDays.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
+                CalendarDays.carriedEpochMilliseconds(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
         }
         guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
             bytes[16] == 58, digits(17), digits(18)
@@ -454,7 +454,7 @@ final class MarketLookupService: Sendable {
             return nil
         }
         return Double(
-            CalendarDays.utc(
+            CalendarDays.carriedEpochMilliseconds(
                 year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
                 hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
         ) + Double(millisecond)
@@ -555,7 +555,7 @@ final class MarketLookupService: Sendable {
         if range == MarketLookupArea.maxRange { return 0 }
         let calendar = MarketLookupArea.calendarRanges[range ?? ""] ?? (0, 1)
         return Double(
-            CalendarDays.utc(
+            CalendarDays.carriedEpochMilliseconds(
                 year: year - calendar.years, monthIndex: month - 1 - calendar.months, day: day))
     }
 
@@ -603,7 +603,7 @@ final class MarketLookupService: Sendable {
     /// `normalizeThumbnailUrl`.
     static func normalizeThumbnailUrl(_ value: JSValue?) -> String? {
         guard let url = Self.looseString(value) else { return nil }
-        let trimmed = JavaScriptWhitespace.trim(url)
+        let trimmed = TextWhitespace.trim(url)
         if trimmed.isEmpty { return nil }
         if trimmed.hasPrefix("//") { return "https:" + trimmed }
         if trimmed.hasPrefix("http://") { return "https://" + trimmed.dropFirst(7) }
@@ -631,7 +631,7 @@ final class MarketLookupService: Sendable {
             .map(String.init)
             .prefix(10)
         for symbol in requested {
-            let trimmed = JavaScriptWhitespace.trim(symbol)
+            let trimmed = TextWhitespace.trim(symbol)
             do {
                 let payload = try await yahoo.search(
                     query: trimmed, quotesCount: 0, newsCount: newsCount)

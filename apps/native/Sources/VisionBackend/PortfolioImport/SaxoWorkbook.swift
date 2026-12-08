@@ -117,27 +117,27 @@ extension SaxoStatement {
         return fields.map { Array($0.utf16) }
     }
 
-    private static func assertClose(_ actual: DecimalJS?, _ expected: DecimalJS?, _ reason: String) throws {
-        guard let actual, let expected, !actual.minus(expected).abs.gt(try DecimalJS("0.01")) else { throw invalid(reason) }
+    private static func assertClose(_ actual: PrecisionDecimal?, _ expected: PrecisionDecimal?, _ reason: String) throws {
+        guard let actual, let expected, !actual.minus(expected).abs.gt(try PrecisionDecimal("0.01")) else { throw invalid(reason) }
     }
 
     private static func assertEqual(_ actual: Double?, _ expected: Double?, _ reason: String) throws {
-        guard let actual, let expected, try DecimalJS(actual).eq(try DecimalJS(expected)) else { throw invalid(reason) }
+        guard let actual, let expected, try PrecisionDecimal(actual).eq(try PrecisionDecimal(expected)) else { throw invalid(reason) }
     }
 
-    private static func sum(_ records: [Record]) throws -> DecimalJS {
-        var total = DecimalJS.zero
+    private static func sum(_ records: [Record]) throws -> PrecisionDecimal {
+        var total = PrecisionDecimal.zero
         for record in records {
             guard let amount = try number(record["Boekingsbedrag"]) else {
                 throw invalid("Saxo workbook contains an invalid booking amount")
             }
-            total = total.plus(try DecimalJS(amount))
+            total = total.plus(try PrecisionDecimal(amount))
         }
         return total
     }
 
     private static func amountKind(_ record: Record) -> AmountKind {
-        let kind = JavaScriptCase.lowercased(clean(record, "Amount Type"))
+        let kind = UnicodeCase.lowercased(clean(record, "Amount Type"))
         func isKind(_ names: String...) -> Bool { names.contains { Text.same($0, kind) } }
         /// `/^prefix\b/`: the prefix, then no letter, digit or underscore.
         func begins(_ prefix: String) -> Bool {
@@ -188,14 +188,14 @@ extension SaxoStatement {
     /// `parseWorkbookRecord(record, bookings, trades)`.
     private static func row(_ record: Record, bookings: [Record], trades: [Record]) throws -> ParsedPortfolioRow {
         let parsed = try row(record, try actionFormat(record, trades))
-        let kind = JavaScriptCase.lowercased(clean(record, "Transactietype"))
-        let action = JavaScriptCase.lowercased(clean(record, "Acties"))
+        let kind = UnicodeCase.lowercased(clean(record, "Transactietype"))
+        let action = UnicodeCase.lowercased(clean(record, "Acties"))
         guard let accountCurrency = currency(record["Valuta"]), parsed.day != nil else {
             throw invalid("Saxo workbook contains an invalid transaction date or account currency")
         }
         guard !bookings.isEmpty else { throw invalid("Saxo workbook transaction is missing booking details") }
         try assertClose(
-            try sum(bookings), try number(record["Boekingsbedrag"]).map { try DecimalJS($0) },
+            try sum(bookings), try number(record["Boekingsbedrag"]).map { try PrecisionDecimal($0) },
             "Saxo workbook booking details do not reconcile to the transaction net amount")
         for booking in bookings {
             guard detailColumns.allSatisfy({ Text.same(clean(booking, $0), clean(record, $0)) }) else {
@@ -247,10 +247,10 @@ extension SaxoStatement {
             else { throw invalid("Saxo workbook trade booking signs are inconsistent") }
             let gross = try magnitudeSum(.principal)
             try assertClose(
-                try DecimalJS(gross), try DecimalJS(nativeGross).times(try DecimalJS(rate)),
+                try PrecisionDecimal(gross), try PrecisionDecimal(nativeGross).times(try PrecisionDecimal(rate)),
                 "Saxo workbook trade principal does not reconcile to its execution value")
             base.units = units
-            base.pricePerUnit = try DecimalJS(gross).dividedBy(try DecimalJS(units)).toNumber
+            base.pricePerUnit = try PrecisionDecimal(gross).dividedBy(try PrecisionDecimal(units)).toNumber
             base.amount = gross
             base.fees = try magnitudeSum(.fee)
             base.taxes = try magnitudeSum(.tax)

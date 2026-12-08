@@ -5,28 +5,28 @@ import VisionNativeCore
 /// `services/aiChat/tools/expenses.ts`, shared by the tool domains.
 enum AiToolSupport {
     /// `toDecimal`, with the tools' tolerant read: an unreadable value is zero.
-    static func dec(_ text: String?) -> DecimalJS {
-        (try? DecimalJS(text ?? "0")) ?? .zero
+    static func dec(_ text: String?) -> PrecisionDecimal {
+        (try? PrecisionDecimal(text ?? "0")) ?? .zero
     }
 
     /// `toDecimal(number)`.
-    static func dec(_ value: Double) -> DecimalJS {
-        (try? DecimalJS(value)) ?? .zero
+    static func dec(_ value: Double) -> PrecisionDecimal {
+        (try? PrecisionDecimal(value)) ?? .zero
     }
 
     /// `roundToCents(v).toNumber()`.
-    static func cents(_ value: DecimalJS) -> Double {
+    static func cents(_ value: PrecisionDecimal) -> Double {
         value.toDecimalPlaces(2, .halfEven).toNumber
     }
 
     /// `roundMoney(v)`: banker's rounding to 2 places, as a number.
-    static func roundMoney(_ value: DecimalJS) -> Double {
+    static func roundMoney(_ value: PrecisionDecimal) -> Double {
         value.toDecimalPlaces(2, .halfEven).toNumber
     }
 
     /// `addAll`.
-    static func addAll(_ values: [Double]) -> DecimalJS {
-        var total = DecimalJS.zero
+    static func addAll(_ values: [Double]) -> PrecisionDecimal {
+        var total = PrecisionDecimal.zero
         for value in values { total = total.plus(dec(value)) }
         return total
     }
@@ -131,8 +131,8 @@ enum AiToolSupport {
         query.filters.categoryId = categoryId.map { CategoryID(rawValue: $0) }
         query.filters.recipientId = recipientId.map { RecipientID(rawValue: $0) }
         query.filters.search = search
-        query.limit = JavaScriptInteger(value: Double(limit))
-        query.offset = JavaScriptInteger(value: Double(offset))
+        query.limit = IntegralDouble(value: Double(limit))
+        query.offset = IntegralDouble(value: Double(offset))
         query.uncategorised = uncategorised
         let (rows, _) = try TransactionsArea.allWithCount(session, query)
         return rows
@@ -156,7 +156,7 @@ enum AiToolSupport {
     private static func readDisplayCurrency(_ session: BackendSession) throws -> String {
         let settings = try SettingsArea.get(session, key: "app_settings")
         let configured = settings.objectValue?["value"]?.objectValue?["defaultCurrency"]?.stringValue
-        let currency = JavaScriptWhitespace.trim((configured ?? "").uppercased())
+        let currency = TextWhitespace.trim((configured ?? "").uppercased())
         guard !currency.isEmpty else { return "EUR" }
         return currency.allSatisfy { $0.isUppercase && $0.isLetter } && currency.count == 3 ? currency : "EUR"
     }
@@ -179,7 +179,7 @@ enum AiToolSupport {
             months = try summary(session)
         }
 
-        var buckets: [String: (bucket: String, income: DecimalJS, spend: DecimalJS, net: DecimalJS, count: Int)] = [:]
+        var buckets: [String: (bucket: String, income: PrecisionDecimal, spend: PrecisionDecimal, net: PrecisionDecimal, count: Int)] = [:]
         for month in months {
             let year = month["year"]?.javaScriptNumber ?? 0
             let monthNumber = month["month"]?.javaScriptNumber ?? 0

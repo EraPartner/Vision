@@ -50,9 +50,9 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func marketQuotes(symbols: [String], detail: String) async throws -> [ResearchQuote] {
         guard !symbols.isEmpty else { throw DomainError.validation("symbols parameter required") }
-        let basic = JavaScriptWhitespace.trim(detail) == MarketLookupArea.basicDetail
+        let basic = TextWhitespace.trim(detail) == MarketLookupArea.basicDetail
         let list = symbols
-            .map { JavaScriptWhitespace.trim($0) }
+            .map { TextWhitespace.trim($0) }
             .filter { !$0.isEmpty }
         let quotes = await market.getQuotes(list, basic: basic)
         return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
@@ -121,8 +121,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchWatchlist() async throws -> ResearchWatchlistPage {
         try await call { session in
             let page = PageParams(
-                limit: JavaScriptInteger.clamped(nil, min: 1, max: 5000, fallback: 50),
-                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0))
+                limit: IntegralDouble.clamped(nil, min: 1, max: 5000, fallback: 50),
+                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0))
             return try WatchlistArea.list(session, assetClass: nil, page: page)
                 .data.decode(ResearchWatchlistPage.self)
         }
@@ -152,8 +152,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchInvestments() async throws -> [PortfolioInvestment] {
         try await call { session in
             let options = InvestmentsArea.ListOptions(
-                limit: JavaScriptInteger.clamped("500", min: 1, max: 1000, fallback: 200),
-                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0),
+                limit: IntegralDouble.clamped("500", min: 1, max: 1000, fallback: 200),
+                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
                 assetClass: nil, active: false)
             return try InvestmentsArea.list(session, options, caches: caches).data
                 .decode(ItemsCollection<PortfolioInvestment>.self).items
@@ -530,8 +530,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func dossierInvestments() async throws -> [ResearchDossierPickerItem<InvestmentID>] {
         let raw = try await call { session in
             let options = InvestmentsArea.ListOptions(
-                limit: JavaScriptInteger.clamped("1000", min: 1, max: 1000, fallback: 200),
-                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0),
+                limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
+                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
                 assetClass: nil, active: true)
             return try InvestmentsArea.list(session, options).data.decode(TaxValue.self)
         }

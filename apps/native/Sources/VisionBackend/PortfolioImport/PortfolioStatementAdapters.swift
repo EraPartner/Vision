@@ -166,7 +166,7 @@ enum PortfolioTypeNormalizer {
             }
             return .error("missing transaction type")
         }
-        let lower = JavaScriptCase.lowercased(trimmed)
+        let lower = UnicodeCase.lowercased(trimmed)
         if let mapped = lookup(mapping, trimmed) ?? lookup(mapping, lower), !mapped.isEmpty {
             guard validTypes.contains(where: { BankImportText.same($0, mapped) }) else {
                 return .error("mapped type \"\(mapped)\" is not a valid portfolio transaction type")
@@ -193,8 +193,8 @@ enum PortfolioUpload {
 
     /// `isLikelyPortfolioFile`: the name and declared type of an upload fit a statement.
     static func isLikelyStatement(name: String?, mimeType: String?) -> Bool {
-        let name = JavaScriptCase.lowercased(name ?? "")
-        let mime = JavaScriptCase.lowercased(mimeType ?? "")
+        let name = UnicodeCase.lowercased(name ?? "")
+        let mime = UnicodeCase.lowercased(mimeType ?? "")
         let common = mime.isEmpty || BankImportText.same(mime, "application/octet-stream")
         func ends(_ suffix: String) -> Bool { name.utf16.reversed().starts(with: suffix.utf16.reversed()) }
         let excel = BankImportText.same(mime, "application/vnd.ms-excel")
@@ -367,10 +367,10 @@ enum IbkrTransactionHistory {
         else { return true }
         let exported = magnitude(record["Multiplier"])
         let multiplier = exported == nil || exported == 0 ? 1 : exported ?? 1
-        let value = try DecimalJS(units).times(try DecimalJS(price)).times(try DecimalJS(multiplier))
-            .times(try DecimalJS(rate))
-        let tolerance = DecimalJS.max(try DecimalJS("0.01"), value.times(try DecimalJS("0.01")))
-        return value.minus(try DecimalJS(gross)).abs.lte(tolerance)
+        let value = try PrecisionDecimal(units).times(try PrecisionDecimal(price)).times(try PrecisionDecimal(multiplier))
+            .times(try PrecisionDecimal(rate))
+        let tolerance = PrecisionDecimal.max(try PrecisionDecimal("0.01"), value.times(try PrecisionDecimal("0.01")))
+        return value.minus(try PrecisionDecimal(gross)).abs.lte(tolerance)
     }
 
     private static func row(_ record: Record, baseCurrency: String, rawData: String) throws -> ParsedPortfolioRow? {  // lint:allow raw-currency statement cell text, compared as written
@@ -406,7 +406,7 @@ enum IbkrTransactionHistory {
             typeRaw = grossSigned < 0 ? "Withdrawal" : "Deposit"
         }
         let isTrade = Text.same(typeRaw, "Buy") || Text.same(typeRaw, "Sell")
-        let priceCurrency = JavaScriptCase.uppercased(clean(record["Price Currency"]))
+        let priceCurrency = UnicodeCase.uppercased(clean(record["Price Currency"]))
         let exportedRate = magnitude(record["Exchange Rate"])
         row.symbolRaw = clean(record["Symbol"])
         if isTrade, !(try grossAgrees(record, baseCurrency: baseCurrency, priceCurrency: priceCurrency)) {
@@ -439,7 +439,7 @@ enum IbkrTransactionHistory {
         // multiplier and units × price is the principal (Astra report 1, finding 26).
         let multiplier = magnitude(record["Multiplier"]).flatMap { $0 > 0 ? $0 : nil } ?? 1
         row.units = try magnitude(record["Quantity"]).map {
-            isTrade && multiplier != 1 ? try DecimalJS($0).times(try DecimalJS(multiplier)).toNumber : $0
+            isTrade && multiplier != 1 ? try PrecisionDecimal($0).times(try PrecisionDecimal(multiplier)).toNumber : $0
         }
         row.pricePerUnit = magnitude(record["Price"])
         // A trade's total is a base-currency value, so its amount is left to units × price.
@@ -521,7 +521,7 @@ enum KinesisStatement {
 
     private static func clean(_ record: Record, _ column: String) -> String { PortfolioAdapters.clean(record[column]) }
     private static func upper(_ record: Record, _ column: String) -> String {
-        JavaScriptCase.uppercased(clean(record, column))
+        UnicodeCase.uppercased(clean(record, column))
     }
     private static func isFiat(_ code: String) -> Bool { fiat.contains { Text.same($0, code) } }
 
@@ -537,14 +537,14 @@ enum KinesisStatement {
     }
 
     private static func currency(_ code: String) -> String? {
-        let code = JavaScriptCase.uppercased(Text.trim(code))
+        let code = UnicodeCase.uppercased(Text.trim(code))
         return Text.same(code, "C1USD") ? "USD" : Text.isoCurrency(code).flatMap { Text.same($0, code) ? $0 : nil }
     }
 
     private static func day(_ record: Record) -> Int? {
         // `.replace(/\s+UTC$/i, "")`.
         var all = Text.units(clean(record, "DateTime"))
-        if all.count > 3, Text.same(JavaScriptCase.uppercased(Text.text(all.suffix(3))), "UTC"),
+        if all.count > 3, Text.same(UnicodeCase.uppercased(Text.text(all.suffix(3))), "UTC"),
             all[all.count - 3] < 0x80, all[all.count - 2] < 0x80, all[all.count - 1] < 0x80, Text.isSpace(all[all.count - 4])
         {
             all.removeLast(3)
@@ -556,7 +556,7 @@ enum KinesisStatement {
     private static func balanceDelta(_ record: Record) throws -> Double? {
         guard let start = try number(record, "Starting_Balance"), let close = try number(record, "Closing_Balance")
         else { return nil }
-        return try DecimalJS(close).minus(try DecimalJS(start)).toNumber
+        return try PrecisionDecimal(close).minus(try PrecisionDecimal(start)).toNumber
     }
 
     private static func reference(_ record: Record, _ suffix: String = "") -> String? {
@@ -610,7 +610,7 @@ enum KinesisStatement {
         if let fee = try magnitude(asset, "Fee") {
             let feeCurrency = upper(asset, "Fee_Currency")
             if Text.same(feeCurrency, codes[0]) {
-                quoteFee = try DecimalJS(fee).times(try DecimalJS(price)).toNumber
+                quoteFee = try PrecisionDecimal(fee).times(try PrecisionDecimal(price)).toNumber
             } else if Text.same(feeCurrency, codes[1]) {
                 quoteFee = fee
             }
@@ -651,7 +651,7 @@ enum KinesisStatement {
         received.typeRaw = "Gift"
         received.symbolRaw = symbol
         received.units = units
-        received.pricePerUnit = zero ? 0 : try DecimalJS(value).dividedBy(try DecimalJS(units)).toNumber
+        received.pricePerUnit = zero ? 0 : try PrecisionDecimal(value).dividedBy(try PrecisionDecimal(units)).toNumber
         received.amount = zero ? 0 : value
         received.currency = valueCurrency
         received.note = "\(label) units"
@@ -686,7 +686,7 @@ enum KinesisStatement {
                 return [row]
             }
             if !fiat, let delta, delta < 0, let amount, amount != 0, zero,
-                try DecimalJS(try number(record, "Amount") ?? 0).eq(try DecimalJS(delta))
+                try PrecisionDecimal(try number(record, "Amount") ?? 0).eq(try PrecisionDecimal(delta))
             {
                 row.typeRaw = "AssetAdjustment"
                 row.symbolRaw = code
@@ -738,7 +738,7 @@ enum KinesisStatement {
             let fee = try number(record, "Fee")
             guard let delta, delta < 0, let received, received != 0, let fee, fee >= 0,
                 !(fee > 0 && !Text.same(upper(record, "Fee_Currency"), code)),
-                try DecimalJS(amount).eq(try DecimalJS(received).plus(try DecimalJS(fee)))
+                try PrecisionDecimal(amount).eq(try PrecisionDecimal(received).plus(try PrecisionDecimal(fee)))
             else { return [try unsupported(record, "Kinesis asset withdrawal has unresolved units or fee currency")] }
             row.typeRaw = "AssetTransfer"
             row.symbolRaw = code
@@ -748,8 +748,8 @@ enum KinesisStatement {
             row.taxes = 0
             row.note = "Kinesis internal asset transfer"
             row.assetTransfer = .init(
-                direction: .outgoing, basisStatus: .carried, feeUnits: JavaScriptNumber.text(fee),
-                receivedUnits: JavaScriptNumber.text(received))
+                direction: .outgoing, basisStatus: .carried, feeUnits: NumberText.text(fee),
+                receivedUnits: NumberText.text(received))
             return [row]
         }
         return [try unsupported(record, "Unsupported Kinesis transaction type")]

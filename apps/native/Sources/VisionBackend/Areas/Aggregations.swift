@@ -62,7 +62,7 @@ enum AggregationsArea {
     static func targetCurrency(_ request: InProcessRequest) -> String {  // lint:allow raw-currency the normalized target currency of the route
         let raw = request.query("currency") ?? request.query("target_currency")
         guard let raw, !raw.isEmpty else { return "EUR" }
-        let text = JavaScriptWhitespace.trim(raw.uppercased())
+        let text = TextWhitespace.trim(raw.uppercased())
         return AccountsArea.isCurrencyCode(text) ? text : "EUR"
     }
 
@@ -91,7 +91,7 @@ enum AggregationsArea {
         let bankAccount: String
         let displayName: String?
         let currency: String
-        let balance: DecimalJS
+        let balance: PrecisionDecimal
         let statementBalances: [(currency: String, balance: Double, date: String)]
         let accountCurrency: String  // lint:allow raw-currency the stored account currency column
         let anchorDate: String?
@@ -107,7 +107,7 @@ enum AggregationsArea {
         var accountId: AccountID
         var bankAccount: String
         var displayName: String
-        var balance: DecimalJS = .zero
+        var balance: PrecisionDecimal = .zero
         var parts: [AccountsArea.Partition] = []
         var statementBalances: [(currency: String, balance: Double, date: String)] = []
         var accountCurrency: String  // lint:allow raw-currency the stored account currency column
@@ -310,7 +310,7 @@ enum AggregationsArea {
             // converted partitions add to its balance.
             var accounts: [BankAccountEntry] = []
             var accountsByName: [String: Int] = [:]
-            var balances: [Int: DecimalJS] = [:]
+            var balances: [Int: PrecisionDecimal] = [:]
             for part in parts {
                 let index: Int
                 if let known = accountsByName[part.bankAccount] {
@@ -326,14 +326,14 @@ enum AggregationsArea {
                         statementBalances: part.statementBalances,
                         accountCurrency: part.accountCurrency,
                         anchorDate: part.anchorDate,
-                        postAnchorCount: part.postAnchorCount.flatMap { JavaScriptInteger.parse($0) },
+                        postAnchorCount: part.postAnchorCount.flatMap { IntegralDouble.parse($0) },
                         transactionCount: Double(part.transactionCount),
                         firstTransaction: part.firstTransaction,
                         lastTransaction: part.lastTransaction))
                 }
                 accounts[index].parts.append(AccountsArea.Partition(currency: part.currency, balance: part.balance))
                 if let amount = converted[part.accountId]?[part.currency] {
-                    balances[index] = (balances[index] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(amount))
+                    balances[index] = (balances[index] ?? PrecisionDecimal.zero).plus(PortfolioSummaryResponse.decimal(amount))
                 } else {
                     unconverted.count += 1
                     unconverted.currencies.insert(AccountsArea.storedCurrencyCode(part.currency))
@@ -341,10 +341,10 @@ enum AggregationsArea {
                 }
             }
             for index in accounts.indices {
-                accounts[index].balance = balances[index] ?? DecimalJS.zero
+                accounts[index].balance = balances[index] ?? PrecisionDecimal.zero
             }
 
-            var totalNetPosition = DecimalJS.zero
+            var totalNetPosition = PrecisionDecimal.zero
             for index in accounts.indices {
                 accounts[index].balance = PortfolioSummaryResponse.decimal(PortfolioSummaryResponse.round(accounts[index].balance))
                 let base = statementPartition(accounts[index].parts, accountCurrency: accounts[index].accountCurrency)
@@ -357,31 +357,31 @@ enum AggregationsArea {
 
             // The history: one converted point per (account, day), the multi-currency partitions
             // summed after conversion.
-            var historyByDay: [String: [String: DecimalJS]] = [:]
+            var historyByDay: [String: [String: PrecisionDecimal]] = [:]
             for row in historyRows {
                 guard let bankAccount = try row.optionalText("bank_account"), !bankAccount.isEmpty else { continue }
                 guard let day = try row.optionalText("day") else { continue }
                 let currency = (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR"
                 let amount = PortfolioSummaryResponse.decimal(try row.optionalText("balance")).toNumber
                 guard let value = converter.convert(amount, from: currency, on: day) else { continue }
-                let previous = historyByDay[bankAccount]?[day] ?? DecimalJS.zero
+                let previous = historyByDay[bankAccount]?[day] ?? PrecisionDecimal.zero
                 historyByDay[bankAccount, default: [:]][day] = previous.plus(PortfolioSummaryResponse.decimal(value))
             }
 
             var history: [String: [[String: JSONValue]]] = [:]
-            var totalsByDate: [String: DecimalJS] = [:]
+            var totalsByDate: [String: PrecisionDecimal] = [:]
             for (bankAccount, dayTotals) in historyByDay {
                 let days = dayTotals.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
                 let points: [[String: JSONValue]] = days.map { day in
-                    let balance = PortfolioSummaryResponse.round(dayTotals[day] ?? DecimalJS.zero)
-                    totalsByDate[day] = (totalsByDate[day] ?? DecimalJS.zero).plus(PortfolioSummaryResponse.decimal(balance))
+                    let balance = PortfolioSummaryResponse.round(dayTotals[day] ?? PrecisionDecimal.zero)
+                    totalsByDate[day] = (totalsByDate[day] ?? PrecisionDecimal.zero).plus(PortfolioSummaryResponse.decimal(balance))
                     return ["date": .string(day), "balance": AccountsArea.number(balance)]
                 }
                 history[bankAccount] = points
             }
 
             let totalHistory: [[String: JSONValue]] = totalsByDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { day in
-                ["date": .string(day), "balance": AccountsArea.number(PortfolioSummaryResponse.round(totalsByDate[day] ?? DecimalJS.zero))]
+                ["date": .string(day), "balance": AccountsArea.number(PortfolioSummaryResponse.round(totalsByDate[day] ?? PrecisionDecimal.zero))]
             }
 
             let unconvertedCurrencies = unconverted.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }

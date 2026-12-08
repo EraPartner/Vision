@@ -91,7 +91,7 @@ enum ResearchReadsArea {
     static func single(_ request: InProcessRequest, _ name: String) throws -> String {
         let values = request.queryItems.filter { $0.name == name }
         guard let first = values.first else { return "" }
-        return JavaScriptWhitespace.trim(first.value ?? "")
+        return TextWhitespace.trim(first.value ?? "")
     }
 
     /// `optionalParam`'s non-empty form: `|| undefined` over the trimmed value.
@@ -342,7 +342,7 @@ enum FundamentalsScorecard {
             penaltySum += penalty[verdict.severity] ?? 0
         }
         guard !flags.isEmpty else { return empty() }
-        let score = TaxMath.min(100, TaxMath.max(0, JavaScriptNumber.round(100 - penaltySum)))
+        let score = TaxMath.min(100, TaxMath.max(0, NumberText.round(100 - penaltySum)))
         let sorted = flags.enumerated().sorted {
             let left = severityOrder[$0.element["severity"]?.stringValue ?? ""] ?? 3
             let right = severityOrder[$1.element["severity"]?.stringValue ?? ""] ?? 3

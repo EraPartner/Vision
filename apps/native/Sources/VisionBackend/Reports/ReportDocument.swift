@@ -109,11 +109,11 @@ struct ReportDocument: Equatable, Sendable {
         case .yearToDate:
             return "Year to Date (\(context.zone.parts(at: ReportFinancialSections.instant(milliseconds: context.nowMs)).year))"
         case .rolling(let months):
-            return "Last \(JavaScriptNumber.text(months)) month\(months == 1 ? "" : "s")"
+            return "Last \(NumberText.text(months)) month\(months == 1 ? "" : "s")"
         case .custom(let from, let to):
             return "\(ReportFormat.shortDateUTC(from)) – \(ReportFormat.shortDateUTC(to))"
         case .year(let year):
-            return JavaScriptNumber.text(year)
+            return NumberText.text(year)
         case .allTime:
             return "All time"
         }
@@ -139,7 +139,7 @@ struct ReportDocument: Equatable, Sendable {
         }
         func space() -> Bool {
             let start = index
-            while index < scalars.count, JavaScriptWhitespace.contains(scalars[index]) { index += 1 }
+            while index < scalars.count, TextWhitespace.contains(scalars[index]) { index += 1 }
             return index > start
         }
         func percent() -> Bool {
@@ -187,7 +187,7 @@ struct ReportDocument: Equatable, Sendable {
         let dark = theme["mode"] == .string("dark")
         let resolved = (theme?.objectValue?.entries ?? []).compactMap { key, value -> String? in
             guard key != "mode", case .string(let text) = value else { return nil }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             return isHSLComponents(trimmed) ? "  \(cssVariable(key)): \(trimmed);" : nil
         }
         let defaults = defaultPalette(dark: dark).map { "  \(cssVariable($0.0)): \($0.1);" }
@@ -270,7 +270,7 @@ struct ReportDocument: Equatable, Sendable {
             if let time = XLSXWorkbook.isoTime(pricesAsOf), time.isFinite {
                 text = ReportFormat.longDate(time, zone: zone, weekday: false)
                 let age = ((generated - time) / 86_400_000).rounded(.down)
-                if age > 1 { text += " (\(JavaScriptNumber.text(age)) days old)" }
+                if age > 1 { text += " (\(NumberText.text(age)) days old)" }
             }
             pricesRow = metaRow("Prices as of", escape(text))
         } else if request.kind != .financial {

@@ -14,7 +14,7 @@ import Testing
     private struct UnknownOperation: Error { let name: String }
 
     private static func number(_ value: Double) -> JSValue {
-        value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value))
+        value.isFinite ? .number(value) : .string(NumberText.text(value))
     }
 
     private static func points(_ points: [PricePoint]) -> JSValue { .array(points.map(\.jsonValue)) }
@@ -109,8 +109,8 @@ import Testing
                     return .object(JSObject())
                 }
                 let stored = investment?["currency"]?.stringValue ?? ""
-                let currency = stored.isEmpty ? "EUR" : JavaScriptCase.uppercased(stored)
-                let id = JavaScriptNumber.text(investment?["id"]?.javaScriptNumber ?? .nan)
+                let currency = stored.isEmpty ? "EUR" : UnicodeCase.uppercased(stored)
+                let id = NumberText.text(investment?["id"]?.javaScriptNumber ?? .nan)
                 return .object(JSObject([(id, PriceProviders.Quote(price: price, currency: currency, source: .live).jsonValue)]))
             default: throw UnknownOperation(name: name)
             }
