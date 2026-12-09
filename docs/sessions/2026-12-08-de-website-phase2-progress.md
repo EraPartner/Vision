@@ -100,9 +100,11 @@ Remaining: rename the leftover `*Route.swift`/`*URLState.swift` files, which now
   `ScreenNotice.titleSuffix` replaces the `__titleSuffix` variable; comments speak of screens,
   notices and freshness. Localization keys (`*.toast.*`, `*Page.*`) are a shared contract and stay.
   `shell:route-changed` had no remaining Swift reference.
-- **Lint ratchet not lowered**: `--update-baseline` lowers per file, so renamed files would lose
-  their entries; a rewrite of the baseline from current counts was refused by the session's
-  automated check. Rule totals are already below baseline; the owner decides how to lower it.
+- **Lint ratchet lowered (owner request)**: the baseline now holds the exact current counts
+  (string-literal-compare 714→649, switch-default 378→371, public-sendable 413→412).
+  `--update-baseline` used to lower per file only, so hits in renamed files lost their budget and
+  the lowered baseline failed. It now takes the exact current per-file counts for any rule within
+  its total, and still only lowers a rule that is over it, so no total rises.
 
 ## Phase 6 status (PR #564)
 

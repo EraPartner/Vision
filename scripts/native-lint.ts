@@ -11,7 +11,8 @@ import { repoPath } from "./lib/nativeCodegen.ts";
  * sources are staged; there is no separate CI job.
  *
  *   bun scripts/native-lint.ts                   check against the baseline
- *   bun scripts/native-lint.ts --update-baseline lower baseline counts, never raise
+ *   bun scripts/native-lint.ts --update-baseline lower baseline to current counts; no rule
+ *                                                total rises (renamed files keep their hits)
  *
  * Strict rules have no baseline: every hit needs `// lint:allow <rule> <reason>`
  * on the same line or on the comment line directly above. Ratchet rules count
@@ -537,14 +538,22 @@ export function evaluate(hits: Hit[], baseline: Counts): string[] {
   return failures;
 }
 
-/** Lowers baseline counts to the current ones; never raises or adds entries. */
+/**
+ * Lowers the baseline to the current counts; a rule total never rises. A rule within its total
+ * takes the exact current per-file counts, so hits that moved to a renamed or split file keep
+ * their budget. A rule over its total only has its per-file counts lowered, never raised.
+ */
 export function lowerBaseline(baseline: Counts, current: Counts): Counts {
   const next: Counts = new Map();
   for (const [rule, files] of baseline) {
+    const now = current.get(rule) ?? new Map<string, number>();
+    if (ruleTotal(current, rule) <= ruleTotal(baseline, rule)) {
+      next.set(rule, new Map([...now].filter(([, n]) => n > 0)));
+      continue;
+    }
     const out = new Map<string, number>();
     for (const [file, n] of files) {
-      const now = current.get(rule)?.get(file) ?? 0;
-      const kept = Math.min(n, now);
+      const kept = Math.min(n, now.get(file) ?? 0);
       if (kept > 0) out.set(file, kept);
     }
     next.set(rule, out);
