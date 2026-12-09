@@ -47,7 +47,7 @@ import VisionNativeCore
     @Test func annexBSourcesCompile() {
         for source in [
             "(?=.*HEIJN)A{1.5", "A]B}", #"\k<x>"#, "(?=A)*B", #"[\d-z]"#, "[(a+)+]", #"^SH(OP|IP)\b"#, "",
-            #"\8"#, #"\c1"#, "[]", "[^]",
+            #"\8"#, #"\c1"#, "[]", "[^]", #"[\u2000-\u200A]"#, #"[\uF900-\uFA0D]"#,
         ] {
             #expect(Self.message(source) == nil, "\(source)")
         }
@@ -66,6 +66,9 @@ import VisionNativeCore
         #expect(!Self.matches(#"^\w$"#, "É"))
         #expect(Self.matches(#"^\s$"#, "\u{FEFF}"))
         #expect(!Self.matches(#"^\s$"#, "\u{85}"))
+        // A range whose bound is not in NFC (U+2000 normalizes to U+2002).
+        #expect(Self.matches(#"^[\u2000-\u200A]$"#, "\u{2001}"))
+        #expect(Self.matches(#"^\s$"#, "\u{2000}"))
         // Word boundaries use ASCII word characters.
         #expect(Self.matches(#"\bSHOP\b"#, "THE SHOP."))
         #expect(!Self.matches(#"\bSHOP\b"#, "WORKSHOP"))

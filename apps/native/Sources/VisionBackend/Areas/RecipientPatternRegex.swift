@@ -1,3 +1,5 @@
+import Foundation
+
 /// A recipient match pattern's source read as an ECMAScript regular expression and matched
 /// with Swift `Regex` (ADR-277 phase 6).
 ///
@@ -201,9 +203,10 @@ private enum Code {
 private struct Translator {
     typealias Failure = RecipientPatternRegex.CompileFailure
 
-    /// JavaScript's `\s`: WhiteSpace and LineTerminator.
+    /// JavaScript's `\s`: WhiteSpace and LineTerminator. U+2000 and U+2001 are listed apart:
+    /// they are not in NFC, and Swift accepts only NFC range bounds.
     static let whitespaceItems =
-        #"\x{9}-\x{D}\x{20}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"#
+        #"\x{9}-\x{D}\x{20}\x{A0}\x{1680}\x{2000}\x{2001}\x{2002}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"#
     static let digitItems = "0-9"
     static let wordItems = "A-Za-z0-9_"
     /// `.` without the `s` flag.
@@ -675,13 +678,34 @@ private struct Translator {
         }
     }
 
-    /// A range without its surrogate code points, which a Swift string cannot hold.
+    /// A range without its surrogate code points, which a Swift string cannot hold. Swift
+    /// accepts only NFC range bounds, so a bound that is not in NFC is listed on its own and the
+    /// range starts or ends at the next code point that is.
     private static func range(_ low: UInt32, _ high: UInt32) -> String {
-        func span(_ from: UInt32, _ to: UInt32) -> String {
-            guard from <= to else { return "" }
-            return from == to ? literal(from) : literal(from) + "-" + literal(to)
+        func span(_ start: UInt32, _ end: UInt32) -> String {
+            var from = start
+            var to = end
+            var head = ""
+            var tail = ""
+            while from <= to, !isRangeBound(from) {
+                head += literal(from)
+                from += 1
+            }
+            while to > from, !isRangeBound(to) {
+                tail = literal(to) + tail
+                to -= 1
+            }
+            guard from <= to else { return head + tail }
+            return head + (from == to ? literal(from) : literal(from) + "-" + literal(to)) + tail
         }
         guard low <= 0xDFFF, high >= 0xD800 else { return span(low, high) }
         return span(low, Swift.min(high, 0xD7FF)) + span(Swift.max(low, 0xE000), high)
+    }
+
+    /// Whether the code point is in NFC on its own, as a Swift range bound must be.
+    private static func isRangeBound(_ value: UInt32) -> Bool {
+        guard let scalar = Unicode.Scalar(value) else { return false }
+        let text = String(Character(scalar))
+        return text.precomposedStringWithCanonicalMapping.unicodeScalars.elementsEqual(text.unicodeScalars)
     }
 }
