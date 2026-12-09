@@ -2,8 +2,8 @@
 title: Environment Variables Reference
 type: reference
 status: active
-date: 2026-12-06
-updated: 2026-12-06
+date: 2026-12-09
+updated: 2026-12-09
 tags:
   [
     reference,
@@ -189,7 +189,7 @@ keyed — Yahoo needs no key). See
 | `VISION_BUN_BIN`                    | Common Homebrew/package paths                      | No       | Explicit Bun executable for native source-checkout mode. Packaged mode uses the compiled backend payload.                                                                                                                                                                                                                                                                        | [[packaging/electron/runtime/native.ts\|native.ts]]                                                                                           |
 | `VISION_FRONTEND_DIST`              | `<repo_root>/dist`                                 | No       | Build-time path for the verified production frontend copied into the packaged native runtime. Direct payload preparation defaults to the root `dist`. The macOS installers override it with a fresh private temporary directory and remove that staging directory on exit.                                                                                                       | [[packaging/electron/scripts/prepare-native-runtime.ts\|prepare-native-runtime.ts]], [[scripts/lib/native-mac-build.sh\|native-mac-build.sh]] |
 | `VISION_NATIVE_RUNTIME_DESTINATION` | `packaging/electron/native-runtime`                | No       | Isolated build-output override for the complete generated payload. The resolved path must end in `native-runtime`; the completed staging tree replaces it atomically.                                                                                                                                                                                                            | [[packaging/electron/scripts/prepare-native-runtime.ts\|prepare-native-runtime.ts]]                                                           |
-| `VISION_NATIVE_PAYLOAD_KIND`        | `electron`                                         | No       | Which app the payload is for. `electron` ships the compiled backend, the Bun tools and the frontend build. `swift` (used by `install-native.sh`, ADR-272) ships only `db/` and `vision-apple-ai`, and needs neither Bun nor a frontend build. Any other value fails the build. | [[packaging/electron/scripts/prepare-native-runtime.ts\|prepare-native-runtime.ts]] |
+| `VISION_NATIVE_PAYLOAD_KIND`        | `electron`                                         | No       | Which app the payload is for. `electron` ships the compiled backend, the Bun tools and the frontend build. `swift` ships only `db/` and `vision-apple-ai`; it is unused since ADR-280, because `install-native.sh` stages the Swift app's payload with shell tools and no longer calls this script. Any other value fails the build. | [[packaging/electron/scripts/prepare-native-runtime.ts\|prepare-native-runtime.ts]] |
 | `VISION_NATIVE_PAYLOAD_ROOT`        | `packaging/electron/native-runtime`                | No       | Absolute native payload selected by the synthetic smoke commands. Set it to a packaged application's `Contents/Resources/native-runtime` directory to verify that exact payload. It does not change normal Electron startup or durable data paths.                                                                                                                               | [[packaging/electron/scripts/resolve-native-payload.ts\|resolve-native-payload.ts]]                                                           |
 
 > [!note] Vision 2.0 PostgreSQL keys

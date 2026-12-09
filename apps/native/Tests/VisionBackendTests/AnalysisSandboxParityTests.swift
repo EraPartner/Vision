@@ -3,7 +3,7 @@ import Testing
 
 @testable import VisionBackend
 
-/// Replays the sandbox corpus `bun run native:parity-plans` records: each line
+/// Replays the sandbox corpus the retired TypeScript plan recorder (frozen, ADR-280) records: each line
 /// holds one request the TypeScript sandbox (the child process of
 /// `services/analysisExecutor.ts`) was given, and the messages it answered —
 /// the ready, then the result with its column kinds, or the error with its

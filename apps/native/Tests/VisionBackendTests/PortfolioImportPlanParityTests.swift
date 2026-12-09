@@ -4,7 +4,7 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// Replays the plan corpus `bun run native:parity-plans` records (ADR-270 decision 5): each
+/// Replays the plan corpus the retired TypeScript plan recorder (frozen, ADR-280) records (ADR-270 decision 5): each
 /// line holds one input the TypeScript `buildPortfolioImportReconciliationPlan` was given,
 /// by its unit tests, by the import pipeline in the database tests or as a mutation of one of
 /// those, and what it answered.

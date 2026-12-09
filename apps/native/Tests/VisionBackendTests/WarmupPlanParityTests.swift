@@ -7,7 +7,7 @@ import Testing
 /// (`startup/warmupGates.ts`, extracted from `startup/warmup.ts`) — the per-investment
 /// live-config rule, the stored-price gate, the launch split and the persist filter, and
 /// every scheduled tick's policy gate — with what the TypeScript answered
-/// (`bun run native:parity-plans`). Investment rows travel as the JSON the recorder saw;
+/// (the retired TypeScript plan recorder (frozen, ADR-280)). Investment rows travel as the JSON the recorder saw;
 /// policy sources decide through JavaScript truthiness, as `Boolean()` reads them.
 @Suite struct WarmupPlanParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

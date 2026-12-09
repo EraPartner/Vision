@@ -3,9 +3,10 @@
 - Keep versions in root `package.json` and `packaging/electron/package.json` identical.
 - The Electron app and its TypeScript backend are deprecated (ADR-272): take only security and
   data-safety fixes, no new features. New behaviour goes to the Swift app (`apps/native/`).
-- The Swift app's payload (`prepare-native-runtime.ts` with `VISION_NATIVE_PAYLOAD_KIND=swift`)
-  ships `db/` and `vision-apple-ai` only: no Bun, no compiled backend, no `tools/` and no `dist/`
-  (ADR-272). Keep the Electron payload (the default kind) unchanged.
+- The Swift app's payload ships `db/` and `vision-apple-ai` only: no Bun, no compiled backend, no
+  `tools/` and no `dist/` (ADR-272). `install-native.sh` stages it with shell tools; the Swift
+  app's build, Demo seed, tests and tools use no JavaScript or TypeScript (ADR-280). Keep the
+  Electron payload (`prepare-native-runtime.ts`, default kind) unchanged.
 - Vision desktop ships no database server: the backend opens one SQLite file in-process through
   the bundled Bun and the system SQLite (3.39.0 or later, ADR-263). Keep the runtime manifest, the
   database-file tool (`tools/db-file.js`), the analysis SQL sandbox (`tools/analysis-sandbox.js`),

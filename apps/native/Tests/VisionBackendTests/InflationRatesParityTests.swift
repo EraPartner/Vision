@@ -10,7 +10,7 @@ import Testing
 /// statements filled, with the fetches, the clock and the network policy each recorded
 /// scenario scripts. The answer is each call's result, the provider-health events, the fetch
 /// log and the persisted month rows after the background refresh settled — what
-/// `bun run native:parity-plans` recorded from the TypeScript.
+/// the retired TypeScript plan recorder (frozen, ADR-280) recorded from the TypeScript.
 @Suite struct InflationRatesParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("inflation-rates.jsonl")

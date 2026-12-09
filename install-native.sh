@@ -2,10 +2,9 @@
 set -euo pipefail
 
 # Build Vision Native (apps/native/, ADR-204) in Release, stage its runtime payload
-# (the SQLite migrations, the Apple Foundation Models helper and the synthetic Demo seed
-# database) into the app, and install it to /Applications. Since ADR-272 the payload ships
-# no Bun: the app runs its backend in-process. Building the Demo seed still uses Bun and the
-# TypeScript database tool, from a temporary Electron payload that is not installed.
+# (the SQLite migrations and the Apple Foundation Models helper) into the app, and install
+# it to /Applications. The build uses only Xcode, XcodeGen and shell tools: no Bun, Node,
+# JavaScript or TypeScript (ADR-280). The Demo generates its synthetic data in-process.
 #
 # VISION_NATIVE_VARIANT picks the build (phase 1e):
 #   demo (default) -> /Applications/Vision Native Demo.app, data in
@@ -14,31 +13,23 @@ set -euo pipefail
 #                     ~/Library/Application Support/Vision Native
 #
 # VISION_NATIVE_SKIP_PAYLOAD=1 builds without a payload (the app then explains how to
-# provide one). The payload uses the same prepare script as install-demo.sh, with
-# VISION_NATIVE_PAYLOAD_KIND=swift: no Bun, no compiled backend, no Bun tools and no
-# frontend build.
+# provide one).
 #
 # Options:
-#   --debug    build the Debug configuration. A Debug Demo starts in the native-only mode
-#              (ADR-211); launch it with VISION_NATIVE_WEB_FREE=0 for the retained web page.
-#   --measure  implies --debug; after installing, runs the end-to-end smoke CI runs for the
-#              native-only and retained modes (and the Electron Vision Demo when it is
-#              installed) and prints their memory side by side. It quits the apps it starts.
+#   --debug    build the Debug configuration.
 #   --copy-real-data
 #              standard variant only: after installing, copy Vision's database and attachments
-#              into Vision Native (`bun run native:copy-real -- --execute`). Vision is only
+#              into Vision Native (`vision-native-data copy-real --execute`). Vision is only
 #              read; Vision Native's previous data is kept as a `.previous-<hex>` generation.
 
 CONFIGURATION=Release
-MEASURE=0
 COPY_REAL_DATA=0
 for arg in "$@"; do
   case "$arg" in
     --debug) CONFIGURATION=Debug ;;
-    --measure) CONFIGURATION=Debug; MEASURE=1 ;;
     --copy-real-data) COPY_REAL_DATA=1 ;;
     *)
-      echo "ERROR: unknown option $arg (use --debug, --measure or --copy-real-data)."
+      echo "ERROR: unknown option $arg (use --debug or --copy-real-data)."
       exit 1
       ;;
   esac
@@ -46,7 +37,7 @@ done
 
 REPO_PATH="$(cd "$(dirname "$0")" && pwd)"
 NATIVE_PATH="$REPO_PATH/apps/native"
-ELECTRON_DIR="$REPO_PATH/packaging/electron"
+APPLE_AI_SOURCE="$REPO_PATH/packaging/electron/apple-ai/main.swift"
 VARIANT="${VISION_NATIVE_VARIANT:-demo}"
 case "$VARIANT" in
   demo) APP_NAME="Vision Native Demo" ;;
@@ -63,6 +54,7 @@ LOCAL_XCCONFIG="$NATIVE_PATH/Config/Local.xcconfig"
 VISION_INSTALLER_COMMAND="./install-native.sh"
 export VISION_INSTALLER_COMMAND
 TEAM_ID="${VISION_NATIVE_TEAM_ID:-}"
+NATIVE_DATA="swift run --package-path apps/native/Tools vision-native-data"
 
 # shellcheck source=scripts/lib/mac-install.sh
 source "$REPO_PATH/scripts/lib/mac-install.sh"
@@ -70,10 +62,6 @@ source "$REPO_PATH/scripts/lib/mac-install.sh"
 echo "==> Vision Native builder"
 echo "    Repo: $REPO_PATH"
 echo "    Variant: $VARIANT ($APP_NAME), $CONFIGURATION"
-if [ "$MEASURE" = "1" ] && { [ "$VARIANT" != "demo" ] || [ "${VISION_NATIVE_SKIP_PAYLOAD:-}" = "1" ]; }; then
-  echo "ERROR: --measure needs the Demo variant with its payload."
-  exit 1
-fi
 if [ "$COPY_REAL_DATA" = "1" ] && [ "$VARIANT" != "standard" ]; then
   echo "ERROR: --copy-real-data needs VISION_NATIVE_VARIANT=standard."
   exit 1
@@ -95,39 +83,76 @@ for tool in xcodegen xcodebuild; do
   fi
 done
 
+# The runtime payload: db/ (the migrations the app applies in-process), the Apple Foundation
+# Models helper, and manifest.json (version 1: each file's path, size and SHA-256), which
+# RuntimePayload.swift verifies at launch. Built in a temporary directory, then swapped in.
+prepare_runtime_payload() {
+  local staging manifest relative file bytes sha256 separator app_version
+  staging="$(mktemp -d "${TMPDIR:-/tmp}/vision-native-runtime.XXXXXX")"
+  manifest="$staging.manifest"
+  # shellcheck disable=SC2064 # expand now: the trap must remove this run's directory
+  trap "rm -rf '$staging' '$manifest'" EXIT
+
+  ditto --norsrc "$REPO_PATH/db" "$staging/db"
+  find "$staging" -name .DS_Store -delete
+
+  # FoundationModels needs the macOS 26 SDK; the helper only runs on macOS 26, and the app
+  # treats a helper that cannot start as "Apple model unavailable".
+  /usr/bin/xcrun swiftc -O -parse-as-library -target arm64-apple-macos26.0 \
+    "$APPLE_AI_SOURCE" -o "$staging/vision-apple-ai"
+  /usr/bin/codesign --force --sign - "$staging/vision-apple-ai"
+  /usr/bin/codesign --verify --strict "$staging/vision-apple-ai"
+
+  app_version="$(/usr/bin/plutil -extract version raw "$REPO_PATH/package.json")"
+  if ! [[ "$app_version" =~ ^[0-9A-Za-z.+-]+$ ]]; then
+    echo "ERROR: unexpected version in package.json: $app_version"
+    return 1
+  fi
+
+  {
+    printf '{\n  "version": 1,\n  "appVersion": "%s",\n' "$app_version"
+    printf '  "platform": "darwin",\n  "architecture": "arm64",\n  "entries": ['
+    separator=""
+    # Byte order (LC_ALL=C) keeps the manifest identical across machines.
+    while IFS= read -r relative; do
+      if ! [[ "$relative" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+        echo "ERROR: payload path would need JSON escaping: $relative" >&2
+        return 1
+      fi
+      file="$staging/$relative"
+      if [ -L "$file" ] || [ ! -f "$file" ]; then
+        echo "ERROR: payload contains an unsupported entry: $relative" >&2
+        return 1
+      fi
+      bytes="$(/usr/bin/stat -f %z "$file")"
+      sha256="$(/usr/bin/shasum -a 256 "$file" | cut -d ' ' -f 1)"
+      printf '%s\n    {\n      "path": "%s",\n      "bytes": %s,\n      "sha256": "%s"\n    }' \
+        "$separator" "$relative" "$bytes" "$sha256"
+      separator=","
+    done < <(cd "$staging" && find . ! -type d | sed 's#^\./##' | LC_ALL=C sort)
+    printf '\n  ]\n}\n'
+  } > "$manifest"
+  # plutil parses JSON, so a malformed manifest fails here and not at launch.
+  /usr/bin/plutil -convert xml1 -o /dev/null "$manifest"
+  mv "$manifest" "$staging/manifest.json"
+
+  rm -rf "$PAYLOAD_DIR"
+  mkdir -p "$PAYLOAD_DIR"
+  mv "$staging" "$PAYLOAD_DIR/native-runtime"
+  trap - EXIT
+}
+
 STAGE_PAYLOAD=0
 PAYLOAD_ARGS=()
 if [ "${VISION_NATIVE_SKIP_PAYLOAD:-}" = "1" ]; then
   echo "WARNING: VISION_NATIVE_SKIP_PAYLOAD=1; building without the runtime payload."
 else
-  # shellcheck source=scripts/lib/native-mac-build.sh
-  source "$REPO_PATH/scripts/lib/native-mac-build.sh"
-  trap cleanup_native_macos_build EXIT
-
-  # Locked dependencies and the frontend build, exactly as install-demo.sh prepares them.
-  prepare_native_macos_build
-
+  if [ "$(uname -s)" != "Darwin" ] || [ "$(uname -m)" != "arm64" ]; then
+    echo "ERROR: Vision Native requires Apple Silicon macOS."
+    exit 1
+  fi
   echo "==> Preparing the native runtime payload..."
-  mkdir -p "$PAYLOAD_DIR"
-  cd "$ELECTRON_DIR"
-  bun build.ts
-  VISION_NATIVE_PAYLOAD_KIND=swift VISION_NATIVE_RUNTIME_DESTINATION="$PAYLOAD_DIR/native-runtime" \
-    node out/scripts/prepare-native-runtime.js
-
-  echo "==> Building the synthetic Demo seed..."
-  # The seed builder migrates and loads the seed with the TypeScript database tool, which
-  # only the Electron payload ships; that payload is built in a temporary directory and
-  # removed. It holds the same db/migrations as the Swift payload.
-  SEED_PAYLOAD_PARENT="$(mktemp -d "${TMPDIR:-/tmp}/vision-native-seed-payload.XXXXXX")"
-  VISION_NATIVE_PAYLOAD_KIND=electron VISION_NATIVE_RUNTIME_DESTINATION="$SEED_PAYLOAD_PARENT/native-runtime" \
-    node out/scripts/prepare-native-runtime.js
-  VISION_NATIVE_PAYLOAD_ROOT="$SEED_PAYLOAD_PARENT/native-runtime" \
-    node out/scripts/build-demo-seed.js
-  rm -rf "$SEED_PAYLOAD_PARENT"
-  rm -rf "$PAYLOAD_DIR/demo-seed"
-  ditto "$ELECTRON_DIR/demo-seed" "$PAYLOAD_DIR/demo-seed"
-  cd "$REPO_PATH"
-
+  prepare_runtime_payload
   STAGE_PAYLOAD=1
   PAYLOAD_ARGS=("VISION_NATIVE_PAYLOAD_DIR=$PAYLOAD_DIR")
 fi
@@ -176,17 +201,16 @@ APP_SRC="$(find_built_app \
 }
 
 if [ "$STAGE_PAYLOAD" = "1" ]; then
-  # The Swift payload (ADR-272) and the seed.
-  for staged in runtime/manifest.json runtime/db/migrations/0001_baseline.sql \
-    demo-seed/manifest.json demo-seed/vision-demo.sqlite3; do
+  # The Swift payload (ADR-272, ADR-280): the migrations, the manifest and the Apple AI helper.
+  for staged in runtime/manifest.json runtime/db/migrations/0001_baseline.sql runtime/vision-apple-ai; do
     if [ ! -f "$APP_SRC/Contents/Resources/$staged" ]; then
       echo "ERROR: the built app is missing Contents/Resources/$staged."
       exit 1
     fi
   done
-  for unwanted in runtime/vision-backend runtime/tools runtime/dist; do
+  for unwanted in runtime/vision-backend runtime/tools runtime/dist demo-seed; do
     if [ -e "$APP_SRC/Contents/Resources/$unwanted" ]; then
-      echo "ERROR: the built app ships Contents/Resources/$unwanted, which ADR-272 removed."
+      echo "ERROR: the built app ships Contents/Resources/$unwanted, which ADR-272 or ADR-280 removed."
       exit 1
     fi
   done
@@ -202,7 +226,7 @@ install_app_bundle "$APP_SRC" "$APP_DEST"
 
 if [ "$COPY_REAL_DATA" = "1" ]; then
   echo "==> Copying Vision's data into $APP_NAME..."
-  (cd "$REPO_PATH" && bun scripts/native-data.ts copy-real --execute)
+  (cd "$REPO_PATH" && $NATIVE_DATA copy-real --execute)
 fi
 
 echo ""
@@ -211,53 +235,15 @@ echo "  Open it with:"
 echo "    open \"$APP_DEST\""
 echo ""
 if [ "$VARIANT" = "demo" ]; then
-  echo "  It starts its own backend on a synthetic Demo SQLite database in"
+  echo "  It generates its synthetic Demo data in-process on first launch, in"
 else
   echo "  It runs its backend in-process on its own SQLite database in"
 fi
 echo "  ~/Library/Application Support/$APP_NAME/. Your Vision and Vision Demo data are untouched."
 if [ "$VARIANT" = "standard" ]; then
-  echo "  Copy (or refresh) your Vision data into it: bun run native:copy-real -- --execute"
-  echo "  Compare the two afterwards (read-only):    bun run native:compare -- --real"
+  echo "  Copy (or refresh) your Vision data into it: $NATIVE_DATA copy-real --execute"
+  echo "  Compare the two afterwards (read-only):    $NATIVE_DATA compare --real"
 fi
 if [ "$VARIANT" = "demo" ]; then
-  echo "  Reset its synthetic dataset with: bun run demo:reset-vision-native (then reopen it)."
-fi
-if [ "$CONFIGURATION" = "Debug" ] && [ "$VARIANT" = "demo" ]; then
-  echo "  Debug build: it starts native-only (no web view). For the retained web page:"
-  echo "    VISION_NATIVE_WEB_FREE=0 \"$APP_DEST/Contents/MacOS/$APP_NAME\""
-fi
-
-if [ "$MEASURE" = "1" ]; then
-  MEASURE_DIR="$NATIVE_PATH/build/memory-$(date +%Y%m%d-%H%M%S)"
-  SMOKE="$REPO_PATH/.github/scripts/native-e2e-smoke.sh"
-  echo ""
-  echo "==> Measuring memory (synthetic Demo data; results in $MEASURE_DIR)..."
-  mkdir -p "$MEASURE_DIR"
-  modes=(native retained)
-  [ -d "/Applications/Vision Demo.app" ] && modes+=(electron)
-  for mode in "${modes[@]}"; do
-    app="$APP_DEST"
-    [ "$mode" = "electron" ] && app="/Applications/Vision Demo.app"
-    echo "--> $mode"
-    bash "$SMOKE" "$app" "$MEASURE_DIR" "$mode" >"$MEASURE_DIR/run-$mode.log" 2>&1 \
-      || echo "    $mode did not reach its ready state; see $MEASURE_DIR/run-$mode.log"
-  done
-  echo ""
-  echo "  Memory after startup, MB (Activity Monitor's Memory column is the footprint):"
-  printf '  %-10s %12s %12s %16s %10s\n' mode footprint main-RSS "app+backend+db" processes
-  # KiB -> MB; a missing value prints "?".
-  mb() { [ -n "$1" ] && echo $(($1 / 1024)) || echo "?"; }
-  for mode in "${modes[@]}"; do
-    metrics="$MEASURE_DIR/metrics-$mode.txt"
-    [ -f "$metrics" ] || { printf '  %-10s %s\n' "$mode" "no result"; continue; }
-    value() { sed -n "s/^$1=//p" "$metrics"; }
-    # `footprint` prints the app's physical footprint, which leaves shared system libraries out.
-    footprint="$(sed -n 's/.*[Ff]ootprint:[[:space:]]*\([0-9.]*[[:space:]]*[KMG]B\).*/\1/p' \
-      "$MEASURE_DIR/footprint-$mode.txt" 2>/dev/null | head -n 1 || true)"
-    printf '  %-10s %12s %12s %16s %10s\n' "$mode" "${footprint:-?}" \
-      "$(mb "$(value app_rss_kib)")" "$(mb "$(value app_tree_rss_kib)")" "$(value processes)"
-  done
-  echo ""
-  echo "  Per-mode details (footprint, vmmap summary, logs, screenshot): $MEASURE_DIR"
+  echo "  Reset its synthetic dataset with: $NATIVE_DATA demo-reset --execute (then reopen it)."
 fi

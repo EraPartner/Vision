@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/migrations.jsonl`: the rules of `database/migrate.ts` and the boolean
 /// input of `sqlite/values.ts`, with what the TypeScript answered against real SQLite databases
-/// and directories (`bun run native:parity-plans`). The Swift side is given what the TypeScript
+/// and directories (the retired TypeScript plan recorder (frozen, ADR-280)). The Swift side is given what the TypeScript
 /// read from them: the file texts, the ledger rows, the directory listing.
 @Suite struct MigrationRulesParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

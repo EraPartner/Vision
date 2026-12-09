@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/belgian-tax.jsonl`: households and the other tax inputs the TypeScript
 /// engine (`packages/shared-utils/src/belgianTax`) was given, by its tests or as generated cases,
-/// with what it answered (`bun run native:parity-plans`).
+/// with what it answered (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct BelgianTaxParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("belgian-tax.jsonl")

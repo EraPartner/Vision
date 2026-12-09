@@ -6,7 +6,7 @@ import VisionNativeCore
 
 /// Replays `parity/plans/foundations.jsonl`: the shared helpers the TypeScript backend builds
 /// on (the money helpers, JavaScript number rendering, `lib/math.ts`, `lib/timezone.ts`), each
-/// evaluated by Bun for one input (`bun run native:parity-plans`).
+/// evaluated by Bun for one input (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct FoundationParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("foundations.jsonl")

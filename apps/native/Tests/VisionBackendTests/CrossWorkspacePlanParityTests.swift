@@ -6,7 +6,7 @@ import Testing
 /// Replays `parity/plans/cross-workspace.jsonl`: the pure cross-workspace helpers
 /// (`services/crossWorkspaceAnalytics.ts`, `services/commitmentAwareCash.ts` and the
 /// rebalance half of `services/portfolio/allocationAnalytics.ts`) with what the
-/// TypeScript answered (`bun run native:parity-plans`). A `RangeError` the projection
+/// TypeScript answered (the retired TypeScript plan recorder (frozen, ADR-280)). A `RangeError` the projection
 /// throws is recorded as its message.
 @Suite struct CrossWorkspacePlanParityTests {
     static let plans = PortfolioImportPlanParityTests.corpus.deletingLastPathComponent()

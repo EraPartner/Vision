@@ -6,7 +6,7 @@ import Testing
 
 /// Replays `parity/plans/startup.jsonl`: the background-startup helpers of
 /// `startup/dailyJobs.ts` and `startup/prepareViews.ts`, with the event trace the TypeScript
-/// produced over its fake settings store and clock (`bun run native:parity-plans`). The Swift
+/// produced over its fake settings store and clock (the retired TypeScript plan recorder (frozen, ADR-280)). The Swift
 /// side drives its own fixture store, clock and run closures the same scripted way.
 @Suite struct StartupPlanParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

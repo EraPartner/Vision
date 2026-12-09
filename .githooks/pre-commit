@@ -42,7 +42,7 @@ STAGED_ADDED=$(git diff --cached --name-only --diff-filter=A)
 # (safe to auto-fix and re-add) from partially-staged ones (check only).
 GITDIR=$(git rev-parse --git-dir)
 UNSTAGED_FILE="$GITDIR/.vision-precommit-unstaged.$$"
-git diff --name-only > "$UNSTAGED_FILE" 2>/dev/null || : > "$UNSTAGED_FILE"
+git diff --name-only >"$UNSTAGED_FILE" 2>/dev/null || : >"$UNSTAGED_FILE"
 trap 'rm -f "$UNSTAGED_FILE"' EXIT INT TERM
 
 fail=0
@@ -97,7 +97,9 @@ fi
 
 # --- 4. ESLint on staged JS/TS (per workspace; flat config resolves from cwd) -
 run_eslint() { # <workspace-dir> <fix|check> <newline-list of repo-relative paths>
-  _ws="$1"; _mode="$2"; _list="$3"
+  _ws="$1"
+  _mode="$2"
+  _list="$3"
   [ -n "$_list" ] || return 0
   _bin="$REPO_ROOT/$_ws/node_modules/.bin/eslint"
   if [ ! -x "$_bin" ]; then
@@ -108,18 +110,19 @@ run_eslint() { # <workspace-dir> <fix|check> <newline-list of repo-relative path
   # NUL-delimit (newline -> NUL, then xargs -0) so paths containing spaces are
   # passed as single args. `-0` (not `-d`) for BSD/macOS xargs compatibility.
   if [ "$_mode" = fix ]; then
-    printf '%s' "$_rel" | tr '\n' '\0' | ( cd "$REPO_ROOT/$_ws" && xargs -0 "$_bin" --fix --no-error-on-unmatched-pattern )
+    printf '%s' "$_rel" | tr '\n' '\0' | (cd "$REPO_ROOT/$_ws" && xargs -0 "$_bin" --fix --no-error-on-unmatched-pattern)
   else
-    printf '%s' "$_rel" | tr '\n' '\0' | ( cd "$REPO_ROOT/$_ws" && xargs -0 "$_bin" --no-error-on-unmatched-pattern )
+    printf '%s' "$_rel" | tr '\n' '\0' | (cd "$REPO_ROOT/$_ws" && xargs -0 "$_bin" --no-error-on-unmatched-pattern)
   fi
 }
 
 lint_workspace() { # <workspace-dir> <path-filter-regex>
-  _ws="$1"; _filter="$2"
+  _ws="$1"
+  _filter="$2"
   _staged=$(printf '%s\n' "$STAGED" | grep -E "$_filter" | grep -E "$CODE_RE" || true)
   [ -n "$_staged" ] || return 0
-  _fix=$(printf '%s\n'   "$_staged" | grep -vxF -f "$UNSTAGED_FILE" || true)   # fully staged
-  _check=$(printf '%s\n' "$_staged" | grep -xF  -f "$UNSTAGED_FILE" || true)   # partially staged
+  _fix=$(printf '%s\n' "$_staged" | grep -vxF -f "$UNSTAGED_FILE" || true)  # fully staged
+  _check=$(printf '%s\n' "$_staged" | grep -xF -f "$UNSTAGED_FILE" || true) # partially staged
   echo "[pre-commit] eslint: ${_ws} ($(printf '%s\n' "$_staged" | grep -c .) file(s))"
   if [ -n "$_fix" ]; then
     run_eslint "$_ws" fix "$_fix" || fail=1
@@ -132,7 +135,7 @@ lint_workspace() { # <workspace-dir> <path-filter-regex>
   fi
 }
 
-lint_workspace apps/frontend     '^apps/frontend/'
+lint_workspace apps/frontend '^apps/frontend/'
 lint_workspace apps/node-backend '^apps/node-backend/src/'
 
 # --- 5. Locale validation (only when locale sources change) ------------------
@@ -144,7 +147,7 @@ fi
 # --- 6. Native Swift lint (only when Swift sources change) -----------------
 if printf '%s\n' "$STAGED" | grep -qE '^apps/native/.*\.swift$'; then
   echo "[pre-commit] Swift sources changed -- running native-lint..."
-  bun scripts/native-lint.ts || fail=1
+  swift run --quiet --package-path apps/native/Tools vision-native-lint || fail=1
 fi
 
 # --- Result ------------------------------------------------------------------

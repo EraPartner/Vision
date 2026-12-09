@@ -57,12 +57,12 @@ void test("Swift app changes skip the TypeScript tiers and select the Swift job"
     false,
   );
   assert.equal(
-    classify(["apps/native/project.yml", "scripts/native-openapi.ts"]),
+    classify(["apps/native/project.yml", "scripts/ci-classify.ts"]),
     true,
   );
   assert.ok(isSwiftPath("apps/native/Package.swift"));
-  assert.ok(isSwiftPath("scripts/native-openapi.ts"));
-  assert.ok(isSwiftPath("scripts/lib/nativeCodegen.ts"));
+  assert.ok(isSwiftPath("apps/native/Tools/Package.swift"));
+  assert.ok(!isSwiftPath("scripts/ci-classify.ts"));
   assert.ok(!isSwiftPath("apps/frontend/src/App.tsx"));
   assert.ok(!isSwiftPath("packaging/electron/apple-ai/main.swift"));
 });

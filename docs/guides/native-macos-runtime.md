@@ -2,13 +2,19 @@
 title: Native macOS Runtime Guide
 type: guide
 status: active
-date: 2026-12-06
+date: 2026-12-09
 tags:
   [guide, native-runtime, macos, electron, sqlite, backup, restore, demo, transition]
 description: Build, operate, diagnose, back up, and restore Vision's bundled native macOS runtime and its SQLite database.
 aliases: [native Vision, macOS runtime]
 related_code:
-  ["packaging/electron/runtime/native.ts", "packaging/electron/main.ts", "scripts/native-data.ts"]
+  [
+    "packaging/electron/runtime/native.ts",
+    "packaging/electron/main.ts",
+    "apps/native/Tools/Package.swift",
+    "apps/native/Sources/VisionNativeCore/Runtime/NativeDemo.swift",
+    "install-native.sh",
+  ]
 ---
 
 # Native macOS Runtime Guide
@@ -35,9 +41,11 @@ The native payload builder (`packaging/electron/scripts/prepare-native-runtime.t
 
 It copies the frontend to `dist/` and the whole `db/` folder, builds the `vision-apple-ai` helper on
 macOS, and writes `manifest.json` with the size and SHA-256 of every file. That is the default
-`electron` payload kind. The Swift app's installer asks for the `swift` kind
-(`VISION_NATIVE_PAYLOAD_KIND=swift`, [[docs/adr/272-swift-app-drops-bun|ADR-272]]), which needs
-neither Bun nor a frontend build and holds only `db/` and the helper. No database payload is
+`electron` payload kind. The Swift app no longer uses this builder: `install-native.sh` stages
+its own payload (`db/`, the helper and `manifest.json`) with shell tools and bundles no Demo seed
+([[docs/adr/272-swift-app-drops-bun|ADR-272]],
+[[docs/adr/280-swift-app-free-of-javascript|ADR-280]]). The builder's `swift` payload kind
+(`VISION_NATIVE_PAYLOAD_KIND=swift`) is unused and frozen. No database payload is
 downloaded or bundled. The Electron package script `prepare:native` runs it on its own:
 
 ```bash
@@ -135,29 +143,34 @@ bun run demo:reset-native
 
 While the Electron apps (`Vision`, `Vision Demo`) and the Swift apps (`Vision Native`,
 `Vision Native Demo`, see [[docs/adr/272-swift-app-drops-bun|ADR-272]]) run side by side, each
-keeps its own data folder. `scripts/native-data.ts` copies data between them and compares it.
+keeps its own data folder. The Swift tool `vision-native-data` (`apps/native/Tools`, run with
+`swift run --package-path apps/native/Tools`, [[docs/adr/280-swift-app-free-of-javascript|ADR-280]];
+it replaces the former Bun script `scripts/native-data.ts`) copies data between them and compares it.
 Every command is a dry run until it gets `--execute`; `compare` only reads.
 
 ```bash
 VISION_NATIVE_VARIANT=standard ./install-native.sh --copy-real-data   # install Vision Native.app, then copy
-bun run native:copy-real -- --execute                    # copy or refresh Vision -> Vision Native
-bun run native:demo-sync -- --from seed --execute        # both Demos restore their seed on next launch
-bun run native:demo-sync -- --from electron --execute    # Vision Demo's data -> Vision Native Demo
-bun run native:demo-sync -- --from native --execute      # Vision Native Demo's data -> Vision Demo
-bun run native:compare -- --real                         # Vision vs Vision Native
-bun run native:compare -- --demo --ignore user_settings  # the two Demos
+NATIVE_DATA="swift run --package-path apps/native/Tools vision-native-data"
+$NATIVE_DATA copy-real --execute                    # copy or refresh Vision -> Vision Native
+$NATIVE_DATA demo-sync --from seed --execute        # both Demos start from a fresh seed on next launch
+$NATIVE_DATA demo-sync --from electron --execute    # Vision Demo's data -> Vision Native Demo
+$NATIVE_DATA demo-sync --from native --execute      # Vision Native Demo's data -> Vision Demo
+$NATIVE_DATA compare --real                         # Vision vs Vision Native
+$NATIVE_DATA compare --demo --ignore user_settings  # the two Demos
+$NATIVE_DATA demo-reset --execute                   # Vision Native Demo generates a fresh seed on next launch
 ```
 
 - A copy takes a verified `VACUUM INTO` snapshot of the source database, which is safe while the
   source app runs, and copies its `attachments/`. The source is only read. The destination must be
   quit and have no unfinished database or attachment switch; its current `database/` and
   `attachments/` are kept as `.previous-<hex>` siblings. A Demo destination loses a pending
-  reset request, which would otherwise restore the seed over the copy. Settings, Keychain keys
+  reset request, which would otherwise replace the copy with a fresh seed. Settings, Keychain keys
   and `runtime.env` are not copied.
 - On its next launch the destination applies any pending migration after its verified
   pre-migration copy. A source at a newer schema than the destination app's migrations is not
   supported: build both apps from one commit.
-- `--from seed` warns when the two installed Demos package different seeds.
+- `--from seed` asks both Demos for a fresh seed on their next launch. Vision Demo restores its
+  packaged seed; Vision Native Demo generates one in-process (ADR-280), dated from that day.
 - `compare` snapshots both databases into a private temporary directory, compares every table
   by primary key (or rowid) with each value's type and exact text, and deletes the snapshots. It
   prints table, column and row-key names only, never values, and exits 2 when anything differs.

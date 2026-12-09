@@ -474,7 +474,7 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Swift — compiles and tests the SwiftUI app (ADR-269). Runs only when the diff
-  # touches apps/native/ or the Swift generators (`changes.outputs.swift`), in
+  # touches apps/native/ (`changes.outputs.swift`), in
   # parallel with the TypeScript tiers, so other diffs pay nothing for it.
   # ─────────────────────────────────────────────────────────────────────────────
   swift:
@@ -556,14 +556,15 @@ jobs:
           tail -3 "$RUNNER_TEMP/ui-test.log"
           exit $status
 
-      # After the Swift steps, so a generator failure never hides compiler errors.
-      - name: Setup toolchain
+      # The developer tools (lint, data copy and compare) are Swift too (ADR-280): no Bun here.
+      # After the app's steps, so a tool failure never hides compiler errors.
+      - name: Test the Swift developer tools
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/setup
+        run: swift test --package-path apps/native/Tools
 
-      - name: Test the Swift generators
+      - name: Lint the Swift sources
         if: ${{ !cancelled() }}
-        run: bun test scripts/native-tests
+        run: swift run --package-path apps/native/Tools vision-native-lint
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Swift TSan — runs the package's unit tests under the ThreadSanitizer, the

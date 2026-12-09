@@ -6,7 +6,7 @@ import Testing
 /// Replays `parity/plans/portfolio-import.jsonl`: the sample statements of the backend tests
 /// and generated variations of them through the portfolio statement adapters that read CSV
 /// (`portfolioImportPipeline`), plus the type normaliser and the upload checks, with what the
-/// TypeScript answered (`bun run native:parity-plans`).
+/// TypeScript answered (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct PortfolioAdapterParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("portfolio-import.jsonl")

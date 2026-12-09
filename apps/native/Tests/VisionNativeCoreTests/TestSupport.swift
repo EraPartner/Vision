@@ -477,10 +477,28 @@ final class FakeRandom: RandomSource, @unchecked Sendable {
 let testHome = "/Users/demo"
 let testUserData = "/Users/demo/Library/Application Support/Vision Native"
 let testRuntimeRoot = "/payload/native-runtime"
-let testSeedRoot = "/payload/demo-seed"
 
 func sha256Hex(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+/// The rows a fake database tool "loads" from seed SQL: one per `INSERT INTO <table>`
+/// statement, which holds for every table the Demo generator's summary names.
+func seedTableCounts(_ sql: String) -> [String: Int] {
+    var counts: [String: Int] = [:]
+    for line in sql.split(separator: "\n") where line.hasPrefix("INSERT INTO ") {
+        let table = line.dropFirst("INSERT INTO ".count).prefix { $0 != " " && $0 != "(" }
+        counts[String(table), default: 0] += 1
+    }
+    return counts
+}
+
+/// The `demoSeed` marker of Demo data this build would not regenerate.
+func currentDemoSeedMarker(schemaVersion: Int = Harness.packagedSchemaVersion) -> JSONValue {
+    .object([
+        "generatorVersion": .int(DemoSeedGenerator.version), "schemaVersion": .int(schemaVersion),
+        "referenceDate": .string("2026-06-18"), "appliedAt": .string("2026-06-18T08:00:00.000Z"),
+    ])
 }
 
 /// The bytes of a SQLite 3 database file: a valid 100-byte header (WAL mode, 4096-byte pages,
@@ -614,25 +632,19 @@ final class Harness: @unchecked Sendable {
         return data
     }
 
-    /// The packaged Demo seed database and its version 2 manifest.
+    /// A live Demo database at `userVersion`, recorded in the runtime state as current Demo
+    /// data, so a launch keeps it instead of generating a new seed.
     @discardableResult
-    func installSeed(
-        schemaVersion: Int = Harness.packagedSchemaVersion, tableCounts: [String: Int]? = nil,
-        logicalSha256: String = String(repeating: "1", count: 64)
-    ) -> Data {
-        let data = sqliteDatabase(userVersion: schemaVersion, body: "demo seed")
-        fileSystem.addFile("\(testSeedRoot)/\(NativeDemo.seedDatabaseName)", data)
-        let counts = tableCounts ?? self.tableCounts
-        let manifest = JSONValue.object([
-            "version": .int(2),
-            "format": .string("sqlite"),
-            "logicalSha256": .string(logicalSha256),
-            "databaseSha256": .string(sha256Hex(data)),
-            "databaseBytes": .int(data.count),
-            "schemaVersion": .int(schemaVersion),
-            "database": .object(["tableCounts": .object(counts.mapValues { .int($0) })]),
-        ])
-        fileSystem.addFile("\(testSeedRoot)/\(NativeDemo.seedManifestName)", try! manifest.serialized())
+    func installCurrentDemo(userVersion: Int = Harness.packagedSchemaVersion) -> Data {
+        let data = installDatabase(userVersion: userVersion, body: "demo")
+        let state = RuntimeMarker.merged(
+            current: nil, runtimeId: layout.runtimeId,
+            set: [
+                "activeRuntime": .string("native"), "activation": .string("demo-native"),
+                "demoSeed": currentDemoSeedMarker(),
+            ],
+            now: Date(timeIntervalSince1970: 0))
+        fileSystem.addFile(layout.state, try! JSONValue.object(state).serialized(), mode: 0o600)
         return data
     }
 
@@ -708,9 +720,14 @@ final class Harness: @unchecked Sendable {
         case .snapshot(let source, let destination):
             try fileSystem.writeFile(destination, try fileSystem.readFile(source), mode: 0o600)
             return try report(destination)
-        case .create(let file, _):
+        case .create(let file, let seed):
+            // Loading the seed: the created database holds one row per seed INSERT, and every
+            // later report of the fake tool counts those rows.
+            let sql = try seed.map { try fileSystem.readText($0) } ?? ""
+            let body = "created \(sha256Hex(Data(sql.utf8)))"
             try fileSystem.writeFile(
-                file, sqliteDatabase(userVersion: Self.packagedSchemaVersion, body: "created"), mode: 0o600)
+                file, sqliteDatabase(userVersion: Self.packagedSchemaVersion, body: body), mode: 0o600)
+            if seed != nil { tableCounts = seedTableCounts(sql) }
             return try report(file)
         }
     }

@@ -189,7 +189,7 @@ struct HomeForecastDiagnostics: View {
 
 /// `Sparkline` (components/charts/Sparkline.tsx): the values across the width, the range padded
 /// by a tenth and inset 2 pt top and bottom.
-private struct ForecastSparkline: Shape {
+private nonisolated struct ForecastSparkline: Shape {
     let values: [Double]
 
     func path(in rect: CGRect) -> Path {

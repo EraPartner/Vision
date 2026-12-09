@@ -1,5 +1,5 @@
-# Ratchet baseline for scripts/native-lint.ts: rule<TAB>file<TAB>count.
-# Counts may only go down. Lower them with: bun scripts/native-lint.ts --update-baseline
+# Ratchet baseline for vision-native-lint (apps/native/Tools): rule<TAB>file<TAB>count.
+# Counts may only go down. Lower them with: swift run --package-path apps/native/Tools vision-native-lint --update-baseline
 string-literal-compare	apps/native/Sources/VisionBackend/Analysis/AnalysisSQLRules.swift	8
 string-literal-compare	apps/native/Sources/VisionBackend/Analysis/SQLStatementScan.swift	1
 string-literal-compare	apps/native/Sources/VisionBackend/Areas/Accounts.swift	3
@@ -37,6 +37,8 @@ string-literal-compare	apps/native/Sources/VisionBackend/Reports/ReportFormat.sw
 string-literal-compare	apps/native/Sources/VisionBackend/Tax/BelgianTaxMigration.swift	6
 string-literal-compare	apps/native/Sources/VisionBackend/Tax/PortfolioTaxDashboard.swift	8
 string-literal-compare	apps/native/Sources/VisionBackend/Workbook/XLSXWorkbook.swift	7
+string-literal-compare	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIModels.swift	466
+string-literal-compare	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIOperations.swift	94
 string-literal-compare	apps/native/Sources/VisionNativeCore/Backup/ZipArchive.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeNavigationIdentifier.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeNavigationStartup.swift	1
@@ -436,6 +438,8 @@ switch-default	apps/native/Sources/VisionBackend/Tax/BelgianTaxTable.swift	1
 switch-default	apps/native/Sources/VisionBackend/Tax/PortfolioTaxDashboard.swift	2
 switch-default	apps/native/Sources/VisionBackend/Workbook/RawInflate.swift	2
 switch-default	apps/native/Sources/VisionBackend/Workbook/XLSXWorkbook.swift	2
+switch-default	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIModels.swift	138
+switch-default	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIOperations.swift	33
 switch-default	apps/native/Sources/VisionNativeCore/API/Types/CalendarDay.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/API/Types/Instant.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Backup/BackupBundle.swift	1
@@ -566,6 +570,9 @@ public-sendable	apps/native/Sources/VisionBackend/Tax/BelgianInflation.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Tax/BelgianInflationService.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/API/APIClient.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/API/APIOperation.swift	3
+public-sendable	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIIdentifiers.swift	39
+public-sendable	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIModels.swift	1
+public-sendable	apps/native/Sources/VisionNativeCore/API/Generated/OpenAPIOperations.swift	235
 public-sendable	apps/native/Sources/VisionNativeCore/API/NativeDataSession.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/API/ServiceCallLogModel.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Backup/BackupBundle.swift	1
@@ -579,11 +586,13 @@ public-sendable	apps/native/Sources/VisionNativeCore/Backup/QuiescentSnapshot.sw
 public-sendable	apps/native/Sources/VisionNativeCore/Backup/Scrypt.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Backup/ZipArchive.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/Design/AuroraPlayback.swift	1
+public-sendable	apps/native/Sources/VisionNativeCore/Design/Generated/DesignTokens.swift	17
 public-sendable	apps/native/Sources/VisionNativeCore/Formatting/SharedFormatters.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Formatting/VisionFormat.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Localization/ChartAccessibility.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Localization/Localizing.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/Navigation/DestinationURL.swift	1
+public-sendable	apps/native/Sources/VisionNativeCore/Navigation/Generated/NavigationRegistry.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Navigation/NativeCommandPaletteData.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Navigation/NativeCommandPaletteModel.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Navigation/NativeCommandPaletteService.swift	1

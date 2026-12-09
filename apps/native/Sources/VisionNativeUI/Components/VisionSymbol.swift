@@ -44,7 +44,7 @@ struct VisionSymbol: View {
 
 /// A trapezoidal bar seen from the front and a little above: the sloped front face, the top face
 /// and the right end.
-struct GoldBarShape: Shape {
+nonisolated struct GoldBarShape: Shape {
     func path(in rect: CGRect) -> Path {
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)

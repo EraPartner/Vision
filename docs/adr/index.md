@@ -297,6 +297,13 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-09: The Swift app and its flows use no JavaScript or TypeScript (accepted)
+
+[[docs/adr/280-swift-app-free-of-javascript|ADR-280]] removes Bun, Node, JavaScript and TypeScript from the Swift app's build, Demo, tests and tools. It supersedes ADR-272's Demo-seed sentence and parity-reference clause.
+- **Build:** `install-native.sh` stages the payload with shell tools; the Demo generates its seed in-process.
+- **Sources:** the generated Swift files become hand-maintained; the generators and the parity recorders are deleted, and the recorded corpora are frozen fixtures.
+- **Tools:** the lint and the data copy and compare tools are Swift executables in `apps/native/Tools`.
+
 ### 2026-12-09: Recipient pattern review flags in a side table (accepted)
 
 [[docs/adr/279-recipient-pattern-review-table|ADR-279]] executes ADR-277 phase 6: the native app's last JavaScript engine is gone.

@@ -50,8 +50,9 @@ targets:
       Release: Config/Signing.xcconfig
     scheme: {}
     # Both scripts copy into Contents/Resources before Xcode signs the app.
-    # install-native.sh passes VISION_NATIVE_PAYLOAD_DIR (containing native-runtime/ and
-    # demo-seed/); without it (CI, quick UI builds) the app is built without a payload.
+    # install-native.sh passes VISION_NATIVE_PAYLOAD_DIR (containing native-runtime/); without
+    # it (CI, quick UI builds) the app is built without a payload. The Demo generates its seed
+    # in-process (ADR-280), so no seed is bundled.
     postBuildScripts:
       # The shell's menu, dock and launch-screen labels come from the same i18n/source
       # files as the Electron menus (ADR-204: one source for EN/NL copy).
@@ -74,15 +75,12 @@ targets:
             exit 0
           fi
           resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          for source_name in native-runtime demo-seed; do
-            if [ ! -f "$VISION_NATIVE_PAYLOAD_DIR/$source_name/manifest.json" ]; then
-              echo "error: $VISION_NATIVE_PAYLOAD_DIR/$source_name/manifest.json is missing."
-              exit 1
-            fi
-          done
+          if [ ! -f "$VISION_NATIVE_PAYLOAD_DIR/native-runtime/manifest.json" ]; then
+            echo "error: $VISION_NATIVE_PAYLOAD_DIR/native-runtime/manifest.json is missing."
+            exit 1
+          fi
           rm -rf "$resources/runtime" "$resources/demo-seed"
           ditto "$VISION_NATIVE_PAYLOAD_DIR/native-runtime" "$resources/runtime"
-          ditto "$VISION_NATIVE_PAYLOAD_DIR/demo-seed" "$resources/demo-seed"
     settings:
       base:
         VISION_NATIVE_VARIANT: standard

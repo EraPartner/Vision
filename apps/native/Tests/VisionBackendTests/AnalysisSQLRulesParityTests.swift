@@ -6,7 +6,7 @@ import Testing
 /// Replays `parity/plans/analysis-sql-rules.jsonl`: SQL texts, dataset declarations, column
 /// types and parameters given to the TypeScript analysis SQL rules
 /// (`services/analysisExecutor.ts`, `database/sqlite/sqlText.ts`), with what they answered
-/// (`bun run native:parity-plans`).
+/// (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct AnalysisSQLRulesParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("analysis-sql-rules.jsonl")

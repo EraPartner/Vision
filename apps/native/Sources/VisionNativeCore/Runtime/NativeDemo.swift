@@ -1,21 +1,29 @@
 public import Foundation
 
-/// The validated `demo-seed/manifest.json` (`DemoSeedManifest`, version 2).
-public struct DemoSeedManifest: Sendable, Equatable {
-    /// Hash of the generated seed SQL: identifies the Demo content across builds.
-    public let logicalSha256: String
-    /// Hash of the packaged database file.
-    public let databaseSha256: String
-    public let databaseBytes: Int
-    /// Migration version the packaged database is at.
+/// The synthetic Demo data a database holds (`demoSeed` in the runtime state): the generator
+/// version and migration head it was created with, and the day its history ends on.
+public struct DemoSeedIdentity: Sendable, Equatable {
+    /// `DemoSeedGenerator.version` when the data was generated.
+    public let generatorVersion: Int
+    /// The migration version the Demo database was created at.
     public let schemaVersion: Int
-    /// Rows per table in the packaged database, as the database tool counted them.
+    /// `YYYY-MM-DD`: the generator's reference date ("today" in the data).
+    public let referenceDate: String
+    /// Hash of the database file the database tool created; `nil` when unknown.
+    public let databaseSha256: String?
+    /// Rows per table of the freshly created database; empty for data seeded earlier.
     public let tableCounts: [String: Int]
-}
 
-public struct DemoSeed: Sendable, Equatable {
-    public let databasePath: String
-    public let manifest: DemoSeedManifest
+    public init(
+        generatorVersion: Int, schemaVersion: Int, referenceDate: String, databaseSha256: String?,
+        tableCounts: [String: Int]
+    ) {
+        self.generatorVersion = generatorVersion
+        self.schemaVersion = schemaVersion
+        self.referenceDate = referenceDate
+        self.databaseSha256 = databaseSha256
+        self.tableCounts = tableCounts
+    }
 }
 
 /// A database generation switch persisted before the live directory is renamed
@@ -53,7 +61,7 @@ public struct DatabaseActivation: Sendable, Equatable {
 }
 
 /// The runtime operations Demo seeding drives (`NativeDemoRuntime` in
-/// `packaging/electron/runtime/native-demo.ts`).
+/// `packaging/electron/runtime/native-demo.ts`, plus the database creation of its seed build).
 public protocol DemoSeedingRuntime: Sendable {
     var layout: RuntimeLayout { get }
     func ensureLayout() async throws
@@ -62,6 +70,10 @@ public protocol DemoSeedingRuntime: Sendable {
     func writeState(set: [String: JSONValue], remove: [String]) async throws
     /// `recoverInterruptedRestore`: both restore journals, before any seed decision.
     func recoverInterruptedRestore() async throws
+    /// The newest migration this build ships; 0 when it ships none.
+    func packagedMigrationVersion() async -> Int
+    /// A new database at the packaged migration head, loaded with a data-only SQL file.
+    func createDatabaseFile(_ destination: String, seedSQL: String?) async throws -> DatabaseFileReport
     func rollbackDatabaseSwitch(_ token: JSONValue?) async throws
     func activateRestoredDatabase(_ path: String, expectedSchemaVersion: Int?, expectedSha256: String?) async throws
         -> DatabaseActivation
@@ -78,75 +90,22 @@ public struct PreparedNativeDemo: Sendable, Equatable {
     }
 
     public let status: Status
-    public let manifest: DemoSeedManifest
+    public let seed: DemoSeedIdentity
     public let previousDemoSeed: JSONValue?
     public let resetRequested: Bool
     public let switchToken: DatabaseSwitchToken?
 }
 
-/// Synthetic Demo data activation (ADR-114) for Vision Native's own data directory.
+/// Synthetic Demo data activation (ADR-114) for Vision Native's own data directory. The data
+/// is generated in-process by `DemoSeedGenerator`, dated from the day it is created.
 public enum NativeDemo {
     public static let resetRequestName = "demo-reset-request.json"
-    /// `DEMO_SEED_DATABASE`: migrated to the build's head and loaded with the seed.
+    /// The scratch directory, below the data directory, where the seed database is created.
+    public static let seedStagingName = "demo-seed-staging"
+    /// The created seed database: migrated to the build's head and loaded with the seed.
     public static let seedDatabaseName = "vision-demo.sqlite3"
-    /// `DEMO_SEED_MANIFEST`.
-    public static let seedManifestName = "manifest.json"
-
-    private static func count(_ value: JSONValue?) -> Int? {
-        guard let number = value?.intValue, number >= 0 else { return nil }
-        return number
-    }
-
-    /// `validateDemoSeedManifest`.
-    public static func validateManifest(_ value: JSONValue) throws -> DemoSeedManifest {
-        guard value.objectValue != nil, value["version"] == .int(2), value["format"] == .string("sqlite"),
-            let logical = value["logicalSha256"]?.stringValue, PathUtilities.isSHA256(logical),
-            let database = value["databaseSha256"]?.stringValue, PathUtilities.isSHA256(database),
-            let bytes = count(value["databaseBytes"]), bytes > 0,
-            let schemaVersion = count(value["schemaVersion"]), schemaVersion > 0,
-            let rawCounts = value["database"]?["tableCounts"]?.objectValue, !rawCounts.isEmpty
-        else {
-            throw NativeRuntimeError("DEMO_SEED_MANIFEST_INVALID", "Packaged Demo seed manifest is invalid")
-        }
-        var tableCounts: [String: Int] = [:]
-        for (table, raw) in rawCounts {
-            guard let rows = count(raw) else {
-                throw NativeRuntimeError("DEMO_SEED_MANIFEST_INVALID", "Packaged Demo seed manifest is invalid")
-            }
-            tableCounts[table] = rows
-        }
-        return DemoSeedManifest(
-            logicalSha256: logical, databaseSha256: database, databaseBytes: bytes, schemaVersion: schemaVersion,
-            tableCounts: tableCounts)
-    }
-
-    /// `loadDemoSeed`: both files are regular (not symlinks) and the database matches its hash.
-    public static func loadSeed(seedRoot: String, fileSystem: any RuntimeFileSystem) throws -> DemoSeed {
-        let databasePath = PathUtilities.join(seedRoot, seedDatabaseName)
-        let manifestPath = PathUtilities.join(seedRoot, seedManifestName)
-        for candidate in [databasePath, manifestPath] {
-            guard let info = fileSystem.info(candidate) else {
-                throw NativeRuntimeError(
-                    "DEMO_SEED_MISSING",
-                    "The synthetic Demo seed is missing at \(seedRoot). Reinstall with ./install-native.sh.")
-            }
-            guard info.kind == .file else {
-                throw NativeRuntimeError("DEMO_SEED_UNSAFE", "Packaged Demo seed contains an unsafe file")
-            }
-        }
-        let manifest: DemoSeedManifest
-        do {
-            manifest = try validateManifest(try JSONValue.parse(try fileSystem.readFile(manifestPath)))
-        } catch let error as NativeRuntimeError {
-            throw error
-        } catch {
-            throw NativeRuntimeError("DEMO_SEED_MANIFEST_INVALID", "Packaged Demo seed manifest is invalid")
-        }
-        guard try fileSystem.sha256(databasePath).hex == manifest.databaseSha256 else {
-            throw NativeRuntimeError("DEMO_SEED_CHECKSUM_MISMATCH", "Packaged Demo seed checksum does not match")
-        }
-        return DemoSeed(databasePath: databasePath, manifest: manifest)
-    }
+    /// The generated data-only SQL the database tool loads.
+    public static let seedSQLName = "demo-seed.sql"
 
     /// `assertDemoRuntimeIsolation`: seeding only ever touches Vision Native's own runtime.
     /// The data directory and the runtime id must belong to the same variant.
@@ -180,7 +139,7 @@ public enum NativeDemo {
         }
     }
 
-    /// `requestNativeDemoReset`: the canonical seed is restored on the next launch.
+    /// `requestNativeDemoReset`: fresh Demo data is generated on the next launch.
     public static func requestReset(_ layout: RuntimeLayout, fileSystem: any RuntimeFileSystem, now: Date) throws {
         try assertIsolation(layout)
         try fileSystem.createDirectory(layout.userDataDirectory, mode: 0o700)
@@ -188,78 +147,151 @@ public enum NativeDemo {
         try fileSystem.writeFile(layout.demoResetRequest, try request.serialized(), mode: 0o600)
     }
 
-    private static func seedMarker(_ manifest: DemoSeedManifest, _ timeKey: String, _ date: Date) -> JSONValue {
-        .object([
-            "logicalSha256": .string(manifest.logicalSha256),
-            "databaseSha256": .string(manifest.databaseSha256),
-            "schemaVersion": .int(manifest.schemaVersion),
+    private static func seedMarker(_ seed: DemoSeedIdentity, _ timeKey: String, _ date: Date) -> JSONValue {
+        var marker: [String: JSONValue] = [
+            "generatorVersion": .int(seed.generatorVersion),
+            "schemaVersion": .int(seed.schemaVersion),
+            "referenceDate": .string(seed.referenceDate),
             timeKey: .string(isoTimestamp(date)),
-        ])
+        ]
+        if let databaseSha256 = seed.databaseSha256 { marker["databaseSha256"] = .string(databaseSha256) }
+        return .object(marker)
     }
 
-    /// `prepareNativeDemo`: recovers an interrupted restore, skips a current seed, or
-    /// activates the packaged database as the next generation (the runtime copies and
-    /// verifies it and refuses it unless its checksum and schema version match the manifest)
-    /// while keeping the previous generation for rollback.
+    /// The recorded Demo data when this build would generate the same content: the same
+    /// generator version and migration head. The reference date does not count, so the Demo
+    /// is never regenerated just because a day passed.
+    static func currentSeed(_ marker: JSONValue?, schemaVersion: Int) -> DemoSeedIdentity? {
+        guard marker?["generatorVersion"] == .int(DemoSeedGenerator.version),
+            marker?["schemaVersion"] == .int(schemaVersion),
+            let referenceDate = marker?["referenceDate"]?.stringValue
+        else { return nil }
+        return DemoSeedIdentity(
+            generatorVersion: DemoSeedGenerator.version, schemaVersion: schemaVersion, referenceDate: referenceDate,
+            databaseSha256: marker?["databaseSha256"]?.stringValue, tableCounts: [:])
+    }
+
+    /// `prepareNativeDemo`: recovers an interrupted restore, keeps current Demo data, or
+    /// generates the seed for today (UTC), has the database tool create a database from it in
+    /// a scratch directory of the data directory, and activates that as the next generation
+    /// (the runtime copies and verifies it and refuses it unless its checksum and schema
+    /// version match what the tool created) while keeping the previous generation for
+    /// rollback. `generate` maps a reference date to its seed.
     public static func prepare(
         runtime: any DemoSeedingRuntime,
-        seedRoot: String,
         reset: Bool = false,
         fileSystem: any RuntimeFileSystem,
-        now: @Sendable () -> Date
+        now: @Sendable () -> Date,
+        generate: (String) throws -> GeneratedDemoSeed = { try DemoSeedGenerator.generate(referenceDate: $0) }
     ) async throws -> PreparedNativeDemo {
         let layout = runtime.layout
         try assertIsolation(layout)
-        let seed = try loadSeed(seedRoot: seedRoot, fileSystem: fileSystem)
         let resetRequested = try reset || hasResetRequest(layout, fileSystem: fileSystem)
         try await runtime.ensureLayout()
         try await runtime.discover()
         // Recover both generations before deciding whether the seed is current (ADR-207).
         // Database-only rollback would leave new attachments against the old data.
         try await runtime.recoverInterruptedRestore()
+        let schemaVersion = await runtime.packagedMigrationVersion()
+        guard schemaVersion > 0 else {
+            throw NativeRuntimeError(
+                "NATIVE_RUNTIME_INVALID", "This installation ships no database migrations. Reinstall Vision.")
+        }
         let state = try await runtime.readState() ?? [:]
-        let currentSeed = state["demoSeed"]
-        if !resetRequested,
-            currentSeed?["logicalSha256"] == .string(seed.manifest.logicalSha256),
-            currentSeed?["databaseSha256"] == .string(seed.manifest.databaseSha256),
-            currentSeed?["schemaVersion"] == .int(seed.manifest.schemaVersion),
+        if !resetRequested, let current = currentSeed(state["demoSeed"], schemaVersion: schemaVersion),
             fileSystem.exists(layout.database)
         {
             try await runtime.writeState(
                 set: ["activeRuntime": .string("native"), "activation": .string("demo-native")],
                 remove: ["demoSeedInProgress"])
             return PreparedNativeDemo(
-                status: .current, manifest: seed.manifest, previousDemoSeed: nil, resetRequested: resetRequested,
+                status: .current, seed: current, previousDemoSeed: nil, resetRequested: resetRequested,
                 switchToken: nil)
         }
+        let referenceDate = DemoSeedGenerator.referenceDate(for: now())
+        let planned = DemoSeedIdentity(
+            generatorVersion: DemoSeedGenerator.version, schemaVersion: schemaVersion, referenceDate: referenceDate,
+            databaseSha256: nil, tableCounts: [:])
         try await runtime.writeState(
             set: [
                 "activeRuntime": .string("native"),
                 "activation": .string("demo-native"),
-                "demoSeedInProgress": seedMarker(seed.manifest, "startedAt", now()),
+                "demoSeedInProgress": seedMarker(planned, "startedAt", now()),
             ],
             remove: [])
-        let activation = try await runtime.activateRestoredDatabase(
-            seed.databasePath, expectedSchemaVersion: seed.manifest.schemaVersion,
-            expectedSha256: seed.manifest.databaseSha256)
+        let staging = PathUtilities.join(layout.userDataDirectory, seedStagingName)
+        let created: DatabaseFileReport
+        let activation: DatabaseActivation
         do {
-            guard try fileSystem.sha256(layout.database).hex == seed.manifest.databaseSha256 else {
+            created = try await createSeedDatabase(
+                runtime: runtime, staging: staging, referenceDate: referenceDate, schemaVersion: schemaVersion,
+                fileSystem: fileSystem, generate: generate)
+            activation = try await runtime.activateRestoredDatabase(
+                created.file, expectedSchemaVersion: created.schemaVersion, expectedSha256: created.sha256)
+        } catch {
+            try? fileSystem.remove(staging)
+            throw error
+        }
+        // The runtime staged and verified its own copy; the scratch directory has served.
+        try? fileSystem.remove(staging)
+        do {
+            guard try fileSystem.sha256(layout.database).hex == created.sha256 else {
                 throw NativeRuntimeError(
-                    "DEMO_SEED_CHECKSUM_MISMATCH", "The activated Demo database does not match the packaged seed")
+                    "DEMO_SEED_CHECKSUM_MISMATCH", "The activated Demo database does not match the created seed")
             }
         } catch {
             try await runtime.rollbackDatabaseSwitch(try JSONValue(encoding: activation.switchToken))
             throw error
         }
+        let seed = DemoSeedIdentity(
+            generatorVersion: DemoSeedGenerator.version, schemaVersion: created.schemaVersion,
+            referenceDate: referenceDate, databaseSha256: created.sha256, tableCounts: created.tableCounts ?? [:])
         return PreparedNativeDemo(
-            status: .activated, manifest: seed.manifest, previousDemoSeed: state["demoSeed"],
-            resetRequested: resetRequested, switchToken: activation.switchToken)
+            status: .activated, seed: seed, previousDemoSeed: state["demoSeed"], resetRequested: resetRequested,
+            switchToken: activation.switchToken)
     }
 
-    /// `finalizeNativeDemo`: after detailed readiness (the backend has started, and migrated
-    /// when this build is newer than the seed), the database must not have moved backwards
-    /// and its stable tables must still hold the seed's rows; then the switch is finalized and
-    /// the applied seed recorded. Returns a warning when the reset request could not be removed.
+    /// Generates the seed for `referenceDate` and has the database tool create a database at
+    /// the packaged head from it in `staging` (`buildDemoSeed`). The database must be at
+    /// `schemaVersion` with nothing pending and hold exactly the rows the generator promised.
+    private static func createSeedDatabase(
+        runtime: any DemoSeedingRuntime,
+        staging: String,
+        referenceDate: String,
+        schemaVersion: Int,
+        fileSystem: any RuntimeFileSystem,
+        generate: (String) throws -> GeneratedDemoSeed
+    ) async throws -> DatabaseFileReport {
+        let seed = try generate(referenceDate)
+        guard seed.referenceDate == referenceDate, !seed.sql.isEmpty else {
+            throw NativeRuntimeError("DEMO_SEED_INVALID", "Synthetic Demo generator returned an invalid result")
+        }
+        try fileSystem.remove(staging)
+        try fileSystem.createDirectory(staging, mode: 0o700)
+        let sqlPath = PathUtilities.join(staging, seedSQLName)
+        try fileSystem.writeText(sqlPath, seed.sql, mode: 0o600)
+        let report = try await runtime.createDatabaseFile(
+            PathUtilities.join(staging, seedDatabaseName), seedSQL: sqlPath)
+        try? fileSystem.remove(sqlPath)
+        guard report.pendingMigrations == 0, report.schemaVersion == schemaVersion else {
+            throw NativeRuntimeError(
+                "DATABASE_SCHEMA_MISMATCH", "The Demo database is not at this build's schema version")
+        }
+        guard let counts = report.tableCounts else {
+            throw NativeRuntimeError(
+                "DEMO_SEED_COUNT_MISMATCH", "The database tool did not report the Demo row counts")
+        }
+        for (table, expected) in seed.summary.tableCounts.sorted(by: { $0.key < $1.key })
+        where counts[table] != expected {
+            throw NativeRuntimeError("DEMO_SEED_COUNT_MISMATCH", "Synthetic Demo row count mismatch for \(table)")
+        }
+        return report
+    }
+
+    /// `finalizeNativeDemo`: after detailed readiness (the backend has started), the database
+    /// must not have moved backwards and its stable tables must still hold the rows of the
+    /// database the seed created; then the switch is finalized and the applied seed recorded.
+    /// Returns a warning when the reset request could not be removed.
     public static func finalize(
         runtime: any DemoSeedingRuntime,
         prepared: PreparedNativeDemo,
@@ -268,13 +300,13 @@ public enum NativeDemo {
     ) async throws -> String? {
         if let token = prepared.switchToken {
             let afterStart = try await runtime.verifyDatabaseFile(runtime.layout.database)
-            guard afterStart.schemaVersion >= prepared.manifest.schemaVersion else {
+            guard afterStart.schemaVersion >= prepared.seed.schemaVersion else {
                 throw NativeRuntimeError(
                     "DATABASE_SCHEMA_MISMATCH", "The Demo database schema moved backwards after startup")
             }
             if let counts = afterStart.tableCounts {
                 try DatabaseStatistics.assertTableCountsEqual(
-                    expected: prepared.manifest.tableCounts, actual: counts, tables: DatabaseStatistics.stableTables)
+                    expected: prepared.seed.tableCounts, actual: counts, tables: DatabaseStatistics.stableTables)
             }
             try await runtime.finalizeDatabaseSwitch(token)
         }
@@ -282,7 +314,7 @@ public enum NativeDemo {
             set: [
                 "activeRuntime": .string("native"),
                 "activation": .string("demo-native"),
-                "demoSeed": seedMarker(prepared.manifest, "appliedAt", now()),
+                "demoSeed": seedMarker(prepared.seed, "appliedAt", now()),
             ],
             remove: ["demoSeedInProgress"])
         guard prepared.resetRequested else { return nil }

@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/deductions.jsonl`: the name-token deduction classifier
 /// (`services/tax/deductionClassifier.ts`) with what the TypeScript answered
-/// (`bun run native:parity-plans`).
+/// (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct DeductionPlanParityTests {
     static let plans = PortfolioImportPlanParityTests.corpus.deletingLastPathComponent()
 

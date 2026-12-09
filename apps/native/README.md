@@ -26,46 +26,42 @@ stays the project-file tool (ADR-204 decision 3). The deployment target and the 
 | `Sources/VisionNativeCore/`            | Non-UI logic: runtime supervision, health, override                            |
 | `Sources/VisionNativeCore/Shell/`      | Shell state store, menus, appearance, CSV handoff                              |
 | `Sources/VisionNativeCore/Backup/`     | Backup bundles, encryption and restore (phase 1d)                              |
-| `Sources/VisionNativeCore/API/`        | `APIClient` and the generated OpenAPI client (2)                               |
-| `Sources/VisionNativeCore/Design/`     | Generated design tokens, `ThemeSelection` (2)                                  |
-| `Sources/VisionNativeCore/Navigation/` | Generated sidebar registry, routes, shell model (2)                            |
+| `Sources/VisionNativeCore/API/`        | `APIClient` and the OpenAPI client (hand-maintained since ADR-280)             |
+| `Sources/VisionNativeCore/Design/`     | Design tokens, `ThemeSelection` (2)                                            |
+| `Sources/VisionNativeCore/Navigation/` | Sidebar registry, routes, shell model (2)                                      |
 | `Sources/VisionNativeCore/Screens/`    | Screen models: Rates, Admin, Planned, Import, Transactions, Accounts, Insights |
-| `Sources/VisionNativeUI/`              | SwiftUI shell and screens, generated `Resources/Strings/<language>.json`      |
-| `openapi-operations.txt`               | operationIds the Swift client is generated for                                 |
-| `i18n-keys.txt`                        | `i18n/source` keys copied into the String Catalog                              |
+| `Sources/VisionNativeUI/`              | SwiftUI shell and screens, `Resources/Strings/<language>.json` (EN and NL)     |
+| `Tools/`                               | Swift developer tools: `vision-native-lint`, `vision-native-data` (ADR-280)    |
 | `Tests/VisionNativeCoreTests/`         | Swift Testing tests and `Fixtures/` from Electron                              |
 | `Tests/VisionNativeUITests/`           | String Catalog (EN and NL) and SwiftUI layout tests                            |
 
 `VisionNative.xcodeproj`, `VisionNative/Info.plist`, `build/`, `.build/` and
 `Config/Local.xcconfig` are generated or local and are gitignored.
 
-## Generate, build and test
+## Build and test
 
-Run from the repository root:
+Run from the repository root. No Bun, Node, JavaScript or TypeScript is needed (ADR-280):
 
 ```bash
-bun run native:generate   # only after changing openapi.yaml, tokens, i18n/source or navigation.ts
 brew install xcodegen
 xcodegen generate --spec apps/native/project.yml
 xcodebuild -project apps/native/VisionNative.xcodeproj -scheme "Vision Native" -configuration Debug CODE_SIGNING_ALLOWED=NO build
 swift test --package-path apps/native
+swift run --package-path apps/native/Tools vision-native-lint
 ```
 
-`bun run native:test-generators` also runs the Swift ban-list lint (`scripts/native-lint.ts`, ratchet in
-`apps/native/lint-baseline.txt`); annotate a justified exception with `// lint:allow <rule> <reason>`.
+The ban-list lint (ratchet in `apps/native/lint-baseline.txt`, also run by the pre-commit hook and
+CI) covers every Swift source, including the formerly generated files that Swift now owns; annotate a justified exception with `// lint:allow <rule> <reason>`.
 The `any-view` ratchet rule keeps `AnyView` out of the UI: `LocalDataColumn` takes a typed
 `@ViewBuilder` cell and erases once inside the table's storage, so the only baseline hits are the
 dynamic shadow-layer folds and the tooltip's reusable `NSHostingView<AnyView>` panel.
 
 ## Install
 
-`./install-native.sh` prepares the runtime payload (the compiled backend with its SQLite migrations,
-the database tool `tools/db-file.js` and the analysis sandbox, the Apple Foundation Models helper,
-the frontend build and the synthetic Demo seed database; no database server, no Alembic and no
-Chrome Headless Shell) with the same scripts as `install-demo.sh`,
-into `apps/native/build/payload/`. It then generates the project, builds Release into
-`apps/native/build/`, stages the payload into `Contents/Resources/runtime/` and
-`Contents/Resources/demo-seed/` before signing, and copies the app to
+`./install-native.sh` prepares the runtime payload with shell tools (the SQLite migrations, the
+Apple Foundation Models helper and a `manifest.json` of their sizes and SHA-256 hashes) into
+`apps/native/build/payload/`. It then generates the project, builds Release into
+`apps/native/build/`, stages the payload into `Contents/Resources/runtime/` before signing, and copies the app to
 `/Applications/Vision Native Demo.app`. `VISION_NATIVE_SKIP_PAYLOAD=1 ./install-native.sh` builds
 without a payload; the app then shows how to provide one.
 
@@ -85,9 +81,9 @@ a manual build. Both run on the synthetic Demo dataset until the phase 4 switch-
 bundle id, the Keychain service names and the iCloud backup folder follow the variant (for example
 `com.vaultvoyager.vision-native-demo.backup-passphrase` and `Vision Native Demo/Backups`).
 
-`bun run demo:reset-vision-native` asks Vision Native Demo to restore the canonical seed at its next
-launch (quit it first, then reopen it). `bun run demo:reset-native` still resets Electron's Vision
-Demo.
+`swift run --package-path apps/native/Tools vision-native-data demo-reset --execute` asks Vision
+Native Demo to generate a fresh synthetic seed at its next launch (quit it first, then reopen it).
+Electron's Vision Demo is reset separately, with `demo:reset-native` in the root package.
 
 Set `VISION_NATIVE_TEAM_ID` to your free personal team id, or put `VISION_NATIVE_TEAM_ID = <id>` in
 `apps/native/Config/Local.xcconfig`, for a signature that stays stable between builds. Without
@@ -96,9 +92,9 @@ either the build is signed ad-hoc, and the signature changes on every build.
 ## Runtime
 
 On launch the app takes a single-instance lock, verifies the payload against its `manifest.json`,
-recovers an interrupted restore, activates the synthetic Demo seed when it changed, starts the
-backend on a random loopback port (persisted as `appPort` in `settings.json`) and loads the
-frontend once `/health/detailed` is ready. The backend opens
+recovers an interrupted restore, generates and activates the synthetic Demo database when it is
+missing or outdated (see below), starts the backend on a random loopback port (persisted as `appPort`
+in `settings.json`) and loads the frontend once `/health/detailed` is ready. The backend opens
 `database/vision.sqlite3` in the application-data folder and applies pending migrations itself;
 when the database is behind the payload's migrations it first copies it to
 `database/pre-migration-backups` (ADR-242/263), and the splash says "backing up" meanwhile. A
@@ -108,24 +104,33 @@ backend unless "keep services running on quit" is on. Logs are in
 `native/vision_native/logs/backend.log` below the same folder.
 
 The database directory is one generation. Demo seeding and restore copy the new file into a
-`database.restore-<nonce>` sibling, verify it with `tools/db-file.js verify` (integrity, foreign
+`database.restore-<nonce>` sibling, verify it with the in-process database tool (integrity, foreign
 keys, migration ledger, and the expected checksum and schema version), journal the switch in
 `runtime-state.json`, then swap the directories with two renames. The previous generation stays as
 `database.previous-<nonce>` (the newest three are kept); a failed switch is preserved as
-`database.failed-<nonce>`. The database tool runs as the packaged backend executable with
-`BUN_BE_BUN=1`, so it uses the backend's Bun and SQLite.
+`database.failed-<nonce>`. The database tool is Swift code in `VisionBackend` (`DatabaseFile`); no
+Bun runs.
+
+The Demo seed is generated in-process, not bundled (ADR-280). `DemoSeedGenerator` writes the
+synthetic SQL, dated from the UTC day of the launch; the in-process database tool creates a database
+at the payload's migration head from it, and the generation switch activates it. The applied seed
+is recorded in `runtime-state.json` as `generatorVersion`, `schemaVersion` and `referenceDate`. The
+Demo is kept while the generator version and the migration head are unchanged, and regenerated
+when either changes, when a reset is requested (`vision-native-data demo-reset --execute`) or when
+the marker comes from an older bundled seed. A regeneration replaces the Demo's data, including
+edits made in it. After changing generated Demo content, bump `DemoSeedGenerator.version` and the
+pinned hash in `DemoSeedGeneratorTests`.
 
 The payload is found in this order:
 
 1. `VISION_NATIVE_RUNTIME_DIR`, an absolute path to a prepared `native-runtime` directory, in
-   Debug builds only. A Release build ignores it with a logged warning. The synthetic seed must
-   be its `demo-seed` sibling.
+   Debug builds only. A Release build ignores it with a logged warning.
 2. `Contents/Resources/runtime/` in the app bundle.
 
 Without a payload the window shows the reason and a Retry button. A failed launch stops the
 backend it started, so Retry starts a fresh backend.
 
-To run a Debug build against a payload, run `./install-native.sh` once (it leaves `native-runtime/` and `demo-seed/` in
+To run a Debug build against a payload, run `./install-native.sh` once (it leaves `native-runtime/` in
 `apps/native/build/payload/`), then set `VISION_NATIVE_RUNTIME_DIR` to
 `<repo>/apps/native/build/payload/native-runtime` in the scheme's Run environment (Product > Scheme >
 Edit Scheme > Run > Arguments).
@@ -149,9 +154,8 @@ storage. The window hosts SwiftUI screens, and the backend is reached over HTTP.
 
 See [the architecture page](../../docs/architecture/native-app.md#native-navigation-and-screens-phase-2).
 
-- `bun run native:generate` regenerates the OpenAPI client (operations listed in
-  `openapi-operations.txt`), its decode fixtures (`Tests/.../Fixtures/api`), the design tokens, the String Catalog (keys listed in
-  `i18n-keys.txt`) and the sidebar registry. CI fails when the committed files differ.
+- The OpenAPI client, its decode fixtures (`Tests/.../Fixtures/api`), the design tokens, the String
+  Catalog and the sidebar registry were once generated; since ADR-280 they are hand-maintained Swift.
 - The window is a `NavigationSplitView`: a native sidebar from `apps/frontend/src/lib/navigation.ts`
   and a detail column with the web view or a native screen. The page reports its route through
   `electronAPI.routeChanged` (`shell:route-changed`) and hides its own sidebar when
@@ -271,7 +275,7 @@ See [the architecture page](../../docs/architecture/native-app.md#native-navigat
   the payees table with server search and sort, column filters, infinite scroll, inline edit and
   default category, Add payee, Merge payees (with the rule suggestion), Unmerge, status with Undo,
   Delete and the Match rules dialog. The tag picker shows a failed tag create inline.
-- To add a screen: list its operations and keys, run `bun run native:generate`, add a model in
+- To add a screen: list its operations and keys, update the hand-maintained OpenAPI models and string tables, add a model in
   `Sources/VisionNativeCore/Screens/`, a view in `Sources/VisionNativeUI/`, and a `NativeScreen`
   case for its route. Pass the model to `NativeShellModel` in `ShellController.makeShellModel` and
   show it in `NativeScreenContainer`.
@@ -344,7 +348,7 @@ these steps touches Electron Vision or its data.
 9. **Quit backup.** In Settings > Backup, turn on "Back up when quitting" and keep "Keep services
    running on quit" off. Quit with `⌘Q`. Expected: the app quits within 45 seconds, a new bundle
    is in the backup folder, and no `vision-backend` process of Vision Native Demo is left.
-10. **Demo reset.** Run `bun run demo:reset-vision-native`, then reopen the app. Expected: the
+10. **Demo reset.** Run `swift run --package-path apps/native/Tools vision-native-data demo-reset --execute`, then reopen the app. Expected: the
     canonical Demo data is back.
 11. **Native sidebar (phase 2).** Expected: the native sidebar lists the web sections with SF
     Symbols and the page shows no sidebar of its own. Clicking an entry opens that page; Back in

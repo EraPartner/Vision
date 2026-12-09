@@ -7,7 +7,7 @@ import Testing
 /// (`services/currency/rateFetcher.ts`) — the ECB history-document splitter, the date-input
 /// normalisation, the on-or-before map walk with its lookback, the stored-row index
 /// builder and its binary-search lookup — with what the TypeScript answered
-/// (`bun run native:parity-plans`). Maps travel as `[key, value]` arrays; the malformed-date
+/// (the retired TypeScript plan recorder (frozen, ADR-280)). Maps travel as `[key, value]` arrays; the malformed-date
 /// walk's and the unparseable rate's thrown messages are recorded answers.
 @Suite struct ExchangeRatesHistoryParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
