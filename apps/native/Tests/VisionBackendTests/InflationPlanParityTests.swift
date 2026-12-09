@@ -7,7 +7,7 @@ import Testing
 /// `services/belgianInflationService.ts` (month inputs, the month-name table, the Statbel
 /// and Eurostat index payloads, the generic provider-row flattening, the database month key,
 /// the truthiness rule and the range filter), with what the TypeScript answered
-/// (`bun run native:parity-plans`).
+/// (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct InflationPlanParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("inflation.jsonl")

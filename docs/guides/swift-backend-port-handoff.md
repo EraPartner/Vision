@@ -13,6 +13,18 @@ This page lets the next agent continue the Swift backend port the same way it wa
 Read [[docs/adr/270-swift-backend-in-process|ADR-270]] first, then
 [[docs/architecture/native-app]] (section on the in-process backend), then this page.
 
+> [!warning] Recorder workflow retired by ADR-280
+> [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] (2026-12-09) deleted the TypeScript parity
+> recorders (`scripts/native-parity.ts`, `native-plan-parity.ts`, `native-migration-fixtures.ts` and
+> `scripts/lib/nativeParityMutations.ts`) and the `native:parity*`, `native:migration-fixtures` and
+> `native:generate*` package scripts. The corpora in `apps/native/parity/` and
+> `apps/native/parity/migrations/` are frozen fixtures: a deliberate behaviour change edits the
+> affected fixture by hand in the same change, with the reason in the commit. New areas are not
+> recorded from a running TypeScript backend any more. The steps below that say "record" or run a
+> `bun` script describe how the existing corpora were made and are kept for history. The lint is
+> `swift run --package-path apps/native/Tools vision-native-lint`, and the Swift OpenAPI, token,
+> string, navigation and tax files are hand-maintained.
+
 ## 0. Start here
 
 1. Merge `origin/main` into `claude/project-thread-8yvcm0` (the branch is behind main).
@@ -36,7 +48,7 @@ Read [[docs/adr/270-swift-backend-in-process|ADR-270]] first, then
 - **CI.** The `swift` job in `.github/workflows/ci.yml` (macOS) builds the app and runs
   `swift test`. It is the authority. Never add CI jobs or CI time.
 - **Types (ADR-252).** Use per-entity ID types (`AccountID`, `TransactionID`,
-  `PlannedTransactionID`, …) and typed rows. `scripts/native-lint` flags raw ids (`raw-id`) and raw
+  `PlannedTransactionID`, …) and typed rows. `vision-native-lint` (`apps/native/Tools`, ADR-280) flags raw ids (`raw-id`) and raw
   currency strings (`raw-currency`). Suppress a flag only with a `// lint:allow <rule> <reason>`
   comment that gives a real reason.
 - **Persistence contracts stay unchanged** (packaging/AGENTS.md). These are the SQLite format,
@@ -57,10 +69,10 @@ Read [[docs/adr/270-swift-backend-in-process|ADR-270]] first, then
 | SQL functions (byte-identical to `functions.ts`)      | `Persistence/*SQLFunctions.swift`                                                                                                                             |
 | 30-digit decimal arithmetic                           | `Numeric/PrecisionDecimal.swift`, `Numeric/PrecisionDecimalMath.swift`                                                                                        |
 | recorded-message and wire codecs                      | `HTTP/ValidationSchema.swift`, `HTTP/WireValue.swift`, `HTTP/BackendEnvelope.swift`, `HTTP/RequestInput.swift`                                                |
-| Parity recorder (TS side)                             | `scripts/native-parity.ts` (`AREAS`), mutations in `scripts/lib/nativeParityMutations.ts`                                                                     |
+| Parity recorder (TS side)                             | Retired by ADR-280: `scripts/native-parity.ts` and `scripts/lib/nativeParityMutations.ts` are deleted; the corpora are frozen fixtures edited by hand         |
 | Parity corpora                                        | `apps/native/parity/<area>.json`, `<area>-mutations.json`                                                                                                     |
 | Parity replay (Swift side)                            | `apps/native/Tests/VisionBackendTests/ParityTests.swift`                                                                                                      |
-| Pure-core ports with recorded vectors (#432, on main) | `VisionBackend/PortfolioImport`, `BankImport`, `Workbook`, `Analysis`, `Time`, `Tax`, `Forecast`, `Prices`, `Reports`; recorder `bun run native:parity-plans` |
+| Pure-core ports with recorded vectors (#432, on main) | `VisionBackend/PortfolioImport`, `BankImport`, `Workbook`, `Analysis`, `Time`, `Tax`, `Forecast`, `Prices`, `Reports`; recorder retired (ADR-280), frozen fixtures |
 | TS source of truth                                    | `apps/node-backend/src/{routes,services,repositories,lib}`                                                                                                    |
 
 ## 3. Method for one area
@@ -80,17 +92,18 @@ Read [[docs/adr/270-swift-backend-in-process|ADR-270]] first, then
      same bound arguments. Ties are then broken the same way, because both sides run the same
      SQLite.
    - Use `session.transaction { }` wherever TS uses `withTransaction`.
-5. **Add the parity area** in `scripts/native-parity.ts`:
+5. **Add the parity area** (retired by ADR-280: the recorder no longer exists, so a new corpus is
+   written by hand or left to boundary tests; the list shows how the existing corpora were made):
    - The `seed` is SQL. Give every row an explicit `created_at`/`updated_at` of `SEED_TIME`, so the
      replay can tell a seeded timestamp from a written one.
    - The `steps` are requests with the client's `operationId`.
    - Add a `<area>-mutations` entry with a seeded `Random`.
-   - Record with `bun run native:parity -- <area>` and `bun run native:parity -- <area>-mutations`.
+   - Formerly recorded with `bun run native:parity -- <area>` and `<area>-mutations`; removed.
 6. **Add the tests** in `ParityTests.swift`: `@Test func <area>()` plus the mutations argument,
    following the existing pattern.
-7. **Run the local checks.** These are `bun scripts/native-lint` (or the repo's `native-lint`
-   script), prettier, and eslint on the script:
-   `apps/node-backend/node_modules/.bin/eslint -c eslint.projects.config.mjs scripts/native-parity.ts`.
+7. **Run the local checks.** Run `swift run --package-path apps/native/Tools vision-native-lint`
+   and `swift test --package-path apps/native/Tools` (ADR-280). The former eslint run on
+   `scripts/native-parity.ts` is gone with the script.
 8. **Open the PR and finish it.**
    - Open a draft PR. Use the repo template sections: Summary, Type of change, Checklist,
      Architecture & data, Verification, Residual risk & follow-ups.
@@ -191,8 +204,8 @@ Never write "should pass".
 7. A today-dependent answer uses the fixed clock (section 8), never a corpus that only passes on
    the recording day.
 8. The macOS `swift` CI job is green: build plus `swift test`, with both corpora replayed and 0
-   differences. TS-side checks on the changed TS files are green: prettier, eslint (see method
-   step 7), `bun run typecheck:scripts` and `native-lint`.
+   differences. The former TS-side checks on recorder files (prettier, eslint, `typecheck:scripts`)
+   are retired with the recorder; run `vision-native-lint` instead.
 
 **Code**
 
@@ -221,8 +234,9 @@ Both are required. A PR without fuzzing is not done.
 
 ### Layer A: route-level fuzzing (every area, committed, replayed in macOS CI)
 
-- **Where.** Add a `<area>-mutations` entry in `scripts/native-parity.ts`, built in the function
-  that builds the other mutation areas. Use the tools in `scripts/lib/nativeParityMutations.ts`:
+- **Where (historical, ADR-280).** The `<area>-mutations` entries were built in
+  `scripts/native-parity.ts` with the tools of `scripts/lib/nativeParityMutations.ts`; both are
+  deleted and the committed corpora are frozen. The tools were:
 
   | Tool                                  | What it does                                                               |
   | ------------------------------------- | -------------------------------------------------------------------------- |
@@ -242,8 +256,8 @@ Both are required. A PR without fuzzing is not done.
   - after every few writes, a list and a single read, so a wrong stored state shows up as a
     difference;
   - a delete or merge now and then, so later steps run against changed data.
-- **Record** both corpora with `bun run native:parity -- <area>` and
-  `bun run native:parity -- <area>-mutations`, commit them, and add the test arguments in
+- **Record (retired, ADR-280).** Both corpora used to be recorded with `bun run native:parity`.
+  Edit a frozen corpus by hand when behaviour changes on purpose, and add the test arguments in
   `ParityTests.swift`.
 - **Stress run before the PR.** Temporarily raise the step count tenfold (for example 2,000 to
   4,000 steps) with a second seed. Push it to the draft PR and let macOS CI replay it. Once it is
@@ -256,9 +270,8 @@ Use this layer for date stepping, recurrence grammar, loan schedules, money roun
 checks, number and text parsing, CSV quoting, sorting and hashing.
 
 - Keep the helper pure (no database), so it can be called directly.
-- Add a JSONL vector file under `apps/native/parity/plans/`. It is recorded by
-  `scripts/native-plan-parity.ts` (`bun run native:parity-plans`; `-- --check` verifies the
-  answers are current).
+- Add a JSONL vector file under `apps/native/parity/plans/`. It was recorded by
+  `scripts/native-plan-parity.ts`, which ADR-280 deleted; the files are frozen and edited by hand.
 - Each line is one input and the TS answer (or the message TS threw). Use three kinds of input:
   - cases lifted from the TS unit tests;
   - hand-written edges: the empty string, whitespace, Unicode case, month ends, leap days, DST
@@ -318,7 +331,7 @@ checks, number and text parsing, CSV quoting, sorting and hashing.
 5. **Copy SQL from the compiled Kysely query,** never from memory. Bind the arguments in the same
    order.
 6. **Review before pushing.** Put the Swift file and the TS file side by side and walk every
-   branch. Then run `native-lint`, prettier and eslint.
+   branch. Then run `vision-native-lint` and prettier.
 7. **Read CI failures from the first differing step label** in the `swift` job log
    (`<area> step N: METHOD path: response.x: want != got`). Fix that cause, push, and repeat.
 8. **Report exactly what was run.** "macOS CI green, run <link>, 2 corpora, 0 differences" is a
@@ -662,7 +675,7 @@ First sub-phase done: the two shared helpers are in Swift with recorded vectors
 `StartupPlanParityTests`). `createDailyJob` keeps the settings-store checkpoint
 (`daily_job_<name>`) and injects the store and clock; `prepareViewsAfterBackfill` keeps
 the prepare/backfill/refresh ordering. The warmup wiring and the items below pick them
-up. Note: `bun run native:parity-plans -- --check` reports four older corpora as stale
+up. Note: the retired `native:parity-plans -- --check` reported four older corpora as stale
 (analysis-formulas, bank-import, belgian-tax, forecast); that staleness already exists at
 the P26 branch head without any P27 change. (The `prices` corpus was stale the same way;
 its fix is the fifth sub-phase below, not a re-record.)

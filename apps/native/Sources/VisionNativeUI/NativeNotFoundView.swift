@@ -35,7 +35,7 @@ public struct NativeNotFoundView: View {
 }
 
 /// Verbatim VisionMark.tsx geometry, in its 262 296 500 500 view box.
-struct VisionBrandMark: Shape {
+nonisolated struct VisionBrandMark: Shape {
     func path(in rect: CGRect) -> Path {
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + (x - 262) / 500 * rect.width, y: rect.minY + (y - 296) / 500 * rect.height)

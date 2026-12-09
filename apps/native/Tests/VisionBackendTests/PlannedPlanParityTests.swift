@@ -7,7 +7,7 @@ import Testing
 /// (`lib/calculations/recurrence.ts` and `lib/plannedMatching.ts`) — the pattern grammar,
 /// its steppers, the horizon expansion, the monthly occurrence factor and the match
 /// tolerance — and `parity/plans/loan-schedule.jsonl` (`lib/calculations/loanSchedule.ts`),
-/// with what the TypeScript answered (`bun run native:parity-plans`).
+/// with what the TypeScript answered (the retired TypeScript plan recorder (frozen, ADR-280)).
 @Suite struct PlannedPlanParityTests {
     static let plans = PortfolioImportPlanParityTests.corpus.deletingLastPathComponent()
 

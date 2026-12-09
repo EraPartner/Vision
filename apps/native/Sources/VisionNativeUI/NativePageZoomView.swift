@@ -31,7 +31,7 @@ struct NativePageZoomView<Content: View>: View {
 
 /// The viewport's rectangle, open 400 pt upward (as `ColumnSidewaysClip` is): a rectangular clip,
 /// not a mask, so the screen is not composited offscreen.
-struct PageZoomClip: Shape {
+nonisolated struct PageZoomClip: Shape {
     func path(in rect: CGRect) -> Path {
         Path(CGRect(x: rect.minX, y: rect.minY - 400, width: rect.width, height: rect.height + 400))
     }

@@ -85,5 +85,3 @@ export async function pruneOldImportBatches(
     }
   }
 }
-
-export { pruneOldImportBatches as __pruneOldImportBatches };

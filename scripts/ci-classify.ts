@@ -34,11 +34,7 @@ export function classify(
 
 /** Paths whose change needs the macOS Swift build and tests (ADR-269). */
 export function isSwiftPath(path: string): boolean {
-  return (
-    path.startsWith("apps/native/") ||
-    path.startsWith("scripts/native-") ||
-    path === "scripts/lib/nativeCodegen.ts"
-  );
+  return path.startsWith("apps/native/");
 }
 
 const defaultGit: Git = (...args) =>

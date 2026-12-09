@@ -6,7 +6,7 @@ import Testing
 /// Replays `parity/plans/forecast.jsonl`: calls of the cash-flow forecast methods
 /// (`services/calculations/forecast`) and of the portfolio projection
 /// (`services/research/projection`), with what the TypeScript answered
-/// (`bun run native:parity-plans`). The random draws are compared as exact integers.
+/// (the retired TypeScript plan recorder (frozen, ADR-280)). The random draws are compared as exact integers.
 @Suite struct ForecastParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("forecast.jsonl")

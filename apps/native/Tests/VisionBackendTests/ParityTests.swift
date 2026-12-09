@@ -5,7 +5,7 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// Replays the parity corpus `bun run native:parity` recorded from the TypeScript backend
+/// Replays the parity corpus the retired TypeScript parity recorder (frozen, ADR-280) recorded from the TypeScript backend
 /// (ADR-270 decision 5): the same migrated database and seed, the same requests in order,
 /// through `RoutingAPITransport`, and the JSON compared semantically. `meta.requestId` is left
 /// out, and a timestamp the run created (one not written in the seed) is compared by form.
@@ -607,7 +607,7 @@ import VisionNativeCore
         try await Self.replay("analysisExecution")
     }
 
-    /// The seeded mutations of each area's requests and provider answers (scripts/lib/nativeParityMutations.ts).
+    /// The seeded mutations of each area's requests and provider answers (recorded by the retired TypeScript recorder, frozen by ADR-280).
     @Test(arguments: [
         "tags-mutations", "settings-mutations", "exchange-rates-mutations", "accounts-mutations", "categories-mutations",
         "recipients-mutations", "transactions-mutations", "planned-mutations", "importParsers-mutations",

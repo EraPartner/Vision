@@ -9,7 +9,7 @@ import VisionNativeCore
 /// cost-basis engines, fixed-income accrued and projected interest, the per-investment
 /// summary core with its converted FX track, ADR-108 account partitions, custody transfers
 /// and adjustments, the partitioned summary core and account-local oversell deficits — over
-/// generated transaction streams, with what Bun answered (`bun run native:parity-plans`).
+/// generated transaction streams, with what Bun answered (the retired TypeScript plan recorder (frozen, ADR-280)).
 /// Decimal fields travel as decimal text; object shape (not key order) is compared.
 @Suite struct PortfolioCoreParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

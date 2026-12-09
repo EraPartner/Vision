@@ -10,7 +10,7 @@ public enum NoticeKey: String, CaseIterable, Hashable, Sendable {
     case backendHealth = "backend-health"
 }
 
-/// A key of the String Catalog (`apps/native/i18n-keys.txt`), so a notice action's title cannot be
+/// A key of the String Catalog (`Resources/Strings/<language>.json`), so a notice action's title cannot be
 /// confused with free text. The generated key enum of the i18n work replaces this wrapper; until then
 /// the string literal form keeps call sites as they were.
 public struct LocalizedKey: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {

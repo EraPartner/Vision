@@ -7,7 +7,7 @@ import Testing
 /// `startup/warmup.ts` (`pruneOldImportBatches`), over a scratch database the migrations
 /// built and the seed statements filled, at the instant each line recorded. The answer is
 /// the surviving batch rows of both tables; the comparison runs after the Swift sweep of the
-/// same database (`bun run native:parity-plans` recorded what the TypeScript left).
+/// same database (the retired TypeScript plan recorder (frozen, ADR-280) recorded what the TypeScript left).
 @Suite struct ImportPruneParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("import-prune.jsonl")

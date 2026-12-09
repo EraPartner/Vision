@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/workbook.jsonl`: the XLSX reader (`packages/shared-utils/src/xlsx`),
 /// the workbook checks of `portfolioUpload.ts`, and the adapters that read a workbook, with
-/// what the TypeScript answered (`bun run native:parity-plans`). A workbook travels as base64.
+/// what the TypeScript answered (the retired TypeScript plan recorder (frozen, ADR-280)). A workbook travels as base64.
 @Suite struct WorkbookParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("workbook.jsonl")

@@ -3,7 +3,7 @@ import Testing
 @testable import VisionNativeCore
 
 @Suite struct PayloadLocationTests {
-    @Test func environmentOverrideWinsAndPointsAtTheSeedSibling() throws {
+    @Test func environmentOverrideWins() throws {
         let harness = try Harness()
         let location = try RuntimePayload.locate(
             environment: [RuntimePayload.environmentKey: testRuntimeRoot + "/"],
@@ -11,7 +11,6 @@ import Testing
             allowOverride: true, fileSystem: harness.fileSystem)
         #expect(location.source == .environment)
         #expect(location.runtimeDirectory == testRuntimeRoot)
-        #expect(location.demoSeedDirectory == testSeedRoot)
     }
 
     @Test func relativeOrEmptyOverrideIsRejected() throws {
@@ -37,7 +36,6 @@ import Testing
             environment: [:], resourcesDirectory: resources, allowOverride: true, fileSystem: fileSystem)
         #expect(location.source == .appBundle)
         #expect(location.runtimeDirectory == "\(resources)/runtime")
-        #expect(location.demoSeedDirectory == "\(resources)/demo-seed")
     }
 
     @Test func releaseBuildsIgnoreTheOverride() throws {

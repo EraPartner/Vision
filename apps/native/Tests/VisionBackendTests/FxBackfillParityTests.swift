@@ -11,7 +11,7 @@ import Testing
 /// the migrations built and the seed statements filled, with the ECB feeds, the clock, the
 /// network policy and the repair flag each recorded scenario scripts. The answer is each call's
 /// counts, the repair-flag events, the fetch log, and the persisted `exchange_rates` and
-/// `portfolio_transactions` rows — what `bun run native:parity-plans` recorded from the
+/// `portfolio_transactions` rows — what the retired TypeScript plan recorder (frozen, ADR-280) recorded from the
 /// TypeScript.
 @Suite struct FxBackfillParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

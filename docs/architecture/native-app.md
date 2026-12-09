@@ -34,6 +34,8 @@ aliases: [vision native, native app, swift app]
 
 # Vision Native App Architecture
 
+> [!note] Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] (2026-12-09) building, running, testing and maintaining the Swift app needs no Bun, Node, JavaScript or TypeScript. The Demo seed is generated in-process, the former code generators and parity recorders are deleted (their outputs are hand-maintained sources and frozen fixtures), and the lint and data tools are Swift executables in `apps/native/Tools`. Older passages below that mention a generator, a recorder or a bundled seed describe the history.
+
 > [!warning] Restarted on 2026-11-05 by [[docs/adr/269-restart-swift-port|ADR-269]] from `7334283`. The runtime, backup and restore sections describe the SQLite runtime ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]], catch-up phase 1). The screen sections still describe the TypeScript app of 2026-10-26 and are updated as the later catch-up phases land.
 
 > [!warning] Restored on 2026-10-25 by [[docs/adr/249-revive-swift-app|ADR-249]] and caught up to the TypeScript app. The app is native-only: there is no `WKWebView` shell, JavaScript bridge, audit anchor or Alembic runtime. Phase headings below name the order in which screens were ported; they are not a status. [[docs/adr/204-vision-native-swift-app-target|ADR-204]] and its phase ADRs stay historical.
@@ -65,19 +67,18 @@ aliases: [vision native, native app, swift app]
 | `apps/native/VisionNative/`                        | AppKit entry point, window, menus, `ShellController` (native shell host) and the SwiftUI launch state                                                                                                  |
 | `apps/native/Package.swift`                        | SwiftPM package (Swift 6), libraries `VisionNativeCore`, `VisionNativeUI` and `VisionBackend`, no deps                                                                                                 |
 | `apps/native/Sources/VisionNativeCore/`            | Non-UI logic (runtime, health, API, screens), testable without the Xcode UI                                                                                                                            |
-| `apps/native/Sources/VisionNativeCore/API/`        | `APIClient` (the Swift `client.ts`) and the generated OpenAPI models and operations                                                                                                                    |
-| `apps/native/Sources/VisionNativeCore/Design/`     | Generated design tokens, `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
-| `apps/native/Sources/VisionNativeCore/Navigation/` | Generated sidebar registry, routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
+| `apps/native/Sources/VisionNativeCore/API/`        | `APIClient` (the Swift `client.ts`) and the hand-maintained OpenAPI models and operations (ADR-280)  |
+| `apps/native/Sources/VisionNativeCore/Design/`     | Design tokens (hand-maintained), `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
+| `apps/native/Sources/VisionNativeCore/Navigation/` | Sidebar registry (hand-maintained), routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
 | `apps/native/Sources/VisionNativeCore/Screens/`    | View models of native screens (Exchange rates, Admin, Planned, Imports, Transactions, Owes, Accounts, Categories, Recipients, Home/Insights, Tax, Portfolio/wealth tools, Analysis/Monitors, Research) |
-| `apps/native/Sources/VisionNativeUI/`              | SwiftUI shell, native screens and the generated `Resources/Strings/<language>.json` (phase 2)                                                                                                          |
+| `apps/native/Sources/VisionNativeUI/`              | SwiftUI shell, native screens and the hand-maintained `Resources/Strings/<language>.json` (phase 2)                                                                                                          |
 | `apps/native/Sources/VisionBackend/`               | In-process Swift backend (ADR-270): SQLite connection, SQL functions, ledger check, routing, envelope, ported areas                                                                                    |
-| `apps/native/openapi-operations.txt`               | The operationIds the Swift client is generated for                                                                                                                                                     |
-| `apps/native/i18n-keys.txt`                        | The `i18n/source` keys copied into the String Catalog                                                                                                                                                  |
-| `apps/native/Sources/VisionNativeCore/Runtime/`    | Runtime supervisor, backend lifecycle, SQLite database tool and switch, Demo seeding, seams                                                                                                            |
+| `apps/native/Sources/VisionNativeCore/Runtime/`    | Runtime supervisor, backend lifecycle, SQLite database tool and switch, the in-process Demo seed generator (`DemoSeedGenerator`), seams                                                                                                            |
 | `apps/native/Sources/VisionNativeCore/Shell/`      | Shell logic without AppKit: menu model, window frame, appearance, raw-state store, notices, settings sync                                                                                              |
 | `apps/native/Sources/VisionNativeCore/Backup/`     | Backup bundles, encryption, restore, the quiescent snapshot and `BackupService`                                                                                                                        |
 | `apps/native/Tests/VisionNativeCoreTests/`         | Swift Testing tests and fixtures (Electron backup bundle)                                                                                                                                              |
 | `apps/native/Tests/VisionNativeUITests/`           | String Catalog completeness (EN and NL) and SwiftUI layout tests                                                                                                                                       |
+| `apps/native/Tools/`                               | Separate SwiftPM package of the Swift executables `vision-native-lint` and `vision-native-data` (ADR-280)                                        |
 | `install-native.sh`                                | Local Release build and install, by default to `/Applications/Vision Native Demo.app`                                                                                                                  |
 
 The generated `apps/native/VisionNative.xcodeproj`, its `Info.plist`, `apps/native/build/` and
@@ -96,14 +97,15 @@ Vision Native starts, supervises and stops the compiled backend, which opens one
 file in-process ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]]). There is no database
 server. The Swift code ports `packaging/electron/runtime/native.ts`, `native-demo.ts` and
 `database-stats.ts` and keeps their file layout, journal and manifest semantics. See
-[[docs/adr/114-native-deterministic-demo-runtime|ADR-114]] for the Demo seed. It does not depend
+[[docs/adr/114-native-deterministic-demo-runtime|ADR-114]] for the Demo seed (generated in-process since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]]). It does not depend
 on Vision Demo running.
 
 | Type                 | Role                                                                                          |
 | -------------------- | --------------------------------------------------------------------------------------------- |
 | `RuntimeSupervisor`  | Actor. Single instance lock, payload, app port, Demo seeding, start, readiness and quit       |
 | `NativeRuntime`      | Actor. Backend process, PID records, database tool, database and attachment generation switch |
-| `NativeDemo`         | Seed manifest validation, seed activation, verification after start, finalize and rollback    |
+| `NativeDemo`         | Seed generation and activation, verification after start, finalize and rollback              |
+| `DemoSeedGenerator`  | In-process generator of the synthetic Demo SQL (ADR-280)                                      |
 | `DatabaseTool`       | Database tool commands (`verify`, `snapshot`, `create`), run in-process by `DatabaseFile`     |
 | `DatabaseStatistics` | The SQLite file header (page size, `user_version`, library version) without the backend       |
 | `RuntimePayload`     | Payload location, `manifest.json` verification, the compiled backend                          |
@@ -122,7 +124,7 @@ files.
 Vision Native/
   settings.json             appPort (persisted port of the API base URL; nothing listens), keepServicesOnQuit (unused since ADR-272)
   vision-native.lock        single-instance lock (flock)
-  demo-reset-request.json   optional request to restore the canonical seed on next launch
+  demo-reset-request.json   optional request to generate a fresh Demo seed on next launch
   logs/main.log             lifecycle log, rotated once at 2 MB
   database/                 the live generation (0700)
     vision.sqlite3          the database, with its -wal and -shm files
@@ -144,22 +146,24 @@ cloud AI keys) on the next layout check, and those keys never reach a child proc
 
 ### Payload discovery
 
-The payload is not committed. Since [[docs/adr/272-swift-app-drops-bun|ADR-272]] it is the
-`swift` kind of `prepare-native-runtime.ts` (`VISION_NATIVE_PAYLOAD_KIND=swift`): `db/migrations`
-and, on macOS, `vision-apple-ai`. It ships no Bun, no compiled `vision-backend`, no `tools/` and no
-built frontend, and there is no database server, no Alembic runtime and no Chrome Headless Shell.
-`install-native.sh` builds the Demo seed from a temporary Electron-kind payload (the TypeScript
-database tool, the same migrations) that it does not install, and refuses an app bundle that
-still holds `runtime/vision-backend`, `runtime/tools` or `runtime/dist`. The supervisor looks for it in
-this order:
+The payload is not committed. Since [[docs/adr/272-swift-app-drops-bun|ADR-272]] it holds
+`db/migrations`, `vision-apple-ai` and `manifest.json`, and since
+[[docs/adr/280-swift-app-free-of-javascript|ADR-280]] `install-native.sh` stages it with shell
+tools: it copies `db/`, compiles and ad-hoc signs the helper with `xcrun swiftc`, and writes the
+version 1 `manifest.json` (path, size and SHA-256 per file, byte-ordered). The build needs no Bun,
+Node, JavaScript or TypeScript. The payload ships no Bun, no compiled `vision-backend`, no
+`tools/`, no built frontend and no Demo seed, and there is no database server, no Alembic runtime
+and no Chrome Headless Shell. `install-native.sh` refuses an app bundle that still holds
+`runtime/vision-backend`, `runtime/tools` or `runtime/dist`. The supervisor looks for it in this
+order:
 
 1. `VISION_NATIVE_RUNTIME_DIR`, in Debug builds only: an absolute path to a prepared
    `native-runtime` directory (for example `packaging/electron/native-runtime` or
    `apps/native/build/payload/native-runtime`). A Release build ignores it with a logged warning.
 2. `Contents/Resources/runtime/` in the app bundle, which `install-native.sh` stages.
 
-The synthetic seed (`vision-demo.sqlite3` and its version 2 `manifest.json`) is the `demo-seed/`
-sibling of the runtime directory in both cases. A missing payload fails with
+No seed is bundled: the Demo generates its synthetic data in-process (see Demo seeding below). A
+missing payload fails with
 `NATIVE_RUNTIME_MISSING`, and the window shows the reason, the install command and the Retry
 button. Before any process starts, every file must match `manifest.json` (size and SHA-256, no
 unlisted, symlinked or special files; hashed in full once per installed payload, ADR-235).
@@ -179,8 +183,8 @@ rollback-journal mode. A refused command removes its partial file. Every command
 with the size, SHA-256, SQLite version, schema version, pending migrations and row counts per
 table; a refusal becomes `DATABASE_VERIFY_FAILED`, `DATABASE_SNAPSHOT_FAILED` or
 `DATABASE_CREATE_FAILED` with the TypeScript tool's own message. `DatabaseFileTests` replays what
-the TypeScript tool recorded in `parity/migrations/ts-migrations.json` (`databaseFile`, written
-by `bun run native:migration-fixtures`): the same reports for the same files, every refusal
+the TypeScript tool recorded in `parity/migrations/ts-migrations.json` (`databaseFile`, a frozen
+fixture since ADR-280): the same reports for the same files, every refusal
 message, and the cleanup of a refused `create`. A snapshot's and a created file's bytes are
 SQLite's own page output, which no Vision document pins; their reports, ledgers and schema
 fingerprints are compared instead of their SHA-256.
@@ -202,6 +206,28 @@ neither exists it refuses (`DATABASE_SWITCH_UNSAFE`) instead of creating an empt
 token whose directories are not this runtime's generation siblings is refused
 (`NO_DATABASE_SWITCH`), and a journal written by the PostgreSQL versions is left alone.
 
+### Demo seeding
+
+Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] no seed is bundled. `DemoSeedGenerator`
+(`Runtime/DemoSeedGenerator.swift`, a Swift port of the TypeScript Demo generator) produces the
+synthetic dataset as SQL, dated from the UTC day it runs. `NativeDemo.prepare` writes that SQL to a
+private staging directory below the data directory, creates the database at the packaged migration
+head with the in-process database tool (`create <file> seed.sql`), checks that nothing is pending
+and that the schema version matches, compares the row counts with the generator's summary, and
+activates it through the generation switch above (verification, journal, rollback). After the
+start, `finalize` verifies the database again and `rollback` restores the previous generation on a
+failure. The applied seed is recorded in `runtime-state.json` as `generatorVersion`,
+`schemaVersion` and `referenceDate`.
+
+- The Demo is kept while the generator version and the migration head are unchanged, so it is not
+  reseeded daily. Its dates therefore move with the day it was created or reset.
+- A new migration head, a new `DemoSeedGenerator.version`, a reset request or a marker left by an
+  older bundled seed generates a fresh seed. A release that adds a migration regenerates the Demo
+  instead of migrating it, so edits made in the Demo are lost at that update.
+- Changing generated Demo content means bumping `DemoSeedGenerator.version` and the pinned SQL
+  hash in `DemoSeedGeneratorTests`.
+- Electron's Vision Demo is unchanged: it still builds and bundles its seed.
+
 ### Start sequence
 
 `ShellResolver` calls `RuntimeSupervisor.launch()`. Concurrent calls share one launch, and a call
@@ -215,9 +241,10 @@ backend.
    `settings.json` is renamed to `settings.json.corrupt-<ms>`.
 3. Create the private directories and `runtime.env`, and verify the payload.
 4. Recover an interrupted restore (both journals, attachments then database, ADR-207) and prepare
-   the Demo seed. A seed whose `logicalSha256`, `databaseSha256` and `schemaVersion` match the
-   marker, with a database file present, is kept. Otherwise the packaged database is activated as
-   the next generation while the previous one is kept for rollback.
+   the Demo seed (see Demo seeding). A Demo whose recorded `generatorVersion` and `schemaVersion`
+   match the current generator and the payload's migration head, with a database file present, is
+   kept. Otherwise a freshly generated database is activated as the next generation while the
+   previous one is kept for rollback.
 5. When the database's header `user_version` is behind the payload's newest migration, log it:
    the start backs the database up before it migrates (ADR-242/263). The phase is then
    `backingUpDatabase` and the splash shows `splash.backingUp`.
@@ -540,50 +567,49 @@ result.
 
 The Keychain service of the backup passphrase uses the runtime id with
 hyphens, for example `com.vaultvoyager.vision-native-demo.backup-passphrase`. The iCloud backup
-folder follows the app name (`Vision Native Demo/Backups`). Both variants seed the synthetic Demo
-dataset on first launch and when the seed changes, so the standard
+folder follows the app name (`Vision Native Demo/Backups`). Both variants generate the synthetic Demo
+dataset on first launch and when the generator version or migration head changes, so the standard
 variant holds no real data until the phase 4 switch-over (ADR-204 decision 1).
 `install-native.sh` builds the Demo variant unless `VISION_NATIVE_VARIANT=standard`; a plain Xcode
 or CI build is the standard variant.
 
 The Demo reset follows `native-demo.ts`: a regular `demo-reset-request.json` (`version: 1`) in
-`Vision Native Demo/` makes the next launch restore the canonical seed. No script writes that file
-for Vision Native: `bun run demo:reset-native` targets Electron's Vision Demo only, and Electron
-Vision Demo has no reset action in the app, so Vision Native has none either.
+`Vision Native Demo/` makes the next launch generate a fresh seed. `vision-native-data demo-reset
+--execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file; `bun run
+demo:reset-native` targets Electron's Vision Demo only, and Vision Native has no reset action in
+the app.
 
 ## Native navigation and screens (phase 2)
 
-Phase 2 laid the foundations for native screens: four generators turn the existing sources of truth
-into Swift, a native sidebar replaces the web sidebar, and screens are drawn in SwiftUI. Every
+Phase 2 laid the foundations for native screens: generators turned the existing sources of truth
+into Swift (hand-maintained since ADR-280), a native sidebar replaces the web sidebar, and screens are drawn in SwiftUI. Every
 route in the sidebar registry now has a native screen (or the native Not found and unavailable
 states); no route shows the web app.
 
-### Generated sources
+### Hand-maintained sources
 
-`bun run native:generate` runs the five generators; CI's Verify Generated Artifacts job reruns it
-and fails when `apps/native/` changes. The outputs are committed.
+Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] the Swift files that the generators
+(`scripts/native-{openapi,fixtures,design-tokens,strings,navigation,tax-tables}.ts`) once wrote are
+the sources of truth, marked as such in their headers, and the generators and the allow-lists
+`openapi-operations.txt` and `i18n-keys.txt` are deleted. The web app's values may diverge from the
+Swift app's; a change to a tax table, string or design token is made in Swift.
 
-| Script                            | Inputs                                                                                                                                  | Output                                                                                  |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `scripts/native-openapi.ts`       | `openapi.yaml`, `apps/native/openapi-operations.txt`                                                                                    | `Sources/VisionNativeCore/API/Generated/` (models, operations)                          |
-| `scripts/native-fixtures.ts`      | `openapi.yaml`, `apps/native/openapi-operations.txt`                                                                                    | `Tests/VisionNativeCoreTests/Fixtures/api/`, `Contract/GeneratedModelDecodeTests.swift` |
-| `scripts/native-design-tokens.ts` | `styles/tokens.css`, `styles/index.css`, `styles/skin-v2.css`, `styles/themes.ts`, `tailwind.config.ts`, `lib/motion.ts`, UI components | `Sources/VisionNativeCore/Design/Generated/DesignTokens.swift`                          |
-| `scripts/native-strings.ts`       | `i18n/source/{en,nl}.json`, `apps/native/i18n-keys.txt`                                                                                 | `Sources/VisionNativeUI/Resources/Strings/{en,nl}.json`                                 |
-| `scripts/native-navigation.ts`    | `apps/frontend/src/lib/navigation.ts`                                                                                                   | `Sources/VisionNativeCore/Navigation/Generated/`                                        |
+| Source                                                           | Holds                                                    |
+| ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `Sources/VisionNativeCore/API/Generated/`                        | `OpenAPIModels`, `OpenAPIOperations`, `OpenAPIIdentifiers` |
+| `Tests/VisionNativeCoreTests/Fixtures/api/`                      | Minimal and maximal JSON decode samples per model        |
+| `Sources/VisionNativeCore/Design/Generated/DesignTokens.swift`   | Palettes, `--gain`/`--loss` pairs, radii, motion         |
+| `Sources/VisionNativeUI/Resources/Strings/{en,nl}.json`          | The String Catalog source                                |
+| `Sources/VisionNativeCore/Navigation/Generated/`                 | Sidebar registry, routes, shortcuts                      |
+| `Sources/VisionBackend/Tax/BelgianTaxTables.generated.swift`     | The Belgian year tables                                  |
 
-The fixture generator writes a minimal and a maximal JSON sample for every emitted model; the generated
-Swift test decodes, re-encodes and compares each one, and `bun run native:test-generators` fails when the
-fixtures or the test list lag `openapi.yaml`.
-
-The OpenAPI generator emits one `APIOperation` struct per allow-listed operationId and the
-component schemas they reach, plus the ADR-026 `Envelope` and `ErrorPayload`. Numbers become
-`Decimal`, dates stay strings, and an untyped schema becomes `JSONValue`. An operation whose
-response is a bare envelope decodes its `data` as `JSONValue`, so typing the response in
-`openapi.yaml` is how a native screen gets a model. The token generator resolves the cascade the
-browser applies: a variant's inline palette from `themes.ts`, then `--gain`/`--loss` from
-`tokens.css` (classic) and `skin-v2.css` (colorblind-safe). The navigation generator maps each
-Lucide icon to an SF Symbol and fails on an icon without one or a label key missing from
-`i18n-keys.txt`.
+The directory names `Generated/` and the `.generated.swift` suffix are historical. A Swift test
+decodes, re-encodes and compares each decode fixture. `CatalogStringsTests` checks the catalog
+itself: the same keys in every language, and every key the registries use present. `openapi.yaml`
+(read by `RoutingTests`) and `i18n/source/*.json` (copied for the shell's menu labels) stay shared
+data files. Models use `Decimal` for numbers, keep dates as strings and use `JSONValue` for an
+untyped schema; an operation whose response is a bare envelope decodes its `data` as `JSONValue`,
+so typing a response in `openapi.yaml` is only a hint for hand-written models now.
 
 ### API client
 
@@ -1829,8 +1855,12 @@ success writes of the task runners land in `provider_health` as Bun's do. The co
 then from the table it persisted into, `db_only` on stored history, a custom provider whose
 history URL is its latest URL, and the 404.
 
-`bun run native:parity` records each area's parity corpus (`apps/native/parity/*.json`) from the
-TypeScript routers on a migrated database with a small seed. `ParityTests` replays it, with each
+Each area's parity corpus (`apps/native/parity/*.json`) was recorded from the TypeScript routers on
+a migrated database with a small seed. Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]]
+the corpora are frozen fixtures and the recorders (`native-parity.ts`, `native-plan-parity.ts`,
+`native-migration-fixtures.ts`, `lib/nativeParityMutations.ts`) are deleted; a deliberate behaviour
+change updates the affected fixture by hand in the same change. The description of how they were
+recorded below is historical. `ParityTests` replays it, with each
 body sent in the key order the recorder wrote, through
 `RoutingAPITransport` on the same database and compares the JSON semantically; timestamps the run
 created are compared by form. An area may record provider answers (`fetch`), which the recorder's
@@ -1838,10 +1868,9 @@ created are compared by form. An area may record provider answers (`fetch`), whi
 recorded as `{{today}}`. A step may replace the provider answers for the steps after it. The
 recorder turns the routes' rate limiters off (`VISION_DEV`), since the in-process backend has none.
 Each ported area also has a `*-mutations` corpus: a seeded generator
-(`scripts/lib/nativeParityMutations.ts`) changes the hand-written requests and provider answers at
+(`nativeParityMutations.ts`, now deleted) changed the hand-written requests and provider answers at
 random (dropped, added and retyped fields, edge numbers, Unicode and whitespace text, malformed
 provider files), and the TypeScript answers to those are replayed the same way.
-`scripts/native-tests` checks that each corpus still holds the recorder's seed and requests.
 
 `VisionBackend/PortfolioImport/` holds the pure portfolio import reconciliation planner
 (`PortfolioImportReconciliation.buildPlan`, a port of `buildPortfolioImportReconciliationPlan`) with
@@ -1871,8 +1900,8 @@ credit, social security and property tax), the flat calculation (`BelgianTaxCalc
 version 1 profile and version 2 household conversions (`HouseholdMigration`), the settings loader and
 overview (`HouseholdTaxSettings`), recorded-income attribution and the portfolio tax dashboard
 (`PortfolioTaxDashboard.build`). It computes in `Double`, as the TypeScript computes in JavaScript
-numbers, so `native-lint` exempts the folder from its `double-money` rule. The year tables are
-generated from `constants.ts` (`bun run native:generate-tax-tables`). The version 1 `computeBelgianPIT`
+numbers, so `vision-native-lint` exempts the folder from its `double-money` rule. The year tables are
+generated once from `constants.ts` and now hand-maintained (ADR-280). The version 1 `computeBelgianPIT`
 of `pit.ts` is not ported: only tests call it. No route calls the engine yet; the database-bound
 services of `apps/node-backend/src/services/tax/` stay on Bun.
 
@@ -1937,7 +1966,7 @@ cache, with the clock passed in) and `PriceProviders` (of `priceProviderRegistry
 `priceProviderService.ts`: provider settings for Yahoo, custom and Kinesis sources, the custom
 history path reader, stale-run removal, the Kinesis spike repair and trendline reader, and the
 Binance, Yahoo and Kinesis answers turned into quotes). It computes in `Double`, as the TypeScript
-computes in JavaScript numbers, so `native-lint` exempts the folder from its `double-money` rule.
+computes in JavaScript numbers, so `vision-native-lint` exempts the folder from its `double-money` rule.
 Fetching (the Yahoo client, redirect and size checks, Binance paging), the stored history and its
 backfill, and the conversion of a Kinesis price at a stored exchange rate are not ported and stay
 on Bun. Known differences from the TypeScript: a custom path naming an inherited member of a
@@ -1974,7 +2003,7 @@ UTF-16 units inside a surrogate pair ends in a replacement character; a theme to
 a canonical array index keeps its place; and a TOB bracket named like a built-in member of a
 JavaScript object (`constructor`) is labelled by its own name.
 
-`bun run native:parity-plans` re-records `apps/native/parity/plans/*.jsonl`: reconciliation plan
+`apps/native/parity/plans/*.jsonl` holds frozen recordings (the recorder `native-plan-parity.ts` is deleted, ADR-280): reconciliation plan
 inputs captured from the TypeScript unit and database tests, formula requests captured from the
 analysis tests, tax engine calls captured from its tests, generated variations of all three,
 generated analysis SQL, generated forecast and projection calls, generated bank statements, portfolio statements varied from the test fixtures, generated workbooks, generated price layer calls, generated migration runner calls, generated report data, and
@@ -1985,8 +2014,8 @@ sampled inputs of the shared helpers, each with what the TypeScript answered. `P
 verified `VACUUM INTO` pre-migration copy with the newest three kept, then one `BEGIN IMMEDIATE`
 transaction with foreign keys off that creates the `vision_migrations` ledger, applies and records
 each pending migration, refuses foreign key violations and sets `user_version`; `revertLatest`
-runs the latest `.down.sql` the same way. `bun run native:migration-fixtures` records what the
-TypeScript runner leaves on disk into `apps/native/parity/migrations/` (files migrated to version 1
+runs the latest `.down.sql` the same way. `apps/native/parity/migrations/` holds what the
+TypeScript runner left on disk, frozen (the recorder is deleted, ADR-280; files migrated to version 1
 and to the head, stored raw-DEFLATE compressed, with their ledgers, `user_version`, fingerprints,
 the revert and two failing runs); `MigrationRunnerTests` runs the Swift runner over them in both
 directions.
@@ -2034,9 +2063,9 @@ take their sizes from `VisionControlMetrics`, and Inter and Fraunces are bundled
 `CatalogStrings` is the native `t()`: it reads the compiled String Catalog of `VisionNativeUI`
 for the app's language, fills every `{name}` placeholder and falls back to the key. `tc(key,
 count)` is the web's plural `tc`: it reads the flat `key.one` and `key.other`
-entries of `i18n/source` (listed in `i18n-keys.txt` like any other key) for the CLDR category of
-the count in English or Dutch, then falls back to `key.other` and `key`. A test checks every listed
-key in both languages against `i18n/source`.
+entries of the String Catalog for the CLDR category of
+the count in English or Dutch, then falls back to `key.other` and `key`. `CatalogStringsTests`
+checks that every key exists in both languages.
 
 ### Navigation shell
 
@@ -2280,8 +2309,7 @@ Net worth. The Belgian tax figures follow the server overview.
 
 Linux cannot build macOS apps. The `swift` job ("Swift app (macOS)") in `.github/workflows/ci.yml`
 compiles the app on the GitHub-hosted `macos-26` runner ([[docs/adr/269-restart-swift-port|ADR-269]]).
-`scripts/ci-classify.ts` sets its `swift` output when the diff touches `apps/native/`,
-`scripts/native-*` or `scripts/lib/nativeCodegen.ts`; other diffs skip the job and pay nothing
+`scripts/ci-classify.ts` sets its `swift` output when the diff touches `apps/native/`; other diffs skip the job and pay nothing
 for it. A diff only under `apps/native/` skips the TypeScript tiers like `docs/` does. When the job
 runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs and times out after
 40 minutes.
@@ -2296,13 +2324,13 @@ separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, it runs the generator tests (`bun test scripts/native-tests`),
-which include `native-lint`; it also fails when two `.swift` files in one Sources or Tests target
+only errors and failed tests. Last, with no Bun set up, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
+and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
 
-A change to `openapi.yaml`, the design tokens, `i18n/source` or `navigation.ts` does not run the
-job by itself. Run `bun run native:generate` and commit the outputs; `bun run native:test-generators`
-runs the generator tests locally. The old `Native (macOS)` job,
+The Swift sources are hand-maintained (ADR-280), so no generated-artifact check covers them. Run
+`swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]` locally; the
+pre-commit hook runs it too. The old `Native (macOS)` job,
 the Electron-reader `native-interop` job and the audit fixtures were retired with the first port
 (ADR-214); `NativeInteropExportTests` still writes plain and v2-encrypted bundles when
 `VISION_NATIVE_INTEROP_DIR` is set, and no job consumes them.
@@ -3220,17 +3248,26 @@ Swift rows carry no hover state.
 
 ## Install
 
-`install-native.sh` requires `xcodegen` and `xcodebuild`. It prepares the payload with the same
-scripts as `install-demo.sh` (`prepare_native_macos_build`, then `prepare-native-runtime` and
-`build-demo-seed` from `packaging/electron/scripts/`) into `apps/native/build/payload/`: the
-compiled backend with its SQLite migrations, `tools/db-file.js` and `tools/analysis-sandbox.js`,
-the Apple Foundation Models helper, the frontend build and the synthetic Demo seed database, with
-no database server, no Alembic and no Chrome Headless Shell. It then
-generates the project and builds Release into `apps/native/build/`. A "Stage runtime payload"
-build phase copies the payload to `Contents/Resources/runtime/` and `Contents/Resources/demo-seed/`
-before code signing. The script checks the staged files and `codesign --verify --strict`, then
-replaces `/Applications/Vision Native Demo.app` (with `VISION_NATIVE_VARIANT=standard`,
-`/Applications/Vision Native.app`). `VISION_NATIVE_SKIP_PAYLOAD=1` builds without a payload.
+`install-native.sh` requires `xcodegen` and `xcodebuild` and no Bun, Node, JavaScript or TypeScript
+([[docs/adr/280-swift-app-free-of-javascript|ADR-280]]). It stages the payload with shell tools into
+`apps/native/build/payload/native-runtime/`: a copy of `db/` (the SQLite migrations), the Apple
+Foundation Models helper compiled and ad-hoc signed with `xcrun swiftc`, and the version 1
+`manifest.json`. There is no compiled backend, frontend build, `tools/` directory or Demo seed, no
+database server, no Alembic and no Chrome Headless Shell. It then generates the project and builds
+Release into `apps/native/build/`. A "Stage runtime payload" build phase copies the payload to
+`Contents/Resources/runtime/` before code signing. The script checks the staged files and
+`codesign --verify --strict`, then replaces `/Applications/Vision Native Demo.app` (with
+`VISION_NATIVE_VARIANT=standard`, `/Applications/Vision Native.app`). `VISION_NATIVE_SKIP_PAYLOAD=1`
+builds without a payload. `--copy-real-data` (standard variant) runs `vision-native-data copy-real
+--execute` after the install. The former `--measure` option is removed.
+
+The Swift developer tools are a separate SwiftPM package so app builds do not compile them:
+
+```bash
+swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]
+swift run --package-path apps/native/Tools vision-native-data <copy-real|demo-sync|compare|demo-reset> [--execute]
+swift test --package-path apps/native/Tools
+```
 
 It signs automatically with the free personal team from `VISION_NATIVE_TEAM_ID`, or from
 `VISION_NATIVE_TEAM_ID = <id>` in `apps/native/Config/Local.xcconfig`, so the signature stays
@@ -3253,6 +3290,7 @@ then opens the release page and shows `update.manualDownload`.
 ## Related
 
 - [[docs/adr/204-vision-native-swift-app-target|ADR-204]]
+- [[docs/adr/280-swift-app-free-of-javascript|ADR-280: the Swift app and its flows use no JavaScript or TypeScript]]
 - [[docs/reference/native-parity/index|Native parity inventory]]
 - [[docs/reference/native-parity/shell-and-settings|Native parity: shell, menus, dock and settings]]
 - [[docs/adr/249-revive-swift-app|ADR-249]]

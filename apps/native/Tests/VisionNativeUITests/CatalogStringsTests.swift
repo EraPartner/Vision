@@ -3,43 +3,41 @@ import Testing
 import VisionNativeCore
 @testable import VisionNativeUI
 
-/// The generated String Catalog against its sources: apps/native/i18n-keys.txt and
-/// i18n/source/{en,nl}.json.
+/// The String Catalog (Resources/Strings/<language>.json), which Swift owns (ADR-280): every
+/// language holds the same keys, each resolves, and every key the app's registries use exists.
 @Suite struct CatalogStringsTests {
-    static let nativeDirectory = URL(fileURLWithPath: #filePath)
+    static let stringsDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    static let repositoryRoot = nativeDirectory.deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Sources/VisionNativeUI/Resources/Strings")
 
-    /// `parseListFile`: one key per line, `#` starts a comment.
-    static func listedKeys() throws -> [String] {
-        let text = try String(contentsOf: nativeDirectory.appendingPathComponent("i18n-keys.txt"), encoding: .utf8)
-        return text.split(whereSeparator: \.isNewline).compactMap { line in
-            let key = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
-                .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            return key.isEmpty ? nil : key
-        }
-    }
-
-    static func source(_ language: NativeLanguage) throws -> [String: String] {
-        let url = repositoryRoot.appendingPathComponent("i18n/source/\(language.rawValue).json")
+    static func table(_ language: NativeLanguage) throws -> [String: String] {
+        let url = stringsDirectory.appendingPathComponent("\(language.rawValue).json")
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
         return try #require((object as? [String: Any])?.compactMapValues { $0 as? String })
     }
 
-    @Test(arguments: NativeLanguage.allCases)
-    func everyListedKeyResolvesToItsSourceText(_ language: NativeLanguage) throws {
-        let keys = try Self.listedKeys()
-        #expect(keys.count > 40)
-        let table = try Self.source(language)
-        let strings = CatalogStrings(language: language)
-        for key in keys {
-            #expect(strings.contains(key), "\(language.rawValue): \(key) is missing from the catalog")
-            #expect(strings.t(key) == table[key], "\(language.rawValue): \(key)")
+    @Test func everyLanguageHasTheSameKeys() throws {
+        let english = Set(try Self.table(.en).keys)
+        #expect(english.count > 40)
+        for language in NativeLanguage.allCases {
+            let keys = Set(try Self.table(language).keys)
+            #expect(english.subtracting(keys).isEmpty, "\(language.rawValue) lacks \(english.subtracting(keys).sorted())")
+            #expect(keys.subtracting(english).isEmpty, "\(language.rawValue) adds \(keys.subtracting(english).sorted())")
         }
     }
 
-    @Test func everyNativeKeyIsListed() throws {
-        let keys = Set(try Self.listedKeys())
+    @Test(arguments: NativeLanguage.allCases)
+    func everyKeyResolvesToItsText(_ language: NativeLanguage) throws {
+        let table = try Self.table(language)
+        let strings = CatalogStrings(language: language)
+        for (key, text) in table {
+            #expect(strings.contains(key), "\(language.rawValue): \(key) is missing from the catalog")
+            #expect(strings.t(key) == text, "\(language.rawValue): \(key)")
+        }
+    }
+
+    @Test func everyNativeKeyIsInTheCatalog() throws {
+        let keys = Set(try Self.table(.en).keys)
         var used = Set(NavigationRegistry.allItems.map(\.titleKey))
         used.formUnion(NavigationRegistry.sections.compactMap(\.labelKey))
         used.formUnion([NavigationRegistry.adminSection.labelKey].compactMap { $0 })

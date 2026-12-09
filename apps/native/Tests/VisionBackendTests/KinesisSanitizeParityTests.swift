@@ -7,7 +7,7 @@ import Testing
 /// (`sanitizePersistedKinesisHistory` of `services/prices/priceProviderRegistry.ts`), over a
 /// scratch database the migrations built and the seed statements filled. The answer is the
 /// sweep's counts and the persisted series after it — the points the detector moved, written
-/// back through the change-only upsert with their source (`bun run native:parity-plans`
+/// back through the change-only upsert with their source (the retired TypeScript plan recorder (frozen, ADR-280)
 /// recorded what the TypeScript left).
 @Suite struct KinesisSanitizeParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

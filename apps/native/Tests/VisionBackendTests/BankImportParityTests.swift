@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/bank-import.jsonl`: generated statements through each bank adapter
 /// (`importPipeline/adapters`), the format detection and the helpers the adapters share, with
-/// what the TypeScript answered (`bun run native:parity-plans`). A statement travels as the
+/// what the TypeScript answered (the retired TypeScript plan recorder (frozen, ADR-280)). A statement travels as the
 /// base64 of its bytes; dates are compared as day numbers.
 @Suite struct BankImportParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

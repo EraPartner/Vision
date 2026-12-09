@@ -3,7 +3,7 @@ import Testing
 
 @testable import VisionBackend
 
-/// Replays the formula corpus `bun run native:parity-plans` records: each line holds one
+/// Replays the formula corpus the retired TypeScript plan recorder (frozen, ADR-280) records: each line holds one
 /// request the TypeScript `evaluateAnalysisFormulas` was given, by its tests or as a generated
 /// request, and what it answered or the error it threw.
 @Suite struct AnalysisFormulaParityTests {

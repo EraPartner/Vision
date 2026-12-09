@@ -9,7 +9,7 @@ import Testing
 /// migrations built and the seed statements filled, with the wall clock each recorded
 /// scenario fixes (the day walk starts from `firstDataDate` relative to the app-zone
 /// today). The answer is the computed rows and the persisted
-/// `portfolio_performance_snapshots` table — what `bun run native:parity-plans` recorded
+/// `portfolio_performance_snapshots` table — what the retired TypeScript plan recorder (frozen, ADR-280) recorded
 /// from the TypeScript.
 @Suite struct SnapshotParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

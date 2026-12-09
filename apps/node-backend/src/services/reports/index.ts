@@ -588,38 +588,6 @@ function selectSections<D>(
 }
 
 /**
- * The body of a report from data already fetched: the same sections, order and
- * separators as the fetching builders below. `data` is the report type's payload.
- */
-export function renderReportSections(
-  type: GenerateReportOpts["type"],
-  sections: string[],
-  data: unknown,
-  context: SectionContext,
-): string {
-  const join = <D,>(
-    renderers: Record<string, SectionRenderer<D>>,
-    defaultSections: string[],
-    separator: string,
-  ): string => {
-    const selected = selectSections(renderers, defaultSections, sections);
-    if (selected.length === 0) return NO_SECTIONS_HTML;
-    return selected
-      .map(({ render }) => render(data as D, context))
-      .join(separator);
-  };
-  if (type === "financial")
-    return join(FINANCIAL_SECTION_RENDERERS, DEFAULT_FINANCIAL_SECTIONS, "\n");
-  if (type === "portfolio")
-    return join(
-      PORTFOLIO_SECTION_RENDERERS,
-      DEFAULT_PORTFOLIO_SECTIONS,
-      PAGE_BREAK_SEPARATOR,
-    );
-  return join(TAX_SECTION_RENDERERS, DEFAULT_TAX_SECTIONS, PAGE_BREAK_SEPARATOR);
-}
-
-/**
  * Shared report-body builder. Picks the requested sections (or the type's
  * defaults), renders each with the type's renderer map, and joins them.
  * Emits the shared "no sections selected" placeholder when nothing valid

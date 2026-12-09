@@ -84,7 +84,6 @@ private func makeSupervisor(
 
     @Test func secondInstanceIsRefusedBeforeTouchingTheRuntime() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let lock = FakeInstanceLock(heldElsewhere: true)
         let supervisor = makeSupervisor(harness, lock: lock)
         let error = await #expect(throws: NativeRuntimeError.self) { try await supervisor.launch() }
@@ -96,14 +95,17 @@ private func makeSupervisor(
 
     @Test func launchSeedsStartsAndReturnsTheLoopbackURL() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let log = RecordingLog()
         let supervisor = makeSupervisor(harness, log: log)
         let url = try await supervisor.launch()
         #expect(url.absoluteString == "http://localhost:41000")
         #expect(await supervisor.phase == .running(url))
         #expect(harness.fileSystem.json(harness.layout.settings)?["appPort"] == .int(41_000))
-        #expect(harness.fileSystem.json(harness.layout.state)?["demoSeed"] != nil)
+        // The Demo data is generated in-process and created by the database tool first.
+        let demoSeed = harness.fileSystem.json(harness.layout.state)?["demoSeed"]
+        #expect(demoSeed?["generatorVersion"] == .int(DemoSeedGenerator.version))
+        #expect(harness.toolCommands.first?.first == "create")
+        #expect(!harness.fileSystem.exists("\(testUserData)/\(NativeDemo.seedStagingName)"))
         #expect(harness.toolCommands.contains(["migrate", harness.layout.database]))
         #expect(!log.lines.contains { $0.contains("abcdef") })
         // ADR-272: nothing is asked over HTTP.
@@ -116,7 +118,6 @@ private func makeSupervisor(
 
     @Test func shutdownClosesTheRuntimeAndSignalsNothing() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let supervisor = makeSupervisor(harness)
         _ = try await supervisor.launch()
         await supervisor.shutdown()
@@ -129,7 +130,6 @@ private func makeSupervisor(
     /// stored for Electron.
     @Test func keepServicesOnQuitHasNothingToKeep() async throws {
         let harness = try Harness()
-        harness.installSeed()
         harness.fileSystem.addFile(testUserData + "/settings.json", #"{"keepServicesOnQuit":true}"#)
         let supervisor = makeSupervisor(harness)
         _ = try await supervisor.launch()
@@ -142,7 +142,6 @@ private func makeSupervisor(
     /// Nothing binds the persisted port (ADR-272), so a port another program holds is kept.
     @Test func thePersistedPortIsKeptAsTheClientsOrigin() async throws {
         let harness = try Harness()
-        harness.installSeed()
         harness.fileSystem.addFile(testUserData + "/settings.json", #"{"appPort":41000}"#)
         harness.ports.occupy(41_000)
         let url = try await makeSupervisor(harness).launch()
@@ -152,7 +151,6 @@ private func makeSupervisor(
 
     @Test func corruptSettingsAreQuarantined() async throws {
         let harness = try Harness()
-        harness.installSeed()
         harness.fileSystem.addFile(testUserData + "/settings.json", "{not json")
         _ = try await makeSupervisor(harness).launch()
         #expect(!harness.fileSystem.paths(withPrefix: testUserData + "/settings.json.corrupt-").isEmpty)
@@ -164,7 +162,6 @@ private func makeSupervisor(
         let supervisor = makeSupervisor(harness)
         await #expect(throws: NativeRuntimeError.self) { try await supervisor.launch() }
         harness.installPayload()
-        harness.installSeed()
         let url = try await supervisor.launch()
         #expect(url.absoluteString == "http://localhost:41000")
     }
@@ -173,7 +170,6 @@ private func makeSupervisor(
     /// materialized-view gate), and it starts once per process.
     @Test(.timeLimit(hangGuard(minutes: 1))) func theLaunchWaitsForTheBackgroundWorkOnce() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let entered = Latch()
         let release = Latch()
         let calls = LockedValue(0)
@@ -201,7 +197,6 @@ private func makeSupervisor(
 
     @Test(.timeLimit(hangGuard(minutes: 1))) func shutdownDuringDemoSeedingDropsTheStagingGeneration() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let verifying = DispatchSemaphore(value: 0)
         let release = DispatchSemaphore(value: 0)
         harness.toolGate = { command in
@@ -236,6 +231,7 @@ private func makeSupervisor(
         #expect(await supervisor.phase == .stopped)
         #expect(!harness.toolCommands.contains { $0.first == "migrate" })
         #expect(staging().isEmpty)
+        #expect(!harness.fileSystem.exists("\(testUserData)/\(NativeDemo.seedStagingName)"))
         let state = try #require(harness.fileSystem.json(harness.layout.state))
         #expect(state["pendingDatabaseSwitch"] == nil)
     }
@@ -244,7 +240,7 @@ private func makeSupervisor(
     /// it; the launch logs that and shows `splash.backingUp` instead of `splash.startingBackend`.
     @Test func anOutdatedDatabaseIsReportedAsBackingUp() async throws {
         let harness = try Harness()
-        harness.installSeed(schemaVersion: 1)
+        harness.installCurrentDemo(userVersion: 1)
         let log = RecordingLog()
         _ = try await makeSupervisor(harness, log: log).launch()
         #expect(log.lines.contains { $0.contains("[pre-migration-backup] database at schema 1, this build ships 3") })
@@ -256,7 +252,6 @@ private func makeSupervisor(
 
     @Test func aCurrentDatabaseSkipsTheBackingUpPhase() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let log = RecordingLog()
         _ = try await makeSupervisor(harness, log: log).launch()
         #expect(!log.lines.contains { $0.contains("backingUpDatabase") || $0.contains("[pre-migration-backup]") })
@@ -264,7 +259,7 @@ private func makeSupervisor(
 
     @Test func aFailedMigrationFailsTheLaunchWithItsOwnCode() async throws {
         let harness = try Harness()
-        harness.installSeed(schemaVersion: 1)
+        harness.installCurrentDemo(userVersion: 1)
         harness.failTool("migrate", "disk full")
         harness.migrationFailureCode = "PRE_MIGRATION_BACKUP_FAILED"
         let error = await #expect(throws: NativeRuntimeError.self) { try await makeSupervisor(harness).launch() }
@@ -273,7 +268,6 @@ private func makeSupervisor(
 
     @Test func logIsRotatedOnlyByTheInstanceHoldingTheLock() async throws {
         let harness = try Harness()
-        harness.installSeed()
         let refusedLog = RecordingLog()
         let refused = makeSupervisor(harness, lock: FakeInstanceLock(heldElsewhere: true), log: refusedLog)
         await #expect(throws: NativeRuntimeError.self) { try await refused.launch() }

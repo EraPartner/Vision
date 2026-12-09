@@ -232,7 +232,7 @@ struct AIChatToolChart: View {
     }
 }
 
-private struct AIChatPieSector: Shape {
+private nonisolated struct AIChatPieSector: Shape {
     let start: Double
     let end: Double
     func path(in rect: CGRect) -> Path {

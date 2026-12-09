@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/reports.jsonl`: report bodies and whole print documents that the
 /// TypeScript renderers of `services/reports` produced from given data
-/// (`bun run native:parity-plans`). The Swift text has to equal the recorded text character
+/// (the retired TypeScript plan recorder (frozen, ADR-280)). The Swift text has to equal the recorded text character
 /// for character. A recorded document names the shared CSS `<base-css>`; one case holds it.
 @Suite struct ReportParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus

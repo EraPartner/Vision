@@ -240,8 +240,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         try enterLaunchPhase(.seedingDemo)
         let clock = dependencies.clock
         let now: @Sendable () -> Date = { clock.now() }
-        let prepared = try await NativeDemo.prepare(
-            runtime: runtime, seedRoot: payload.demoSeedDirectory, fileSystem: fileSystem, now: now)
+        let prepared = try await NativeDemo.prepare(runtime: runtime, fileSystem: fileSystem, now: now)
         if prepared.status == .current,
             let warning = try await NativeDemo.finalize(
                 runtime: runtime, prepared: prepared, fileSystem: fileSystem, now: now)

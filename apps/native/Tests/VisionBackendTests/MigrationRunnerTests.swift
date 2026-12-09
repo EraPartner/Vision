@@ -4,7 +4,7 @@ import Testing
 @testable import VisionBackend
 
 /// The Swift migrator against files the TypeScript runner wrote (P29, ADR-272). The fixtures
-/// in `parity/migrations` come from `bun run native:migration-fixtures`: TypeScript's
+/// in `parity/migrations` come from the retired TypeScript migration recorder (frozen, ADR-280): TypeScript's
 /// `runMigrations` output for version 1 and the head, and what TypeScript reported about them
 /// (ledger, `user_version`, schema fingerprint, the revert, two failing runs).
 ///

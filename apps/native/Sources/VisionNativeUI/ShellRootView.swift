@@ -982,7 +982,7 @@ struct FrozenWidthLayout: Layout {
 
 /// The column's rectangle, 400 pt taller at each end: it clips sideways and lets the canvas and
 /// page run up under the titlebar strip.
-struct ColumnSidewaysClip: Shape {
+nonisolated struct ColumnSidewaysClip: Shape {
     func path(in rect: CGRect) -> Path {
         Path(rect.insetBy(dx: 0, dy: -400))
     }

@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 
 /// Where the runtime payload (the migrations and the Apple Foundation Models helper; no Bun
-/// since ADR-272) and the synthetic Demo seed were found.
+/// since ADR-272) was found. The synthetic Demo data is generated in-process
+/// (`DemoSeedGenerator`), so the payload ships no Demo seed.
 public struct RuntimePayloadLocation: Sendable, Equatable {
     public enum Source: Sendable, Equatable {
         case environment
@@ -11,8 +12,6 @@ public struct RuntimePayloadLocation: Sendable, Equatable {
 
     /// The prepared `native-runtime` tree (`manifest.json`, `db/migrations`, …).
     public let runtimeDirectory: String
-    /// `demo-seed/` beside it (`vision-demo.sqlite3` and `manifest.json`).
-    public let demoSeedDirectory: String
     public let source: Source
 }
 
@@ -40,17 +39,14 @@ public enum RuntimePayload {
     public static let environmentKey = "VISION_NATIVE_RUNTIME_DIR"
     /// `Contents/Resources/runtime` in the app bundle (install-native.sh stages it).
     public static let bundleDirectoryName = "runtime"
-    public static let demoSeedDirectoryName = "demo-seed"
 
     public static let missingPayloadMessage =
         "This Vision Native build has no runtime payload (the backend, its database tool and migrations). "
         + "Install with ./install-native.sh, which stages the payload into the app, or, in a Debug build, set "
-        + "\(environmentKey) to a prepared native-runtime directory "
-        + "(cd packaging/electron && bun run prepare:native)."
+        + "\(environmentKey) to the native-runtime directory it prepares (apps/native/build/payload/native-runtime)."
 
     /// `VISION_NATIVE_RUNTIME_DIR` when set and `allowOverride` (Debug builds), else
     /// `<resources>/runtime`, so a Release build only ever runs its own signed payload.
-    /// The Demo seed is the `demo-seed` sibling of the runtime directory in both cases.
     public static func locate(
         environment: [String: String],
         resourcesDirectory: String?,
@@ -66,8 +62,8 @@ public enum RuntimePayload {
             guard fileSystem.info(PathUtilities.join(runtimeDirectory, "manifest.json"))?.kind == .file else {
                 throw NativeRuntimeError(
                     "NATIVE_RUNTIME_MISSING",
-                    "\(environmentKey) points to \(runtimeDirectory), which has no manifest.json. Prepare it with "
-                        + "cd packaging/electron && bun run prepare:native.")
+                    "\(environmentKey) points to \(runtimeDirectory), which has no manifest.json. ./install-native.sh "
+                        + "prepares one in apps/native/build/payload/native-runtime.")
             }
             return location(runtimeDirectory, source: .environment)
         }
@@ -84,11 +80,7 @@ public enum RuntimePayload {
     private static func location(_ runtimeDirectory: String, source: RuntimePayloadLocation.Source)
         -> RuntimePayloadLocation
     {
-        RuntimePayloadLocation(
-            runtimeDirectory: runtimeDirectory,
-            demoSeedDirectory: PathUtilities.join(PathUtilities.dirname(runtimeDirectory), demoSeedDirectoryName),
-            source: source
-        )
+        RuntimePayloadLocation(runtimeDirectory: runtimeDirectory, source: source)
     }
 
     private static func corrupt(_ message: String) -> NativeRuntimeError {

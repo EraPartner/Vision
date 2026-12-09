@@ -7,7 +7,7 @@ import Testing
 /// Replays `parity/plans/warmup-run.jsonl`: full runs of the warmup orchestration
 /// (`WarmupTasks.run`, the Swift counterpart of `runWarmupPlan` in `startup/warmupRun.ts`)
 /// over scripted effects, a fake scheduler and the real `DailyJob` over a fixture store,
-/// with the chain-tagged event trace the TypeScript produced (`bun run native:parity-plans`).
+/// with the chain-tagged event trace the TypeScript produced (the retired TypeScript plan recorder (frozen, ADR-280)).
 /// Each chain's events answer in causal order, so the trace pins the orchestration without
 /// pinning one runtime's cross-chain interleaving.
 @Suite struct WarmupRunParityTests {

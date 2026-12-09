@@ -686,14 +686,6 @@ function scheduleBackgroundInflationRefresh(deps: InflationRunDeps) {
 }
 
 /**
- * The in-flight background refresh, if one is scheduled. The parity recorder
- * awaits it before it reads the database back.
- */
-export function inflationBackgroundRefresh(): Promise<unknown> | null {
-  return backgroundRefreshPromise;
-}
-
-/**
  * @param startMonth 'YYYY-MM'
  * @param endMonth 'YYYY-MM'
  */

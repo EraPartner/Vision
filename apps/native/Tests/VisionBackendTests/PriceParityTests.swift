@@ -5,7 +5,7 @@ import Testing
 
 /// Replays `parity/plans/prices.jsonl`: the history point rules of `priceCache.ts` and the
 /// settings, payload readers and provider strategies of `priceProviderRegistry.ts`, with what
-/// the TypeScript answered (`bun run native:parity-plans`). A strategy is given the provider's
+/// the TypeScript answered (the retired TypeScript plan recorder (frozen, ADR-280)). A strategy is given the provider's
 /// answer; nothing is fetched.
 @Suite struct PriceParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
