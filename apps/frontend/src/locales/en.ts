@@ -2967,6 +2967,8 @@ const en: Record<string, string> = {
   'recipientPatterns.kindLabel': 'Kind',
   'recipientPatterns.kindLiteralPrefix': 'Literal prefix',
   'recipientPatterns.kindRegex': 'Regex',
+  'recipientPatterns.needsReview': 'Needs review',
+  'recipientPatterns.needsReviewHint': 'Vision\'s pattern engine changed. This pattern no longer compiles, or no longer matches a name it matched in an earlier import. Edit and save it to confirm it.',
   'recipientPatterns.notesLabel': 'Notes',
   'recipientPatterns.notesPlaceholder': 'Optional note about this rule',
   'recipientPatterns.patternLabel': 'Pattern',

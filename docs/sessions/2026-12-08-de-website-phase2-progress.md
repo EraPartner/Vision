@@ -1,7 +1,7 @@
 ---
 title: "De-website phases 2–6 — execution state and backlog"
 type: session
-date: 2026-12-08
+date: 2026-12-09
 tags: [session, swift, native-app, de-website, adr-275, adr-276, adr-277, parity, refactor]
 description: "2026-12-08 execution state of the de-website refactor (ADR-275): phase 2 in progress on PR #563 with the migration pattern, per-service status, remaining backlog, and the verified gotchas a follow-up agent needs to continue phases 2 through 6."
 related_code:
@@ -103,6 +103,31 @@ Remaining: rename the leftover `*Route.swift`/`*URLState.swift` files, which now
 - **Lint ratchet not lowered**: `--update-baseline` lowers per file, so renamed files would lose
   their entries; a rewrite of the baseline from current counts was refused by the session's
   automated check. Rule totals are already below baseline; the owner decides how to lower it.
+
+## Phase 6 status (PR #564)
+
+- **Regex**: `HTTP/JavaScriptRegExp.swift` is deleted. `Areas/RecipientPatternRegex.swift` parses
+  the JavaScript dialect (non-Unicode mode with Annex B) in two passes, as the engine does: the first
+  counts groups and names, the second reads `\N` and `\k<…>` against them. It throws Bun's
+  messages (the nine recorded in the recipients corpora and the rest of the engine's list). It writes
+  Swift syntax: every non-alphanumeric literal as `\x{…}`, JavaScript's own sets for `.`, `\d`,
+  `\w` and `\s`, `\A`/`\z` for `^`/`$`, backreferences as `\g{N}`, and lookaheads wrapped so a
+  quantifier can follow them. Patterns match by Unicode scalar with simple ASCII word boundaries.
+  Swift's engine rejects lookbehind; such a pattern answers
+  `Invalid regular expression: not supported by the regex engine`.
+- **No engine left**: `WireJSON` reproduces the JSON parser's error names (lexer error first,
+  `Unable to parse JSON string` for trailing tokens). `WireDate` decides `new Date` validity.
+  The `javascript-engine` lint rule bans `import JavaScriptCore` and `JSContext`.
+- **Review** ([[docs/adr/279-recipient-pattern-review-table|ADR-279]], owner's choice): migration
+  `0004_recipient_pattern_reviews` (side table plus a `.down.sql`). It was applied only to the
+  in-memory codegen database and the recorder's scratch files, never to user data.
+  `RecipientPatternReview.run` runs when `BackendDatabase` opens a session. The probe set is
+  `import_staging_rows.recipient_raw` per `matched_pattern_id`. The migration fixtures were
+  re-recorded with `bun scripts/native-migration-fixtures.ts` (`ts-v3` → `ts-v4`). The pattern list
+  carries `needs_review: true` only on flagged rows, and the rule builder shows a badge.
+- **Verification without a Swift toolchain**: the generators (164), native lint, typecheck,
+  `validate-locales`, and node `tests/database` + dbEditor (3,994) pass locally. The Swift build and
+  tests run only in CI.
 
 ## Phases 3–6 (same PR, after phase 2's backlog is empty)
 

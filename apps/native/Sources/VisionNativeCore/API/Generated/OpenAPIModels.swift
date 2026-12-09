@@ -12251,8 +12251,13 @@ extension OpenAPI {
         public let notes: String?
         public let createdAt: Instant
         public let updatedAt: Instant?
+        /// Native app only (ADR-277): present and true when the one-time regex engine review found that
+        /// the pattern no longer compiles, or no longer matches a name it assigned in a past import,
+        /// under Swift Regex. Absent otherwise. Editing the pattern's text, kind or case flag clears
+        /// it.
+        public let needsReview: Bool?
 
-        public init(id: RecipientPatternID, pattern: String, patternKind: PatternKind, caseSensitive: Bool, priority: Int, isActive: Bool, source: Source, notes: String? = nil, createdAt: Instant, updatedAt: Instant? = nil) {
+        public init(id: RecipientPatternID, pattern: String, patternKind: PatternKind, caseSensitive: Bool, priority: Int, isActive: Bool, source: Source, notes: String? = nil, createdAt: Instant, updatedAt: Instant? = nil, needsReview: Bool? = nil) {
             self.id = id
             self.pattern = pattern
             self.patternKind = patternKind
@@ -12263,6 +12268,7 @@ extension OpenAPI {
             self.notes = notes
             self.createdAt = createdAt
             self.updatedAt = updatedAt
+            self.needsReview = needsReview
         }
 
         enum CodingKeys: String, CodingKey {
@@ -12276,6 +12282,7 @@ extension OpenAPI {
             case notes = "notes"
             case createdAt = "created_at"
             case updatedAt = "updated_at"
+            case needsReview = "needs_review"
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.

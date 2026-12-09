@@ -220,6 +220,13 @@ export const RULES: Rule[] = [
     description: "@preconcurrency",
     find: (c) => matches(/@preconcurrency\b/g, c),
   },
+  // No JavaScript engine in the native app (ADR-277 phase 6).
+  {
+    id: "javascript-engine",
+    kind: "strict",
+    description: "import JavaScriptCore / JSContext",
+    find: (c) => matches(/\bimport\s+JavaScriptCore\b|\bJSContext\b/g, c),
+  },
   // Thread-safety discipline (ADR-274).
   {
     id: "assume-isolated",

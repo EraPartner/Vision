@@ -218,11 +218,9 @@ enum SavedChartsArea {
         }.optional
     }
 
-    /// Bun's `new Date(value)` validity. Bun's parser differs from the system
-    /// JavaScriptCore on a date-only text: it trims surrounding whitespace and accepts
-    /// any day 1-31 of a real month, rolling the overflow (`"2025-02-30"` is 2 March),
-    /// where the system engine answers Invalid Date. That form is decided here; every
-    /// other value goes to the engine.
+    /// Bun's `new Date(value)` validity. A date-only text is read as Bun reads it: surrounding
+    /// whitespace trimmed and any day 1-31 of a real month accepted, rolling the overflow
+    /// (`"2025-02-30"` is 2 March). Every other value is `WireDate.isValid`.
     static func dateIsValid(_ value: WireValue?) -> Bool {
         if case .string(let text)? = value {
             let bytes = Array(TextWhitespace.trim(text).utf8)
@@ -233,7 +231,7 @@ enum SavedChartsArea {
                 return (1...12).contains(number(5..<7)) && (1...31).contains(number(8..<10))
             }
         }
-        return JavaScriptRegExp.shared.dateIsValid(value)
+        return WireDate.isValid(value)
     }
 
     /// `nameField`: the custom message for a missing value, a non-string or blank text,

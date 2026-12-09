@@ -1171,34 +1171,30 @@ enum ImportUploadsArea {
                 pattern: try row.text("pattern"), patternKind: try row.text("pattern_kind"),
                 caseSensitive: try row.bool("case_sensitive"))
         }
-        guard !patterns.isEmpty else { return result }
+        // `buildPatternRegExp` skips a pattern that does not compile.
+        let compiled = patterns.compactMap { pattern -> (ActivePattern, RecipientPatternRegex)? in
+            guard case .success(let regex) = compiledPattern(pattern) else { return nil }
+            return (pattern, regex)
+        }
+        guard !compiled.isEmpty else { return result }
         for raw in distinctRaw {
             guard !raw.isEmpty else { continue }
             let upper = UnicodeCase.uppercased(TextWhitespace.trim(raw))
-            for pattern in patterns {
-                guard let regex = patternRegExp(pattern) else { continue }
-                let matches = JavaScriptRegExp.shared.test(
-                    regex.pattern, flags: regex.flags, [upper], upperCased: false)
-                if matches.first == true {
-                    result[raw] = PatternMatch(recipientId: pattern.recipientId, patternId: pattern.id)
-                    break
-                }
+            if let pattern = compiled.first(where: { $0.1.matches(upper) })?.0 {
+                result[raw] = PatternMatch(recipientId: pattern.recipientId, patternId: pattern.id)
             }
         }
         return result
     }
 
-    /// `buildPatternRegExp` (`RecipientText.buildSqlRegexPattern` underlies it).
-    static func patternRegExp(_ pattern: ActivePattern) -> (pattern: String, flags: String)? {
-        let flags = pattern.caseSensitive ? "" : "i"
-        switch pattern.patternKind {
-        case "literal_prefix":  // lint:allow string-literal-compare the pattern kind, as loadActivePatterns reads it
-            return ("^" + RecipientText.escapeRegExp(pattern.pattern, escapeWildcards: true), flags)
-        case "glob":  // lint:allow string-literal-compare the pattern kind, as loadActivePatterns reads it
-            return ("^" + RecipientText.escapeRegExp(pattern.pattern, escapeWildcards: false) + "$", flags)
-        default:
-            return (pattern.pattern, flags)
-        }
+    /// `buildPatternRegExp`: the kind's source (`RecipientText.patternSource`) compiled with
+    /// the pattern's case flag.
+    static func compiledPattern(_ pattern: ActivePattern)
+        -> Result<RecipientPatternRegex, RecipientPatternRegex.CompileFailure>
+    {
+        RecipientPatternRegex.compile(
+            RecipientText.patternSource(pattern.pattern, kind: pattern.patternKind),
+            ignoresCase: !pattern.caseSensitive)
     }
 
     struct RecipientMatch: Sendable {

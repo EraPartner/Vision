@@ -7968,6 +7968,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at?: string;
+            /** @description Native app only (ADR-277): present and true when the one-time regex engine review found that the pattern no longer compiles, or no longer matches a name it assigned in a past import, under Swift Regex. Absent otherwise. Editing the pattern's text, kind or case flag clears it. */
+            needs_review?: boolean;
         };
         RecipientBankAccount: {
             id: number;

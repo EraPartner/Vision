@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-08
-updated: 2026-12-08
+date: 2026-12-09
+updated: 2026-12-09
 tags:
   [
     architecture,
@@ -650,8 +650,13 @@ area's `getRecipients`, `getRecipient`, `createRecipient`, `updateRecipient`, `d
 `createRecipientPattern`, `previewRecipientPattern`, `updateRecipientPattern`,
 `deleteRecipientPattern`) follow; the clusters, aliases and bank-account routes are not in the client
 and stay on Bun. Recipient updates, deletes, merges and unmerges schedule the same refill. Regex
-patterns compile and match in JavaScriptCore (`HTTP/JavaScriptRegExp.swift`), the engine Bun runs, so
-their syntax, matches and error messages are Bun's; the recipient name and search filters use the
+patterns are read in JavaScript's dialect (non-Unicode mode with Annex B) by
+`Areas/RecipientPatternRegex.swift`, which reports Bun's `Invalid regular expression: …` messages and
+translates the source into Swift `Regex` with JavaScript's meanings for `.`, `\d`, `\w`, `\s`, `^`
+and `$` (ADR-277 phase 6, [[docs/adr/279-recipient-pattern-review-table|ADR-279]]). At database
+start `Areas/RecipientPatternReview.swift` checks each stored pattern once against the raw names it
+assigned in past imports and flags the ones that no longer compile or match
+(`recipient_pattern_reviews`); the rule builder shows a "Needs review" badge for them; the recipient name and search filters use the
 Unicode ILIKE regular expression of `recipientRepository.ts` (`Areas/RecipientText.swift`). The
 transaction reads `getTransactions` and `getTransaction` follow (`Areas/Transactions.swift`): every
 list filter of `buildTransactionWhere` (`Areas/TransactionWhere.swift`), the uncategorised queue,
@@ -850,8 +855,8 @@ the four CRUD routes of `routes/savedCharts.ts` over `saved_charts` and its thre
 tables. The create and update bodies go through the ported zod schemas with their quirks
 (`categoryIds` is a required `validateIntArray`, so an absent key answers `categoryIds contains
 invalid value: undefined`; null or "" clears a date bound; any value `new Date` cannot parse is
-`Invalid date for "dateRangeStart"`, checked through the JavaScriptCore engine like the
-recipient patterns, except a date-only text, where Bun trims whitespace and rolls any day 1-31
+`Invalid date for "dateRangeStart"`, checked by `HTTP/WireDate.swift` (the date-time string format and the legacy month-name
+and slash forms), except a date-only text, where Bun trims whitespace and rolls any day 1-31
 of a real month that the system engine rejects; the create defaults run before the
 `chartType`/`chartVariant` combination rule), a text date bound is written through `ts_date`
 as `writePlugin` converts a DATE column (a timestamp keeps its written date, `2025-02-30` is
@@ -1399,8 +1404,9 @@ and `__xmin` tokens are hard-coded digests of the seeded rows. Writes run in one
 schedules the debounced refresh, and the driver's SQLSTATEs map to the same friendly
 errors. VACUUM runs outside any transaction on the actor's serialized session, then
 ANALYZE and `PRAGMA optimize`, and stamps the process's `last_vacuum`/`last_analyze`
-bookkeeping. The filters parameter parses through JavaScriptCore, so a malformed one
-answers the same `JSON Parse error: …` message. `GET /api/admin/database/stats` reports
+bookkeeping. The filters parameter parses through `HTTP/WireJSON.swift`, which names a malformed
+one's first error as the engine's JSON parser did, so it answers the same `JSON Parse error: …`
+message. `GET /api/admin/database/stats` reports
 the host's own database file bytes and its dbstat page accounting, which no corpus can pin
 across hosts, so it is exempt from the corpora (like `getAiModelFit`) and pinned by
 `AdminDatabaseTests` instead: `prettySize`'s vectors, the catalog's table list, the counts,
@@ -1707,8 +1713,8 @@ class:
   category-outlier 3-minute TTL memos (Swift recomputes per request — strictly fresher
   than the TypeScript's documented eventual consistency); the dbEditor's 60-second
   table-meta memo (P26: no DDL at runtime, every call reads the live catalog); the
-  recipient-pattern compiled-regex LRU (512), a pure JavaScriptCore compile memo whose
-  loss is compile time only — the patterns are re-read from the table per request on both
+  recipient-pattern compiled-regex LRU (512), a pure compile memo whose
+  loss is compile time only (the import compiles each active pattern once per run) — the patterns are re-read from the table per request on both
   sides; and the forecast accuracy store's in-memory fallback Map, which guards a
   table-absent edge a migrated database never hits — Swift reads `latestAccuracy` from
   the table.

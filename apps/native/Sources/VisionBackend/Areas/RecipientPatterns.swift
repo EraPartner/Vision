@@ -104,13 +104,13 @@ enum RecipientPatterns {
             throw BackendHTTPError.validation("Pattern must not be empty")
         }
         if pattern.utf16.count > 500 { throw BackendHTTPError.validation("Pattern must not exceed 500 characters") }
-        if kind == RecipientPatternKind.regex, JavaScriptRegExp.shared.hasRedosRisk(pattern) {
+        if kind == RecipientPatternKind.regex, RecipientPatternRegex.hasRedosRisk(pattern) {
             throw BackendHTTPError.validation(
                 "Regex pattern contains nested quantifiers or quantified alternation that could cause catastrophic backtracking"
             )
         }
-        if let message = JavaScriptRegExp.shared.compileError(
-            RecipientText.patternSource(pattern, kind: kind), flags: caseSensitive ? "" : "i")
+        if let message = RecipientPatternRegex.compileError(
+            RecipientText.patternSource(pattern, kind: kind), ignoresCase: !caseSensitive)
         {
             throw BackendHTTPError.validation("Invalid pattern: \(message)")
         }
@@ -131,7 +131,7 @@ enum RecipientPatterns {
     static let previewScanCap = 10_000
 
     /// `previewPatternMatches`: the active recipients whose upper-cased name matches. Regex
-    /// patterns match in JavaScript over at most 10,000 rows; the others as SQL AREs.
+    /// patterns match with `RecipientPatternRegex` over at most 10,000 rows; the others as SQL AREs.
     static func preview(_ session: BackendSession, pattern: String, kind: String, caseSensitive: Bool) throws
         -> Preview
     {
@@ -142,7 +142,7 @@ enum RecipientPatterns {
             let truncated = rows.count > previewScanCap
             let scanned = Array(rows.prefix(previewScanCap))
             let names = try scanned.map { try $0.text("name") }
-            let matches = JavaScriptRegExp.shared.test(pattern, flags: caseSensitive ? "" : "i", names, upperCased: true)
+            let matches = RecipientPatternRegex.test(pattern, ignoresCase: !caseSensitive, names, upperCased: true)
             var ids: [Int] = []
             for (row, matched) in zip(scanned, matches) where matched { ids.append(try row.integerId("id")) }
             return Preview(ids: ids, truncated: truncated)
@@ -158,11 +158,14 @@ enum RecipientPatterns {
     static func list(_ session: BackendSession, _ recipient: RecipientID) throws -> HandlerResult {
         let rows = try session.rows(
             """
-            SELECT id, pattern, pattern_kind, case_sensitive, priority, is_active, source, notes, created_at, updated_at
-              FROM recipient_match_patterns WHERE recipient_id = ? ORDER BY priority ASC, id ASC
+            SELECT p.id, p.pattern, p.pattern_kind, p.case_sensitive, p.priority, p.is_active, p.source, p.notes,
+                   p.created_at, p.updated_at, coalesce(r.needs_review, 0) AS needs_review
+              FROM recipient_match_patterns p
+              LEFT JOIN recipient_pattern_reviews r ON r.pattern_id = p.id
+             WHERE p.recipient_id = ? ORDER BY p.priority ASC, p.id ASC
             """, [recipient.sqlValue])
         let items = try rows.map { row -> JSONValue in
-            .object([
+            var fields: [String: JSONValue] = [
                 "id": .int(try row.integerId("id")), "pattern": .string(try row.text("pattern")),
                 "pattern_kind": .string(try row.text("pattern_kind")),
                 "case_sensitive": .bool(try row.bool("case_sensitive")), "priority": .int(Int(try row.int64("priority"))),
@@ -170,7 +173,10 @@ enum RecipientPatterns {
                 "notes": try row.optionalText("notes").map(JSONValue.string) ?? .null,
                 "created_at": .string(try row.instant("created_at").text),
                 "updated_at": .string(try row.instant("updated_at").text),
-            ])
+            ]
+            // Present only on a pattern the regex engine review flagged (ADR-277).
+            if try row.bool("needs_review") { fields["needs_review"] = .bool(true) }
+            return .object(fields)
         }
         return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
     }
@@ -262,6 +268,7 @@ enum RecipientPatterns {
                     input.notes.map(SQLValue.text) ?? .null,
                 ])
         else { throw SQLRowDecodingError(column: "id", problem: "recipient pattern insert returned no row") }
+        try RecipientPatternReview.markChecked(session, patternId: try row.int64("id"))
         return HandlerResult(status: 201, data: .object(["id": .int(try row.integerId("id"))]))
     }
 
@@ -301,6 +308,9 @@ enum RecipientPatterns {
         _ = try session.rows(
             "UPDATE recipient_match_patterns SET \(changes.map { "\($0.0) = ?" }.joined(separator: ", ")), updated_at = now() WHERE id = ?",
             changes.map(\.1) + [patternId.sqlValue])
+        if input.pattern != nil || input.kind != nil || input.caseSensitive != nil {
+            try RecipientPatternReview.markChecked(session, patternId: Int64(patternId.rawValue))
+        }
     }
 
     /// The wire-parsed object, as the route reads it (the parity path).

@@ -641,10 +641,10 @@ extension AdminDatabaseArea {
     }
 
     /// `dbFiltersSchema` through `parseInput(…, { prefix: "Invalid filters parameter" })`:
-    /// the JSON array of structured clauses, or the route's 400 with the JavaScriptCore
+    /// the JSON array of structured clauses, or the route's 400 with the engine's
     /// parse error's message (`JSON.parse` of the raw parameter).
     static func parseFilters(_ raw: String) throws -> [AdminFilter] {
-        switch WireJSON.shared.parse(raw) {
+        switch WireJSON.parse(raw) {
         case .failure(let failure):
             throw BackendHTTPError.validation("Invalid filters parameter: \(failure.message)")
         case .success(let parsed):

@@ -846,6 +846,11 @@ struct MatchRulesSheet: View {
                     if rule.source != .user {
                         VisionBadge(text: rule.source.rawValue, tone: .secondary, small: true)
                     }
+                    if rule.needsReview == true {
+                        VisionBadge(text: strings.t(.recipientPatternsNeedsReview), tone: .warning, small: true)
+                            .visionTooltip(strings.t(.recipientPatternsNeedsReviewHint))
+                            .accessibilityLabel(strings.t(.recipientPatternsNeedsReviewHint))
+                    }
                 }
                 if let notes = rule.notes, !notes.isEmpty {
                     Text(notes)

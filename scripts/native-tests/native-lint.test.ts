@@ -50,6 +50,7 @@ const POSITIVE: Record<string, { source: string; file?: string }> = {
   "bind-memory": { source: "raw.bindMemory(to: UInt8.self)" },
   "with-unsafe-bytes": { source: "data.withUnsafeBytes { $0 }" },
   "preconcurrency": { source: "@preconcurrency import Foundation" },
+  "javascript-engine": { source: "import JavaScriptCore" },
   "assume-isolated": { source: "MainActor.assumeIsolated { body() }" },
   "fire-and-forget-task": { source: "Task { await run() }" },
   "switch-default": { source: "switch value { default: break }" },

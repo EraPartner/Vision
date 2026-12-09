@@ -86,6 +86,9 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         let clock = SQLConnectionClock(wall: wall)
         let connection = try VisionDatabase.open(path: path, role: .writer, time: time, clock: clock)
         let opened = BackendSession(connection: connection, clock: clock, time: time)
+        // The one-time regex engine review (ADR-277): a failed check leaves the patterns
+        // unchecked, to be checked again at the next start, and never blocks the backend.
+        _ = try? RecipientPatternReview.run(opened)
         session = opened
         return opened
     }

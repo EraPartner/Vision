@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-08
+date: 2026-12-09
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -110,8 +110,10 @@ touching SQLite3 or SwiftUI is verified only by macOS CI.
   routes read it comma-joined (`InProcessRequest.query`, `TransactionsArea.raw`). The replay
   encodes paths the way `fetch` does (`ParityTests.fetchEncoded`).
 - **Rate limiters** are off during recording (`VISION_DEV=true`) and are not ported.
-- **User regex** (recipient patterns) runs in JavaScriptCore. Bun is JSC, so the results are
-  exact. Tor confirmed this choice on 2026-11-13.
+- **User regex** (recipient patterns) ran in JavaScriptCore until ADR-277 phase 6. It now runs
+  in Swift `Regex` through `RecipientPatternRegex`, which keeps Bun's syntax errors and
+  JavaScript's matching meanings; stored patterns whose matching may differ are flagged once for
+  review (ADR-279).
 - **`assertYmd`.** A wrong shape answers "must be in YYYY-MM-DD format". A month outside 1–12 or a
   day outside 1–31 answers "is not a valid date". Feb 30 passes.
 - **The TS list count cache (2 s)** is not ported. Swift counts exactly every time.

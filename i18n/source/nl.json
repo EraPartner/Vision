@@ -2965,6 +2965,8 @@
   "recipientPatterns.kindLabel": "Type",
   "recipientPatterns.kindLiteralPrefix": "Letterlijk voorvoegsel",
   "recipientPatterns.kindRegex": "Regex",
+  "recipientPatterns.needsReview": "Nakijken",
+  "recipientPatterns.needsReviewHint": "De patroonengine van Vision is gewijzigd. Dit patroon compileert niet meer, of herkent een naam uit een eerdere import niet meer. Bewerk en bewaar het om het te bevestigen.",
   "recipientPatterns.notesLabel": "Notities",
   "recipientPatterns.notesPlaceholder": "Optionele opmerking over deze regel",
   "recipientPatterns.patternLabel": "Patroon",

@@ -2968,6 +2968,8 @@ export type TranslationKey =
   | "recipientPatterns.kindLabel"
   | "recipientPatterns.kindLiteralPrefix"
   | "recipientPatterns.kindRegex"
+  | "recipientPatterns.needsReview"
+  | "recipientPatterns.needsReviewHint"
   | "recipientPatterns.notesLabel"
   | "recipientPatterns.notesPlaceholder"
   | "recipientPatterns.patternLabel"

@@ -2947,6 +2947,8 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case recipientPatternsKindLabel = "recipientPatterns.kindLabel"
     case recipientPatternsKindLiteralPrefix = "recipientPatterns.kindLiteralPrefix"
     case recipientPatternsKindRegex = "recipientPatterns.kindRegex"
+    case recipientPatternsNeedsReview = "recipientPatterns.needsReview"
+    case recipientPatternsNeedsReviewHint = "recipientPatterns.needsReviewHint"
     case recipientPatternsNotesLabel = "recipientPatterns.notesLabel"
     case recipientPatternsNotesPlaceholder = "recipientPatterns.notesPlaceholder"
     case recipientPatternsPatternLabel = "recipientPatterns.patternLabel"

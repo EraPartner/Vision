@@ -2,9 +2,9 @@
 title: Backup Coverage Audit
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-09
+updated: 2026-12-09
+last_modified: 2026-12-09
 tags: [feature, backup, restore, database, filesystem, localStorage, bundle, encryption, schema-migration, phase-1, phase-2, phase-7, passphrase-modal, ux, aead, aes-256-gcm, rolling-cache, concurrent-backup-guard, pre-restore-confirmation, watchdog-pause, safe-storage, keychain, lazy-safeStorage, settings-dialog-fix, backup-path-revert-fix]
 description: "Authoritative audit of every persistence surface in Vision and its backup/restore coverage status. Phase 1+2 implements .visionbak bundle format with optional AES-256-GCM encryption (v2, 2026-04-28; the AES-256-CBC v1 format was retired and is refused since 2026-10-19, ADR-219), schema-safe restore, and localStorage hydration. Phase 7 (May 2026) hardens restore with user confirmation, concurrent-backup guard, and health watchdog pause. safeStorage is now accessed lazily to avoid macOS Keychain prompts for users without a stored passphrase. 2026-06-11: fixes \"backup path keeps reverting to default\" — settings dialog now loads backup settings on open; Electron IPC handlers correctly unwrap the response envelope."
 aliases: [backup audit, coverage audit, backup coverage, visionbak, bundle format]
@@ -155,6 +155,7 @@ See [[docs/reference/data-model]] and
 | ---------------------------- | ------------ | ----------- | -------------------------------------- |
 | `recipient_bank_accounts`    | Recipients   | ✅ Included |                                        |
 | `recipient_match_patterns`   | Recipients   | ✅ Included | Auto-match rules                       |
+| `recipient_pattern_reviews`  | Recipients   | ✅ Included | Regex engine review flags (ADR-279)    |
 | `recipients`                 | Recipients   | ✅ Included |                                        |
 | `saved_chart_categories`     | Charts       | ✅ Included | Category memberships                   |
 | `saved_chart_recipients`     | Charts       | ✅ Included | Recipient memberships                  |

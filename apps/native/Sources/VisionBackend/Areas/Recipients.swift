@@ -63,7 +63,8 @@ struct RecipientRow: Equatable, Sendable {
 /// the generated client and stay on Bun.
 ///
 /// Updates, deletes, merges and unmerges call `scheduleRefresh()` (`MaterializedViewRefresher`).
-/// Regex patterns compile and match in JavaScriptCore, Bun's engine (`JavaScriptRegExp`).
+/// Regex patterns are read in JavaScript's dialect and match with Swift `Regex`
+/// (`RecipientPatternRegex`, ADR-277).
 enum RecipientsArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, views: MaterializedViewRefresher
