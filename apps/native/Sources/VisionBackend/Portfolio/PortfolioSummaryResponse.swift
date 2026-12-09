@@ -11,31 +11,31 @@ enum PortfolioSummaryResponse {
     // MARK: - Number helpers
 
     /// `roundMoney(value, places)`: banker's rounding, then `toNumber()`.
-    static func round(_ value: DecimalJS, _ places: Int = 2) -> Double {
+    static func round(_ value: PrecisionDecimal, _ places: Int = 2) -> Double {
         value.toDecimalPlaces(places, .halfEven).toNumber
     }
 
     /// `toDecimal(number)`: decimal.js reads a number through its shortest JavaScript text.
-    static func decimal(_ value: Double) -> DecimalJS {
+    static func decimal(_ value: Double) -> PrecisionDecimal {
         guard value.isFinite else { return .zero }
-        return (try? DecimalJS(value)) ?? .zero
+        return (try? PrecisionDecimal(value)) ?? .zero
     }
 
     /// `toDecimal(text)` of a NUMERIC column (`null`/empty is 0).
-    static func decimal(_ text: String?) -> DecimalJS {
+    static func decimal(_ text: String?) -> PrecisionDecimal {
         guard let text, !text.isEmpty else { return .zero }
-        return (try? DecimalJS.from(text)) ?? .zero
+        return (try? PrecisionDecimal.from(text)) ?? .zero
     }
 
     /// `addAll(numbers)`.
-    static func addAll(_ values: [Double]) -> DecimalJS {
-        values.reduce(DecimalJS.zero) { $0.plus(decimal($1)) }
+    static func addAll(_ values: [Double]) -> PrecisionDecimal {
+        values.reduce(PrecisionDecimal.zero) { $0.plus(decimal($1)) }
     }
 
     /// `nanToZero(Number(text))`.
     static func numberOrZero(_ text: String?) -> Double {
         guard let text else { return 0 }
-        let value = JavaScriptNumber.fromString(text)
+        let value = NumberText.fromString(text)
         return value.isNaN ? 0 : value
     }
 
@@ -59,11 +59,11 @@ enum PortfolioSummaryResponse {
         var accountId: Double?
         var contributionKind: String
         var oversold: Bool
-        var currentValue: DecimalJS
-        var totalInvested: DecimalJS
-        var realizedGain: DecimalJS
-        var unrealizedGain: DecimalJS
-        var gainLoss: DecimalJS
+        var currentValue: PrecisionDecimal
+        var totalInvested: PrecisionDecimal
+        var realizedGain: PrecisionDecimal
+        var unrealizedGain: PrecisionDecimal
+        var gainLoss: PrecisionDecimal
     }
 
     /// The emitted figures of one investment summary the totals and other routes read.
@@ -232,7 +232,7 @@ enum PortfolioSummaryResponse {
     /// `latestMultipliers`: currency → target at the latest stored rates; a currency without
     /// one keeps 1 and is listed as unavailable.
     static func latestMultipliers(
-        _ currencies: [String], _ target: String, _ rates: [String: DecimalJS]
+        _ currencies: [String], _ target: String, _ rates: [String: PrecisionDecimal]
     ) -> ([String: Double], Set<String>) {
         var multipliers: [String: Double] = [:]
         var unavailable = Set<String>()
@@ -246,8 +246,8 @@ enum PortfolioSummaryResponse {
 
     /// `convertCodeAtLatestRates`: same code 1:1, a non-ISO code has no rate.
     static func convertCode(
-        _ amount: DecimalJS, _ from: String, _ to: String, _ rates: [String: DecimalJS]
-    ) -> DecimalJS? {
+        _ amount: PrecisionDecimal, _ from: String, _ to: String, _ rates: [String: PrecisionDecimal]
+    ) -> PrecisionDecimal? {
         let source = from.uppercased()
         let target = to.uppercased()
         if source == target { return amount }
@@ -308,7 +308,7 @@ enum PortfolioSummaryResponse {
     static func summary(
         _ session: BackendSession, _ row: SQLRow, _ txns: [PortfolioSummaryService.MathRow],
         target: String, multipliers: [String: Double], method: String, todayYmd: String,
-        latestRates: [String: DecimalJS], unavailable: Set<String>
+        latestRates: [String: PrecisionDecimal], unavailable: Set<String>
     ) throws -> (summary: Summary, contributions: [Contribution]) {
         let invCurrency = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
         let multiplier = multipliers[invCurrency] ?? 1
@@ -321,7 +321,7 @@ enum PortfolioSummaryResponse {
         let core = partitioned.core
         let cv = core.converted
         let m = decimal(multiplier)
-        func conv(_ value: DecimalJS) -> DecimalJS { value.times(m) }
+        func conv(_ value: PrecisionDecimal) -> PrecisionDecimal { value.times(m) }
 
         let nativeCurrentPrice = numberOrZero(currentPriceText)
         let interestRate = numberOrZero(interestRateText)
@@ -329,7 +329,7 @@ enum PortfolioSummaryResponse {
         let latestRent = txns.last(where: { $0.type == "rent_income" })  // lint:allow string-literal-compare the event type of the TypeScript filter
         let rentCurrency = (latestRent.map { $0.currency.isEmpty ? invCurrency : $0.currency } ?? invCurrency)
             .uppercased()
-        var monthlyRent: DecimalJS?
+        var monthlyRent: PrecisionDecimal?
         if let latestRent {
             if rentCurrency == target {
                 monthlyRent = decimal(latestRent.amount)
@@ -349,7 +349,7 @@ enum PortfolioSummaryResponse {
         let unrealized = round(cv.unrealizedGain)
         let basis = decimal(avgCost).times(decimal(totalUnits))
         let unrealizedPercent = basis.gt(.zero)
-            ? ((try? decimal(unrealized).dividedBy(basis))?.times(DecimalJS(100)).toNumber ?? 0)
+            ? ((try? decimal(unrealized).dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0)
             : 0
 
         let contributions = partitioned.partitions.map { partition in
@@ -437,7 +437,7 @@ enum PortfolioSummaryResponse {
 
     /// `String(c.account_id ?? "null")`.
     static func accountKey(_ id: Double?) -> String {
-        id.map { SQLArguments.javaScriptText($0) } ?? "null"
+        id.map { SQLArguments.wireText($0) } ?? "null"
     }
 
     static func aggregate(
@@ -492,11 +492,11 @@ enum PortfolioSummaryResponse {
 
     /// `aggregateTotals`.
     static func aggregateTotals(_ summaries: [Summary]) -> [String: JSONValue] {
-        func sum(_ pick: (Summary) -> Double) -> DecimalJS { addAll(summaries.map(pick)) }
+        func sum(_ pick: (Summary) -> Double) -> PrecisionDecimal { addAll(summaries.map(pick)) }
         let invested = sum(\.totalBuyCost)
         let gainLoss = sum(\.gainLoss)
         let returnPct = invested.gt(.zero)
-            ? ((try? gainLoss.dividedBy(invested))?.times(DecimalJS(100)) ?? .zero) : .zero
+            ? ((try? gainLoss.dividedBy(invested))?.times(PrecisionDecimal(100)) ?? .zero) : .zero
         return [
             "totalPortfolioValue": json(round(sum(\.currentValue))),
             "totalInvested": json(round(invested)),
@@ -529,9 +529,9 @@ enum PortfolioSummaryResponse {
     static func holdingTotals(_ rows: [Summary]) -> [String: JSONValue] {
         func sum(_ pick: (Summary) -> Double) -> Double { round(addAll(rows.map(pick))) }
         let value = addAll(rows.map(\.currentValue))
-        var weighted = DecimalJS.zero
+        var weighted = PrecisionDecimal.zero
         if value.gt(.zero) {
-            let numerator = rows.reduce(DecimalJS.zero) {
+            let numerator = rows.reduce(PrecisionDecimal.zero) {
                 $0.plus(decimal($1.interestRate).times(decimal($1.currentValue)))
             }
             weighted = (try? numerator.dividedBy(value)) ?? .zero
@@ -550,9 +550,9 @@ enum PortfolioSummaryResponse {
             "totalTaxes": json(sum(\.totalTaxes)),
             "totalFeesAndTaxes": json(sum(\.feesAndTaxes)),
             "netReturnExcludingIncome": json(round(
-                rows.reduce(DecimalJS.zero) { $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome))) })),
+                rows.reduce(PrecisionDecimal.zero) { $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome))) })),
             "netReturnWithDividends": json(round(
-                rows.reduce(DecimalJS.zero) {
+                rows.reduce(PrecisionDecimal.zero) {
                     $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome)).plus(decimal($1.totalDividends)))
                 })),
             "totalAppreciation": json(sum(\.totalAppreciation)),
@@ -601,7 +601,7 @@ enum PortfolioSummaryResponse {
 
     /// The archived `included_in_units` income at its transaction-date FX.
     static func archivedIncome(
-        _ session: BackendSession, target: String, latestRates: [String: DecimalJS]
+        _ session: BackendSession, target: String, latestRates: [String: PrecisionDecimal]
     ) throws -> [JSONValue] {
         let rows = try session.rows(
             """
@@ -631,7 +631,7 @@ enum PortfolioSummaryResponse {
         PortfolioSummaryService.annotate(
             &mathRows, investmentCurrency: [:], target: target, index: index, multipliers: multipliers)
         var order: [Int] = []  // lint:allow raw-id investment ids
-        var totals: [Int: DecimalJS] = [:]  // lint:allow raw-id investment ids
+        var totals: [Int: PrecisionDecimal] = [:]  // lint:allow raw-id investment ids
         for row in mathRows {
             if totals[row.investmentId] == nil { order.append(row.investmentId) }
             totals[row.investmentId] = (totals[row.investmentId] ?? .zero)
@@ -764,7 +764,7 @@ enum PortfolioSummaryResponse {
         let latest = try AccountsArea.latestRatesToEur(session)
         var usedFallbackRate = false
         var order: [Int] = []  // lint:allow raw-id account ids of the fee rows
-        var accounts: [Int: DecimalJS] = [:]  // lint:allow raw-id account ids of the fee rows
+        var accounts: [Int: PrecisionDecimal] = [:]  // lint:allow raw-id account ids of the fee rows
         for row in rows {
             let currency = try row.text("currency")
             let day = try row.text("date")
@@ -785,7 +785,7 @@ enum PortfolioSummaryResponse {
             accounts[account] = (accounts[account] ?? .zero)
                 .plus(decimal(try row.optionalText("amount")).times(decimal(multiplier)))
         }
-        let total = round(order.reduce(DecimalJS.zero) { $0.plus(accounts[$1] ?? .zero) })
+        let total = round(order.reduce(PrecisionDecimal.zero) { $0.plus(accounts[$1] ?? .zero) })
         return [
             "total": json(total),
             "gainAfterFees": json(round(decimal(investmentGain).minus(decimal(total)))),
@@ -816,7 +816,7 @@ enum PortfolioSummaryResponse {
             let own = transactions.filter { $0.investmentId == id }
             let ordered = stableSorted(own) { a, b in
                 if a.date != b.date { return a.date > b.date }
-                return JavaScriptNumber.fromString(a.id) > JavaScriptNumber.fromString(b.id)
+                return NumberText.fromString(a.id) > NumberText.fromString(b.id)
             }
             let txns = Array(ordered.prefix(1000))
             let partitioned = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
@@ -828,11 +828,11 @@ enum PortfolioSummaryResponse {
             }
             let invCurrency = AccountsArea.storedCurrencyCode(try inv.optionalText("currency"))
             let m = decimal(multipliers[invCurrency] ?? 1)
-            func conv(_ value: DecimalJS) -> JSONValue { json(value.times(m).toNumber) }
+            func conv(_ value: PrecisionDecimal) -> JSONValue { json(value.times(m).toNumber) }
             let nativePrice = numberOrZero(try inv.optionalText("current_price"))
             let basis = core.avgCostBasis.times(core.totalUnits)
             let unrealizedPercent = basis.gt(.zero)
-                ? ((try? core.unrealizedGain.dividedBy(basis))?.times(DecimalJS(100)).toNumber ?? 0) : 0
+                ? ((try? core.unrealizedGain.dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0) : 0
             var row = current.json
             let fields: [String: JSONValue] = [
                 "totalUnits": json(core.totalUnits.toNumber),

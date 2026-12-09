@@ -128,7 +128,7 @@ enum CashflowForecast {
         func grouped(_ sql: String, _ args: [SQLValue]) throws -> [GroupedRow] {
             try session.rows(sql, args).map { row in
                 GroupedRow(
-                    amount: (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0,
+                    amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
                     count: Int(try row.optionalInt64("cnt::bigint") ?? 1),
                     currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
                     date: String(try row.text("date").prefix(10)))
@@ -171,13 +171,13 @@ enum CashflowForecast {
 
         // `aggregateByDate`: per-day Decimal sums of the converted amounts, date ascending.
         func aggregate(_ rows: [GroupedRow], cutoff: ((String) -> Bool)? = nil) -> [DailyNet] {
-            var byDate: [String: DecimalJS] = [:]
+            var byDate: [String: PrecisionDecimal] = [:]
             var order: [String] = []
             for row in rows {
                 guard let amount = row.amountEur, cutoff?(row.date) ?? true else { continue }
                 if byDate[row.date] == nil { order.append(row.date) }
-                let sum = byDate[row.date] ?? DecimalJS.zero
-                byDate[row.date] = (try? sum.plus(DecimalJS(amount))) ?? sum
+                let sum = byDate[row.date] ?? PrecisionDecimal.zero
+                byDate[row.date] = (try? sum.plus(PrecisionDecimal(amount))) ?? sum
             }
             return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
                 .compactMap { date in byDate[date].map { DailyNet(date: date, net: $0.toNumber) } }
@@ -371,7 +371,7 @@ enum CashflowForecast {
 
     /// `computeCashflowForecast({ includeBreakdown: false })`: the `data` payload of its
     /// envelope, as the JavaScript object the TypeScript builds.
-    static func compute(_ session: BackendSession, includeTransfers: Bool) throws -> JSObject {
+    static func compute(_ session: BackendSession, includeTransfers: Bool) throws -> WireObject {
         let today = session.today()
         let (all, future, todayDay, daysInMonth, yyyymm) = currentMonthDates(today)
 
@@ -410,13 +410,13 @@ enum CashflowForecast {
             try recordAccuracy(session, methodId: result.id, asOfMonth: yyyymm, result: result)
         }
 
-        var payload = JSObject()
+        var payload = WireObject()
         payload["month"] = .string(yyyymm)
         payload["currency"] = .string("EUR")
         payload["days_in_month"] = .number(Double(daysInMonth))
         payload["current_day"] = .number(Double(todayDay))
         payload["actual"] = .array(engine.actualDaily.map { entry in
-            .object(JSObject([
+            .object(WireObject([
                 ("date", .string(entry.date)),
                 ("net", entry.net.map { ForecastJSON.number($0) } ?? .null),
                 ("cumulative", entry.cumulative.map { ForecastJSON.number($0) } ?? .null),
@@ -425,7 +425,7 @@ enum CashflowForecast {
         payload["scheduled_actual"] = .array(engine.scheduled.map(dailyNetJson))
         payload["planned"] = .array(engine.planned.map(dailyNetJson))
         payload["methods"] = .array(engine.methods.map(methodJson))
-        var diagnostics = JSObject()
+        var diagnostics = WireObject()
         diagnostics["history_months"] = .number(Double(historyMonths))
         diagnostics["ensemble_weights"] = weightsJson(engine.ensembleWeights)
         diagnostics["backtest"] = .array(backtest.map(backtestJson))
@@ -434,7 +434,7 @@ enum CashflowForecast {
         payload["include_planned"] = .bool(false)
         payload["unconverted_count"] = .number(Double(inputs.unconvertedCount))
         payload["unconverted_currencies"] =
-            .array(inputs.unconvertedCurrencies.sorted().map(JSValue.string))
+            .array(inputs.unconvertedCurrencies.sorted().map(WireValue.string))
 
         try writeCache(session, month: yyyymm, hash: hash, payload: payload)
         return payload
@@ -442,37 +442,37 @@ enum CashflowForecast {
 
     // MARK: - JSON
 
-    static func dailyNetJson(_ row: DailyNet) -> JSValue {
-        .object(JSObject([("date", .string(row.date)), ("net", ForecastJSON.number(row.net))]))
+    static func dailyNetJson(_ row: DailyNet) -> WireValue {
+        .object(WireObject([("date", .string(row.date)), ("net", ForecastJSON.number(row.net))]))
     }
 
-    static func weightsJson(_ weights: [(id: String, weight: Double)]) -> JSValue {
-        var out = JSObject()
+    static func weightsJson(_ weights: [(id: String, weight: Double)]) -> WireValue {
+        var out = WireObject()
         for (id, weight) in weights { out[id] = ForecastJSON.number(weight) }
         return .object(out)
     }
 
-    static func bandsJson(_ bands: [(key: String, points: [ForecastPoint])]?) -> JSValue {
+    static func bandsJson(_ bands: [(key: String, points: [ForecastPoint])]?) -> WireValue {
         guard let bands else { return .null }
-        var out = JSObject()
+        var out = WireObject()
         for band in bands { out[band.key] = ForecastJSON.points(band.points) }
         return .object(out)
     }
 
-    static func methodJson(_ method: MethodResult) -> JSValue {
-        .object(JSObject([
+    static func methodJson(_ method: MethodResult) -> WireValue {
+        .object(WireObject([
             ("id", .string(method.id)),
             ("label", .string(method.label)),
             ("daily", ForecastJSON.points(method.daily)),
             ("cumulative", ForecastJSON.points(method.cumulative)),
             ("bands", bandsJson(method.bands)),
             ("cumulative_bands", bandsJson(method.cumulativeBands)),
-            ("error", method.error.map(JSValue.string) ?? .null),
+            ("error", method.error.map(WireValue.string) ?? .null),
         ]))
     }
 
-    static func backtestJson(_ result: ForecastBacktest.MethodResult) -> JSValue {
-        .object(JSObject([
+    static func backtestJson(_ result: ForecastBacktest.MethodResult) -> WireValue {
+        .object(WireObject([
             ("method_id", .string(result.id)),
             ("label", .string(result.label)),
             ("mae", ForecastJSON.number(result.mae)),
@@ -480,7 +480,7 @@ enum CashflowForecast {
             ("mape", result.mape.map { ForecastJSON.number($0) } ?? .null),
             ("months", .number(Double(result.months))),
             ("per_month", .array(result.perMonth.map { month in
-                .object(JSObject([
+                .object(WireObject([
                     ("month", .string(month.month)),
                     ("mae", ForecastJSON.number(month.mae)),
                     ("rmse", ForecastJSON.number(month.rmse)),
@@ -494,7 +494,7 @@ enum CashflowForecast {
     // MARK: - The MC cache
 
     /// The `mcCacheRepo.get` probe with `isFresh` and the diagnostics check.
-    static func cachedPayload(_ session: BackendSession, month: String, hash: String) throws -> JSObject? {
+    static func cachedPayload(_ session: BackendSession, month: String, hash: String) throws -> WireObject? {
         guard let row = try session.row(
             """
             SELECT payload, computed_at FROM cashflow_forecast_mc
@@ -504,7 +504,7 @@ enum CashflowForecast {
         else { return nil }
         let instant = try row.instant("computed_at")
         guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let parsed = JSValue.parse(Data(try row.text("payload").utf8)),
+        guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
             case .object(let payload) = parsed,
             payload["diagnostics"]?["ensemble_weights"] != nil
         else { return nil }
@@ -512,8 +512,8 @@ enum CashflowForecast {
     }
 
     /// The `mcCacheRepo.upsert` of the default-parameter payload.
-    static func writeCache(_ session: BackendSession, month: String, hash: String, payload: JSObject) throws {
-        let json = JSValue.object(payload).jsonText
+    static func writeCache(_ session: BackendSession, month: String, hash: String, payload: WireObject) throws {
+        let json = WireValue.object(payload).jsonText
         _ = try session.write(
             """
             INSERT INTO cashflow_forecast_mc (user_id, month, filter_hash, mc_paths, payload, computed_at)

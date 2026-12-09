@@ -28,7 +28,7 @@ public struct WarmupEffects: Sendable {
     public var pruneOldImportBatches: @Sendable () async -> Void
     public var isInternetReachable: @Sendable () async -> Bool
     /// The Settings network policy as the JSON the gates read.
-    public var getNetworkPolicy: @Sendable () async -> JSObject
+    public var getNetworkPolicy: @Sendable () async -> WireObject
     public var warmExchangeRateCache: @Sendable () async throws -> Void
     public var clearExchangeRateCache: @Sendable () -> Void
     public var warmInflationCache: @Sendable (_ allowExternal: Bool) async throws -> Void
@@ -53,7 +53,7 @@ public struct WarmupEffects: Sendable {
         refreshMaterializedViews: @escaping @Sendable () async throws -> Void,
         pruneOldImportBatches: @escaping @Sendable () async -> Void,
         isInternetReachable: @escaping @Sendable () async -> Bool,
-        getNetworkPolicy: @escaping @Sendable () async -> JSObject,
+        getNetworkPolicy: @escaping @Sendable () async -> WireObject,
         warmExchangeRateCache: @escaping @Sendable () async throws -> Void,
         clearExchangeRateCache: @escaping @Sendable () -> Void,
         warmInflationCache: @escaping @Sendable (_ allowExternal: Bool) async throws -> Void,

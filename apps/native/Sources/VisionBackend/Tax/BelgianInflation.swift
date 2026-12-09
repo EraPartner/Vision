@@ -30,7 +30,7 @@ public enum BelgianInflation {
         init(month: String, unroundedRate: Double) {
             self.init(
                 month: month,
-                monthlyRate: (try? DecimalMoney.roundMoney(DecimalJS(unroundedRate), places: Rate.rateDecimals))
+                monthlyRate: (try? DecimalMoney.roundMoney(PrecisionDecimal(unroundedRate), places: Rate.rateDecimals))
                     ?? unroundedRate)
         }
     }
@@ -38,19 +38,19 @@ public enum BelgianInflation {
     // MARK: Loose inputs
 
     /// `isTruthy`.
-    static func isTruthy(_ value: JSValue) -> Bool {
+    static func isTruthy(_ value: WireValue) -> Bool {
         switch value {
         case .bool(let flag): return flag
         case .number(let number): return number == 1
         case .string(let text):
-            let normalized = JavaScriptWhitespace.trim(text).lowercased()
+            let normalized = TextWhitespace.trim(text).lowercased()
             return normalized == "true" || normalized == "1"  // lint:allow string-literal-compare the truthy strings of `isTruthy`
         default: return false
         }
     }
 
     /// The JavaScript falsy values a JSON value can hold.
-    private static func isFalsey(_ value: JSValue) -> Bool {
+    private static func isFalsey(_ value: WireValue) -> Bool {
         switch value {
         case .null, .bool(false): return true
         case .number(let number): return number == 0 || number.isNaN
@@ -62,7 +62,7 @@ public enum BelgianInflation {
 
     /// `parseNumeric`: a finite number, or a string sanitized to digits, dot, sign and comma
     /// as the decimal mark, read with `Number`.
-    static func parseNumeric(_ value: JSValue) -> Double? {
+    static func parseNumeric(_ value: WireValue) -> Double? {
         switch value {
         case .number(let number): return number.isFinite ? number : nil
         case .string(let text):
@@ -78,9 +78,9 @@ public enum BelgianInflation {
                 let allowed = (48...57).contains(scalar.value) || scalar == "." || scalar == "+" || scalar == "-"
                 if allowed { sanitized.unicodeScalars.append(scalar) }
             }
-            let trimmed = JavaScriptWhitespace.trim(sanitized)
+            let trimmed = TextWhitespace.trim(sanitized)
             guard !trimmed.isEmpty else { return nil }
-            let parsed = JavaScriptNumber.fromString(trimmed)
+            let parsed = NumberText.fromString(trimmed)
             return parsed.isFinite ? parsed : nil
         default: return nil
         }
@@ -90,9 +90,9 @@ public enum BelgianInflation {
 
     /// `normalizeMonthInput`: 'YYYY-MM', from the plain form, an ISO date prefix or a slash
     /// date prefix.
-    static func normalizeMonthInput(_ value: JSValue) -> String? {
+    static func normalizeMonthInput(_ value: WireValue) -> String? {
         if isFalsey(value) { return nil }
-        let text = JavaScriptWhitespace.trim(value.javaScriptString)
+        let text = TextWhitespace.trim(value.wireString)
         let bytes = Array(text.utf8)
         func digits(_ range: Range<Int>) -> Bool {
             range.allSatisfy { (48...57).contains(bytes[$0]) }
@@ -119,7 +119,7 @@ public enum BelgianInflation {
 
     /// `monthKeyFromDatabaseValue`: the month of a stored `month_date`, as text or as an
     /// epoch-ms number.
-    static func monthKeyFromDatabaseValue(_ value: JSValue) -> String? {
+    static func monthKeyFromDatabaseValue(_ value: WireValue) -> String? {
         if case .null = value { return nil }
         if let month = normalizeMonthInput(value) { return month }
         switch value {
@@ -173,17 +173,17 @@ public enum BelgianInflation {
     }
 
     /// `parseMonthName`.
-    static func parseMonthName(_ value: JSValue) -> Int? {
+    static func parseMonthName(_ value: WireValue) -> Int? {
         if isFalsey(value) { return nil }
-        return monthNumberForName(JavaScriptWhitespace.trim(value.javaScriptString).lowercased())
+        return monthNumberForName(TextWhitespace.trim(value.wireString).lowercased())
     }
 
     /// `parseStatbelMonthString`: 'January 2024' and its neighbours, from 1900 to 2100.
-    static func parseStatbelMonthString(_ value: JSValue) -> String? {
+    static func parseStatbelMonthString(_ value: WireValue) -> String? {
         if isFalsey(value) { return nil }
-        let text = JavaScriptWhitespace.trim(value.javaScriptString)
+        let text = TextWhitespace.trim(value.wireString)
         let parts = text
-            .split(whereSeparator: { $0.unicodeScalars.allSatisfy(JavaScriptWhitespace.contains) })
+            .split(whereSeparator: { $0.unicodeScalars.allSatisfy(TextWhitespace.contains) })
             .map(String.init)
         guard parts.count >= 2, let monthNumber = monthNumberForName(parts[0].lowercased()),
             let year = parseNumeric(.string(parts[parts.count - 1])), year >= 1900, year <= 2100
@@ -194,7 +194,7 @@ public enum BelgianInflation {
     // MARK: Generic provider rows
 
     /// `row[key]` under `??`: the first own value that is present and not null.
-    private static func coalescing(_ row: JSObject, _ keys: [String]) -> JSValue? {
+    private static func coalescing(_ row: WireObject, _ keys: [String]) -> WireValue? {
         for key in keys {
             guard let value = row[key] else { continue }
             if case .null = value { continue }
@@ -204,7 +204,7 @@ public enum BelgianInflation {
     }
 
     /// `parseMonthFromRow`: 'YYYY-MM' from a raw provider row, EN/NL/FR key sets.
-    static func parseMonthFromRow(_ row: JSObject) -> String? {
+    static func parseMonthFromRow(_ row: WireObject) -> String? {
         let direct = coalescing(row, ["month", "maand", "mois", "period", "periode", "time", "date"])
         if let direct, let month = normalizeMonthInput(direct) { return month }
         guard let year = coalescing(row, ["year", "jaar", "annee", "année"]).flatMap(parseNumeric) else { return nil }
@@ -229,8 +229,8 @@ public enum BelgianInflation {
 
     /// `parseMonthlyRateFromRow`: the first present rate key (null counts as present), else
     /// the first finite non-date value, scaled from percentage form when it is too large.
-    static func parseMonthlyRateFromRow(_ row: JSObject) -> Double? {
-        var rawValue: JSValue?
+    static func parseMonthlyRateFromRow(_ row: WireObject) -> Double? {
+        var rawValue: WireValue?
         for key in rateKeys {
             if let value = row[key] {
                 rawValue = value
@@ -252,13 +252,13 @@ public enum BelgianInflation {
     }
 
     /// `value === null`.
-    private static func isNull(_ value: JSValue) -> Bool {
+    private static func isNull(_ value: WireValue) -> Bool {
         if case .null = value { return true }
         return false
     }
 
-    /// `isJsonObject` for a JSValue: any non-null object, arrays included.
-    private static func isObjectLike(_ value: JSValue) -> Bool {
+    /// `isJsonObject` for a WireValue: any non-null object, arrays included.
+    private static func isObjectLike(_ value: WireValue) -> Bool {
         switch value {
         case .array, .object: return true
         default: return false
@@ -267,7 +267,7 @@ public enum BelgianInflation {
 
     /// `extractObjectRows`: the leaf row-like objects of a nested provider payload, container
     /// objects kept before the rows they hold.
-    static func extractObjectRows(_ payload: JSValue) -> [JSObject] {
+    static func extractObjectRows(_ payload: WireValue) -> [WireObject] {
         switch payload {
         case .array(let items):
             return items.flatMap(extractObjectRows)
@@ -289,7 +289,7 @@ public enum BelgianInflation {
 
     /// `normalizeRatesFromPayload`: one rate per month, the later row winning, sorted by
     /// month.
-    static func normalizeRatesFromPayload(_ payload: JSValue) -> [Rate] {
+    static func normalizeRatesFromPayload(_ payload: WireValue) -> [Rate] {
         var byMonth: [String: Rate] = [:]
         for row in extractObjectRows(payload) {
             guard let month = parseMonthFromRow(row), let rate = parseMonthlyRateFromRow(row),
@@ -304,9 +304,9 @@ public enum BelgianInflation {
 
     /// `normalizeRatesFromStatbelPayload`: the global rows' CPI chain, one monthly rate per
     /// consecutive pair.
-    static func normalizeRatesFromStatbelPayload(_ payload: JSValue) -> [Rate] {
+    static func normalizeRatesFromStatbelPayload(_ payload: WireValue) -> [Rate] {
         guard case .object(let object) = payload else { return [] }
-        let facts: [JSValue] = {
+        let facts: [WireValue] = {
             guard case .array(let items)? = object["facts"] else { return [] }
             return items.map { isObjectLike($0) ? $0 : .null }
         }()
@@ -335,7 +335,7 @@ public enum BelgianInflation {
 
     /// `normalizeRatesFromEurostatIndexPayload`: the JSON-stat time index and value series,
     /// sorted by index position, one monthly rate per consecutive pair.
-    static func normalizeRatesFromEurostatIndexPayload(_ payload: JSValue) -> [Rate] {
+    static func normalizeRatesFromEurostatIndexPayload(_ payload: WireValue) -> [Rate] {
         guard case .object(let object) = payload,
             case .object(let dimension)? = object["dimension"],
             case .object(let time)? = dimension["time"],
@@ -370,10 +370,10 @@ public enum BelgianInflation {
 
     /// `values[item.index] ?? values[String(item.index)]`: a number key reads the JS way for
     /// both objects and dense arrays.
-    private static func seriesValue(_ values: JSValue, index: Double) -> JSValue? {
+    private static func seriesValue(_ values: WireValue, index: Double) -> WireValue? {
         switch values {
         case .object(let object):
-            return object[SQLArguments.javaScriptText(index)]
+            return object[SQLArguments.wireText(index)]
         case .array(let items):
             guard index == index.rounded(), index >= 0, index < Double(items.count) else { return nil }
             return items[Int(index)]

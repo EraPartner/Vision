@@ -131,10 +131,10 @@ public struct InsightForecastOptions: Equatable, Hashable, Sendable {
     public var includePlanned = false
     public var diagnostics = false
     public init() {}
-    public init(route: NativeRoute) {
-        mode = route.value("forecastMode") == "rolling" ? .rolling : .month
-        let days = Int(route.value("rollingDays") ?? "") ?? 90
-        rollingDays = [30, 60, 90, 180].contains(days) ? days : 90
+    /// The mode and window Home's destination carries.
+    public init(_ forecast: Destination.Forecast) {
+        mode = forecast.mode
+        rollingDays = forecast.rollingDays
     }
     public var queryItems: [URLQueryItem] {
         var items = [
@@ -153,14 +153,9 @@ public struct InsightForecastOptions: Equatable, Hashable, Sendable {
         }
         return items
     }
-    public func applying(to route: NativeRoute) -> NativeRoute {
-        var next =
-            mode == .rolling
-            ? route.setting("forecastMode", to: "rolling") : route.removing("forecastMode")
-        next =
-            rollingDays == 90
-            ? next.removing("rollingDays") : next.setting("rollingDays", to: String(rollingDays))
-        return next
+    /// The part Home's destination keeps.
+    public var forecast: Destination.Forecast {
+        Destination.Forecast(mode: mode, rollingDays: rollingDays)
     }
 }
 

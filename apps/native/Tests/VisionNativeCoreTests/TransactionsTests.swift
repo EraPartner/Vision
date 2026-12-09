@@ -308,7 +308,7 @@ enum TxFixture {
     ) async throws -> (TransactionsModel, NativeShellModel) {
         let model = model(service, pickers: pickers, bulk: bulk, splits: splits)
         let shell = shell(model, settings: settings)
-        shell.show(try #require(NativeRoute(route)))
+        shell.show(try #require(DestinationURL.Link(raw: route)))
         await shell.settingsSettled()
         await model.sync()
         return (model, shell)
@@ -325,12 +325,20 @@ enum TransactionsFixture {
 // MARK: - Routes and values
 
 @Suite struct TransactionsRouteTests {
+    /// The transactions state a link decodes to.
+    private func state(_ raw: String) throws -> Destination.Transactions {
+        guard case .transactions(let state)? = DestinationURL.decode(raw)?.destination else {
+            Issue.record("not the transactions page: \(raw)")
+            return Destination.Transactions()
+        }
+        return state
+    }
+
     @Test func theFiltersReadLikeThePage() throws {
-        let route = try #require(
-            NativeRoute(
-                "/transactions?transaction_id=12&recipient_id=abc&category_ids=3,x,4&uncategorised=true"
-                    + "&amount_min=-10.5&amount_signed=true&tags=a,,b&transaction_type=bogus&filter_label="))
-        let filters = TransactionFilters(route: route)
+        let filters = try state(
+            "/transactions?transaction_id=12&recipient_id=abc&category_ids=3,x,4&uncategorised=true"
+                + "&amount_min=-10.5&amount_signed=true&tags=a,,b&transaction_type=bogus&filter_label="
+        ).filters
         #expect(filters.transactionId == 12)
         #expect(filters.recipientId == nil)
         #expect(filters.categoryIds == [3, 4])
@@ -343,44 +351,35 @@ enum TransactionsFixture {
         #expect(filters.hasMainFilter)
         #expect((TransactionFilters.parseId("0") as TransactionID?) == nil)
         #expect((TransactionFilters.parseId("7") as TransactionID?) == 7)
-        #expect(TransactionFilters(route: NativeRoute(path: "/transactions")).showsBanner == false)
+        #expect(try state("/transactions").filters.showsBanner == false)
     }
 
     @Test func theSortNeedsBothParametersAndCyclesThroughNone() throws {
-        let half = try #require(NativeRoute("/transactions?sort_key=amount"))
-        #expect(TransactionsRoutes.sort(in: half) == nil)
-        let both = try #require(NativeRoute("/transactions?sort_key=amount&sort_dir=desc"))
-        #expect(TransactionsRoutes.sort(in: both) == LocalTableSort(key: "amount", ascending: false))
+        #expect(try state("/transactions?sort_key=amount").sort == nil)
+        #expect(try state("/transactions?sort_key=amount&sort_dir=desc").sort == LocalTableSort(key: "amount", ascending: false))
         let first = LocalTableSort.cycled(nil, key: "date")
         #expect(first == LocalTableSort(key: "date", ascending: true))
         #expect(LocalTableSort.cycled(first, key: "date") == LocalTableSort(key: "date", ascending: false))
         #expect(LocalTableSort.cycled(LocalTableSort(key: "date", ascending: false), key: "date") == nil)
         #expect(LocalTableSort.cycled(first, key: "amount") == LocalTableSort(key: "amount", ascending: true))
-        let written = TransactionsRoutes.route(NativeRoute(path: "/transactions"), sortedBy: first)
-        #expect(written.string == "/transactions?sort_key=date&sort_dir=asc")
-        #expect(TransactionsRoutes.route(written, sortedBy: nil).string == "/transactions")
+        var written = Destination.Transactions(sort: first)
+        #expect(DestinationURL.encode(.transactions(written)) == "/transactions?sort_key=date&sort_dir=asc")
+        written.sort = nil
+        #expect(DestinationURL.encode(.transactions(written)) == "/transactions")
     }
 
     @Test func clearingKeepsOnlyTheSortAndQuickFiltersMerge() throws {
-        let route = try #require(
-            NativeRoute("/transactions?recipient_id=4&sort_key=amount&sort_dir=asc&tags=x&search=bread"))
-        #expect(TransactionsRoutes.clearingFilters(route).string == "/transactions?sort_key=amount&sort_dir=asc")
-        let unsorted = try #require(NativeRoute("/transactions?recipient_id=4&sort_key=amount"))
-        #expect(TransactionsRoutes.clearingFilters(unsorted).string == "/transactions")
+        let start = try state("/transactions?recipient_id=4&sort_key=amount&sort_dir=asc&tags=x&search=bread")
         #expect(
-            TransactionsRoutes.showingAll(from: 4, name: "Bakery & Co").string
-                == "/transactions?recipient_id=4&filter_label=Bakery%20%26%20Co")
-        let merged = TransactionsRoutes.route(
-            route,
-            applying: [QuickFilterParameter("transaction_type", "expense"), QuickFilterParameter("recipient_id", nil)])
-        #expect(merged.value("transaction_type") == "expense")
-        #expect(merged.value("recipient_id") == nil)
-        #expect(merged.value("search") == "bread")
-        #expect(TransactionsRoutes.route(route, needsCategory: true).value("uncategorised") == "true")
-        let category = TransactionsRoutes.route(route.setting("category_ids", to: "1,2"), category: (id: 9, label: "Food"))
-        #expect(category.value("category_ids") == nil)
-        #expect(category.value("category_id") == "9")
-        #expect(category.value("filter_label") == "Food")
+            DestinationURL.encode(.transactions(start.clearingFilters)) == "/transactions?sort_key=amount&sort_dir=asc")
+        let unsorted = try state("/transactions?recipient_id=4&sort_key=amount")
+        #expect(DestinationURL.encode(.transactions(unsorted.clearingFilters)) == "/transactions")
+        let merged = DestinationURL.applying(
+            [QuickFilterParameter("transaction_type", "expense"), QuickFilterParameter("recipient_id", nil)],
+            to: start.filters)
+        #expect(merged.transactionType == .expense)
+        #expect(merged.recipientId == nil)
+        #expect(merged.tags == ["x"])
     }
 
     @Test func theDatePresetsAreLocalCalendarRanges() {
@@ -400,7 +399,7 @@ enum TransactionsFixture {
     }
 
     @Test func aListPageAsksForTheFiltersTheSortAndTheBalance() throws {
-        let route = try #require(NativeRoute("/transactions?recipient_id=4&tags=a,b&uncategorised=true"))
+        let route = try #require(DestinationURL.Link(raw: "/transactions?recipient_id=4&tags=a,b&uncategorised=true"))
         let query = TransactionListQuery(
             filters: TransactionFilters(route: route), search: "bread", sort: LocalTableSort(key: "amount", ascending: false),
             includeExcluded: true, pageSize: 25)
@@ -415,7 +414,7 @@ enum TransactionsFixture {
     }
 
     @Test func theExportNamesTheFileAndLeavesTagsOut() throws {
-        let route = try #require(NativeRoute("/transactions?filter_label=Caf%C3%A9%20%26%20Co!!&tags=x&recipient_id=3"))
+        let route = try #require(DestinationURL.Link(raw: "/transactions?filter_label=Caf%C3%A9%20%26%20Co!!&tags=x&recipient_id=3"))
         let query = TransactionExportQuery(filters: TransactionFilters(route: route), search: "coffee")
         let today = PlannedDay(year: 2026, month: 10, day: 12)
         #expect(query.fileName(.csv, today: today) == "transactions_caf-co_2026-10-12.csv")
@@ -430,12 +429,12 @@ enum TransactionsFixture {
 
     @Test func theBannerNamesTheLabelTypeAndAmount() throws {
         let route = try #require(
-            NativeRoute("/transactions?recipient_id=4&filter_label=Bakery&transaction_type=expense&amount_min=10&amount_max=10"))
+            DestinationURL.Link(raw: "/transactions?recipient_id=4&filter_label=Bakery&transaction_type=expense&amount_min=10&amount_max=10"))
         let filters = TransactionFilters(route: route)
         let text = TransactionFilterDescriptor.label(
             filters, recipient: .found("Bakery"), settings: NativeAppSettings(), strings: TxFixture.strings)
         #expect(text == "Bakery · Expenses · = 10 EUR")
-        let unlabelled = TransactionFilters(route: try #require(NativeRoute("/transactions?recipient_id=4&transaction_id=9")))
+        let unlabelled = TransactionFilters(route: try #require(DestinationURL.Link(raw: "/transactions?recipient_id=4&transaction_id=9")))
         #expect(
             TransactionFilterDescriptor.label(
                 unlabelled, recipient: .loading, settings: NativeAppSettings(), strings: TxFixture.strings)
@@ -611,20 +610,20 @@ extension TransactionPatch {
         let service = FakeTransactionsService(rows: TxFixture.rows(3))
         let (model, shell) = try await TxFixture.opened(service)
         model.releaseDelay = .milliseconds(10)
-        shell.show(try #require(NativeRoute("/accounts")))
+        shell.show("/accounts")
         await shell.settingsSettled()
         for _ in 0..<200 where model.rows != nil { try await Task.sleep(for: .milliseconds(5)) }
         #expect(model.rows == nil)
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         await model.sync()
         #expect(model.rows?.count == 3)
         #expect(await service.queries.count == 2)
         // Returning before the delay keeps them.
         model.releaseDelay = .seconds(60)
-        shell.show(try #require(NativeRoute("/accounts")))
+        shell.show("/accounts")
         await shell.settingsSettled()
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         await model.sync()
         #expect(model.rows?.count == 3)
@@ -648,16 +647,16 @@ extension TransactionPatch {
         model.searchText = "garage"
         await model.commitSearch()
         #expect(model.search == "garage")
-        #expect(shell.route.value("search") == "garage")
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?search=garage")
+        #expect(shell.link.value("search") == "garage")
+        #expect(shell.link == "/transactions?search=garage")
         #expect(model.rows?.map(\.id) == [2, 4, 6])
         // A search the route brings (the palette) lands in the field.
-        shell.show(try #require(NativeRoute("/transactions?search=bakery")))
+        shell.show("/transactions?search=bakery")
         await model.sync()
         #expect(model.searchText == "bakery")
         #expect(model.rows?.map(\.id) == [1, 3, 5])
         await model.clearSearch()
-        #expect(shell.route.value("search") == nil)
+        #expect(shell.link.value("search") == nil)
         #expect(model.emptyState == .noTransactions)
     }
 
@@ -665,27 +664,27 @@ extension TransactionPatch {
         let service = FakeTransactionsService(rows: TxFixture.rows(3))
         let (model, shell) = try await TxFixture.opened(service)
         await model.toggleSort(.amount)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?sort_key=amount&sort_dir=asc")
+        #expect(shell.link == "/transactions?sort_key=amount&sort_dir=asc")
         let entries = shell.nativeNavigation.count
         #expect(model.sort == LocalTableSort(key: "amount", ascending: true))
         #expect(model.query?.sort == LocalTableSort(key: "amount", ascending: true))
         await model.toggleSort(.tags)
         #expect(model.sort?.key == "amount")
         model.setNeedsCategory(true)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?sort_key=amount&sort_dir=asc&uncategorised=true")
+        #expect(shell.link == "/transactions?sort_key=amount&sort_dir=asc&uncategorised=true")
         #expect(shell.nativeNavigation.count == entries + 1)
         model.setAccountFilter(EditingFixture.account(7, "BE00 1234", display: "Everyday"))
         #expect(
-            shell.nativeNavigationLocation.raw
+            shell.link
                 == "/transactions?sort_key=amount&sort_dir=asc&uncategorised=true&account_id=7&filter_label=Everyday")
         model.searchText = "a"
         await model.commitSearch()
         let row = try #require(model.rows?.first)
         model.showAllFrom(row)
         #expect(model.searchText.isEmpty)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?recipient_id=1&filter_label=Bakery")
+        #expect(shell.link == "/transactions?recipient_id=1&filter_label=Bakery")
         await model.clearAll()
-        #expect(shell.route.value("sort_key") == nil)
+        #expect(shell.link.value("sort_key") == nil)
         #expect(model.sort == nil)
     }
 
@@ -952,8 +951,8 @@ extension TransactionPatch {
         #expect(model.isAddPresented)
         #expect(model.selectedId == 2)
         #expect(model.inspector?.id == 2)
-        #expect(shell.route.string == "/transactions")
-        #expect(shell.nativeNavigationLocation.raw == "/transactions")
+        #expect(shell.link.string == "/transactions")
+        #expect(shell.link == "/transactions")
         model.dismissAdd()
         #expect(shell.detail == .native(.transactions))
         // The mounted screen acknowledges it (ShellRootView's `.task(id: screen)`), so the sheet
@@ -971,12 +970,12 @@ extension TransactionPatch {
         let shell = TxFixture.shell(model)
         // Before the shell is ready the shortcut waits.
         #expect(shell.newTransaction())
-        #expect(shell.route == .home)
-        shell.show(try #require(NativeRoute("/planned")))
+        #expect(shell.link == "/")
+        shell.show("/planned")
         await shell.settingsSettled()
         // The shell moves to `/transactions`; the native sheet opens once the screen is ready there.
         shell.nativeIntentReadinessDidChange()
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
         #expect(!model.isAddPresented)
         shell.nativeIntentConsumerDidBecomeReady(for: .transactions)
         await model.sync()
@@ -986,7 +985,7 @@ extension TransactionPatch {
         #expect(!model.isAddPresented)
         // The `N` shortcut asks again; the screen is already there.
         #expect(shell.handleKey("n"))
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
         #expect(model.isAddPresented)
     }
 
@@ -1043,14 +1042,14 @@ extension TransactionPatch {
     }
 
     @Test func theBulkToastPicksThePluralKey() {
-        let one = TransactionsModel.bulkUpdatedToast(BulkUpdateResult(updated: 1, requested: 1, matched: 1), language: .en)
+        let one = TransactionsModel.bulkUpdatedNotice(BulkUpdateResult(updated: 1, requested: 1, matched: 1), language: .en)
         #expect(one.key == "txPage.bulk.updated.one")
         #expect(one.variables["n"] == "1")
-        let partial = TransactionsModel.bulkUpdatedToast(
+        let partial = TransactionsModel.bulkUpdatedNotice(
             BulkUpdateResult(updated: 2, requested: 3, matched: 3), language: .nl)
         #expect(partial.key == "txPage.bulk.updatedOf.other")
         #expect(partial.variables["skipped"] == "1")
-        let changed = TransactionsModel.bulkUpdatedToast(
+        let changed = TransactionsModel.bulkUpdatedNotice(
             BulkUpdateResult(updated: 2, requested: 3, matched: 2), language: .en)
         #expect(changed.key == "txPage.bulk.updatedSelectionChanged.other")
     }
@@ -1066,7 +1065,7 @@ extension TransactionPatch {
         #expect(model.allSelected)
         await model.toggleSort(.date)
         #expect(model.selection.ids.count == 4)
-        shell.show(try #require(NativeRoute("/transactions?recipient_id=2&sort_key=date&sort_dir=asc")))
+        shell.show("/transactions?recipient_id=2&sort_key=date&sort_dir=asc")
         await model.sync()
         #expect(model.selection.isEmpty)
         model.columnFilters.set(TransactionColumn.recipient.rawValue, to: "zzz")

@@ -45,7 +45,7 @@ enum ReportKind: String, Sendable, CaseIterable {
     var separator: String { self == .financial ? "\n" : "\n<div class=\"page-break\"></div>\n" }
 
     /// The renderer of a section id, when this report type has one.
-    func renderer(_ id: String) -> ((JSValue?, ReportContext) -> String)? {
+    func renderer(_ id: String) -> ((WireValue?, ReportContext) -> String)? {
         switch (self, id) {
         case (.financial, "executiveSummary"): return ReportFinancialSections.executiveSummary
         case (.financial, "cashflowTrend"): return ReportFinancialSections.cashflowTrend
@@ -97,7 +97,7 @@ struct ReportDocument: Equatable, Sendable {
 
     /// `renderReportSections(type, sections, data, context)`: the body of a report from data
     /// already fetched.
-    static func body(_ kind: ReportKind, sections: [String], data: JSValue?, context: ReportContext) -> String {
+    static func body(_ kind: ReportKind, sections: [String], data: WireValue?, context: ReportContext) -> String {
         let selected = selectedSections(kind, sections).compactMap { kind.renderer($0) }
         if selected.isEmpty { return noSections }
         return selected.map { $0(data, context) }.joined(separator: kind.separator)
@@ -109,11 +109,11 @@ struct ReportDocument: Equatable, Sendable {
         case .yearToDate:
             return "Year to Date (\(context.zone.parts(at: ReportFinancialSections.instant(milliseconds: context.nowMs)).year))"
         case .rolling(let months):
-            return "Last \(JavaScriptNumber.text(months)) month\(months == 1 ? "" : "s")"
+            return "Last \(NumberText.text(months)) month\(months == 1 ? "" : "s")"
         case .custom(let from, let to):
             return "\(ReportFormat.shortDateUTC(from)) – \(ReportFormat.shortDateUTC(to))"
         case .year(let year):
-            return JavaScriptNumber.text(year)
+            return NumberText.text(year)
         case .allTime:
             return "All time"
         }
@@ -139,7 +139,7 @@ struct ReportDocument: Equatable, Sendable {
         }
         func space() -> Bool {
             let start = index
-            while index < scalars.count, JavaScriptWhitespace.contains(scalars[index]) { index += 1 }
+            while index < scalars.count, TextWhitespace.contains(scalars[index]) { index += 1 }
             return index > start
         }
         func percent() -> Bool {
@@ -183,11 +183,11 @@ struct ReportDocument: Equatable, Sendable {
 
     /// `buildThemeCss(tokens)`: the `:root` block. A token that is not an HSL triple is left
     /// out, so nothing but a colour reaches the style sheet.
-    static func themeCSS(_ theme: JSValue?) -> String {
+    static func themeCSS(_ theme: WireValue?) -> String {
         let dark = theme["mode"] == .string("dark")
         let resolved = (theme?.objectValue?.entries ?? []).compactMap { key, value -> String? in
             guard key != "mode", case .string(let text) = value else { return nil }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             return isHSLComponents(trimmed) ? "  \(cssVariable(key)): \(trimmed);" : nil
         }
         let defaults = defaultPalette(dark: dark).map { "  \(cssVariable($0.0)): \($0.1);" }
@@ -195,7 +195,7 @@ struct ReportDocument: Equatable, Sendable {
     }
 
     /// `buildFooterTemplate(theme)`: the footer the print engine repeats on every page.
-    static func footerTemplate(_ theme: JSValue?) -> String {
+    static func footerTemplate(_ theme: WireValue?) -> String {
         func color(_ key: String, _ fallback: String) -> String { theme[key].isTruthy ? "hsl(\(theme[key].s))" : fallback }
         let primary = color("primary", "#5b7fa6")
         let muted = color("muted", "#8a939f")
@@ -233,7 +233,7 @@ struct ReportDocument: Equatable, Sendable {
         var kind: ReportKind
         var context: ReportContext
         /// The theme tokens of the request body.
-        var theme: JSValue?
+        var theme: WireValue?
         /// The instant the report is generated at.
         var generatedAtMs: Int
         /// When the newest price was stored, as ISO 8601 text.
@@ -270,7 +270,7 @@ struct ReportDocument: Equatable, Sendable {
             if let time = XLSXWorkbook.isoTime(pricesAsOf), time.isFinite {
                 text = ReportFormat.longDate(time, zone: zone, weekday: false)
                 let age = ((generated - time) / 86_400_000).rounded(.down)
-                if age > 1 { text += " (\(JavaScriptNumber.text(age)) days old)" }
+                if age > 1 { text += " (\(NumberText.text(age)) days old)" }
             }
             pricesRow = metaRow("Prices as of", escape(text))
         } else if request.kind != .financial {

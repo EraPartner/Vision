@@ -188,7 +188,7 @@ public struct ImportPreviewGroup: Decodable, Equatable, Sendable {
         case rows
     }
 
-    /// The group's identity on the page (`groupKey`): the recipient id, else the unresolved
+    /// The group's identity on the screen (`groupKey`): the recipient id, else the unresolved
     /// name and the first row's memo.
     public var key: String {
         if let recipientId { return String(recipientId.rawValue) }
@@ -249,7 +249,7 @@ public struct ImportPreview: Decodable, Equatable, Sendable {
     }
 }
 
-/// `POST /api/import/batches/:id/commit` (`ImportCsvResultSchema`): the counts the toasts and
+/// `POST /api/import/batches/:id/commit` (`ImportCsvResultSchema`): the counts the notices and
 /// the receipt show.
 public struct ImportCommitResult: Decodable, Equatable, Sendable {
     public let imported: Int
@@ -485,14 +485,14 @@ public enum ImportReviewNavigation: Equatable, Sendable {
 @MainActor
 @Observable
 public final class ImportReviewModel {
-    /// The route of the new-accounts toast's action.
+    /// The route of the new-accounts notice's action.
     public nonisolated static let accountsRoute = "/accounts"
-    /// How long the new-accounts toast stays (10 s).
+    /// How long the new-accounts notice stays (10 s).
     public nonisolated static let newAccountsDuration: Duration = .seconds(10)
 
     public private(set) var batchId: ImportBatchID?
     public private(set) var preview: ImportPreview?
-    /// The preview failed to load; the page shows the error state with Retry.
+    /// The preview failed to load; the screen shows the error state with Retry.
     public private(set) var error: APIError?
     public private(set) var isFetching = false
     /// `useAccounts({ active: "all" })`; `nil` until loaded.
@@ -523,18 +523,18 @@ public final class ImportReviewModel {
     @ObservationIgnored public var onHistoryChanged: @MainActor () -> Void = {}
 
     @ObservationIgnored private let service: any ImportReviewService
-    @ObservationIgnored private let toasts: ImportNoticeCenter
+    @ObservationIgnored private let importNotices: ImportNoticeCenter
     @ObservationIgnored private var loading: (batchId: ImportBatchID, task: Task<Void, Never>)?
 
-    public init(service: any ImportReviewService, pickers: any PickerDataService, toasts: ImportNoticeCenter) {
+    public init(service: any ImportReviewService, pickers: any PickerDataService, importNotices: ImportNoticeCenter) {
         self.service = service
         self.pickers = PickerDataModel(service: pickers)
-        self.toasts = toasts
+        self.importNotices = importNotices
     }
 
     // MARK: Lifecycle
 
-    /// The page showed for a batch: the preview, the accounts and the picker lists load.
+    /// The screen showed for a batch: the preview, the accounts and the picker lists load.
     /// Another batch starts from a clean page.
     public func appear(batchId rawBatchId: ImportBatchNumericID) async {
         let batchId = ImportBatchID(numeric: rawBatchId)
@@ -553,7 +553,7 @@ public final class ImportReviewModel {
         }
     }
 
-    /// The page went away: its local state resets like an unmounted page; the preview stays
+    /// The screen went away: its local state resets like an unmounted page; the preview stays
     /// cached for the next visit.
     public func disappear() {
         groupStates = [:]
@@ -718,7 +718,7 @@ public final class ImportReviewModel {
     // MARK: Payee
 
     /// A payee pick (or No payee): one override per staged row, then the preview again. A
-    /// failure toasts and drops the group's local state.
+    /// failure notices and drops the group's local state.
     public func setRecipient(
         _ recipientId: RecipientID?, name: String?, for group: ImportPreviewGroup, strings: any Localizing
     ) async
@@ -739,7 +739,7 @@ public final class ImportReviewModel {
             }
             update(group) { $0.recipientSaving = false }
         } catch {
-            toasts.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
             groupStates[group.key] = nil
         }
     }
@@ -768,7 +768,7 @@ public final class ImportReviewModel {
                 }
             }
         } catch {
-            toasts.post(
+            importNotices.post(
                 .error, "importReview.toast.categoryOverrideFailed", detail: ImportErrorText.text(error, strings: strings))
             groupStates[group.key] = nil
             return
@@ -780,7 +780,7 @@ public final class ImportReviewModel {
                     try await service.setRecipientDefaultCategory(recipientId: recipientId, categoryId: categoryId)
                 }
             } catch {
-                toasts.post(
+                importNotices.post(
                     .error, "importReview.toast.persistDefaultFailed", detail: ImportErrorText.text(error, strings: strings))
             }
         }
@@ -803,7 +803,7 @@ public final class ImportReviewModel {
         isDiscardConfirmationPresented = false
     }
 
-    /// Discard import: the staged rows go, Import history refreshes and the page returns to
+    /// Discard import: the staged rows go, Import history refreshes and the screen returns to
     /// `/import` (replacing this entry).
     public func confirmDiscard(strings: any Localizing) async {
         guard isDiscardConfirmationPresented, let batchId else { return }
@@ -812,18 +812,18 @@ public final class ImportReviewModel {
         defer { isDiscarding = false }
         do {
             try await service.discardImportBatch(batchId: batchId)
-            toasts.post(.success, "importReview.toast.discarded")
+            importNotices.post(.success, "importReview.toast.discarded")
             onHistoryChanged()
             forget(batchId)
             navigationRequest = .replace(ImportRoutes.path)
         } catch {
-            toasts.post(.error, "importReview.toast.discardFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.discardFailed", detail: ImportErrorText.text(error, strings: strings))
         }
     }
 
     // MARK: Commit
 
-    /// Import {n} rows: the batch commits; the toasts follow (counts, planned payments paid,
+    /// Import {n} rows: the batch commits; the notices follow (counts, planned payments paid,
     /// new accounts with Review accounts), and `/import` shows the receipt.
     public func commit(strings: any Localizing) async {
         guard let batchId, !isCommitting, !isDiscarding else { return }
@@ -836,17 +836,17 @@ public final class ImportReviewModel {
             await editTail?.value
             guard editFailures.isEmpty else { throw APIError.invalidRequest(strings.t(.importReviewEditsFailed)) }
             let result = try await service.commitImportBatch(batchId: batchId)
-            toasts.post(
+            importNotices.post(
                 .success, "importReview.toast.success",
                 [
                     "imported": String(result.imported), "duplicates": String(result.duplicates),
                     "errors": String(result.errors),
                 ])
             if let linked = result.autoLinkedCount, linked > 0 {
-                toasts.post(.success, "importReview.toast.autoLinked", ["n": String(linked)])
+                importNotices.post(.success, "importReview.toast.autoLinked", ["n": String(linked)])
             }
             if newAccounts > 0 {
-                toasts.post(
+                importNotices.post(
                     .success, "importReview.toast.newAccounts", ["n": String(newAccounts)],
                     action: ImportNoticeCenter.Action(
                         titleKey: "importReview.toast.reviewAccounts", route: Self.accountsRoute,
@@ -865,7 +865,7 @@ public final class ImportReviewModel {
             forget(batchId)
             navigationRequest = .replace(ImportRoutes.path)
         } catch {
-            toasts.post(.error, "importReview.toast.commitFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.commitFailed", detail: ImportErrorText.text(error, strings: strings))
         }
     }
 

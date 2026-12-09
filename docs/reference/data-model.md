@@ -2,8 +2,8 @@
 title: Data Model Reference
 type: reference
 status: active
-date: 2026-11-05
-updated: 2026-11-05
+date: 2026-12-09
+updated: 2026-12-09
 last_modified: 2026-11-05
 tags:
   [
@@ -850,6 +850,22 @@ from current assignments. See [[docs/adr/231-remove-audit-history|ADR-231]].
 **Indexes:** `idx_rmp_active_priority` (partial, `is_active = true`), `idx_rmp_recipient`
 
 **Related:** [[docs/features/import|Import Feature]], migration `0015_recipient_match_patterns`
+
+---
+
+### recipient_pattern_reviews
+
+The native app's one-time review of stored match patterns after its regex engine moved from
+JavaScriptCore to Swift `Regex` (migration `0004_recipient_pattern_reviews`,
+[[docs/adr/279-recipient-pattern-review-table|ADR-279]]). A pattern without a row has not been
+checked yet. The flag lives in its own table so that recording it does not fire the patterns'
+`updated_at` trigger. The TypeScript backend does not read it.
+
+| Column         | Type        | Constraints                                                  | Description                                                                                         |
+| -------------- | ----------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `pattern_id`   | INTEGER     | PRIMARY KEY, FK → recipient_match_patterns ON DELETE CASCADE | The checked pattern                                                                                 |
+| `needs_review` | BOOLEAN     | NOT NULL                                                     | 1 when the pattern no longer compiles, or misses a raw name it assigned in a past import, in Swift |
+| `checked_at`   | TIMESTAMPTZ | NOT NULL, DEFAULT NOW()                                      | When the backend checked the pattern or the user last edited its definition                        |
 
 ---
 

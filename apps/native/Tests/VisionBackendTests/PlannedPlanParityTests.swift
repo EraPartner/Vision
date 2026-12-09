@@ -14,41 +14,41 @@ import Testing
     private struct UnknownOperation: Error { let name: String }
 
     /// The thrown message the recorder stores as the answer.
-    private static func failure(_ error: any Error) -> JSValue {
+    private static func failure(_ error: any Error) -> WireValue {
         if let thrown = error as? CalendarDaysError { return .string(thrown.message) }
         if let thrown = error as? BackendHTTPError { return .string(thrown.message) }
         return .string("\(error)")
     }
 
-    private static func like(_ object: JSObject?, _ cluster: String, _ currency: String, _ amount: String, _ date: String) -> (
-        cluster: JSValue?, currency: JSValue?, amount: JSValue?, date: JSValue?
+    private static func like(_ object: WireObject?, _ cluster: String, _ currency: String, _ amount: String, _ date: String) -> (
+        cluster: WireValue?, currency: WireValue?, amount: WireValue?, date: WireValue?
     ) {
-        func field(_ key: String) -> JSValue? {
+        func field(_ key: String) -> WireValue? {
             guard let value = object?[key], value != .null else { return nil }
             return value
         }
         return (field(cluster), field(currency), field(amount), field(date))
     }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         func text(_ index: Int) -> String? {
             guard op.count > index, case .string(let value) = op[index] else { return nil }
             return value
         }
-        func integer(_ index: Int) -> Int { Int(op[index].javaScriptNumber) }
+        func integer(_ index: Int) -> Int { Int(op[index].wireNumber) }
         let name = op.first?.stringValue ?? ""
         do {
             switch name {
             case "step":
                 guard let step = Recurrence.parseStep(op[safe: 1]) else { return .null }
-                return .object(JSObject([
+                return .object(WireObject([
                     ("unit", .string(step.unit == .day ? "day" : "month")),
                     ("amount", .number(step.amount)),
                 ]))
             case "valid":
                 return .bool(Recurrence.isValidPattern(op[safe: 1]))
             case "next":
-                return try Recurrence.nextOccurrenceYmd(text(1) ?? "", text(2)).map(JSValue.string) ?? .null
+                return try Recurrence.nextOccurrenceYmd(text(1) ?? "", text(2)).map(WireValue.string) ?? .null
             case "fastForward":
                 return .string(
                     try Recurrence.fastForward(text(1) ?? "", text(2), text(3) ?? ""))
@@ -84,7 +84,7 @@ import Testing
                         loanStartDate: config?["loan_start_date"],
                         loanPaymentDay: config?["loan_payment_day"]))
                 let data = try JSONEncoder().encode(answer.json)
-                guard let parsed = JSValue.parse(data) else { throw UnknownOperation(name: name) }
+                guard let parsed = WireValue.parse(data) else { throw UnknownOperation(name: name) }
                 return parsed
             default:
                 throw UnknownOperation(name: name)

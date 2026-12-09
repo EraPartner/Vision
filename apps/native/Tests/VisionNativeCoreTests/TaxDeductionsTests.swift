@@ -213,8 +213,8 @@ private actor DeductionFixtureService: TaxDeductionsService {
 private actor DeductionStorage {
     var value: String?
     init(value: String? = nil) { self.value = value }
-    func read(_ key: String) -> String? { value }
-    func write(_ key: String, _ value: String) { self.value = value }
+    func read(_ key: NativeShellState.TextField) -> String? { value }
+    func write(_ key: NativeShellState.TextField, _ value: String) { self.value = value }
 }
 
 private actor DeductionTransport: APITransport {

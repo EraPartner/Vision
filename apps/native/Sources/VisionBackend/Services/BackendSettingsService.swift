@@ -38,8 +38,8 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     public func saveNativeSetting(_ key: SettingKey, value: TaxValue, expected: TaxValue) async throws
         -> NativeSettingsRecord
     {
-        let valueJSON = try Self.jsValue(value)
-        let baseline = SettingsArea.Expectation(try Self.jsValue(expected))
+        let valueJSON = try Self.toWireValue(value)
+        let baseline = SettingsArea.Expectation(try Self.toWireValue(expected))
             ?? SettingsArea.Expectation.absent
         return try await database.run { session -> NativeSettingsRecord in
             do {
@@ -74,7 +74,7 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     /// The recipients the settings screens offer (`GET /api/recipients?limit=1000`).
     public func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] {
         let filters = RecipientsArea.ListFilters(
-            limit: JavaScriptInteger(value: 1000), offset: JavaScriptInteger(value: 0), name: nil,
+            limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0), name: nil,
             search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil, active: true,
             uncategorized: false)
         return try await database.run { session in
@@ -87,7 +87,7 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     }
 
     /// Runs `body` and maps the envelope taxonomy's failures into the typed one.
-    private static func call(_ body: () throws -> JSValue) throws -> JSObject {
+    private static func call(_ body: () throws -> WireValue) throws -> WireObject {
         do {
             let value = try body()
             guard let object = value.objectValue else {
@@ -102,18 +102,18 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     /// A settings value as the screens hold it: the JS text the area stores, decoded as the
     /// exact-decimal tax JSON.
     /// The listed settings' objects, each value as a tax value.
-    static func taxValues(_ object: JSObject) throws -> [String: TaxValue] {
+    static func taxValues(_ object: WireObject) throws -> [String: TaxValue] {
         var values: [String: TaxValue] = [:]
         for (key, value) in object.entries { values[key] = try Self.taxValue(value) }
         return values
     }
 
-    static func taxValue(_ value: JSValue) throws -> TaxValue {
+    static func taxValue(_ value: WireValue) throws -> TaxValue {
         try JSONDecoder().decode(TaxValue.self, from: Data(value.jsonText.utf8))
     }
 
     /// A screen's tax value as the area stores it.
-    static func jsValue(_ value: TaxValue) throws -> JSValue {
-        JSValue(value)
+    static func toWireValue(_ value: TaxValue) throws -> WireValue {
+        WireValue(value)
     }
 }

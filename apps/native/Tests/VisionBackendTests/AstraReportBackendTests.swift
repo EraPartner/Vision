@@ -76,14 +76,14 @@ import VisionNativeCore
     /// Findings 5 and 34: euro thresholds and the (euro) manual adjustments scale into the
     /// dashboard currency, so the estimate is the euro estimate converted, not a new tax.
     @Test func portfolioTaxEstimatesFollowTheEuroThresholds() throws {
-        func dashboard(_ currency: String, gain: Double) throws -> JSValue {
-            let investment = JSObject([
+        func dashboard(_ currency: String, gain: Double) throws -> WireValue {
+            let investment = WireObject([
                 ("id", .number(1)), ("name", .string("Fund")), ("assetClass", .string("stock")),
                 ("currency", .string("EUR")), ("realizedGain", .number(gain)), ("currentValue", .number(0)),
                 ("transactions", .array([])),
             ])
-            let adjustments = JSValue.object(
-                JSObject([("2026:1", .object(JSObject([("taxes", .number(0)), ("fees", .number(120))])))]))
+            let adjustments = WireValue.object(
+                WireObject([("2026:1", .object(WireObject([("taxes", .number(0)), ("fees", .number(120))])))]))
             return try PortfolioTaxDashboard.build(
                 summaries: [investment], year: 2026, currency: currency, totalPIT: 0, filingStatus: "single",
                 hasProfile: true, adjustments: adjustments, classifications: nil
@@ -95,8 +95,8 @@ import VisionNativeCore
                 }
             }
         }
-        func figure(_ value: JSValue, _ group: String, _ key: String) -> Double {
-            value.objectValue?[group]?.objectValue?[key]?.javaScriptNumber ?? .nan
+        func figure(_ value: WireValue, _ group: String, _ key: String) -> Double {
+            value.objectValue?[group]?.objectValue?[key]?.wireNumber ?? .nan
         }
         // Below the exemption in euros stays untaxed in yen.
         #expect(figure(try dashboard("EUR", gain: 5000), "estimates", "cgtEstimate") == 0)
@@ -131,7 +131,7 @@ import VisionNativeCore
         let result = try PortfolioProjection.run(
             .init(horizonMonths: 12, paths: 100, seed: "astra"), summary: summary, snapshots: snapshots,
             today: "2026-01-01")
-        let annual = result["historicalAnnualReturn"]?.javaScriptNumber ?? .nan
+        let annual = result["historicalAnnualReturn"]?.wireNumber ?? .nan
         #expect(abs(annual - 0.1) < 0.002)
     }
 
@@ -164,11 +164,11 @@ import VisionNativeCore
 
     /// Finding 37: a pair quoted in another crypto asset has no currency, so it gets no quote.
     @Test func binancePairsAreLabelledByTheirQuote() {
-        let payload = JSValue.array([
-            .object(JSObject([("symbol", .string("ETHBTC")), ("price", .string("0.05"))])),
-            .object(JSObject([("symbol", .string("ETHEUR")), ("price", .string("3000"))])),
-            .object(JSObject([("symbol", .string("ETHUSDC")), ("price", .string("3300"))])),
-            .object(JSObject([("symbol", .string("ETHGBP")), ("price", .string("2600"))])),
+        let payload = WireValue.array([
+            .object(WireObject([("symbol", .string("ETHBTC")), ("price", .string("0.05"))])),
+            .object(WireObject([("symbol", .string("ETHEUR")), ("price", .string("3000"))])),
+            .object(WireObject([("symbol", .string("ETHUSDC")), ("price", .string("3300"))])),
+            .object(WireObject([("symbol", .string("ETHGBP")), ("price", .string("2600"))])),
         ])
         let quotes = PriceProviders.binanceQuotes(payload, ids: ["ETHBTC", "ETHEUR", "ETHUSDC", "ETHGBP"])
         #expect(quotes.map(\.symbol) == ["ETHEUR", "ETHUSDC", "ETHGBP"])
@@ -177,10 +177,10 @@ import VisionNativeCore
 
     /// Finding 62: a row without a date is dropped, not dated 1 January 1970.
     @Test func customHistoryRowsNeedADate() {
-        let data = JSValue.array([
-            .object(JSObject([("timestamp_ms", .null), ("price", .number(125))])),
-            .object(JSObject([("timestamp_ms", .string(" ")), ("price", .number(126))])),
-            .object(JSObject([("timestamp_ms", .number(1_767_225_600_000)), ("price", .number(130))])),
+        let data = WireValue.array([
+            .object(WireObject([("timestamp_ms", .null), ("price", .number(125))])),
+            .object(WireObject([("timestamp_ms", .string(" ")), ("price", .number(126))])),
+            .object(WireObject([("timestamp_ms", .number(1_767_225_600_000)), ("price", .number(130))])),
         ])
         let points = PriceProviders.customPoints(
             data, .init(historyURL: "https://example.com", historyPath: "", timestampPath: "timestamp_ms", pricePath: "price"))
@@ -217,17 +217,17 @@ import VisionNativeCore
         ])
         try await database.run { session in
             // 55: the reserved name is a 400 with its reason.
-            #expect(Self.status { _ = try RecipientsArea.create(session, JSObject([("name", .string("system"))])) } == 400)
+            #expect(Self.status { _ = try RecipientsArea.create(session, WireObject([("name", .string("system"))])) } == 400)
             // 14: a stale category refuses the payee and leaves none behind.
             #expect(
                 Self.status {
                     _ = try RecipientsArea.create(
-                        session, JSObject([("name", .string("Fresh")), ("default_category_id", .number(987_654))]))
+                        session, WireObject([("name", .string("Fresh")), ("default_category_id", .number(987_654))]))
                 } == 400)
             #expect(try session.row("SELECT id FROM recipients WHERE normalized_name = 'FRESH'") == nil)
             // 53: adding an existing payee does not overwrite its note.
             let result = try RecipientsArea.create(
-                session, JSObject([("name", .string("Seeded")), ("notes", .string("Replaced"))]))
+                session, WireObject([("name", .string("Seeded")), ("notes", .string("Replaced"))]))
             #expect(result.status == 200)
             #expect(try session.row("SELECT notes FROM recipients WHERE id = 1")?.text("notes") == "Keep me")
         }
@@ -268,7 +268,7 @@ import VisionNativeCore
         try await database.run { session in
             func create(_ name: String) throws -> CategoryID {
                 let result = try CategoriesArea.createNode(
-                    session, try CategoriesArea.nodeCreateBody(JSObject([("name", .string(name))])))
+                    session, try CategoriesArea.nodeCreateBody(WireObject([("name", .string(name))])))
                 guard case .object(let node) = result.data, case .int(let id)? = node["id"] else {
                     throw BackendHTTPError.notFound("no node id")
                 }
@@ -282,7 +282,7 @@ import VisionNativeCore
                 Self.status {
                     _ = try CategoriesArea.updateNode(
                         session, id: other, segment: "\(other.rawValue)",
-                        try CategoriesArea.nodeUpdateBody(JSObject([("name", .string("Alpha"))])))
+                        try CategoriesArea.nodeUpdateBody(WireObject([("name", .string("Alpha"))])))
                 } == 409)
         }
     }
@@ -354,7 +354,7 @@ import VisionNativeCore
         let gross = try PortfolioProjection.run(input, summary: summary, snapshots: snapshots, today: "2026-01-01")
         summary.totalUnrealizedGain = 0
         let remaining = try PortfolioProjection.run(input, summary: summary, snapshots: snapshots, today: "2026-01-01")
-        #expect(gross["probBelowInvested"]?.javaScriptNumber == 1)
-        #expect(remaining["probBelowInvested"]?.javaScriptNumber == 0)
+        #expect(gross["probBelowInvested"]?.wireNumber == 1)
+        #expect(remaining["probBelowInvested"]?.wireNumber == 0)
     }
 }

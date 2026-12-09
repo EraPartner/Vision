@@ -10,16 +10,16 @@ struct ResearchScreenView: View {
     @State private var visible = false
 
     private var visitKey: String {
-        shell.route.string + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
     }
 
     var body: some View {
         content
             .task(id: visitKey) {
-                let route = shell.route
-                guard route.path == screen.path else { return }
+                let destination = shell.destination
+                guard destination.screen == screen else { return }
                 screens.configure(settings: shell.settings)
-                await screens.didAppear(route: route)
+                await screens.didAppear(destination)
             }
             .onAppear {
                 visible = true
@@ -35,7 +35,7 @@ struct ResearchScreenView: View {
                 visible = false
                 connectivity.stop()
                 guard !shell.isTemporarilyCovered(screen.path) else { return }
-                screens.didDisappear(route: NativeRoute(path: screen.path))
+                screens.didDisappear(screen: screen)
                 if screen == .researchMarketLookup { shell.removeLeaveGuard(id: screen.path) }
             }
     }

@@ -44,7 +44,7 @@ enum ExchangeRatesArea {
 
     /// The list body and whether any currency's latest rate predates today.
     struct Listed: Sendable {
-        let body: JSValue
+        let body: WireValue
         let isStale: Bool
     }
 
@@ -55,7 +55,7 @@ enum ExchangeRatesArea {
             SELECT currency_code, rate_to_eur, rate_date, fetched_at FROM exchange_rates \
             WHERE is_latest = 1 ORDER BY currency_code ASC
             """)
-        var rates: [JSValue] = []
+        var rates: [WireValue] = []
         var oldestDate: String?
         var lastFetched: Instant?
         for row in rows {
@@ -65,9 +65,9 @@ enum ExchangeRatesArea {
             if fetched.date.timeIntervalSince1970 > 0, lastFetched.map({ fetched > $0 }) ?? true { lastFetched = fetched }
             rates.append(
                 .object(
-                    JSObject([
+                    WireObject([
                         ("currency", .string(try row.text("currency_code"))),
-                        ("rate_to_eur", .number(JavaScriptNumber.fromString(try row.text("rate_to_eur")))),
+                        ("rate_to_eur", .number(NumberText.fromString(try row.text("rate_to_eur")))),
                         ("rate_date", .string(date)),
                         ("fetched_at", .string(fetched.text)),
                     ])))
@@ -76,7 +76,7 @@ enum ExchangeRatesArea {
         // currencies leaves mixed dates (Astra report 4, finding 13). Swift only: the
         // TypeScript checks the first currency alphabetically.
         let isStale = oldestDate.map { $0 < session.today() } ?? true
-        let body = JSObject([
+        let body = WireObject([
             ("total_rates", .int(rates.count)),
             ("rates", .array(rates)),
             ("source", .string(rates.isEmpty ? "fallback" : "database")),
@@ -101,7 +101,7 @@ enum ExchangeRatesArea {
             recordProvider(
                 session, "open.er-api", succeeded: erApiRates != nil, error: "open.er-api fetch returned no rates")
             guard ecbRates != nil || erApiRates != nil else { return false }
-            var fresh = erApiRates ?? JSObject()
+            var fresh = erApiRates ?? WireObject()
             for (currency, rate) in ecbRates?.entries ?? [] { fresh[currency] = rate }
             return save(session, fresh)
         }
@@ -109,7 +109,7 @@ enum ExchangeRatesArea {
     }
 
     /// `fetchFromEcb`: the daily feed, 5 seconds at most.
-    static func fetchEcb(_ fetcher: any ProviderFetching) async -> JSObject? {
+    static func fetchEcb(_ fetcher: any ProviderFetching) async -> WireObject? {
         guard let url = URL(string: ecbLatest),
             let response = try? await fetcher.get(url, timeout: 5), response.ok
         else { return nil }
@@ -118,13 +118,13 @@ enum ExchangeRatesArea {
 
     /// `fetchFromErApi`: `result` must be "success" and `rates` a plain object; each finite
     /// numeric quote in range but EUR is inverted.
-    static func fetchErApi(_ fetcher: any ProviderFetching) async -> JSObject? {
+    static func fetchErApi(_ fetcher: any ProviderFetching) async -> WireObject? {
         guard let url = URL(string: erApiLatest),
             let response = try? await fetcher.get(url, timeout: 5), response.ok,
-            let data = JSValue.parse(response.body)?.objectValue,
+            let data = WireValue.parse(response.body)?.objectValue,
             data["result"] == .string("success"), let quotes = data["rates"]?.objectValue
         else { return nil }
-        var rates = JSObject([("EUR", .number(1))])
+        var rates = WireObject([("EUR", .number(1))])
         for (currency, quote) in quotes.entries where currency != "EUR" && currency != "__proto__" {
             guard case .number(let eurToX) = quote, eurToX.isFinite, eurToX > 0.0001, eurToX < 100_000 else {
                 continue
@@ -141,9 +141,9 @@ enum ExchangeRatesArea {
 
     /// `parseEcbXml`: every `<Cube currency=… rate=…/>` in document order, EUR→X inverted to
     /// X→EUR when the quote is in range; nil without one.
-    static func parseEcbXml(_ text: String) -> JSObject? {
+    static func parseEcbXml(_ text: String) -> WireObject? {
         guard let cubePattern else { return nil }
-        var rates = JSObject([("EUR", .number(1))])
+        var rates = WireObject([("EUR", .number(1))])
         let source = text as NSString
         for match in cubePattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
             let currency = source.substring(with: match.range(at: 1))
@@ -179,11 +179,11 @@ enum ExchangeRatesArea {
     /// and upsert each rate dated today as the latest. A failure rolls back and is only logged;
     /// the answer is whether a rate was stored.
     @discardableResult
-    static func save(_ session: BackendSession, _ rates: JSObject) -> Bool {
+    static func save(_ session: BackendSession, _ rates: WireObject) -> Bool {
         let entries = rates.entries.filter { $0.0 != "EUR" }
         guard !entries.isEmpty else { return false }
         let today = session.today()
-        let codes = JSValue.array(entries.map { .string($0.0) }).jsonText
+        let codes = WireValue.array(entries.map { .string($0.0) }).jsonText
         let stored: Void? = try? session.transaction {
             _ = try session.rows(
                 """
@@ -199,7 +199,7 @@ enum ExchangeRatesArea {
                     ON CONFLICT (currency_code, rate_date) DO UPDATE SET rate_to_eur = excluded.rate_to_eur, \
                     is_latest = 1, fetched_at = now(), updated_at = now()
                     """,
-                    [.text(currency), .text(SQLArguments.javaScriptText(value)), .text(today)])
+                    [.text(currency), .text(SQLArguments.wireText(value)), .text(today)])
             }
         }
         return stored != nil
@@ -254,8 +254,8 @@ extension ExchangeRatesArea {
 
     /// `parseEcbHistoricalXml`: each day block of an ECB history document split into its
     /// rate table, a later block of the same day overwriting the earlier one in place.
-    static func parseEcbHistoricalXml(_ text: String) -> JSObject {
-        var byDate = JSObject()
+    static func parseEcbHistoricalXml(_ text: String) -> WireObject {
+        var byDate = WireObject()
         guard let historicalBlockPattern, let historicalTimePattern else { return byDate }
         let source = text as NSString
         for match in historicalBlockPattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
@@ -274,7 +274,7 @@ extension ExchangeRatesArea {
     /// `normalizeDateInput`: the leading 'YYYY-MM-DD' of a stringy day; nil when absent or
     /// unparseable. A `Date` (the pg driver's DATE shape) cannot arrive over JSON; the
     /// SQLite driver's text days are the shape this backend reads.
-    static func normalizeDateInput(_ value: JSValue) -> String? {
+    static func normalizeDateInput(_ value: WireValue) -> String? {
         guard case .string(let text) = value else { return nil }
         let bytes = Array(text.utf8)
         guard bytes.count >= 10,
@@ -288,17 +288,17 @@ extension ExchangeRatesArea {
     /// walking back at most `maxLookbackDays` calendar days. A date whose parts are not
     /// numbers throws `RateHistoryError.invalidDate`, as `epochMsToUtcYmd` throws on the
     /// NaN instant Bun's `toISOString` refuses.
-    static func rateOnOrBefore(_ byDate: JSObject, currency: String, date: String, maxLookbackDays: Int = 7) throws -> Double? {
+    static func rateOnOrBefore(_ byDate: WireObject, currency: String, date: String, maxLookbackDays: Int = 7) throws -> Double? {
         if byDate.isEmpty { return nil }
         let parts = date.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         var ts = utcFromParts(
-            year: parts.count > 0 ? JavaScriptNumber.fromString(parts[0]) : .nan,
-            monthIndex: parts.count > 1 ? JavaScriptNumber.fromString(parts[1]) - 1 : .nan,
-            day: parts.count > 2 ? JavaScriptNumber.fromString(parts[2]) : .nan)
+            year: parts.count > 0 ? NumberText.fromString(parts[0]) : .nan,
+            monthIndex: parts.count > 1 ? NumberText.fromString(parts[1]) - 1 : .nan,
+            day: parts.count > 2 ? NumberText.fromString(parts[2]) : .nan)
         for _ in 0...maxLookbackDays {
             guard ts.isFinite else { throw RateHistoryError.invalidDate }
             if case .object(let rates)? = byDate[utcYmd(ms: ts)], let rate = rates[currency] {
-                return rate.javaScriptNumber
+                return rate.wireNumber
             }
             ts -= 86_400_000
         }
@@ -308,18 +308,18 @@ extension ExchangeRatesArea {
     /// `buildHistoricalRateIndex`: stored `exchange_rates` rows grouped per currency,
     /// date-ascending, the currencies in first-seen order. An unparseable rate throws, as
     /// `toDecimal` does; an absent or nullish rate reads as zero.
-    static func buildHistoricalRateIndex(_ rows: [JSObject]) throws -> HistoricalRateIndex {
+    static func buildHistoricalRateIndex(_ rows: [WireObject]) throws -> HistoricalRateIndex {
         var order: [String] = []
         var byCurrency: [String: [HistoricalRatePoint]] = [:]
         for row in rows {
-            let currency = JavaScriptWhitespace.trim(row["currency_code"]?.stringValue ?? "").uppercased()
+            let currency = TextWhitespace.trim(row["currency_code"]?.stringValue ?? "").uppercased()
             let date = row["rate_date"].flatMap(normalizeDateInput)
             let rate: Double
             switch row["rate_to_eur"] {
             case .number(let value)?: rate = value
-            case .string(let text)?: rate = text.isEmpty ? 0 : try DecimalJS(text).toNumber
+            case .string(let text)?: rate = text.isEmpty ? 0 : try PrecisionDecimal(text).toNumber
             case .null?, nil: rate = 0
-            case .some(let other): rate = try DecimalJS(other.javaScriptString).toNumber
+            case .some(let other): rate = try PrecisionDecimal(other.wireString).toNumber
             }
             guard !currency.isEmpty, let date, rate.isFinite else { continue }
             if byCurrency[currency] == nil { order.append(currency) }

@@ -32,18 +32,18 @@ struct NormalizedSource: Equatable, Sendable {
     /// `parseOptionalNumber`: nullish and the empty string are absent; `Number(text)` otherwise.
     private static func optionalNumber(_ text: String?, _ field: String) throws -> Double? {
         guard let text, !text.isEmpty else { return nil }
-        let parsed = JavaScriptNumber.fromString(text)
+        let parsed = NumberText.fromString(text)
         if parsed.isNaN { throw TransactionPayloadError(message: "\(field) must be a valid number") }
         return parsed
     }
 
     /// `roundMoney(value, places)`: half-even at `places` decimals, back to a double.
-    private static func roundMoney(_ value: DecimalJS, _ places: Int) -> Double {
+    private static func roundMoney(_ value: PrecisionDecimal, _ places: Int) -> Double {
         value.toDecimalPlaces(places, .halfEven).toNumber
     }
 
     private static func roundMoney(_ value: Double, _ places: Int) throws -> Double {
-        roundMoney(try DecimalJS(value), places)
+        roundMoney(try PrecisionDecimal(value), places)
     }
 
     /// `normalizeBuySellMath`: any two of amount, units and price give the third; the three
@@ -63,17 +63,17 @@ struct NormalizedSource: Equatable, Sendable {
         var nextAmount = amount
         var nextUnits = units
         var nextPrice = pricePerUnit
-        func decimal(_ value: Double?) throws -> DecimalJS {
+        func decimal(_ value: Double?) throws -> PrecisionDecimal {
             guard let value else { return .zero }
-            return try DecimalJS(value)
+            return try PrecisionDecimal(value)
         }
         if nextAmount == nil { nextAmount = roundMoney(try decimal(nextUnits).times(try decimal(nextPrice)), 4) }
         if nextUnits == nil { nextUnits = roundMoney(try decimal(nextAmount).dividedBy(try decimal(nextPrice)), 8) }
         if nextPrice == nil { nextPrice = roundMoney(try decimal(nextAmount).dividedBy(try decimal(nextUnits)), 6) }
         let expectedAmount = roundMoney(try decimal(nextUnits).times(try decimal(nextPrice)), 4)
         let comparableAmount = roundMoney(try decimal(nextAmount), 4)
-        let difference = try DecimalJS(expectedAmount).minus(try DecimalJS(comparableAmount)).abs
-        if difference.gt(try DecimalJS("0.01")) {
+        let difference = try PrecisionDecimal(expectedAmount).minus(try PrecisionDecimal(comparableAmount)).abs
+        if difference.gt(try PrecisionDecimal("0.01")) {
             throw TransactionPayloadError(message: "amount must equal units * price_per_unit for buy/sell transactions")
         }
         return (comparableAmount, roundMoney(try decimal(nextUnits), 8), roundMoney(try decimal(nextPrice), 6))
@@ -126,13 +126,13 @@ struct NormalizedSource: Equatable, Sendable {
 
         kind = row.kind
         day = row.day
-        self.amount = normalized.amount.map(SQLArguments.javaScriptText)
-        self.units = normalized.units.map(SQLArguments.javaScriptText)
-        self.pricePerUnit = normalized.pricePerUnit.map(SQLArguments.javaScriptText)
-        self.fees = SQLArguments.javaScriptText(normalized.fees)
-        self.taxes = SQLArguments.javaScriptText(normalized.taxes)
+        self.amount = normalized.amount.map(SQLArguments.wireText)
+        self.units = normalized.units.map(SQLArguments.wireText)
+        self.pricePerUnit = normalized.pricePerUnit.map(SQLArguments.wireText)
+        self.fees = SQLArguments.wireText(normalized.fees)
+        self.taxes = SQLArguments.wireText(normalized.taxes)
         currency = row.currency ?? row.investmentCurrency ?? .eur
-        self.fxRateToEUR = fxRateToEUR.map(SQLArguments.javaScriptText)
+        self.fxRateToEUR = fxRateToEUR.map(SQLArguments.wireText)
         dividendAmountConvention =
             row.kind == .dividend && row.customConfig.parsedFormat.map(Self.grossDividendFormats.contains) == true
             ? Self.grossConvention : Self.unknownConvention

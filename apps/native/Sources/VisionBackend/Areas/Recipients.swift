@@ -63,7 +63,8 @@ struct RecipientRow: Equatable, Sendable {
 /// the generated client and stay on Bun.
 ///
 /// Updates, deletes, merges and unmerges call `scheduleRefresh()` (`MaterializedViewRefresher`).
-/// Regex patterns compile and match in JavaScriptCore, Bun's engine (`JavaScriptRegExp`).
+/// Regex patterns are read in JavaScript's dialect and match with Swift `Regex`
+/// (`RecipientPatternRegex`, ADR-277).
 enum RecipientsArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, views: MaterializedViewRefresher
@@ -82,12 +83,12 @@ enum RecipientsArea {
             }
         }
         backend.serve(OpenAPIOperations.CreateRecipient.self) { request in
-            let body = try RecipientsArea.parse(createSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(createSchema, try RequestBody.parseWire(request.body))
             return try await database.run { session in try RecipientsArea.create(session, body) }
         }
         backend.serve(OpenAPIOperations.UpdateRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(updateSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(updateSchema, try RequestBody.parseWire(request.body))
             let result = try await database.run { session in
                 guard let updated = try RecipientsArea.update(session, id, RecipientsArea.changes(body)) else {
                     throw BackendHTTPError.notFound("Recipient not found")
@@ -105,8 +106,8 @@ enum RecipientsArea {
         }
         backend.serve(OpenAPIOperations.MergeRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(mergeSchema, try RequestBody.parseJavaScript(request.body))
-            let aliasIds = (body["alias_ids"].flatMap { value -> [JSValue]? in
+            let body = try RecipientsArea.parse(mergeSchema, try RequestBody.parseWire(request.body))
+            let aliasIds = (body["alias_ids"].flatMap { value -> [WireValue]? in
                 if case .array(let items) = value { return items }
                 return nil
             } ?? []).compactMap { value -> RecipientID? in
@@ -142,7 +143,7 @@ enum RecipientsArea {
         RecipientID(rawValue: try RequestID.pathParameter(request))
     }
 
-    static func parse(_ schema: Zod, _ body: JSValue?) throws -> JSObject {
+    static func parse(_ schema: ValidationSchema, _ body: WireValue?) throws -> WireObject {
         try CategoriesArea.parse(schema, body)
     }
 
@@ -153,17 +154,17 @@ enum RecipientsArea {
     }
 
     /// `requiredString`: absent or `''` is missing, anything else not a string is the type 400.
-    static let requiredString = Zod.transform(.unknown) { value, issues in
+    static let requiredString = ValidationSchema.transform(.unknown) { value, issues in
         guard let value else {
-            issues.append(ZodIssue(message: "Missing required field"))
+            issues.append(ValidationIssue(message: "Missing required field"))
             return nil
         }
         guard case .string(let text) = value else {
-            issues.append(ZodIssue(message: "must be a string"))
+            issues.append(ValidationIssue(message: "must be a string"))
             return nil
         }
         if text.isEmpty {
-            issues.append(ZodIssue(message: "Missing required field", continues: true))
+            issues.append(ValidationIssue(message: "Missing required field", continues: true))
             return nil
         }
         return value
@@ -171,48 +172,48 @@ enum RecipientsArea {
 
     /// `nullableEntityId`: null, or `idSchema()` piped into the brand; a union failure is the
     /// bare `Invalid input`.
-    static let nullableCategoryId = Zod.transform(.unknown) { value, issues in
+    static let nullableCategoryId = ValidationSchema.transform(.unknown) { value, issues in
         guard let value, value != .null else { return value }
         guard let id = RequestID.valid(value) else {
-            issues.append(ZodIssue(message: "Invalid input"))
+            issues.append(ValidationIssue(message: "Invalid input"))
             return nil
         }
         return .number(id)
     }.optional
 
-    static let optionalText = Zod.string.nullable.optional
+    static let optionalText = ValidationSchema.string.nullable.optional
 
-    static let createSchema = Zod.object(
+    static let createSchema = ValidationSchema.object(
         [("name", requiredString), ("default_category_id", nullableCategoryId), ("notes", optionalText)], .strip)
 
-    static let updateSchema = Zod.object(
+    static let updateSchema = ValidationSchema.object(
         [
             ("name", optionalText), ("default_category_id", nullableCategoryId), ("notes", optionalText),
-            ("is_active", Zod.boolean.nullable.optional),
+            ("is_active", ValidationSchema.boolean.nullable.optional),
         ], .strip)
 
     private static let aliasMessage = "Missing required field: alias_ids (array of recipient IDs)"
 
     /// `z.array(recipientIdSchema(), { error }).min(1, error)`.
-    static let mergeSchema = Zod.object(
+    static let mergeSchema = ValidationSchema.object(
         [
             (
                 "alias_ids",
-                Zod.transform(.unknown) { value, issues in
+                ValidationSchema.transform(.unknown) { value, issues in
                     guard case .array(let items)? = value else {
-                        issues.append(ZodIssue(message: aliasMessage))
+                        issues.append(ValidationIssue(message: aliasMessage))
                         return nil
                     }
-                    var output: [JSValue] = []
+                    var output: [WireValue] = []
                     for (index, item) in items.enumerated() {
                         if let id = RequestID.valid(item) {
                             output.append(.number(id))
                         } else {
                             issues.append(
-                                ZodIssue(path: [.index(index)], message: "must be a positive integer", continues: true))
+                                ValidationIssue(path: [.index(index)], message: "must be a positive integer", continues: true))
                         }
                     }
-                    if items.isEmpty { issues.append(ZodIssue(message: aliasMessage, continues: true)) }
+                    if items.isEmpty { issues.append(ValidationIssue(message: aliasMessage, continues: true)) }
                     return issues.isEmpty ? .array(output) : nil
                 }
             )
@@ -221,8 +222,8 @@ enum RecipientsArea {
     // MARK: - GET /api/recipients
 
     struct ListFilters: Sendable {
-        var limit: JavaScriptInteger
-        var offset: JavaScriptInteger
+        var limit: IntegralDouble
+        var offset: IntegralDouble
         var name: String?
         var search: String?
         var sortBy: String?
@@ -420,14 +421,14 @@ enum RecipientsArea {
     }
 
     /// The wire-parsed object as the typed input.
-    static func createInput(_ body: JSObject) -> CreateInput {
-        func category(_ value: JSValue?) -> CategoryID?? {
+    static func createInput(_ body: WireObject) -> CreateInput {
+        func category(_ value: WireValue?) -> CategoryID?? {
             guard let value, value != .null, case .number(let number) = value, let raw = Int(exactly: number) else {
                 return value == nil ? nil : .some(nil)
             }
             return .some(CategoryID(rawValue: raw))
         }
-        func notes(_ value: JSValue?) -> String?? {
+        func notes(_ value: WireValue?) -> String?? {
             guard let value else { return nil }
             return value == .null ? .some(nil) : .some(value.stringValue)
         }
@@ -438,7 +439,7 @@ enum RecipientsArea {
     }
 
     /// The wire-parsed object, as the routes read it (the parity path).
-    static func create(_ session: BackendSession, _ body: JSObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ body: WireObject) throws -> HandlerResult {
         try create(session, createInput(body))
     }
 
@@ -447,7 +448,7 @@ enum RecipientsArea {
     /// an empty category or note filled, never overwritten (finding 53).
     static func create(_ session: BackendSession, _ input: CreateInput) throws -> HandlerResult {
         let name = input.name
-        let upperName = JavaScriptWhitespace.trim(name.uppercased())
+        let upperName = TextWhitespace.trim(name.uppercased())
         let normalized = RecipientText.normalizeForMatching(name)
         try assertNotSystem(name)
         let category = input.defaultCategoryId
@@ -474,7 +475,7 @@ enum RecipientsArea {
                 if let category, let category, recipient.defaultCategoryId == nil {
                     changes.append(("default_category_id", category.sqlValue))
                 }
-                if let notes, let notes, JavaScriptWhitespace.trim(recipient.notes ?? "").isEmpty {
+                if let notes, let notes, TextWhitespace.trim(recipient.notes ?? "").isEmpty {
                     changes.append(("notes", .text(notes)))
                 }
             }
@@ -508,7 +509,7 @@ enum RecipientsArea {
         }
     }
 
-    static func sqlValue(_ value: JSValue) -> SQLValue {
+    static func sqlValue(_ value: WireValue) -> SQLValue {
         switch value {
         case .null: return .null
         case .bool(let flag): return .integer(flag ? 1 : 0)
@@ -545,7 +546,7 @@ enum RecipientsArea {
         var changes: [(String, SQLValue)] = []
         if let name = patch.name {
             try assertNotSystem(name)
-            changes.append(("name", .text(JavaScriptWhitespace.trim(name.uppercased()))))
+            changes.append(("name", .text(TextWhitespace.trim(name.uppercased()))))
             changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
         }
         if let category = patch.defaultCategoryId {
@@ -556,11 +557,11 @@ enum RecipientsArea {
         return changes
     }
 
-    static func changes(_ body: JSObject) throws -> [(String, SQLValue)] {
+    static func changes(_ body: WireObject) throws -> [(String, SQLValue)] {
         var changes: [(String, SQLValue)] = []
         if case .string(let name)? = body["name"] {
             try assertNotSystem(name)
-            changes.append(("name", .text(JavaScriptWhitespace.trim(name.uppercased()))))
+            changes.append(("name", .text(TextWhitespace.trim(name.uppercased()))))
             changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
         }
         if let category = body["default_category_id"] { changes.append(("default_category_id", sqlValue(category))) }

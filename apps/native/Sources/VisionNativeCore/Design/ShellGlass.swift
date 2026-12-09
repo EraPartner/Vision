@@ -21,7 +21,7 @@ public struct ShellGlass: Equatable, Sendable {
     public let icon: HSLColor
     public let foreground: HSLColor
     /// `--background` over the behind-window material of the detail column: enough to keep
-    /// the page colour, little enough that the desktop glows through like Electron's
+    /// the screen colour, little enough that the desktop glows through like Electron's
     /// vibrancy behind the translucent page.
     public let detailTint: HSLColor
     public let detailTintOpacity: Double

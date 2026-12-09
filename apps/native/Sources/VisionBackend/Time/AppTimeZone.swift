@@ -1,23 +1,23 @@
 import Foundation
 
-/// A calendar-day helper refused its input (`TypeError` and `RangeError` in the ported
-/// TypeScript).
+/// A calendar-day helper refused its input: malformed day text, or a day outside the
+/// epoch-millisecond range.
 struct CalendarDaysError: Error, Equatable, Sendable {
     let message: String
 }
 
-/// Calendar-day math over `YYYY-MM-DD` text and day numbers, plus the JavaScript-epoch
-/// compatibility codec (ADR-276): `utc` (`Date.UTC`) and `utcDay(epochMilliseconds:)`
-/// produce the epoch-millisecond numbers the market/research corpus wires record, bounded by
-/// the JavaScript `Date` range, and exist only at those edges. Business math uses the
+/// Calendar-day math over `YYYY-MM-DD` text and day numbers, plus the epoch-millisecond codec
+/// (ADR-276, ADR-277): `carriedEpochMilliseconds` and `utcDay(epochMilliseconds:)` produce the
+/// epoch-millisecond numbers the market/research wire contract records, bounded to ±100,000,000
+/// days, and exist only at those edges. Business math uses the
 /// calendar-day helpers (`epochDay`, `adding`, `firstOfMonth`, `carriedDayNumber`), never the
 /// epoch-millisecond form.
 enum CalendarDays {
     static let millisecondsPerDay = 86_400_000
-    /// The largest day number a JavaScript `Date` holds, either side of the epoch — the range
-    /// bound of the epoch-millisecond codec, not of the calendar-day helpers.
+    /// The largest day number the epoch-millisecond codec holds, either side of the epoch; the
+    /// calendar-day helpers have no such bound.
     static let dayLimit = 100_000_000
-    /// A day or instant outside what a JavaScript `Date` holds (its `RangeError`).
+    /// A day or instant outside the epoch-millisecond codec's range.
     static let outOfRange = CalendarDaysError(message: "Invalid Date")
 
     static func floorDivide(_ value: Int, _ divisor: Int) -> Int {
@@ -25,15 +25,17 @@ enum CalendarDays {
         return value % divisor < 0 ? quotient - 1 : quotient
     }
 
-    /// `Date.UTC(year, monthIndex, day, hour, minute, second)`'s calendar: fields past their
+    /// Epoch milliseconds of a UTC wall-clock time with a zero-based month: fields past their
     /// range carry over, and a year from 0 to 99 means 1900 to 1999.
-    static func utc(year: Int, monthIndex: Int, day: Int, hour: Int = 0, minute: Int = 0, second: Int = 0) -> Int {
+    static func carriedEpochMilliseconds(
+        year: Int, monthIndex: Int, day: Int, hour: Int = 0, minute: Int = 0, second: Int = 0
+    ) -> Int {
         let seconds = carriedDayNumber(year: year, monthIndex: monthIndex, day: day) * 86_400
             + hour * 3600 + minute * 60 + second
         return seconds * 1000
     }
 
-    /// The carried civil day `Date.UTC`'s calendar lands on, as a day number since 1970-01-01:
+    /// The carried civil day `carriedEpochMilliseconds` lands on, as a day number since 1970-01-01:
     /// month arithmetic without the epoch-millisecond representation (ADR-276).
     static func carriedDayNumber(year: Int, monthIndex: Int, day: Int) -> Int {
         let fullYear = (0...99).contains(year) ? 1900 + year : year
@@ -157,7 +159,7 @@ struct AppTimeZone: Equatable, Sendable {
     }
 
     private static func utcMilliseconds(_ parts: Parts) -> Int {
-        CalendarDays.utc(
+        CalendarDays.carriedEpochMilliseconds(
             year: parts.year, monthIndex: parts.month - 1, day: parts.day, hour: parts.hour, minute: parts.minute,
             second: parts.second)
     }

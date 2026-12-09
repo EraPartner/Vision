@@ -82,7 +82,7 @@ struct SkeletonBar: View {
 }
 
 /// A cold page load's placeholder in the shape of the first cards (the web pages' skeleton
-/// cards): a hero card over a two-column grid, so the page does not jump from a short spinner to
+/// cards): a hero card over a two-column grid, so the screen does not jump from a short spinner to
 /// its full height. One accessible "loading" element, like Transactions' skeleton.
 struct PageCardsSkeleton: View {
     let loadingLabel: String
@@ -117,7 +117,7 @@ struct PageCardsSkeleton: View {
     }
 }
 
-/// `AdminErrorState`: the page's fallback title over the humanized error.
+/// `AdminErrorState`: the screen's fallback title over the humanized error.
 struct AdminErrorBanner: View {
     let state: AdminErrorState
     let strings: any Localizing
@@ -156,7 +156,7 @@ struct AdminErrorBanner: View {
 }
 
 /// `toast.success` / `toast.error` at the bottom of a screen, with its description line.
-struct NoticeToast: View {
+struct NoticeBanner: View {
     let notice: ScreenNotice?
     let strings: any Localizing
     let clear: (Int) -> Void
@@ -179,7 +179,7 @@ struct NoticeToast: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background { ToastSurface() }
+            .background { NoticeSurface() }
             .foregroundStyle(notice.kind == .success ? theme.foreground : theme.destructive)
             .frame(maxWidth: 520)
             .padding(.bottom, 20)
@@ -206,7 +206,7 @@ struct NativeScrollRestoration {
 }
 
 /// Holds the scroll position outside the view's state. SwiftUI writes the position back on
-/// every scrolled frame; with `@State` each write re-evaluated the page and its content.
+/// every scrolled frame; with `@State` each write re-evaluated the screen and its content.
 @MainActor
 final class AdminScrollPositionBox {
     var value = ScrollPosition(edge: .top)
@@ -219,7 +219,7 @@ struct AdminPage<Content: View>: View {
     private let content: () -> Content
     @Environment(\.visionTheme) var theme
     @State private var positionBox = AdminScrollPositionBox()
-    /// Bumped after a programmatic scroll so the page reads the box once.
+    /// Bumped after a programmatic scroll so the screen reads the box once.
     @State private var restoreTick = 0
     @State private var maximumOffset: CGFloat = 0
     @State private var isRestoring = true
@@ -234,7 +234,7 @@ struct AdminPage<Content: View>: View {
     }
 
     var body: some View {
-        // Read so the restore's `restoreTick` bump re-evaluates the page once and applies the scroll.
+        // Read so the restore's `restoreTick` bump re-evaluates the screen once and applies the scroll.
         let _ = restoreTick
         ScrollView {
             VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
@@ -255,7 +255,7 @@ struct AdminPage<Content: View>: View {
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             max(0, geometry.contentSize.height - geometry.containerSize.height)
         } action: { _, maximum in
-            // Only the restore reads it; a lazy list re-estimating its height must not rebuild the page.
+            // Only the restore reads it; a lazy list re-estimating its height must not rebuild the screen.
             if isRestoring { maximumOffset = maximum }
         }
         .task { await restore() }

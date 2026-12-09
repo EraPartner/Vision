@@ -50,7 +50,7 @@ public final class TableDataEditorModel {
     public private(set) var schema: OpenAPI.DbEditorTableSchema?
     public private(set) var schemaError: APIError?
 
-    /// The page on screen. While another page loads it stays (`placeholderData`).
+    /// The screen on screen. While another page loads it stays (`placeholderData`).
     public private(set) var page: OpenAPI.DbEditorRows?
     public private(set) var rowsError: APIError?
     /// A rows request is in flight (`isFetching`).
@@ -110,7 +110,7 @@ public final class TableDataEditorModel {
     /// The background-query cue: a new page is loading behind the previous one.
     public var isShowingPreviousPage: Bool { isFetching && page != nil && loadedQuery != query }
 
-    /// The page mounted: the schema once, and the rows unless the current page is loaded.
+    /// The screen mounted: the schema once, and the rows unless the current page is loaded.
     public func appear() async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.loadSchema() }
@@ -208,7 +208,7 @@ public final class TableDataEditorModel {
     /// `readonly:<index>:<row JSON>` without a primary key.
     static func rowKey(_ row: [String: JSONValue], primaryKey: [String], index: Int) -> String {
         if !primaryKey.isEmpty {
-            return primaryKey.map { row[$0].map(TableCellValue.jsString) ?? "undefined" }.joined(separator: "\u{1F}")
+            return primaryKey.map { row[$0].map(TableCellValue.coercedText) ?? "undefined" }.joined(separator: "\u{1F}")
         }
         return "readonly:\(index):\(TableCellValue.json(.object(row)))"
     }
@@ -217,7 +217,7 @@ public final class TableDataEditorModel {
     /// row's position.
     public func rowLabel(_ row: Row) -> String {
         guard !primaryKey.isEmpty else { return String(row.index + 1) }
-        return primaryKey.map { "\($0)=\(row.values[$0].map(TableCellValue.jsString) ?? "undefined")" }
+        return primaryKey.map { "\($0)=\(row.values[$0].map(TableCellValue.coercedText) ?? "undefined")" }
             .joined(separator: ", ")
     }
 
@@ -489,7 +489,7 @@ public final class TableDataEditorModel {
     // MARK: Preview and commit
 
     /// Preview SQL (disabled while previewing): the dry run, then the Review dialog, or the
-    /// `dbEditor.previewFailed` toast. The sent list is kept for Commit; an answer that is
+    /// `dbEditor.previewFailed` notice. The sent list is kept for Commit; an answer that is
     /// not a dry run counts as a failed preview.
     public func preview(strings: any Localizing) async {
         guard !isReviewLocked, hasPending else { return }
@@ -518,10 +518,10 @@ public final class TableDataEditorModel {
     public var canCommit: Bool { !isCommitting && previewedChanges != nil && !previewStatements.isEmpty }
 
     /// Commit to database: one transaction with exactly the previewed change list; on
-    /// success the `dbEditor.commitSuccess` toast with the applied count, the dialog closes,
+    /// success the `dbEditor.commitSuccess` notice with the applied count, the dialog closes,
     /// the staged state is discarded and the rows load again; on failure the
-    /// `dbEditor.commitFailed` toast and the dialog stays. When the change list no longer
-    /// matches the preview, the dialog closes and the `dbEditor.previewFailed` toast asks
+    /// `dbEditor.commitFailed` notice and the dialog stays. When the change list no longer
+    /// matches the preview, the dialog closes and the `dbEditor.previewFailed` notice asks
     /// for a new preview; nothing is sent.
     public func commit(strings: any Localizing) async {
         guard canCommit, let sent = previewedChanges else { return }

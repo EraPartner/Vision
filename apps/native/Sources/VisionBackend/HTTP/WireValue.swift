@@ -1,0 +1,572 @@
+public import Foundation
+import VisionNativeCore
+
+/// The wire codec's JSON value (ADR-270, ADR-277): every number a double, and object
+/// properties in the wire contract's order (array-index keys ascending, then insertion order),
+/// so a request decodes to what the recorded corpus sent. Its text (`jsonText`) is the
+/// contract's byte form, which matters where the text is stored or compared (settings
+/// baselines are compared as stored JSON text).
+public indirect enum WireValue: Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case number(Double)
+    case string(String)
+    case array([WireValue])
+    case object(WireObject)
+
+    public static func int(_ value: Int) -> WireValue { .number(Double(value)) }
+}
+
+/// A wire object's properties in the contract's order: array-index keys ascending, then the
+/// other keys in insertion order. Setting an existing key keeps its position.
+public struct WireObject: Equatable, Sendable {
+    private var insertion: [String] = []
+    private var storage: [String: WireValue] = [:]
+
+    public init() {}
+
+    public init(_ pairs: [(String, WireValue)]) {
+        for (key, value) in pairs { self[key] = value }
+    }
+
+    public subscript(key: String) -> WireValue? {
+        get { storage[key] }
+        set {
+            if let newValue {
+                if storage.updateValue(newValue, forKey: key) == nil { insertion.append(key) }
+            } else if storage.removeValue(forKey: key) != nil {
+                insertion.removeAll { $0 == key }
+            }
+        }
+    }
+
+    public var isEmpty: Bool { storage.isEmpty }
+    public var count: Int { storage.count }
+
+    public func has(_ key: String) -> Bool { storage[key] != nil }
+
+    /// `Object.keys`: array indexes (canonical integers below 2^32 − 1) ascending, then the rest.
+    public var keys: [String] {
+        let indexes = insertion.compactMap { key in Self.arrayIndex(key).map { (key, $0) } }
+        guard !indexes.isEmpty else { return insertion }
+        let rest = insertion.filter { Self.arrayIndex($0) == nil }
+        return indexes.sorted { $0.1 < $1.1 }.map(\.0) + rest
+    }
+
+    /// `Object.entries`.
+    public var entries: [(String, WireValue)] { keys.map { ($0, storage[$0] ?? .null) } }
+
+    static func arrayIndex(_ key: String) -> UInt64? {
+        guard let first = key.utf8.first, key.utf8.count <= 10, key.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }) else {
+            return nil
+        }
+        if first == 48, key.utf8.count > 1 { return nil }
+        guard let value = UInt64(key), value < 4_294_967_295 else { return nil }
+        return value
+    }
+
+    public static func == (lhs: WireObject, rhs: WireObject) -> Bool {
+        lhs.storage == rhs.storage && lhs.keys == rhs.keys
+    }
+}
+
+extension WireValue {
+    /// `typeof` refined the way zod names a received value: `null`, `array`, `NaN`.
+    var validationTypeName: String {
+        switch self {
+        case .null: return "null"
+        case .bool: return "boolean"
+        case .number(let value):
+            if value.isNaN { return "NaN" }
+            if value.isInfinite { return value < 0 ? "-Infinity" : "Infinity" }
+            return "number"
+        case .string: return "string"
+        case .array: return "array"
+        case .object: return "object"
+        }
+    }
+
+    var objectValue: WireObject? {
+        if case .object(let object) = self { return object }
+        return nil
+    }
+
+    var arrayValue: [WireValue]? {
+        if case .array(let items) = self { return items }
+        return nil
+    }
+
+    var boolValue: Bool? {
+        if case .bool(let flag) = self { return flag }
+        return nil
+    }
+
+    var stringValue: String? {
+        if case .string(let text) = self { return text }
+        return nil
+    }
+
+    /// The number of a `.number`, nil for anything else (`typeof value === "number"`).
+    var numberValue: Double? {
+        if case .number(let number) = self { return number }
+        return nil
+    }
+
+    /// `Number(value)` (ToNumber).
+    var wireNumber: Double {
+        switch self {
+        case .null: return 0
+        case .bool(let flag): return flag ? 1 : 0
+        case .number(let value): return value
+        case .string(let text): return NumberText.fromString(text)
+        case .array, .object: return NumberText.fromString(wireString)
+        }
+    }
+
+    /// `String(value)` (ToString); `looseString` of `lib/looseString.ts` is the same for JSON.
+    var wireString: String {
+        switch self {
+        case .null: return "null"
+        case .bool(let flag): return flag ? "true" : "false"
+        case .number(let value): return SQLArguments.wireText(value)
+        case .string(let text): return text
+        case .array(let items):
+            return items.map { item in item == .null ? "" : item.wireString }.joined(separator: ",")
+        case .object: return "[object Object]"
+        }
+    }
+
+    /// `JSON.stringify(value)`.
+    public var jsonText: String {
+        var out = ""
+        write(to: &out)
+        return out
+    }
+
+    private func write(to out: inout String) {
+        switch self {
+        case .null: out += "null"
+        case .bool(let flag): out += flag ? "true" : "false"
+        case .number(let value): out += value.isFinite ? SQLArguments.wireText(value) : "null"
+        case .string(let text): WireValue.quote(text, into: &out)
+        case .array(let items):
+            out += "["
+            for (index, item) in items.enumerated() {
+                if index > 0 { out += "," }
+                item.write(to: &out)
+            }
+            out += "]"
+        case .object(let object):
+            out += "{"
+            for (index, (key, value)) in object.entries.enumerated() {
+                if index > 0 { out += "," }
+                WireValue.quote(key, into: &out)
+                out += ":"
+                value.write(to: &out)
+            }
+            out += "}"
+        }
+    }
+
+    /// `QuoteJSONString`.
+    static func quote(_ text: String, into out: inout String) {
+        out += "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default:
+                if scalar.value < 0x20 {
+                    let hex = String(scalar.value, radix: 16)
+                    out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+                } else {
+                    out.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        out += "\""
+    }
+
+    /// `JSON.parse(text)`; nil where JavaScript throws a SyntaxError. A lone surrogate escape
+    /// becomes U+FFFD, which a Swift string cannot avoid.
+    public static func parse(_ text: String) -> WireValue? {
+        var parser = JSONTextParser(Array(text.utf8))
+        return parser.document()
+    }
+
+    public static func parse(_ data: Data) -> WireValue? {
+        var parser = JSONTextParser(Array(data))
+        return parser.document()
+    }
+}
+
+/// A strict JSON parser with `JSON.parse`'s results.
+private struct JSONTextParser {
+    let bytes: [UInt8]
+    var index = 0
+
+    init(_ bytes: [UInt8]) { self.bytes = bytes }
+
+    var current: UInt8? { index < bytes.count ? bytes[index] : nil }
+
+    mutating func skipSpace() {
+        while let byte = current, byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D { index += 1 }
+    }
+
+    mutating func document() -> WireValue? {
+        // A UTF-8 byte order mark is not JSON whitespace; body-parser has already decoded it away.
+        skipSpace()
+        guard let value = value(depth: 0) else { return nil }
+        skipSpace()
+        return index == bytes.count ? value : nil
+    }
+
+    mutating func value(depth: Int) -> WireValue? {
+        guard depth < 4096 else { return nil }
+        skipSpace()
+        guard let byte = current else { return nil }
+        switch byte {
+        case UInt8(ascii: "{"): return object(depth: depth)
+        case UInt8(ascii: "["): return array(depth: depth)
+        case UInt8(ascii: "\""): return string().map(WireValue.string)
+        case UInt8(ascii: "t"): return literal("true", .bool(true))
+        case UInt8(ascii: "f"): return literal("false", .bool(false))
+        case UInt8(ascii: "n"): return literal("null", .null)
+        default: return number()
+        }
+    }
+
+    mutating func literal(_ word: String, _ result: WireValue) -> WireValue? {
+        let utf8 = Array(word.utf8)
+        guard index + utf8.count <= bytes.count, Array(bytes[index..<(index + utf8.count)]) == utf8 else { return nil }
+        index += utf8.count
+        return result
+    }
+
+    mutating func number() -> WireValue? {
+        let start = index
+        func digits() -> Int {
+            var count = 0
+            while let byte = current, byte >= 48, byte <= 57 {
+                index += 1
+                count += 1
+            }
+            return count
+        }
+        if current == UInt8(ascii: "-") { index += 1 }
+        guard let first = current, first >= 48, first <= 57 else { return nil }
+        if first == 48 {
+            index += 1
+        } else {
+            _ = digits()
+        }
+        if current == UInt8(ascii: ".") {
+            index += 1
+            guard digits() > 0 else { return nil }
+        }
+        if current == UInt8(ascii: "e") || current == UInt8(ascii: "E") {
+            index += 1
+            if current == UInt8(ascii: "+") || current == UInt8(ascii: "-") { index += 1 }
+            guard digits() > 0 else { return nil }
+        }
+        let text = String(decoding: bytes[start..<index], as: UTF8.self)
+        guard let value = Double(text) else { return nil }
+        return .number(value)
+    }
+
+    mutating func hex4() -> UInt32? {
+        guard index + 4 <= bytes.count else { return nil }
+        var value: UInt32 = 0
+        for _ in 0..<4 {
+            let byte = bytes[index]
+            let digit: UInt32
+            switch byte {
+            case 48...57: digit = UInt32(byte - 48)
+            case 65...70: digit = UInt32(byte - 55)
+            case 97...102: digit = UInt32(byte - 87)
+            default: return nil
+            }
+            value = value * 16 + digit
+            index += 1
+        }
+        return value
+    }
+
+    mutating func string() -> String? {
+        index += 1
+        var out = String.UnicodeScalarView()
+        var runStart = index
+        func flushRun(_ end: Int, into out: inout String.UnicodeScalarView) -> Bool {
+            guard runStart < end else { return true }
+            guard let run = String(validating: bytes[runStart..<end], as: UTF8.self) else { return false }
+            out.append(contentsOf: run.unicodeScalars)
+            return true
+        }
+        while let byte = current {
+            if byte == UInt8(ascii: "\"") {
+                guard flushRun(index, into: &out) else { return nil }
+                index += 1
+                return String(out)
+            }
+            if byte < 0x20 { return nil }
+            if byte != UInt8(ascii: "\\") {
+                index += 1
+                continue
+            }
+            guard flushRun(index, into: &out) else { return nil }
+            index += 1
+            guard let escape = current else { return nil }
+            index += 1
+            switch escape {
+            case UInt8(ascii: "\""): out.append("\"")
+            case UInt8(ascii: "\\"): out.append("\\")
+            case UInt8(ascii: "/"): out.append("/")
+            case UInt8(ascii: "b"): out.append("\u{08}")
+            case UInt8(ascii: "f"): out.append("\u{0C}")
+            case UInt8(ascii: "n"): out.append("\n")
+            case UInt8(ascii: "r"): out.append("\r")
+            case UInt8(ascii: "t"): out.append("\t")
+            case UInt8(ascii: "u"):
+                guard let unit = hex4() else { return nil }
+                if (0xD800...0xDBFF).contains(unit), current == UInt8(ascii: "\\"), index + 1 < bytes.count,
+                    bytes[index + 1] == UInt8(ascii: "u")
+                {
+                    let save = index
+                    index += 2
+                    if let low = hex4(), (0xDC00...0xDFFF).contains(low) {
+                        let combined = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)
+                        out.append(Unicode.Scalar(combined) ?? "\u{FFFD}")
+                    } else {
+                        index = save
+                        out.append("\u{FFFD}")
+                    }
+                } else {
+                    out.append(Unicode.Scalar(unit) ?? "\u{FFFD}")
+                }
+            default:
+                return nil
+            }
+            runStart = index
+        }
+        return nil
+    }
+
+    mutating func array(depth: Int) -> WireValue? {
+        index += 1
+        var items: [WireValue] = []
+        skipSpace()
+        if current == UInt8(ascii: "]") {
+            index += 1
+            return .array(items)
+        }
+        while true {
+            guard let item = value(depth: depth + 1) else { return nil }
+            items.append(item)
+            skipSpace()
+            switch current {
+            case UInt8(ascii: ","): index += 1
+            case UInt8(ascii: "]"):
+                index += 1
+                return .array(items)
+            default: return nil
+            }
+        }
+    }
+
+    mutating func object(depth: Int) -> WireValue? {
+        index += 1
+        var object = WireObject()
+        skipSpace()
+        if current == UInt8(ascii: "}") {
+            index += 1
+            return .object(object)
+        }
+        while true {
+            skipSpace()
+            guard current == UInt8(ascii: "\""), let key = string() else { return nil }
+            skipSpace()
+            guard current == UInt8(ascii: ":") else { return nil }
+            index += 1
+            guard let item = value(depth: depth + 1) else { return nil }
+            object[key] = item
+            skipSpace()
+            switch current {
+            case UInt8(ascii: ","): index += 1
+            case UInt8(ascii: "}"):
+                index += 1
+                return .object(object)
+            default: return nil
+            }
+        }
+    }
+}
+
+/// Number text: reading a number from request text (surrounding whitespace ignored, `0x`/`0o`/`0b`
+/// radix prefixes, `Infinity`, an empty text reading 0 and anything else not-a-number) and the
+/// fixed-decimal and significant-digit forms in `NumberText.swift`.
+enum NumberText {
+    static func fromString(_ text: String) -> Double {
+        let trimmed = TextWhitespace.trim(text)
+        if trimmed.isEmpty { return 0 }
+        let bytes = Array(trimmed.utf8)
+        if bytes.count > 2, bytes[0] == 48 {
+            let radix: Int?
+            switch bytes[1] {
+            case UInt8(ascii: "x"), UInt8(ascii: "X"): radix = 16
+            case UInt8(ascii: "o"), UInt8(ascii: "O"): radix = 8
+            case UInt8(ascii: "b"), UInt8(ascii: "B"): radix = 2
+            default: radix = nil
+            }
+            if let radix {
+                var value = 0.0
+                for byte in bytes[2...] {
+                    guard let digit = Int(String(UnicodeScalar(byte)), radix: radix) else { return .nan }
+                    value = value * Double(radix) + Double(digit)
+                }
+                return value
+            }
+        }
+        var body = bytes[...]
+        var negative = false
+        if let sign = body.first, sign == UInt8(ascii: "+") || sign == UInt8(ascii: "-") {
+            negative = sign == UInt8(ascii: "-")
+            body = body.dropFirst()
+        }
+        if Array(body) == Array("Infinity".utf8) { return negative ? -.infinity : .infinity }
+        // StrUnsignedDecimalLiteral: digits [. digits] | . digits, then an optional exponent.
+        var position = body.startIndex
+        func digitRun() -> Int {
+            var count = 0
+            while position < body.endIndex, body[position] >= 48, body[position] <= 57 {
+                position += 1
+                count += 1
+            }
+            return count
+        }
+        let whole = digitRun()
+        var fraction = 0
+        if position < body.endIndex, body[position] == UInt8(ascii: ".") {
+            position += 1
+            fraction = digitRun()
+        }
+        guard whole + fraction > 0 else { return .nan }
+        if position < body.endIndex, body[position] == UInt8(ascii: "e") || body[position] == UInt8(ascii: "E") {
+            position += 1
+            if position < body.endIndex, body[position] == UInt8(ascii: "+") || body[position] == UInt8(ascii: "-") {
+                position += 1
+            }
+            guard digitRun() > 0 else { return .nan }
+        }
+        guard position == body.endIndex else { return .nan }
+        var literal = String(decoding: body, as: UTF8.self)
+        if literal.hasPrefix(".") { literal = "0" + literal }
+        if literal.hasSuffix(".") { literal += "0" }
+        literal = literal.replacingOccurrences(of: ".e", with: ".0e").replacingOccurrences(of: ".E", with: ".0E")
+        guard let magnitude = Double(literal) else { return .nan }
+        return negative ? -magnitude : magnitude
+    }
+}
+
+extension WireValue {
+    /// A wire `JSONValue` as the JS-compatibility codecs hold it — the direct crossing for
+    /// typed seams that hand a dynamic value to a codec, with no JSON text round-trip
+    /// (ADR-276). Key order is the dictionary's, which no request parser reads; the byte
+    /// contracts keep the text path.
+    init(_ json: JSONValue) {
+        switch json {
+        case .null: self = .null
+        case .bool(let flag): self = .bool(flag)
+        case .int(let number): self = .number(Double(number))
+        case .double(let number): self = .number(number)
+        case .string(let text): self = .string(text)
+        case .array(let items): self = .array(items.map(WireValue.init))
+        case .object(let fields):
+            var object = WireObject()
+            for (key, value) in fields { object[key] = WireValue(value) }
+            self = .object(object)
+        }
+    }
+
+    /// A screen's tax value as the JS-compatibility codecs hold it — the direct crossing
+    /// with no JSON text round-trip (ADR-276); the number is the closest double, as the
+    /// JSON text path read it.
+    init(_ tax: TaxValue) {
+        switch tax {
+        case .null: self = .null
+        case .bool(let flag): self = .bool(flag)
+        case .number(let decimal): self = .number(NSDecimalNumber(decimal: decimal).doubleValue)
+        case .string(let text): self = .string(text)
+        case .array(let items): self = .array(items.map(WireValue.init))
+        case .object(let fields):
+            var object = WireObject()
+            for (key, value) in fields { object[key] = WireValue(value) }
+            self = .object(object)
+        }
+    }
+
+    /// The value for the envelope's writer: an integral number in `Int` range as an integer,
+    /// so the response text matches `JSON.stringify`.
+    var envelopeValue: JSONValue {
+        switch self {
+        case .null: return .null
+        case .bool(let flag): return .bool(flag)
+        case .number(let value):
+            guard value.isFinite else { return .null }
+            if value.rounded(.towardZero) == value, abs(value) < 9.0e15, let exact = Int(exactly: value) {
+                return .int(exact)
+            }
+            return .double(value)
+        case .string(let text): return .string(text)
+        case .array(let items): return .array(items.map(\.envelopeValue))
+        case .object(let object):
+            return .object(Dictionary(uniqueKeysWithValues: object.entries.map { ($0.0, $0.1.envelopeValue) }))
+        }
+    }
+}
+
+extension WireObject {
+    /// `JSON.stringify` of the object.
+    var jsonText: String { WireValue.object(self).jsonText }
+    /// The object for the envelope's writer.
+    var envelopeValue: JSONValue { WireValue.object(self).envelopeValue }
+}
+
+extension JSONValue {
+    /// A number of either envelope form, nil for anything else.
+    var doubleValue: Double? {
+        switch self {
+        case .int(let number): return Double(number)
+        case .double(let number): return number
+        default: return nil
+        }
+    }
+}
+
+extension RequestBody {
+    /// `req.body` as JavaScript holds it, for routes whose values are stored or compared as
+    /// JSON text: nil without a body, else body-parser's strict `JSON.parse`.
+    static func parseWire(_ data: Data?) throws -> WireValue? {
+        guard let data, !data.isEmpty else { return nil }
+        let first = data.first { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }
+        guard first == UInt8(ascii: "{") || first == UInt8(ascii: "[") else {
+            throw BackendHTTPError.validation(strictViolationMessage(data))
+        }
+        guard let value = WireValue.parse(data) else { throw malformed }
+        return value
+    }
+
+    /// body-parser's strict violation reports the JavaScript engine's own parse error for
+    /// the body with its first non-whitespace character spliced into the message in place of
+    /// the offending token: `JSON Parse error: Unrecognized token '<c>'`.
+    static func strictViolationMessage(_ data: Data) -> String {
+        let text = String(decoding: data, as: UTF8.self)
+        guard let index = text.unicodeScalars.firstIndex(where: { !TextWhitespace.contains($0) })
+        else { return malformed.message }
+        return "JSON Parse error: Unrecognized token '\(text.unicodeScalars[index])'"
+    }
+}

@@ -23,7 +23,9 @@ struct PortfolioScreenView: View {
             screens.editing.configure(settings: shell.settings, strings: shell.strings)
         }
         .task(id: screens.dataRevision) {
-            await screens.model.load(currency: shell.settings.portfolioCurrency, route: shell.route)
+            let view = shell.destination.portfolioView ?? (period: .all, fxNeutral: false)
+            await screens.model.load(
+                currency: shell.settings.portfolioCurrency, period: view.period, fxNeutral: view.fxNeutral)
         }
         .onAppear {
             connectivity.start { screens.model.isOnline = $0 }
@@ -60,6 +62,6 @@ struct PortfolioScreenView: View {
         // Applied after the detail dialog so the editor and its confirmation open over it: in-window
         // dialogs cannot nest inside another dialog's panel.
         .portfolioEditingPresentation(model: screens.editing, shell: shell)
-        .overlay(alignment: .bottom) { PortfolioPriceRefreshToast(model: screens.model, shell: shell) }
+        .overlay(alignment: .bottom) { PortfolioPriceRefreshNotice(model: screens.model, shell: shell) }
     }
 }

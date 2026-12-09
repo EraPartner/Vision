@@ -12,7 +12,7 @@ struct ExemptionAllocation: Equatable, Sendable {
     var total = 0.0
     var applied = 0.0
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("basic", TaxJSON.number(basic)), ("disability", TaxJSON.number(disability)),
             ("dependentSupplements", TaxJSON.number(dependentSupplements)),
@@ -169,7 +169,7 @@ struct MaritalQuotientResult: Equatable, Sendable {
     var cap: Double
     var benefit = 0.0
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         TaxJSON.object([
             ("applied", .bool(applied)), ("transfer", TaxJSON.number(transfer)),
             ("fromPartnerId", fromPartnerID.map { .string($0.rawValue) }),

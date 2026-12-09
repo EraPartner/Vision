@@ -97,9 +97,9 @@ import Testing
     }
 
     /// One recorded scenario, answered by the Swift counterpart of the orchestration.
-    static func evaluate(_ op: [JSValue]) async throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) async throws -> WireValue {
         let seed = (op[1].arrayValue ?? []).map { $0.stringValue ?? "" }
-        let scripted: [String: ScriptedAnswer] = (op[2].objectValue ?? JSObject())
+        let scripted: [String: ScriptedAnswer] = (op[2].objectValue ?? WireObject())
             .entries.reduce(into: [:]) { answers, entry in
                 answers[entry.0] = Self.answer(entry.1)
             }
@@ -113,7 +113,7 @@ import Testing
             wall: { SQLTimestamps.Instant(ms: Int64(clock.now.withLock { $0 })) })
         let fetcher = ScriptedFetcher(answers: scripted)
         let state = BelgianInflationState()
-        let health = Mutex<[[JSValue]]>([])
+        let health = Mutex<[[WireValue]]>([])
         let deps = BelgianInflationService.Deps(
             database: database,
             fetcher: fetcher,
@@ -140,10 +140,10 @@ import Testing
             })
 
         state.clear()
-        var answers: [JSValue] = []
+        var answers: [WireValue] = []
         for call in calls {
-            let record = call.objectValue ?? JSObject()
-            clock.now.withLock { $0 = record["nowMs"]?.javaScriptNumber ?? 0 }
+            let record = call.objectValue ?? WireObject()
+            clock.now.withLock { $0 = record["nowMs"]?.wireNumber ?? 0 }
             clock.policy.withLock { $0 = record["policy"]?.stringValue }
             let givenOptions = record["options"]?.objectValue
             let options = BelgianInflationService.Options(
@@ -155,7 +155,7 @@ import Testing
             let result: BelgianInflationService.Result
             if record["kind"]?.stringValue == "warm" {
                 result = try await BelgianInflationService.warmCache(
-                    allowExternal: record["allowExternal"]?.javaScriptNumber != 0,
+                    allowExternal: record["allowExternal"]?.wireNumber != 0,
                     state: state,
                     deps: deps)
             } else {
@@ -163,14 +163,14 @@ import Testing
             }
             answers.append(
                 .object(
-                    JSObject([
+                    WireObject([
                         ("source", .string(result.source)),
                         (
                             "rates",
                             .array(
-                                result.rates.map { (rate: BelgianInflation.Rate) -> JSValue in
+                                result.rates.map { (rate: BelgianInflation.Rate) -> WireValue in
                                     .object(
-                                        JSObject([
+                                        WireObject([
                                             ("month", .string(rate.month)),
                                             ("monthly_rate", .number(rate.monthlyRate)),
                                         ]))
@@ -179,7 +179,7 @@ import Testing
         }
         fetcher.releaseHeld()
         if let background = state.backgroundRefresh() { await background.value }
-        let ratesRows = try await database.run { session -> [JSValue] in
+        let ratesRows = try await database.run { session -> [WireValue] in
             try session
                 .rows("SELECT month_date, monthly_rate, source FROM belgian_inflation_rates ORDER BY month_date")
                 .map { row in
@@ -191,7 +191,7 @@ import Testing
                 }
         }
         return .object(
-            JSObject([
+            WireObject([
                 ("calls", .array(answers)),
                 ("health", .array(health.withLock { $0 }.map { .array($0) })),
                 ("fetchLog", .array(fetcher.log.map { .string($0) })),
@@ -200,16 +200,16 @@ import Testing
     }
 
     /// One scripted answer, as the corpus encodes it.
-    static func answer(_ value: JSValue) -> ScriptedAnswer {
+    static func answer(_ value: WireValue) -> ScriptedAnswer {
         if value.stringValue == "fail" { return .failure }
         guard let object = value.objectValue else { return .failure }
         if let hold = object["hold"]?.objectValue {
             return .hold(
-                status: Int(hold["status"]?.javaScriptNumber ?? 200),
+                status: Int(hold["status"]?.wireNumber ?? 200),
                 body: hold["body"]?.stringValue ?? "")
         }
         return .response(
-            status: Int(object["status"]?.javaScriptNumber ?? 200),
+            status: Int(object["status"]?.wireNumber ?? 200),
             body: object["body"]?.stringValue ?? "")
     }
 

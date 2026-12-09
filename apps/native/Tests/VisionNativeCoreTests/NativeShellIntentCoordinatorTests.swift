@@ -14,7 +14,7 @@ struct NativeShellIntentCoordinatorTests {
 
     @Test func initialStartupMayWaitForSettingsButReplacementDoesNotCarryAnOldLeavePrompt() throws {
         let session = NativeShellIntentCoordinator()
-        let target = try #require(NativeNavigationLocation("/admin/db"))
+        let target = try #require(DestinationURL.decode("/admin/db"))
         var initial = NativeNavigationHistory()
         #expect(
             initial.request(.push(target), adminMode: nil, hasUnsavedChanges: false)
@@ -24,12 +24,12 @@ struct NativeShellIntentCoordinatorTests {
         var resolved = first.history
         #expect(
             resolved.settingsDidLoad(adminMode: true, hasUnsavedChanges: false) == .committed(target))
-        let next = try #require(NativeNavigationLocation("/transactions"))
+        let next = try #require(DestinationURL.decode("/transactions"))
         #expect(
             resolved.request(.push(next), adminMode: true, hasUnsavedChanges: true) == .blocked(next))
         session.checkpoint(resolved, for: first.lease)
         let second = session.attach(initialHistory: .init())
-        #expect(second.history.location == target && second.history.pending == nil)
+        #expect(second.history.link == target && second.history.pending == nil)
         #expect(second.history.count == 2 && second.history.canGoBack)
     }
 
@@ -81,7 +81,7 @@ struct NativeShellIntentCoordinatorTests {
         let session = NativeShellIntentCoordinator(now: { clock })
         let first = session.attach(initialHistory: .init())
         var history = first.history
-        let target = try #require(NativeNavigationLocation("/transactions?q=a+b&flag&raw=%2f"))
+        let target = try #require(DestinationURL.decode("/transactions?q=a+b&flag&raw=%2f"))
         _ = history.request(.push(target), adminMode: false, hasUnsavedChanges: false)
         _ = history.openSettings(section: "backup", adminMode: false)
         session.checkpoint(history, for: first.lease)
@@ -89,11 +89,11 @@ struct NativeShellIntentCoordinatorTests {
         session.drain(for: first.lease, readiness: ready) { _ in }
         clock.addTimeInterval(31)
         let second = session.attach(initialHistory: .init())
-        #expect(second.history.location.raw == "/transactions?q=a+b&flag=&raw=%2F&settings=backup")
+        #expect(second.history.link == "/transactions?q=a+b&flag=&raw=%2F&settings=backup")
         #expect(second.history.count == 3 && second.history.index == 2)
         var resumed = second.history
         _ = resumed.closeSettings(adminMode: false)
-        #expect(resumed.location == target && resumed.index == 1 && resumed.canGoForward)
+        #expect(resumed.link == target && resumed.index == 1 && resumed.canGoForward)
         session.checkpoint(.init(), for: first.lease)
         #expect(!session.isCurrent(first.lease) && session.isCurrent(second.lease))
         #expect(session.consumeCSV(for: first.lease, consumerReady: true) == nil)
@@ -129,7 +129,7 @@ struct NativeShellIntentCoordinatorTests {
         var clock = Date(timeIntervalSince1970: 1_000)
         let session = NativeShellIntentCoordinator(now: { clock })
         let first = session.attach(initialHistory: .init())
-        let target = try #require(NativeNavigationLocation("/import"))
+        let target = try #require(DestinationURL.decode("/import"))
         session.enqueue(.openCSV(file("blocked.csv")))
         session.drain(for: first.lease, readiness: ready) { _ in }
         var history = first.history
@@ -141,7 +141,7 @@ struct NativeShellIntentCoordinatorTests {
         session.checkpoint(history, for: first.lease)
         clock.addTimeInterval(31)
         let second = session.attach(initialHistory: .init())
-        #expect(second.history.pending == nil && second.history.location == .home)
+        #expect(second.history.pending == nil && second.history.link == NativeNavigationHistory.home)
         var actions: [NativeShellIntentCoordinator.Intent] = []
         session.drain(for: second.lease, readiness: ready) { actions.append($0) }
         #expect(actions == [.navigate(target, replace: false)])

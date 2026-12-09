@@ -43,9 +43,9 @@ public struct PayeeAddDraft: Equatable, Sendable {
     }
 }
 
-/// What the toast's action does.
+/// What the notice's action does.
 enum PayeePendingAction {
-    /// `undoToast`'s Undo of a status flip: the payee and the status it restores.
+    /// `undoNotice`'s Undo of a status flip: the payee and the status it restores.
     case undoStatus(OpenAPI.Recipient, restore: Bool)
     /// Merge's rule suggestion: Create rule on the primary.
     case createRule(primaryId: RecipientID, pattern: String, kind: MatchRuleKind)
@@ -61,14 +61,14 @@ enum PayeePendingAction {
 public final class RecipientsModel {
     /// `QUERY_STALE_TIME_MS.FREQUENT` of `useVirtualRecipients`.
     public static let staleAfter: TimeInterval = 30
-    /// `useAllRecipientsForMerge`'s `staleTime`.
+    /// How long the merge picker's full payee list stays fresh.
     public static let mergeListStaleAfter: TimeInterval = 120
     /// Merge payees loads every payee in pages of 1000.
     public nonisolated static let mergePageSize = 1000
     public static let noticeDuration: Duration = .seconds(4)
-    /// `DEFAULT_UNDO_TTL_MS` of `undoToast`.
+    /// `DEFAULT_UNDO_TTL_MS` of `undoNotice`.
     public static let undoDuration: Duration = .seconds(8)
-    /// The rule suggestion toast's `duration`.
+    /// The rule suggestion notice's `duration`.
     public static let suggestionDuration: Duration = .seconds(10)
 
     /// The loaded payees; `nil` until the first page.
@@ -138,7 +138,7 @@ public final class RecipientsModel {
     /// loads (a fresh one is reused).
     public func appear() async {
         visible = true
-        if let shell { searchText = RecipientsRoutes.search(in: shell.route) }
+        searchText = state?.search ?? ""
         await load()
     }
 
@@ -154,36 +154,36 @@ public final class RecipientsModel {
         merge.isOpen = false
     }
 
-    /// Merge payees' selection blocks leaving the page (`useUnsavedChanges`).
+    /// Merge payees' selection blocks leaving the screen (`useUnsavedChanges`).
     public var leaveGuard: NativeLeaveGuard {
         NativeLeaveGuard(
-            id: RecipientsRoutes.path,
+            id: RecipientsScreen.path,
             hasUnsavedChanges: { [weak self] in self?.merge.hasSelection ?? false },
             discard: { [weak self] in self?.merge.reset() })
     }
 
     // MARK: Route state
 
-    public var showAll: Bool {
-        guard visible, let shell else { return false }
-        return RecipientsRoutes.showAll(in: shell.route)
+    /// The destination's state, read only while shown.
+    private var state: Destination.Recipients? {
+        guard visible, case .recipients(let state)? = shell?.destination else { return nil }
+        return state
     }
 
-    public var uncategorizedOnly: Bool {
-        guard visible, let shell else { return false }
-        return RecipientsRoutes.uncategorized(in: shell.route)
+    private func write(_ change: (inout Destination.Recipients) -> Void) {
+        guard var next = state else { return }
+        change(&next)
+        shell?.replace(with: .recipients(next))
     }
 
-    /// The server search in the URL.
-    public var search: String {
-        guard visible, let shell else { return "" }
-        return RecipientsRoutes.search(in: shell.route)
-    }
+    public var showAll: Bool { state?.showAll ?? false }
 
-    public var sort: LocalTableSort? {
-        guard visible, let shell else { return nil }
-        return RecipientsRoutes.sort(in: shell.route)
-    }
+    public var uncategorizedOnly: Bool { state?.uncategorized ?? false }
+
+    /// The committed server search.
+    public var search: String { state?.search ?? "" }
+
+    public var sort: LocalTableSort? { state?.sort }
 
     /// `appSettings.defaultPageSize`.
     public var pageSize: Int { settings.defaultPageSize > 0 ? settings.defaultPageSize : 50 }
@@ -200,23 +200,23 @@ public final class RecipientsModel {
     /// View menu: Show inactive.
     public func setShowAll(_ on: Bool) async {
         guard visible else { return }
-        shell?.replaceQuery(RecipientsRoutes.showAllParameter, with: on ? "true" : nil)
+        write { $0.showAll = on }
         await load()
     }
 
     /// View menu: Uncategorized only.
     public func setUncategorizedOnly(_ on: Bool) async {
         guard visible else { return }
-        shell?.replaceQuery(RecipientsRoutes.uncategorizedParameter, with: on ? "true" : nil)
+        write { $0.uncategorized = on }
         await load()
     }
 
     /// The debounced search: the gated text goes to the URL, then the first page.
     public func commitSearch() async {
         guard visible else { return }
-        let gated = RecipientsRoutes.gate(searchText)
+        let gated = RecipientsScreen.gate(searchText)
         if gated != search {
-            shell?.replaceQuery(RecipientsRoutes.searchParameter, with: gated.isEmpty ? nil : gated)
+            write { $0.search = gated }
         }
         await load()
     }
@@ -227,8 +227,9 @@ public final class RecipientsModel {
     }
 
     public func setSort(_ next: LocalTableSort?) async {
-        guard visible, let shell else { return }
-        shell.replaceQuery(RecipientsRoutes.writingSort(next, to: shell.route))
+        guard visible else { return }
+        // `handleSortChange`: a sort on an unknown column clears it.
+        write { $0.sort = next.flatMap { RecipientsScreen.sortKeys.contains($0.key) ? $0 : nil } }
         await load()
     }
 
@@ -239,11 +240,13 @@ public final class RecipientsModel {
 
     /// Clear all: the search, the column filters and the sort.
     public func clearAll() async {
-        guard visible, let shell else { return }
+        guard visible else { return }
         searchText = ""
         columnFilters.removeAll()
-        let cleared = RecipientsRoutes.writingSort(nil, to: shell.route.removing(RecipientsRoutes.searchParameter))
-        shell.replaceQuery(cleared)
+        write { state in
+            state.search = ""
+            state.sort = nil
+        }
         await load()
     }
 
@@ -404,7 +407,7 @@ public final class RecipientsModel {
     /// The name link.
     public func openTransactions(_ payee: OpenAPI.Recipient) {
         guard visible else { return }
-        shell?.navigate(to: RecipientsRoutes.transactionsLink(payee))
+        shell?.navigate(to: .transactions(.init(filters: RecipientsScreen.transactionsFilters(payee))))
     }
 
     /// The default category badge's text.
@@ -449,7 +452,7 @@ public final class RecipientsModel {
         await refreshAfterWrite(touchesTransactions: false)
     }
 
-    /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo toast.
+    /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo notice.
     public func toggleStatus(_ payee: OpenAPI.Recipient) async {
         guard !isTogglingStatus else { return }
         let nextActive = !payee.isActive
@@ -709,7 +712,7 @@ public final class RecipientsModel {
         await merge.loadList()
     }
 
-    /// A merge went through: the merged toast, and the rule suggestion's Create rule.
+    /// A merge went through: the merged notice, and the rule suggestion's Create rule.
     func merged(_ result: PayeeMergeResult) async {
         let variables = ["n": String(result.mergedIds.count), "name": result.primary.name]
         if let suggestion = result.suggestion, let kind = MatchRuleKind(rawValue: suggestion.kind) {
@@ -738,9 +741,9 @@ public final class RecipientsModel {
         post(.error, "recipients.mergeFailedTitle", detail: errorText(error))
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
-    /// The toast's action: Undo (also ⌘Z) or Create rule.
+    /// The notice's action: Undo (also ⌘Z) or Create rule.
     public func performPendingAction() async {
         guard let pending = pendingAction else { return }
         pendingAction = nil
@@ -778,7 +781,7 @@ public final class RecipientsModel {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
     }
 
-    /// The label of the toast's action.
+    /// The label of the notice's action.
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return nil }
         switch pendingAction.action {
@@ -794,7 +797,7 @@ public final class RecipientsModel {
         return false
     }
 
-    /// The Undo toast lives as long as its Undo; the rule suggestion 10 s.
+    /// The Undo notice lives as long as its Undo; the rule suggestion 10 s.
     public func duration(of notice: ScreenNotice) -> Duration {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return Self.noticeDuration }
         switch pendingAction.action {
@@ -803,7 +806,7 @@ public final class RecipientsModel {
         }
     }
 
-    /// The toast was dismissed or timed out; its action goes with it.
+    /// The notice was dismissed or timed out; its action goes with it.
     public func clearNotice(_ id: Int) {
         if notice?.id == id { notice = nil }
         if pendingAction?.noticeID == id { pendingAction = nil }

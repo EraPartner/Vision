@@ -1,8 +1,8 @@
 import Foundation
 
 /// The notices that replace their predecessor instead of stacking (`NativeNoticeCenter.publish`'s
-/// `replacementKey`), the native counterpart of Sonner's toast `id`. The raw values are the ids the
-/// web app uses, so a notice published again under the same case updates the toast on screen.
+/// `replacementKey`), the native counterpart of Sonner's notice `id`. The raw values are the ids the
+/// web app uses, so a notice published again under the same case updates the notice on screen.
 public enum NoticeKey: String, CaseIterable, Hashable, Sendable {
     /// The portfolio's "refresh prices" progress and result.
     case portfolioRefreshPrices = "portfolio-refresh-prices"

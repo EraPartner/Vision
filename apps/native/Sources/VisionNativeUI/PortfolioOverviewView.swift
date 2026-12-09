@@ -58,7 +58,7 @@ public struct PortfolioOverviewView: View {
                             Button(strings.t(.portfolioMenuCustomize), systemImage: "square.grid.2x2") { customize = true }
                             Divider()
                             Button(strings.t(.navPortfolioImport), systemImage: "square.and.arrow.down") {
-                                shell.navigate(to: "/portfolio/import")
+                                shell.navigate(to: .portfolioImport)
                             }
                         } label: {
                             Image(systemName: "ellipsis").visionChipChrome()
@@ -116,7 +116,9 @@ public struct PortfolioOverviewView: View {
                 }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: currency.rawValue + shell.route.string + String(shell.settingsRevision)) { await reload() }
+        .task(id: currency.rawValue + DestinationURL.encode(shell.destination) + String(shell.settingsRevision)) {
+            await reload()
+        }
         .visionDialog(isPresented: $customize, metrics: PortfolioWidgetsSheet.metrics) {
             PortfolioWidgetsSheet(
                 definitions: PortfolioWidgetsModel.definitions, visible: model.widgets.isVisible,
@@ -127,7 +129,8 @@ public struct PortfolioOverviewView: View {
     }
 
     private func reload(force: Bool = false) async {
-        await model.load(currency: currency, route: shell.route, force: force)
+        let view = shell.destination.portfolioView ?? (period: .all, fxNeutral: false)
+        await model.load(currency: currency, period: view.period, fxNeutral: view.fxNeutral, force: force)
     }
     /// The web hero (`grid lg:grid-cols-5`): value, period gain and the period segmented
     /// control on the left two fifths, the value chart on the right.
@@ -171,7 +174,7 @@ public struct PortfolioOverviewView: View {
             VisionSegmentedControl(
                 selection: Binding(
                     get: { model.period },
-                    set: { shell.replaceQuery("period", with: $0 == .all ? nil : $0.rawValue) }),
+                    set: { shell.replace(with: shell.destination.withPortfolioView(period: $0)) }),
                 values: PortfolioPeriod.allCases, title: { strings.t("portfolio.period." + $0.rawValue) },
                 size: .sm, compact: true
             )
@@ -471,7 +474,7 @@ public struct PortfolioOverviewView: View {
             description: strings.t(.portfolioAllocationByClass),
             accessory: {
                 // `Button variant="link"` to the rebalance page, in the card header.
-                Button(strings.t(.navRebalance)) { shell.navigate(to: "/portfolio/rebalance") }
+                Button(strings.t(.navRebalance)) { shell.navigate(to: .rebalance(RebalanceDraft.defaults)) }
                     .buttonStyle(.visionLink)
             }
         ) {

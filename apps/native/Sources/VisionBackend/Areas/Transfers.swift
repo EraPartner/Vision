@@ -24,8 +24,8 @@ enum TransfersArea {
     /// `transferPairBodySchema`: two strict ids — `validateId` with its own accept set — and the
     /// schema answers any failure with the one combined message.
     static func pair(_ request: InProcessRequest) throws -> (TransactionID, TransactionID) {
-        let body = try RequestBody.parseJavaScript(request.body)
-        var raw = JSObject()
+        let body = try RequestBody.parseWire(request.body)
+        var raw = WireObject()
         if case .object(let object)? = body {
             raw = object
         }
@@ -82,7 +82,7 @@ enum TransfersArea {
     /// when anything moved inside this transaction — the writer connection is the lock, so the
     /// two reads must agree exactly.
     static func lockGraph(_ session: BackendSession, ids: [Int]) throws -> [Leg] {
-        let idsText = JSValue.array(ids.map { .int($0) }).jsonText
+        let idsText = WireValue.array(ids.map { .int($0) }).jsonText
         let before = try discoverGraph(session, idsText)
         if before.count > 500 {
             throw BackendHTTPError.conflict(
@@ -94,14 +94,14 @@ enum TransfersArea {
             FROM transactions
             WHERE id IN (SELECT value FROM json_each(?))
             ORDER BY id
-            """, [.text(JSValue.array(before.map { .int($0.id) }).jsonText)]).map { try Leg($0) }
+            """, [.text(WireValue.array(before.map { .int($0.id) }).jsonText)]).map { try Leg($0) }
         let after = try discoverGraph(session, idsText)
         func signature(_ legs: [Leg]) -> String {
-            JSValue.array(legs.map {
+            WireValue.array(legs.map {
                 .array([
                     .int($0.id),
                     $0.transferPeerId.map { .int($0) } ?? .null,
-                    $0.transferSource.map { JSValue.string($0) } ?? .null,
+                    $0.transferSource.map { WireValue.string($0) } ?? .null,
                 ])
             }).jsonText
         }
@@ -153,8 +153,8 @@ enum TransfersArea {
             }
 
             // `releaseTransferPeersOf`: a prior counterpart goes back to open, not dismissed.
-            let pairText = JSValue.array([.int(aId.rawValue), .int(bId.rawValue)]).jsonText
-            let lockedText = JSValue.array(legs.map { .int($0.id) }).jsonText
+            let pairText = WireValue.array([.int(aId.rawValue), .int(bId.rawValue)]).jsonText
+            let lockedText = WireValue.array(legs.map { .int($0.id) }).jsonText
             _ = try session.rows(
                 """
                 UPDATE transactions

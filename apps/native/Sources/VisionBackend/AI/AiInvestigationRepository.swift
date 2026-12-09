@@ -26,11 +26,11 @@ enum AiInvestigationRepository {
         var depth: String
         var language: String
         var state: String
-        var scope: JSValue?
-        var plan: JSValue?
-        var checkpoint: JSValue?
-        var result: JSValue?
-        var error: JSValue?
+        var scope: WireValue?
+        var plan: WireValue?
+        var checkpoint: WireValue?
+        var result: WireValue?
+        var error: WireValue?
         var cancelRequestedAt: String?
         var startedAt: String?
         var completedAt: String?
@@ -46,11 +46,11 @@ enum AiInvestigationRepository {
             depth = try row.text("depth")
             language = try row.text("language")
             state = try row.text("state")
-            scope = try row.optionalText("scope").flatMap(JSValue.parse)
-            plan = try row.optionalText("plan").flatMap(JSValue.parse)
-            checkpoint = try row.optionalText("checkpoint").flatMap(JSValue.parse)
-            result = try row.optionalText("result").flatMap(JSValue.parse)
-            error = try row.optionalText("error").flatMap(JSValue.parse)
+            scope = try row.optionalText("scope").flatMap(WireValue.parse)
+            plan = try row.optionalText("plan").flatMap(WireValue.parse)
+            checkpoint = try row.optionalText("checkpoint").flatMap(WireValue.parse)
+            result = try row.optionalText("result").flatMap(WireValue.parse)
+            error = try row.optionalText("error").flatMap(WireValue.parse)
             cancelRequestedAt = try? row.instant("cancelRequestedAt").text
             startedAt = try? row.instant("startedAt").text
             completedAt = try? row.instant("completedAt").text
@@ -62,7 +62,7 @@ enum AiInvestigationRepository {
         /// jsonb text's own key order, the timestamps as the recorder's ISO form.
         var json: JSONValue {
             func text(_ value: String?) -> JSONValue { value.map { JSONValue.string($0) } ?? .null }
-            func stored(_ value: JSValue?) -> JSONValue { value?.envelopeValue ?? .null }
+            func stored(_ value: WireValue?) -> JSONValue { value?.envelopeValue ?? .null }
             var fields: [String: JSONValue] = [:]
             fields["id"] = .string(id)
             fields["conversationId"] = text(conversationId)
@@ -88,7 +88,7 @@ enum AiInvestigationRepository {
 
     /// `field(value, key)`: `value?.[key]` for a stored JSON value of unknown shape — a
     /// primitive has no properties, as optional chaining on a boxed primitive reads none.
-    static func field(_ value: JSValue?, _ key: String) -> JSValue? {
+    static func field(_ value: WireValue?, _ key: String) -> WireValue? {
         guard let value, value != .null else { return nil }
         return value.objectValue?[key]
     }
@@ -98,15 +98,15 @@ enum AiInvestigationRepository {
         var stepId: String  // lint:allow raw-id an investigation step or analysis id, not an entity identifier
         var state: String
         var attempt: Int
-        var result: JSValue?
-        var error: JSValue?
+        var result: WireValue?
+        var error: WireValue?
 
         init(_ row: SQLRow) throws {
             stepId = try row.text("stepId")
             state = try row.text("state")
             attempt = Int(try row.int64("attempt"))
-            result = try row.optionalText("result").flatMap(JSValue.parse)
-            error = try row.optionalText("error").flatMap(JSValue.parse)
+            result = try row.optionalText("result").flatMap(WireValue.parse)
+            error = try row.optionalText("error").flatMap(WireValue.parse)
         }
 
         /// The row's own columns as the `steps` array of a GET answer writes them
@@ -142,15 +142,15 @@ enum AiInvestigationRepository {
     static func stepsJSON(_ rows: [(step: Step, startedAt: String?, completedAt: String?)]) -> JSONValue {
         .array(
             rows.map { entry in
-                var fields = JSObject()
+                var fields = WireObject()
                 fields["stepId"] = .string(entry.step.stepId)
                 fields["state"] = .string(entry.step.state)
                 fields["attempt"] = .int(entry.step.attempt)
                 fields["result"] = entry.step.result ?? .null
                 fields["error"] = entry.step.error ?? .null
-                fields["startedAt"] = entry.startedAt.map(JSValue.string) ?? .null
-                fields["completedAt"] = entry.completedAt.map(JSValue.string) ?? .null
-                return JSValue.object(fields).envelopeValue
+                fields["startedAt"] = entry.startedAt.map(WireValue.string) ?? .null
+                fields["completedAt"] = entry.completedAt.map(WireValue.string) ?? .null
+                return WireValue.object(fields).envelopeValue
             })
     }
 
@@ -196,7 +196,7 @@ enum AiInvestigationRepository {
     }
 
     /// `setPlan`: the plan lands, the job is running; a cancel requested first returns null.
-    static func setPlan(_ session: BackendSession, id: String, plan: JSValue?) throws -> Job? {
+    static func setPlan(_ session: BackendSession, id: String, plan: WireValue?) throws -> Job? {
         try session.row(
             """
             UPDATE ai_investigation_jobs
@@ -209,7 +209,7 @@ enum AiInvestigationRepository {
     }
 
     /// `setWaiting`: the ambiguous job parked with its baseline plan.
-    static func setWaiting(_ session: BackendSession, id: String, plan: JSValue?) throws -> Job? {
+    static func setWaiting(_ session: BackendSession, id: String, plan: WireValue?) throws -> Job? {
         try session.row(
             """
             UPDATE ai_investigation_jobs
@@ -223,7 +223,7 @@ enum AiInvestigationRepository {
     /// `resolveWaiting`: the clarification and the resolved scope land in the envelope, the
     /// plan clears and the job queues again.
     static func resolveWaiting(
-        _ session: BackendSession, id: String, clarification: String, scope: JSValue
+        _ session: BackendSession, id: String, clarification: String, scope: WireValue
     ) throws -> Job? {
         try session.row(
             """
@@ -262,7 +262,7 @@ enum AiInvestigationRepository {
 
     /// `finishStep`: the state flips on the error, the jsonb columns land canonically.
     static func finishStep(
-        _ session: BackendSession, id: String, stepId: String, result: JSValue?, error: JSValue?  // lint:allow raw-id an investigation step or analysis id, not an entity identifier
+        _ session: BackendSession, id: String, stepId: String, result: WireValue?, error: WireValue?  // lint:allow raw-id an investigation step or analysis id, not an entity identifier
     ) throws {
         _ = try session.write(
             """
@@ -289,12 +289,12 @@ enum AiInvestigationRepository {
               started_at = NULL, completed_at = NULL, updated_at = now()
             WHERE job_id = ? AND step_id IN (SELECT value FROM json_each(?)) AND state = 'completed'
             """,
-            [.text(id), .text(JSValue.array(stepIds.map(JSValue.string)).jsonText)])
+            [.text(id), .text(WireValue.array(stepIds.map(WireValue.string)).jsonText)])
     }
 
     /// `finishJob`: the state, the result and the error, all overruled by a cancel request.
     static func finishJob(
-        _ session: BackendSession, id: String, state: String, result: JSValue?, error: JSValue?
+        _ session: BackendSession, id: String, state: String, result: WireValue?, error: WireValue?
     ) throws -> Job? {
         try session.row(
             """
@@ -319,7 +319,7 @@ enum AiInvestigationRepository {
 
     /// `setProviderResult`: the synthesized answer checkpoints into the job; a cancelled
     /// job loses the write.
-    static func setProviderResult(_ session: BackendSession, id: String, result: JSValue) throws -> Bool {
+    static func setProviderResult(_ session: BackendSession, id: String, result: WireValue) throws -> Bool {
         try session.row(
             """
             UPDATE ai_investigation_jobs

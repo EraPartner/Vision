@@ -56,7 +56,6 @@ public struct NativeStatisticsPrintSnapshot: Sendable {
     public let settings: NativeAppSettings
     public let strings: any Localizing
     public let theme: ThemeSelection
-    public let route: NativeRoute
 
     public func isVisible(_ id: String) -> Bool {
         InsightWidget.statistics.first { $0.id == id }.map { widgets.isVisible($0, page: "statistics") } ?? false
@@ -91,10 +90,11 @@ public struct NativeStatisticsPrintSnapshot: Sendable {
 
     @MainActor public init(
         screens: StatisticsScreens, settings: NativeAppSettings, strings: any Localizing,
-        theme: ThemeSelection, route: NativeRoute
+        theme: ThemeSelection, destination: Destination
     ) throws {
         let model = screens.model
-        guard route.path == "/statistics", model.matchesPrintRoute(route, currency: settings.defaultCurrency),
+        guard case .statistics(let requestedTab, let requestedWindow) = destination,
+            model.matchesPrint(tab: requestedTab, window: requestedWindow, currency: settings.defaultCurrency),
             model.hasData, let filtered = model.filtered,
             model.tab != .flow
                 || (!model.isFlowLoading
@@ -133,13 +133,12 @@ public struct NativeStatisticsPrintSnapshot: Sendable {
         self.settings = settings
         self.strings = strings
         self.theme = theme
-        self.route = route
     }
     @MainActor public static func capture(shell: NativeShellModel) throws -> NativeStatisticsPrintSnapshot {
         guard let screens = shell.statistics else {
             throw APIError.invalidRequest("Statistics print requires the currently loaded page")
         }
         return try NativeStatisticsPrintSnapshot(
-            screens: screens, settings: shell.settings, strings: shell.strings, theme: shell.theme, route: shell.route)
+            screens: screens, settings: shell.settings, strings: shell.strings, theme: shell.theme, destination: shell.destination)
     }
 }

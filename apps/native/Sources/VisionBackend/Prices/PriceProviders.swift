@@ -44,8 +44,8 @@ enum PriceProviders {
         var currency: String?  // lint:allow raw-currency the provider's own text, passed through as the TypeScript does
         var source: Source?
 
-        var jsonValue: JSValue {
-            var out = JSObject([("price", .number(price))])
+        var jsonValue: WireValue {
+            var out = WireObject([("price", .number(price))])
             if let currency { out["currency"] = .string(currency) }
             if let source { out["source"] = .string(source.rawValue) }
             return .object(out)
@@ -54,7 +54,7 @@ enum PriceProviders {
 
     /// `value || ''` then `.trim()`.
     private static func filled(_ values: String?...) -> String {
-        JavaScriptWhitespace.trim(values.compactMap { $0 }.first { !$0.isEmpty } ?? "")
+        TextWhitespace.trim(values.compactMap { $0 }.first { !$0.isEmpty } ?? "")
     }
 
     // MARK: Settings
@@ -62,8 +62,8 @@ enum PriceProviders {
     /// `resolveYahooSymbol(inv)`: the provider id, else the symbol, upper-cased.
     static func yahooSymbol(_ settings: Settings?) -> String {
         let provider = filled(settings?.providerID)
-        if !provider.isEmpty { return JavaScriptCase.uppercased(provider) }
-        return JavaScriptCase.uppercased(filled(settings?.symbol))
+        if !provider.isEmpty { return UnicodeCase.uppercased(provider) }
+        return UnicodeCase.uppercased(filled(settings?.symbol))
     }
 
     /// `_resolveCustomLatestConfig(inv)`.
@@ -101,7 +101,7 @@ enum PriceProviders {
     ) -> Kinesis {
         let provider = filled(settings?.providerID)
         let named = [settings?.name, settings?.symbol].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        let asset = JavaScriptWhitespace.trim(JavaScriptCase.lowercased(named))
+        let asset = TextWhitespace.trim(UnicodeCase.lowercased(named))
         let mapped = kinesisEuroSymbols.first { BankImportText.same($0.key, provider) }?.value
         var out = Kinesis(
             symbol: mapped ?? provider, timeframe: defaultTimeframe, fromDate: defaultFromDate, needsUsdToEur: mapped != nil)
@@ -118,13 +118,13 @@ enum PriceProviders {
 
     /// `_splitPath(path)`: trimmed, non-empty segments.
     static func segments(_ path: String) -> [String] {
-        BankImportText.split(JavaScriptWhitespace.trim(path), ".").map(JavaScriptWhitespace.trim).filter { !$0.isEmpty }
+        BankImportText.split(TextWhitespace.trim(path), ".").map(TextWhitespace.trim).filter { !$0.isEmpty }
     }
 
     /// `_readPathValue(input, path)`: an object's own property, an array's element or
     /// `length`, a string's character or `length`. `nil` is `undefined`. The members a
     /// JavaScript value inherits (`constructor`, `toString`, ...) are not reproduced.
-    static func read(_ input: JSValue?, _ path: String) -> JSValue? {
+    static func read(_ input: WireValue?, _ path: String) -> WireValue? {
         var value = input
         for segment in segments(path) {
             guard let current = value, current != .null else { return nil }
@@ -156,7 +156,7 @@ enum PriceProviders {
 
     /// `parseCustomHistoryPoints(data, config)`: the rows with a finite timestamp and a finite
     /// price above zero, in date order.
-    static func customPoints(_ data: JSValue?, _ config: CustomHistory) -> [PricePoint] {
+    static func customPoints(_ data: WireValue?, _ config: CustomHistory) -> [PricePoint] {
         guard case .array(let rows)? = read(data, config.historyPath) else { return [] }
         var points: [PricePoint] = []
         for row in rows {
@@ -166,10 +166,10 @@ enum PriceProviders {
             let timestamp: Double
             switch stamp {
             case .number(let value)?: timestamp = value
-            case .string(let text)? where !BankImportText.trim(text).isEmpty: timestamp = stamp?.javaScriptNumber ?? .nan
+            case .string(let text)? where !BankImportText.trim(text).isEmpty: timestamp = stamp?.wireNumber ?? .nan
             default: timestamp = .nan
             }
-            let price = read(row, config.pricePath)?.javaScriptNumber ?? .nan
+            let price = read(row, config.pricePath)?.wireNumber ?? .nan
             if timestamp.isFinite, price.isFinite, price > 0 { points.append(PricePoint(timestampMs: timestamp, price: price)) }
         }
         return sorted(points)
@@ -238,7 +238,7 @@ enum PriceProviders {
     /// `_parseKinesisTrendlinePoints(rawPoints)`: rows dated by `createdAt`, sanitized. A date
     /// text outside the ISO 8601 forms goes to the engine's own parser in the TypeScript; here
     /// that row is dropped.
-    static func kinesisTrendline(_ raw: JSValue?) -> [PricePoint] {
+    static func kinesisTrendline(_ raw: WireValue?) -> [PricePoint] {
         guard case .array(let rows)? = raw else { return [] }
         var points: [PricePoint] = []
         for row in rows {
@@ -278,12 +278,12 @@ enum PriceProviders {
 
     private static func upper(_ ids: [String?]) -> [String] {
         var seen: Set<[UInt16]> = []
-        return ids.map { JavaScriptCase.uppercased($0 ?? "") }.filter { !$0.isEmpty && seen.insert(Array($0.utf16)).inserted }
+        return ids.map { UnicodeCase.uppercased($0 ?? "") }.filter { !$0.isEmpty && seen.insert(Array($0.utf16)).inserted }
     }
 
     /// The Binance strategy over one `/ticker/price` answer: a quote per requested symbol the
     /// answer prices. An answer that is not an array prices nothing.
-    static func binanceQuotes(_ payload: JSValue?, ids: [String?]) -> [(symbol: String, quote: Quote)] {
+    static func binanceQuotes(_ payload: WireValue?, ids: [String?]) -> [(symbol: String, quote: Quote)] {
         let symbols = upper(ids)
         guard !symbols.isEmpty, case .array(let rows)? = payload else { return [] }
         var prices: [[UInt16]: Double] = [:]
@@ -292,7 +292,7 @@ enum PriceProviders {
             let text: String
             switch item["price"] {
             case .string(let value)?: text = value
-            case .number(let value)?: text = JavaScriptNumber.text(value)
+            case .number(let value)?: text = NumberText.text(value)
             default: continue
             }
             let parsed = BankImportText.parseFloat(text)
@@ -319,7 +319,7 @@ enum PriceProviders {
     }
 
     /// A `z.number()` leaf of the tolerant Yahoo schemas: a finite number, or absent.
-    private static func yahooNumber(_ value: JSValue?) -> JSValue? {
+    private static func yahooNumber(_ value: WireValue?) -> WireValue? {
         if case .number(let number)? = value, number.isFinite { return value }
         return value == .null ? .null : nil
     }
@@ -327,10 +327,10 @@ enum PriceProviders {
     /// The batched part of the Yahoo strategy over one `quote()` answer: the live price, else
     /// the previous close, per symbol. `unresolved` are the symbols the caller asks the chart
     /// endpoint about.
-    static func yahooQuotes(_ raw: JSValue?, ids: [String?]) -> (quotes: [(symbol: String, quote: Quote)], unresolved: [String]) {
+    static func yahooQuotes(_ raw: WireValue?, ids: [String?]) -> (quotes: [(symbol: String, quote: Quote)], unresolved: [String]) {
         let symbols = upper(ids)
         guard !symbols.isEmpty else { return ([], []) }
-        let entries: [JSValue]
+        let entries: [WireValue]
         switch raw {
         case .array(let items)?: entries = items
         case nil, .null?, .bool(false)?, .number(0)?, .string("")?: entries = []
@@ -341,7 +341,7 @@ enum PriceProviders {
         var quotes: [[UInt16]: Quote] = [:]
         for entry in entries {
             guard let quote = entry.objectValue, case .string(let name)? = quote["symbol"] else { continue }
-            let symbol = JavaScriptCase.uppercased(name)
+            let symbol = UnicodeCase.uppercased(name)
             guard !symbol.isEmpty else { continue }
             var currency = "USD"
             if case .string(let text)? = quote["currency"], !text.isEmpty { currency = text }
@@ -365,13 +365,13 @@ enum PriceProviders {
     }
 
     /// The bars of a `chart()` answer (`yahooChartResultSchema`): the objects of `quotes`.
-    private static func yahooBars(_ payload: JSValue?) -> [JSObject] {
+    private static func yahooBars(_ payload: WireValue?) -> [WireObject] {
         guard case .array(let rows)? = payload?.objectValue?["quotes"] else { return [] }
         return rows.compactMap(\.objectValue)
     }
 
     /// `_fetchYahooLatestClose` over one `chart()` answer: the most recent valid close.
-    static func yahooLatestClose(_ payload: JSValue?) -> Double? {
+    static func yahooLatestClose(_ payload: WireValue?) -> Double? {
         for bar in yahooBars(payload).reversed() {
             if let close = PriceHistory.number(yahooNumber(bar["close"])), PriceHistory.isValid(close) { return close }
         }
@@ -380,7 +380,7 @@ enum PriceProviders {
 
     /// The Kinesis strategy over one trendline answer for a symbol whose prices need no
     /// conversion: the latest sanitized price.
-    static func kinesisLatest(_ payload: JSValue?, symbol: String) -> Double? {
+    static func kinesisLatest(_ payload: WireValue?, symbol: String) -> Double? {
         guard case .array(let rows)? = payload?.objectValue?[symbol], !rows.isEmpty else { return nil }
         guard let price = kinesisTrendline(.array(rows)).last?.price, PriceHistory.isValid(price) else { return nil }
         return price
@@ -411,7 +411,7 @@ extension PriceProviders {
                 if points.count < 3 { continue }
                 let sanitized = sanitizingKinesisSpikes(points)
                 let changed = PriceHistory.changedPrices(
-                    PriceHistory.jsPoints(points), PriceHistory.jsPoints(sanitized))
+                    PriceHistory.wirePoints(points), PriceHistory.wirePoints(sanitized))
                 if changed > 0 {
                     try PricesArea.storePoints(session, investment, sanitized, "kinesis")
                     updated += 1

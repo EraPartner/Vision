@@ -101,7 +101,7 @@ enum PortfolioImportCrossFormat {
 
     /// `cellText(value).trim().replace(/^-$/, "").toUpperCase()`.
     private static func text(_ value: String?) -> String {
-        let trimmed = JavaScriptWhitespace.trim(value ?? "")
+        let trimmed = TextWhitespace.trim(value ?? "")
         return trimmed.utf8.elementsEqual("-".utf8) ? "" : trimmed.uppercased()
     }
 
@@ -109,20 +109,20 @@ enum PortfolioImportCrossFormat {
         !text.isEmpty && text.utf8.allSatisfy { $0 == UInt8(ascii: "0") }
     }
 
-    private static func sameNumber(_ left: DecimalJS?, _ right: DecimalJS?, _ places: Int) -> Bool {
+    private static func sameNumber(_ left: PrecisionDecimal?, _ right: PrecisionDecimal?, _ places: Int) -> Bool {
         guard let left, let right else { return false }
         return left.toDecimalPlaces(places).eq(right.toDecimalPlaces(places))
     }
 
-    private static func decimal(_ text: String?) throws -> DecimalJS? {
-        try text.map { try DecimalJS.from($0) }
+    private static func decimal(_ text: String?) throws -> PrecisionDecimal? {
+        try text.map { try PrecisionDecimal.from($0) }
     }
 
     /// The ledger sign of a cash row: deposits and income in, the rest out
     /// (`signedCashAmount`).
-    static func signedCashAmount(_ row: some CrossFormatSource) throws -> DecimalJS {
+    static func signedCashAmount(_ row: some CrossFormatSource) throws -> PrecisionDecimal {
         let direction = BrokerageRouting.instrumentLessCashDirection(kind: row.kind?.rawValue ?? row.kindRaw)
-        return try DecimalJS.from(row.amount).abs.times(DecimalJS(direction ?? 1))
+        return try PrecisionDecimal.from(row.amount).abs.times(PrecisionDecimal(direction ?? 1))
     }
 
     /// Pairs rows with candidates one to one (`pairUnique`). Rows whose candidate sets
@@ -229,7 +229,7 @@ enum PortfolioImportCrossFormat {
     /// can only have taken it from `Bk Record Id`.
     private static func saxoWorkbookRecordIsOwnID(_ row: ReconciliationSourceRow) -> Bool {
         guard isSaxoWorkbookRow(row), let rawData = row.rawData,
-            case .array(let records)? = JSValue.parse(rawData)?.objectValue?["records"], !records.isEmpty
+            case .array(let records)? = WireValue.parse(rawData)?.objectValue?["records"], !records.isEmpty
         else { return false }
         // Any other shape (a record without header and cell arrays) cannot name the row's
         // own ids: not "own id".
@@ -239,7 +239,7 @@ enum PortfolioImportCrossFormat {
                 case .array(let cells)? = record["cells"]
             else { return false }
             for (index, header) in headers.enumerated()
-            where ownIDHeaders.contains(ImportInterop.headerName(header.javaScriptString)) {
+            where ownIDHeaders.contains(ImportInterop.headerName(header.wireString)) {
                 others.insert(text(index < cells.count ? ImportInterop.cellText(cells[index]) : nil))
             }
         }
@@ -265,11 +265,11 @@ enum PortfolioImportCrossFormat {
             return false
         }
         if let units = row.units, let otherUnits = other.units {
-            return sameNumber(try DecimalJS.from(units), try DecimalJS.from(otherUnits), 8)
+            return sameNumber(try PrecisionDecimal.from(units), try PrecisionDecimal.from(otherUnits), 8)
         }
         if row.route == .cash, other.route == .cash {
             guard row.currency == other.currency else { return false }
-            return sameNumber(try DecimalJS.from(row.amount).abs, try DecimalJS.from(other.amount).abs, 4)
+            return sameNumber(try PrecisionDecimal.from(row.amount).abs, try PrecisionDecimal.from(other.amount).abs, 4)
         }
         return true
     }
@@ -287,8 +287,8 @@ enum PortfolioImportCrossFormat {
         let day: String
         let account: String
         let currency: CurrencyCode
-        let base: DecimalJS
-        let rate: DecimalJS
+        let base: PrecisionDecimal
+        let rate: PrecisionDecimal
 
         init?(_ row: some CrossFormatSource) {
             guard row.customConfig.fieldsFormat == .ibkrTransactionHistory, row.route == .cash, let day = row.day,
@@ -301,13 +301,13 @@ enum PortfolioImportCrossFormat {
             // `values[columns.indexOf(name) + 2]`: a missing column reads index 1.
             func field(_ name: String) -> String {
                 let index = (columns.firstIndex(of: .string(name)) ?? -1) + 2
-                let cell = JavaScriptWhitespace.trim(index < values.count ? values[index] : "")
+                let cell = TextWhitespace.trim(index < values.count ? values[index] : "")
                 return cell.utf8.elementsEqual("-".utf8) ? "" : cell
             }
             guard let label = Label(rawValue: field("Transaction Type")),
                 let gross = IbkrStatementNumber.parse(field("Gross Amount")), gross != 0,
                 let rate = IbkrStatementNumber.parse(field("Exchange Rate")), rate > 0, let currency = row.currency,
-                let base = try? DecimalJS(gross).abs, let exactRate = try? DecimalJS(rate)
+                let base = try? PrecisionDecimal(gross).abs, let exactRate = try? PrecisionDecimal(rate)
             else { return nil }
             direction = label == .deposit ? .deposit : .withdrawal
             self.day = day
@@ -346,8 +346,8 @@ enum PortfolioImportCrossFormat {
         guard csv.direction == funding.direction, ibkrAccountsMatch(csv.account, funding.sourceAccount) else {
             return false
         }
-        let expected = try DecimalJS.from(funding.amount).times(funding.currency == csv.currency ? .one : csv.rate)
-        let tolerance = DecimalJS.max(try DecimalJS("0.01"), csv.base.times(try DecimalJS("0.0001")))
+        let expected = try PrecisionDecimal.from(funding.amount).times(funding.currency == csv.currency ? .one : csv.rate)
+        let tolerance = PrecisionDecimal.max(try PrecisionDecimal("0.01"), csv.base.times(try PrecisionDecimal("0.0001")))
         return expected.minus(csv.base).abs.lte(tolerance)
     }
 
@@ -629,7 +629,7 @@ enum PortfolioImportCrossFormat {
         func uneditedLedgerValue(_ item: LedgerCSV) throws -> CashValue? {
             guard let currency = item.source.ledgerCurrency, currency == item.facts.currency,
                 let amount = item.source.ledgerAmount,
-                sameNumber(try DecimalJS.from(amount), item.facts.base.times(item.facts.direction.sign), 4)
+                sameNumber(try PrecisionDecimal.from(amount), item.facts.base.times(item.facts.direction.sign), 4)
             else { return nil }
             return CashValue(amount: amount, currency: currency)
         }
@@ -650,7 +650,7 @@ enum PortfolioImportCrossFormat {
                             day: right.source.ledgerDay ?? right.facts.day, amount: ledgerValue.amount,
                             currency: ledgerValue.currency),
                         after: CashValue(
-                            amount: try DecimalJS.from(left.facts.amount).times(left.facts.direction.sign).toFixed,
+                            amount: try PrecisionDecimal.from(left.facts.amount).times(left.facts.direction.sign).toFixed,
                             currency: left.facts.currency),
                         original: .init(batchID: right.source.batchID, stagingRowID: right.source.id))))
         }
@@ -725,7 +725,7 @@ enum PortfolioImportCrossFormat {
         }
         func isManualTwin(_ row: ReconciliationSourceRow, _ candidate: ManualCashCandidateRow) throws -> Bool {
             try sameAccount(row.accountID, candidate.accountID) && candidate.currency == row.currency
-                && sameNumber(try DecimalJS.from(candidate.amount), try signedCashAmount(row), 4)
+                && sameNumber(try PrecisionDecimal.from(candidate.amount), try signedCashAmount(row), 4)
                 && ImportInterop.dayDistance(candidate.day, row.day) <= manualCashDays
         }
         let manual = try pairUnique(cashRows, context.manualCash, isManualTwin)

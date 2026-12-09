@@ -84,11 +84,11 @@ public struct NativeTaxPrintSnapshot: Sendable {
         self.deductionApplyError = deductionApplyError
     }
     @MainActor public static func capture(shell: NativeShellModel) throws -> NativeTaxPrintSnapshot {
-        guard shell.route.path == "/tax", let screens = shell.tax,
+        guard case .tax(let requestedYear) = shell.destination, let screens = shell.tax,
             screens.routeLoadError == nil, screens.overview.error == nil, screens.dashboard.error == nil,
             !screens.overview.isLoading, !screens.dashboard.isLoading,
             let overview = screens.overview.overview,
-            overview.year == (TaxYearRoute.parse(shell.route.value("year")) ?? overview.liveYear),
+            overview.year == (requestedYear ?? overview.liveYear),
             let dashboard = screens.dashboard.data
         else { throw APIError.invalidRequest("Tax print requires the currently loaded page") }
         return try NativeTaxPrintSnapshot(

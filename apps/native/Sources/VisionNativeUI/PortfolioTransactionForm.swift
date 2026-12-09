@@ -236,7 +236,7 @@ private struct PortfolioEditingPresenter: ViewModifier {
             }
         }
         .overlay(alignment: .bottom) {
-            if enabled { NoticeToast(notice: model.notice, strings: strings, clear: model.clearNotice) }
+            if enabled { NoticeBanner(notice: model.notice, strings: strings, clear: model.clearNotice) }
         }
     }
     private var editorMetrics: VisionDialogMetrics {

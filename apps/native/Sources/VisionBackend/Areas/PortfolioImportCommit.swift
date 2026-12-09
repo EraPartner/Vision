@@ -35,18 +35,18 @@ enum PortfolioImportCommitArea {
     /// `commitBodySchema` through `parseInput(bareMessages(...))`: `account_id` is
     /// `validateId`'s accept set with the int4 bound; null keeps its meaning (no
     /// switch), a present but malformed value is one joined issue.
-    static func commitBody(_ parsed: JSValue?) throws -> Int? {
-        var body: JSValue
+    static func commitBody(_ parsed: WireValue?) throws -> Int? {
+        var body: WireValue
         if case .object(let object)? = parsed {
             body = .object(object)
         } else if parsed == nil || parsed == .null {
-            body = .object(JSObject())
+            body = .object(WireObject())
         } else {
             body = parsed ?? .null
         }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body.zodTypeName)")
+                "Invalid input: expected object, received \(body.validationTypeName)")
         }
         var issues: [String] = []
         var accountId: Int? = nil  // lint:allow raw-id the int4 account id the route body coerces
@@ -231,7 +231,7 @@ extension PortfolioImportCommitArea {
              WHERE pt.id = ?
             """,
             [.integer(Int64(id))])
-        guard let text = try row?.optionalText("snapshot"), let value = JSValue.parse(text),
+        guard let text = try row?.optionalText("snapshot"), let value = WireValue.parse(text),
             case .object(let snapshot) = value
         else { return nil }
         return try PortfolioImportReconciliationArea.historyImage(snapshot)
@@ -501,8 +501,8 @@ extension PortfolioImportCommitArea {
     /// `equalNumber` of the reconciliation service: both parse, then compare at `places`.
     static func equalNumber(_ left: String?, _ right: String?, _ places: Int) throws -> Bool {
         guard let left, let right else { return left == nil && right == nil }
-        return try DecimalJS.from(left).toDecimalPlaces(places)
-            .eq(try DecimalJS.from(right).toDecimalPlaces(places))
+        return try PrecisionDecimal.from(left).toDecimalPlaces(places)
+            .eq(try PrecisionDecimal.from(right).toDecimalPlaces(places))
     }
 
     /// The `IbkrCashProof` + snapshot envelope the journal's data columns hold.
@@ -656,8 +656,8 @@ extension PortfolioImportCommitArea {
                 storedSource == event.sourceAccountID.rawValue,
                 storedDestination == event.destinationAccountID.rawValue,
                 storedDate == event.day,
-                try DecimalJS.from(storedUnits ?? "0").eq(try DecimalJS.from(event.units)),
-                try DecimalJS.from(storedFeeUnits ?? "0").eq(try DecimalJS.from(event.feeUnits))
+                try PrecisionDecimal.from(storedUnits ?? "0").eq(try PrecisionDecimal.from(event.units)),
+                try PrecisionDecimal.from(storedFeeUnits ?? "0").eq(try PrecisionDecimal.from(event.feeUnits))
             else {
                 throw BackendHTTPError.conflict(
                     "Asset transfer source identity conflicts with existing custody history")
@@ -683,7 +683,7 @@ extension PortfolioImportCommitArea {
             else {
                 throw PortfolioImportReconciliationArea.RequiredValueError(message: "the validated history holds the transfer_out leg")
             }
-            let lots = (leg.assetFeeLots ?? []).filter { $0.units.gt(DecimalJS.zero) }
+            let lots = (leg.assetFeeLots ?? []).filter { $0.units.gt(PrecisionDecimal.zero) }
             feeBasisAllocations[method] = .object([
                 "feeUnits": .string(event.feeUnits),
                 "lots": .array(lots.map { lot in
@@ -734,8 +734,8 @@ extension PortfolioImportCommitArea {
             ("source", .int(event.sourceAccountID.rawValue)),
             ("destination", .int(event.destinationAccountID.rawValue)),
             ("date", .string(event.day)),
-            ("units", .string((try? DecimalJS.from(event.units).toFixed) ?? event.units)),
-            ("feeUnits", .string((try? DecimalJS.from(event.feeUnits).toFixed) ?? event.feeUnits)),
+            ("units", .string((try? PrecisionDecimal.from(event.units).toFixed) ?? event.units)),
+            ("feeUnits", .string((try? PrecisionDecimal.from(event.feeUnits).toFixed) ?? event.feeUnits)),
             ("adjustmentKind", .null),
             ("basisPolicy", .null),
             ("eligibleSourceHashes", .null),
@@ -839,7 +839,7 @@ extension PortfolioImportCommitArea {
             guard storedInvestment == event.investmentID.rawValue,
                 storedAccount == event.accountID.rawValue,
                 storedDate == event.day,
-                try DecimalJS.from(storedUnits ?? "0").eq(try DecimalJS.from(event.units)),
+                try PrecisionDecimal.from(storedUnits ?? "0").eq(try PrecisionDecimal.from(event.units)),
                 storedKind == event.kind.rawValue,
                 storedPolicy == event.basisPolicy.rawValue
             else {
@@ -883,7 +883,7 @@ extension PortfolioImportCommitArea {
                         "currency": lot.currency.map { JSONValue.string($0) } ?? .null,
                         "units": .string(lot.units.description),
                         "nativeBasis": .string(lot.costBasis.description),
-                        "eurBasis": lot.costBasis.eq(DecimalJS.zero)
+                        "eurBasis": lot.costBasis.eq(PrecisionDecimal.zero)
                             ? .string("0")
                             : (lot.fxResolved ? .string(lot.costBasisConv.description) : .null),
                     ])
@@ -938,7 +938,7 @@ extension PortfolioImportCommitArea {
             ("source", .null),
             ("destination", .null),
             ("date", .string(event.day)),
-            ("units", .string((try? DecimalJS.from(event.units).toFixed) ?? event.units)),
+            ("units", .string((try? PrecisionDecimal.from(event.units).toFixed) ?? event.units)),
             ("feeUnits", .null),
             ("adjustmentKind", .string(event.kind.rawValue)),
             ("basisPolicy", .string(event.basisPolicy.rawValue)),
@@ -1001,8 +1001,8 @@ extension PortfolioImportCommitArea {
         var dedupFingerprint: String?
         var dedupFingerprintVersion: Int?
         var dedupOccurrence: Int?
-        var assetTransferDetails: JSObject?
-        var assetAdjustmentDetails: JSObject?
+        var assetTransferDetails: WireObject?
+        var assetAdjustmentDetails: WireObject?
         var investmentID: Int?  // lint:allow raw-id the investment ids the pipeline writes
         var assetClass: String?
         var investmentCurrency: String?  // lint:allow raw-currency the LEFT JOIN's raw currency text, bound as the identity key reads it
@@ -1099,7 +1099,7 @@ extension PortfolioImportCommitArea {
     /// `Number(value ?? 0)`: a staged decimal text as the number JavaScript parsed.
     static func pipelineNumber(_ text: String?) -> Double? {
         guard let text else { return nil }
-        let parsed = JavaScriptNumber.fromString(text)
+        let parsed = NumberText.fromString(text)
         return parsed.isFinite ? parsed : Double.nan
     }
 
@@ -1120,7 +1120,7 @@ extension PortfolioImportCommitArea {
 
     /// `cashIdentityKey`: (date, signed amount, currency, memo), joined by '|'.
     static func cashIdentityKey(_ row: PipelineRow) -> String {
-        let signed = SQLArguments.javaScriptText(signedCashAmount(row))
+        let signed = SQLArguments.wireText(signedCashAmount(row))
         let currency = row.currency ?? "EUR"
         return "\(row.day ?? "null")|\(signed)|\(currency)|\(cashMemo(row))"
     }
@@ -1129,13 +1129,13 @@ extension PortfolioImportCommitArea {
     static func countCashFieldMatches(
         _ session: BackendSession, _ accountId: Int, _ row: PipelineRow, _ legacyOnly: Bool  // lint:allow raw-id the sleeve account the probe counts
     ) throws -> Int {  // lint:allow raw-id the sleeve account the probe reads
-        let signed = SQLArguments.javaScriptText(signedCashAmount(row))
+        let signed = SQLArguments.wireText(signedCashAmount(row))
         var arguments: [SQLValue] = [.integer(Int64(accountId)), .text(row.day ?? "")]
         let amountClause: String
         if row.kind == nil {
             amountClause = "(dec_eq(amount, ?) OR dec_eq(amount, ?))"
             arguments.append(.text(signed))
-            arguments.append(.text(SQLArguments.javaScriptText((pipelineNumber(row.amount) ?? 0).magnitude)))
+            arguments.append(.text(SQLArguments.wireText((pipelineNumber(row.amount) ?? 0).magnitude)))
         } else {
             amountClause = "dec_eq(amount, ?)"
             arguments.append(.text(signed))
@@ -1158,13 +1158,13 @@ extension PortfolioImportCommitArea {
     static func canonicalTradeValues(_ row: PipelineRow) throws -> PortfolioTransactionsArea.Normalized {
         try PortfolioTransactionsArea.normalize(
             row.kind?.rawValue, nil, nil,
-            row.amount.map { JSValue.string($0) } ?? nil,
-            row.units.map { JSValue.string($0) } ?? nil,
-            row.pricePerUnit.map { JSValue.string($0) } ?? nil,
-            JSValue.number(pipelineNumber(row.fees) ?? 0),
-            JSValue.number(pipelineNumber(row.taxes) ?? 0),
+            row.amount.map { WireValue.string($0) } ?? nil,
+            row.units.map { WireValue.string($0) } ?? nil,
+            row.pricePerUnit.map { WireValue.string($0) } ?? nil,
+            WireValue.number(pipelineNumber(row.fees) ?? 0),
+            WireValue.number(pipelineNumber(row.taxes) ?? 0),
             row.fxRateToEUR.flatMap { text in
-                pipelineNumber(text).map { JSValue.number($0) }
+                pipelineNumber(text).map { WireValue.number($0) }
             },
             assetClass: row.assetClass)
     }
@@ -1177,8 +1177,8 @@ extension PortfolioImportCommitArea {
             row.investmentID.map(String.init) ?? "",
             row.day ?? "",
             row.kind?.rawValue ?? "",
-            SQLArguments.javaScriptText(canonical.amount ?? 0),
-            canonical.units.map { SQLArguments.javaScriptText($0) } ?? "",
+            SQLArguments.wireText(canonical.amount ?? 0),
+            canonical.units.map { SQLArguments.wireText($0) } ?? "",
             batchAccountId.map(String.init) ?? "",
             row.currency ?? row.investmentCurrency ?? "EUR",
         ].joined(separator: "|")
@@ -1189,7 +1189,7 @@ extension PortfolioImportCommitArea {
         _ session: BackendSession, _ row: PipelineRow, _ batchAccountId: Int?,  // lint:allow raw-id the batch account the probe counts
         _ canonical: PortfolioTransactionsArea.Normalized, _ legacyOnly: Bool
     ) throws -> Int {
-        let units = canonical.units.map { SQLValue.text(SQLArguments.javaScriptText($0)) } ?? .null
+        let units = canonical.units.map { SQLValue.text(SQLArguments.wireText($0)) } ?? .null
         let legacyClause = legacyOnly ? " AND dedup_fingerprint IS NULL" : ""
         let found = try session.row(
             """
@@ -1203,7 +1203,7 @@ extension PortfolioImportCommitArea {
             [row.investmentID.map { SQLValue.integer(Int64($0)) } ?? .null,
              .text(row.day ?? ""),
              .text(row.kind?.rawValue ?? ""),
-             .text(SQLArguments.javaScriptText(canonical.amount ?? 0)),
+             .text(SQLArguments.wireText(canonical.amount ?? 0)),
              units,
              batchAccountId.map { SQLValue.integer(Int64($0)) } ?? .null,
              .text(row.currency ?? row.investmentCurrency ?? "EUR")])
@@ -1258,7 +1258,7 @@ extension PortfolioImportCommitArea {
 
     /// `isZeroYieldKinesisBatch`: the Kinesis format under the zero yield-basis policy.
     static func isZeroYieldKinesisBatch(_ config: StoredBatchConfig?) -> Bool {
-        let fields = config?.parsedObject ?? JSObject()
+        let fields = config?.parsedObject ?? WireObject()
         return fields["format"]?.stringValue == "kinesis_transaction_history"  // lint:allow string-literal-compare the stored wire value the TypeScript batch config compares
             && fields["yield_basis_policy"]?.stringValue == "zero"  // lint:allow string-literal-compare the stored wire value the TypeScript batch config compares
     }
@@ -1303,11 +1303,11 @@ extension PortfolioImportCommitArea {
             """)
         for receipt in receipts {
             guard let text = try receipt.optionalText("before_data"),
-                let value = JSValue.parse(text), case .object(let before) = value,
+                let value = WireValue.parse(text), case .object(let before) = value,
                 case .object(let snapshot)? = before["snapshot"]
             else { continue }
             guard snapshot["dedup_fingerprint"]?.stringValue == fingerprint,
-                (snapshot["dedup_fingerprint_version"]?.javaScriptNumber ?? .nan) == Double(version)
+                (snapshot["dedup_fingerprint_version"]?.wireNumber ?? .nan) == Double(version)
             else { continue }
             return try receipt.optionalInt64("transaction_id").flatMap { Int(exactly: $0) }
         }
@@ -1332,7 +1332,7 @@ extension PortfolioImportCommitArea {
             """,
             [row.investmentID.map { SQLValue.integer(Int64($0)) } ?? .null,
              .text(row.day ?? ""),
-             row.amount.map { SQLValue.text(SQLArguments.javaScriptText(pipelineNumber($0) ?? 0)) }
+             row.amount.map { SQLValue.text(SQLArguments.wireText(pipelineNumber($0) ?? 0)) }
                  ?? .null,
              row.currency.map { SQLValue.text($0) } ?? .null,
              row.note.map { SQLValue.text($0) } ?? .null,
@@ -1412,7 +1412,7 @@ extension PortfolioImportCommitArea {
         {
             let brokerName = [batch?.accountInstitution, batch?.accountName]
                 .compactMap { $0 }
-                .map { JavaScriptWhitespace.trim($0) }
+                .map { TextWhitespace.trim($0) }
                 .filter { !$0.isEmpty }
                 .first
             if let brokerName {
@@ -1432,16 +1432,16 @@ extension PortfolioImportCommitArea {
         if isBrokerage, batchAccountId != nil {
             let stored = try session.row(
                 "SELECT value FROM user_settings WHERE key = 'brokerage_cash_category_ids'")
-            var configured = JSObject()
+            var configured = WireObject()
             if let stored, let text = try stored.optionalText("value"),
-                let value = JSValue.parse(text)
+                let value = WireValue.parse(text)
             {
-                configured = SettingsArea.revive(key: "brokerage_cash_category_ids", value).objectValue ?? JSObject()
+                configured = SettingsArea.revive(key: "brokerage_cash_category_ids", value).objectValue ?? WireObject()
             }
             let cashCategoryKinds = ["dividend", "interest", "fee", "tax"]
             var requestedIds = Set<Int>()
             for kind in cashCategoryKinds {
-                if let id = configured[kind]?.javaScriptNumber,
+                if let id = configured[kind]?.wireNumber,
                     id.rounded() == id, id > 0, id <= 9_007_199_254_740_991
                 {
                     requestedIds.insert(Int(id))
@@ -1456,7 +1456,7 @@ extension PortfolioImportCommitArea {
                 activeIds = Set(try rows.map { Int(try $0.int64("id")) })
             }
             for kind in cashCategoryKinds {
-                if let id = configured[kind]?.javaScriptNumber,
+                if let id = configured[kind]?.wireNumber,
                     id.rounded() == id, id > 0, activeIds.contains(Int(id))
                 {
                     cashCategoryIds[kind] = Int(id)
@@ -1561,7 +1561,7 @@ extension PortfolioImportCommitArea {
                                 let categoryId = row.kind.map { cashCategoryIds[$0.rawValue] } ?? nil
                                 var arguments: [SQLValue] = [
                                     .text(row.day ?? ""),
-                                    .text(SQLArguments.javaScriptText(signedCashAmount(row))),
+                                    .text(SQLArguments.wireText(signedCashAmount(row))),
                                     .text(row.currency ?? "EUR"),
                                     .text(cashMemo(row)),
                                     .integer(Int64(sleeveId)),
@@ -1691,13 +1691,13 @@ extension PortfolioImportCommitArea {
                             ? "gross" : nil
                         let normalized = try PortfolioTransactionsArea.normalize(
                             type, nil, convention,
-                            canonical.amount.map { JSValue.number($0) } ?? nil,
-                            canonical.units.map { JSValue.number($0) } ?? nil,
-                            canonical.pricePerUnit.map { JSValue.number($0) } ?? nil,
-                            JSValue.number(pipelineNumber(row.fees) ?? 0),
-                            JSValue.number(pipelineNumber(row.taxes) ?? 0),
+                            canonical.amount.map { WireValue.number($0) } ?? nil,
+                            canonical.units.map { WireValue.number($0) } ?? nil,
+                            canonical.pricePerUnit.map { WireValue.number($0) } ?? nil,
+                            WireValue.number(pipelineNumber(row.fees) ?? 0),
+                            WireValue.number(pipelineNumber(row.taxes) ?? 0),
                             row.fxRateToEUR.flatMap { text in
-                                pipelineNumber(text).map { JSValue.number($0) }
+                                pipelineNumber(text).map { WireValue.number($0) }
                             },
                             assetClass: assetClass)
                         var fxRate = row.fxRateToEUR.flatMap { pipelineNumber($0) }
@@ -1722,22 +1722,22 @@ extension PortfolioImportCommitArea {
 
                         let createdId = try withRowSavepoint(session, { () throws -> Int? in
                             var arguments: [SQLValue] = [
-                                .text(SQLArguments.javaScriptText(normalized.amount ?? 0)),
+                                .text(SQLArguments.wireText(normalized.amount ?? 0)),
                                 .integer(Int64(investmentID)),
                                 .text(type),
                                 .text(date),
                                 normalized.units.map {
-                                    SQLValue.text(SQLArguments.javaScriptText($0))
+                                    SQLValue.text(SQLArguments.wireText($0))
                                 } ?? .null,
                                 normalized.pricePerUnit.map {
-                                    SQLValue.text(SQLArguments.javaScriptText($0))
+                                    SQLValue.text(SQLArguments.wireText($0))
                                 } ?? .null,
-                                .text(SQLArguments.javaScriptText(normalized.fees)),
-                                .text(SQLArguments.javaScriptText(normalized.taxes)),
+                                .text(SQLArguments.wireText(normalized.fees)),
+                                .text(SQLArguments.wireText(normalized.taxes)),
                                 .text(row.currency ?? row.investmentCurrency ?? "EUR"),
                                 row.note.map { SQLValue.text($0) } ?? .null,
                                 normalized.fxRateToEur.map {
-                                    SQLValue.text(SQLArguments.javaScriptText($0))
+                                    SQLValue.text(SQLArguments.wireText($0))
                                 } ?? .null,
                                 batchAccountId.map { SQLValue.integer(Int64($0)) } ?? .null,
                                 .text(normalized.dividendAmountConvention),
@@ -2050,8 +2050,8 @@ extension PortfolioImportCommitArea {
                 try persisted.optionalInt64("investment_id").flatMap({ Int(exactly: $0) })
                     == event.investmentId,
                 try persisted.optionalText("date") == event.day,
-                try DecimalJS.from(persisted.optionalText("units") ?? "0")
-                    .eq(try DecimalJS.from(event.units)),
+                try PrecisionDecimal.from(persisted.optionalText("units") ?? "0")
+                    .eq(try PrecisionDecimal.from(event.units)),
                 try persisted.optionalText("source_record_hash") == event.sourceRecordHash
             else {
                 throw BackendHTTPError.conflict(
@@ -2119,7 +2119,7 @@ extension PortfolioImportCommitArea {
         }
         for row in sourceRows {
             if let value = row.assetAdjustmentDetails?["accountId"], value != .null {
-                let number = value.javaScriptNumber
+                let number = value.wireNumber
                 if number.isFinite, number == number.rounded(), number > 0 {
                     include(Int(number))
                 }
@@ -2134,13 +2134,13 @@ extension PortfolioImportCommitArea {
             include(batch.accountID)
             let fields = batch.customConfig.parsedObject
             if let destination = fields["transfer_destination_account_id"] {
-                let number = destination.javaScriptNumber
+                let number = destination.wireNumber
                 if number.isFinite, number == number.rounded(), number > 0 {
                     include(Int(number))
                 }
             }
             if let origin = fields["transfer_origin_account_id"] {
-                let number = origin.javaScriptNumber
+                let number = origin.wireNumber
                 if number.isFinite, number == number.rounded(), number > 0 {
                     include(Int(number))
                 }
@@ -2276,7 +2276,7 @@ extension PortfolioImportCommitArea {
     /// The two commit routes.
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.CommitPortfolioImportBatch.self) { request in
-            let parsed = try RequestBody.parseJavaScript(request.body)
+            let parsed = try RequestBody.parseWire(request.body)
             let batchId = try PortfolioImportBatchesArea.batchId(request)
             let accountId = try commitBody(parsed)
             return try await database.run { session in

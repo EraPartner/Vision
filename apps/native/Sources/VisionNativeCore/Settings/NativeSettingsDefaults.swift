@@ -90,7 +90,7 @@ public enum NativeSettingsDefaults {
             "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "aiLocalOnly":
             return value.boolValue != nil ? value : app[key]
         case "analysisBenchmark":
-            guard let raw = value.stringValue, let symbol = ResearchCompareURLState.normalizeSymbol(raw),
+            guard let raw = value.stringValue, let symbol = ResearchCompareSymbols.normalize(raw),
                 symbol.utf16.count <= 32
             else { return nil }
             return .string(symbol)

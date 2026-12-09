@@ -90,7 +90,7 @@ enum PortfolioSummaryService {
         out.adjustmentKind = try? row.optionalText("adjustment_kind")
         out.basisPolicy = try? row.optionalText("basis_policy")
         if let hashes = try? row.optionalText("eligible_source_record_hashes::json"), !hashes.isEmpty,
-            case .array(let items)? = JSValue.parse(Data(hashes.utf8))
+            case .array(let items)? = WireValue.parse(Data(hashes.utf8))
         {
             out.eligibleSourceRecordHashes = items.map { item -> String? in
                 if case .string(let value) = item { return value }
@@ -169,7 +169,7 @@ enum PortfolioSummaryService {
             let txnCurrency = AccountsArea.storedCurrencyCode(rows[position].currency)
             let nativeCurrency = investmentCurrency[rows[position].investmentId] ?? txnCurrency
             rows[position].nativeCurrency = nativeCurrency
-            let stampedRate = JavaScriptNumber.fromString(
+            let stampedRate = NumberText.fromString(
                 (rows[position].fxRateToEur.flatMap { $0.isEmpty ? nil : $0 }) ?? nil ?? "")
             let rateFrom: Double?
             if txnCurrency == "EUR" {  // lint:allow string-literal-compare the fixed base currency of the FX index
@@ -208,16 +208,16 @@ enum PortfolioSummaryService {
     /// The row as the core replays it, the annotation applied.
     static func txn(_ row: MathRow) -> PortfolioCore.Txn {
         PortfolioCore.Txn(
-            id: JavaScriptNumber.fromString(row.id), type: row.type, date: row.date,
+            id: NumberText.fromString(row.id), type: row.type, date: row.date,
             fxMultiplier: row.fxMultiplier.map { PortfolioCore.Numeric.number($0) },
             nativeFxMultiplier: row.nativeFxMultiplier.map { PortfolioCore.Numeric.number($0) },
             nativeCurrency: row.nativeCurrency,
             units: .text(row.units), amount: .text(row.amount),
             fees: .text(row.fees), taxes: .text(row.taxes),
             incomeRecognitionRole: row.incomeRecognitionRole,
-            accountId: row.accountId.map { JavaScriptNumber.fromString($0) },
-            sourceAccountId: row.sourceAccountId.map { JavaScriptNumber.fromString($0) },
-            destinationAccountId: row.destinationAccountId.map { JavaScriptNumber.fromString($0) },
+            accountId: row.accountId.map { NumberText.fromString($0) },
+            sourceAccountId: row.sourceAccountId.map { NumberText.fromString($0) },
+            destinationAccountId: row.destinationAccountId.map { NumberText.fromString($0) },
             feeUnits: .text(row.feeUnits),
             adjustmentKind: row.adjustmentKind, basisPolicy: row.basisPolicy,
             eligibleSourceRecordHashes: row.eligibleSourceRecordHashes,
@@ -262,7 +262,7 @@ enum PortfolioSummaryService {
             byId[row.investmentId, default: []].append(txn(row))
         }
         var holdings: [Holding] = []
-        var total = DecimalJS.zero
+        var total = PrecisionDecimal.zero
         for row in investmentRows {
             let id = try row.integerId("id")
             let currency = AccountsArea.storedCurrencyCode(try row.optionalText("currency") ?? "EUR")
@@ -277,13 +277,13 @@ enum PortfolioSummaryService {
                 investment, byId[id] ?? [], opts: options)
             // `round2`, the summary field's emission: Number(toString of 2dp half-even).
             let roundedText = core.core.converted.currentValue.toDecimalPlaces(2, .halfEven)
-                .javaScriptString
-            let rounded = JavaScriptNumber.fromString(roundedText)
+                .wireString
+            let rounded = NumberText.fromString(roundedText)
             holdings.append(
                 Holding(
                     id: id, name: try row.text("name"), assetClass: try row.text("asset_class"),
                     currentValue: rounded))
-            total = total.plus((try? DecimalJS(rounded)) ?? .zero)
+            total = total.plus((try? PrecisionDecimal(rounded)) ?? .zero)
         }
         // `new Date().toISOString()`: the canonical instant cut to milliseconds.
         let canonicalNow = try SQLTimestamps.formatInstant(session.currentInstant())
@@ -292,7 +292,7 @@ enum PortfolioSummaryService {
             currency: targetCurrency,
             computedAt: computedAt,
             holdings: holdings,
-            totalPortfolioValue: JavaScriptNumber.fromString(
-                total.toDecimalPlaces(2, .halfEven).javaScriptString))
+            totalPortfolioValue: NumberText.fromString(
+                total.toDecimalPlaces(2, .halfEven).wireString))
     }
 }

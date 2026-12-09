@@ -36,10 +36,10 @@ enum ImportReviewArea {
     /// `overrideIdField` + `parseInput`: the optional FK id an override body carries.
     /// Null and absent clear the override; anything else must be a real int4 id.
     static func overrideBody(_ request: InProcessRequest, field: String) throws -> Int? {
-        guard let body = try RequestBody.parseJavaScript(request.body) else { return nil }
+        guard let body = try RequestBody.parseWire(request.body) else { return nil }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body.zodTypeName)")
+                "Invalid input: expected object, received \(body.validationTypeName)")
         }
         guard let value = object[field], value != .null else { return nil }
         guard let id = TransactionsArea.validId(value) else {

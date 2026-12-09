@@ -14,7 +14,7 @@ public enum ShortcutOutcome: Equatable, Sendable {
     case toggleSidebar
 }
 
-/// The page's keyboard shortcuts for native screens, which take key events away from the
+/// The screen's keyboard shortcuts for native screens, which take key events away from the
 /// web view: CommandPalette's ⌘K, ShortcutsOverlay's `?`, AppLayout's `N`,
 /// `useGoToShortcuts` (`g` then a key within 900 ms) and `useSectionCycleShortcuts`
 /// (`[` and `]`). Like `isShortcutSafeTarget`, the single-key ones stay inert while a text

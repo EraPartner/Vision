@@ -22,13 +22,13 @@ struct ParsedBankTransaction: Equatable, Sendable {
     var sourceReference: Optional<String?> = nil
     var bankSequence: Optional<String?> = nil
 
-    var jsonValue: JSValue {
-        func text(_ value: String?) -> JSValue { value.map(JSValue.string) ?? .null }
-        var out = JSObject([
+    var jsonValue: WireValue {
+        func text(_ value: String?) -> WireValue { value.map(WireValue.string) ?? .null }
+        var out = WireObject([
             ("day", .number(Double(day))),
             ("bankAccount", .string(bankAccount)), ("recipient", .string(recipient)), ("memo", .string(memo)),
             ("amount", .number(amount)), ("currency", text(currency)),
-            ("balance", balance.map(JSValue.number) ?? .null), ("recipientAccount", text(recipientAccount)),
+            ("balance", balance.map(WireValue.number) ?? .null), ("recipientAccount", text(recipientAccount)),
             ("recipientAddress", text(recipientAddress)), ("recipientBankName", text(recipientBankName)),
             ("comment", text(comment)), ("rawData", .string(rawData)),
         ])
@@ -46,11 +46,11 @@ struct ParsedBankTransactions: Equatable, Sendable {
     var excluded: Int?
     var issues: [String]?
 
-    var jsonValue: JSValue {
-        var out = JSObject([("rows", .array(rows.map(\.jsonValue)))])
+    var jsonValue: WireValue {
+        var out = WireObject([("rows", .array(rows.map(\.jsonValue)))])
         if let skipped { out["skipped"] = .number(Double(skipped)) }
         if let excluded { out["excluded"] = .number(Double(excluded)) }
-        if let issues { out["issues"] = .array(issues.map(JSValue.string)) }
+        if let issues { out["issues"] = .array(issues.map(WireValue.string)) }
         return .object(out)
     }
 }
@@ -71,13 +71,13 @@ enum BankImportText {
 
     static func units(_ text: String) -> Units { Array(text.utf16) }
     static func text(_ units: some Sequence<UInt16>) -> String { String(decoding: Array(units), as: UTF16.self) }
-    static func trim(_ text: String) -> String { JavaScriptWhitespace.trim(text) }
+    static func trim(_ text: String) -> String { TextWhitespace.trim(text) }
     static func isSpace(_ unit: UInt16) -> Bool { AnalysisSQLRules.isSpace(unit) }
     static func isDigit(_ unit: UInt16) -> Bool { unit >= 0x30 && unit <= 0x39 }
 
     /// `text.replace(/\s/g, "")`.
     static func withoutSpaces(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.filter { !JavaScriptWhitespace.contains($0) }))
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { !TextWhitespace.contains($0) }))
     }
 
     /// `text.split(/\s+/)`.
@@ -86,7 +86,7 @@ enum BankImportText {
         var current = String.UnicodeScalarView()
         var inRun = false
         for scalar in text.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 if !inRun {
                     parts.append(String(current))
                     current = String.UnicodeScalarView()
@@ -151,7 +151,7 @@ enum BankImportText {
     /// `normalizeCsvEncoding(value)`; nil is an absent setting.
     static func encoding(_ value: String?) throws -> Encoding {
         guard let value, !value.isEmpty else { return .utf8 }
-        let name = JavaScriptCase.lowercased(trim(value))
+        let name = UnicodeCase.lowercased(trim(value))
         if name.isEmpty || name == "utf-8" || name == "utf8" { return .utf8 }
         if ["latin1", "latin-1", "iso-8859-1"].contains(name) { return .latin1 }
         if name == "windows-1252" { return .windows1252 }
@@ -293,11 +293,11 @@ enum BankImportText {
     static func decimal(_ value: String) -> Double {
         let text = trim(value)
         if text.isEmpty { return .nan }
-        // decimal.js reads a signed `Infinity`; `DecimalJS` holds finite values only.
+        // decimal.js reads a signed `Infinity`; `PrecisionDecimal` holds finite values only.
         var unsigned = Substring(text)
         if unsigned.hasPrefix("-") || unsigned.hasPrefix("+") { unsigned = unsigned.dropFirst() }
         if unsigned.utf8.elementsEqual("Infinity".utf8) { return text.hasPrefix("-") ? -.infinity : .infinity }
-        return (try? DecimalJS(text).toNumber) ?? .nan
+        return (try? PrecisionDecimal(text).toNumber) ?? .nan
     }
 
     /// `parseCommaDecimal(value)`: a comma as the decimal mark, dots as grouping.
@@ -351,7 +351,7 @@ enum BankImportText {
     enum NumberFormat: String, Sendable { case auto, decimalDot = "decimal_dot", decimalComma = "decimal_comma" }
 
     /// `normalizeCsvNumberFormat(value)`; nil is an absent setting.
-    static func numberFormat(_ value: JSValue?) throws -> NumberFormat {
+    static func numberFormat(_ value: WireValue?) throws -> NumberFormat {
         guard let value else { return .auto }
         guard case .string(let name) = value, let format = NumberFormat(rawValue: name) else {
             throw StatementImportError.validation("number_format must be auto, decimal_dot or decimal_comma")
@@ -371,7 +371,7 @@ enum BankImportText {
         }
         var scalars = String.UnicodeScalarView()
         for scalar in trim(raw).unicodeScalars
-        where !JavaScriptWhitespace.contains(scalar) && !"$€£¥".unicodeScalars.contains(scalar) {
+        where !TextWhitespace.contains(scalar) && !"$€£¥".unicodeScalars.contains(scalar) {
             scalars.append(scalar)
         }
         var mantissa = Substring(String(scalars))
@@ -389,7 +389,7 @@ enum BankImportText {
             let dotText = String(mantissa.filter { $0 != "," })
             var commaText = String(mantissa.filter { $0 != "." })
             if let comma = commaText.firstIndex(of: ",") { commaText.replaceSubrange(comma...comma, with: ".") }
-            if let dot = try? DecimalJS(dotText), let comma = try? DecimalJS(commaText), !dot.eq(comma) {
+            if let dot = try? PrecisionDecimal(dotText), let comma = try? PrecisionDecimal(commaText), !dot.eq(comma) {
                 let row = rowNumber.map { " at CSV data row \($0)" } ?? ""
                 let name = column.map { ", column \"\($0)\"" } ?? ""
                 throw StatementImportError.validation(
@@ -402,7 +402,7 @@ enum BankImportText {
 
     /// `normalizeIsoCurrency(value)`.
     static func isoCurrency(_ value: String?) -> String? {
-        let code = JavaScriptCase.uppercased(trim(value ?? ""))
+        let code = UnicodeCase.uppercased(trim(value ?? ""))
         let all = units(code)
         return all.count == 3 && all.allSatisfy { $0 >= 0x41 && $0 <= 0x5A } ? code : nil
     }
@@ -479,7 +479,7 @@ enum BankImportText {
     // MARK: Names
 
     /// `normalizeToUppercase(name)`.
-    static func uppercase(_ name: String) -> String { name.isEmpty ? name : JavaScriptCase.uppercased(trim(name)) }
+    static func uppercase(_ name: String) -> String { name.isEmpty ? name : UnicodeCase.uppercased(trim(name)) }
 
     private static let recipientPrefixes = [
         "payment from ", "payment to ", "from ", "to ", "transfer from ", "transfer to ", "sent to ", "received from ",
@@ -489,7 +489,7 @@ enum BankImportText {
     static func cleanRecipient(_ recipient: String) -> String {
         if recipient.isEmpty { return recipient }
         let cleaned = trim(recipient)
-        let lowered = units(JavaScriptCase.lowercased(cleaned))
+        let lowered = units(UnicodeCase.lowercased(cleaned))
         for prefix in recipientPrefixes where lowered.starts(with: prefix.utf16) {
             return trim(text(units(cleaned).dropFirst(prefix.utf16.count)))
         }
@@ -505,7 +505,7 @@ enum BankImportText {
     /// `text.charAt(0).toUpperCase() + text.slice(1).toLowerCase()`.
     static func capitalised(_ value: String) -> String {
         guard let first = value.unicodeScalars.first else { return value }
-        let rest = JavaScriptCase.lowercased(String(value.unicodeScalars.dropFirst()))
+        let rest = UnicodeCase.lowercased(String(value.unicodeScalars.dropFirst()))
         // `charAt(0)` of a character outside the basic plane is half of it, which has no case.
         return (first.value > 0xFFFF ? String(first) : first.properties.uppercaseMapping) + rest
     }
@@ -515,7 +515,7 @@ enum BankImportText {
     static func cleanKbcRecipient(_ value: String) -> String {
         if value.isEmpty { return value }
         let recipient = trim(value)
-        let upper = JavaScriptCase.uppercased(recipient)
+        let upper = UnicodeCase.uppercased(recipient)
         for type in kbcTypes where units(upper).starts(with: type.utf16) { return capitalised(type) }
         for separator in kbcSeparators where upper.contains(separator) {
             // `recipient.split(new RegExp(separator, "i"))[0]`: ASCII letters, either case.
@@ -543,7 +543,7 @@ enum BankImportText {
     }
 
     /// `canonicalIban(value)`.
-    static func canonicalIBAN(_ value: String) -> String { JavaScriptCase.uppercased(withoutSpaces(value)) }
+    static func canonicalIBAN(_ value: String) -> String { UnicodeCase.uppercased(withoutSpaces(value)) }
 
     /// `buildOptionalComment(parts)`.
     static func comment(_ parts: [String]) -> String? { parts.isEmpty ? nil : parts.joined(separator: " | ") }

@@ -79,7 +79,7 @@ extension CashflowForecast {
     private static func readDayRows(_ session: BackendSession, _ sql: String, _ args: [SQLValue]) throws -> [DayRow] {
         try session.rows(sql, args).map { row in
             DayRow(
-                amount: (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0,
+                amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
                 currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                 date: String(try row.text("date").prefix(10)),
                 count: Int(Double((try? row.int64("cnt")) ?? 0)))
@@ -101,13 +101,13 @@ extension CashflowForecast {
     /// `aggregateByDate`: per-day Decimal sums of the converted amounts, date ascending, with
     /// an optional day cutoff.
     private static func aggregateByDate(_ rows: [DayRow], cutoff: ((String) -> Bool)? = nil) -> [DailyNet] {
-        var byDate: [String: DecimalJS] = [:]
+        var byDate: [String: PrecisionDecimal] = [:]
         var order: [String] = []
         for row in rows {
             guard let amount = row.amountEur, cutoff?(row.date) ?? true else { continue }
             if byDate[row.date] == nil { order.append(row.date) }
-            let sum = byDate[row.date] ?? DecimalJS.zero
-            byDate[row.date] = (try? sum.plus(DecimalJS(amount))) ?? sum
+            let sum = byDate[row.date] ?? PrecisionDecimal.zero
+            byDate[row.date] = (try? sum.plus(PrecisionDecimal(amount))) ?? sum
         }
         return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
             .compactMap { date in byDate[date].map { DailyNet(date: date, net: $0.toNumber) } }
@@ -372,9 +372,9 @@ extension CashflowForecast {
     // MARK: - The month forecast, parametrized
 
     /// The actual array as `actualDaily` JSON.
-    private static func actualJson(_ actualDaily: [(date: String, net: Double?, cumulative: Double?)]) -> JSValue {
+    private static func actualJson(_ actualDaily: [(date: String, net: Double?, cumulative: Double?)]) -> WireValue {
         .array(actualDaily.map { entry in
-            .object(JSObject([
+            .object(WireObject([
                 ("date", .string(entry.date)),
                 ("net", entry.net.map { ForecastJSON.number($0) } ?? .null),
                 ("cumulative", entry.cumulative.map { ForecastJSON.number($0) } ?? .null),
@@ -386,7 +386,7 @@ extension CashflowForecast {
     /// "cache", a computation "live".
     static func computeMonth(
         _ session: BackendSession, options: MonthOptions, caches: BackendResponseCaches? = nil
-    ) throws -> (payload: JSObject, source: String) {
+    ) throws -> (payload: WireObject, source: String) {
         let today = session.today()
         let (all, future, todayDay, daysInMonth, yyyymm) = currentMonthDates(today)
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -436,7 +436,7 @@ extension CashflowForecast {
         let monteCarloKey = "\(options.mcPaths)|" + options.mcPercentiles.map { "\($0)" }.joined(separator: ",")
         let memoKey = "\(parametersKey)|\(monteCarloKey)|\(options.includeBacktest)"
             + "|\(seriesKey)|\(unconvertedKey)|\(accuracyKey)"
-        let simulate = { () throws -> JSObject in
+        let simulate = { () throws -> WireObject in
         let engine = try runEngineOptions(
             history: inputs.history, currentActual: inputs.currentActual,
             scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
@@ -444,7 +444,7 @@ extension CashflowForecast {
             includePlanned: options.includePlanned, mcPaths: options.mcPaths,
             mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
 
-        var diagnostics: JSObject? = nil
+        var diagnostics: WireObject? = nil
         if options.includeBacktest {
             let trainHistory = try ForecastCalendar.densify(
                 inputs.history + inputs.currentActual.filter { $0.date <= today }, through: today)
@@ -454,14 +454,14 @@ extension CashflowForecast {
                 try recordAccuracy(
                     session, userId: options.userId, methodId: result.id, asOfMonth: yyyymm, result: result)
             }
-            var built = JSObject()
+            var built = WireObject()
             built["history_months"] = .number(Double(options.historyMonths))
             built["ensemble_weights"] = weightsJson(engine.ensembleWeights)
             built["backtest"] = .array(backtest.map(backtestJson))
             diagnostics = built
         }
 
-        var built = JSObject()
+        var built = WireObject()
         built["month"] = .string(yyyymm)
         built["currency"] = .string(options.targetCurrency)
         built["days_in_month"] = .number(Double(daysInMonth))
@@ -476,7 +476,7 @@ extension CashflowForecast {
         tally.fields(&built)
         return built
         }
-        var payload: JSObject
+        var payload: WireObject
         if let caches {
             payload = try caches.forecastPayload.resolve(
                 key: memoKey, ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulate)
@@ -499,10 +499,10 @@ extension CashflowForecast {
     }
 
     /// One rolling backtest method as the diagnostics' `backtest` entry.
-    static func rollingBacktestJson(_ result: ForecastBacktest.RollingMethodResult) -> JSValue {
-        let mape: JSValue = result.mape.map { ForecastJSON.number($0) } ?? .null
-        let perMonth: [JSValue] = result.perWindow.map(rollingWindowJson)
-        let fields: [(String, JSValue)] = [
+    static func rollingBacktestJson(_ result: ForecastBacktest.RollingMethodResult) -> WireValue {
+        let mape: WireValue = result.mape.map { ForecastJSON.number($0) } ?? .null
+        let perMonth: [WireValue] = result.perWindow.map(rollingWindowJson)
+        let fields: [(String, WireValue)] = [
             ("method_id", .string(result.id)),
             ("label", .string(result.label)),
             ("mae", ForecastJSON.number(result.mae)),
@@ -511,25 +511,25 @@ extension CashflowForecast {
             ("months", .number(Double(result.windows))),
             ("per_month", .array(perMonth)),
         ]
-        return .object(JSObject(fields))
+        return .object(WireObject(fields))
     }
 
     /// One window of a rolling backtest method (`per_month`).
-    static func rollingWindowJson(_ window: ForecastBacktest.WindowResult) -> JSValue {
-        let mape: JSValue = window.mape.map { ForecastJSON.number($0) } ?? .null
-        let fields: [(String, JSValue)] = [
+    static func rollingWindowJson(_ window: ForecastBacktest.WindowResult) -> WireValue {
+        let mape: WireValue = window.mape.map { ForecastJSON.number($0) } ?? .null
+        let fields: [(String, WireValue)] = [
             ("month", .string(window.windowEnd)),
             ("mae", ForecastJSON.number(window.mae)),
             ("rmse", ForecastJSON.number(window.rmse)),
             ("mape", mape),
             ("sample_days", .number(Double(window.sampleDays))),
         ]
-        return .object(JSObject(fields))
+        return .object(WireObject(fields))
     }
 
     /// The simple-average method's daily series of a payload, the breakdown's reconciliation
     /// reference (`augmentPayloadWithBreakdown`).
-    private static func referenceDaily(of payload: JSObject, future: [String]) -> [ForecastPoint] {
+    private static func referenceDaily(of payload: WireObject, future: [String]) -> [ForecastPoint] {
         for method in payload["methods"]?.arrayValue ?? [] {
             guard let object = method.objectValue, object["id"]?.stringValue == "simple_avg" else { continue }  // lint:allow string-literal-compare the breakdown's fixed reference method id
             return (object["daily"]?.arrayValue ?? []).compactMap { point in
@@ -547,7 +547,7 @@ extension CashflowForecast {
 
     /// `computeCashflowForecastRolling`: past `daysBack` days of actuals plus `daysForward`
     /// days of projection on one continuous date axis.
-    static func computeRolling(_ session: BackendSession, options: RollingOptions) throws -> (payload: JSObject, source: String) {
+    static func computeRolling(_ session: BackendSession, options: RollingOptions) throws -> (payload: WireObject, source: String) {
         let todayIso = session.today()
         var all: [String] = []
         for offset in -options.daysBack...options.daysForward {
@@ -586,21 +586,21 @@ extension CashflowForecast {
             includePlanned: options.includePlanned, mcPaths: options.mcPaths,
             mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
 
-        var diagnostics: JSObject? = nil
+        var diagnostics: WireObject? = nil
         if options.includeBacktest {
             let trainHistory = try ForecastCalendar.densify(
                 inputs.history + inputs.currentActual.filter { $0.date <= todayIso }, through: todayIso)
             let backtest = try ForecastBacktest.walkForwardRolling(
                 history: trainHistory, methods: allMethods(seed: seed), todayIso: todayIso,
                 daysForward: options.daysForward)  // `walkForwardBacktestRolling` ignores daysBack
-            var built = JSObject()
+            var built = WireObject()
             built["history_months"] = .number(Double(options.historyMonths))
             built["ensemble_weights"] = weightsJson(engine.ensembleWeights)
             built["backtest"] = .array(backtest.map(rollingBacktestJson))
             diagnostics = built
         }
 
-        var payload = JSObject()
+        var payload = WireObject()
         payload["window_start"] = .string(all.first ?? todayIso)
         payload["window_end"] = .string(all.last ?? todayIso)
         payload["today"] = .string(todayIso)
@@ -644,7 +644,7 @@ extension CashflowForecast {
     static func categoryBreakdown(
         _ session: BackendSession, options: MonthOptions, all: [String], future: [String],
         todayDay: Int, referenceDaily: [ForecastPoint]
-    ) throws -> [JSValue] {
+    ) throws -> [WireValue] {
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let excl = AggregationsArea.ExclusionClauses.build(
             excludedCategoryIds: options.excludedCategoryIds,
@@ -681,7 +681,7 @@ extension CashflowForecast {
                     general: (try? row.optionalText("general")) ?? "Uncategorized",
                     detail: (try? row.optionalText("detail")) ?? "Uncategorized",
                     pathName: (try? row.optionalText("path_name")) ?? "Uncategorized",
-                    amount: (try? DecimalJS.from(try row.text("amount")).toNumber) ?? 0,
+                    amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
                     currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
                     net: 0)
             }
@@ -722,7 +722,7 @@ extension CashflowForecast {
                     entry = row
                     entry.net = 0
                 }
-                entry.net = (try? DecimalJS(entry.net).plus(DecimalJS(row.net)).toNumber) ?? entry.net
+                entry.net = (try? PrecisionDecimal(entry.net).plus(PrecisionDecimal(row.net)).toNumber) ?? entry.net
                 map[key] = entry
             }
             return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.compactMap { map[$0] }
@@ -799,7 +799,7 @@ extension CashflowForecast {
             return (forecast.cat, series)
         }
 
-        return reconciled.map { cat, series -> JSValue in
+        return reconciled.map { cat, series -> WireValue in
             // `buildActualByDate` / `buildCumulative` for this category.
             var byDate: [String: Double] = [:]
             for row in currentActualByCategory where catKey(row) == cat.key {
@@ -832,8 +832,8 @@ extension CashflowForecast {
                 return ForecastPoint(date: date, value: running)
             }
 
-            return .object(JSObject([
-                ("category_id", cat.categoryId.map { JSValue.number(Double($0)) } ?? .null),
+            return .object(WireObject([
+                ("category_id", cat.categoryId.map { WireValue.number(Double($0)) } ?? .null),
                 ("general", .string(cat.general)),
                 ("detail", .string(cat.detail)),
                 ("path_name", .string(cat.pathName)),
@@ -883,7 +883,7 @@ extension CashflowForecast {
     /// `mcCacheRepo.get` with `isFresh`: the payload and its computed_at, or nil.
     static func cachedPayload(
         _ session: BackendSession, userId: String, month: String, hash: String  // lint:allow raw-id the anonymous user id column, not an entity id
-    ) throws -> JSObject? {
+    ) throws -> WireObject? {
         guard let row = try session.row(
             """
             SELECT payload, computed_at FROM cashflow_forecast_mc
@@ -893,7 +893,7 @@ extension CashflowForecast {
         else { return nil }
         let instant = try row.instant("computed_at")
         guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let parsed = JSValue.parse(Data(try row.text("payload").utf8)),
+        guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
             case .object(let payload) = parsed
         else { return nil }
         return payload
@@ -901,9 +901,9 @@ extension CashflowForecast {
 
     /// `mcCacheRepo.upsert`.
     static func writeCache(
-        _ session: BackendSession, userId: String, month: String, hash: String, mcPaths: Int, payload: JSObject  // lint:allow raw-id the anonymous user id column, not an entity id
+        _ session: BackendSession, userId: String, month: String, hash: String, mcPaths: Int, payload: WireObject  // lint:allow raw-id the anonymous user id column, not an entity id
     ) throws {
-        let json = JSValue.object(payload).jsonText
+        let json = WireValue.object(payload).jsonText
         _ = try session.write(
             """
             INSERT INTO cashflow_forecast_mc (user_id, month, filter_hash, mc_paths, payload, computed_at)
@@ -918,7 +918,7 @@ extension CashflowForecast {
     /// `mcRollingCacheRepo.get` with `isFresh`.
     static func cachedRollingPayload(
         _ session: BackendSession, userId: String, todayIso: String, daysBack: Int, daysForward: Int, hash: String  // lint:allow raw-id the anonymous user id column, not an entity id
-    ) throws -> JSObject? {
+    ) throws -> WireObject? {
         guard let row = try session.row(
             """
             SELECT payload, computed_at FROM cashflow_forecast_mc_rolling
@@ -929,7 +929,7 @@ extension CashflowForecast {
         else { return nil }
         let instant = try row.instant("computed_at")
         guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let parsed = JSValue.parse(Data(try row.text("payload").utf8)),
+        guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
             case .object(let payload) = parsed
         else { return nil }
         return payload
@@ -938,9 +938,9 @@ extension CashflowForecast {
     /// `mcRollingCacheRepo.upsert`.
     static func writeRollingCache(
         _ session: BackendSession, userId: String, todayIso: String, daysBack: Int,  // lint:allow raw-id the anonymous user id column, not an entity id
-        daysForward: Int, hash: String, mcPaths: Int, payload: JSObject
+        daysForward: Int, hash: String, mcPaths: Int, payload: WireObject
     ) throws {
-        let json = JSValue.object(payload).jsonText
+        let json = WireValue.object(payload).jsonText
         _ = try session.write(
             """
             INSERT INTO cashflow_forecast_mc_rolling (user_id, today_iso, days_back, days_forward, filter_hash, mc_paths, payload, computed_at)

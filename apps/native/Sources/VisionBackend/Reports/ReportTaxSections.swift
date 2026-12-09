@@ -7,16 +7,16 @@ enum ReportTaxSections {
     private typealias M = ReportMarkup
     private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
     /// `value ?? 0` as a number.
-    private static func amount(_ value: JSValue?) -> Double { value.isNullish ? 0 : value.n }
-    private static func symbol(_ row: JSValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
-    private static func year(_ data: JSValue?) -> String { data["taxYear"].isNullish ? "—" : data["taxYear"].s }
+    private static func amount(_ value: WireValue?) -> Double { value.isNullish ? 0 : value.n }
+    private static func symbol(_ row: WireValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
+    private static func year(_ data: WireValue?) -> String { data["taxYear"].isNullish ? "—" : data["taxYear"].s }
     private static let warningStyle = "color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;"
     private static let mutedStyle = "color:hsl(var(--muted));font-size:11px;margin:0 0 12px;"
     private static let captionStyle =
         "font-size:11px;font-weight:600;color:hsl(var(--muted));text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;"
 
     /// `renderTaxExecutiveSummary(data, { currency })`.
-    static func executiveSummary(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let taxYear = year(data)
         let tob = amount(data["tobTotal"])
@@ -37,22 +37,22 @@ enum ReportTaxSections {
                 message: "No tax transactions found for the selected period.", heading: "No tax data")
         }
         let note = data["periodNote"].isTruthy ? "<p style=\"\(mutedStyle)\">\(data["periodNote"].s)</p>" : ""
-        var unconverted: [JSValue] = []
+        var unconverted: [WireValue] = []
         if case .array(let list)? = data["unconvertedCurrencies"] { unconverted = list }
         // `nanToZero(Number(value))`.
         let unconvertedCount = data["unconvertedCount"].n.isNaN ? 0 : data["unconvertedCount"].n
         let fxWarning =
             unconverted.isEmpty
             ? ""
-            : "<p style=\"\(warningStyle)\"><strong>Incomplete:</strong> no exchange rate was available for \(unconverted.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")); \(unconvertedCount == 1 ? "1 transaction was" : "\(JavaScriptNumber.text(unconvertedCount)) transactions were") left out of these totals.</p>"
+            : "<p style=\"\(warningStyle)\"><strong>Incomplete:</strong> no exchange rate was available for \(unconverted.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")); \(unconvertedCount == 1 ? "1 transaction was" : "\(NumberText.text(unconvertedCount)) transactions were") left out of these totals.</p>"
         let profile = data["taxProfile"]
-        func field(_ value: JSValue?) -> String { value.isNullish ? "" : value.s }
+        func field(_ value: WireValue?) -> String { value.isNullish ? "" : value.s }
         let profileLine =
             profile.isTruthy
             ? "<p style=\"\(mutedStyle)\">Tax profile: \(escape(field(profile["filingStatus"]))) · \(escape(field(profile["region"])))</p>" : ""
         let conventionWarning =
             unknownConvention > 0
-            ? "<p style=\"\(warningStyle)\"><strong>Incomplete dividend metrics:</strong> \(JavaScriptNumber.text(unknownConvention)) dividend \(unknownConvention == 1 ? "row has" : "rows have") an unknown gross/net amount convention. Recorded amounts and taxes remain shown, but the effective withholding rate and net dividend result are unavailable.</p>"
+            ? "<p style=\"\(warningStyle)\"><strong>Incomplete dividend metrics:</strong> \(NumberText.text(unknownConvention)) dividend \(unknownConvention == 1 ? "row has" : "rows have") an unknown gross/net amount convention. Recorded amounts and taxes remain shown, but the effective withholding rate and net dividend result are unavailable.</p>"
             : ""
         func share(_ value: Double) -> String { costs > 0 ? F.percent(value / costs * 100, raw: true) : "—" }
         let small = "font-size:18px;"
@@ -100,7 +100,7 @@ enum ReportTaxSections {
     }
 
     /// `renderTaxTypeBreakdown(data, { currency })`.
-    static func typeBreakdown(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func typeBreakdown(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let all: [(label: String, amount: Double)] = [
             ("TOB (Transaction Tax)", amount(data["tobTotal"])), ("Dividend WHT", amount(data["dividendWHTTotal"])),
@@ -146,7 +146,7 @@ enum ReportTaxSections {
     ]
 
     /// `renderTaxByAssetClass(data, { currency })`.
-    static func byAssetClass(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func byAssetClass(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let all = data["byAssetClass"].items.map {
             (label: F.assetClassLabel($0["assetClass"].s, plural: true), taxes: $0["taxes"].n, fees: $0["fees"].n)
@@ -189,7 +189,7 @@ enum ReportTaxSections {
     }
 
     /// `renderTaxMonthlyTrend(data, { currency })`.
-    static func monthlyTrend(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func monthlyTrend(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let byMonth = data["byMonth"].items
         if byMonth.isEmpty {
@@ -200,7 +200,7 @@ enum ReportTaxSections {
         let sorted = F.sorted(byMonth) { a, b in
             a["year"].n != b["year"].n ? a["year"].n - b["year"].n : a["month"].n - b["month"].n
         }
-        func taxes(_ m: JSValue) -> Double { F.decimalSum([m["tob"].n, m["wht"].n, m["sell"].n, m["other"].n]) }
+        func taxes(_ m: WireValue) -> Double { F.decimalSum([m["tob"].n, m["wht"].n, m["sell"].n, m["other"].n]) }
         let chart = M.groupedBars(
             sorted.map { (F.monthLabel($0["year"], $0["month"]), ["taxes": taxes($0), "fees": $0["fees"].n]) }, taxAndFeeSeries)
         let rows = sorted.map { m in
@@ -231,7 +231,7 @@ enum ReportTaxSections {
     }
 
     /// `renderTopInvestmentsByCost(data, { currency })`.
-    static func topInvestmentsByCost(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func topInvestmentsByCost(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let byInvestment = data["byInvestment"].items
         if byInvestment.isEmpty {
@@ -278,7 +278,7 @@ enum ReportTaxSections {
     }
 
     /// `renderFeeBreakdown(data, { currency })`.
-    static func feeBreakdown(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func feeBreakdown(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let all = data["byAssetClass"].items.map { (label: F.assetClassLabel($0["assetClass"].s, plural: true), fees: $0["fees"].n) }
         let rows = F.sorted(all.filter { $0.fees > 0 }) { a, b in F.descending(a.fees, b.fees) }
@@ -291,10 +291,10 @@ enum ReportTaxSections {
         let bars = rows.map { M.Bar(label: $0.label, value: $0.fees, formatted: F.currency($0.fees, currency)) }
         // `toNumber(multiply(divide(fees, totalFees), 100))`, in decimal arithmetic.
         func share(_ fees: Double) -> Double {
-            guard totalFees > 0, let part = try? DecimalJS(fees), let whole = try? DecimalJS(totalFees),
+            guard totalFees > 0, let part = try? PrecisionDecimal(fees), let whole = try? PrecisionDecimal(totalFees),
                 let ratio = try? part.dividedBy(whole)
             else { return 0 }
-            return ratio.times(DecimalJS(100)).toNumber
+            return ratio.times(PrecisionDecimal(100)).toNumber
         }
         let tableRows = rows.map { row in
             """
@@ -336,7 +336,7 @@ enum ReportTaxSections {
 
     /// `renderBelgianRulesSummary(data, { currency })`. The amounts are in EUR whatever the
     /// report's currency.
-    static func belgianRules(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func belgianRules(_ data: WireValue?, _ context: ReportContext) -> String {
         let tables = data["taxTables"]
         let pit = data["precomputedPIT"]
         let taxYear = year(data)
@@ -386,16 +386,16 @@ enum ReportTaxSections {
 """)
     }
 
-    private static func partnerName(_ id: JSValue?, _ household: JSValue?) -> String {
+    private static func partnerName(_ id: WireValue?, _ household: WireValue?) -> String {
         let label = id == .some(.string("A")) ? "You" : id == .some(.string("B")) ? "Partner" : "undefined"
         let partner = household["partners"].items.first { $0["id"] == id }
         guard case .string(let name)? = partner?["displayName"] else { return label }
-        let trimmed = JavaScriptWhitespace.trim(name)
+        let trimmed = TextWhitespace.trim(name)
         return trimmed.isEmpty ? label : "\(label) (\(trimmed))"
     }
 
     /// `renderHouseholdBlock(result, household, 'EUR')`.
-    static func householdBlock(_ result: JSValue?, household: JSValue?) -> String {
+    static func householdBlock(_ result: WireValue?, household: WireValue?) -> String {
         let partners = result["partners"].items
         guard result.isTruthy, partners.count >= 2 else { return "" }
         func total(_ key: String) -> Double { F.decimalSum(partners.map { $0[key].n }) }
@@ -439,7 +439,7 @@ enum ReportTaxSections {
     }
 
     /// `renderPITBlock(pit, profile, 'EUR')`.
-    private static func incomeTaxBlock(_ pit: JSValue?, profile: JSValue?) -> String {
+    private static func incomeTaxBlock(_ pit: WireValue?, profile: WireValue?) -> String {
         let rows = pit["brackets"].items.map { b in
             """
 <tr>

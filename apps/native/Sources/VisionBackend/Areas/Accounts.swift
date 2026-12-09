@@ -98,20 +98,20 @@ enum AccountsArea {
             }
         }
         backend.serve(OpenAPIOperations.CreateAccount.self) { request in
-            let fields = try AccountsArea.sanitize(try RequestBody.parseJavaScript(request.body), requireName: true)
+            let fields = try AccountsArea.sanitize(try RequestBody.parseWire(request.body), requireName: true)
             return try await database.run { session in
                 try AccountsArea.create(session, fields)
             }
         }
         backend.serve(OpenAPIOperations.UpdateAccount.self) { request in
             let id = AccountID(rawValue: try RequestID.pathParameter(request))
-            let fields = try AccountsArea.sanitize(try RequestBody.parseJavaScript(request.body), requireName: false)
+            let fields = try AccountsArea.sanitize(try RequestBody.parseWire(request.body), requireName: false)
             return try await database.run { session in
                 try AccountsArea.update(session, id: id, fields)
             }
         }
         backend.serve(OpenAPIOperations.SetAccountStatementBalance.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let id = AccountID(rawValue: try RequestID.pathParameter(request))
             let currency = request.pathParameters["currency"] ?? ""
             return try await database.run { session in
@@ -132,7 +132,7 @@ enum AccountsArea {
         }
         backend.serve(OpenAPIOperations.CloseAccount.self) { request in
             let id = AccountID(rawValue: try RequestID.pathParameter(request))
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let result = try await database.run { session in
                 try AccountsArea.close(session, id: id, body: body)
             }
@@ -149,7 +149,7 @@ enum AccountsArea {
         }
         backend.serve(OpenAPIOperations.MergeAccounts.self) { request in
             let target = AccountID(rawValue: try RequestID.pathParameter(request))
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let sourceIds = try AccountsArea.mergeBodySourceIds(body)
             if sourceIds.contains(target.rawValue) {
                 throw BackendHTTPError.validation("source_ids must not include the survivor account")
@@ -160,7 +160,7 @@ enum AccountsArea {
         }
         backend.serve(OpenAPIOperations.SetAccountOpeningBalance.self) { request in
             let id = AccountID(rawValue: try RequestID.pathParameter(request))
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let result = try await database.run { session in
                 try AccountsArea.openingBalance(session, id: id, body: body)
             }
@@ -170,7 +170,7 @@ enum AccountsArea {
         }
         backend.serve(OpenAPIOperations.ReconcileAccount.self) { request in
             let id = AccountID(rawValue: try RequestID.pathParameter(request))
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let result = try await database.run { session in
                 try AccountsArea.reconcile(session, id: id, body: body)
             }
@@ -281,7 +281,7 @@ enum AccountsArea {
     /// code after upper-casing and trimming is a 400 with the field's message.
     static func totalsCurrency(_ request: InProcessRequest) throws -> String {  // lint:allow raw-currency the normalized query currency of the route
         guard let raw = try totalsSingle(request, "currency"), !raw.isEmpty else { return "EUR" }
-        let text = JavaScriptWhitespace.trim(raw.uppercased())
+        let text = TextWhitespace.trim(raw.uppercased())
         guard isCurrencyCode(text) else {
             throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
         }
@@ -294,7 +294,7 @@ enum AccountsArea {
         let type: String
         let isActive: Bool
         let inNetWorth: Bool
-        let balance: DecimalJS
+        let balance: PrecisionDecimal
         let unconvertedCurrencies: [String]
 
         /// `groupOf`: archived wins over everything, then the liability and portfolio types.
@@ -307,12 +307,12 @@ enum AccountsArea {
     }
 
     /// `total`: the sum of the converted balances plus the accounts with a left-out partition.
-    static func totalsSum(_ accounts: [TotalsAccount]) -> (sum: DecimalJS, unconvertedCount: Int, unconvertedCurrencies: [String]) {
+    static func totalsSum(_ accounts: [TotalsAccount]) -> (sum: PrecisionDecimal, unconvertedCount: Int, unconvertedCurrencies: [String]) {
         let incomplete = accounts.filter { !$0.unconvertedCurrencies.isEmpty }
         let currencies = Set(incomplete.flatMap { $0.unconvertedCurrencies })
             .sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
         return (
-            accounts.reduce(DecimalJS.zero) { $0.plus($1.balance) },
+            accounts.reduce(PrecisionDecimal.zero) { $0.plus($1.balance) },
             incomplete.count, currencies
         )
     }
@@ -320,16 +320,16 @@ enum AccountsArea {
     /// `holdingsByAccount`: the position value per account from the canonical portfolio summary
     /// (`getPortfolioSummary(target)` through the shared Bun cache; here every request computes
     /// it), or nil when the summary cannot be computed — `holdings_unavailable`.
-    static func totalsHoldings(_ session: BackendSession, target: String) throws -> [Int: DecimalJS]? {  // lint:allow raw-currency the normalized display currency
+    static func totalsHoldings(_ session: BackendSession, target: String) throws -> [Int: PrecisionDecimal]? {  // lint:allow raw-currency the normalized display currency
         guard let summary = try? PortfolioSummaryResponse.build(session, target: target) else { return nil }
-        var values: [Int: DecimalJS] = [:]
+        var values: [Int: PrecisionDecimal] = [:]
         for row in summary.byAccount {
             guard let accountId = totalNumber(row["account_id"]),
                 row["contribution_kind"]?.stringValue == "position",  // lint:allow string-literal-compare the contribution kinds of the summary
                 let value = totalNumber(row["currentValue"])
             else { continue }
             let current = PortfolioSummaryResponse.decimal(value)
-            values[Int(accountId)] = (values[Int(accountId)] ?? DecimalJS.zero).plus(current)
+            values[Int(accountId)] = (values[Int(accountId)] ?? PrecisionDecimal.zero).plus(current)
         }
         return values
     }
@@ -359,7 +359,7 @@ enum AccountsArea {
         for row in try getAllRows(session, active: nil, page: nil) {
             let account = try AccountRow(row)
             let parts = try balanceParts(try row.optionalText("balance_parts"))
-            var amounts: [DecimalJS] = []
+            var amounts: [PrecisionDecimal] = []
             var unconverted: [String] = []
             for part in parts {
                 let from = storedCurrencyCode(part.currency)
@@ -372,7 +372,7 @@ enum AccountsArea {
             accounts.append(TotalsAccount(
                 id: account.id.rawValue, type: account.type, isActive: account.isActive,
                 inNetWorth: account.inNetWorth,
-                balance: amounts.reduce(DecimalJS.zero) { $0.plus($1) },
+                balance: amounts.reduce(PrecisionDecimal.zero) { $0.plus($1) },
                 unconvertedCurrencies: unconverted))
         }
 
@@ -386,7 +386,7 @@ enum AccountsArea {
             let cash = totalsSum(members.filter { !holdingsOnlyTypes.contains($0.type) })
             let portfolioMembers = members.filter { portfolioTypes.contains($0.type) }
             let holdingsUnavailable = !portfolioMembers.isEmpty && holdings == nil
-            let holdingsTotal = portfolioMembers.reduce(DecimalJS.zero) { $0.plus(holdings?[$1.id] ?? DecimalJS.zero) }
+            let holdingsTotal = portfolioMembers.reduce(PrecisionDecimal.zero) { $0.plus(holdings?[$1.id] ?? PrecisionDecimal.zero) }
             groups[id] = .object([
                 "total": number(PortfolioSummaryResponse.round(cash.sum.plus(holdingsTotal))),
                 "cash": number(PortfolioSummaryResponse.round(cash.sum)),
@@ -421,20 +421,20 @@ enum AccountsArea {
 
     /// One `accountService.list` item: the row, its partitions converted into the account's
     /// currency at the latest stored rates, and the drift of the reconciliation base.
-    static func listItem(_ row: SQLRow, rates: [String: DecimalJS]) throws -> [String: JSONValue] {
+    static func listItem(_ row: SQLRow, rates: [String: PrecisionDecimal]) throws -> [String: JSONValue] {
         let account = try AccountRow(row)
         var item = account.json
         if let anchorDate = try row.optionalText("anchor_date") { item["anchor_date"] = .string(anchorDate) }
         if let count = try row.optionalText("post_anchor_count") {
             // `parseInt(row.post_anchor_count, 10)` of a COUNT(*) cast to text.
-            guard let parsed = JavaScriptInteger.parse(count) else {
+            guard let parsed = IntegralDouble.parse(count) else {
                 throw SQLRowDecodingError(column: "post_anchor_count", problem: "\(count) is not an integer")
             }
-            item["post_anchor_count"] = JSValue.number(parsed).envelopeValue
+            item["post_anchor_count"] = WireValue.number(parsed).envelopeValue
         }
         // The currencies with a stamped balance, so the opening balance of another currency
         // stays available (Astra report 1, finding 29).
-        if let text = try row.optionalText("anchored_currencies"), case .array(let values)? = JSValue.parse(text) {
+        if let text = try row.optionalText("anchored_currencies"), case .array(let values)? = WireValue.parse(text) {
             let codes = Set(values.map { storedCurrencyCode($0.stringValue) })
             if !codes.isEmpty {
                 item["anchored_currencies"] = .array(
@@ -445,7 +445,7 @@ enum AccountsArea {
 
         let parts = try balanceParts(try row.optionalText("balance_parts"))
         let accountCurrency = storedCurrencyCode(account.currency)
-        var total = DecimalJS.zero
+        var total = PrecisionDecimal.zero
         var unconverted: [String] = []
         for part in parts {
             guard let converted = try convert(part.balance, from: part.currency, to: accountCurrency, rates: rates)
@@ -475,7 +475,7 @@ enum AccountsArea {
         item["reconcilable_balance"] = number(baseBalance)
         item["reconcilable_currency"] = .string(base.currency)
         if let statementBalance {
-            let drift = try DecimalJS(statementBalance).minus(try DecimalJS(baseBalance)).toDecimalPlaces(2)
+            let drift = try PrecisionDecimal(statementBalance).minus(try PrecisionDecimal(baseBalance)).toDecimalPlaces(2)
             item["drift"] = number(drift.toNumber)
         } else {
             item["drift"] = .null
@@ -484,17 +484,17 @@ enum AccountsArea {
     }
 
     /// A JavaScript number as `JSON.stringify` writes it.
-    static func number(_ value: Double) -> JSONValue { JSValue.number(value).envelopeValue }
+    static func number(_ value: Double) -> JSONValue { WireValue.number(value).envelopeValue }
 
     struct Partition: Equatable {
         let currency: String
-        let balance: DecimalJS
+        let balance: PrecisionDecimal
     }
 
     /// The `balance_parts` JSON: `{ balance, currency }` with the balance as decimal text.
     static func balanceParts(_ text: String?) throws -> [Partition] {
         guard let text else { return [] }
-        guard case .array(let items)? = JSValue.parse(text) else {
+        guard case .array(let items)? = WireValue.parse(text) else {
             throw SQLRowDecodingError(column: "balance_parts", problem: "is not a JSON array")
         }
         return try items.map { item in
@@ -502,7 +502,7 @@ enum AccountsArea {
                 throw SQLRowDecodingError(column: "balance_parts", problem: "has a malformed partition")
             }
             return Partition(
-                currency: storedCurrencyCode(object["currency"]?.stringValue), balance: try DecimalJS.from(balance))
+                currency: storedCurrencyCode(object["currency"]?.stringValue), balance: try PrecisionDecimal.from(balance))
         }
     }
 
@@ -515,7 +515,7 @@ enum AccountsArea {
     /// The `statement_balances` JSON: `{ currency, balance, balance_date }` with a numeric balance.
     static func statementBalances(_ text: String?) throws -> [Statement] {
         guard let text else { return [] }
-        guard case .array(let items)? = JSValue.parse(text) else {
+        guard case .array(let items)? = WireValue.parse(text) else {
             throw SQLRowDecodingError(column: "statement_balances", problem: "is not a JSON array")
         }
         return try items.map { item in
@@ -539,14 +539,14 @@ enum AccountsArea {
     }
 
     /// `loadLatestRatesToEur`: EUR at 1 and every stored latest rate above 0.
-    static func latestRatesToEur(_ session: BackendSession) throws -> [String: DecimalJS] {
-        var rates = ["EUR": DecimalJS.one]
+    static func latestRatesToEur(_ session: BackendSession) throws -> [String: PrecisionDecimal] {
+        var rates = ["EUR": PrecisionDecimal.one]
         let rows = try session.rows(
             "SELECT currency_code, rate_to_eur FROM exchange_rates WHERE is_latest = 1 ORDER BY currency_code ASC")
         for row in rows {
             let code = try row.text("currency_code").uppercased()
             // A rate decimal.js reads as NaN or an infinity fails `isFinite()`.
-            guard isCurrencyCode(code), let rate = try? DecimalJS.from(try row.optionalText("rate_to_eur")),
+            guard isCurrencyCode(code), let rate = try? PrecisionDecimal.from(try row.optionalText("rate_to_eur")),
                 rate.gt(.zero)
             else { continue }
             rates[code] = rate
@@ -555,8 +555,8 @@ enum AccountsArea {
     }
 
     /// `convertAtLatestRates`: through EUR, or nil when either side has no rate.
-    static func convert(_ amount: DecimalJS, from source: String, to target: String, rates: [String: DecimalJS]) throws
-        -> DecimalJS?
+    static func convert(_ amount: PrecisionDecimal, from source: String, to target: String, rates: [String: PrecisionDecimal]) throws
+        -> PrecisionDecimal?
     {
         if source == target { return amount }
         guard let fromRate = rates[source], let toRate = rates[target] else { return nil }
@@ -583,60 +583,60 @@ enum AccountsArea {
     static let nameMessage = "name is required and must be a non-empty string"
 
     /// `nameField`: a string that is not blank, stored trimmed.
-    static let nameField = Zod.transform(
-        Zod.errored(.string, nameMessage).check(
+    static let nameField = ValidationSchema.transform(
+        ValidationSchema.errored(.string, nameMessage).check(
             .refine(nameMessage) { value in
                 guard let text = value?.stringValue else { return true }
-                return !JavaScriptWhitespace.trim(text).isEmpty
+                return !TextWhitespace.trim(text).isEmpty
             })
     ) { value, _ in
         guard let text = value?.stringValue else { return value }
-        return JSValue.string(JavaScriptWhitespace.trim(text))
+        return WireValue.string(TextWhitespace.trim(text))
     }
 
     /// `clearableStringField`: null clears, a string is trimmed.
-    static func clearableString(_ key: String) -> Zod {
-        Zod.transform(Zod.errored(.string, "\(key) must be a string").nullable) { value, _ in
+    static func clearableString(_ key: String) -> ValidationSchema {
+        ValidationSchema.transform(ValidationSchema.errored(.string, "\(key) must be a string").nullable) { value, _ in
             guard let text = value?.stringValue else { return value }
-            return .string(JavaScriptWhitespace.trim(text))
+            return .string(TextWhitespace.trim(text))
         }.optional
     }
 
     /// `currencyField`: `assertCurrency`, and a null or empty code is refused too.
-    static let currencyField = Zod.transform(.unknown) { value, issues in
+    static let currencyField = ValidationSchema.transform(.unknown) { value, issues in
         let message = "currency must be a 3-letter ISO code"
         guard let value, value != .null, value != .string("") else {
-            issues.append(ZodIssue(message: message))
+            issues.append(ValidationIssue(message: message))
             return nil
         }
-        let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.wireString.uppercased())
         guard isCurrencyCode(code) else {
-            issues.append(ZodIssue(message: message))
+            issues.append(ValidationIssue(message: message))
             return nil
         }
         return .string(code)
     }.optional
 
-    static func enumField(_ key: String, _ allowed: [String]) -> Zod {
-        Zod.errored(.enumeration(allowed), "\(key) must be one of: \(allowed.joined(separator: ", "))").optional
+    static func enumField(_ key: String, _ allowed: [String]) -> ValidationSchema {
+        ValidationSchema.errored(.enumeration(allowed), "\(key) must be one of: \(allowed.joined(separator: ", "))").optional
     }
 
-    static func boolField(_ key: String) -> Zod {
-        Zod.errored(.boolean, "\(key) must be a boolean").optional
+    static func boolField(_ key: String) -> ValidationSchema {
+        ValidationSchema.errored(.boolean, "\(key) must be a boolean").optional
     }
 
     /// `fundingAccountIdField`: null clears; otherwise `validateId`.
-    static let fundingAccountIdField = Zod.transform(.unknown) { value, issues in
+    static let fundingAccountIdField = ValidationSchema.transform(.unknown) { value, issues in
         guard let value, value != .null else { return value }
         guard let id = RequestID.valid(value) else {
-            issues.append(ZodIssue(message: "funding_account_id must be a positive integer"))
+            issues.append(ValidationIssue(message: "funding_account_id must be a positive integer"))
             return nil
         }
         return .number(id)
     }.optional
 
     /// `accountUpdateSchema` (every field optional) or `accountCreateSchema` (name required).
-    static func schema(requireName: Bool) -> Zod {
+    static func schema(requireName: Bool) -> ValidationSchema {
         .object(
             [
                 ("name", requireName ? nameField : nameField.optional),
@@ -653,8 +653,8 @@ enum AccountsArea {
                 ("has_cash_sleeve", boolField("has_cash_sleeve")),
                 ("is_active", boolField("is_active")),
                 ("funding_account_id", fundingAccountIdField),
-                ("statement_balance", Zod.never.optional),
-                ("statement_balance_date", Zod.never.optional),
+                ("statement_balance", ValidationSchema.never.optional),
+                ("statement_balance_date", ValidationSchema.never.optional),
             ], .strip)
     }
 
@@ -697,14 +697,14 @@ enum AccountsArea {
     /// schema parse below.
     static func sanitize(_ body: OpenAPI.AccountCreate) throws -> Fields {
         var columns: [(String, SQLValue)] = []
-        let trimmedName = JavaScriptWhitespace.trim(body.name)
+        let trimmedName = TextWhitespace.trim(body.name)
         guard !trimmedName.isEmpty else { throw BackendHTTPError.validation(nameMessage) }
         columns.append(("name", .text(trimmedName)))
         if let displayName = body.displayName {
-            columns.append(("display_name", .text(JavaScriptWhitespace.trim(displayName))))
+            columns.append(("display_name", .text(TextWhitespace.trim(displayName))))
         }
         if let institution = body.institution {
-            columns.append(("institution", .text(JavaScriptWhitespace.trim(institution))))
+            columns.append(("institution", .text(TextWhitespace.trim(institution))))
         }
         guard let currency = body.currency else {
             throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
@@ -729,15 +729,15 @@ enum AccountsArea {
     static func sanitize(_ patch: AccountPatch) throws -> Fields {
         var columns: [(String, SQLValue)] = []
         if let name = patch.name {
-            let trimmed = JavaScriptWhitespace.trim(name)
+            let trimmed = TextWhitespace.trim(name)
             guard !trimmed.isEmpty else { throw BackendHTTPError.validation(nameMessage) }
             columns.append(("name", .text(trimmed)))
         }
         if let displayName = patch.displayName {
-            columns.append(("display_name", displayName.map { .text(JavaScriptWhitespace.trim($0)) } ?? .null))
+            columns.append(("display_name", displayName.map { .text(TextWhitespace.trim($0)) } ?? .null))
         }
         if let institution = patch.institution {
-            columns.append(("institution", institution.map { .text(JavaScriptWhitespace.trim($0)) } ?? .null))
+            columns.append(("institution", institution.map { .text(TextWhitespace.trim($0)) } ?? .null))
         }
         if let currency = patch.currency { columns.append(("currency", .text(currency.rawValue))) }
         if let type = patch.type { columns.append(("type", .text(type.rawValue))) }
@@ -755,7 +755,7 @@ enum AccountsArea {
     }
 
     /// `sanitize`: the schema's parse, or the 400 of its issues.
-    static func sanitize(_ body: JSValue?, requireName: Bool) throws -> Fields {
+    static func sanitize(_ body: WireValue?, requireName: Bool) throws -> Fields {
         switch schema(requireName: requireName).parse(body) {
         case .failure(let failure):
             throw BackendHTTPError.validation(failure.message)
@@ -903,27 +903,27 @@ enum AccountsArea {
 
     /// `looseText` of `lib/looseText.ts`: arrays joined with commas (a null element is `null`),
     /// objects as JSON, anything else `String(value)`; undefined is `undefined`.
-    static func looseText(_ value: JSValue?) -> String {
+    static func looseText(_ value: WireValue?) -> String {
         switch value {
         case nil: return "undefined"
         case .string(let text)?: return text
         case .array(let items)?: return items.map { looseText($0) }.joined(separator: ",")
         case .object?: return value?.jsonText ?? ""
-        case let other?: return other.javaScriptString
+        case let other?: return other.wireString
         }
     }
 
     /// `statementBalanceField` unwrapped: null stays null, else `validateNumber` within ±1e12.
-    static let statementBalanceValue = Zod.transform(.unknown) { value, issues in
+    static let statementBalanceValue = ValidationSchema.transform(.unknown) { value, issues in
         if value == .null { return .null }
-        let number = value?.javaScriptNumber ?? .nan
+        let number = value?.wireNumber ?? .nan
         guard number.isFinite else {
-            issues.append(ZodIssue(message: "statement_balance must be a finite number"))
+            issues.append(ValidationIssue(message: "statement_balance must be a finite number"))
             return nil
         }
         guard number >= -1e12, number <= 1e12 else {
             issues.append(
-                ZodIssue(message: "statement_balance must be between -1000000000000 and 1000000000000"))
+                ValidationIssue(message: "statement_balance must be between -1000000000000 and 1000000000000"))
             return nil
         }
         return .number(number)
@@ -931,29 +931,29 @@ enum AccountsArea {
 
     /// `statementBalanceDateField` unwrapped: null stays null, else a real `YYYY-MM-DD` day. A
     /// year below 100 fails, as `Date.UTC` reads it as 19xx.
-    static let statementDateValue = Zod.transform(.unknown) { value, issues in
+    static let statementDateValue = ValidationSchema.transform(.unknown) { value, issues in
         if value == .null { return .null }
         let text = looseText(value)
         let year = Int(text.prefix(4)) ?? 0
-        guard Zod.isISODate(text), year >= 100 else {
-            issues.append(ZodIssue(message: "statement_balance_date must be a valid ISO date (YYYY-MM-DD)"))
+        guard ValidationSchema.isISODate(text), year >= 100 else {
+            issues.append(ValidationIssue(message: "statement_balance_date must be a valid ISO date (YYYY-MM-DD)"))
             return nil
         }
         return .string(text)
     }
 
-    static let statementReadingSchema = Zod.object(
+    static let statementReadingSchema = ValidationSchema.object(
         [("balance", statementBalanceValue), ("date", statementDateValue)], .strip)
 
     /// `accountService.setStatementBalance`: replace one currency's statement reading.
-    static func setStatementBalance(_ session: BackendSession, id: AccountID, currency: String, body: JSValue?) throws
+    static func setStatementBalance(_ session: BackendSession, id: AccountID, currency: String, body: WireValue?) throws
         -> HandlerResult
     {
         guard try getById(session, id) != nil else {
             throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
         }
         // `assertCurrency`: an empty code is the service's own refusal, with the same message.
-        let code = JavaScriptWhitespace.trim(currency.uppercased())
+        let code = TextWhitespace.trim(currency.uppercased())
         guard isCurrencyCode(code) else { throw BackendHTTPError.validation("currency must be a 3-letter ISO code") }
         let balance: Double
         let date: String
@@ -978,7 +978,7 @@ enum AccountsArea {
             throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
         }
         // `assertCurrency`: an empty code is the service's own refusal, with the same message.
-        let code = JavaScriptWhitespace.trim(currency.uppercased())
+        let code = TextWhitespace.trim(currency.uppercased())
         guard isCurrencyCode(code) else { throw BackendHTTPError.validation("currency must be a 3-letter ISO code") }
         guard balance.isFinite, !date.isEmpty else {
             throw BackendHTTPError.validation("balance and date are required")
@@ -994,11 +994,11 @@ enum AccountsArea {
                 RETURNING account_id, currency, balance, to_char(balance_date, 'YYYY-MM-DD') AS balance_date
                 """,
                 [
-                    .integer(Int64(id.rawValue)), .text(code), .text(SQLArguments.javaScriptText(balance)),
+                    .integer(Int64(id.rawValue)), .text(code), .text(SQLArguments.wireText(balance)),
                     .text(date),
                 ])
         else { throw SQLRowDecodingError(column: "account_statement_balances", problem: "the upsert returned no row") }
-        let stored = try DecimalJS.from(try row.text("balance"))
+        let stored = try PrecisionDecimal.from(try row.text("balance"))
         return HandlerResult(
             data: .object([
                 "account_id": .int(try row.integerId("account_id")), "currency": .string(try row.text("currency")),
@@ -1049,7 +1049,7 @@ enum AccountsArea {
         guard try getById(session, id) != nil else {
             throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
         }
-        let types = JSValue.array([.string("buy"), .string("gift"), .string("sell")]).jsonText
+        let types = WireValue.array([.string("buy"), .string("gift"), .string("sell")]).jsonText
         let rows = try session.rows(
             """
             SELECT id, COUNT(*) OVER () AS eligible
@@ -1070,8 +1070,8 @@ enum AccountsArea {
     }
 
     /// `closeAccount`: an idempotent close, with one zero-out adjustment per non-zero partition.
-    static func close(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
-        var rawHandling: JSValue = .string("")
+    static func close(_ session: BackendSession, id: AccountID, body: WireValue?) throws -> HandlerResult {
+        var rawHandling: WireValue = .string("")
         if let value = body?.objectValue?["balance_handling"], value != .null { rawHandling = value }
         return try close(session, id: id, handling: looseText(rawHandling))
     }
@@ -1100,12 +1100,12 @@ enum AccountsArea {
                 }
                 if !stamped.isEmpty {
                 let recipient = try systemRecipientId(session)
-                let parts = JSValue.array(
-                    stamped.map { pair -> JSValue in
-                        JSValue.object(
-                            JSObject([
-                                ("amount", JSValue.string(SQLArguments.javaScriptText(pair.amount))),
-                                ("currency", JSValue.string(pair.currency)),
+                let parts = WireValue.array(
+                    stamped.map { pair -> WireValue in
+                        WireValue.object(
+                            WireObject([
+                                ("amount", WireValue.string(SQLArguments.wireText(pair.amount))),
+                                ("currency", WireValue.string(pair.currency)),
                             ]))
                     }
                 ).jsonText
@@ -1126,7 +1126,7 @@ enum AccountsArea {
                 inserted = try insertedRows.map { row in
                     [
                         "id": .int(try row.integerId("id")),
-                        "amount": number(try DecimalJS.from(try row.text("amount")).toNumber),
+                        "amount": number(try PrecisionDecimal.from(try row.text("amount")).toNumber),
                         "currency": .string(try row.text("currency")),
                         "transfer_source": .string(try row.text("transfer_source")),
                     ]
@@ -1165,7 +1165,7 @@ enum AccountsArea {
 
     /// `getStampedDateRangesByAccount`: the active stamped rows' date range per account.
     static func stampRanges(_ session: BackendSession, ids: [Int]) throws -> [StampRange] {
-        let json = JSValue.array(ids.map(JSValue.int)).jsonText
+        let json = WireValue.array(ids.map(WireValue.int)).jsonText
         return try session.rows(
             """
             SELECT account_id, to_char(MIN(date), 'YYYY-MM-DD') AS min_date, to_char(MAX(date), 'YYYY-MM-DD') AS max_date
@@ -1192,7 +1192,7 @@ enum AccountsArea {
 
     /// `getOpeningAnchorsByAccount` then `collidingAnchorCurrencies`.
     static func collidingAnchorCurrencies(_ session: BackendSession, ids: [Int]) throws -> [String] {
-        let json = JSValue.array(ids.map(JSValue.int)).jsonText
+        let json = WireValue.array(ids.map(WireValue.int)).jsonText
         let anchors = try session.rows(
             """
             SELECT account_id, currency FROM transactions
@@ -1210,7 +1210,7 @@ enum AccountsArea {
     /// `previewMergeprojectedBalanceParts` — the anchor+delta partitions of survivor + source as
     /// one account: the union relabelled as the survivor over a CTE that shadows `transactions`.
     static func projectedBalanceParts(_ session: BackendSession, target: AccountID, union: [Int]) throws -> [Partition] {
-        let unionJson = JSValue.array(union.map(JSValue.int)).jsonText
+        let unionJson = WireValue.array(union.map(WireValue.int)).jsonText
         let row = try session.row(
             """
             WITH transactions AS (
@@ -1247,7 +1247,7 @@ enum AccountsArea {
         let union = [target.rawValue, source.rawValue]
         let partitions = try projectedBalanceParts(session, target: target, union: union)
         let rates = try latestRatesToEur(session)
-        var total = DecimalJS.zero
+        var total = PrecisionDecimal.zero
         var unconverted: [String] = []
         for part in partitions {
             if let converted = try convert(part.balance, from: part.currency, to: targetCurrency, rates: rates) {
@@ -1284,11 +1284,11 @@ enum AccountsArea {
     /// `mergeBody`: every entry validated as sent, so a malformed entry rejects the whole request.
     static let maxMergeSources = 500
 
-    static func mergeBodySourceIds(_ body: JSValue?) throws -> [Int] {
+    static func mergeBodySourceIds(_ body: WireValue?) throws -> [Int] {
         var ids: [Int] = []
         guard let object = body?.objectValue else {
             if body == nil || body == .null { return ids }
-            throw BackendHTTPError.validation("Invalid input: expected object, received \(body?.zodTypeName ?? "array")")
+            throw BackendHTTPError.validation("Invalid input: expected object, received \(body?.validationTypeName ?? "array")")
         }
         guard case .array(let rawIds)? = object["source_ids"] else { return ids }
         if rawIds.count > maxMergeSources {
@@ -1365,7 +1365,7 @@ enum AccountsArea {
             guard try getById(session, target) != nil else {
                 throw BackendHTTPError.notFound("Account \(target.rawValue) not found")
             }
-            let sourceJson = JSValue.array(ids.map(JSValue.int)).jsonText
+            let sourceJson = WireValue.array(ids.map(WireValue.int)).jsonText
             let found = try session.rows(
                 "SELECT id FROM accounts WHERE id IN (SELECT value FROM json_each(?))", [.text(sourceJson)])
             let foundIds = Set(try found.map { try $0.integerId("id") })
@@ -1486,23 +1486,23 @@ enum AccountsArea {
         """
 
     /// `setOpeningBalance`: stamp or refresh the single opening-balance anchor of an account+currency.
-    static func openingBalance(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
+    static func openingBalance(_ session: BackendSession, id: AccountID, body: WireValue?) throws -> HandlerResult {
         let object = body?.objectValue
         var balance = Double.nan
-        if let value = object?["balance"], value != .null, value != .string(""), value.javaScriptNumber.isFinite {
-            balance = value.javaScriptNumber
+        if let value = object?["balance"], value != .null, value != .string(""), value.wireNumber.isFinite {
+            balance = value.wireNumber
         }
         let rawDate = object?["date"]
         let day = (rawDate == nil || rawDate == .null) ? "" : looseText(rawDate)
         var currency: String?
         if let rawCurrency = object?["currency"], rawCurrency != .null, rawCurrency != .string("") {
-            currency = JavaScriptWhitespace.trim(rawCurrency.javaScriptString.uppercased())
+            currency = TextWhitespace.trim(rawCurrency.wireString.uppercased())
         }
         return try openingBalance(session, id: id, balance: balance, day: day, currency: currency)
     }
 
     /// The typed opening-balance write (ADR-276): the wire schema's checks on typed values;
-    /// the parity envelope keeps the JSValue body parse above.
+    /// the parity envelope keeps the WireValue body parse above.
     static func openingBalance(
         _ session: BackendSession, id: AccountID, balance: Double, day: String, currency: String?
     ) throws -> HandlerResult {
@@ -1522,7 +1522,7 @@ enum AccountsArea {
         }
         var code: String?
         if let currency, !currency.isEmpty {
-            let upper = JavaScriptWhitespace.trim(currency.uppercased())
+            let upper = TextWhitespace.trim(currency.uppercased())
             if isCurrencyCode(upper) {
                 code = upper
             } else {
@@ -1550,7 +1550,7 @@ enum AccountsArea {
             let existing = try session.row(
                 "SELECT id FROM transactions WHERE account_id = ? AND transfer_source = 'opening' AND currency = ? LIMIT 1",
                 [.integer(Int64(id.rawValue)), .text(anchorCurrency)])
-            let balanceText = SQLArguments.javaScriptText(balance)
+            let balanceText = SQLArguments.wireText(balance)
             let anchor: SQLRow
             if let existing {
                 guard
@@ -1593,17 +1593,17 @@ enum AccountsArea {
     }
 
     /// `reconcileAccount`: resolve the account's drift by accepting the ledger or stamping a delta.
-    static func reconcile(_ session: BackendSession, id: AccountID, body: JSValue?) throws -> HandlerResult {
+    static func reconcile(_ session: BackendSession, id: AccountID, body: WireValue?) throws -> HandlerResult {
         let object = body?.objectValue
         let mode = looseText(object?["mode"] ?? .string(""))
         var currency: String?
         if let rawCurrency = object?["currency"], rawCurrency != .null, rawCurrency != .string("") {
-            currency = JavaScriptWhitespace.trim(rawCurrency.javaScriptString.uppercased())
+            currency = TextWhitespace.trim(rawCurrency.wireString.uppercased())
         }
         return try reconcile(session, id: id, mode: mode, currency: currency)
     }
 
-    /// The typed reconcile core (ADR-276); the parity envelope keeps the JSValue body parse.
+    /// The typed reconcile core (ADR-276); the parity envelope keeps the WireValue body parse.
     static func reconcile(_ session: BackendSession, id: AccountID, mode: String, currency: String?) throws
         -> HandlerResult
     {
@@ -1612,7 +1612,7 @@ enum AccountsArea {
         }
         var requestedCode: String?
         if let currency, !currency.isEmpty {
-            let code = JavaScriptWhitespace.trim(currency.uppercased())
+            let code = TextWhitespace.trim(currency.uppercased())
             guard isCurrencyCode(code) else {
                 throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
             }
@@ -1656,10 +1656,10 @@ enum AccountsArea {
             } else {
                 base = fallbackBase
             }
-            let statement = try DecimalJS.from(statementText).toNumber
+            let statement = try PrecisionDecimal.from(statementText).toNumber
             let computed = DecimalMoney.roundToCents(base.balance).toNumber
-            let drift = try DecimalJS.from(SQLArguments.javaScriptText(statement))
-                .minus(DecimalJS.from(SQLArguments.javaScriptText(computed))).toNumber
+            let drift = try PrecisionDecimal.from(SQLArguments.wireText(statement))
+                .minus(PrecisionDecimal.from(SQLArguments.wireText(computed))).toNumber
             if abs(drift) < 0.005 {
                 throw BackendHTTPError.validation("Account is already reconciled (no drift to resolve)")
             }
@@ -1675,7 +1675,7 @@ enum AccountsArea {
                         """,
                         [
                             .integer(Int64(id.rawValue)), .text(reconcileCurrency),
-                            .text(SQLArguments.javaScriptText(computed)), .text(session.today()),
+                            .text(SQLArguments.wireText(computed)), .text(session.today()),
                         ])
                 else {
                     throw SQLRowDecodingError(
@@ -1684,7 +1684,7 @@ enum AccountsArea {
                 return HandlerResult(
                     data: .object([
                         "mode": .string(mode), "drift": .int(0), "currency": .string(reconcileCurrency),
-                        "statement_balance": number(try DecimalJS.from(try upserted.text("balance")).toNumber),
+                        "statement_balance": number(try PrecisionDecimal.from(try upserted.text("balance")).toNumber),
                         "computed_balance": number(computed), "transaction": .null, "links": .array([]),
                     ]))
             }
@@ -1698,7 +1698,7 @@ enum AccountsArea {
                     RETURNING id, amount, transfer_source
                     """,
                     [
-                        .text(session.today()), .text(SQLArguments.javaScriptText(drift)), .text(base.currency),
+                        .text(session.today()), .text(SQLArguments.wireText(drift)), .text(base.currency),
                         .integer(Int64(id.rawValue)), .integer(Int64(recipient)),
                     ])
             else {
@@ -1710,7 +1710,7 @@ enum AccountsArea {
                     "statement_balance": number(statement), "computed_balance": number(statement),
                     "transaction": .object([
                         "id": .int(try inserted.integerId("id")),
-                        "amount": number(try DecimalJS.from(try inserted.text("amount")).toNumber),
+                        "amount": number(try PrecisionDecimal.from(try inserted.text("amount")).toNumber),
                         "transfer_source": .string(try inserted.text("transfer_source")),
                     ]),
                     "links": .array([]),

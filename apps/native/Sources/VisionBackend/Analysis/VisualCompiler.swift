@@ -33,13 +33,13 @@ enum VisualCompiler {
     ]
 
     /// The plan's own key: a `nullAsAbsent` key reads as absent.
-    static func optional(_ plan: JSValue, _ key: String) -> JSValue? {
+    static func optional(_ plan: WireValue, _ key: String) -> WireValue? {
         guard let value = plan.objectValue?[key], value != .null else { return nil }
         return value
     }
 
     /// JavaScript truthiness of a filter value.
-    private static func truthy(_ value: JSValue?) -> Bool {
+    private static func truthy(_ value: WireValue?) -> Bool {
         switch value {
         case .bool(let flag)?: return flag
         case .number(let double)?: return double != 0 && !double.isNaN
@@ -52,7 +52,7 @@ enum VisualCompiler {
 
     struct Compiled: Sendable {
         let sql: String
-        let values: [JSValue]
+        let values: [WireValue]
         let datasetIds: [String]
         let columns: [JSONValue]
         let primaryKey: String?
@@ -63,13 +63,13 @@ enum VisualCompiler {
         let groups: [String]
         let measures: [String]
         let joins: [String]
-        let filters: [(field: String, name: String, value: JSValue?)]
+        let filters: [(field: String, name: String, value: WireValue?)]
         let orderBy: [(id: String, direction: String)]
         let limit: Int
     }
 
     /// `compileVisualAnalysis(plan)`: the plan as the route's zod parsed it.
-    static func compile(_ plan: JSValue) throws -> Compiled {
+    static func compile(_ plan: WireValue) throws -> Compiled {
         if isFinancialDataset(plan.objectValue?["datasetId"]) {
             return try compileFinancial(plan)
         }
@@ -140,7 +140,7 @@ enum VisualCompiler {
             throw Failure(message: "Selected fields must be grouped when measures are present")
         }
 
-        var values: [JSValue] = []
+        var values: [WireValue] = []
         var whereClauses: [String] = []
         for filter in filters {
             let filterType = try field(dataset, filter.field).entry.type
@@ -233,12 +233,12 @@ enum VisualCompiler {
 
     /// The financial service datasets' branch: the descriptor columns with the plan's
     /// reporting currency, and the canonical-service SQL the executor replaces.
-    private static func compileFinancial(_ plan: JSValue) throws -> Compiled {
+    private static func compileFinancial(_ plan: WireValue) throws -> Compiled {
         guard case .string(let datasetId)? = plan.objectValue?["datasetId"],
             let descriptor = AnalysisCatalogArea.financialDatasetColumns[datasetId]
         else {
             throw Failure(
-                message: "Unsupported analysis dataset: \((plan.objectValue?["datasetId"] ?? .null).javaScriptString)")
+                message: "Unsupported analysis dataset: \((plan.objectValue?["datasetId"] ?? .null).wireString)")
         }
         let fields = names(plan, "fields")
         let measures = names(plan, "measures")
@@ -276,7 +276,7 @@ enum VisualCompiler {
     /// The money unit override: the plan's reporting currency (EUR by default), except
     /// the two datasets whose money is already in the row's own currency.
     private static func financialUnit(
-        _ column: AnalysisCatalogArea.FinancialColumn, dataset: String, plan: JSValue  // lint:allow raw-id/string-literal-compare/force-unwrap the TypeScript catalog's own dataset, field, operator and value-type spellings, and its truthy filter values
+        _ column: AnalysisCatalogArea.FinancialColumn, dataset: String, plan: WireValue  // lint:allow raw-id/string-literal-compare/force-unwrap the TypeScript catalog's own dataset, field, operator and value-type spellings, and its truthy filter values
     ) -> JSONValue? {
         guard case .object(let unit)? = column.unit, case .string(let kind)? = unit["kind"], kind == "money",  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
             !["benchmark-history", "fx-history"].contains(dataset)
@@ -289,16 +289,16 @@ enum VisualCompiler {
     // MARK: - The datasets and fields
 
     /// `isFinancialAnalysisDataset`.
-    private static func isFinancialDataset(_ id: JSValue?) -> Bool {
+    private static func isFinancialDataset(_ id: WireValue?) -> Bool {
         guard case .string(let name)? = id else { return false }
         return AnalysisCatalogArea.financialDatasetIds.contains(name)
     }
 
-    private static func baseDataset(_ id: JSValue?) throws -> (String, AnalysisCatalogArea.CatalogDataset) {
+    private static func baseDataset(_ id: WireValue?) throws -> (String, AnalysisCatalogArea.CatalogDataset) {
         guard case .string(let name)? = id,
             let entry = AnalysisCatalogArea.datasets.first(where: { $0.id == name })
         else {
-            throw Failure(message: "Unsupported analysis dataset: \((id ?? .null).javaScriptString)")
+            throw Failure(message: "Unsupported analysis dataset: \((id ?? .null).wireString)")
         }
         return (entry.id, entry.dataset)
     }
@@ -360,17 +360,17 @@ enum VisualCompiler {
 
     /// `valueText` of `services/valueText.ts` for a filter value the zod shape allows
     /// (a scalar): null and the primitives in their JavaScript string form.
-    static func valueText(_ value: JSValue) -> String {
+    static func valueText(_ value: WireValue) -> String {
         switch value {
         case .null: return "null"
         case .bool(let bool): return bool ? "true" : "false"
         case .string(let text): return text
-        default: return value.javaScriptString
+        default: return value.wireString
         }
     }
 
     /// `filterValue`: decimals bind as exact text, boolean text as its boolean.
-    private static func filterValue(type: String, value: JSValue) -> JSValue {
+    private static func filterValue(type: String, value: WireValue) -> WireValue {
         if type == "decimal" { return .string(valueText(value)) }  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
         if type == "boolean", case .string(let text) = value,  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
             let bool = booleanText[text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]
@@ -385,11 +385,11 @@ enum VisualCompiler {
     private struct PlanFilter {
         let field: String
         let operatorName: String
-        let value: JSValue?
+        let value: WireValue?
     }
 
     /// A plan's list key (`[...new Set(plan[key] ?? [])]`, deduplicated in order).
-    private static func names(_ plan: JSValue, _ key: String) -> [String] {
+    private static func names(_ plan: WireValue, _ key: String) -> [String] {
         guard case .array(let items)? = plan.objectValue?[key] else { return [] }
         var seen: Set<String> = []
         var names: [String] = []
@@ -402,30 +402,30 @@ enum VisualCompiler {
         return names
     }
 
-    private static func planFilters(_ plan: JSValue) throws -> [PlanFilter] {
+    private static func planFilters(_ plan: WireValue) throws -> [PlanFilter] {
         guard case .array(let items)? = plan.objectValue?["filters"] else { return [] }
         return try items.map { item in
             guard case .object(let object) = item,
                 case .string(let field)? = object["fieldId"],
                 case .string(let filterOperator)? = object["operator"]
             else {
-                throw Failure(message: "Unsupported analysis filter: \(item.javaScriptString)")
+                throw Failure(message: "Unsupported analysis filter: \(item.wireString)")
             }
             return PlanFilter(field: field, operatorName: filterOperator, value: object["value"])
         }
     }
 
-    private static func firstFilterValue(_ filters: [PlanFilter], _ field: String) -> JSValue? {
+    private static func firstFilterValue(_ filters: [PlanFilter], _ field: String) -> WireValue? {
         filters.first { $0.field == field && $0.operatorName == "eq" }?.value  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
     }
 
-    private static func orderBy(_ plan: JSValue) throws -> [(id: String, direction: String)] {
+    private static func orderBy(_ plan: WireValue) throws -> [(id: String, direction: String)] {
         guard case .array(let items)? = plan.objectValue?["orderBy"] else { return [] }
         return try items.map { item in
             guard case .object(let object) = item,
                 case .string(let id)? = object["id"],
                 case .string(let direction)? = object["direction"]
-            else { throw Failure(message: "Unsupported sort output: \(item.javaScriptString)") }
+            else { throw Failure(message: "Unsupported sort output: \(item.wireString)") }
             return (id, direction)
         }
     }
@@ -437,7 +437,7 @@ enum VisualCompiler {
 
     /// The unit of one selected field: the money amounts in the fixed currency or the
     /// row's currency, the units of the fixed investment or the row's.
-    private static func fieldUnit(_ id: String, fixedCurrency: JSValue?, investment: JSValue?) -> JSONValue? {
+    private static func fieldUnit(_ id: String, fixedCurrency: WireValue?, investment: WireValue?) -> JSONValue? {
         if ["amount", "signed_amount", "spending_amount", "positive_flow_amount"].contains(id) {
             if let fixed = fixedCurrency, truthy(fixedCurrency) {
                 return .object(["kind": .string("money"), "currency": fixed.envelopeValue])
@@ -455,7 +455,7 @@ enum VisualCompiler {
 
     /// The unit of one selected measure.
     private static func measureUnit(
-        _ id: String, currency: Bool, currencyFilter: JSValue?, measureInstrument: JSValue?
+        _ id: String, currency: Bool, currencyFilter: WireValue?, measureInstrument: WireValue?
     ) -> JSONValue? {
         if currency {
             if let fixed = currencyFilter, truthy(currencyFilter) {
@@ -474,7 +474,7 @@ enum VisualCompiler {
     }
 
     /// `Number(plan.limit)`: the number the zod shape guarantees, else NaN.
-    private static func number(_ value: JSValue?) -> Double {
+    private static func number(_ value: WireValue?) -> Double {
         guard case .number(let double)? = value else { return Double.nan }
         return double
     }
@@ -485,13 +485,13 @@ enum VisualCompiler {
     }
 
     /// A `/^[A-Z]{3}$/` currency code.
-    private static func isCurrencyCode(_ value: JSValue?) -> Bool {
+    private static func isCurrencyCode(_ value: WireValue?) -> Bool {
         guard case .string(let text)? = value, text.utf8.count == 3 else { return false }
         return text.utf8.allSatisfy { $0 >= 65 && $0 <= 90 }
     }
 
     /// A positive safe integer: a number or the decimal text of one.
-    private static func isPositiveId(_ value: JSValue?) -> Bool {
+    private static func isPositiveId(_ value: WireValue?) -> Bool {
         if case .number(let number)? = value {
             return number == number.rounded() && number > 0 && number < 9_007_199_254_740_992
         }
@@ -503,18 +503,18 @@ enum VisualCompiler {
 
     /// The compiled `visualPlan`: the plan with the compiler's own lists, limit and SQL.
     private static func echo(
-        _ plan: JSValue, fields: [String], groups: [String], measures: [String], joins: [String],
+        _ plan: WireValue, fields: [String], groups: [String], measures: [String], joins: [String],
         limit: Int, sql: String?
     ) -> JSONValue {
         guard case .object(let object) = plan else { return plan.envelopeValue }
-        var echoed = JSObject()
+        var echoed = WireObject()
         for (key, value) in object.entries { echoed[key] = value }
-        echoed["fields"] = .array(fields.map(JSValue.string))
-        echoed["groups"] = .array(groups.map(JSValue.string))
-        echoed["measures"] = .array(measures.map(JSValue.string))
-        echoed["joins"] = .array(joins.map(JSValue.string))
+        echoed["fields"] = .array(fields.map(WireValue.string))
+        echoed["groups"] = .array(groups.map(WireValue.string))
+        echoed["measures"] = .array(measures.map(WireValue.string))
+        echoed["joins"] = .array(joins.map(WireValue.string))
         echoed["limit"] = .int(limit)
         if let sql { echoed["generatedSql"] = .string(sql) }
-        return JSValue.object(echoed).envelopeValue
+        return WireValue.object(echoed).envelopeValue
     }
 }

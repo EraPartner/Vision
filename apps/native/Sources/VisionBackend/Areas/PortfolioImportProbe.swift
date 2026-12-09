@@ -46,7 +46,7 @@ enum PortfolioImportProbeArea {
 
     /// `bareMessages(z.object({ separator, encoding, skipRows }))`: the issues joined with `; `
     /// in field order.
-    static func parseOptions(_ fields: JSObject) throws -> Options {
+    static func parseOptions(_ fields: WireObject) throws -> Options {
         var issues: [String] = []
         var separator: String?
         if let value = fields["separator"] {
@@ -70,7 +70,7 @@ enum PortfolioImportProbeArea {
                     issues.append("Invalid string: must match pattern /^\\d{1,6}$/")
                 }
             } else {
-                issues.append("Invalid input: expected string, received \(value.zodTypeName)")
+                issues.append("Invalid input: expected string, received \(value.validationTypeName)")
             }
         }
         guard issues.isEmpty else { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
@@ -99,7 +99,7 @@ enum PortfolioImportProbeArea {
             if options.separator == nil {
                 let sniffed = String(decoding: prefix, as: UTF8.self)
                 let line = BankImportText.lines(keepingByteOrderMark: sniffed).first {
-                    !JavaScriptWhitespace.trim($0).isEmpty
+                    !TextWhitespace.trim($0).isEmpty
                 }
                 separator = detectSeparator(line ?? "")
             }
@@ -129,7 +129,7 @@ enum PortfolioImportProbeArea {
 
     /// `detect(bytes, filename)`: a workbook by its name and signature, anything else as CSV.
     static func detect(_ bytes: [UInt8], filename: String) throws -> Detected? {
-        let name = JavaScriptCase.lowercased(filename)
+        let name = UnicodeCase.lowercased(filename)
         if name.hasSuffix(".xls") || name.hasSuffix(".xlsx") {
             switch PortfolioUpload.format(of: bytes) {
             case .csv: return nil
@@ -200,7 +200,7 @@ enum PortfolioImportProbeArea {
 
     /// `cell(value)`: the text with no-break spaces as spaces, trimmed.
     static func cell(_ text: String?) -> String {
-        JavaScriptWhitespace.trim((text ?? "").replacingOccurrences(of: "\u{00A0}", with: " "))
+        TextWhitespace.trim((text ?? "").replacingOccurrences(of: "\u{00A0}", with: " "))
     }
 
     /// `detectPortfolioImportRecords(records)`: exactly one header signature in the whole file.
@@ -236,12 +236,12 @@ enum PortfolioImportProbeArea {
         case .text(let text)?: return text
         case .number(let raw)?: return raw
         case .boolean(let flag)?: return flag ? "true" : "false"
-        case .date(let milliseconds)?: return javaScriptDateString(milliseconds)
+        case .date(let milliseconds)?: return wireDateString(milliseconds)
         }
     }
 
     /// `String(date)`: `Date.prototype.toString` in the process time zone.
-    static func javaScriptDateString(_ milliseconds: Double) -> String {
+    static func wireDateString(_ milliseconds: Double) -> String {
         guard milliseconds.isFinite else { return "Invalid Date" }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -273,7 +273,7 @@ enum PortfolioImportProbeArea {
     /// falls back to Latin-1 when any replacement character results. A partial slice keeps a
     /// UTF-8 character cut at its end pending (`stream: true`).
     static func decodePreviewBytes(_ bytes: [UInt8], encoding: String, partial: Bool) throws -> String {
-        let normalized = JavaScriptCase.lowercased(JavaScriptWhitespace.trim(encoding))
+        let normalized = UnicodeCase.lowercased(TextWhitespace.trim(encoding))
         if ["latin1", "latin-1", "iso-8859-1"].contains(normalized) { return BankImportText.decode(bytes, .latin1) }
         if normalized == "windows-1252" { return BankImportText.decode(bytes, .windows1252) }  // lint:allow string-literal-compare an encoding name
         guard normalized.isEmpty || normalized == "utf-8" || normalized == "utf8" else { throw UnsupportedEncoding() }  // lint:allow string-literal-compare encoding names
@@ -319,13 +319,27 @@ enum PortfolioImportProbeArea {
             records = try CSVParse.parse(body + "\"", options).records.map(\.cells)
         }
         guard let headerRecord = records.first else { return Preview(headers: [], rows: []) }
-        let headers = headerRecord.map(JavaScriptWhitespace.trim)
+        let headers = headerRecord.map(TextWhitespace.trim)
         var rows: [[String]] = []
         for record in records.dropFirst() {
             if rows.count >= maximumPreviewRows { break }
             guard record.count == headers.count else { continue }
-            rows.append(record.map(JavaScriptWhitespace.trim))
+            rows.append(record.map(TextWhitespace.trim))
         }
         return Preview(headers: headers, rows: rows)
     }
+}
+
+/// `POST /api/portfolio/import/probe` (operationId `probePortfolioImport`): the multipart
+/// probe route of the external contract, which the parity corpus replays; the app probes
+/// through `BackendPortfolioImportUploads`.
+struct PortfolioImportProbeRequest: APIOperation {
+    typealias Response = JSONValue
+    static let operationId = "probePortfolioImport"
+    static let method = HTTPMethod.post
+    static let pathTemplate = "/api/portfolio/import/probe"
+    var path: String { Self.pathTemplate }
+    var queryItems: [URLQueryItem] { [] }
+    func encodedBody() throws -> Data? { nil }
+    var contentType: String { "application/json" }
 }

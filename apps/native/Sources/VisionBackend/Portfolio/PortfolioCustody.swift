@@ -54,18 +54,18 @@ enum PortfolioCustody {
         if txns.contains(where: { custodyEventTypes.contains($0.type) }) {
             return try projectAssetTransferPartitions(txns, method: method, opts: opts)
         }
-        let ZERO = DecimalJS.zero
+        let ZERO = PrecisionDecimal.zero
         let sorted = PortfolioCore.stableDateIdSort(txns)
         var partitions = Streams()
         var heldKeys: [Double?] = []
-        var held: [Double: DecimalJS] = [:]
+        var held: [Double: PrecisionDecimal] = [:]
         var heldNull = ZERO
 
-        func heldAt(_ key: Double?) -> DecimalJS {
+        func heldAt(_ key: Double?) -> PrecisionDecimal {
             if let key { return held[key] ?? ZERO }
             return heldNull
         }
-        func setHeld(_ key: Double?, _ value: DecimalJS) {
+        func setHeld(_ key: Double?, _ value: PrecisionDecimal) {
             if let key {
                 if held[key] == nil { heldKeys.append(key) }
                 held[key] = value
@@ -74,10 +74,10 @@ enum PortfolioCustody {
                 heldNull = value
             }
         }
-        func heldEntries() -> [(key: Double?, units: DecimalJS)] {
+        func heldEntries() -> [(key: Double?, units: PrecisionDecimal)] {
             heldKeys.map { ($0, heldAt($0)) }
         }
-        func totalHeld() -> DecimalJS { heldEntries().reduce(ZERO) { $0.plus($1.units) } }
+        func totalHeld() -> PrecisionDecimal { heldEntries().reduce(ZERO) { $0.plus($1.units) } }
 
         for txn in sorted {
             let key = PortfolioCore.partitionKey(of: txn)
@@ -148,7 +148,7 @@ enum PortfolioCustody {
 
     /// The fee/tax-carrying residual of a rewritten corporate action.
     private static func carriesFeesOrTaxes(_ txn: PortfolioCore.Txn) -> Bool {
-        !txn.fees.decimal.eq(DecimalJS.zero) || !txn.taxes.decimal.eq(DecimalJS.zero)
+        !txn.fees.decimal.eq(PrecisionDecimal.zero) || !txn.taxes.decimal.eq(PrecisionDecimal.zero)
     }
 
     /// `acquisitionOrder` sorts a lot array stably (JS sort keeps ties).
@@ -168,7 +168,7 @@ enum PortfolioCustody {
         _ txns: [PortfolioCore.Txn], method: String = "weighted_avg",
         opts: PortfolioCore.BasisOptions = PortfolioCore.BasisOptions()
     ) throws -> Streams {
-        let ZERO = DecimalJS.zero
+        let ZERO = PrecisionDecimal.zero
         var partitions = Streams()
         // The custody map keys on `account_id ?? null`, so the null bucket lives
         // beside the numbered ones (TS `Map<PartitionKey, CustodyLot[]>`).
@@ -196,7 +196,7 @@ enum PortfolioCustody {
             register(key)
             custody[key] = lots
         }
-        func held(_ lots: [PortfolioCore.CustodyLot]) -> DecimalJS {
+        func held(_ lots: [PortfolioCore.CustodyLot]) -> PrecisionDecimal {
             lots.reduce(ZERO) { $0.plus($1.units) }
         }
         /// The eligible lots of `lots`, as indices the caller can mutate through.
@@ -206,7 +206,7 @@ enum PortfolioCustody {
         /// JS's lot object sharing: the filtered lots and `lots` are the same
         /// objects, so a part taken subtracts through its index.
         func consume(
-            _ key: Double?, _ requested: DecimalJS,
+            _ key: Double?, _ requested: PrecisionDecimal,
             _ predicate: (PortfolioCore.CustodyLot) -> Bool = { _ in true }
         ) -> [PortfolioCore.CustodyLot] {
             var lots = lotsAt(key)
@@ -412,7 +412,7 @@ enum PortfolioCustody {
                     let basis = lots.reduce(ZERO) { $0.plus($1.costBasis) }
                     let weightedFactor = basis.gt(ZERO)
                         ? PortfolioCore.div(
-                            DecimalJS.max(ZERO, basis.minus(perUnitNative.times(local))), basis) : ZERO
+                            PrecisionDecimal.max(ZERO, basis.minus(perUnitNative.times(local))), basis) : ZERO
                     for index in lots.indices {
                         if CostMethod(rawValue: method) == .weightedAvg {
                             let factor = weightedFactor
@@ -420,7 +420,7 @@ enum PortfolioCustody {
                             lots[index].costBasisConv = lots[index].costBasisConv.times(factor)
                             continue
                         }
-                        let reducedPlus = DecimalJS.max(
+                        let reducedPlus = PrecisionDecimal.max(
                             ZERO, lots[index].costBasis.minus(perUnitNative.times(lots[index].units)))
                         let factor = lots[index].costBasis.gt(ZERO)
                             ? PortfolioCore.div(reducedPlus, lots[index].costBasis) : ZERO
@@ -551,8 +551,8 @@ extension PortfolioCore {
 
     /// `aggregatePartitionCores`: additive fields sum, the ratios re-derive.
     static func aggregatePartitionCores(_ cores: [SummaryCore]) -> SummaryCore {
-        let ZERO = DecimalJS.zero
-        func sum(_ pick: (SummaryCore) -> DecimalJS) -> DecimalJS {
+        let ZERO = PrecisionDecimal.zero
+        func sum(_ pick: (SummaryCore) -> PrecisionDecimal) -> PrecisionDecimal {
             cores.reduce(ZERO) { $0.plus(pick($1)) }
         }
         var agg = SummaryCore()
@@ -580,7 +580,7 @@ extension PortfolioCore {
         agg.avgCostBasis = agg.totalUnits.gt(ZERO)
             ? div(agg.totalInvested, agg.totalUnits) : ZERO
         agg.gainLossPercent = agg.totalBuyCost.gt(ZERO)
-            ? div(agg.gainLoss, agg.totalBuyCost).times(DecimalJS(100)) : ZERO
+            ? div(agg.gainLoss, agg.totalBuyCost).times(PrecisionDecimal(100)) : ZERO
         agg.converted.currentValue = sum { $0.converted.currentValue }
         agg.converted.totalInvested = sum { $0.converted.totalInvested }
         agg.converted.totalBuyCost = sum { $0.converted.totalBuyCost }
@@ -599,7 +599,7 @@ extension PortfolioCore {
         agg.converted.avgCostBasis = agg.totalUnits.gt(ZERO)
             ? div(agg.converted.totalInvested, agg.totalUnits) : ZERO
         agg.converted.gainLossPercent = agg.converted.totalBuyCost.gt(ZERO)
-            ? div(agg.converted.gainLoss, agg.converted.totalBuyCost).times(DecimalJS(100)) : ZERO
+            ? div(agg.converted.gainLoss, agg.converted.totalBuyCost).times(PrecisionDecimal(100)) : ZERO
         agg.oversold = cores.contains { $0.oversold }
         return agg
     }
@@ -611,25 +611,25 @@ extension PortfolioCore {
         let streams = try PortfolioCustody.partitionTxnsByAccount(txns)
         for entry in streams.entries {
             guard let accountId = entry.key else { continue }
-            var heldUnits = DecimalJS.zero
-            var deficit = DecimalJS.zero
+            var heldUnits = PrecisionDecimal.zero
+            var deficit = PrecisionDecimal.zero
             for row in entry.rows {
                 let units = row.units.decimal
                 switch row.kind {
                 case .buy, .gift, .transferIn:
                     heldUnits = heldUnits.plus(units)
                 case .transferOut, .assetFee, .unitReversal:
-                    heldUnits = DecimalJS.max(DecimalJS.zero, heldUnits.minus(units))
+                    heldUnits = PrecisionDecimal.max(PrecisionDecimal.zero, heldUnits.minus(units))
                 case .sell:
                     if units.gt(heldUnits) { deficit = deficit.plus(units.minus(heldUnits)) }
-                    heldUnits = DecimalJS.max(DecimalJS.zero, heldUnits.minus(units))
+                    heldUnits = PrecisionDecimal.max(PrecisionDecimal.zero, heldUnits.minus(units))
                 case .split:
-                    if heldUnits.gt(DecimalJS.zero), units.gt(DecimalJS.zero) { heldUnits = units }
+                    if heldUnits.gt(PrecisionDecimal.zero), units.gt(PrecisionDecimal.zero) { heldUnits = units }
                 default:
                     break
                 }
             }
-            if deficit.gt(DecimalJS.zero) { deficits[accountId] = jsNumber(deficit) }
+            if deficit.gt(PrecisionDecimal.zero) { deficits[accountId] = coercedNumber(deficit) }
         }
         return deficits
     }
@@ -640,24 +640,24 @@ extension PortfolioCore {
     /// without this a delete or edit could leave a sale with no purchase behind it (Astra
     /// report 4, finding 1). Swift only: the TypeScript has no pooled check.
     static func pooledOversellDeficit(_ txns: [Txn]) -> Double {
-        var heldUnits = DecimalJS.zero
-        var deficit = DecimalJS.zero
+        var heldUnits = PrecisionDecimal.zero
+        var deficit = PrecisionDecimal.zero
         for row in stableDateIdSort(txns) {
             let units = row.units.decimal
             switch row.kind {
             case .buy, .gift, .transferIn:
                 heldUnits = heldUnits.plus(units)
             case .transferOut, .assetFee, .unitReversal:
-                heldUnits = DecimalJS.max(DecimalJS.zero, heldUnits.minus(units))
+                heldUnits = PrecisionDecimal.max(PrecisionDecimal.zero, heldUnits.minus(units))
             case .sell:
                 if units.gt(heldUnits) { deficit = deficit.plus(units.minus(heldUnits)) }
-                heldUnits = DecimalJS.max(DecimalJS.zero, heldUnits.minus(units))
+                heldUnits = PrecisionDecimal.max(PrecisionDecimal.zero, heldUnits.minus(units))
             case .split:
-                if heldUnits.gt(DecimalJS.zero), units.gt(DecimalJS.zero) { heldUnits = units }
+                if heldUnits.gt(PrecisionDecimal.zero), units.gt(PrecisionDecimal.zero) { heldUnits = units }
             default:
                 break
             }
         }
-        return jsNumber(deficit)
+        return coercedNumber(deficit)
     }
 }

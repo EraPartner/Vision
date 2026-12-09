@@ -10,7 +10,7 @@ public import VisionNativeCore
 /// parity envelope.
 public struct BackendTransactionsService: Sendable, TransactionsService, TransactionBulkService,
     TransactionAttachmentsService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let followUps: LedgerFollowUps
     private let views: MaterializedViewRefresher
 
@@ -41,7 +41,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             list.filters.recipientId = recipientId
             list.filters.active = true
             list.uncategorised = true
-            list.limit = JavaScriptInteger(value: 1)
+            list.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).total
         }
@@ -49,7 +49,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         let updated = try await call { session in
-            let fields = try TransactionsArea.patchFields(JSValue(try JSONValue(encoding: patch)))
+            let fields = try TransactionsArea.patchFields(WireValue(try JSONValue(encoding: patch)))
             return try TransactionsArea.update(session, id: id, fields: fields).data
                 .decode(OpenAPI.Transaction.self)
         }
@@ -59,7 +59,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
         let created = try await call { session in
-            let fields = try TransactionsArea.createFields(JSValue(try JSONValue(encoding: body)))
+            let fields = try TransactionsArea.createFields(WireValue(try JSONValue(encoding: body)))
             return try TransactionsArea.create(session, fields: fields).data
                 .decode(OpenAPI.Transaction.self)
         }
@@ -83,7 +83,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 filter: TransactionBulkCategoryRequest.Body.Filter(recipientId: recipientId),
                 expectedCount: expectedCount,
                 fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
-            return try TransactionBulkArea.update(session, body: JSValue(try JSONValue(encoding: body)))
+            return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body)))
                 .data.decode(BulkUpdateResult.self)
         }
     }
@@ -142,8 +142,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = JSValue(value)
-            let expectedJSON = JSValue(expected)
+            let valueJSON = WireValue(value)
+            let expectedJSON = WireValue(expected)
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
@@ -159,7 +159,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
         try await call { session in
-            let body = JSValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
+            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
             return try TransactionBulkArea.update(session, body: body).data.decode(BulkUpdateResult.self)
         }
     }
@@ -167,7 +167,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func bulkDelete(_ selector: BulkSelector) async throws -> BulkDeleteResult {
         let root = await awaitSelfAttachmentsRoot()
         return try await call { session in
-            let body = JSValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
+            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
             return try TransactionBulkArea.delete(session, body: body, root: root)
                 .data.decode(BulkDeleteResult.self)
         }
@@ -175,7 +175,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func bulkExport(_ selector: BulkSelector, format: ExportFormat) async throws -> BulkExportFile {
         try await call { session in
-            let body = JSValue(try JSONValue(encoding: BulkRequestBody(selector: selector, format: format)))
+            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, format: format)))
             let result = try TransactionExportArea.bulkExport(session, body: body)
             guard let file = result.file else { throw DomainError.internal("the export wrote no file") }
             let count = result.headers["X-Exported-Count"].flatMap {
@@ -189,9 +189,9 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         try await call { session in
             return try TransactionBulkArea.tag(
                 session,
-                ids: ids.map { JSValue.number(Double($0.rawValue)) },
-                add: add.map(JSValue.string),
-                remove: remove.map(JSValue.string)).data
+                ids: ids.map { WireValue.number(Double($0.rawValue)) },
+                add: add.map(WireValue.string),
+                remove: remove.map(WireValue.string)).data
                 .decode(OpenAPI.BulkTagResult.self)
         }
     }
@@ -278,7 +278,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         }
         if let tags = query.filters.tags {
             let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
-                .map { JavaScriptWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
             filters.tagSlugs = slugs.isEmpty ? nil : slugs
         }
         var list = TransactionsArea.ListQuery()
@@ -287,8 +287,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         list.sortDir = query.sort.map { $0.ascending ? "asc" : "desc" }
         list.includeBalance = true
         list.uncategorised = query.filters.uncategorised
-        list.limit = JavaScriptInteger(value: Double(query.pageSize))
-        list.offset = JavaScriptInteger(value: Double(offset))
+        list.limit = IntegralDouble(value: Double(query.pageSize))
+        list.offset = IntegralDouble(value: Double(offset))
         if list.uncategorised {
             list.filters.categoryId = nil
             list.filters.categoryIds = nil
@@ -299,14 +299,6 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     private func awaitSelfAttachmentsRoot() async -> String? {
         await database.attachmentsDirectory
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
     }
 
 }

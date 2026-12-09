@@ -10,7 +10,7 @@ public import VisionNativeCore
 /// parses stay on the parity envelope.
 public struct BackendResearchService: Sendable, ResearchService, ForecastService,
     ResearchChartBuilderService, DossiersService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let caches: BackendResponseCaches
     private let stack: ResearchStack
     private let mappings: ResearchMappingService
@@ -50,9 +50,9 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func marketQuotes(symbols: [String], detail: String) async throws -> [ResearchQuote] {
         guard !symbols.isEmpty else { throw DomainError.validation("symbols parameter required") }
-        let basic = JavaScriptWhitespace.trim(detail) == MarketLookupArea.basicDetail
+        let basic = TextWhitespace.trim(detail) == MarketLookupArea.basicDetail
         let list = symbols
-            .map { JavaScriptWhitespace.trim($0) }
+            .map { TextWhitespace.trim($0) }
             .filter { !$0.isEmpty }
         let quotes = await market.getQuotes(list, basic: basic)
         return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
@@ -99,7 +99,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             data: .object([
                 "symbol": .string(symbol),
                 "fundamentals": fundamentals.envelopeValue,
-                "scorecard": JSValue.object(scorecard).envelopeValue,
+                "scorecard": WireValue.object(scorecard).envelopeValue,
             ]),
             meta: [
                 "provider": fetched.provider.map(JSONValue.string) ?? .null,
@@ -121,8 +121,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchWatchlist() async throws -> ResearchWatchlistPage {
         try await call { session in
             let page = PageParams(
-                limit: JavaScriptInteger.clamped(nil, min: 1, max: 5000, fallback: 50),
-                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0))
+                limit: IntegralDouble.clamped(nil, min: 1, max: 5000, fallback: 50),
+                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0))
             return try WatchlistArea.list(session, assetClass: nil, page: page)
                 .data.decode(ResearchWatchlistPage.self)
         }
@@ -130,7 +130,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchCreateWatchlist(_ input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
-            return try WatchlistArea.create(session, try WatchlistArea.parseCreate(JSValue(input)))
+            return try WatchlistArea.create(session, try WatchlistArea.parseCreate(WireValue(input)))
                 .data.decode(ResearchWatchlistItem.self)
         }
     }
@@ -138,7 +138,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchUpdateWatchlist(id: WatchlistItemID, input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
             return try WatchlistArea.update(
-                session, id: id.rawValue, input: try WatchlistArea.parseUpdate(JSValue(input))
+                session, id: id.rawValue, input: try WatchlistArea.parseUpdate(WireValue(input))
             ).data.decode(ResearchWatchlistItem.self)
         }
     }
@@ -152,8 +152,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchInvestments() async throws -> [PortfolioInvestment] {
         try await call { session in
             let options = InvestmentsArea.ListOptions(
-                limit: JavaScriptInteger.clamped("500", min: 1, max: 1000, fallback: 200),
-                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0),
+                limit: IntegralDouble.clamped("500", min: 1, max: 1000, fallback: 200),
+                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
                 assetClass: nil, active: false)
             return try InvestmentsArea.list(session, options, caches: caches).data
                 .decode(ItemsCollection<PortfolioInvestment>.self).items
@@ -189,7 +189,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchResolveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingResolveData> {
-        let fields = ResearchMappingsArea.bodyFields(JSValue(input))
+        let fields = ResearchMappingsArea.bodyFields(WireValue(input))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
         let query = try ResearchMappingsArea.requiredQuery(fields?["query"])
@@ -208,7 +208,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchSaveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingsData> {
-        let fields = ResearchMappingsArea.bodyFields(JSValue(input))
+        let fields = ResearchMappingsArea.bodyFields(WireValue(input))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
         let saved = try await mappings.save(
@@ -226,7 +226,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func researchAuditMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingAuditData> {
-        let fields = ResearchMappingsArea.bodyFields(JSValue(input))
+        let fields = ResearchMappingsArea.bodyFields(WireValue(input))
         let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
         let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
         let result = try await mappings.audit(instrumentKey: instrumentKey, keyType: keyType)
@@ -240,7 +240,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchCreateInvestment(_ input: TaxValue) async throws -> PortfolioInvestment {
         try await call { session in
-            let body = try InvestmentWrites.parseBody(JSValue(input))
+            let body = try InvestmentWrites.parseBody(WireValue(input))
             guard case .object(let fields)? = body else {
                 // `const { name, asset_class } = body` over an undefined body.
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
@@ -258,7 +258,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     {
         let result: PortfolioTransaction = try await call { session in
             return try PortfolioTransactionsArea.create(
-                session, investmentId.rawValue, JSValue(input)
+                session, investmentId.rawValue, WireValue(input)
             ).data.decode(PortfolioTransaction.self)
         }
         quotes.schedule(investment: Int(investmentId.rawValue))
@@ -274,10 +274,10 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     // MARK: - ForecastService
 
     public func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData> {
-        let parsed = try ResearchForecastArea.input(JSValue(ResearchForecastWire.body(input)))
+        let parsed = try ResearchForecastArea.input(WireValue(ResearchForecastWire.body(input)))
         let body = try await ResearchForecastArea.run(parsed, stack: stack)
         return try Self.snapshot(
-            HandlerResult(data: JSValue.object(body).envelopeValue), ResearchForecastData.self)
+            HandlerResult(data: WireValue.object(body).envelopeValue), ResearchForecastData.self)
     }
 
     // MARK: - ResearchChartBuilderService
@@ -370,7 +370,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func createDossier(_ content: ResearchDossierContent) async throws -> ResearchDossier {
         try await call { session in
-            var normalized = try ResearchDossiersArea.normalizeContent(JSValue(content.payload))
+            var normalized = try ResearchDossiersArea.normalizeContent(WireValue(content.payload))
             let id = ResearchDossiersArea.randomUUID()
             let created = try session.transaction { () throws -> SQLRow in
                 try ResearchDossiersArea.validateDocuments(&normalized, previous: nil, session)
@@ -387,7 +387,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                             .text(id),
                             .text(normalized["workspace"]?.stringValue ?? ""),
                             .text(normalized["title"]?.stringValue ?? ""),
-                            .text(JSValue.object(normalized).jsonText),
+                            .text(WireValue.object(normalized).jsonText),
                         ])
                 else {
                     throw SQLRowDecodingError(column: "research_dossiers", problem: "the insert returned no row")
@@ -398,7 +398,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                       (dossier_id, version, snapshot_json, created_at)
                     VALUES (?, 1, vision_jsonb(?), now())
                     """,
-                    [.text(id), .text(JSValue.object(normalized).jsonText)])
+                    [.text(id), .text(WireValue.object(normalized).jsonText)])
                 try ResearchDossiersArea.replaceLinks(session, dossier: id, entries: entries)
                 return inserted
             }
@@ -415,7 +415,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         let payload = body
         return try await call { session in
             guard var parsed = try ResearchDossiersArea.parse(
-                ResearchDossiersArea.updateSchema, JSValue(payload)
+                ResearchDossiersArea.updateSchema, WireValue(payload)
             )?.objectValue else {
                 throw ResearchDossiersArea.invalidDossier(
                     "body: Invalid input: expected object, received undefined")
@@ -457,8 +457,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     {
         try await call { session in
             let parsed = try ResearchDossiersArea.parse(
-                Zod.strictObject([("version", ResearchDossiersArea.positiveInt), ("expectedVersion", ResearchDossiersArea.positiveInt)]),
-                JSValue(TaxValue.object([
+                ValidationSchema.strictObject([("version", ResearchDossiersArea.positiveInt), ("expectedVersion", ResearchDossiersArea.positiveInt)]),
+                WireValue(TaxValue.object([
                     "version": .number(Decimal(version)),
                     "expectedVersion": .number(Decimal(expectedVersion)),
                 ])))
@@ -478,7 +478,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                     [.text(id.rawValue), .integer(Int64(version))])
             else { throw ResearchDossiersArea.versionNotFound }
             var content = try ResearchDossiersArea.normalizeContent(
-                JSValue.parse(try snapshot.text("snapshot_json")))
+                WireValue.parse(try snapshot.text("snapshot_json")))
             return try HandlerResult(
                 data: .object(
                     try ResearchDossiersArea.writeVersion(
@@ -530,8 +530,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func dossierInvestments() async throws -> [ResearchDossierPickerItem<InvestmentID>] {
         let raw = try await call { session in
             let options = InvestmentsArea.ListOptions(
-                limit: JavaScriptInteger.clamped("1000", min: 1, max: 1000, fallback: 200),
-                offset: JavaScriptInteger.clamped(nil, min: 0, fallback: 0),
+                limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
+                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
                 assetClass: nil, active: true)
             return try InvestmentsArea.list(session, options).data.decode(TaxValue.self)
         }
@@ -592,14 +592,6 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             throw ResearchDecode.failure("Invalid dossier picker collection")
         }
         return rows
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
     }
 }
 

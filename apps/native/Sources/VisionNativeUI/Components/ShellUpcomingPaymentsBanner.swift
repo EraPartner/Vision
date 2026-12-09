@@ -48,7 +48,7 @@ public struct ShellUpcomingPaymentsBanner: View {
                                 Text(shell.strings.t(.upcomingMore, ["n": String(model.visibleUpcoming.count - 5)]))
                                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
                             }
-                            Button(shell.strings.t(.upcomingViewAllLink)) { shell.navigate(to: "/planned") }
+                            Button(shell.strings.t(.upcomingViewAllLink)) { shell.navigate(to: .plannedPayments(showAll: false)) }
                                 .buttonStyle(.visionLink).font(.footnote.weight(.medium)).padding(.top, 6)
                         }
                     }

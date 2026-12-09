@@ -10,7 +10,7 @@ import VisionNativeCore
 enum AiInvestigationsArea {
     /// `z.uuid()`'s own message, `parseInput(uuid, req.params.id)` throws.
     private static func pathId(_ request: InProcessRequest) throws -> String {
-        guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isZodUUID(id) else {
+        guard let id = request.pathParameters["id"], PortfolioTransactionsArea.isWireUUID(id) else {
             throw BackendHTTPError.validation("Invalid UUID")
         }
         return id
@@ -19,7 +19,7 @@ enum AiInvestigationsArea {
     static func register(_ backend: inout InProcessBackend, service: AiInvestigationService) {
         backend.serve(OpenAPIOperations.CreateAiInvestigation.self) { request in
             let parsed = try AiInvestigationService.Request.parse(
-                try RequestBody.parseJavaScript(request.body))
+                try RequestBody.parseWire(request.body))
             let job = try await service.create(parsed)
             let answer = job.json
             // The run the Bun backend starts beside its 202: the corpus reads the finished
@@ -40,15 +40,15 @@ enum AiInvestigationsArea {
         }
         backend.serve(OpenAPIOperations.ResumeAiInvestigation.self) { request in
             let id = try pathId(request)
-            let body = try RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
-            let parsed: JSValue
+            let body = try RequestBody.parseWire(request.body) ?? .object(WireObject())
+            let parsed: WireValue
             switch AiInvestigationService.resumeSchema.parse(body) {
             case .failure(let failure):
                 throw BackendHTTPError.validation(failure.message)
             case .success(let value):
-                parsed = value ?? .object(JSObject())
+                parsed = value ?? .object(WireObject())
             }
-            let fields = parsed.objectValue ?? JSObject()
+            let fields = parsed.objectValue ?? WireObject()
             let clarification = fields["clarification"] == .null ? nil : fields["clarification"]?.stringValue
             let scope = fields["scope"] == .null ? nil : fields["scope"]
             let job: AiInvestigationRepository.Job

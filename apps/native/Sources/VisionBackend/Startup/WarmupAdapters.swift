@@ -24,7 +24,7 @@ public enum WarmupAdapters {
     // MARK: - The settings-store reads and writes the adapters need
 
     /// A stored `user_settings` value, `JSON.parse`d as the connection layer reads it.
-    static func storedSetting(_ session: BackendSession, _ key: String) throws -> JSValue? {
+    static func storedSetting(_ session: BackendSession, _ key: String) throws -> WireValue? {
         guard let row = try session.row("SELECT value FROM user_settings WHERE key = ?", [.text(key)])
         else { return nil }
         return SettingsArea.revive(key: key, try SettingsArea.stored(row))
@@ -32,7 +32,7 @@ public enum WarmupAdapters {
 
     /// `settingsRepository.set(key, value)`'s upsert, without the optimistic-concurrency
     /// baseline the interactive route needs (a checkpoint write races no user edit).
-    static func upsertSetting(_ session: BackendSession, _ key: String, _ value: JSValue) throws {
+    static func upsertSetting(_ session: BackendSession, _ key: String, _ value: WireValue) throws {
         let text = value.jsonText
         _ = try session.write(
             """
@@ -150,13 +150,13 @@ public enum WarmupAdapters {
 
     /// `getNetworkPolicy` as the JSON the warmup gates read: the stored policy's fields in
     /// the parsed shape (`offlineMode`, `sources`, `priceRefresh`).
-    public static func networkPolicy(database: BackendDatabase) async -> JSObject {
+    public static func networkPolicy(database: BackendDatabase) async -> WireObject {
         let policy = await NetworkPolicy.stored(in: database)
-        return JSObject([
+        return WireObject([
             ("offlineMode", .bool(policy.offlineMode)),
             (
                 "sources",
-                .object(JSObject([
+                .object(WireObject([
                     ("exchangeRates", .bool(policy.exchangeRates)),
                     ("inflation", .bool(policy.inflation)),
                     ("marketData", .bool(policy.marketData)),
@@ -231,8 +231,8 @@ public enum WarmupAdapters {
         }
         for entry in prices {
             guard entry.price.isFinite, entry.source != "cached" else { continue }  // lint:allow string-literal-compare a cached price never rewrites
-            let row = "{\"id\":\(entry.id),\"current_price\":\(JSValue.string(SQLArguments.javaScriptText(entry.price)).jsonText)"
-                + ",\"price_updated_at\":\(JSValue.string(stamp).jsonText)"
+            let row = "{\"id\":\(entry.id),\"current_price\":\(WireValue.string(SQLArguments.wireText(entry.price)).jsonText)"
+                + ",\"price_updated_at\":\(WireValue.string(stamp).jsonText)"
             rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
         }
         guard !rowsJSON.isEmpty else { return 0 }

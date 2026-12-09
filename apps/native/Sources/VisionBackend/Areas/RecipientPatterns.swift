@@ -12,12 +12,12 @@ enum RecipientPatterns {
         }
         backend.serve(OpenAPIOperations.CreateRecipientPattern.self) { request in
             let id = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(createSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(createSchema, try RequestBody.parseWire(request.body))
             return try await database.run { session in try RecipientPatterns.create(session, id, body) }
         }
         backend.serve(OpenAPIOperations.PreviewRecipientPattern.self) { request in
             _ = try RecipientsArea.pathId(request)
-            let body = try RecipientsArea.parse(previewSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(previewSchema, try RequestBody.parseWire(request.body))
             let pattern = body["pattern"]?.stringValue ?? ""
             let kind = body["pattern_kind"]?.stringValue ?? RecipientPatternKind.literalPrefix
             let caseSensitive = body["case_sensitive"] == .bool(true)
@@ -29,7 +29,7 @@ enum RecipientPatterns {
         }
         backend.serve(OpenAPIOperations.UpdateRecipientPattern.self) { request in
             let patternId = try RecipientPatterns.patternParams(request)
-            let body = try RecipientsArea.parse(updateSchema, try RequestBody.parseJavaScript(request.body))
+            let body = try RecipientsArea.parse(updateSchema, try RequestBody.parseWire(request.body))
             return try await database.run { session in
                 try RecipientPatterns.update(session, patternId, body)
                 return HandlerResult(data: .object(["patternId": .int(patternId.rawValue)]))
@@ -55,44 +55,44 @@ enum RecipientPatterns {
     }
 
     /// `z.int32()`: an integer from -2^31 to 2^31 - 1.
-    static let int32 = Zod.checked(
+    static let int32 = ValidationSchema.checked(
         .number,
         [
-            ZodCheck(when: nil) { value in
+            ValidationCheck(when: nil) { value in
                 guard case .number(let number)? = value else { return [] }
                 guard number.isFinite, number.rounded(.towardZero) == number else {
-                    return [ZodIssue(message: "Invalid input: expected int, received number", stops: true)]
+                    return [ValidationIssue(message: "Invalid input: expected int, received number", stops: true)]
                 }
                 if number < -2_147_483_648 {
-                    return [ZodIssue(message: "Too small: expected number to be >=-2147483648", continues: true)]
+                    return [ValidationIssue(message: "Too small: expected number to be >=-2147483648", continues: true)]
                 }
                 if number > 2_147_483_647 {
-                    return [ZodIssue(message: "Too big: expected number to be <=2147483647", continues: true)]
+                    return [ValidationIssue(message: "Too big: expected number to be <=2147483647", continues: true)]
                 }
                 return []
             }
         ])
 
-    static let kind = Zod.enumeration(RecipientPatternKind.all)
+    static let kind = ValidationSchema.enumeration(RecipientPatternKind.all)
 
     /// `createPatternBody`: on create, null means "use the default".
-    static let createSchema = Zod.object(
+    static let createSchema = ValidationSchema.object(
         [
             ("pattern", RecipientsArea.requiredString), ("pattern_kind", kind.nullish),
-            ("case_sensitive", Zod.boolean.nullish), ("priority", int32.nullish), ("notes", Zod.string.nullable.optional),
+            ("case_sensitive", ValidationSchema.boolean.nullish), ("priority", int32.nullish), ("notes", ValidationSchema.string.nullable.optional),
         ], .strip)
 
-    static let previewSchema = Zod.object(
+    static let previewSchema = ValidationSchema.object(
         [
             ("pattern", RecipientsArea.requiredString), ("pattern_kind", kind.nullish),
-            ("case_sensitive", Zod.boolean.nullish),
+            ("case_sensitive", ValidationSchema.boolean.nullish),
         ], .strip)
 
     /// `updatePatternBody`: these columns are NOT NULL, so null stays a 400.
-    static let updateSchema = Zod.object(
+    static let updateSchema = ValidationSchema.object(
         [
-            ("pattern", Zod.string.optional), ("pattern_kind", kind.optional), ("case_sensitive", Zod.boolean.optional),
-            ("priority", int32.optional), ("notes", Zod.string.nullable.optional), ("is_active", Zod.boolean.optional),
+            ("pattern", ValidationSchema.string.optional), ("pattern_kind", kind.optional), ("case_sensitive", ValidationSchema.boolean.optional),
+            ("priority", int32.optional), ("notes", ValidationSchema.string.nullable.optional), ("is_active", ValidationSchema.boolean.optional),
         ], .strip)
 
     // MARK: - Validation and matching
@@ -100,17 +100,17 @@ enum RecipientPatterns {
     /// `validatePattern`: the 400 of an empty, overlong, backtracking-prone or uncompilable
     /// pattern.
     static func validate(pattern: String, kind: String, caseSensitive: Bool) throws {
-        if pattern.isEmpty || JavaScriptWhitespace.trim(pattern).isEmpty {
+        if pattern.isEmpty || TextWhitespace.trim(pattern).isEmpty {
             throw BackendHTTPError.validation("Pattern must not be empty")
         }
         if pattern.utf16.count > 500 { throw BackendHTTPError.validation("Pattern must not exceed 500 characters") }
-        if kind == RecipientPatternKind.regex, JavaScriptRegExp.shared.hasRedosRisk(pattern) {
+        if kind == RecipientPatternKind.regex, RecipientPatternRegex.hasRedosRisk(pattern) {
             throw BackendHTTPError.validation(
                 "Regex pattern contains nested quantifiers or quantified alternation that could cause catastrophic backtracking"
             )
         }
-        if let message = JavaScriptRegExp.shared.compileError(
-            RecipientText.patternSource(pattern, kind: kind), flags: caseSensitive ? "" : "i")
+        if let message = RecipientPatternRegex.compileError(
+            RecipientText.patternSource(pattern, kind: kind), ignoresCase: !caseSensitive)
         {
             throw BackendHTTPError.validation("Invalid pattern: \(message)")
         }
@@ -131,7 +131,7 @@ enum RecipientPatterns {
     static let previewScanCap = 10_000
 
     /// `previewPatternMatches`: the active recipients whose upper-cased name matches. Regex
-    /// patterns match in JavaScript over at most 10,000 rows; the others as SQL AREs.
+    /// patterns match with `RecipientPatternRegex` over at most 10,000 rows; the others as SQL AREs.
     static func preview(_ session: BackendSession, pattern: String, kind: String, caseSensitive: Bool) throws
         -> Preview
     {
@@ -142,7 +142,7 @@ enum RecipientPatterns {
             let truncated = rows.count > previewScanCap
             let scanned = Array(rows.prefix(previewScanCap))
             let names = try scanned.map { try $0.text("name") }
-            let matches = JavaScriptRegExp.shared.test(pattern, flags: caseSensitive ? "" : "i", names, upperCased: true)
+            let matches = RecipientPatternRegex.test(pattern, ignoresCase: !caseSensitive, names, upperCased: true)
             var ids: [Int] = []
             for (row, matched) in zip(scanned, matches) where matched { ids.append(try row.integerId("id")) }
             return Preview(ids: ids, truncated: truncated)
@@ -158,11 +158,14 @@ enum RecipientPatterns {
     static func list(_ session: BackendSession, _ recipient: RecipientID) throws -> HandlerResult {
         let rows = try session.rows(
             """
-            SELECT id, pattern, pattern_kind, case_sensitive, priority, is_active, source, notes, created_at, updated_at
-              FROM recipient_match_patterns WHERE recipient_id = ? ORDER BY priority ASC, id ASC
+            SELECT p.id, p.pattern, p.pattern_kind, p.case_sensitive, p.priority, p.is_active, p.source, p.notes,
+                   p.created_at, p.updated_at, coalesce(r.needs_review, 0) AS needs_review
+              FROM recipient_match_patterns p
+              LEFT JOIN recipient_pattern_reviews r ON r.pattern_id = p.id
+             WHERE p.recipient_id = ? ORDER BY p.priority ASC, p.id ASC
             """, [recipient.sqlValue])
         let items = try rows.map { row -> JSONValue in
-            .object([
+            var fields: [String: JSONValue] = [
                 "id": .int(try row.integerId("id")), "pattern": .string(try row.text("pattern")),
                 "pattern_kind": .string(try row.text("pattern_kind")),
                 "case_sensitive": .bool(try row.bool("case_sensitive")), "priority": .int(Int(try row.int64("priority"))),
@@ -170,7 +173,10 @@ enum RecipientPatterns {
                 "notes": try row.optionalText("notes").map(JSONValue.string) ?? .null,
                 "created_at": .string(try row.instant("created_at").text),
                 "updated_at": .string(try row.instant("updated_at").text),
-            ])
+            ]
+            // Present only on a pattern the regex engine review flagged (ADR-277).
+            if try row.bool("needs_review") { fields["needs_review"] = .bool(true) }
+            return .object(fields)
         }
         return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
     }
@@ -216,7 +222,7 @@ enum RecipientPatterns {
     }
 
     /// The wire-parsed object as the typed create input.
-    static func createInput(_ body: JSObject) -> CreateInput {
+    static func createInput(_ body: WireObject) -> CreateInput {
         var priority: Int?
         if case .number(let number)? = body["priority"] { priority = Int(number) }
         return CreateInput(
@@ -228,7 +234,7 @@ enum RecipientPatterns {
     }
 
     /// The wire-parsed object as the typed update input.
-    static func updateInput(_ body: JSObject) -> UpdateInput {
+    static func updateInput(_ body: WireObject) -> UpdateInput {
         func flag(_ key: String) -> Bool? {
             if case .bool(let value)? = body[key] { return value }
             return nil
@@ -262,11 +268,12 @@ enum RecipientPatterns {
                     input.notes.map(SQLValue.text) ?? .null,
                 ])
         else { throw SQLRowDecodingError(column: "id", problem: "recipient pattern insert returned no row") }
+        try RecipientPatternReview.markChecked(session, patternId: try row.int64("id"))
         return HandlerResult(status: 201, data: .object(["id": .int(try row.integerId("id"))]))
     }
 
     /// The wire-parsed object, as the route reads it (the parity path).
-    static func create(_ session: BackendSession, _ recipient: RecipientID, _ body: JSObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ recipient: RecipientID, _ body: WireObject) throws -> HandlerResult {
         try create(session, recipient, createInput(body))
     }
 
@@ -301,10 +308,13 @@ enum RecipientPatterns {
         _ = try session.rows(
             "UPDATE recipient_match_patterns SET \(changes.map { "\($0.0) = ?" }.joined(separator: ", ")), updated_at = now() WHERE id = ?",
             changes.map(\.1) + [patternId.sqlValue])
+        if input.pattern != nil || input.kind != nil || input.caseSensitive != nil {
+            try RecipientPatternReview.markChecked(session, patternId: Int64(patternId.rawValue))
+        }
     }
 
     /// The wire-parsed object, as the route reads it (the parity path).
-    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: JSObject) throws {
+    static func update(_ session: BackendSession, _ patternId: RecipientPatternID, _ body: WireObject) throws {
         try update(session, patternId, updateInput(body))
     }
 }

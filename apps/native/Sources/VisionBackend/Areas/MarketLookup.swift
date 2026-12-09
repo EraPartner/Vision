@@ -54,10 +54,10 @@ enum MarketLookupArea {
             guard let symbols, !symbols.isEmpty else {
                 throw BackendHTTPError.validation("symbols parameter required")
             }
-            let basic = detail.map { JavaScriptWhitespace.trim($0) } == Self.basicDetail
+            let basic = detail.map { TextWhitespace.trim($0) } == Self.basicDetail
             let list = symbols
                 .split(separator: ",", omittingEmptySubsequences: false)
-                .map { JavaScriptWhitespace.trim(String($0)) }
+                .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             let quotes = await service.getQuotes(list, basic: basic)
             return HandlerResult(data: .object(quotes))
@@ -89,9 +89,9 @@ enum MarketLookupArea {
 
     /// A query parameter as Express's parser holds it: absent, one string, or the array of
     /// a repeated key (`InvestmentsArea.raw`).
-    static func raw(_ request: InProcessRequest, _ key: String) -> JSValue? {
+    static func raw(_ request: InProcessRequest, _ key: String) -> WireValue? {
         let values = request.queryItems.filter { $0.name == key }
-            .map { JSValue.string($0.value ?? "") }
+            .map { WireValue.string($0.value ?? "") }
         if values.isEmpty { return nil }
         return values.count == 1 ? values[0] : .array(values)
     }
@@ -183,7 +183,7 @@ final class MarketLookupService: Sendable {
     // MARK: - Tolerant payload leaves (`adapters/schemas.ts` over the client's answers)
 
     /// `looseString`: a string leaf, nil for anything else.
-    static func looseString(_ value: JSValue?) -> String? {
+    static func looseString(_ value: WireValue?) -> String? {
         if case .string(let text)? = value { return text }
         return nil
     }
@@ -203,7 +203,7 @@ final class MarketLookupService: Sendable {
         }
     }
 
-    static func looseLeaf(_ value: JSValue?) -> LooseLeaf? {
+    static func looseLeaf(_ value: WireValue?) -> LooseLeaf? {
         switch value {
         case .string(let text)?: return .text(text)
         case .null?: return .null
@@ -212,7 +212,7 @@ final class MarketLookupService: Sendable {
     }
 
     /// `optNumber` as a reply leaf: the number, a kept `null`, or a dropped `undefined`.
-    static func number(_ value: JSValue?) -> JSONValue? {
+    static func number(_ value: WireValue?) -> JSONValue? {
         switch value {
         case .number(let number)?: return .double(number)
         case .null?: return .null
@@ -227,7 +227,7 @@ final class MarketLookupService: Sendable {
 
     /// `nonZeroOr(parseInt(count, 10), 20)`, capped at 50.
     static func newsCount(_ count: String?) -> Int {
-        let parsed = count.flatMap { JavaScriptInteger.parse($0) }
+        let parsed = count.flatMap { IntegralDouble.parse($0) }
         let nonZero = parsed.flatMap { $0 == 0 ? nil : $0 } ?? 20
         return Int(Swift.min(nonZero, 50))
     }
@@ -238,7 +238,7 @@ final class MarketLookupService: Sendable {
     /// is the 502 `upstreamError`; a payload that is not an object is the plain
     /// `requireYahooPayload` error, the 500 the production handler masks.
     func searchSymbols(_ query: String) async throws -> [String: JSONValue] {
-        let payload: JSValue
+        let payload: WireValue
         do {
             payload = try await yahoo.search(query: query, quotesCount: 8, newsCount: 0)
         } catch {
@@ -268,7 +268,7 @@ final class MarketLookupService: Sendable {
     // MARK: - quotes
 
     /// `mapQuoteCore`: the price fields of one `quote()` answer.
-    static func quoteCore(_ quote: JSObject) -> [String: JSONValue] {
+    static func quoteCore(_ quote: WireObject) -> [String: JSONValue] {
         var out: [String: JSONValue] = [:]
         let symbol = Self.looseString(quote["symbol"])
         if let symbol { out["symbol"] = .string(symbol) }
@@ -305,7 +305,7 @@ final class MarketLookupService: Sendable {
     /// `buildQuote`'s summary merge: each field falls back through the service's
     /// precedence order (`??` skips null and undefined alike), missing everywhere
     /// meaning the dropped key.
-    static func firstNumber(_ values: [JSValue?]) -> JSONValue? {
+    static func firstNumber(_ values: [WireValue?]) -> JSONValue? {
         for value in values {
             if case .number(let number)? = value { return .double(number) }
         }
@@ -314,7 +314,7 @@ final class MarketLookupService: Sendable {
 
     /// `buildQuote`: one symbol's quote; `nil` when the upstream quote is unavailable. The
     /// full mode merges the summary modules' fields over the core.
-    static func buildQuote(_ quote: JSObject?, summary: JSObject?) -> [String: JSONValue]? {
+    static func buildQuote(_ quote: WireObject?, summary: WireObject?) -> [String: JSONValue]? {
         guard let quote else { return nil }
         var out = quoteCore(quote)
         guard let summary else { return out }
@@ -353,8 +353,8 @@ final class MarketLookupService: Sendable {
                 $0.objectValue?["period"]?.stringValue == MarketLookupArea.currentPeriod
             } ?? trend.first
             if let bucket = current?.objectValue {
-                func bucketNumber(_ value: JSValue?) -> JSONValue {
-                    if case .number(let number)? = value { return JSValue.number(number).envelopeValue }
+                func bucketNumber(_ value: WireValue?) -> JSONValue {
+                    if case .number(let number)? = value { return WireValue.number(number).envelopeValue }
                     return .int(0)
                 }
                 consensus = .object([
@@ -395,7 +395,7 @@ final class MarketLookupService: Sendable {
     /// it: the Date yahoo-finance2's coercion made (the client's milliseconds, or a
     /// date-shaped string) as its `toISOString()` text, null for a null or Invalid Date,
     /// a string the coercion could not read kept as it is, and an absent one dropped.
-    static func analystDate(_ value: JSValue?) -> JSONValue? {
+    static func analystDate(_ value: WireValue?) -> JSONValue? {
         func iso(_ milliseconds: Double) -> JSONValue {
             guard milliseconds.isFinite, abs(milliseconds) <= 8.64e15 else { return .null }
             let instant = SQLTimestamps.Instant(ms: Int64(milliseconds))
@@ -416,7 +416,7 @@ final class MarketLookupService: Sendable {
 
     /// `yahooDateMs` then `JSON.stringify` of the Date it read: the epoch milliseconds, or
     /// null when the Date constructor answered Invalid Date.
-    static func yahooDate(_ value: JSValue?) -> JSONValue {
+    static func yahooDate(_ value: WireValue?) -> JSONValue {
         switch value {
         case .number(let number)?:
             return .double(number)
@@ -441,7 +441,7 @@ final class MarketLookupService: Sendable {
         else { return nil }
         if bytes.count == 10 {
             return Double(
-                CalendarDays.utc(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
+                CalendarDays.carriedEpochMilliseconds(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
         }
         guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
             bytes[16] == 58, digits(17), digits(18)
@@ -454,7 +454,7 @@ final class MarketLookupService: Sendable {
             return nil
         }
         return Double(
-            CalendarDays.utc(
+            CalendarDays.carriedEpochMilliseconds(
                 year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
                 hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
         ) + Double(millisecond)
@@ -501,7 +501,7 @@ final class MarketLookupService: Sendable {
             guard let quote = try await quoteTask.arrayValue?.first?.objectValue else { return nil }
             // A rejected or unparsable summary is `s = undefined` in the full path: the
             // fallbacks still run, with a null consensus and no analyst actions.
-            return Self.buildQuote(quote, summary: summary?.objectValue ?? JSObject())
+            return Self.buildQuote(quote, summary: summary?.objectValue ?? WireObject())
         } catch {
             return nil
         }
@@ -555,7 +555,7 @@ final class MarketLookupService: Sendable {
         if range == MarketLookupArea.maxRange { return 0 }
         let calendar = MarketLookupArea.calendarRanges[range ?? ""] ?? (0, 1)
         return Double(
-            CalendarDays.utc(
+            CalendarDays.carriedEpochMilliseconds(
                 year: year - calendar.years, monthIndex: month - 1 - calendar.months, day: day))
     }
 
@@ -601,9 +601,9 @@ final class MarketLookupService: Sendable {
     // MARK: - news
 
     /// `normalizeThumbnailUrl`.
-    static func normalizeThumbnailUrl(_ value: JSValue?) -> String? {
+    static func normalizeThumbnailUrl(_ value: WireValue?) -> String? {
         guard let url = Self.looseString(value) else { return nil }
-        let trimmed = JavaScriptWhitespace.trim(url)
+        let trimmed = TextWhitespace.trim(url)
         if trimmed.isEmpty { return nil }
         if trimmed.hasPrefix("//") { return "https:" + trimmed }
         if trimmed.hasPrefix("http://") { return "https://" + trimmed.dropFirst(7) }
@@ -612,7 +612,7 @@ final class MarketLookupService: Sendable {
     }
 
     /// `pickBestThumbnail`: the last resolution that normalizes.
-    static func pickBestThumbnail(_ thumbnail: JSValue?) -> String? {
+    static func pickBestThumbnail(_ thumbnail: WireValue?) -> String? {
         let resolutions = thumbnail?.objectValue?["resolutions"]?.arrayValue ?? []
         for entry in resolutions.reversed() {
             if let candidate = normalizeThumbnailUrl(entry.objectValue?["url"]) { return candidate }
@@ -631,7 +631,7 @@ final class MarketLookupService: Sendable {
             .map(String.init)
             .prefix(10)
         for symbol in requested {
-            let trimmed = JavaScriptWhitespace.trim(symbol)
+            let trimmed = TextWhitespace.trim(symbol)
             do {
                 let payload = try await yahoo.search(
                     query: trimmed, quotesCount: 0, newsCount: newsCount)
@@ -685,7 +685,7 @@ final class MarketLookupService: Sendable {
     /// the coercion built otherwise (a Date's milliseconds, or `new Date(text)` for the
     /// strings the coercion left alone — an Invalid Date answers null, as `JSON.stringify`
     /// writes NaN).
-    static func publishedAt(_ value: JSValue?) -> JSONValue {
+    static func publishedAt(_ value: WireValue?) -> JSONValue {
         switch value {
         case nil, .null, .string(""):
             return .null

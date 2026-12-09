@@ -378,7 +378,7 @@ enum SplitFixture {
         #expect(!model.isAddPresented)
         #expect(model.addForm == nil)
         #expect(!model.hasUnsavedChanges)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?id=1001")
+        #expect(shell.link == "/transactions?id=1001")
         // The route selects the new row: the first page reloads and the row opens.
         await model.sync()
         #expect(model.selectedId == 1001)
@@ -543,7 +543,7 @@ enum SplitFixture {
         shell.leavePage()
         #expect(model.addForm == nil)
         #expect(!model.isAddPresented)
-        #expect(shell.route.path == "/planned")
+        #expect(shell.link.path == "/planned")
     }
 }
 
@@ -621,7 +621,9 @@ enum SplitFixture {
         #expect(model.title(rows[0]) == "Bistro - Dinner")
         #expect(model.title(rows[1]) == "Bistro")
         #expect(model.originalText(rows[0]) == "Original: \(model.money(40, currency: "EUR")) · Half")
-        #expect(OwesModel.transactionLink(41, label: "Bistro - Dinner") == "/transactions?transaction_id=41&filter_label=Bistro%20-%20Dinner")
+        #expect(
+            DestinationURL.encode(OwesModel.transactionDestination(41, label: "Bistro - Dinner"))
+                == "/transactions?transaction_id=41&filter_label=Bistro+-+Dinner")
         // Record payment: prefilled with the remaining amount, more than zero.
         model.openPayment(rows[0])
         #expect(model.payment?.amountText == "15")

@@ -13,35 +13,35 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
-        func strings(_ value: JSValue) -> [String] {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
+        func strings(_ value: WireValue) -> [String] {
             guard case .array(let items) = value else { return [] }
             return items.compactMap(\.stringValue)
         }
-        func refusal(_ body: () throws -> JSValue) rethrows -> JSValue {
+        func refusal(_ body: () throws -> WireValue) rethrows -> WireValue {
             do { return try body() } catch let violation as AnalysisSQLRules.Violation {
-                return .object(JSObject([("error", .string(violation.message))]))
+                return .object(WireObject([("error", .string(violation.message))]))
             }
         }
         switch op.first?.stringValue ?? "" {
         case "check":
             return try refusal {
                 let checked = try AnalysisSQLRules.check(op[1].stringValue, datasetIds: strings(op[2]))
-                return .object(JSObject([("sql", .string(checked.sql)), ("masked", .string(checked.masked))]))
+                return .object(WireObject([("sql", .string(checked.sql)), ("masked", .string(checked.masked))]))
             }
         case "views":
             return .array(
                 AnalysisSQLRules.referencedViews(masked: op[1].stringValue ?? "", datasetIds: strings(op[2]))
-                    .map(JSValue.string))
+                    .map(WireValue.string))
         case "kind":
             return AnalysisSQLRules.columnKind(column: op[1].stringValue ?? "", declaredType: op[2].stringValue ?? "")
-                .map(JSValue.string) ?? .null
+                .map(WireValue.string) ?? .null
         case "hint": return .string(AnalysisSQLRules.storedValueHint(declaredType: op[1].stringValue ?? ""))
         case "params": return try refusal { .array(try AnalysisSQLRules.checkParameters(op[1])) }
         case "scan":
             let scan = SQLStatementScan(op[1].stringValue ?? "")
             return .object(
-                JSObject([
+                WireObject([
                     ("text", .string(scan.text)), ("readOnly", .bool(scan.readOnly)),
                     ("multipleStatements", .bool(scan.multipleStatements)), ("firstKeyword", .string(scan.firstKeyword)),
                 ]))

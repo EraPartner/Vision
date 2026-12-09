@@ -41,17 +41,17 @@ enum AnalysisFinancialDatasets {
         struct Filter {
             let fieldId: String  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
             let `operator`: String
-            let value: JSValue?
+            let value: WireValue?
         }
 
         /// The plan's keys as the service reads them; `null` counts as absent the way the
         /// route schema's `nullAsAbsent` reads it.
-        static func planNumber(_ value: JSValue?) -> Double? {
+        static func planNumber(_ value: WireValue?) -> Double? {
             if case .number(let number) = value { return number }
             return nil
         }
 
-        init(_ object: JSObject) {
+        init(_ object: WireObject) {
             datasetId = object["datasetId"]?.stringValue ?? ""
             func list(_ key: String) -> [String] {
                 object[key]?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -95,11 +95,11 @@ enum AnalysisFinancialDatasets {
         let id: String
         let type: String
         let label: String?
-        let unit: JSObject?
+        let unit: WireObject?
         let stock: Bool
         let additive: Bool
 
-        init(_ id: String, _ type: String, label: String? = nil, unit: JSObject? = nil, stock: Bool = false, additive: Bool = true) {
+        init(_ id: String, _ type: String, label: String? = nil, unit: WireObject? = nil, stock: Bool = false, additive: Bool = true) {
             self.id = id
             self.type = type
             self.label = label
@@ -111,8 +111,8 @@ enum AnalysisFinancialDatasets {
 
     /// One field or measure as the result's columns carry it: id, label, type, then the
     /// metadata keys, in `financialColumnMetadata`'s order.
-    private static func columnJSON(_ field: Field, id: String? = nil, label: String? = nil, accountKey: Bool = false) -> JSObject {
-        var column = JSObject()
+    private static func columnJSON(_ field: Field, id: String? = nil, label: String? = nil, accountKey: Bool = false) -> WireObject {
+        var column = WireObject()
         column["id"] = .string(id ?? field.id)
         column["label"] = .string(label ?? field.label ?? field.id.replacingOccurrences(of: "_", with: " "))
         column["type"] = .string(field.type)
@@ -125,11 +125,11 @@ enum AnalysisFinancialDatasets {
         return column
     }
 
-    private static let quantityUnit = JSObject([("kind", .string("quantity")), ("instrumentColumn", .string("investment_id"))])
-    private static let percentUnit = JSObject([("kind", .string("percentage")), ("percentageBasis", .string("percent"))])
-    private static let ratioUnit = JSObject([("kind", .string("percentage")), ("percentageBasis", .string("ratio"))])
-    private static let moneyParameterUnit = JSObject([("kind", .string("money")), ("currencyParameterId", .string("currency"))])
-    private static let moneyColumnUnit = JSObject([("kind", .string("money")), ("currencyColumn", .string("currency"))])
+    private static let quantityUnit = WireObject([("kind", .string("quantity")), ("instrumentColumn", .string("investment_id"))])
+    private static let percentUnit = WireObject([("kind", .string("percentage")), ("percentageBasis", .string("percent"))])
+    private static let ratioUnit = WireObject([("kind", .string("percentage")), ("percentageBasis", .string("ratio"))])
+    private static let moneyParameterUnit = WireObject([("kind", .string("money")), ("currencyParameterId", .string("currency"))])
+    private static let moneyColumnUnit = WireObject([("kind", .string("money")), ("currencyColumn", .string("currency"))])
 
     private static let positionFields: [Field] = [
         Field("investment_id", "integer"),
@@ -224,9 +224,9 @@ enum AnalysisFinancialDatasets {
     /// `strictDatedConversion`: convert at the most recent stored rate strictly on or
     /// before the date; a missing rate is never a 1:1 estimate.
     static func strictDatedConversion(
-        _ amount: DecimalJS, from: String, to: String, date: String, rates: [String: [StoredRate]]
+        _ amount: PrecisionDecimal, from: String, to: String, date: String, rates: [String: [StoredRate]]
     ) -> (value: String?, coverage: String) {
-        func rate(_ code: String) -> DecimalJS? {
+        func rate(_ code: String) -> PrecisionDecimal? {
             guard code != "EUR" else { return .one }
             guard let entries = rates[code] else { return nil }
             var lo = 0
@@ -244,23 +244,23 @@ enum AnalysisFinancialDatasets {
         guard let source = rate(from), let target = rate(to) else {
             return (nil, "partial")
         }
-        return (((try? amount.times(source).dividedBy(target)) ?? DecimalJS.zero).description, "complete")
+        return (((try? amount.times(source).dividedBy(target)) ?? PrecisionDecimal.zero).description, "complete")
     }
 
     /// The rate as `toDecimal(value).gt(0)` reads it; text `toDecimal` refuses counts as absent.
-    private static func decimalGTZero(_ text: String) -> DecimalJS? {
-        guard let value = try? DecimalJS.from(text) else { return nil }
+    private static func decimalGTZero(_ text: String) -> PrecisionDecimal? {
+        guard let value = try? PrecisionDecimal.from(text) else { return nil }
         return value.gt(.zero) ? value : nil
     }
 
     /// `toDecimal` of `lib/money.ts`: null, undefined and "" are 0; a number is its digits.
-    private static func toDecimal(_ value: JSValue) throws -> DecimalJS {
+    private static func toDecimal(_ value: WireValue) throws -> PrecisionDecimal {
         switch value {
         case .null: return .zero
-        case .number(let number): return (try? DecimalJS(number)) ?? .zero
+        case .number(let number): return (try? PrecisionDecimal(number)) ?? .zero
         case .string(let text):
             if text.isEmpty { return .zero }
-            guard let decimal = try? DecimalJS.from(text) else {
+            guard let decimal = try? PrecisionDecimal.from(text) else {
                 throw Failure(message: "[not a valid decimal]")
             }
             return decimal
@@ -272,8 +272,8 @@ enum AnalysisFinancialDatasets {
 
     /// One source row: pg values as the service reads them (text for NUMERIC, numbers for
     /// INTEGER, null for NULL), plus the positions' `missing_quote` and `missing_fx` flags.
-    private static func rowObject(_ pairs: [(String, JSValue)]) -> JSObject {
-        var row = JSObject()
+    private static func rowObject(_ pairs: [(String, WireValue)]) -> WireObject {
+        var row = WireObject()
         for (key, value) in pairs { row[key] = value }
         return row
     }
@@ -286,7 +286,7 @@ enum AnalysisFinancialDatasets {
     }
 
     /// `localRows`: the raw SQL each local dataset reads over the database.
-    private static func localRows(_ session: BackendSession, _ plan: Plan, currency: String) throws -> [JSObject] {
+    private static func localRows(_ session: BackendSession, _ plan: Plan, currency: String) throws -> [WireObject] {
         if plan.datasetId == "fx-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             let rows = try session.rows(
                 """
@@ -322,7 +322,7 @@ enum AnalysisFinancialDatasets {
                 [.text(currency), .text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
             return try bounded(
                 rows.map { row in
-                    var pairs: [(String, JSValue)] = [
+                    var pairs: [(String, WireValue)] = [
                         ("date", .string(try row.text("date"))),
                         ("currency", .string(try row.text("currency"))),
                         ("value", .string(try row.text("value"))),
@@ -392,9 +392,9 @@ enum AnalysisFinancialDatasets {
                 let convertedValue: String?
                 if rowCurrency == currency {
                     convertedValue = "1"
-                } else if let stamped, (try? DecimalJS.from(stamped))?.gt(.zero) == true {
+                } else if let stamped, (try? PrecisionDecimal.from(stamped))?.gt(.zero) == true {
                     convertedValue = strictDatedConversion(
-                        (try? DecimalJS.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
+                        (try? PrecisionDecimal.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
                 } else {
                     convertedValue = strictDatedConversion(
                         .one, from: rowCurrency, to: currency, date: rowDate, rates: rates).value
@@ -435,7 +435,7 @@ enum AnalysisFinancialDatasets {
             let quoteMissing =
                 PortfolioCore.unitBasedClasses.contains(assetClass)
                 && core.core.totalUnits.gt(.zero)
-                && (price == nil || price == "" || (try? DecimalJS.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+                && (price == nil || price == "" || (try? PrecisionDecimal.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             let valuationMissing = missing || quoteMissing
             return rowObject([
                 ("investment_id", .number(id)),
@@ -464,8 +464,8 @@ enum AnalysisFinancialDatasets {
         text.map(PortfolioCore.Numeric.text) ?? .null
     }
 
-    private static func textOrNull(_ text: String?) -> JSValue {
-        text.map(JSValue.string) ?? .null
+    private static func textOrNull(_ text: String?) -> WireValue {
+        text.map(WireValue.string) ?? .null
     }
 
     // MARK: - executeFinancialAnalysis
@@ -476,8 +476,8 @@ enum AnalysisFinancialDatasets {
     /// `benchmark-history` needs the chart fetch of `researchAggregator` (P24); the Swift
     /// backend refuses it until that upstream is ported, the one deliberate gap.
     static func execute(
-        _ session: BackendSession, plan object: JSObject, requestId: String?, offset: Double?, limit: Double?  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
-    ) throws -> JSObject {
+        _ session: BackendSession, plan object: WireObject, requestId: String?, offset: Double?, limit: Double?  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+    ) throws -> WireObject {
         let startedAt = Self.nowISO(session)
         if let requestId, !Self.matchesRequestId(requestId) {
             throw Failure(message: "A valid request ID is required")
@@ -552,7 +552,7 @@ enum AnalysisFinancialDatasets {
         }
         let provider: String? = nil
         let benchmarkCurrency: String? = nil  // lint:allow raw-currency the plan's reporting currency code, passed through unvalidated
-        let source: [JSObject]
+        let source: [WireObject]
         if plan.datasetId == "benchmark-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             guard let symbol = plan.symbol, symbol.range(of: "^[A-Za-z0-9^=._-]{1,40}$", options: .regularExpression) != nil else {
                 throw Failure(message: "A benchmark symbol is required")
@@ -575,7 +575,7 @@ enum AnalysisFinancialDatasets {
             }
             source = try localRows(session, plan, currency: currency)
         }
-        if source.count > MAX_ROWS || JSValue.array(source.map(JSValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
+        if source.count > MAX_ROWS || WireValue.array(source.map(WireValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
             throw Failure(message: "Financial source exceeds resource limit")
         }
         let filtered = source.filter { row in
@@ -613,11 +613,11 @@ enum AnalysisFinancialDatasets {
                 }
             }
         }
-        var rows: [JSObject]
+        var rows: [WireObject]
         if !measures.isEmpty {
-            var buckets: [(key: String, rows: [JSObject])] = []
+            var buckets: [(key: String, rows: [WireObject])] = []
             for row in filtered {
-                let key = JSValue.array(groups.map { row[$0] ?? .null }).jsonText
+                let key = WireValue.array(groups.map { row[$0] ?? .null }).jsonText
                 if let index = buckets.firstIndex(where: { $0.key == key }) {
                     buckets[index].rows.append(row)
                 } else {
@@ -626,7 +626,7 @@ enum AnalysisFinancialDatasets {
             }
             if groups.isEmpty && buckets.isEmpty { buckets.append(("[]", [])) }
             rows = try buckets.map { bucket in
-                var out = JSObject()
+                var out = WireObject()
                 for field in fields { out[field] = bucket.rows.first?[field] ?? .null }
                 for measure in measures {
                     if measure == "count" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
@@ -641,12 +641,12 @@ enum AnalysisFinancialDatasets {
                     let field = String(parts[1])
                     var contributors = bucket.rows
                     if fieldMap[field]?.stock == true {
-                        var closing: [(key: String, row: JSObject)] = []
+                        var closing: [(key: String, row: WireObject)] = []
                         for row in bucket.rows {
-                            var parts: [JSValue] = [row["currency"] ?? .null]
+                            var parts: [WireValue] = [row["currency"] ?? .null]
                             if plan.datasetId == "broker-history" { parts.append(row["account_key"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                             if plan.datasetId == "benchmark-history" { parts.append(row["symbol"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-                            let key = JSValue.array(parts).jsonText
+                            let key = WireValue.array(parts).jsonText
                             if let index = closing.firstIndex(where: { $0.key == key }) {
                                 let previous = closing[index].row
                                 if let rowDate = row["date"]?.stringValue,
@@ -671,9 +671,9 @@ enum AnalysisFinancialDatasets {
                     }
                     let decimals = try values.map(toDecimal)
                     if measure.hasPrefix("sum_") || measure.hasPrefix("avg_") {
-                        value = decimals.reduce(DecimalJS.zero) { $0.plus($1) }
+                        value = decimals.reduce(PrecisionDecimal.zero) { $0.plus($1) }
                     }
-                    if measure.hasPrefix("avg_") { value = (try? value.dividedBy(DecimalJS(decimals.count))) ?? value }
+                    if measure.hasPrefix("avg_") { value = (try? value.dividedBy(PrecisionDecimal(decimals.count))) ?? value }
                     if measure.hasPrefix("min_") { value = decimals.reduce(decimals[0]) { $0.lt($1) ? $0 : $1 } }
                     if measure.hasPrefix("max_") { value = decimals.reduce(decimals[0]) { $0.gt($1) ? $0 : $1 } }
                     out[measure] = .string(value.description)
@@ -682,12 +682,12 @@ enum AnalysisFinancialDatasets {
             }
         } else {
             rows = filtered.map { row in
-                var out = JSObject()
+                var out = WireObject()
                 for field in fields { out[field] = row[field] ?? .null }
                 return out
             }
         }
-        let columns: [JSObject] = (fields.compactMap { fieldMap[$0] }.map { columnJSON($0, accountKey: definition.accountKey) }
+        let columns: [WireObject] = (fields.compactMap { fieldMap[$0] }.map { columnJSON($0, accountKey: definition.accountKey) }
             + measures.compactMap { measureMap[$0] }.map { columnJSON($0, accountKey: definition.accountKey) })
             .map { column in
                 var nullable = column
@@ -731,7 +731,7 @@ enum AnalysisFinancialDatasets {
         let offsetValue = max(offset ?? 0, 0)
         let totalRows = rows.count
         rows = Array(rows.dropFirst(Int(offsetValue)).prefix(Int(limitValue)))
-        let rowsJSON = JSValue.array(rows.map(JSValue.object))
+        let rowsJSON = WireValue.array(rows.map(WireValue.object))
         if rowsJSON.jsonText.utf8.count > 2 * 1024 * 1024 {
             throw Failure(message: "Financial output exceeds 2 MiB; narrow the query")
         }
@@ -746,7 +746,7 @@ enum AnalysisFinancialDatasets {
             selectedNumericFields.insert("value")
         }
         if plan.datasetId == "fx-history" { selectedNumericFields.insert("rate_to_eur") }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-        func unavailable(_ row: JSObject) -> Bool {
+        func unavailable(_ row: WireObject) -> Bool {
             row["coverage"] == .string("partial")
                 || selectedNumericFields.contains { row[$0] == nil || row[$0] == .null }
         }
@@ -755,13 +755,13 @@ enum AnalysisFinancialDatasets {
             || (plan.datasetId.hasSuffix("history") && source.isEmpty)
             || (plan.datasetId == "benchmark-history" && (source.isEmpty || benchmarkCurrency == nil))  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
         let instrumentFilter = filters.first { $0.fieldId == "investment_id" && $0.operator == "eq" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-        let declaredColumns: [JSObject] = columns.map { column in
+        let declaredColumns: [WireObject] = columns.map { column in
             var declared = column
             if column["type"]?.stringValue == "decimal" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                 let id = column["id"]?.stringValue ?? ""
-                let unit: JSObject
+                let unit: WireObject
                 if id.contains("units") {
-                    var quantity = JSObject()
+                    var quantity = WireObject()
                     quantity["kind"] = .string("quantity")
                     if let filter = instrumentFilter {
                         quantity["instrumentId"] = .string(AnalysisExtensions.valueText(filter.value ?? .null))
@@ -776,7 +776,7 @@ enum AnalysisFinancialDatasets {
                 } else if plan.datasetId == "benchmark-history" && benchmarkCurrency == nil {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                     unit = moneyColumnUnit
                 } else {
-                    unit = JSObject([
+                    unit = WireObject([
                         ("kind", .string("money")),
                         ("currency", .string(benchmarkCurrency ?? plan.reportingCurrency ?? "EUR")),
                     ])
@@ -799,17 +799,17 @@ enum AnalysisFinancialDatasets {
                 coverageReasons.append("financial-observation-missing")
             }
         }
-        var data = JSObject()
+        var data = WireObject()
         if let requestId { data["requestId"] = .string(requestId) }
         data["startedAt"] = .string(startedAt)
         data["completedAt"] = .string(Self.nowISO(session))
         data["byteLength"] = .int(rowsJSON.jsonText.utf8.count)
         data["executor"] = .string("canonical-financial-v1")
-        data["columns"] = .array(columns.map(JSValue.object))
-        data["declaredColumns"] = .array(declaredColumns.map(JSValue.object))
+        data["columns"] = .array(columns.map(WireValue.object))
+        data["declaredColumns"] = .array(declaredColumns.map(WireValue.object))
         data["rows"] = rowsJSON
         data["window"] = .object(
-            JSObject([
+            WireObject([
                 ("kind", .string("page")),
                 ("offset", .int(Int(offsetValue))),
                 ("limit", .int(Int(limitValue))),
@@ -818,26 +818,26 @@ enum AnalysisFinancialDatasets {
                 ("totalRows", .int(totalRows)),
             ]))
         data["coverage"] = .object(
-            JSObject([
+            WireObject([
                 ("status", .string(partial ? "partial" : "complete")),
                 ("sourceRows", .int(source.count)),
                 ("unavailableRows", .int(source.filter(unavailable).count)),
                 ("missingQuoteRows", .int(source.filter { $0["missing_quote"] == .bool(true) }.count)),
                 ("missingRateRows", .int(source.filter { $0["missing_fx"] == .bool(true) }.count)),
             ]))
-        var provenance = JSObject()
+        var provenance = WireObject()
         provenance["datasetId"] = .string(plan.datasetId)
         provenance["schemaVersion"] = .int(1)
         provenance["engine"] = .string("canonical-portfolio-v1")
         provenance["reportingCurrency"] = plan.datasetId == "benchmark-history"  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-            ? (benchmarkCurrency.map(JSValue.string) ?? .null)
+            ? (benchmarkCurrency.map(WireValue.string) ?? .null)
             : .string(plan.reportingCurrency ?? "EUR")
         provenance["methodology"] = .string(
             plan.datasetId == "benchmark-history"  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                 ? "price-return from first positive close in selected date range; excludes dividend reinvestment"
                 : "gain divided by invested capital; not time-weighted return")
         if let provider { provenance["provider"] = .string(provider) }
-        provenance["coverageReasons"] = .array(coverageReasons.map(JSValue.string))
+        provenance["coverageReasons"] = .array(coverageReasons.map(WireValue.string))
         data["provenance"] = .object(provenance)
         return data
     }

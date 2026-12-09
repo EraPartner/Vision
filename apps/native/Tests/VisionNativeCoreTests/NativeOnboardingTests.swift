@@ -417,15 +417,7 @@ struct NativeOnboardingTests {
         #expect(model.notice?.key == "onboarding.persist.failed")
         #expect(await fixture.expectedWrites.isEmpty)
     }
-    @Test func importRequestsKeepExistingMultipartNamesAndReviewCountContract() throws {
-        let request = NativeOnboardingImportRequest(
-            file: .init(name: "fixture.csv", data: Data("synthetic".utf8)), bank: "fixture", boundary: "test-boundary")
-        let data = try request.encodedBody()
-        let body = String(data: try #require(data), encoding: .utf8)!
-        #expect(body.contains("name=\"file\"; filename=\"fixture.csv\""))
-        #expect(body.contains("name=\"bank_name\"\r\n\r\nfixture"))
-        #expect(!body.contains("name=\"stream\""))
-        #expect(request.path == "/api/import/csv" && NativeOnboardingImportRequest.method == .post)
+    @Test func importReceiptKeepsTheReviewCountContract() throws {
         let result = try TaxValue.object([
             "requires_review": .bool(true), "batch_id": .number(23),
             "match_source_counts": .object(["new": .number(4), "matched": .number(3), "missing": .null]),

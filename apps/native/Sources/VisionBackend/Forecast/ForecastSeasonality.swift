@@ -11,14 +11,14 @@ struct ForecastPoint: Equatable, Sendable {
     let date: String
     let value: Double
 
-    var jsonValue: JSValue { .object(JSObject([("date", .string(date)), ("value", ForecastJSON.number(value))])) }
+    var jsonValue: WireValue { .object(WireObject([("date", .string(date)), ("value", ForecastJSON.number(value))])) }
 }
 
 enum ForecastJSON {
     /// A number as `JSON.stringify` writes it: NaN and the infinities become null.
-    static func number(_ value: Double) -> JSValue { value.isFinite ? .number(value) : .null }
+    static func number(_ value: Double) -> WireValue { value.isFinite ? .number(value) : .null }
 
-    static func points(_ points: [ForecastPoint]) -> JSValue { .array(points.map(\.jsonValue)) }
+    static func points(_ points: [ForecastPoint]) -> WireValue { .array(points.map(\.jsonValue)) }
 }
 
 /// The date and averaging helpers the forecast methods share (`seasonality.ts`, `months.ts`,
@@ -45,8 +45,8 @@ enum ForecastCalendar {
 
     /// `toNumber(divide(addAll(values), n))`: the mean through the decimal type.
     static func decimalMean(_ values: [Double]) throws -> Double {
-        let total = DecimalMoney.addAll(try values.map { try DecimalJS($0) })
-        return try total.dividedBy(DecimalJS(values.count)).toNumber
+        let total = DecimalMoney.addAll(try values.map { try PrecisionDecimal($0) })
+        return try total.dividedBy(PrecisionDecimal(values.count)).toNumber
     }
 
     /// `densifyDailyHistory(history, endIso)`: every calendar day from the first observed one

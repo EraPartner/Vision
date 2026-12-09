@@ -13,6 +13,7 @@ import {
   lintRepo,
   parseBaseline,
   RULE_IDS,
+  ruleTotal,
   scanSource,
   scanTree,
 } from "../native-lint.ts";
@@ -50,6 +51,7 @@ const POSITIVE: Record<string, { source: string; file?: string }> = {
   "bind-memory": { source: "raw.bindMemory(to: UInt8.self)" },
   "with-unsafe-bytes": { source: "data.withUnsafeBytes { $0 }" },
   "preconcurrency": { source: "@preconcurrency import Foundation" },
+  "javascript-engine": { source: "import JavaScriptCore" },
   "assume-isolated": { source: "MainActor.assumeIsolated { body() }" },
   "fire-and-forget-task": { source: "Task { await run() }" },
   "switch-default": { source: "switch value { default: break }" },
@@ -199,19 +201,26 @@ void test("ratchet fails on increases, prints file:line, and only ever lowers", 
     /string-literal-compare\].*4 hits, baseline 3 \(\+1\)/,
   );
   assert.ok(failures.some((f) => f.startsWith(`${file}:2:`)));
-  // Update lowers counts but never raises or adds entries.
-  const current = countHits([
-    hit(file, 1),
-    hit(file, 2),
-    hit(repoPath("x"), 1),
-  ]);
-  const lowered = lowerBaseline(baseline, current);
+  // Within the total, update takes the current per-file counts, so a hit that moved to a
+  // renamed file keeps its budget and the lowered baseline still passes.
+  const renamed = repoPath("x");
+  const movedHits = [hit(file, 1), hit(renamed, 1)];
+  const lowered = lowerBaseline(baseline, countHits(movedHits));
   assert.equal(lowered.get("string-literal-compare")?.get(file), 1);
+  assert.equal(lowered.get("string-literal-compare")?.get(renamed), 1);
   assert.equal(lowered.get("string-literal-compare")?.has(other), false);
-  assert.equal(lowered.get("string-literal-compare")?.size, 1);
+  assert.equal(ruleTotal(lowered, "string-literal-compare"), 2);
+  assert.deepEqual(evaluate(movedHits, lowered), []);
   assert.ok(
-    formatBaseline(lowered).includes(`string-literal-compare\t${file}\t1`),
+    formatBaseline(lowered).includes(`string-literal-compare\t${renamed}\t1`),
   );
+  // Over the total, update only lowers per-file counts and never adds entries.
+  const over = lowerBaseline(
+    baseline,
+    countHits([hit(file, 1), hit(renamed, 1), hit(renamed, 2), hit(renamed, 3)]),
+  );
+  assert.equal(over.get("string-literal-compare")?.get(file), 1);
+  assert.equal(over.get("string-literal-compare")?.size, 1);
 });
 
 void test("duplicate basenames fail only within one target", () => {

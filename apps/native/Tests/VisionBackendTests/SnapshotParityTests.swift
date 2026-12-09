@@ -16,8 +16,8 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("snapshots.jsonl")
 
     /// One recorded scenario, answered by the Swift counterpart of the snapshot builder.
-    static func evaluate(_ op: [JSValue]) async throws -> JSValue {
-        let baseMs = op[1].javaScriptNumber
+    static func evaluate(_ op: [WireValue]) async throws -> WireValue {
+        let baseMs = op[1].wireNumber
         let seed = (op[2].arrayValue ?? []).map { $0.stringValue ?? "" }
         let targetCurrency = op[3].stringValue ?? "EUR"
         let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
@@ -29,22 +29,22 @@ import Testing
             let stored = try await SnapshotBuilder.computeAndStoreSnapshots(
                 targetCurrency, database: database)
             return .object(
-                JSObject([
+                WireObject([
                     ("stored", .array(stored.map { row in .object(rowObject(row)) })),
                     ("table", try await tableRows(database)),
                 ]))
         } catch let error as SnapshotBuilder.SnapshotError {
-            return .object(JSObject([("error", .string(error.message))]))
+            return .object(WireObject([("error", .string(error.message))]))
         } catch let error as PortfolioCore.Failure {
             // A custody rule the replay enforces (a transfer past the source holdings), the
             // error message the recorder answers.
-            return .object(JSObject([("error", .string(error.message))]))
+            return .object(WireObject([("error", .string(error.message))]))
         }
     }
 
     /// One computed row, in the recorder's `SnapshotRow` wire shape.
-    static func rowObject(_ row: SnapshotBuilder.Row) -> JSObject {
-        JSObject([
+    static func rowObject(_ row: SnapshotBuilder.Row) -> WireObject {
+        WireObject([
             ("snapshot_date", .string(row.snapshotDate)),
             ("invested", .number(row.invested)),
             ("value", .number(row.value)),
@@ -64,14 +64,14 @@ import Testing
     }
 
     /// One persisted cell as the recorder's driver hands it back: text, or null.
-    static func cell(_ row: SQLRow, _ column: String) throws -> JSValue {
+    static func cell(_ row: SQLRow, _ column: String) throws -> WireValue {
         guard let text = try row.optionalText(column) else { return .null }
         return .string(text)
     }
 
     /// The persisted `portfolio_performance_snapshots` rows, as the recorder reads them
     /// back: the DECIMAL_TEXT cells as their stored text, a missing one as null.
-    static func tableRows(_ database: BackendDatabase) async throws -> JSValue {
+    static func tableRows(_ database: BackendDatabase) async throws -> WireValue {
         try await database.run { session in
             .array(
                 try session

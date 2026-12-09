@@ -46,9 +46,9 @@ enum AiResearchDocumentRepository {
         var pageNumber: Int?
         var section: String?
         var content: String
-        var embedding: JSValue?
+        var embedding: WireValue?
 
-        init(ordinal: Int, section: String?, content: String, embedding: JSValue? = nil) {
+        init(ordinal: Int, section: String?, content: String, embedding: WireValue? = nil) {
             self.ordinal = ordinal
             pageNumber = nil
             self.section = section
@@ -213,7 +213,7 @@ enum AiResearchIngest {
         var section: String? = nil
         var pending = ""
         func flush() {
-            let content = JavaScriptWhitespace.trim(replaceWhitespaceRuns(pending))
+            let content = TextWhitespace.trim(replaceWhitespaceRuns(pending))
             if !content.isEmpty {
                 passages.append(
                     AiResearchDocumentRepository.PassageInput(
@@ -224,10 +224,10 @@ enum AiResearchIngest {
         for raw in text.components(separatedBy: "\n") {
             if let heading = heading(of: raw) {
                 flush()
-                section = String(JavaScriptWhitespace.trim(heading).prefix(500))
+                section = String(TextWhitespace.trim(heading).prefix(500))
                 continue
             }
-            let line = JavaScriptWhitespace.trim(raw)
+            let line = TextWhitespace.trim(raw)
             if line.isEmpty {
                 if pending.utf16.count >= targetChars / 2 { flush() }
                 continue
@@ -248,7 +248,7 @@ enum AiResearchIngest {
         var out = String.UnicodeScalarView()
         var inWhitespace = false
         for scalar in text.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 if !inWhitespace { out.append(" ") }
                 inWhitespace = true
                 continue
@@ -265,7 +265,7 @@ enum AiResearchIngest {
         let scalars = Array(line.unicodeScalars)
         var index = 0
         var leading = 0
-        while index < scalars.count, JavaScriptWhitespace.contains(scalars[index]), leading < 3 {
+        while index < scalars.count, TextWhitespace.contains(scalars[index]), leading < 3 {
             index += 1
             leading += 1
         }
@@ -276,14 +276,14 @@ enum AiResearchIngest {
         }
         guard hashes >= 1, hashes <= 6 else { return nil }
         let contentStart = index
-        while index < scalars.count, JavaScriptWhitespace.contains(scalars[index]) {
+        while index < scalars.count, TextWhitespace.contains(scalars[index]) {
             index += 1
         }
         guard index > contentStart else { return nil }
         // The capture: the shortest cut whose remainder matches `\s*#*$`.
         for cut in index...scalars.count {
             var scan = cut
-            while scan < scalars.count, JavaScriptWhitespace.contains(scalars[scan]) { scan += 1 }
+            while scan < scalars.count, TextWhitespace.contains(scalars[scan]) { scan += 1 }
             while scan < scalars.count, scalars[scan] == "#" { scan += 1 }  // lint:allow string-literal-compare the TS literals, compared as recorded
             if scan == scalars.count, cut > index {
                 return String(String.UnicodeScalarView(scalars[index..<cut]))
@@ -315,9 +315,9 @@ enum AiResearchIngest {
                             ordinal: passage.ordinal,
                             section: passage.section,
                             content: passage.content,
-                            embedding: JSValue.object(JSObject([
+                            embedding: WireValue.object(WireObject([
                                 ("model", .string(result.model)),
-                                ("vector", .array(result.embeddings[offset].map(JSValue.number))),
+                                ("vector", .array(result.embeddings[offset].map(WireValue.number))),
                             ]))))
                 }
             }
@@ -342,10 +342,10 @@ enum AiResearchIngest {
     ) async throws -> SQLRow {
         guard !buffer.isEmpty else { throw IngestError("A non-empty document is required") }
         guard buffer.count <= maxBytes else { throw IngestError("Research documents are limited to 5 MiB") }
-        guard let title, !JavaScriptWhitespace.trim(title).isEmpty else {
+        guard let title, !TextWhitespace.trim(title).isEmpty else {
             throw IngestError("Document title is required")
         }
-        guard let sourceName, !JavaScriptWhitespace.trim(sourceName).isEmpty else {
+        guard let sourceName, !TextWhitespace.trim(sourceName).isEmpty else {
             throw IngestError("Source name is required")
         }
         let extracted = extractDocument(buffer, mediaType: mediaType)
@@ -357,8 +357,8 @@ enum AiResearchIngest {
         return try await database.run { session in
             try AiResearchDocumentRepository.createDocument(
                 session,
-                title: JavaScriptWhitespace.trim(title),
-                sourceName: JavaScriptWhitespace.trim(sourceName),
+                title: TextWhitespace.trim(title),
+                sourceName: TextWhitespace.trim(sourceName),
                 mediaType: mediaType,
                 contentSha256: digest,
                 extractionStatus: extracted.status,

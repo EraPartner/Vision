@@ -22,7 +22,7 @@ enum BrokerageRouting {
     /// The direction of a row that carries no instrument: `1` credits the sleeve, `-1`
     /// debits it, `nil` for a kind that is not a cash movement.
     static func instrumentLessCashDirection(kind: String?) -> Int? {
-        let kind = JavaScriptWhitespace.trim((kind ?? "").lowercased())
+        let kind = TextWhitespace.trim((kind ?? "").lowercased())
         if cashInflowKinds.contains(kind) || instrumentLessInflowKinds.contains(kind) { return 1 }
         if cashOutflowKinds.contains(kind) || instrumentLessOutflowKinds.contains(kind) { return -1 }
         return nil
@@ -37,7 +37,7 @@ enum FundingDirection: String, Sendable, Hashable {
     case withdrawal
 
     /// `1` for a deposit, `-1` for a withdrawal: the ledger sign.
-    var sign: DecimalJS { self == .withdrawal ? DecimalJS(-1) : .one }
+    var sign: PrecisionDecimal { self == .withdrawal ? PrecisionDecimal(-1) : .one }
 }
 
 enum IbkrStatementNumber {
@@ -46,7 +46,7 @@ enum IbkrStatementNumber {
     /// `ibkrNumber` of `ibkrTransactionHistoryAdapter.ts`: a decimal point with comma
     /// thousands, else the single reading a decimal-comma cell has.
     static func parse(_ cell: String) -> Double? {
-        let trimmed = JavaScriptWhitespace.trim(cell)
+        let trimmed = TextWhitespace.trim(cell)
         let text = trimmed.utf8.elementsEqual("-".utf8) ? "" : trimmed
         if text.isEmpty { return nil }
         let dot = customAmount(text, .decimalDot)
@@ -59,8 +59,8 @@ enum IbkrStatementNumber {
     /// format (the `auto` format, which can refuse an ambiguous cell, is not used here).
     static func customAmount(_ raw: String, _ format: Format) -> Double {
         var scalars = String.UnicodeScalarView()
-        for scalar in JavaScriptWhitespace.trim(raw).unicodeScalars
-        where !JavaScriptWhitespace.contains(scalar) && !"$€£¥".unicodeScalars.contains(scalar) {
+        for scalar in TextWhitespace.trim(raw).unicodeScalars
+        where !TextWhitespace.contains(scalar) && !"$€£¥".unicodeScalars.contains(scalar) {
             scalars.append(scalar)
         }
         var text = Substring(String(scalars))
@@ -93,7 +93,7 @@ enum IbkrStatementNumber {
             plain.replaceSubrange(comma...comma, with: ".")
         }
         // parseDecimalSafe: `toDecimal(text).toNumber()`, NaN when decimal.js refuses it.
-        guard let value = try? DecimalJS(plain + String(exponent)).toNumber, value.isFinite else { return .nan }
+        guard let value = try? PrecisionDecimal(plain + String(exponent)).toNumber, value.isFinite else { return .nan }
         return negative ? -value : value
     }
 
@@ -187,7 +187,7 @@ struct IbkrFundingFacts: Equatable, Sendable {
     /// `raw_data`, or `nil` when the value is not such an envelope, the envelope is not one
     /// the adapter would stage, or the request never moved money.
     static func fromRawData(_ rawData: String?) -> IbkrFundingFacts? {
-        guard let rawData, rawData.utf16.count <= 200_000, let envelope = JSValue.parse(rawData)?.objectValue,
+        guard let rawData, rawData.utf16.count <= 200_000, let envelope = WireValue.parse(rawData)?.objectValue,
             envelope["schema"]?.stringValue == envelopeSchema,
             let sheetName = envelope["sheet"]?.stringValue,
             case .number? = envelope["row_number"],
@@ -230,7 +230,7 @@ struct IbkrFundingFacts: Equatable, Sendable {
                 guard cell.text.utf16.count <= 10_000,
                     !cell.text.unicodeScalars.contains(where: { $0.value < 32 && ![9, 10, 13].contains($0.value) })
                 else { return nil }
-                record[column] = JavaScriptWhitespace.trim(cell.text)
+                record[column] = TextWhitespace.trim(cell.text)
             }
         }
         func field(_ name: String) -> String { record[name] ?? "" }
@@ -252,8 +252,8 @@ struct IbkrFundingFacts: Equatable, Sendable {
             let match = field("Amount").wholeMatch(
                 of: /([A-Z]{3}) ((?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.[0-9]{1,8})?)/),
             fundingCurrencies.contains(String(match.1)), let currency = CurrencyCode(rawValue: String(match.1)),
-            let amount = try? DecimalJS(String(match.2.filter { $0 != "," })),
-            amount.gt(.zero), let ceiling = try? DecimalJS("999999999999"), !amount.gt(ceiling)
+            let amount = try? PrecisionDecimal(String(match.2.filter { $0 != "," })),
+            amount.gt(.zero), let ceiling = try? PrecisionDecimal("999999999999"), !amount.gt(ceiling)
         else { return nil }
         return IbkrFundingFacts(
             direction: sheet == .deposit ? .deposit : .withdrawal, day: requested, completedDay: completedDay,
@@ -301,19 +301,19 @@ struct NexoProSpotEvidence: Equatable, Sendable {
     }
 
     /// `decimal(value)`: a non-negative plain or exponent decimal cell.
-    private static func decimal(_ text: String) -> DecimalJS? {
+    private static func decimal(_ text: String) -> PrecisionDecimal? {
         guard text.wholeMatch(of: /(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+\-]?[0-9]+)?/) != nil,
-            let value = try? DecimalJS(text)
+            let value = try? PrecisionDecimal(text)
         else { return nil }
         return value
     }
 
-    private static func withinDoubleRange(_ value: DecimalJS) -> Bool {
+    private static func withinDoubleRange(_ value: PrecisionDecimal) -> Bool {
         value.isZero || Swift.abs(value.exponent + value.coefficient.digitCount) <= exponentLimit
     }
 
     /// `Number.isFinite(toNumber(value)) && (value.isZero() || toNumber(value) !== 0)`.
-    private static func isRepresentable(_ value: DecimalJS) -> Bool {
+    private static func isRepresentable(_ value: PrecisionDecimal) -> Bool {
         let number = value.toNumber
         return number.isFinite && (value.isZero || number != 0)
     }
@@ -328,7 +328,7 @@ struct NexoProSpotEvidence: Equatable, Sendable {
         else { return nil }
         // id, timestamp, pair, side, type, price, executedPrice, triggerPrice, requestedAmount,
         // filledAmount, tradingFee, feeCurrency, status, orderId
-        func cell(_ index: Int) -> String { JavaScriptWhitespace.trim(tuple[index]) }
+        func cell(_ index: Int) -> String { TextWhitespace.trim(tuple[index]) }
         let timestamp = cell(1)
         let order = cell(13)
         guard !order.isEmpty, isExportedTimestamp(timestamp) else { return nil }
@@ -352,7 +352,7 @@ struct NexoProSpotEvidence: Equatable, Sendable {
             let currency = CurrencyCode(rawValue: quote), fee.isZero || feeAsset == base || feeAsset == quote
         else { return nil }
         let feeInBase = feeAsset == base
-        let feeUnits = feeInBase ? fee : DecimalJS.zero
+        let feeUnits = feeInBase ? fee : PrecisionDecimal.zero
         let netUnits = side == .buy ? filled.minus(feeUnits) : filled.plus(feeUnits)
         let quoteFee = feeInBase ? fee.times(execution) : fee
         let amount = netUnits.times(execution)
@@ -383,8 +383,8 @@ struct NexoProSpotEvidence: Equatable, Sendable {
     /// use half-even. Both representations count.
     static func sourceMoneyMatches(literal: String?, staged: String?) throws -> Bool {
         guard let literal, let staged else { return false }
-        let stagedValue = try DecimalJS.from(staged).toDecimalPlaces(4, .halfEven)
-        let literalValue = try DecimalJS.from(literal)
+        let stagedValue = try PrecisionDecimal.from(staged).toDecimalPlaces(4, .halfEven)
+        let literalValue = try PrecisionDecimal.from(literal)
         return literalValue.toDecimalPlaces(4, .halfEven).eq(stagedValue)
             || literalValue.toDecimalPlaces(4, .halfUp).eq(stagedValue)
     }

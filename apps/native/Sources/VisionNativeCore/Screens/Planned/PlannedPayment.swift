@@ -1,20 +1,8 @@
 public import Foundation
 
-/// The route of the Planned page and its one URL parameter.
+/// The Planned screen's path, its identity for the leave guard.
 public enum PlannedPaymentsRoute {
     public static let path = "/planned"
-    /// `show_all`: `true` includes paused payments; anything else, or no value, does not.
-    public static let showAllParameter = "show_all"
-
-    /// `booleanSearchParamCodec.parse`.
-    public static func showAll(in route: NativeRoute) -> Bool {
-        route.value(showAllParameter) == "true"
-    }
-
-    /// `booleanSearchParamCodec.serialize`: `true` is written, `false` deletes the parameter.
-    public static func showAllValue(_ showAll: Bool) -> String? {
-        showAll ? "true" : nil
-    }
 }
 
 /// The recurrence vocabulary of `PlannedPayment.frequency`, with the view-model-only
@@ -33,7 +21,7 @@ public enum PlannedFrequency: String, CaseIterable, Sendable {
 }
 
 /// `PlannedPayment` of apps/frontend/src/lib/plannedPaymentMapper.ts (`mapFromAPI`): the row
-/// the Planned page shows, with the wire row kept for the planned-payment sheet.
+/// the Planned screen shows, with the wire row kept for the planned-payment sheet.
 public struct PlannedPayment: Equatable, Sendable, Identifiable {
     public let id: PlannedTransactionID
     /// `memo || recipient_name || "Unnamed payment"`.
@@ -221,8 +209,8 @@ public enum PlannedDueDate: Equatable, Sendable {
         guard let text, !text.isEmpty else { return .missing }
         let datePart = text.split(separator: "T", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
         let pieces = datePart.split(separator: "-", omittingEmptySubsequences: false)
-        guard pieces.count >= 3, let year = jsNumber(pieces[0]), let month = jsNumber(pieces[1]),
-            let day = jsNumber(pieces[2])
+        guard pieces.count >= 3, let year = coercedNumber(pieces[0]), let month = coercedNumber(pieces[1]),
+            let day = coercedNumber(pieces[2])
         else { return .invalid }
         guard let date = PlannedDates.localDate(year: year, month: month, day: day, calendar: calendar) else {
             return .invalid
@@ -231,7 +219,7 @@ public enum PlannedDueDate: Equatable, Sendable {
     }
 
     /// `Number(text)` truncated like the `Date` constructor; `nil` for `NaN` and infinities.
-    static func jsNumber(_ text: Substring) -> Int? {
+    static func coercedNumber(_ text: Substring) -> Int? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return 0 }
         guard let value = Double(trimmed), value.isFinite, abs(value) < 1e9 else { return nil }
@@ -289,7 +277,7 @@ public enum PlannedDueState: Equatable, Sendable {
 
 /// Local calendar-day arithmetic in the web app's Gregorian calendar and local time zone.
 public enum PlannedDates {
-    /// The calendar the page's `Date` arithmetic uses.
+    /// The calendar the screen's `Date` arithmetic uses.
     public static var local: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone.current

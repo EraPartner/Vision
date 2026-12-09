@@ -3,7 +3,7 @@ title: "Native parity inventory: Admin and developer tools"
 type: reference
 status: active
 date: 2026-10-25
-updated: 2026-10-25
+updated: 2026-12-08
 tags:
   [
     reference,
@@ -253,7 +253,7 @@ Not a route. Mounted by `DevtoolsGate` (`apps/frontend/src/App.tsx:75`) when adm
 | 10  | Metrics tab      | "Reset all metrics" button                              | click   | Resets query metrics and clears the request log                            | `apps/frontend/src/components/devtools/MetricsPanel.tsx:155`                                                             | native |
 | 11  | Bottom-left      | React Query Devtools launcher (third-party)             | click   | Opens the TanStack Query devtools panel                                    | `apps/frontend/src/components/devtools/DevtoolsRoot.tsx:25`                                                              | native |
 
-Native mapping: `apps/native/Sources/VisionNativeUI/Components/NativeAPIInspectorView.swift` (`NativeAPIInspectorOverlay`, ⌘⇧A) over `apps/native/Sources/VisionNativeCore/API/NativeAPIInspector.swift` implements the pill, header, Requests/Metrics tabs, filter, detail pane and reset; its Queries tab is the native counterpart of the React Query Devtools panel.
+Native mapping (superseded by [[docs/adr/278-typed-destination-navigation]]): the native app has no HTTP requests to inspect, so it shows a typed service-call log instead. `apps/native/Sources/VisionNativeUI/Components/ServiceCallLogView.swift` (`ServiceCallLogOverlay`, the "Calls" pill, ⌘⇧A) over `apps/native/Sources/VisionNativeCore/API/ServiceCallLogModel.swift` and the recorder `ServiceCallLog.swift` lists each in-process service call and generated-client operation by service and operation name. It shows a Calls tab with a filter and a detail pane, and a Metrics tab with error rate, slow calls, the top operations with p50/p95, and reset. Arguments, results, error messages and financial values are never recorded. Rows 7–9 and 11 differ: the filter matches service or operation, the detail shows source, service, operation, outcome kind, duration and start time, and there is no React Query panel.
 
 ## Keyboard shortcuts
 

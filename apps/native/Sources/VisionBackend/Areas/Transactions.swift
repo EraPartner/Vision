@@ -86,9 +86,9 @@ struct TransactionRow: Sendable {
     }
 
     /// `toNumber(toDecimal(text))`.
-    static func number(_ text: String) -> Double { JavaScriptNumber.fromString(text) }
+    static func number(_ text: String) -> Double { NumberText.fromString(text) }
 
-    static func json(_ value: Double) -> JSONValue { JSValue.number(value).envelopeValue }
+    static func json(_ value: Double) -> JSONValue { WireValue.number(value).envelopeValue }
 
     /// `formatTransaction`.
     var json: JSONValue {
@@ -173,14 +173,14 @@ enum TransactionsArea {
 
     /// A query parameter as Express's parser holds it: absent, one string, or the array of a
     /// repeated key.
-    static func raw(_ request: InProcessRequest, _ key: String) -> JSValue? {
-        let values = request.queryItems.filter { $0.name == key }.map { JSValue.string($0.value ?? "") }
+    static func raw(_ request: InProcessRequest, _ key: String) -> WireValue? {
+        let values = request.queryItems.filter { $0.name == key }.map { WireValue.string($0.value ?? "") }
         if values.isEmpty { return nil }
         return values.count == 1 ? values[0] : .array(values)
     }
 
     /// `assertOptionalId`: absent or empty is no filter; anything else must be a valid id.
-    static func optionalId(_ value: JSValue?, _ field: String, _ issues: inout [String]) -> Int? {
+    static func optionalId(_ value: WireValue?, _ field: String, _ issues: inout [String]) -> Int? {
         guard let value, value != .null, value != .string("") else { return nil }
         guard let id = RequestID.valid(value) else {
             issues.append("\(field) must be a positive integer")
@@ -207,7 +207,7 @@ enum TransactionsArea {
         return text
     }
 
-    static func ymd(_ value: JSValue?, _ field: String, _ issues: inout [String]) -> String? {
+    static func ymd(_ value: WireValue?, _ field: String, _ issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string(""), value != .bool(false) else { return nil }
         guard case .string(let text) = value, isYmdShape(text) else {
             issues.append("\(field) must be in YYYY-MM-DD format")
@@ -231,7 +231,7 @@ enum TransactionsArea {
     }
 
     /// `singleQueryValue`: a repeated key is "<name> must be a single value".
-    static func single(_ value: JSValue?, _ field: String, _ issues: inout [String]) -> String? {
+    static func single(_ value: WireValue?, _ field: String, _ issues: inout [String]) -> String? {
         switch value {
         case .string(let text)?: return text
         case nil: return nil
@@ -242,9 +242,9 @@ enum TransactionsArea {
     }
 
     /// `parseIdListQueryParam`: comma-separated ids; absent or empty is no filter.
-    static func idList(_ value: JSValue?, _ field: String, _ issues: inout [String]) -> [Int]? {
+    static func idList(_ value: WireValue?, _ field: String, _ issues: inout [String]) -> [Int]? {
         guard let value else { return nil }
-        let joined = value.javaScriptString
+        let joined = value.wireString
         if joined.isEmpty { return nil }
         var ids: [Int] = []
         for element in joined.split(separator: ",", omittingEmptySubsequences: false) {
@@ -258,21 +258,21 @@ enum TransactionsArea {
     }
 
     /// `parseBooleanQueryParam` over the raw value.
-    static func flag(_ value: JSValue?, default defaultValue: Bool) -> Bool {
+    static func flag(_ value: WireValue?, default defaultValue: Bool) -> Bool {
         guard let value else { return defaultValue }
-        return QueryInput.boolean(value.javaScriptString, default: defaultValue)
+        return QueryInput.boolean(value.wireString, default: defaultValue)
     }
 
     /// `value === a || value === b ? value : undefined`.
-    static func oneOf(_ value: JSValue?, _ allowed: Set<String>) -> String? {
+    static func oneOf(_ value: WireValue?, _ allowed: Set<String>) -> String? {
         guard case .string(let text)? = value, allowed.contains(text) else { return nil }
         return text
     }
 
     struct ListQuery: Sendable {
         var filters = TransactionWhere()
-        var limit = JavaScriptInteger(value: 50)
-        var offset = JavaScriptInteger(value: 0)
+        var limit = IntegralDouble(value: 50)
+        var offset = IntegralDouble(value: 0)
         var sortBy: String?
         var sortDir: String?
         var includeBalance = false
@@ -284,7 +284,7 @@ enum TransactionsArea {
 
     /// `transactionFilterQueryShape` read in the schema's order, every issue collected.
     static func filterFields(_ request: InProcessRequest, _ issues: inout [String]) -> (TransactionWhere, ListQuery) {
-        func value(_ key: String) -> JSValue? { raw(request, key) }
+        func value(_ key: String) -> WireValue? { raw(request, key) }
         var filters = TransactionWhere()
         var query = ListQuery()
         filters.transactionId = optionalId(value("transaction_id"), "transaction_id", &issues).map { TransactionID(rawValue: $0) }
@@ -313,8 +313,8 @@ enum TransactionsArea {
         filters.amountMin = exact ?? parseAmountFilter(value("amount_min"), signed: signed)
         filters.amountMax = exact ?? parseAmountFilter(value("amount_max"), signed: signed)
         if let tags = value("tags"), tags != .string("") {
-            let slugs = tags.javaScriptString.split(separator: ",", omittingEmptySubsequences: false)
-                .map { JavaScriptWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+            let slugs = tags.wireString.split(separator: ",", omittingEmptySubsequences: false)
+                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
             filters.tagSlugs = slugs.isEmpty ? nil : slugs
         }
         return (filters, query)
@@ -477,7 +477,7 @@ enum TransactionsArea {
     /// `attachTagsToRows`.
     static func attachTags(_ session: BackendSession, _ rows: [TransactionRow]) throws -> [TransactionRow] {
         if rows.isEmpty { return [] }
-        let ids = JSValue.array(rows.map { .int($0.id.rawValue) }).jsonText
+        let ids = WireValue.array(rows.map { .int($0.id.rawValue) }).jsonText
         let tagRows = try session.rows(
             """
             select "tt"."transaction_id", "tg"."id", "tg"."slug", "tg"."color", "tg"."is_active" from "transaction_tags" as "tt" \
@@ -507,7 +507,7 @@ enum TransactionsArea {
         return try attachTags(session, [TransactionRow(row)]).first
     }
 
-    /// `getAllWithCount`: the page and the filtered count.
+    /// `getAllWithCount`: the screen and the filtered count.
     static func allWithCount(_ session: BackendSession, _ query: ListQuery) throws -> ([TransactionRow], Int) {
         let clause = query.filters.clause
         let (pageSQL, arguments) = enrichedPage(
@@ -584,7 +584,7 @@ enum TransactionsArea {
     /// `(value || "EUR").toUpperCase().trim()`.
     static func currencyKey(_ value: String?) -> String {
         guard let value, !value.isEmpty else { return "EUR" }
-        return JavaScriptWhitespace.trim(value.uppercased())
+        return TextWhitespace.trim(value.uppercased())
     }
 
     /// `convertRowsToEur` at the latest rates, marking each row it cannot convert; returns the
@@ -640,7 +640,7 @@ enum TransactionsArea {
     /// The SQL a raw body value binds, as `toSqlParam` over node:sqlite writes it: every
     /// number a double, a boolean its 1/0 double, arrays and objects their `JSON.stringify`
     /// text, and NaN a raised TypeError.
-    static func looseSQL(_ value: JSValue?) throws -> SQLValue {
+    static func looseSQL(_ value: WireValue?) throws -> SQLValue {
         switch value {
         case nil, .null?:
             return .null
@@ -657,9 +657,9 @@ enum TransactionsArea {
     }
 
     /// `assertCurrency`: null and "" clear; anything else must read as ISO (upper-cased).
-    static func currencyCode(_ value: JSValue?, issues: inout [String]) -> String? {
+    static func currencyCode(_ value: WireValue?, issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string("") else { return nil }
-        let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.wireString.uppercased())
         guard AccountsArea.isCurrencyCode(code) else {
             issues.append("currency: currency must be a 3-letter ISO code")
             return nil
@@ -668,7 +668,7 @@ enum TransactionsArea {
     }
 
     /// `validateId`: a positive integer up to int32, as number or digits string.
-    static func validId(_ value: JSValue?) -> Int? {
+    static func validId(_ value: WireValue?) -> Int? {
         if let text = value?.stringValue, !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }) {
             return Int(text).flatMap { $0 >= 1 && $0 <= 2_147_483_647 ? $0 : nil }
         }
@@ -679,17 +679,17 @@ enum TransactionsArea {
 
     /// `createTransactionSchema`: the leaf checks in shape order, then the superRefine
     /// checks (zod collects both, reading a failed leaf as undefined).
-    static func createFields(_ request: InProcessRequest) throws -> JSObject {
-        try createFields(try RequestBody.parseJavaScript(request.body))
+    static func createFields(_ request: InProcessRequest) throws -> WireObject {
+        try createFields(try RequestBody.parseWire(request.body))
     }
 
     /// The create body's typed crossing (ADR-276): the native service hands the encoded
     /// body's value to the same parse — no JSON text; the parity envelope keeps the byte
     /// parse above.
-    static func createFields(_ body: JSValue?) throws -> JSObject {
-        guard case .object(var object)? = body ?? .object(JSObject()) else {
+    static func createFields(_ body: WireValue?) throws -> WireObject {
+        guard case .object(var object)? = body ?? .object(WireObject()) else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         var issues: [String] = []
         var account: Int?
@@ -715,7 +715,7 @@ enum TransactionsArea {
         // allow_duplicate: a boolean when present.
         if let flag = object["allow_duplicate"] {
             if case .bool = flag {} else {
-                issues.append("allow_duplicate: Invalid input: expected boolean, received \(flag.zodTypeName)")
+                issues.append("allow_duplicate: Invalid input: expected boolean, received \(flag.validationTypeName)")
             }
         }
         // currency: absent, null and "" all clear.
@@ -723,7 +723,7 @@ enum TransactionsArea {
             .map { object["currency"] = .string($0) }
         // bank_account: retired — anything but absence fails.
         if let bankAccount = object["bank_account"] {
-            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.zodTypeName)")
+            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.validationTypeName)")
         }
 
         // superRefine, always after the leaves; a failed account_id reads as undefined.
@@ -737,7 +737,7 @@ enum TransactionsArea {
             guard issues.isEmpty else { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
             return object
         }
-        let amountNum = amount?.javaScriptNumber ?? .nan
+        let amountNum = amount?.wireNumber ?? .nan
         if !amountNum.isFinite || amountNum == 0 || abs(amountNum) > 1_000_000_000_000 {
             issues.append("amount must be a non-zero finite number within range")
         }
@@ -749,7 +749,7 @@ enum TransactionsArea {
     }
 
     /// JavaScript truthiness, the `data.x || data.y` of the route's date pick.
-    static func truthy(_ value: JSValue) -> Bool {
+    static func truthy(_ value: WireValue) -> Bool {
         switch value {
         case .null: return false
         case .bool(let flag): return flag
@@ -760,46 +760,46 @@ enum TransactionsArea {
     }
 
     /// `x || undefined`: falsy reads as nil.
-    static func orNull(_ value: JSValue?) -> JSValue? {
+    static func orNull(_ value: WireValue?) -> WireValue? {
         (value.map(truthy) ?? false) ? value : nil
     }
 
     /// `manualAmountIdentity`: the NUMERIC(18,4) value as decimal.js prints it, ties
     /// away from zero. A value decimal.js cannot parse raises.
-    static func manualAmountIdentity(_ amount: JSValue?) throws -> String {
+    static func manualAmountIdentity(_ amount: WireValue?) throws -> String {
         let text: String
-        if case .number(let number)? = amount { text = SQLArguments.javaScriptText(number) } else {
-            text = amount?.javaScriptString ?? ""
+        if case .number(let number)? = amount { text = SQLArguments.wireText(number) } else {
+            text = amount?.wireString ?? ""
         }
-        guard let decimal = try? DecimalJS.from(text) else {
+        guard let decimal = try? PrecisionDecimal.from(text) else {
             throw UnhandledJSError("[decimaljs] Invalid argument: not a valid number")
         }
         return decimal.toDecimalPlaces(4, .halfUp).description
     }
 
     /// `(memo || "").trim().toUpperCase()`: an absent, null or empty memo is "".
-    static func manualMemoIdentity(_ data: JSObject) -> String {
-        let memo = orNull(data["memo"]).map(\.javaScriptString) ?? ""
-        return JavaScriptWhitespace.trim(memo).uppercased()
+    static func manualMemoIdentity(_ data: WireObject) -> String {
+        let memo = orNull(data["memo"]).map(\.wireString) ?? ""
+        return TextWhitespace.trim(memo).uppercased()
     }
 
     /// `(currency || "EUR").trim().toUpperCase()`: an absent, null or empty currency is EUR,
     /// the currency the insert stores.
-    static func manualCurrencyIdentity(_ data: JSObject) -> String {
-        let currency = orNull(data["currency"]).map(\.javaScriptString) ?? "EUR"
-        return JavaScriptWhitespace.trim(currency).uppercased()
+    static func manualCurrencyIdentity(_ data: WireObject) -> String {
+        let currency = orNull(data["currency"]).map(\.wireString) ?? "EUR"
+        return TextWhitespace.trim(currency).uppercased()
     }
 
     /// `createManualTransactionHash`: the versioned identity of a manual create.
     // lint:allow raw-id the TypeScript helper hashes the account row id as a plain number
-    static func manualHash(_ data: JSObject, date: String, accountId: Int) throws -> String {
-        let recipientHash: JSValue
+    static func manualHash(_ data: WireObject, date: String, accountId: Int) throws -> String {
+        let recipientHash: WireValue
         if let recipient = data["recipient_id"], recipient != .null {
-            recipientHash = .string(recipient.javaScriptString)
+            recipientHash = .string(recipient.wireString)
         } else {
             recipientHash = .null
         }
-        let hashInput = JSValue.array([
+        let hashInput = WireValue.array([
             .string("manual-v3"),
             .string(String(date.prefix(10))),
             .string(try manualAmountIdentity(data["amount"])),
@@ -813,7 +813,7 @@ enum TransactionsArea {
 
     /// The manual dedup predicate of `isManualDuplicate`, bound as its raw sql held it.
     static func duplicatePredicate(
-        _ date: String, _ identity: String, _ data: JSObject,
+        _ date: String, _ identity: String, _ data: WireObject,
         // lint:allow raw-id the predicate binds the account row id as a plain integer
         accountId: Int
     ) throws -> [SQLValue] {
@@ -849,11 +849,11 @@ enum TransactionsArea {
 
     /// POST "/": the manual dedup claim chain, the insert and the auto-link of
     /// `createManualTransaction`.
-    static func create(_ session: BackendSession, fields data: JSObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, fields data: WireObject) throws -> HandlerResult {
         guard let txValue = orNull(data["transaction_date"]) ?? orNull(data["date"]) else {
             throw UnhandledJSError("createManualTransaction: transaction_date missing")
         }
-        let txDate = txValue.javaScriptString
+        let txDate = txValue.wireString
         guard let account = validId(data["account_id"]) else {
             throw UnhandledJSError("createManualTransaction: account_id missing")
         }
@@ -893,7 +893,7 @@ enum TransactionsArea {
                     status: 409, code: "CONFLICT", message: "Duplicate transaction detected",
                     details: .object(["existing_transaction_id": .int(existing)]))
             }
-            let tagSlugs: [JSValue]?
+            let tagSlugs: [WireValue]?
             if case .array(let slugs)? = data["tags"] { tagSlugs = slugs } else { tagSlugs = nil }
             let inserted = try session.row(
                 """
@@ -906,7 +906,7 @@ enum TransactionsArea {
                     looseSQL(data["recipient_id"]),
                     decimalText(data["amount"]),
                     textSQL(try uppercasedText(data["memo"]) ?? .null),
-                    looseSQL(orNull(data["currency"]).map { .string($0.javaScriptString.uppercased()) }
+                    looseSQL(orNull(data["currency"]).map { .string($0.wireString.uppercased()) }
                         ?? .string("EUR")),
                     looseSQL(data["category_id"]),
                     textSQL(data["comment"]),
@@ -936,7 +936,7 @@ enum TransactionsArea {
         let row = try TransactionsArea.getById(session, created)
         var fields = row?.json ?? .null
         if case .object(var object) = fields {
-            object["auto_linked"] = autoLinked.map { JSValue.int($0).envelopeValue } ?? .null
+            object["auto_linked"] = autoLinked.map { WireValue.int($0).envelopeValue } ?? .null
             fields = .object(object)
         }
         return HandlerResult(status: 201, data: fields)
@@ -944,7 +944,7 @@ enum TransactionsArea {
 
     /// A truthy string body value, upper-cased; `toUpperCase` raised a TypeError on
     /// anything else, which surfaced as the sanitized 500.
-    static func uppercasedText(_ value: JSValue?) throws -> JSValue? {
+    static func uppercasedText(_ value: WireValue?) throws -> WireValue? {
         guard let value, truthy(value) else { return value }
         guard case .string(let text) = value else {
             throw UnhandledJSError("value.toUpperCase is not a function")
@@ -953,20 +953,20 @@ enum TransactionsArea {
     }
 
     /// `decimalParam`: a number binds as its decimal text, anything else raw.
-    static func decimalText(_ value: JSValue?) throws -> SQLValue {
-        if case .number(let number)? = value { return .text(SQLArguments.javaScriptText(number)) }
+    static func decimalText(_ value: WireValue?) throws -> SQLValue {
+        if case .number(let number)? = value { return .text(SQLArguments.wireText(number)) }
         return try looseSQL(value)
     }
 
     /// `setTransactionTags`: replace the attached tags with the active slugs given.
-    static func setTransactionTags(_ session: BackendSession, _ id: TransactionID, _ slugs: [JSValue]) throws {
+    static func setTransactionTags(_ session: BackendSession, _ id: TransactionID, _ slugs: [WireValue]) throws {
         try session.rows("DELETE FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
         let resolved = try session.rows(
             """
             SELECT id FROM tags WHERE slug IN (SELECT value FROM json_each(?)) AND is_active = 1
-            """, [.text(JSValue.array(slugs).jsonText)])
+            """, [.text(WireValue.array(slugs).jsonText)])
         guard !resolved.isEmpty else { return }
-        let ids = try JSValue.array(resolved.map { try .int($0.integerId("id")) })
+        let ids = try WireValue.array(resolved.map { try .int($0.integerId("id")) })
         try session.rows(
             """
             INSERT INTO transaction_tags (transaction_id, tag_id) \
@@ -982,7 +982,7 @@ enum TransactionsArea {
 
     /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
     /// it, so the stored text does not depend on the system SQLite version.
-    static func textSQL(_ value: JSValue?) throws -> SQLValue {
+    static func textSQL(_ value: WireValue?) throws -> SQLValue {
         SQLiteRealText.textAffinity(try looseSQL(value))
     }
 
@@ -994,17 +994,17 @@ enum TransactionsArea {
 
     /// `normalizeTransactionPatchFields` + `patchTransactionSchema`: the read-only keys
     /// strip, the `date` remap, then the leaf checks in shape order.
-    static func patchFields(_ request: InProcessRequest) throws -> JSObject {
-        try patchFields(try RequestBody.parseJavaScript(request.body))
+    static func patchFields(_ request: InProcessRequest) throws -> WireObject {
+        try patchFields(try RequestBody.parseWire(request.body))
     }
 
     /// The patch body's typed crossing (ADR-276): the native service hands the encoded
     /// patch's value to the same parse — no JSON text; the parity envelope keeps the byte
     /// parse above.
-    static func patchFields(_ body: JSValue?) throws -> JSObject {
-        guard case .object(var object)? = body ?? .object(JSObject()) else {
+    static func patchFields(_ body: WireValue?) throws -> WireObject {
+        guard case .object(var object)? = body ?? .object(WireObject()) else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         var issues: [String] = []
         for key in ["links", "id", "created_at"] { object[key] = nil }
@@ -1035,7 +1035,7 @@ enum TransactionsArea {
             if amount == .null || amount == .string("") {
                 issues.append("amount: amount must be a number within range")
             } else {
-                let number = amount.javaScriptNumber
+                let number = amount.wireNumber
                 if !number.isFinite || abs(number) > 1_000_000_000_000 {
                     issues.append("amount: amount must be a number within range")
                 } else {
@@ -1053,7 +1053,7 @@ enum TransactionsArea {
             }
         }
         if let bankAccount = object["bank_account"] {
-            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.zodTypeName)")
+            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.validationTypeName)")
         }
         for field in ["account_id", "recipient_id", "category_id"] {
             guard let value = object[field], value != .null else { continue }
@@ -1068,7 +1068,7 @@ enum TransactionsArea {
     }
 
     /// A string body value, as `z.string()` accepts.
-    static func isJSString(_ value: JSValue?) -> Bool {
+    static func isJSString(_ value: WireValue?) -> Bool {
         if case .string? = value { return true }
         return false
     }
@@ -1085,7 +1085,7 @@ enum TransactionsArea {
     /// The update over its typed patch fields (ADR-276): the native service hands the
     /// parsed fields directly; the parity envelope keeps the body parse above.
     static func update(
-        _ session: BackendSession, id: TransactionID, fields: JSObject
+        _ session: BackendSession, id: TransactionID, fields: WireObject
     ) throws -> HandlerResult {
         var fields = fields
         // `resolveRecipientIdByName` / `resolveCategoryIdByName` — only when the id is
@@ -1104,7 +1104,7 @@ enum TransactionsArea {
         if let name = orNull(fields["category_name"]), fields["category_id"] == nil
             || fields["category_id"] == .null
         {
-            let normalized = JavaScriptWhitespace.trim(AccountsArea.looseText(name).uppercased())
+            let normalized = TextWhitespace.trim(AccountsArea.looseText(name).uppercased())
             let byPath = try session.rows(
                 "SELECT id FROM categories WHERE path_name = ? AND is_active = 1 ORDER BY id LIMIT 2",
                 [.text(normalized)])
@@ -1119,8 +1119,8 @@ enum TransactionsArea {
                     throw BackendHTTPError.validation(
                         "Invalid category name format '\(normalized)'. Select a category id or use 'General:Detail'.")
                 }
-                let general = JavaScriptWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
-                let detail = JavaScriptWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
+                let general = TextWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
+                let detail = TextWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
                 let legacy = try session.rows(
                     """
                     SELECT id FROM categories WHERE general = ? AND detail = ? AND is_active = 1
@@ -1139,14 +1139,14 @@ enum TransactionsArea {
         }
         fields["category_name"] = nil
 
-        var sanitized: [(String, JSValue)] = []
-        var tags: [JSValue]?
+        var sanitized: [(String, WireValue)] = []
+        var tags: [WireValue]?
         for (key, value) in fields.entries {
             if key == "tags" {  // lint:allow string-literal-compare the allow-list keys are the TypeScript literals
                 if case .array(let slugs) = value { tags = slugs }
                 continue
             }
-            let normalized = JavaScriptWhitespace.trim(key.lowercased())
+            let normalized = TextWhitespace.trim(key.lowercased())
             if TransactionsArea.updatableColumns.contains(normalized) { sanitized.append((normalized, value)) }
         }
         // A PATCH that moves a ledger balance must find both accounts open.
@@ -1156,7 +1156,7 @@ enum TransactionsArea {
         var targetAccount: Int?
         if let index = sanitized.firstIndex(where: { $0.0 == "account_id" }) {  // lint:allow string-literal-compare the column key is a TypeScript literal
             if case .number(let number) = sanitized[index].1, number != 0 {
-                targetAccount = JavaScriptInteger.saturating(number)
+                targetAccount = IntegralDouble.saturating(number)
             }
         }
 
@@ -1166,7 +1166,7 @@ enum TransactionsArea {
                     """
                     SELECT id, account_id FROM transactions WHERE id IN \
                     (SELECT value FROM json_each(?)) ORDER BY id
-                    """, [.text(JSValue.array([.int(id.rawValue)]).jsonText)])
+                    """, [.text(WireValue.array([.int(id.rawValue)]).jsonText)])
                 // `lockAccountsForLedgerMutation`: a missing row is the UPDATE's 404 below, and
                 // a legacy row with no account (the schema allows NULL) has no account to
                 // check, so neither ends the PATCH here (Astra consolidated C2).
@@ -1177,7 +1177,7 @@ enum TransactionsArea {
                         """
                         SELECT id, is_active FROM accounts WHERE id IN \
                         (SELECT value FROM json_each(?)) ORDER BY id
-                        """, [.text(JSValue.array(accountIds.sorted().map { .int(Int($0)) }).jsonText)])
+                        """, [.text(WireValue.array(accountIds.sorted().map { .int(Int($0)) }).jsonText)])
                     if accounts.count != accountIds.count
                         || accounts.contains(where: { (try? $0.bool("is_active")) != true })
                     {
@@ -1259,7 +1259,7 @@ enum TransactionsArea {
                 """
                 SELECT 1 FROM planned_transaction_executions \
                 WHERE executed_transaction_id IN (SELECT value FROM json_each(?)) LIMIT 1
-                """, [.text(JSValue.array([.int(id.rawValue)]).jsonText)])
+                """, [.text(WireValue.array([.int(id.rawValue)]).jsonText)])
             if linked != nil {
                 throw BackendHTTPError.conflict(
                     "A selected transaction is linked to a planned payment. Remove that planned payment explicitly before deleting the transaction")

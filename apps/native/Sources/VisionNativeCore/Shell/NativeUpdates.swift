@@ -262,7 +262,7 @@ public struct NativePreUpdateBackupResult: Equatable, Sendable {
     /// `updateReady`: a status is known and it is not up to date.
     public var isUpdateReady: Bool { status.map { !$0.upToDate } ?? false }
 
-    /// Toasts (`toast.success/info/error`), as `ScreenNotice`s.
+    /// Success, info and error notices, as `ScreenNotice`s.
     public var didNotice: (@MainActor (ScreenNotice) -> Void)?
     public var openURL: (@MainActor (URL) -> Void)?
     /// `apiClient.preUpdateBackup()`; `nil` skips the backup.
@@ -289,7 +289,7 @@ public struct NativePreUpdateBackupResult: Equatable, Sendable {
         }
     }
 
-    /// `staleTime`: reads only when there is no status yet or it is older than the interval.
+    /// Freshness: reads only when there is no status yet or it is older than the interval.
     public func refreshIfStale() async {
         if let readAt, !lastFailed, now().timeIntervalSince(readAt) < Self.checkInterval { return }
         await refresh()
@@ -354,8 +354,6 @@ public struct NativePreUpdateBackupResult: Equatable, Sendable {
         _ kind: ScreenNotice.Kind, _ key: String, suffix: String? = nil, detail: String? = nil
     ) {
         noticeID += 1
-        var variables: [String: String] = [:]
-        if let suffix { variables[ScreenNotice.titleSuffixVariable] = suffix }
-        didNotice?(ScreenNotice(id: noticeID, kind: kind, key: key, variables: variables, detail: detail))
+        didNotice?(ScreenNotice(id: noticeID, kind: kind, key: key, titleSuffix: suffix, detail: detail))
     }
 }

@@ -43,9 +43,9 @@ enum AiModelsArea {
             let summary = await stack.tuner.profileSummary(model)
             return HandlerResult(data: .object([
                 "model": .string(summary.model),
-                "totalMemoryBytes": JSValue.number(summary.totalMemoryBytes).envelopeValue,
-                "weightBytes": summary.weightBytes.map { JSValue.number($0).envelopeValue } ?? .null,
-                "kvBytesPerToken": summary.kvBytesPerToken.map { JSValue.number($0).envelopeValue } ?? .null,
+                "totalMemoryBytes": WireValue.number(summary.totalMemoryBytes).envelopeValue,
+                "weightBytes": summary.weightBytes.map { WireValue.number($0).envelopeValue } ?? .null,
+                "kvBytesPerToken": summary.kvBytesPerToken.map { WireValue.number($0).envelopeValue } ?? .null,
                 "maxNumCtx": summary.maxNumCtx.map { .int($0) } ?? .null,
             ]))
         }
@@ -63,7 +63,7 @@ enum AiModelsArea {
     static func modelJSON(_ model: OllamaClient.ModelSummary) -> JSONValue {
         .object([
             "name": model.name.map(JSONValue.string) ?? .null,
-            "size": model.size.map { JSValue.number($0).envelopeValue } ?? .null,
+            "size": model.size.map { WireValue.number($0).envelopeValue } ?? .null,
             "family": model.family.map(JSONValue.string) ?? .null,
             "parameterSize": model.parameterSize.map(JSONValue.string) ?? .null,
             "quantization": model.quantization.map(JSONValue.string) ?? .null,
@@ -74,7 +74,7 @@ enum AiModelsArea {
     /// `modelQuerySchema` (`omitPaths`): an optional non-blank `model` query parameter.
     static func modelQuery(_ request: InProcessRequest) throws -> String? {
         guard let raw = request.query("model") else { return nil }
-        guard !JavaScriptWhitespace.trim(raw).isEmpty else {
+        guard !TextWhitespace.trim(raw).isEmpty else {
             throw BackendHTTPError.validation("\"model\" must be a non-empty string")
         }
         return raw
@@ -88,7 +88,7 @@ enum AiModelsArea {
             throw BackendHTTPError.validation(InputIssues.expected("object", received: body))
         }
         guard let value = object["model"] else { return nil }
-        guard case .string(let model) = value, !JavaScriptWhitespace.trim(model).isEmpty else {
+        guard case .string(let model) = value, !TextWhitespace.trim(model).isEmpty else {
             throw BackendHTTPError.validation("\"model\" must be a non-empty string")
         }
         return OpenAPI.AiModelResidencyRequest(model: model)

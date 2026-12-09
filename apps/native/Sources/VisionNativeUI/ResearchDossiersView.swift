@@ -81,7 +81,7 @@ public struct ResearchDossiersView: View {
             }
             if !model.listLoading && model.listError == nil && model.items.isEmpty {
                 ResearchCard {
-                    // `EmptyState size="compact"` with the page icon (`PAGE_ICONS["/research/dossiers"]`).
+                    // `EmptyState size="compact"` with the screen icon (`PAGE_ICONS["/research/dossiers"]`).
                     VisionEmptyState(
                         symbol: VisionPageSymbol.of("/research/dossiers", fallback: "book"),
                         title: strings.t(.dossiersEmpty), compact: true

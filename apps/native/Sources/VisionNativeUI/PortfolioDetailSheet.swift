@@ -124,13 +124,7 @@ struct PortfolioDetailSheet: View {
     private func research(_ holding: PortfolioHolding, symbol: String) {
         model.closeDetail()
         shell.navigate(
-            to: NativeRoute(
-                path: "/research/market",
-                query: [
-                    URLQueryItem(name: "symbol", value: symbol),
-                    URLQueryItem(name: "investmentId", value: String(holding.id.rawValue)),
-                ]
-            ).string)
+            to: .researchMarketLookup(.init(symbol: symbol, investmentText: String(holding.id.rawValue))))
     }
     private func performance(_ holding: PortfolioHolding) -> some View {
         VStack(alignment: .leading, spacing: 18) {

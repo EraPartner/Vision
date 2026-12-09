@@ -63,7 +63,8 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     public var canUndoDelete: Bool { undoLibrary != nil && undoUntil.map { now() <= $0 } == true && !isStorageAction }
     public var shareOrigin: (@MainActor () async throws -> String)?
     public var copyText: (@MainActor (String) async throws -> Void)?
-    public var didReplaceRoute: (@MainActor (NativeRoute) -> Void)?
+    /// A share link was consumed: the shell drops it from its destination with replace.
+    public var didReplaceDestination: (@MainActor (Destination) -> Void)?
     @ObservationIgnored private let service: any ResearchChartBuilderService
     @ObservationIgnored private let store: any ResearchChartLayoutStore
     @ObservationIgnored private let cache: ResearchReadCache
@@ -77,7 +78,8 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     @ObservationIgnored private var storageFailureShown = false
     @ObservationIgnored private var persistedLibrary: ResearchChartBuilderLibrary?
     @ObservationIgnored private var isActive = false
-    @ObservationIgnored private var route = NativeRoute(.chartBuilder)
+    /// The share link the destination carries, until consumed.
+    @ObservationIgnored private var sharedChart: String?
     @ObservationIgnored private var visitRevision = UUID()
     @ObservationIgnored private var readRevision = UUID()
     @ObservationIgnored private var readTask: Task<Void, Never>?
@@ -136,21 +138,23 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     private func seriesCacheKey(_ series: ResearchChartBuilderSeries, range: String) -> String {
         signature(.array([.string("research-chart"), .string(series.fetchKey), .string(range)]))
     }
-    public func load(route: NativeRoute, force: Bool = false) async {
+    /// `sharedChart` is a share link's encoded layout, read once.
+    public func load(sharedChart requested: String? = nil, force: Bool = false) async {
         if !isActive {
             isActive = true
             visitRevision = UUID()
         }
-        self.route = route
+        sharedChart = requested
         let visit = visitRevision
-        guard await restoreStorage(), isActive, visit == visitRevision, route == self.route, !Task.isCancelled else {
+        guard await restoreStorage(), isActive, visit == visitRevision, requested == sharedChart, !Task.isCancelled
+        else {
             return
         }
-        consumeShared(route)
+        consumeShared(requested)
         await loadSeries(force: force)
     }
     public func retryStorageLoad() async {
-        if isStorageLoaded { _ = await queueWrite(library).value } else { await load(route: route) }
+        if isStorageLoaded { _ = await queueWrite(library).value } else { await load(sharedChart: sharedChart) }
     }
     private func restoreStorage() async -> Bool {
         if isStorageLoaded { return true }
@@ -367,8 +371,8 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         _ = queueWrite(library)
         stateChanged(from: old)
     }
-    private func consumeShared(_ route: NativeRoute) {
-        guard let encoded = route.value("chart") else {
+    private func consumeShared(_ shared: String?) {
+        guard let encoded = shared else {
             handledShared = nil
             return
         }
@@ -384,8 +388,8 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         } else {
             showNotice("research.builder.shareInvalid", kind: .error)
         }
-        self.route = route.removing("chart")
-        didReplaceRoute?(self.route)
+        sharedChart = nil
+        didReplaceDestination?(.researchChartBuilder(sharedChart: nil))
     }
     private func applyShared(_ imported: ResearchChartBuilderState) {
         let old = state
@@ -540,9 +544,9 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         do {
             guard let shareOrigin, let copyText else { throw APIError.backendUnavailable }
             let encoded = try ResearchChartLayoutCodec.encodeShared(state)
-            let shared = route.setting("chart", to: encoded)
+            let shared = DestinationURL.encode(.researchChartBuilder(sharedChart: encoded))
             let origin = try await shareOrigin().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            guard let url = URL(string: origin + shared.string), url.scheme != nil, url.host != nil
+            guard let url = URL(string: origin + shared), url.scheme != nil, url.host != nil
             else { throw APIError.invalidRequest("Invalid chart share origin") }
             try await copyText(url.absoluteString)
             showNotice("research.builder.shareCopied")

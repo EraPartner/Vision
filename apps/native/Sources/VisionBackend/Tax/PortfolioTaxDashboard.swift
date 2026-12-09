@@ -16,13 +16,13 @@ enum PortfolioTaxDashboard {
     }
 
     /// `numberOrZero(value)`.
-    private static func number(_ value: JSValue?) -> Double { TaxMath.orZero(value.map(\.javaScriptNumber)) }
+    private static func number(_ value: WireValue?) -> Double { TaxMath.orZero(value.map(\.wireNumber)) }
 
     /// `Number.parseInt(text.slice(0, 4), 10)`; `nil` is NaN.
     private static func leadingYear(_ date: String?) -> Double? {
         guard let date else { return nil }
         var scalars = Array(date.unicodeScalars.prefix(4))[...]
-        while let first = scalars.first, JavaScriptWhitespace.contains(first) { scalars = scalars.dropFirst() }
+        while let first = scalars.first, TextWhitespace.contains(first) { scalars = scalars.dropFirst() }
         var sign = 1.0
         if let first = scalars.first, first == "-" || first == "+" {
             if first == "-" { sign = -1 }
@@ -38,26 +38,26 @@ enum PortfolioTaxDashboard {
         return digits == 0 ? nil : sign * value
     }
 
-    private static func isYear(_ transaction: JSObject, _ year: Double) -> Bool {
+    private static func isYear(_ transaction: WireObject, _ year: Double) -> Bool {
         leadingYear(transaction.text("date")) == year
     }
 
-    private static func transactions(_ investment: JSObject) throws -> [JSObject] {
+    private static func transactions(_ investment: WireObject) throws -> [WireObject] {
         guard case .array(let items)? = investment["transactions"] else {
             throw BelgianTaxError.malformed("transactions")
         }
-        return items.map { $0.objectValue ?? JSObject() }
+        return items.map { $0.objectValue ?? WireObject() }
     }
 
-    private static func sum(_ terms: [Double]) throws -> DecimalJS {
-        try terms.reduce(DecimalJS.zero) { try $0.plus(DecimalJS($1)) }
+    private static func sum(_ terms: [Double]) throws -> PrecisionDecimal {
+        try terms.reduce(PrecisionDecimal.zero) { try $0.plus(PrecisionDecimal($1)) }
     }
 
-    private static func isType(_ transaction: JSObject, _ type: String) -> Bool { transaction["type"] == .string(type) }
+    private static func isType(_ transaction: WireObject, _ type: String) -> Bool { transaction["type"] == .string(type) }
 
     /// `recordedForYear(inv, txYear, convert, txnType, field)`.
     private static func recorded(
-        _ investment: JSObject, _ year: Double, _ convert: Converted, type: String, field: String
+        _ investment: WireObject, _ year: Double, _ convert: Converted, type: String, field: String
     ) throws -> Double {
         var terms: [Double] = []
         for transaction in try transactions(investment) where isYear(transaction, year) {
@@ -68,7 +68,7 @@ enum PortfolioTaxDashboard {
         return try sum(terms).toNumber
     }
 
-    private static func exchangeTaxRate(_ investment: JSObject, _ table: BelgianTaxTable) -> BelgianTaxTable.RateAndCap? {
+    private static func exchangeTaxRate(_ investment: WireObject, _ table: BelgianTaxTable) -> BelgianTaxTable.RateAndCap? {
         switch investment.text("assetClass") {
         case "bond": return table.tob.bonds
         case "stock": return table.tob.sharesAndOther
@@ -81,30 +81,30 @@ enum PortfolioTaxDashboard {
 
     /// `statutoryTob(params, txn, convert)`.
     private static func statutoryExchangeTax(
-        _ parameters: BelgianTaxTable.RateAndCap, _ transaction: JSObject, _ convert: Converted, euro: Double
-    ) throws -> DecimalJS {
+        _ parameters: BelgianTaxTable.RateAndCap, _ transaction: WireObject, _ convert: Converted, euro: Double
+    ) throws -> PrecisionDecimal {
         let amount = convert(number(transaction["amount"]).magnitude, transaction.text("currency"))
         // The cap is a euro amount; `amount` is in the dashboard currency.
-        return DecimalJS.min(
-            try DecimalJS(amount).times(DecimalJS(parameters.rate)), try DecimalJS(parameters.cap * euro))
+        return PrecisionDecimal.min(
+            try PrecisionDecimal(amount).times(PrecisionDecimal(parameters.rate)), try PrecisionDecimal(parameters.cap * euro))
     }
 
     /// `recordedSellTob(inv, txn, taxTable, convert, cgtActive)`.
     private static func recordedSellExchangeTax(
-        _ investment: JSObject, _ transaction: JSObject, _ table: BelgianTaxTable, _ convert: Converted,
+        _ investment: WireObject, _ transaction: WireObject, _ table: BelgianTaxTable, _ convert: Converted,
         gainsTaxActive: Bool, euro: Double
     ) throws -> Double {
         guard isType(transaction, "sell"), let parameters = exchangeTaxRate(investment, table) else { return 0 }
         let taxes = convert(number(transaction["taxes"]), transaction.text("currency"))
         if taxes <= 0 { return 0 }
         if !gainsTaxActive { return taxes }
-        return DecimalJS.min(try DecimalJS(taxes), try statutoryExchangeTax(parameters, transaction, convert, euro: euro)).toNumber
+        return PrecisionDecimal.min(try PrecisionDecimal(taxes), try statutoryExchangeTax(parameters, transaction, convert, euro: euro)).toNumber
     }
 
-    private static func entries(_ values: [(String, Double)]) -> JSValue {
+    private static func entries(_ values: [(String, Double)]) -> WireValue {
         .array(
             values.filter { $0.1 > 0 }.map {
-                .object(JSObject([("nameKey", .string($0.0)), ("value", TaxJSON.number($0.1))]))
+                .object(WireObject([("nameKey", .string($0.0)), ("value", TaxJSON.number($0.1))]))
             })
     }
 
@@ -119,9 +119,9 @@ enum PortfolioTaxDashboard {
 
     /// `buildPortfolioTaxDashboard(input)`.
     static func build(
-        summaries input: [JSObject], year: Double, currency: String, totalPIT: Double, filingStatus: String,
-        hasProfile: Bool, adjustments: JSValue?, classifications: JSValue?, convert: @escaping Convert
-    ) throws -> JSValue {
+        summaries input: [WireObject], year: Double, currency: String, totalPIT: Double, filingStatus: String,
+        hasProfile: Bool, adjustments: WireValue?, classifications: WireValue?, convert: @escaping Convert
+    ) throws -> WireValue {
         let number = TaxJSON.number
         let missing = Missing()
         func converter(_ figures: String...) -> Converted {
@@ -146,12 +146,12 @@ enum PortfolioTaxDashboard {
             missing.figures.formUnion(["estimates", "dividend", "totals"])
             euro = 1
         }
-        let adjustments = adjustments?.objectValue ?? JSObject()
-        let classifications = classifications?.objectValue ?? JSObject()
-        let yearText = JavaScriptNumber.text(year)
-        let summaries = input.map { investment -> JSObject in
+        let adjustments = adjustments?.objectValue ?? WireObject()
+        let classifications = classifications?.objectValue ?? WireObject()
+        let yearText = NumberText.text(year)
+        let summaries = input.map { investment -> WireObject in
             var merged = investment
-            let id = investment["id"]?.javaScriptString ?? "undefined"
+            let id = investment["id"]?.wireString ?? "undefined"
             for (key, value) in classifications[id]?.objectValue?.entries ?? [] { merged[key] = value }
             return merged
         }
@@ -167,18 +167,18 @@ enum PortfolioTaxDashboard {
             var total: Double
         }
         let costs = try summaries.map { investment -> Costs in
-            let id = investment["id"]?.javaScriptString ?? "undefined"
-            let manual = adjustments[yearText + ":" + id]?.objectValue ?? JSObject()
+            let id = investment["id"]?.wireString ?? "undefined"
+            let manual = adjustments[yearText + ":" + id]?.objectValue ?? WireObject()
             let manualTaxes = Self.number(manual["taxes"]) * euro
             let manualFees = Self.number(manual["fees"]) * euro
             let recordedTaxes = try recorded(investment, year, convertCosts, type: "tax", field: "taxes")
             let recordedFees = try recorded(investment, year, convertCosts, type: "fee", field: "fees")
-            let taxes = try DecimalJS(recordedTaxes).plus(DecimalJS(manualTaxes)).toNumber
-            let fees = try DecimalJS(recordedFees).plus(DecimalJS(manualFees)).toNumber
+            let taxes = try PrecisionDecimal(recordedTaxes).plus(PrecisionDecimal(manualTaxes)).toNumber
+            let fees = try PrecisionDecimal(recordedFees).plus(PrecisionDecimal(manualFees)).toNumber
             return Costs(
                 recordedTaxes: recordedTaxes, recordedFees: recordedFees, manualTaxes: manualTaxes,
                 manualFees: manualFees, taxes: taxes, fees: fees,
-                total: try DecimalJS(taxes).plus(DecimalJS(fees)).toNumber)
+                total: try PrecisionDecimal(taxes).plus(PrecisionDecimal(fees)).toNumber)
         }
         let totalTaxes = TaxMath.sum(costs, \.taxes)
         let totalFees = TaxMath.sum(costs, \.fees)
@@ -244,7 +244,7 @@ enum PortfolioTaxDashboard {
         var assetClasses: [String] = []
         var byAsset: [String: (taxes: Double, fees: Double)] = [:]
         for (investment, cost) in zip(summaries, costs) {
-            let assetClass = investment["assetClass"]?.javaScriptString ?? "undefined"
+            let assetClass = investment["assetClass"]?.wireString ?? "undefined"
             if byAsset[assetClass] == nil { assetClasses.append(assetClass) }
             var bucket = byAsset[assetClass] ?? (0, 0)
             bucket.taxes += cost.taxes
@@ -271,20 +271,20 @@ enum PortfolioTaxDashboard {
 
         // `computeRealizedGainSplit`
         let convertSplit = converter("estimates.reyndersEstimate", "estimates.cgtEstimate")
-        var reyndersInterest = DecimalJS.zero
-        var taxedGains = DecimalJS.zero
+        var reyndersInterest = PrecisionDecimal.zero
+        var taxedGains = PrecisionDecimal.zero
         for investment in summaries {
             let amount = convertSplit(Self.number(investment["realizedGain"]), investment.text("currency"))
             if amount <= 0 { continue }
-            let gain = try DecimalJS(amount)
+            let gain = try PrecisionDecimal(amount)
             let isBond = investment["assetClass"] == .string("bond")
             let override = investment["subjectToReynders"]
             let subject = override == nil || override == .null ? isBond : FormulaSemantics.truthy(override)
             if subject {
                 var portion = 1.0
                 if let raw = investment.number("reyndersInterestPortion"), raw >= 0, raw <= 1 { portion = raw }
-                reyndersInterest = reyndersInterest.plus(gain.times(try DecimalJS(portion)))
-                if gainsTaxActive { taxedGains = taxedGains.plus(gain.times(try DecimalJS(1 - portion))) }
+                reyndersInterest = reyndersInterest.plus(gain.times(try PrecisionDecimal(portion)))
+                if gainsTaxActive { taxedGains = taxedGains.plus(gain.times(try PrecisionDecimal(1 - portion))) }
             } else if !isBond || gainsTaxActive {
                 taxedGains = taxedGains.plus(gain)
             }
@@ -317,12 +317,12 @@ enum PortfolioTaxDashboard {
         let married = filingStatus == "married_joint"
         let withheld = try sum(withheldTerms)
         let grossBase = unknownConventions > 0 ? nil : try sum(grossTerms)
-        let dividendExemption = try DecimalJS(table.dividendExemption * euro)
-        let exemption = married ? dividendExemption.times(DecimalJS(2)) : dividendExemption
-        let withholdingRate = try DecimalJS(table.dividendWHTRate)
-        let reclaim = grossBase.map { DecimalJS.min(withheld, DecimalJS.min($0, exemption).times(withholdingRate)) }
-        let netCost = reclaim.map { DecimalJS.max(withheld.minus($0), .zero) }
-        func optional(_ value: DecimalJS?) -> JSValue { value.map { number($0.toNumber) } ?? .null }
+        let dividendExemption = try PrecisionDecimal(table.dividendExemption * euro)
+        let exemption = married ? dividendExemption.times(PrecisionDecimal(2)) : dividendExemption
+        let withholdingRate = try PrecisionDecimal(table.dividendWHTRate)
+        let reclaim = grossBase.map { PrecisionDecimal.min(withheld, PrecisionDecimal.min($0, exemption).times(withholdingRate)) }
+        let netCost = reclaim.map { PrecisionDecimal.max(withheld.minus($0), .zero) }
+        func optional(_ value: PrecisionDecimal?) -> WireValue { value.map { number($0.toNumber) } ?? .null }
         let dividend = TaxJSON.object([
             ("totalDividendIncome", number(try sum(incomeTerms).toNumber)),
             ("dividendWhtRecorded", number(withheld.toNumber)), ("grossDividendBase", optional(grossBase)),
@@ -335,7 +335,7 @@ enum PortfolioTaxDashboard {
         let convertRecorded = converter("estimates.tobRecorded")
         var recordedTerms: [Double] = []
         let convertAuto = converter("estimates.tobAutoEstimate")
-        var autoLegs: [DecimalJS] = []
+        var autoLegs: [PrecisionDecimal] = []
         for investment in summaries {
             for transaction in try transactions(investment) where isYear(transaction, year) {
                 if isType(transaction, "buy") {
@@ -359,22 +359,22 @@ enum PortfolioTaxDashboard {
         let accountValue = try sum(
             summaries.map { convertAccount(Self.number($0["currentValue"]), $0.text("currency")) })
         let accountTax =
-            accountValue.lt(try DecimalJS(table.securitiesAccountTaxThreshold * euro))
-            ? 0 : accountValue.times(try DecimalJS(table.securitiesAccountTaxRate)).toNumber
+            accountValue.lt(try PrecisionDecimal(table.securitiesAccountTaxThreshold * euro))
+            ? 0 : accountValue.times(try PrecisionDecimal(table.securitiesAccountTaxRate)).toNumber
         var reyndersEstimate = 0.0
         if TaxMath.isNonZero(table.reyndersTaxRate), split.reyndersInterest > 0 {
-            reyndersEstimate = try DecimalJS(split.reyndersInterest).times(DecimalJS(table.reyndersTaxRate)).toNumber
+            reyndersEstimate = try PrecisionDecimal(split.reyndersInterest).times(PrecisionDecimal(table.reyndersTaxRate)).toNumber
         }
         var gainsEstimate = 0.0
         if gainsTaxActive, split.gains > 0 {
             let exempt = (married ? table.capitalGainsTaxExemptionMarried : table.capitalGainsTaxExemptionSingle) * euro
             gainsEstimate =
-                DecimalJS.max(try DecimalJS(split.gains).minus(DecimalJS(exempt)), .zero)
-                .times(try DecimalJS(table.capitalGainsTaxRate)).toNumber
+                PrecisionDecimal.max(try PrecisionDecimal(split.gains).minus(PrecisionDecimal(exempt)), .zero)
+                .times(try PrecisionDecimal(table.capitalGainsTaxRate)).toNumber
         }
         let estimates = TaxJSON.object([
             ("tobRecorded", number(try sum(recordedTerms).toNumber)),
-            ("tobAutoEstimate", number(autoLegs.reduce(DecimalJS.zero) { $0.plus($1) }.toNumber)),
+            ("tobAutoEstimate", number(autoLegs.reduce(PrecisionDecimal.zero) { $0.plus($1) }.toNumber)),
             ("tacrEstimate", number(accountTax)), ("reyndersEstimate", number(reyndersEstimate)),
             ("cgtEstimate", number(gainsEstimate)),
         ])
@@ -387,7 +387,7 @@ enum PortfolioTaxDashboard {
                     && ($0.text("date")?.hasPrefix(yearPrefix) ?? false)
             }
         }
-        func symbol(_ investment: JSObject) -> JSValue { investment["symbol"] ?? .null }
+        func symbol(_ investment: WireObject) -> WireValue { investment["symbol"] ?? .null }
         typealias AssetRow = (assetClass: String, taxes: Double, fees: Double, total: Double)
         var unsortedAssetRows: [AssetRow] = []
         for assetClass in assetClasses {
@@ -400,7 +400,7 @@ enum PortfolioTaxDashboard {
         let realizedGains = summaries.map {
             convertRealized(TaxMath.orZero($0.number("realizedGain")), $0.text("currency"))
         }
-        typealias InvestmentRow = (investment: JSObject, cost: Costs, realizedGain: Double)
+        typealias InvestmentRow = (investment: WireObject, cost: Costs, realizedGain: Double)
         var unsortedInvestmentRows: [InvestmentRow] = []
         for index in summaries.indices where costs[index].total > 0 {
             unsortedInvestmentRows.append((summaries[index], costs[index], realizedGains[index]))
@@ -412,8 +412,8 @@ enum PortfolioTaxDashboard {
             ("reyndersTaxRate", number(table.reyndersTaxRate * 100)),
             ("dividendWHTRate", number(table.dividendWHTRate * 100)),
         ])
-        func texts(_ values: Set<String>) -> JSValue {
-            .array(values.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(JSValue.string))
+        func texts(_ values: Set<String>) -> WireValue {
+            .array(values.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         }
         return TaxJSON.object([
             ("year", number(year)), ("currency", .string(currency)), ("isEmpty", .bool(summaries.isEmpty)),

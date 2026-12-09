@@ -57,11 +57,11 @@ public struct PortfolioImportReviewView: View {
                     Text(strings.t(notice)).foregroundStyle(theme.success).accessibilityAddTraits(.updatesFrequently)
                 }
             }.padding(24).frame(maxWidth: 1000).frame(maxWidth: .infinity)
-        }.task(id: shell.route.path) { await load() }
+        }.task(id: DestinationURL.path(of: shell.destination)) { await load() }
     }
     private func load() async {
         guard case .native(.portfolioImportReview(let batchId)) = shell.detail else { return }
-        if let id = shell.nativeNavigationLocation.match?.supportedBatchId {
+        if let id = NativeNavigationIdentifier(batchId.rawValue).positiveInteger(upTo: 9_007_199_254_740_991) {
             await model.load(batchId: PortfolioImportBatchNumericID(id))
         } else {
             await model.load(rawBatchId: batchId.rawValue)
@@ -98,11 +98,11 @@ public struct PortfolioImportReviewView: View {
                     }
                 }
                 Spacer()
-                Button(strings.t(.commonCancel)) { shell.navigate(to: "/portfolio") }.buttonStyle(.visionOutline)
+                Button(strings.t(.commonCancel)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }.buttonStyle(.visionOutline)
                 Button {
                     Task {
                         if await model.commit() {
-                            shell.replace(with: "/portfolio")
+                            shell.replace(with: .portfolio(period: .all, fxNeutral: false))
                         }
                     }
                 } label: {

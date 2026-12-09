@@ -31,8 +31,8 @@ import VisionNativeCore
             + " '00000000-0000-4000-8000-00000000000\(id)')"
     }
 
-    static func json(_ text: String) throws -> JSValue {
-        try #require(JSValue.parse(Data(text.utf8)))
+    static func json(_ text: String) throws -> WireValue {
+        try #require(WireValue.parse(Data(text.utf8)))
     }
 
     // MARK: - Portfolio transactions
@@ -164,7 +164,7 @@ import VisionNativeCore
         }
         let rates = try await database.run { session in try AccountsArea.latestRatesToEur(session) }
         let expected = try #require(PricesArea.latestConvert(100, "USD", "EUR", rates))
-        let price = JavaScriptNumber.fromString(try #require(stored))
+        let price = NumberText.fromString(try #require(stored))
         #expect(abs(price - expected) < 0.000001)
         #expect(price > 50)
     }

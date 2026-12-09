@@ -38,10 +38,10 @@ enum PortfolioImportBatchesArea {
     }
 
     /// `batchListQuery` → `parsePagination(query, { maxLimit: 200 })`.
-    static func page(_ request: InProcessRequest) -> (limit: JavaScriptInteger, offset: JavaScriptInteger) {
+    static func page(_ request: InProcessRequest) -> (limit: IntegralDouble, offset: IntegralDouble) {
         (
-            limit: JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 200, fallback: 50),
-            offset: JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0)
+            limit: IntegralDouble.clamped(request.query("limit"), min: 1, max: 200, fallback: 50),
+            offset: IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0)
         )
     }
 
@@ -88,7 +88,7 @@ enum PortfolioImportBatchesArea {
 
     /// `GET /batches` (`listBatches`): newest first, always paginated.
     static func list(
-        _ session: BackendSession, limit: JavaScriptInteger, offset: JavaScriptInteger
+        _ session: BackendSession, limit: IntegralDouble, offset: IntegralDouble
     ) throws -> HandlerResult {
         let rows = try session.rows(
             """

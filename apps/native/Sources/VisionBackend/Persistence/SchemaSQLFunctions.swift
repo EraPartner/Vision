@@ -57,7 +57,7 @@ public enum SchemaFunctions {
         case .null: return nil
         case .text(let text): return text
         case .integer(let number): return String(number)
-        case .real(let number): return SQLArguments.javaScriptText(number)
+        case .real(let number): return SQLArguments.wireText(number)
         case .blob(let bytes): return String(decoding: bytes, as: UTF8.self)
         }
     }

@@ -210,7 +210,7 @@ enum ImportFixture {
         #expect(model.historyCurrentPage == 1)
         #expect(model.canShowNextPage)
         #expect(!model.canShowPreviousPage)
-        // Fresh answers are reused when the page shows again.
+        // Fresh answers are reused when the screen shows again.
         model.disappear()
         await model.appear(strings: ImportFixture.strings)
         #expect(await service.adapterCalls == 1)
@@ -295,7 +295,7 @@ enum ImportFixture {
         await model.appear(strings: ImportFixture.strings)
         #expect(model.file == file)
         #expect(model.source == nil)
-        // While the page shows, the file lands at once.
+        // While the screen shows, the file lands at once.
         let next = ImportFixture.file("other.csv")
         model.handoff(next)
         #expect(model.file == next)
@@ -317,7 +317,7 @@ enum ImportFixture {
         #expect(model.notice?.key == "importPage.toast.noFile")
         model.recipientsCSV.fileUnreadable()
         #expect(model.recipientsCSV.file == nil)
-        #expect(model.toasts.notices.map { notice in notice.key } == ["importPage.toast.noFile", "importPage.toast.noFile"])
+        #expect(model.importNotices.notices.map { notice in notice.key } == ["importPage.toast.noFile", "importPage.toast.noFile"])
     }
 
     @Test func aSavedParserLoadsItsSetupAndCustomStartsBlank() async {
@@ -507,7 +507,7 @@ enum ImportFixture {
         model.selectSource(.adapter("kbc"))
         await model.startImport(strings: ImportFixture.strings)
         #expect(model.navigationRequest == "/import/42/review")
-        // The page went before its view performed the navigation.
+        // The screen went before its view performed the navigation.
         model.disappear()
         #expect(model.navigationRequest == nil)
         await model.appear(strings: ImportFixture.strings)
@@ -536,10 +536,10 @@ enum ImportFixture {
         let notice = model.notice
         #expect(notice?.key == "importHistory.status.awaiting_review")
         #expect(notice?.kind == .info)
-        let action = notice.flatMap { shown in model.toasts.action(for: shown.id) }
+        let action = notice.flatMap { shown in model.importNotices.action(for: shown.id) }
         #expect(action?.route == "/import/42/review")
         #expect(action?.titleKey == "importHistory.resumeReview")
-        // Back on the page the leave guard works again.
+        // Back on the screen the leave guard works again.
         await model.appear(strings: ImportFixture.strings)
         #expect(!model.hasUnsavedChanges)
         model.chooseFile(ImportFixture.file())
@@ -831,9 +831,11 @@ enum ImportFixture {
         #expect(ImportCommitReceipt(imported: -1, duplicates: 0, errors: 0) == nil)
         let receipt = ImportCommitReceipt(imported: 2, duplicates: 0, errors: 0, dateFrom: "2026-10-01", dateTo: "10/09/2026")
         #expect(receipt?.dateTo == nil)
-        #expect(receipt?.transactionsRoute(filterLabel: "Imported") == "/transactions?start_date=2026-10-01&filter_label=Imported")
+        #expect(
+            receipt.map { DestinationURL.encode($0.transactionsDestination(filterLabel: "Imported")) }
+                == "/transactions?start_date=2026-10-01&filter_label=Imported")
         let plain = ImportCommitReceipt(imported: 2, duplicates: 0, errors: 0)
-        #expect(plain?.transactionsRoute(filterLabel: "Imported") == "/transactions")
+        #expect(plain.map { DestinationURL.encode($0.transactionsDestination(filterLabel: "Imported")) } == "/transactions")
     }
 
     @Test func batchesReadTheirStatusTitleAndStart() throws {
@@ -910,11 +912,11 @@ enum ImportFixture {
 
     @Test func importIsNativeWithoutAdminModeOnceSettingsLoad() async throws {
         let shell = makeShell(ImportFixture.model())
-        shell.show(try #require(NativeRoute("/import")))
+        shell.show("/import")
         #expect(shell.detail == .loading)
         await shell.settingsSettled()
         #expect(shell.detail == .native(.importExport))
-        shell.show(try #require(NativeRoute("/import/3/review")))
+        shell.show("/import/3/review")
         #expect(shell.detail == .native(.importReview(batchId: 3)))
     }
 
@@ -922,20 +924,20 @@ enum ImportFixture {
         let imports = ImportFixture.model()
         let shell = makeShell(imports)
         let file = ImportFixture.file()
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         #expect(shell.openImportFile(file))
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         await imports.appear(strings: ImportFixture.strings)
         shell.nativeIntentConsumerDidBecomeReady(for: .importExport)
         #expect(imports.file == file)
-        // Already on the page: like React Router's navigate("/import") from ElectronBridge, the
+        // Already on the screen: like React Router's navigate("/import") from ElectronBridge, the
         // open pushes another /import entry, and the file replaces the dropzone's.
         let entries = shell.nativeNavigation.count
         let next = ImportFixture.file("second.csv")
         #expect(shell.openImportFile(next))
         #expect(shell.nativeNavigation.count == entries + 1)
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         #expect(imports.file == next)
     }
 
@@ -945,8 +947,8 @@ enum ImportFixture {
         let file = ImportFixture.file()
         // Cold launch: the file waits for the document and the settings.
         #expect(shell.openImportFile(file))
-        #expect(shell.route == .home)
-        shell.show(try #require(NativeRoute("/import")))
+        #expect(shell.link == "/")
+        shell.show("/import")
         #expect(shell.detail == .loading)
         // `app_settings` is read: `/import` draws natively and its card has the file.
         await shell.settingsSettled()
@@ -962,22 +964,22 @@ enum ImportFixture {
     @Test func aChosenFileHoldsANavigationUntilStayOrLeave() async throws {
         let imports = ImportFixture.model()
         let shell = makeShell(imports)
-        shell.show(try #require(NativeRoute("/import")))
+        shell.show("/import")
         await shell.settingsSettled()
         shell.setLeaveGuard(imports.leaveGuard)
         shell.navigate(to: "/transactions")
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
         shell.navigate(to: "/import")
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         imports.chooseFile(ImportFixture.file())
         shell.navigate(to: "/transactions")
         #expect(shell.leaveConfirmation?.path == "/transactions")
-        #expect(shell.route.path == "/import")
+        #expect(shell.link.path == "/import")
         shell.stayOnPage()
         #expect(imports.file != nil)
         shell.navigate(to: "/transactions")
         shell.leavePage()
         #expect(imports.file == nil)
-        #expect(shell.route.path == "/transactions")
+        #expect(shell.link.path == "/transactions")
     }
 }

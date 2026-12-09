@@ -14,27 +14,27 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func object(_ entries: [(String, JSValue)]) -> JSValue {
-        .object(JSObject(entries))
+    private static func object(_ entries: [(String, WireValue)]) -> WireValue {
+        .object(WireObject(entries))
     }
 
     /// The wire shape of a rate, `BelgianInflationRate`.
-    private static func rates(_ list: [BelgianInflation.Rate]) -> JSValue {
+    private static func rates(_ list: [BelgianInflation.Rate]) -> WireValue {
         .array(list.map { object([("month", .string($0.month)), ("monthly_rate", .number($0.monthlyRate))]) })
     }
 
     /// One recorded operation, answered by the Swift counterpart of the TypeScript rule.
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
-        func input(_ index: Int) -> JSValue { at(index) ?? .null }
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
+        func input(_ index: Int) -> WireValue { at(index) ?? .null }
         switch name {
         case "month":
-            return BelgianInflation.normalizeMonthInput(input(1)).map(JSValue.string) ?? .null
+            return BelgianInflation.normalizeMonthInput(input(1)).map(WireValue.string) ?? .null
         case "dbMonth":
-            return BelgianInflation.monthKeyFromDatabaseValue(input(1)).map(JSValue.string) ?? .null
+            return BelgianInflation.monthKeyFromDatabaseValue(input(1)).map(WireValue.string) ?? .null
         case "statbelMonth":
-            return BelgianInflation.parseStatbelMonthString(input(1)).map(JSValue.string) ?? .null
+            return BelgianInflation.parseStatbelMonthString(input(1)).map(WireValue.string) ?? .null
         case "truthy":
             return .bool(BelgianInflation.isTruthy(input(1)))
         case "normalize":
@@ -47,7 +47,7 @@ import Testing
             let list = (at(1)?.arrayValue ?? []).map {
                 BelgianInflation.Rate(
                     month: $0.objectValue?["month"]?.stringValue ?? "",
-                    monthlyRate: $0.objectValue?["monthly_rate"]?.javaScriptNumber ?? 0)
+                    monthlyRate: $0.objectValue?["monthly_rate"]?.wireNumber ?? 0)
             }
             return rates(BelgianInflation.filterRates(list, startMonth: at(2)?.stringValue, endMonth: at(3)?.stringValue))
         default:

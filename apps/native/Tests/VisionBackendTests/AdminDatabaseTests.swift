@@ -153,7 +153,7 @@ import VisionNativeCore
 
     /// `coerceValue`'s canonicalization and error wording, the way the corpus records it.
     @Test func coerceValueCanonicalizesAndReports() {
-        func message(_ body: () throws -> JSValue) -> String {
+        func message(_ body: () throws -> WireValue) -> String {
             do { _ = try body(); return "" } catch let error as BackendHTTPError {
                 return error.message
             } catch {
@@ -183,13 +183,13 @@ import VisionNativeCore
                 .stringValue == "2026-03-04")
         #expect(
             (try? AdminDatabaseArea.coerceValue(
-                .object(JSObject([("a", .array([.int(1), .int(2)]))])),
+                .object(WireObject([("a", .array([.int(1), .int(2)]))])),
                 AdminDatabaseArea.storageOf("JSONB_TEXT")))?
                 .stringValue == "{\"a\":[1,2]}")
     }
 
     /// The cursor text and the `__xmin` token, byte-for-byte against the corpus's recorded
-    /// values: the page 1 cursor of the tags corpus and seeded row 1's version token.
+    /// values: the screen 1 cursor of the tags corpus and seeded row 1's version token.
     @Test func cursorTextAndRowVersionMatchTheCorpus() async throws {
         let corpus = try JSONDecoder().decode(
             ParityTests.Corpus.self,

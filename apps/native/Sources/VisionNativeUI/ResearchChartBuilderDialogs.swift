@@ -36,7 +36,7 @@ struct ResearchChartBuilderSaveSheet: View {
         }.visionDialogPadding().frame(width: 512).visionInteractiveDismissDisabled(model.isStorageAction).onAppear { focused = true }
             .overlay(alignment: .bottom) {
                 if model.notice?.kind == .error {
-                    NoticeToast(notice: model.notice, strings: strings, clear: model.clearNotice)
+                    NoticeBanner(notice: model.notice, strings: strings, clear: model.clearNotice)
                 }
             }
     }
@@ -58,7 +58,7 @@ struct ResearchChartBuilderNoticeView: View {
         if !model.isSaveDialogPresented
             && (model.notice?.key != "research.builder.layoutDeleted" || model.canUndoDelete)
         {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: shell.strings,
                 actionTitle: model.notice?.key == "research.builder.layoutDeleted" && model.canUndoDelete
                     ? shell.strings.t(.commonUndo) : nil,

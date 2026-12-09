@@ -7,7 +7,6 @@ public enum NetWorthPeriod: String, CaseIterable, Sendable {
     case year = "1y"
     case threeYears = "3y"
     case all
-    public init(route: NativeRoute) { self = Self(rawValue: route.value("period") ?? "") ?? .year }
     public var days: Int? {
         switch self {
         case .month: 30

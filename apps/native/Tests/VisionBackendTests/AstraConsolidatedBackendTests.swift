@@ -107,8 +107,8 @@ import VisionNativeCore
             "INSERT INTO account_statement_balances (account_id, currency, balance, balance_date) VALUES"
                 + " (1, 'EUR', vision_numeric('100', 18, 4), '2026-01-06')",
         ])
-        let body = try #require(JSValue.parse(Data(#"{"mode":"adjustment"}"#.utf8)))
-        let explicit = try #require(JSValue.parse(Data(#"{"mode":"adjustment","currency":"EUR"}"#.utf8)))
+        let body = try #require(WireValue.parse(Data(#"{"mode":"adjustment"}"#.utf8)))
+        let explicit = try #require(WireValue.parse(Data(#"{"mode":"adjustment","currency":"EUR"}"#.utf8)))
         try await database.run { session throws in
             #expect(AstraReportBackendTests.status {
                 _ = try AccountsArea.reconcile(session, id: AccountID(rawValue: 1), body: body)

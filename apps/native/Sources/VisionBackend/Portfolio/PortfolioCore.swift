@@ -76,14 +76,14 @@ enum PortfolioCore {
     enum Numeric: Equatable, Sendable {
         case number(Double)
         case text(String)
-        case decimal(DecimalJS)
+        case decimal(PrecisionDecimal)
         case null
 
         /// `toDecimal(v)` of `money.ts`.
-        var decimal: DecimalJS {
+        var decimal: PrecisionDecimal {
             switch self {
-            case .number(let value): return (try? DecimalJS(value)) ?? .zero
-            case .text(let text): return (try? DecimalJS.from(text)) ?? .zero
+            case .number(let value): return (try? PrecisionDecimal(value)) ?? .zero
+            case .text(let text): return (try? PrecisionDecimal.from(text)) ?? .zero
             case .decimal(let value): return value
             case .null: return .zero
             }
@@ -122,11 +122,11 @@ enum PortfolioCore {
         var eligibleSourceRecordHashes: [String?] = []
         var sourceRecordHash: String?
         var currency: String?
-        var transferredBasis: DecimalJS?
-        var transferredBasisConv: DecimalJS?
+        var transferredBasis: PrecisionDecimal?
+        var transferredBasisConv: PrecisionDecimal?
         var transferredLots: [CustodyLot] = []
-        var assetFeeBasis: DecimalJS?
-        var assetFeeBasisConv: DecimalJS?
+        var assetFeeBasis: PrecisionDecimal?
+        var assetFeeBasisConv: PrecisionDecimal?
         /// A `transfer_out` leg's fee share of each moved lot (`assetFeeLots`): the per-lot
         /// acquisition history the asset-transfer service stores as the fee basis allocation.
         var assetFeeLots: [CustodyLot]?
@@ -172,9 +172,9 @@ enum PortfolioCore {
     struct CustodyLot: Sendable {
         var acquisitionType: String?
         var sourceRecordHash: String?
-        var units: DecimalJS
-        var costBasis: DecimalJS
-        var costBasisConv: DecimalJS
+        var units: PrecisionDecimal
+        var costBasis: PrecisionDecimal
+        var costBasisConv: PrecisionDecimal
         var acquiredDate: String
         var acquisitionId: Double
         var currency: String?
@@ -206,36 +206,36 @@ enum PortfolioCore {
 
     // MARK: JS-shaped helpers
 
-    static func jsNumber(_ value: DecimalJS) -> Double { value.toNumber }
+    static func coercedNumber(_ value: PrecisionDecimal) -> Double { value.toNumber }
     static func number(_ value: Double?) -> Double { value ?? 0 }
-    static func min(_ a: DecimalJS, _ b: DecimalJS) -> DecimalJS { a.lte(b) ? a : b }
-    static func div(_ a: DecimalJS, _ b: DecimalJS) -> DecimalJS { (try? a.dividedBy(b)) ?? .zero }
-    static func decimal(_ numeric: Numeric?) -> DecimalJS {
+    static func min(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.lte(b) ? a : b }
+    static func div(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { (try? a.dividedBy(b)) ?? .zero }
+    static func decimal(_ numeric: Numeric?) -> PrecisionDecimal {
         guard let numeric else { return .zero }
         return numeric.decimal
     }
     /// `toDecimal(txn.nativeFxMultiplier ?? 1)` and friends: a present value
     /// over its own digits, an absent one exactly 1.
-    static func fxDecimal(_ numeric: Numeric?) -> DecimalJS {
+    static func fxDecimal(_ numeric: Numeric?) -> PrecisionDecimal {
         guard let numeric else { return .one }
         return numeric.decimal
     }
     static func isNonZeroNumber(_ value: Double) -> Bool { value.isFinite && value != 0 }
 
     /// `Number(value)` of a free-typed investment column (a quoted rate parses).
-    static func jsToNumber(_ numeric: Numeric) -> Double {
+    static func decimalNumber(_ numeric: Numeric) -> Double {
         switch numeric {
         case .number(let value): return value
-        case .text(let text): return JavaScriptNumber.fromString(text)
+        case .text(let text): return NumberText.fromString(text)
         case .decimal(let value): return value.toNumber
         case .null: return 0
         }
     }
-    static func toDecimal(_ value: Double) -> DecimalJS { (try? DecimalJS(value)) ?? .zero }
+    static func toDecimal(_ value: Double) -> PrecisionDecimal { (try? PrecisionDecimal(value)) ?? .zero }
 
     /// The engine's fxMultiplier read: an absent value means the caller's
     /// default (the summary passes `mNow`, the flat basis opts' 1).
-    static func txnFx(_ txn: Txn, _ defaultFx: DecimalJS) -> DecimalJS {
+    static func txnFx(_ txn: Txn, _ defaultFx: PrecisionDecimal) -> PrecisionDecimal {
         guard let fx = txn.fxMultiplier else { return defaultFx }
         return fx.decimal
     }
@@ -316,38 +316,38 @@ enum PortfolioCore {
         var totalSellProceedsConv: Double
         var oversold: Bool
 
-        init(cents: (DecimalJS, DecimalJS, DecimalJS, DecimalJS, DecimalJS, DecimalJS, DecimalJS, DecimalJS),
-             units: DecimalJS, avg: DecimalJS, avgConv: DecimalJS, oversold: Bool) {
-            totalUnits = jsNumber(units)
-            totalCost = jsNumber(cents.0.toDecimalPlaces(2))
-            avgCostBasis = jsNumber(avg)
-            realizedGain = jsNumber(cents.1.toDecimalPlaces(2))
-            totalBuyCost = jsNumber(cents.2.toDecimalPlaces(2))
-            totalSellProceeds = jsNumber(cents.3.toDecimalPlaces(2))
-            totalCostConv = jsNumber(cents.4.toDecimalPlaces(2))
-            avgCostBasisConv = jsNumber(avgConv)
-            realizedGainConv = jsNumber(cents.5.toDecimalPlaces(2))
-            totalBuyCostConv = jsNumber(cents.6.toDecimalPlaces(2))
-            totalSellProceedsConv = jsNumber(cents.7.toDecimalPlaces(2))
+        init(cents: (PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal, PrecisionDecimal),
+             units: PrecisionDecimal, avg: PrecisionDecimal, avgConv: PrecisionDecimal, oversold: Bool) {
+            totalUnits = coercedNumber(units)
+            totalCost = coercedNumber(cents.0.toDecimalPlaces(2))
+            avgCostBasis = coercedNumber(avg)
+            realizedGain = coercedNumber(cents.1.toDecimalPlaces(2))
+            totalBuyCost = coercedNumber(cents.2.toDecimalPlaces(2))
+            totalSellProceeds = coercedNumber(cents.3.toDecimalPlaces(2))
+            totalCostConv = coercedNumber(cents.4.toDecimalPlaces(2))
+            avgCostBasisConv = coercedNumber(avgConv)
+            realizedGainConv = coercedNumber(cents.5.toDecimalPlaces(2))
+            totalBuyCostConv = coercedNumber(cents.6.toDecimalPlaces(2))
+            totalSellProceedsConv = coercedNumber(cents.7.toDecimalPlaces(2))
             self.oversold = oversold
         }
 
         /// `toDecimal(cb.…)` of the summary core, which re-reads the result.
-        var unitsDecimal: DecimalJS { toDecimal(totalUnits) }
-        var avgCostBasisDecimal: DecimalJS { toDecimal(avgCostBasis) }
-        var totalBuyCostDecimal: DecimalJS { toDecimal(totalBuyCost) }
-        var totalSellProceedsDecimal: DecimalJS { toDecimal(totalSellProceeds) }
-        var totalCostDecimal: DecimalJS { toDecimal(totalCost) }
-        var realizedGainDecimal: DecimalJS { toDecimal(realizedGain) }
-        var avgCostBasisConvDecimal: DecimalJS { toDecimal(avgCostBasisConv) }
-        var totalBuyCostConvDecimal: DecimalJS { toDecimal(totalBuyCostConv) }
-        var totalSellProceedsConvDecimal: DecimalJS { toDecimal(totalSellProceedsConv) }
-        var totalCostConvDecimal: DecimalJS { toDecimal(totalCostConv) }
-        var realizedGainConvDecimal: DecimalJS { toDecimal(realizedGainConv) }
+        var unitsDecimal: PrecisionDecimal { toDecimal(totalUnits) }
+        var avgCostBasisDecimal: PrecisionDecimal { toDecimal(avgCostBasis) }
+        var totalBuyCostDecimal: PrecisionDecimal { toDecimal(totalBuyCost) }
+        var totalSellProceedsDecimal: PrecisionDecimal { toDecimal(totalSellProceeds) }
+        var totalCostDecimal: PrecisionDecimal { toDecimal(totalCost) }
+        var realizedGainDecimal: PrecisionDecimal { toDecimal(realizedGain) }
+        var avgCostBasisConvDecimal: PrecisionDecimal { toDecimal(avgCostBasisConv) }
+        var totalBuyCostConvDecimal: PrecisionDecimal { toDecimal(totalBuyCostConv) }
+        var totalSellProceedsConvDecimal: PrecisionDecimal { toDecimal(totalSellProceedsConv) }
+        var totalCostConvDecimal: PrecisionDecimal { toDecimal(totalCostConv) }
+        var realizedGainConvDecimal: PrecisionDecimal { toDecimal(realizedGainConv) }
     }
 
     /// `present` of `portfolio.ts`: a projected leg the replay was promised.
-    static func present(_ value: DecimalJS?, _ what: String) throws -> DecimalJS {
+    static func present(_ value: PrecisionDecimal?, _ what: String) throws -> PrecisionDecimal {
         guard let value else { throw Failure(message: "Expected \(what) to be present") }
         return value
     }
@@ -361,7 +361,7 @@ enum PortfolioCore {
     /// `calculateCostBasis`: the moving weighted-average engine.
     static func calculateCostBasis(_ txns: [Txn], opts: BasisOptions = BasisOptions()) throws -> CostBasisResult {
         let sorted = stableDateIdSort(txns)
-        let ZERO = DecimalJS.zero
+        let ZERO = PrecisionDecimal.zero
         let defaultFx = opts.defaultFxMultiplier.map(\.decimal) ?? .one
         var totalUnits = ZERO
         var totalCost = ZERO
@@ -421,7 +421,7 @@ enum PortfolioCore {
                 if totalUnits.gt(ZERO), units.gt(ZERO) { totalUnits = units }
             case .returnOfCapital:
                 if totalUnits.gt(ZERO) {
-                    let reducedPlus = DecimalJS.max(ZERO, totalCost.minus(amount.times(nativeFx)))
+                    let reducedPlus = PrecisionDecimal.max(ZERO, totalCost.minus(amount.times(nativeFx)))
                     let factor = totalCost.gt(ZERO) ? div(reducedPlus, totalCost) : ZERO
                     totalCost = reducedPlus
                     totalCostConv = totalCostConv.times(factor)
@@ -431,9 +431,9 @@ enum PortfolioCore {
             }
         }
 
-        let finalUnits = DecimalJS.max(ZERO, totalUnits)
-        let finalCost = DecimalJS.max(ZERO, totalCost)
-        let finalCostConv = DecimalJS.max(ZERO, totalCostConv)
+        let finalUnits = PrecisionDecimal.max(ZERO, totalUnits)
+        let finalCost = PrecisionDecimal.max(ZERO, totalCost)
+        let finalCostConv = PrecisionDecimal.max(ZERO, totalCostConv)
         return CostBasisResult(
             cents: (finalCost, realizedGain, totalBuyCost, totalSellProceeds,
                     finalCostConv, realizedGainConv, totalBuyCostConv, totalSellProceedsConv),
@@ -448,7 +448,7 @@ enum PortfolioCore {
         _ txns: [Txn], opts: BasisOptions, fromEnd: Bool
     ) throws -> CostBasisResult {
         let sorted = stableDateSort(txns)
-        let ZERO = DecimalJS.zero
+        let ZERO = PrecisionDecimal.zero
         let defaultFx = opts.defaultFxMultiplier.map(\.decimal) ?? .one
         var lots: [CustodyLot] = []
         var head = 0
@@ -564,9 +564,9 @@ enum PortfolioCore {
         let activeLots = head > 0 ? Array(lots[head...]) : lots
         let totalCost = activeLots.reduce(ZERO) { $0.plus($1.costBasis) }
         let totalCostConv = activeLots.reduce(ZERO) { $0.plus($1.costBasisConv) }
-        let finalUnits = DecimalJS.max(ZERO, totalUnits)
-        let finalCost = DecimalJS.max(ZERO, totalCost)
-        let finalCostConv = DecimalJS.max(ZERO, totalCostConv)
+        let finalUnits = PrecisionDecimal.max(ZERO, totalUnits)
+        let finalCost = PrecisionDecimal.max(ZERO, totalCost)
+        let finalCostConv = PrecisionDecimal.max(ZERO, totalCostConv)
         return CostBasisResult(
             cents: (finalCost, realizedGain, totalBuyCost, totalSellProceeds,
                     finalCostConv, realizedGainConv, totalBuyCostConv, totalSellProceedsConv),
@@ -596,10 +596,10 @@ enum PortfolioCore {
 
     /// `applyEventToLots`: corporate actions over a lot array.
     private static func applyEventToLots(
-        _ lots: [CustodyLot], _ kind: TxnKind, _ units: DecimalJS, _ amount: DecimalJS,
-        _ totalUnits: DecimalJS
-    ) -> (totalUnits: DecimalJS, lots: [CustodyLot]) {
-        let ZERO = DecimalJS.zero
+        _ lots: [CustodyLot], _ kind: TxnKind, _ units: PrecisionDecimal, _ amount: PrecisionDecimal,
+        _ totalUnits: PrecisionDecimal
+    ) -> (totalUnits: PrecisionDecimal, lots: [CustodyLot]) {
+        let ZERO = PrecisionDecimal.zero
         if kind == .split, totalUnits.gt(ZERO), units.gt(ZERO) {
             let ratio = div(units, totalUnits)
             return (units, lots.map { lot in
@@ -611,7 +611,7 @@ enum PortfolioCore {
         if kind == .returnOfCapital, totalUnits.gt(ZERO) {
             let reductionPerUnit = div(amount, totalUnits)
             return (totalUnits, lots.map { lot in
-                let reducedPlus = DecimalJS.max(ZERO, lot.costBasis.minus(reductionPerUnit.times(lot.units)))
+                let reducedPlus = PrecisionDecimal.max(ZERO, lot.costBasis.minus(reductionPerUnit.times(lot.units)))
                 let factor = lot.costBasis.gt(ZERO) ? div(reducedPlus, lot.costBasis) : ZERO
                 var reduced = lot
                 reduced.costBasis = reducedPlus
@@ -647,7 +647,7 @@ enum PortfolioCore {
         guard let startRaw = lastInterestTxn?.date ?? sortedAsc.first?.date else { return 0 }
         let startDate = ymdOf(startRaw)
 
-        let ZERO = DecimalJS.zero
+        let ZERO = PrecisionDecimal.zero
         var segmentPrincipal = toDecimal(principal)
         var segmentEnd = todayYmd
         var principalDays = ZERO
@@ -657,7 +657,7 @@ enum PortfolioCore {
             if at.utf16Compare(startDate) <= 0 { continue }
             if at.utf16Compare(segmentEnd) < 0 {
                 principalDays = principalDays.plus(
-                    DecimalJS.max(segmentPrincipal, ZERO).times(toDecimal(daysBetweenYmd(at, segmentEnd))))
+                    PrecisionDecimal.max(segmentPrincipal, ZERO).times(toDecimal(daysBetweenYmd(at, segmentEnd))))
                 segmentEnd = at
             }
             let change = txn.amount.decimal.times(fxDecimal(txn.nativeFxMultiplier))
@@ -665,64 +665,64 @@ enum PortfolioCore {
         }
         if startDate.utf16Compare(segmentEnd) < 0 {
             principalDays = principalDays.plus(
-                DecimalJS.max(segmentPrincipal, ZERO).times(toDecimal(daysBetweenYmd(startDate, segmentEnd))))
+                PrecisionDecimal.max(segmentPrincipal, ZERO).times(toDecimal(daysBetweenYmd(startDate, segmentEnd))))
         }
-        return jsNumber(principalDays.times(div(div(toDecimal(rate), toDecimal(100)), toDecimal(365))))
+        return coercedNumber(principalDays.times(div(div(toDecimal(rate), toDecimal(100)), toDecimal(365))))
     }
 
     /// `projectedAnnualInterest`.
     static func projectedAnnualInterest(_ principal: Double, _ ratePercent: Numeric) -> Double {
         guard case .number(let rate) = ratePercent, isNonZeroNumber(rate), !(principal <= 0) else { return 0 }
         if !principal.isFinite { return principal }
-        return jsNumber(toDecimal(principal).times(div(toDecimal(rate), toDecimal(100))))
+        return coercedNumber(toDecimal(principal).times(div(toDecimal(rate), toDecimal(100))))
     }
 
     // MARK: - The summary core
 
     struct ConvertedTrack: Sendable {
-        var currentValue = DecimalJS.zero
-        var totalInvested = DecimalJS.zero
-        var totalBuyCost = DecimalJS.zero
-        var totalSellProceeds = DecimalJS.zero
-        var avgCostBasis = DecimalJS.zero
-        var realizedGain = DecimalJS.zero
-        var unrealizedGain = DecimalJS.zero
-        var totalGain = DecimalJS.zero
-        var gainLoss = DecimalJS.zero
-        var gainLossPercent = DecimalJS.zero
-        var assetGain = DecimalJS.zero
-        var fxGain = DecimalJS.zero
-        var totalFees = DecimalJS.zero
-        var totalTaxes = DecimalJS.zero
-        var totalDividends = DecimalJS.zero
-        var totalInKindIncome = DecimalJS.zero
-        var totalIncome = DecimalJS.zero
+        var currentValue = PrecisionDecimal.zero
+        var totalInvested = PrecisionDecimal.zero
+        var totalBuyCost = PrecisionDecimal.zero
+        var totalSellProceeds = PrecisionDecimal.zero
+        var avgCostBasis = PrecisionDecimal.zero
+        var realizedGain = PrecisionDecimal.zero
+        var unrealizedGain = PrecisionDecimal.zero
+        var totalGain = PrecisionDecimal.zero
+        var gainLoss = PrecisionDecimal.zero
+        var gainLossPercent = PrecisionDecimal.zero
+        var assetGain = PrecisionDecimal.zero
+        var fxGain = PrecisionDecimal.zero
+        var totalFees = PrecisionDecimal.zero
+        var totalTaxes = PrecisionDecimal.zero
+        var totalDividends = PrecisionDecimal.zero
+        var totalInKindIncome = PrecisionDecimal.zero
+        var totalIncome = PrecisionDecimal.zero
     }
 
     struct SummaryCore: Sendable {
-        var totalUnits = DecimalJS.zero
-        var avgCostBasis = DecimalJS.zero
-        var totalInvested = DecimalJS.zero
-        var totalBuyCost = DecimalJS.zero
-        var totalSellProceeds = DecimalJS.zero
-        var currentValue = DecimalJS.zero
-        var realizedGain = DecimalJS.zero
-        var unrealizedGain = DecimalJS.zero
-        var totalGain = DecimalJS.zero
-        var gainLoss = DecimalJS.zero
-        var gainLossPercent = DecimalJS.zero
-        var totalFees = DecimalJS.zero
-        var totalTaxes = DecimalJS.zero
-        var feeTxnAmount = DecimalJS.zero
-        var taxTxnAmount = DecimalJS.zero
-        var totalDividends = DecimalJS.zero
-        var totalInKindIncome = DecimalJS.zero
-        var totalInterestPaid = DecimalJS.zero
-        var totalRent = DecimalJS.zero
-        var totalAppreciation = DecimalJS.zero
-        var totalIncome = DecimalJS.zero
-        var accruedInterest = DecimalJS.zero
-        var projectedAnnualInterest = DecimalJS.zero
+        var totalUnits = PrecisionDecimal.zero
+        var avgCostBasis = PrecisionDecimal.zero
+        var totalInvested = PrecisionDecimal.zero
+        var totalBuyCost = PrecisionDecimal.zero
+        var totalSellProceeds = PrecisionDecimal.zero
+        var currentValue = PrecisionDecimal.zero
+        var realizedGain = PrecisionDecimal.zero
+        var unrealizedGain = PrecisionDecimal.zero
+        var totalGain = PrecisionDecimal.zero
+        var gainLoss = PrecisionDecimal.zero
+        var gainLossPercent = PrecisionDecimal.zero
+        var totalFees = PrecisionDecimal.zero
+        var totalTaxes = PrecisionDecimal.zero
+        var feeTxnAmount = PrecisionDecimal.zero
+        var taxTxnAmount = PrecisionDecimal.zero
+        var totalDividends = PrecisionDecimal.zero
+        var totalInKindIncome = PrecisionDecimal.zero
+        var totalInterestPaid = PrecisionDecimal.zero
+        var totalRent = PrecisionDecimal.zero
+        var totalAppreciation = PrecisionDecimal.zero
+        var totalIncome = PrecisionDecimal.zero
+        var accruedInterest = PrecisionDecimal.zero
+        var projectedAnnualInterest = PrecisionDecimal.zero
         var oversold = false
         var converted = ConvertedTrack()
     }
@@ -738,7 +738,7 @@ enum PortfolioCore {
         let isFixedIncome = fixedIncomeClasses.contains(inv.assetClass)
         let isRealEstate = inv.assetClass == realEstateClass
 
-        let ZERO = DecimalJS.zero
+        let ZERO = PrecisionDecimal.zero
         let mNow = (opts.fxMultiplierNow ?? .number(1)).decimal
 
         var totalDividends = ZERO
@@ -885,10 +885,10 @@ enum PortfolioCore {
             totalBuyCostC = totalBuyOrGiftAmountC
             totalSellProceedsC = totalSellAmountC
 
-            let parsedInterestRate = jsToNumber(inv.interestRate)
+            let parsedInterestRate = decimalNumber(inv.interestRate)
             let interestRate = isNonZeroNumber(parsedInterestRate) ? parsedInterestRate : 0
-            accruedInterest = toDecimal(calculateAccruedInterest(txns, jsNumber(totalInvested), .number(interestRate), todayYmd))
-            projectedInterest = toDecimal(projectedAnnualInterest(jsNumber(totalInvested), .number(interestRate)))
+            accruedInterest = toDecimal(calculateAccruedInterest(txns, coercedNumber(totalInvested), .number(interestRate), todayYmd))
+            projectedInterest = toDecimal(projectedAnnualInterest(coercedNumber(totalInvested), .number(interestRate)))
             currentValue = totalInvested.plus(accruedInterest)
             realizedGain = ZERO
             unrealizedGain = accruedInterest
@@ -918,7 +918,7 @@ enum PortfolioCore {
             ? totalGain.plus(totalIncome).minus(feeTxnAmount).minus(taxTxnAmount).minus(nonBasisExpenses)
             : totalGain.plus(totalIncome).minus(totalFees).minus(totalTaxes)
         let gainLossPercent = totalBuyCost.gt(ZERO)
-            ? div(gainLoss, totalBuyCost).times(DecimalJS(100)) : ZERO
+            ? div(gainLoss, totalBuyCost).times(PrecisionDecimal(100)) : ZERO
         let clampedInvested = totalInvested.gt(ZERO) ? totalInvested : ZERO
 
         let currentValueC = currentValue.times(mNow)
@@ -931,7 +931,7 @@ enum PortfolioCore {
         let assetGainC = gainLoss.times(mNow)
         let fxGainC = gainLossC.minus(assetGainC)
         let gainLossPercentC = totalBuyCostC.gt(ZERO)
-            ? div(gainLossC, totalBuyCostC).times(DecimalJS(100)) : ZERO
+            ? div(gainLossC, totalBuyCostC).times(PrecisionDecimal(100)) : ZERO
         let clampedInvestedC = totalInvestedC.gt(ZERO) ? totalInvestedC : ZERO
 
         var core = SummaryCore()

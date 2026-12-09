@@ -30,10 +30,10 @@ enum PortfolioImportUploadsArea {
     /// `portfolioUpload.single("file")`: the parsed form carries the portfolio fileFilter
     /// (`isLikelyStatement`) in stream order, so a workbook the portfolio boundary refuses
     /// answers with the portfolio message before any route check.
-    static func form(_ request: InProcessRequest) throws -> (file: UploadedFile?, fields: JSObject) {
+    static func form(_ request: InProcessRequest) throws -> (file: UploadedFile?, fields: WireObject) {
         let parts = MultipartParts.parse(headers: request.headers, body: request.body) ?? []
         var file: UploadedFile? = nil
-        var fields = JSObject()
+        var fields = WireObject()
         for part in parts {
             if let filename = part.filename {
                 guard part.name == "file", file == nil else {  // lint:allow string-literal-compare the upload form field name, as multer reads it
@@ -52,7 +52,7 @@ enum PortfolioImportUploadsArea {
                     originalName: filename, mimetype: part.contentType,
                     bytes: [UInt8](part.data))
             } else {
-                let value = JSValue.string(String(decoding: part.data, as: UTF8.self))
+                let value = WireValue.string(String(decoding: part.data, as: UTF8.self))
                 if let existing = fields[part.name] {
                     if case .array(var items) = existing {
                         items.append(value)
@@ -71,11 +71,11 @@ enum PortfolioImportUploadsArea {
     // MARK: - The flattened request schema
 
     /// `parseTypeMapping`: an object passes through, a JSON string parses, else `{}`.
-    static func parseTypeMapping(_ value: JSValue) -> [String: String] {
-        var object: JSObject?
+    static func parseTypeMapping(_ value: WireValue) -> [String: String] {
+        var object: WireObject?
         if case .object(let fields) = value {
             object = fields
-        } else if case .string(let text) = value, let parsed = JSValue.parse(text),
+        } else if case .string(let text) = value, let parsed = WireValue.parse(text),
             case .object(let fields) = parsed
         {
             object = fields
@@ -83,7 +83,7 @@ enum PortfolioImportUploadsArea {
         guard let object else { return [:] }
         var mapping: [String: String] = [:]
         for (key, value) in object.entries {
-            mapping[key] = ImportParsersArea.javaScriptText(value)
+            mapping[key] = ImportParsersArea.wireText(value)
         }
         return mapping
     }
@@ -108,16 +108,16 @@ enum PortfolioImportUploadsArea {
         throw BackendHTTPError.validation(issues.joined(separator: "; "))
     }
 
-    static func buildConfig(_ fields: JSObject) throws -> BuiltConfig {
+    static func buildConfig(_ fields: WireObject) throws -> BuiltConfig {
         var issues: [String] = []
         func trimOrEmpty(_ name: String) -> String {
             guard case .string(let text)? = fields[name] else { return "" }
-            return JavaScriptWhitespace.trim(text)
+            return TextWhitespace.trim(text)
         }
         func defaulted(_ name: String, _ fallback: String) -> String {
             guard let value = fields[name], !value.isFalsy else { return fallback }
             let text = AccountsArea.looseText(value)
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             return trimmed.isEmpty ? fallback : trimmed
         }
 
@@ -125,7 +125,7 @@ enum PortfolioImportUploadsArea {
         var dateColumn: String? = nil
         if let value = fields["date_column"], !value.isFalsy {
             let text = AccountsArea.looseText(value)
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if !trimmed.isEmpty { dateColumn = trimmed }
         }
         if dateColumn == nil { issues.append("date_column is required") }
@@ -149,7 +149,7 @@ enum PortfolioImportUploadsArea {
                 issues.append("\(name) must be a string")
                 return nil
             }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if trimmed.isEmpty { return nil }
             if trimmed.utf16.count > 200 {
                 issues.append("Too big: expected string to have <=200 characters")
@@ -210,7 +210,7 @@ enum PortfolioImportUploadsArea {
             encoding = ImportParsersArea.normalizeEncoding(value, issues: &issues)
         }
 
-        var numberFormat: JSValue = .string("auto")
+        var numberFormat: WireValue = .string("auto")
         if let value = fields["number_format"], !value.isFalsy {
             if case .string(let text) = value,
                 ["auto", "decimal_dot", "decimal_comma"].contains(text) {
@@ -254,10 +254,10 @@ enum PortfolioImportUploadsArea {
         var includedSymbols: [String]? = nil
         if let value = fields["included_symbols"], !value.isFalsy {
             guard case .string(let text) = value else {
-                issues.append("Invalid input: expected string, received \(value.zodTypeName)")
+                issues.append("Invalid input: expected string, received \(value.validationTypeName)")
                 return try throwIssues(issues)
             }
-            let trimmed = JavaScriptWhitespace.trim(text)
+            let trimmed = TextWhitespace.trim(text)
             if trimmed.isEmpty {
                 issues.append("Too small: expected string to have >=1 characters")
             } else if trimmed.utf16.count > 500 {
@@ -266,7 +266,7 @@ enum PortfolioImportUploadsArea {
                 var symbols: [String] = []
                 for symbol in trimmed.split(separator: ",", omittingEmptySubsequences: false) {
                     symbols.append(
-                        JavaScriptWhitespace.trim(String(symbol)).uppercased())
+                        TextWhitespace.trim(String(symbol)).uppercased())
                 }
                 var unique: [String] = []
                 for symbol in symbols where !unique.contains(symbol) {
@@ -336,7 +336,7 @@ enum PortfolioImportUploadsArea {
             sourceReference: sourceIdColumn)
 
         // The stored config JSON, in the TypeScript transform's key order.
-        var config = JSObject()
+        var config = WireObject()
         config["date_format"] = .string(dateFormat)
         config["separator"] = .string(separator)
         config["encoding"] = .string(encoding)
@@ -344,7 +344,7 @@ enum PortfolioImportUploadsArea {
         config["skip_rows"] = .number(Double(skipRows))
         config["default_asset_class"] = .string(defaultAssetClass ?? "")
         config["default_type"] = .string(defaultType ?? "buy")
-        var mapping = JSObject()
+        var mapping = WireObject()
         for (key, value) in typeMapping.sorted(by: { $0.key < $1.key }) {
             mapping[key] = .string(value)
         }
@@ -356,7 +356,7 @@ enum PortfolioImportUploadsArea {
             config["transfer_origin_account_id"] = .number(Double(transferOriginAccount))
         }
         if let includedSymbols {
-            config["included_symbols"] = .array(includedSymbols.map { JSValue.string($0) })
+            config["included_symbols"] = .array(includedSymbols.map { WireValue.string($0) })
         }
         if yieldBasisPolicy {
             config["yield_basis_policy"] = .string("zero")
@@ -371,7 +371,7 @@ enum PortfolioImportUploadsArea {
 
         return BuiltConfig(
             parser: parser,
-            configJSON: JSValue.object(config).jsonText,
+            configJSON: WireValue.object(config).jsonText,
             defaultAssetClass: defaultAssetClass ?? "",
             defaultType: defaultType ?? "buy",
             adapterName: adapterName,
@@ -395,7 +395,7 @@ enum PortfolioImportUploadsArea {
 
     /// `parseInt(String(value), 10)`: the leading integer run, NaN reads as 0.
     static func parseIntRadix10(_ text: String) -> Int {
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         var digits = ""
         var index = trimmed.startIndex
         if index < trimmed.endIndex, trimmed[index] == "+" || trimmed[index] == "-" { // lint:allow string-literal-compare parseInt's sign characters
@@ -416,10 +416,10 @@ enum PortfolioImportUploadsArea {
         _ units: String?, _ price: String?, _ amount: String?, _ fees: String?,
         _ taxes: String?, _ currency: String?, _ fxRate: String?, _ note: String?,
         _ sourceId: String?, _ sourceAccount: String?  // lint:allow raw-id the column names the mapping records
-    ) -> JSObject {
-        var object = JSObject()
+    ) -> WireObject {
+        var object = WireObject()
         func put(_ key: String, _ value: String?) {
-            object[key] = value.map { JSValue.string($0) } ?? .null
+            object[key] = value.map { WireValue.string($0) } ?? .null
         }
         put("date", date)
         put("type", type)
@@ -442,7 +442,7 @@ enum PortfolioImportUploadsArea {
 
     /// `brokerageParamsSchema`: the flag coerced from multipart text, the account id
     /// through `validateId`, and the sleeve requirement.
-    static func brokerageParams(_ fields: JSObject) throws -> (isBrokerage: Bool, accountId: Int?) {  // lint:allow raw-id the sleeve account the request names
+    static func brokerageParams(_ fields: WireObject) throws -> (isBrokerage: Bool, accountId: Int?) {  // lint:allow raw-id the sleeve account the request names
         var isBrokerage = false
         if let value = fields["is_brokerage"] {
             if case .bool(let flag) = value { isBrokerage = flag }
@@ -672,25 +672,25 @@ enum PortfolioImportUploadsArea {
     /// A parsed numeric as the staged column's decimal text.
     static func numberValue(_ value: Double?) -> SQLValue {
         guard let value else { return .null }
-        return .text(SQLArguments.javaScriptText(value))
+        return .text(SQLArguments.wireText(value))
     }
 
     /// `json(value)`: the transfer details JSON text, or NULL when absent.
     static func detailsValue(_ details: ParsedPortfolioRow.AssetTransfer?) -> SQLValue {
         guard let details else { return .null }
-        var object = JSObject([
+        var object = WireObject([
             ("direction", .string(details.direction.rawValue)),
             ("basisStatus", .string(details.basisStatus.rawValue)),
         ])
         if let fee = details.feeUnits { object["feeUnits"] = .string(fee) }
         if let received = details.receivedUnits { object["receivedUnits"] = .string(received) }
-        return .text(JSValue.object(object).jsonText)
+        return .text(WireValue.object(object).jsonText)
     }
 
     /// `json(value)`: the adjustment details JSON text, or NULL when absent.
     static func detailsValue(_ details: ParsedPortfolioRow.AssetAdjustment?) -> SQLValue {
         guard let details else { return .null }
-        return .text(JSValue.object(JSObject([
+        return .text(WireValue.object(WireObject([
             ("kind", .string(details.kind.rawValue)),
             ("basisPolicy", .string(details.basisPolicy.rawValue)),
         ])).jsonText)
@@ -817,7 +817,7 @@ enum PortfolioImportUploadsArea {
         var errors = 0
         for start in stride(from: 0, to: total, by: 500) {
             let chunk = pending[start..<min(start + 500, total)]
-            var updates: [JSValue] = []
+            var updates: [WireValue] = []
             for row in chunk {
                 guard let identity = identityById[row.id] else {
                     throw PortfolioImportReconciliationArea.RequiredValueError(
@@ -829,28 +829,28 @@ enum PortfolioImportUploadsArea {
                     isBrokerage: isBrokerage, today: today)
                 if let error = resolution.error {
                     errors += 1
-                    updates.append(.object(JSObject([
+                    updates.append(.object(WireObject([
                         ("id", .int(Int(row.id))),
                         ("status", .string("error")),
                         ("type", .null),
                         ("route", .null),
                         ("fingerprint", .null),
                         ("source_record_hash", identity.sourceRecordHash
-                            .map { JSValue.string($0) } ?? .null),
+                            .map { WireValue.string($0) } ?? .null),
                         ("fingerprint_version", .null),
                         ("occurrence", .null),
                         ("error_message", .string(error)),
                     ])))
                     continue
                 }
-                updates.append(.object(JSObject([
+                updates.append(.object(WireObject([
                     ("id", .int(Int(row.id))),
                     ("status", .string("validated")),
-                    ("type", resolution.type.map { JSValue.string($0) } ?? .null),
-                    ("route", resolution.route.map { JSValue.string($0) } ?? .null),
+                    ("type", resolution.type.map { WireValue.string($0) } ?? .null),
+                    ("route", resolution.route.map { WireValue.string($0) } ?? .null),
                     ("fingerprint", .string(identity.fingerprint)),
                     ("source_record_hash", identity.sourceRecordHash
-                        .map { JSValue.string($0) } ?? .null),
+                        .map { WireValue.string($0) } ?? .null),
                     ("fingerprint_version", .int(identity.version)),
                     ("occurrence", .int(identity.occurrence)),
                     ("error_message", .null),
@@ -882,7 +882,7 @@ enum PortfolioImportUploadsArea {
                   FROM v
                  WHERE portfolio_import_staging_rows.id = v.id
                 """,
-                [.text(JSValue.array(updates).jsonText)])
+                [.text(WireValue.array(updates).jsonText)])
         }
         if errors > 0 {
             _ = try session.rows(
@@ -971,12 +971,12 @@ enum PortfolioImportUploadsArea {
 
     /// `toDecimal(row.units || 0).gt(0)`: a staged magnitude is positive.
     static func positiveUnits(_ text: String?) -> Bool {
-        (try? DecimalJS.from(text ?? "0").gt(DecimalJS.zero)) ?? false
+        (try? PrecisionDecimal.from(text ?? "0").gt(PrecisionDecimal.zero)) ?? false
     }
 
     /// `classifyBrokerageRow`'s target: the row's ledger.
     static func classifyCashTarget(kind rawKind: String?, hasInstrument: Bool?) -> String {
-        let kind = JavaScriptWhitespace.trim((rawKind ?? "").lowercased())
+        let kind = TextWhitespace.trim((rawKind ?? "").lowercased())
         let cashInflowKinds: Set<String> = [
             "deposit", "deposits", "cash deposit", "transfer in", "storting", "inleg",
             "terugbetaling", "einzahlung",
@@ -1007,7 +1007,7 @@ enum PortfolioImportUploadsArea {
         var currency = ImportIdentity.normalizeIdentityText(row.currency ?? "")
         if currency.isEmpty { currency = "EUR" }
         let account = ImportIdentity.normalizeIdentityText(row.sourceAccountIdentity ?? "")
-        let prefix: [JSValue] = [
+        let prefix: [WireValue] = [
             .string("vision-import"), .number(Double(ImportIdentity.version)), .string("portfolio"),
             .string(route.isEmpty ? "PORTFOLIO" : route),
             .string(account.isEmpty ? ImportIdentity.normalizeIdentityText(accountIdentity) : account),
@@ -1072,7 +1072,7 @@ enum PortfolioImportUploadsArea {
 
         var symbols = Set<String>()
         for row in pending {
-            let symbol = JavaScriptWhitespace.trim(row.symbol ?? "").lowercased()
+            let symbol = TextWhitespace.trim(row.symbol ?? "").lowercased()
             if !symbol.isEmpty { symbols.insert(symbol) }
         }
         var symbolMatches: [String: (id: Int, count: Int)] = [:]
@@ -1085,7 +1085,7 @@ enum PortfolioImportUploadsArea {
                  WHERE LOWER(symbol) IN (SELECT value FROM json_each(?)) AND is_active = 1
                  GROUP BY LOWER(symbol)
                 """,
-                [.text(JSValue.array(symbols.sorted().map { JSValue.string($0) }).jsonText)])
+                [.text(WireValue.array(symbols.sorted().map { WireValue.string($0) }).jsonText)])
             for key in keyRows {
                 symbolMatches[try key.text("match_key")] =
                     (Int(try key.int64("id")), Int(try key.int64("n")))
@@ -1094,7 +1094,7 @@ enum PortfolioImportUploadsArea {
 
         var aliasSymbols = Set<String>()
         for row in pending {
-            let symbol = JavaScriptWhitespace.trim(row.symbol ?? "").lowercased()
+            let symbol = TextWhitespace.trim(row.symbol ?? "").lowercased()
             if !symbol.isEmpty, symbolMatches[symbol] == nil { aliasSymbols.insert(symbol) }
         }
         var aliasMatches: [String: (id: Int, count: Int)] = [:]
@@ -1126,12 +1126,12 @@ enum PortfolioImportUploadsArea {
 
         var names = Set<String>()
         for row in pending {
-            let symbol = JavaScriptWhitespace.trim(row.symbol ?? "")
+            let symbol = TextWhitespace.trim(row.symbol ?? "")
             let lower = symbol.lowercased()
             if !symbol.isEmpty,
                 symbolMatches[lower] != nil || aliasMatches[lower] != nil
             { continue }
-            let name = JavaScriptWhitespace.trim(row.name ?? "").lowercased()
+            let name = TextWhitespace.trim(row.name ?? "").lowercased()
             if !name.isEmpty { names.insert(name) }
         }
         var nameMatches: [String: (id: Int, count: Int)] = [:]
@@ -1144,7 +1144,7 @@ enum PortfolioImportUploadsArea {
                  WHERE LOWER(TRIM(name)) IN (SELECT value FROM json_each(?)) AND is_active = 1
                  GROUP BY LOWER(TRIM(name))
                 """,
-                [.text(JSValue.array(names.sorted().map { JSValue.string($0) }).jsonText)])
+                [.text(WireValue.array(names.sorted().map { WireValue.string($0) }).jsonText)])
             for key in keyRows {
                 nameMatches[try key.text("match_key")] =
                     (Int(try key.int64("id")), Int(try key.int64("n")))
@@ -1153,13 +1153,13 @@ enum PortfolioImportUploadsArea {
 
         var cache: [String: (investmentId: Int?, matchSource: String?)] = [:]  // lint:allow raw-id the investments the matcher resolves
         var counts: [String: Int] = ["symbol": 0, "name_exact": 0, "unresolved": 0]
-        var updates: [JSValue] = []
+        var updates: [WireValue] = []
         for row in pending {
             let key = "\(row.symbol ?? "")\u{0}\(row.name ?? "")"
             var resolved = cache[key]
             if resolved == nil {
                 var match: (investmentId: Int?, matchSource: String?) = (nil, nil)  // lint:allow raw-id the investment one staged row resolves to
-                let symbol = JavaScriptWhitespace.trim(row.symbol ?? "")
+                let symbol = TextWhitespace.trim(row.symbol ?? "")
                 if !symbol.isEmpty {
                     let entry = symbolMatches[symbol.lowercased()]
                         ?? aliasMatches[symbol.lowercased()]
@@ -1168,7 +1168,7 @@ enum PortfolioImportUploadsArea {
                     }
                 }
                 if match.investmentId == nil, match.matchSource == nil {
-                    let name = JavaScriptWhitespace.trim(row.name ?? "")
+                    let name = TextWhitespace.trim(row.name ?? "")
                     if !name.isEmpty {
                         let entry = nameMatches[name.lowercased()]
                         if let entry, entry.count == 1 {
@@ -1180,10 +1180,10 @@ enum PortfolioImportUploadsArea {
                 cache[key] = match
             }
             let match = resolved ?? (nil, nil)
-            updates.append(.object(JSObject([
+            updates.append(.object(WireObject([
                 ("id", .int(Int(row.id))),
-                ("investment_id", match.investmentId.map { JSValue.int($0) } ?? .null),
-                ("match_source", match.matchSource.map { JSValue.string($0) } ?? .null),
+                ("investment_id", match.investmentId.map { WireValue.int($0) } ?? .null),
+                ("match_source", match.matchSource.map { WireValue.string($0) } ?? .null),
             ])))
             counts[match.matchSource ?? "unresolved", default: 0] += 1
         }
@@ -1203,7 +1203,7 @@ enum PortfolioImportUploadsArea {
                   FROM v
                  WHERE portfolio_import_staging_rows.id = v.id
                 """,
-                [.text(JSValue.array(updates).jsonText)])
+                [.text(WireValue.array(updates).jsonText)])
         }
         return (counts, counts["unresolved"] ?? 0, total)
     }
@@ -1220,10 +1220,10 @@ enum PortfolioImportUploadsArea {
         symbol: String?, name: String?, assetClass: String?,  // lint:allow raw-id the holding the alias resolves
         provider: String?, providerId: String?  // lint:allow raw-id the provider symbol the alias derives from
     ) -> String? {
-        let providerSymbol = JavaScriptWhitespace.trim(providerId ?? "")
+        let providerSymbol = TextWhitespace.trim(providerId ?? "")
         if provider == "yahoo", assetClass == "crypto" { // lint:allow string-literal-compare the price provider the alias derives from
             let quote = providerSymbol.isEmpty
-                ? JavaScriptWhitespace.trim(symbol ?? "") : providerSymbol
+                ? TextWhitespace.trim(symbol ?? "") : providerSymbol
             let upper = quote.uppercased()
             let pair = upper.split(separator: "-", omittingEmptySubsequences: false)
             if pair.count == 2 {
@@ -1248,7 +1248,7 @@ enum PortfolioImportUploadsArea {
             }
         }
         if provider == "kinesis" { // lint:allow string-literal-compare the price provider the alias derives from
-            let assetName = JavaScriptWhitespace.trim((name ?? symbol ?? "").lowercased())
+            let assetName = TextWhitespace.trim((name ?? symbol ?? "").lowercased())
             let quote = providerSymbol.isEmpty
                 ? (kinesisAssets.first { BankImportText.same($0.key, assetName) }?.value ?? "")
                 : providerSymbol
@@ -1364,7 +1364,7 @@ enum PortfolioImportUploadsArea {
 
     /// The brokerage guards both routes share, before any batch is created.
     static func guards(
-        _ session: BackendSession, _ fields: JSObject, _ built: BuiltConfig
+        _ session: BackendSession, _ fields: WireObject, _ built: BuiltConfig
     ) throws -> (isBrokerage: Bool, accountId: Int?) {  // lint:allow raw-id the sleeve account the guards assert
         let brokerage = try brokerageParams(fields)
         try assertFormatBrokerage(built.parser.format, brokerage)
@@ -1383,8 +1383,8 @@ enum PortfolioImportUploadsArea {
     }
 
     /// `match_source_counts` as the envelope writes it.
-    static func matchSourceCountsJSON(_ counts: [String: Int]) -> JSValue {
-        .object(JSObject(counts.map { ($0.key, JSValue.int($0.value)) }))
+    static func matchSourceCountsJSON(_ counts: [String: Int]) -> WireValue {
+        .object(WireObject(counts.map { ($0.key, WireValue.int($0.value)) }))
     }
 
     /// The two upload routes.
@@ -1400,14 +1400,14 @@ enum PortfolioImportUploadsArea {
                     session, file: file, built: built,
                     isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId)
                 if result.requiresReview {
-                    return HandlerResult(status: 202, data: JSValue.object(JSObject([
+                    return HandlerResult(status: 202, data: WireValue.object(WireObject([
                         ("batch_id", .int(result.batchId)),
                         ("requires_review", .bool(true)),
                         ("match_source_counts", matchSourceCountsJSON(result.matchSourceCounts)),
                         ("skipped", .int(result.skipped)),
                     ])).envelopeValue)
                 }
-                return HandlerResult(status: 201, data: JSValue.object(JSObject([
+                return HandlerResult(status: 201, data: WireValue.object(WireObject([
                     ("batch_id", .int(result.batchId)),
                     ("total", .int(result.total)),
                     ("skipped", .int(result.skipped)),
@@ -1421,42 +1421,97 @@ enum PortfolioImportUploadsArea {
             try await database.run { session in
                 let form = try PortfolioImportUploadsArea.form(request)
                 let file = try requireFile(try uploadedFile(form.file))
-                let built = try buildConfig(form.fields)
-                let brokerage = try guards(session, form.fields, built)
-                try assertUploadSupported(file.bytes, built.parser.format)
-                var frames: [(String, JSValue)] = []
-                let result = try runPipeline(
-                    session, file: file, built: built,
-                    isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId,
-                    onProgress: { progress in
-                        let next = ImportUploadsArea.progressToPercent(progress)
-                        frames.append(("progress", next.payload))
-                    })
-                if result.requiresReview {
-                    var reviewFields = JSObject()
-                    reviewFields["batch_id"] = .number(Double(result.batchId))
-                    reviewFields["match_source_counts"] = matchSourceCountsJSON(result.matchSourceCounts)
-                    reviewFields["skipped"] = .number(Double(result.skipped))
-                    reviewFields["percent"] = .number(70)
-                    frames.append(("review_required", .object(reviewFields)))
-                } else {
-                    var completeFields = JSObject()
-                    completeFields["batch_id"] = .number(Double(result.batchId))
-                    completeFields["total_processed"] = .number(Double(result.total))
-                    completeFields["skipped"] = .number(Double(result.skipped))
-                    completeFields["imported"] = .number(Double(result.imported ?? 0))
-                    completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
-                    completeFields["errors"] = .number(Double(result.errors ?? 0))
-                    completeFields["status"] = .string(
-                        (result.errors ?? 0) > 0 ? "completed_with_errors" : "completed")
-                    completeFields["percent"] = .number(100)
-                    frames.append(("complete", .object(completeFields)))
-                }
+                let events = try streamEvents(session, file: file, fields: form.fields)
                 return HandlerResult.fileAnswer(
-                    Data(ImportUploadsArea.sseText(frames).utf8),
+                    Data(ImportUploadsArea.sseText(events.map(\.wireFrame)).utf8),
                     headers: ["Content-Type": "text/event-stream"])
             }
         }
+    }
+
+    /// One event of a staged portfolio run, in order: the phase-banded progress, then the
+    /// one terminal result. The in-process uploads read these values; `wireFrame` is the
+    /// stream route's SSE codec, which the corpus records.
+    enum StreamEvent: Sendable {
+        case progress(PipelineProgress, percent: Int)
+        case finished(PipelineResult)
+
+        var wireFrame: (String, WireValue) {
+            switch self {
+            case .progress(let progress, _):
+                return ("progress", ImportUploadsArea.progressToPercent(progress).payload)
+            case .finished(let result):
+                if result.requiresReview {
+                    var reviewFields = WireObject()
+                    reviewFields["batch_id"] = .number(Double(result.batchId))
+                    reviewFields["match_source_counts"] = PortfolioImportUploadsArea.matchSourceCountsJSON(
+                        result.matchSourceCounts)
+                    reviewFields["skipped"] = .number(Double(result.skipped))
+                    reviewFields["percent"] = .number(70)
+                    return ("review_required", .object(reviewFields))
+                }
+                var completeFields = WireObject()
+                completeFields["batch_id"] = .number(Double(result.batchId))
+                completeFields["total_processed"] = .number(Double(result.total))
+                completeFields["skipped"] = .number(Double(result.skipped))
+                completeFields["imported"] = .number(Double(result.imported ?? 0))
+                completeFields["duplicates"] = .number(Double(result.duplicates ?? 0))
+                completeFields["errors"] = .number(Double(result.errors ?? 0))
+                completeFields["status"] = .string(
+                    (result.errors ?? 0) > 0 ? "completed_with_errors" : "completed")
+                completeFields["percent"] = .number(100)
+                return ("complete", .object(completeFields))
+            }
+        }
+    }
+
+    /// The staged run over the form's text fields: the setup, the brokerage guards and the
+    /// format check answer as failures before anything runs; then the pipeline's progress
+    /// and its terminal result.
+    static func streamEvents(_ session: BackendSession, file: UploadedFile, fields: WireObject) throws -> [StreamEvent] {
+        let built = try buildConfig(fields)
+        let brokerage = try guards(session, fields, built)
+        try assertUploadSupported(file.bytes, built.parser.format)
+        var events: [StreamEvent] = []
+        let result = try runPipeline(
+            session, file: file, built: built,
+            isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId,
+            onProgress: { progress in
+                events.append(.progress(progress, percent: ImportUploadsArea.progressToPercent(progress).percent))
+            })
+        events.append(.finished(result))
+        return events
+    }
+
+    /// The typed upload payload as `portfolioUpload.single("file")` checks it (ADR-276):
+    /// the statement filter, then the size limit, with the form parse's messages.
+    static func uploadedFile(_ file: PortfolioImportFile) throws -> UploadedFile {
+        guard PortfolioUpload.isLikelyStatement(name: file.filename, mimeType: file.contentType) else {
+            throw BackendHTTPError.validation("File must be a CSV, XLSX or supported XLS workbook")
+        }
+        guard file.data.count <= ImportUploadsArea.maxUploadBytes else {
+            throw BackendHTTPError.validation("File size exceeds maximum of 50MB")
+        }
+        return UploadedFile(originalName: file.filename, mimetype: file.contentType, bytes: [UInt8](file.data))
+    }
+
+    /// Text fields as the form parse leaves them: a repeated name becomes an array.
+    static func fields(_ pairs: [(String, String)]) -> WireObject {
+        var fields = WireObject()
+        for (name, text) in pairs {
+            let value = WireValue.string(text)
+            if let existing = fields[name] {
+                if case .array(var items) = existing {
+                    items.append(value)
+                    fields[name] = .array(items)
+                } else {
+                    fields[name] = .array([existing, value])
+                }
+            } else {
+                fields[name] = value
+            }
+        }
+        return fields
     }
 }
 

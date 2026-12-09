@@ -4,8 +4,8 @@ type: endpoint
 method: GET, POST, PATCH, DELETE
 path: /api/recipients
 description: Recipient (payee/payer) management with atomic merge and normalization-based matching
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-09
+updated: 2026-12-09
 tags: [api, recipients, payees, merge, atomic, phase-6, recipient-clusters]
 status: active
 aliases: [recipients-api, payee, payer, counterparty, recipient-management]
@@ -348,6 +348,11 @@ List all matching patterns for a recipient.
 ```
 
 Rules come in priority order, then by id.
+
+In the native app, a rule the one-time regex engine review flagged also carries
+`"needs_review": true` (ADR-279): it no longer compiles, or no longer matches a name it matched in
+a past import, under Swift `Regex`. The field is absent otherwise, and editing the rule's pattern,
+kind or case flag clears it. This is an additive, non-breaking field.
 
 ### POST /api/recipients/:id/patterns
 

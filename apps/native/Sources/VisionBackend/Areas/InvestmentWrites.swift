@@ -15,7 +15,7 @@ import VisionNativeCore
 enum InvestmentWrites {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.CreateInvestment.self) { request in
-            let body = try parseBody(try RequestBody.parseJavaScript(request.body))
+            let body = try parseBody(try RequestBody.parseWire(request.body))
             guard case .object(let fields)? = body else {
                 // `const { name, asset_class } = body` over an undefined body.
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
@@ -28,7 +28,7 @@ enum InvestmentWrites {
         }
         backend.serve(OpenAPIOperations.UpdateInvestment.self) { request in
             let id = try InvestmentsArea.pathId(request)
-            let body = try parseBody(try RequestBody.parseJavaScript(request.body))
+            let body = try parseBody(try RequestBody.parseWire(request.body))
             guard case .object(let fields)? = body else {
                 // `validateProviderUrls(undefined)` reads a property of undefined.
                 throw UnhandledJSError("Cannot read properties of undefined (reading 'price_provider_url')")
@@ -70,10 +70,10 @@ enum InvestmentWrites {
     /// `parseInvestmentBody`: a missing body is returned unchanged; an array fails the object
     /// check; an object runs the loose schema (each field's issue in shape order, joined with
     /// "; " as `path: message`) and comes back with the transformed values.
-    static func parseBody(_ body: JSValue?) throws -> JSValue? {
+    static func parseBody(_ body: WireValue?) throws -> WireValue? {
         guard let body else { return nil }
         guard case .object(var fields) = body else {
-            throw BackendHTTPError.validation("Invalid input: expected object, received \(body.zodTypeName)")
+            throw BackendHTTPError.validation("Invalid input: expected object, received \(body.validationTypeName)")
         }
         var issues: [String] = []
         for (field, min, max) in boundedNumbers {
@@ -83,13 +83,13 @@ enum InvestmentWrites {
                 continue
             }
             // `validateNumber`.
-            let number = value.javaScriptNumber
+            let number = value.wireNumber
             if !number.isFinite {
                 issues.append("\(field): \(field) must be a finite number")
             } else if number < min || number > max {
                 issues.append(
-                    "\(field): \(field) must be between \(SQLArguments.javaScriptText(min)) and "
-                        + "\(SQLArguments.javaScriptText(max))")
+                    "\(field): \(field) must be between \(SQLArguments.wireText(min)) and "
+                        + "\(SQLArguments.wireText(max))")
             } else {
                 fields[field] = .number(number)
             }
@@ -97,7 +97,7 @@ enum InvestmentWrites {
         for (field, max) in leadingLengths { checkLength(fields[field], field, max, &issues) }
         if let value = fields["currency"] {
             // `currencyField`: `assertCurrency`, then the route's own message when it read no code.
-            let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+            let code = TextWhitespace.trim(value.wireString.uppercased())
             if value == .null || value == .string("") || !AccountsArea.isCurrencyCode(code) {
                 issues.append("currency: currency must be a 3-letter ISO code")
             } else {
@@ -110,9 +110,9 @@ enum InvestmentWrites {
     }
 
     /// `assertMaxLength`: `String(value)`'s UTF-16 length; null passes.
-    static func checkLength(_ value: JSValue?, _ field: String, _ max: Int, _ issues: inout [String]) {
+    static func checkLength(_ value: WireValue?, _ field: String, _ max: Int, _ issues: inout [String]) {
         guard let value, value != .null else { return }
-        if value.javaScriptString.utf16.count > max {
+        if value.wireString.utf16.count > max {
             issues.append("\(field): \(field) must be at most \(max) characters")
         }
     }
@@ -122,11 +122,11 @@ enum InvestmentWrites {
 
     /// `validateProviderUrls`: `assertPublicHttpUrl(String(value), { resolveDns: false })` for
     /// each set provider URL.
-    static func validateProviderUrls(_ fields: JSObject) throws {
+    static func validateProviderUrls(_ fields: WireObject) throws {
         for field in providerURLFields {
             guard let value = fields[field], value != .null, value != .string("") else { continue }
             do {
-                try URLSafety.assertPublicHTTPWithoutDNS(value.javaScriptString)
+                try URLSafety.assertPublicHTTPWithoutDNS(value.wireString)
             } catch let blocked as URLSafety.Blocked {
                 throw BackendHTTPError.validation("Invalid \(field): \(blocked.message)")
             }
@@ -140,13 +140,13 @@ enum InvestmentWrites {
 
     /// `investmentRepository.create`: the trimmed name, the supported class, the normalised and
     /// unique symbol, then the INSERT with each column's default.
-    static func create(_ session: BackendSession, _ fields: JSObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ fields: WireObject) throws -> HandlerResult {
         var name = fields["name"] ?? .null
-        if case .string(let text) = name { name = .string(JavaScriptWhitespace.trim(text)) }
+        if case .string(let text) = name { name = .string(TextWhitespace.trim(text)) }
         guard isTruthy(name) else { throw BackendHTTPError.validation("name is required") }
         let assetClassValue = fields["asset_class"] ?? .null
         guard case .string(let assetClass) = assetClassValue, assetClasses.contains(assetClass) else {
-            throw BackendHTTPError.validation("Unsupported asset_class: \(assetClassValue.javaScriptString)")
+            throw BackendHTTPError.validation("Unsupported asset_class: \(assetClassValue.wireString)")
         }
         let symbol = normalizeSymbol(fields["symbol"])
         if case .string(let text)? = symbol, !text.isEmpty {
@@ -154,12 +154,12 @@ enum InvestmentWrites {
         }
 
         /// `value || null`.
-        func orNull(_ value: JSValue?) throws -> SQLValue {
+        func orNull(_ value: WireValue?) throws -> SQLValue {
             guard isTruthy(value) else { return .null }
             return try textSQL(value)
         }
         /// `blankOrZeroToNull`, then the plugin's canonical decimal.
-        func blankOrZero(_ value: JSValue?, _ precision: Int, _ scale: Int) throws -> SQLValue {
+        func blankOrZero(_ value: WireValue?, _ precision: Int, _ scale: Int) throws -> SQLValue {
             if value == .number(0) || value == .string("") { return .null }
             return try canonicalDecimal(value, precision, scale)
         }
@@ -227,11 +227,11 @@ enum InvestmentWrites {
 
     /// `investmentRepository.update`: the existing row (else 404), the fixed asset class, the
     /// normalised unique symbol, the ticker preference upsert, then the allowed SET clauses.
-    static func update(_ session: BackendSession, _ id: InvestmentID, _ body: JSObject) throws -> HandlerResult {
+    static func update(_ session: BackendSession, _ id: InvestmentID, _ body: WireObject) throws -> HandlerResult {
         guard let existing = try readById(session, id) else {
             throw BackendHTTPError.notFound("Investment not found")
         }
-        if let assetClass = body["asset_class"], assetClass != existing["asset_class"].flatMap(asJSValue) {
+        if let assetClass = body["asset_class"], assetClass != existing["asset_class"].flatMap(asWireValue) {
             throw BackendHTTPError.validation("asset_class cannot be changed")
         }
         let showInTicker = body["show_in_ticker"]
@@ -297,14 +297,14 @@ enum InvestmentWrites {
     // MARK: - Shared rules
 
     /// `normalizeSymbol`: a string is trimmed and upper-cased; anything else is unchanged.
-    static func normalizeSymbol(_ value: JSValue?) -> JSValue? {
+    static func normalizeSymbol(_ value: WireValue?) -> WireValue? {
         guard case .string(let text)? = value else { return value }
-        return .string(JavaScriptWhitespace.trim(text).uppercased())
+        return .string(TextWhitespace.trim(text).uppercased())
     }
 
     /// `ensureSymbolIsUnique`: SQLite's `LOWER` on both sides, the symbol bound as given.
     static func ensureSymbolIsUnique(
-        _ session: BackendSession, _ symbol: JSValue?, excluding id: InvestmentID?
+        _ session: BackendSession, _ symbol: WireValue?, excluding id: InvestmentID?
     ) throws {
         var sql = "SELECT id FROM investments WHERE LOWER(symbol) = LOWER(?)"
         var arguments = [try textSQL(symbol)]
@@ -319,14 +319,14 @@ enum InvestmentWrites {
 
     /// A raw value bound to a TEXT column: `looseSQL`, except a double binds the text SQLite 3.53
     /// stores for it, so the stored text does not depend on the system SQLite version.
-    static func textSQL(_ value: JSValue?) throws -> SQLValue {
+    static func textSQL(_ value: WireValue?) throws -> SQLValue {
         SQLiteRealText.textAffinity(try PlannedArea.looseSQL(value))
     }
 
     /// The write plugin's `canonicalDecimal` for a NUMERIC(p, s) column: a number prints as
     /// `String(n)`, a string is read as written, both are rounded half away from zero to the
     /// scale (a 22003 past the precision); null stays NULL.
-    static func canonicalDecimal(_ value: JSValue?, _ precision: Int, _ scale: Int) throws -> SQLValue {
+    static func canonicalDecimal(_ value: WireValue?, _ precision: Int, _ scale: Int) throws -> SQLValue {
         switch value {
         case nil, .null?:
             return .null
@@ -334,7 +334,7 @@ enum InvestmentWrites {
             return .text(try ExactDecimal.parse(text).coerced(precision: precision, scale: scale).description)
         case .number(let number)?:
             return .text(
-                try ExactDecimal.parse(SQLArguments.javaScriptText(number))
+                try ExactDecimal.parse(SQLArguments.wireText(number))
                     .coerced(precision: precision, scale: scale).description)
         default:
             return try PlannedArea.looseSQL(value)
@@ -342,7 +342,7 @@ enum InvestmentWrites {
     }
 
     /// JavaScript truthiness of a body value; an absent key is `undefined`.
-    static func isTruthy(_ value: JSValue?) -> Bool {
+    static func isTruthy(_ value: WireValue?) -> Bool {
         switch value {
         case nil, .null?: return false
         case .bool(let flag)?: return flag
@@ -353,7 +353,7 @@ enum InvestmentWrites {
     }
 
     /// The stored `asset_class` as the body value it is compared with (`!==`).
-    static func asJSValue(_ json: JSONValue) -> JSValue? {
+    static func asWireValue(_ json: JSONValue) -> WireValue? {
         if case .string(let text) = json { return .string(text) }
         return nil
     }

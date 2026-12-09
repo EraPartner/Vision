@@ -27,16 +27,16 @@ enum LoanSchedule {
         var json: JSONValue {
             var fields: [String: JSONValue] = [:]
             fields["regular_payment_amount"] =
-                JSValue.number(LoanSchedule.money(regularPaymentAmount)).envelopeValue
+                WireValue.number(LoanSchedule.money(regularPaymentAmount)).envelopeValue
             fields["first_due_date"] = firstDueDate.map(JSONValue.string) ?? .null
             fields["schedule"] = .array(schedule.map { installment in
                     .object([
                         "installment_number": .int(installment.number),
                         "due_date": .string(installment.dueDate),
-                        "payment_amount": JSValue.number(LoanSchedule.money(installment.paymentAmount)).envelopeValue,
-                        "principal_amount": JSValue.number(LoanSchedule.money(installment.principalAmount)).envelopeValue,
-                        "interest_amount": JSValue.number(LoanSchedule.money(installment.interestAmount)).envelopeValue,
-                        "remaining_principal": JSValue.number(LoanSchedule.money(installment.remainingPrincipal)).envelopeValue,
+                        "payment_amount": WireValue.number(LoanSchedule.money(installment.paymentAmount)).envelopeValue,
+                        "principal_amount": WireValue.number(LoanSchedule.money(installment.principalAmount)).envelopeValue,
+                        "interest_amount": WireValue.number(LoanSchedule.money(installment.interestAmount)).envelopeValue,
+                        "remaining_principal": WireValue.number(LoanSchedule.money(installment.remainingPrincipal)).envelopeValue,
                     ])
                 })
             return .object(fields)
@@ -44,7 +44,7 @@ enum LoanSchedule {
     }
 
     /// JavaScript truthiness of a config value.
-    static func truthy(_ value: JSValue) -> Bool {
+    static func truthy(_ value: WireValue) -> Bool {
         switch value {
         case .null: return false
         case .bool(let flag): return flag
@@ -56,18 +56,18 @@ enum LoanSchedule {
 
     /// `roundMoney(value, 2)`: half-even to two places, doubles in and out.
     static func money(_ value: Double) -> Double {
-        guard let decimal = try? DecimalJS.from(SQLArguments.javaScriptText(value)) else { return value }
+        guard let decimal = try? PrecisionDecimal.from(SQLArguments.wireText(value)) else { return value }
         return decimal.toDecimalPlaces(2).toNumber
     }
 
     /// The raw loan config fields, as the request body holds them.
     struct Config: Sendable {
-        var loanType: JSValue?
-        var loanPrincipal: JSValue?
-        var loanAnnualInterestRate: JSValue?
-        var loanTermMonths: JSValue?
-        var loanStartDate: JSValue?
-        var loanPaymentDay: JSValue?
+        var loanType: WireValue?
+        var loanPrincipal: WireValue?
+        var loanAnnualInterestRate: WireValue?
+        var loanTermMonths: WireValue?
+        var loanStartDate: WireValue?
+        var loanPaymentDay: WireValue?
     }
 
     /// `addMonthsAtDay`: `monthOffset` months after the base date, on `preferredDay`,
@@ -76,7 +76,7 @@ enum LoanSchedule {
     /// means 1900 to 1999, as `Date.UTC` reads it.
     static func addMonthsAtDay(_ baseDateStr: String, _ monthOffset: Int, _ preferredDay: Int) -> String {
         let parts = baseDateStr.split(separator: "-", omittingEmptySubsequences: false)
-            .map { JavaScriptNumber.fromString(String($0)) }
+            .map { NumberText.fromString(String($0)) }
         let year = parts.count > 0 ? parts[0] : .nan
         let month = parts.count > 1 ? parts[1] : .nan
         guard month.isFinite, year.isFinite,
@@ -117,20 +117,20 @@ enum LoanSchedule {
     /// `validateLoanConfig`: every field's reasons, in the module's order.
     static func validate(_ config: Config) -> (errors: [String], normalized: (
         loanType: String?, principal: Double, annualRate: Double, termMonths: Double,
-        startDate: JSValue?, paymentDay: Double
+        startDate: WireValue?, paymentDay: Double
     )) {
         var errors: [String] = []
-        let principal = config.loanPrincipal?.javaScriptNumber ?? .nan
+        let principal = config.loanPrincipal?.wireNumber ?? .nan
         let annualRate: Double
         if let rate = config.loanAnnualInterestRate, rate != .null {
-            annualRate = rate.javaScriptNumber
+            annualRate = rate.wireNumber
         } else {
             annualRate = 0
         }
-        let termMonths = config.loanTermMonths?.javaScriptNumber ?? .nan
-        let paymentDay = config.loanPaymentDay?.javaScriptNumber ?? .nan
-        let loanType = JavaScriptWhitespace.trim(truthy(config.loanType ?? .null)
-            ? config.loanType?.javaScriptString ?? ""
+        let termMonths = config.loanTermMonths?.wireNumber ?? .nan
+        let paymentDay = config.loanPaymentDay?.wireNumber ?? .nan
+        let loanType = TextWhitespace.trim(truthy(config.loanType ?? .null)
+            ? config.loanType?.wireString ?? ""
             : "")
         if loanType.isEmpty { errors.append("loan_type is required for loan planned transactions") }
         if !principal.isFinite || principal <= 0 {
@@ -144,7 +144,7 @@ enum LoanSchedule {
         }
         var startShape: String?
         if let startDate = config.loanStartDate, truthy(startDate) {
-            startShape = startDate.javaScriptString
+            startShape = startDate.wireString
         }
         let shape = startShape ?? ""
         guard TransactionsArea.isYmdShape(shape) else {
@@ -203,7 +203,7 @@ enum LoanSchedule {
         }
 
         // A first installment before the loan exists shifts the whole schedule a month.
-        let startDateStr = startDate?.javaScriptString ?? ""
+        let startDateStr = startDate?.wireString ?? ""
         let startYmd = String(startDateStr.prefix(10))
         let monthOffset = addMonthsAtDay(
             startDateStr, 0, Int(validated.normalized.paymentDay)

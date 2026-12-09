@@ -59,7 +59,7 @@ public struct NativeOnboardingView: View {
         .overlay(alignment: .bottom) {
             NativeNoticeHost(center: shell.notices, strings: strings)
             if let notice = model.notice {
-                NoticeToast(notice: notice, strings: strings, clear: model.clearNotice)
+                NoticeBanner(notice: notice, strings: strings, clear: model.clearNotice)
             }
         }
     }

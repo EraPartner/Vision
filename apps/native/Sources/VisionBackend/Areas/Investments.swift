@@ -32,7 +32,7 @@ struct PortfolioTxRow: Equatable, Sendable {
         investmentId = InvestmentID(rawValue: try row.integerId("investment_id"))
         type = try row.text("type")
         date = try row.text("date")
-        amount = JavaScriptNumber.fromString(try row.text("amount"))
+        amount = NumberText.fromString(try row.text("amount"))
         units = try row.optionalDoubleText("units")
         pricePerUnit = try row.optionalDoubleText("price_per_unit")
         fees = try row.optionalDoubleText("fees")
@@ -58,13 +58,13 @@ struct PortfolioTxRow: Equatable, Sendable {
             "investment_id": .int(investmentId.rawValue),
             "type": .string(type),
             "date": .string(date),
-            "amount": InvestmentsArea.jsNumber(amount),
-            "units": units.map(InvestmentsArea.jsNumber) ?? .null,
-            "price_per_unit": pricePerUnit.map(InvestmentsArea.jsNumber) ?? .null,
-            "fees": fees.map(InvestmentsArea.jsNumber) ?? .null,
-            "taxes": taxes.map(InvestmentsArea.jsNumber) ?? .null,
+            "amount": InvestmentsArea.coercedNumber(amount),
+            "units": units.map(InvestmentsArea.coercedNumber) ?? .null,
+            "price_per_unit": pricePerUnit.map(InvestmentsArea.coercedNumber) ?? .null,
+            "fees": fees.map(InvestmentsArea.coercedNumber) ?? .null,
+            "taxes": taxes.map(InvestmentsArea.coercedNumber) ?? .null,
             "currency": .string(currency),
-            "fx_rate_to_eur": fxRateToEur.map(InvestmentsArea.jsNumber) ?? .null,
+            "fx_rate_to_eur": fxRateToEur.map(InvestmentsArea.coercedNumber) ?? .null,
             "note": note.map(JSONValue.string) ?? .null,
             "is_recurring": .bool(isRecurring),
             "recurrence_interval": recurrenceInterval.map(JSONValue.string) ?? .null,
@@ -134,8 +134,8 @@ enum InvestmentsArea {
 
     /// A query parameter as Express's parser holds it: absent, one string, or the array of a
     /// repeated key.
-    static func raw(_ request: InProcessRequest, _ key: String) -> JSValue? {
-        let values = request.queryItems.filter { $0.name == key }.map { JSValue.string($0.value ?? "") }
+    static func raw(_ request: InProcessRequest, _ key: String) -> WireValue? {
+        let values = request.queryItems.filter { $0.name == key }.map { WireValue.string($0.value ?? "") }
         if values.isEmpty { return nil }
         return values.count == 1 ? values[0] : .array(values)
     }
@@ -168,8 +168,8 @@ enum InvestmentsArea {
         let assetClass = singleQuery(request, "asset_class", &issues)
         if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         return ListOptions(
-            limit: JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 1000, fallback: 200),
-            offset: JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0),
+            limit: IntegralDouble.clamped(request.query("limit"), min: 1, max: 1000, fallback: 200),
+            offset: IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0),
             assetClass: assetClass.flatMap { $0.isEmpty ? nil : $0 },
             active: QueryInput.boolean(request.query("active"), default: true))
     }
@@ -184,8 +184,8 @@ enum InvestmentsArea {
         return TransactionsOptions(
             investmentId: id,
             type: type.flatMap { $0.isEmpty ? nil : $0 },
-            limit: JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 1000, fallback: 200),
-            offset: JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0))
+            limit: IntegralDouble.clamped(request.query("limit"), min: 1, max: 1000, fallback: 200),
+            offset: IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0))
     }
 
     /// `getBulkTransactions`: the route's query gate first (its zod issues answer before the
@@ -218,24 +218,24 @@ enum InvestmentsArea {
         if rawLimit == nil || rawLimit == "" {  // lint:allow string-literal-compare Node querystring's empty string, not a content comparison
             limit = nil
         } else {
-            limit = JavaScriptInteger.clamped(rawLimit, min: 1, max: 200_000, fallback: 1).intValue
+            limit = IntegralDouble.clamped(rawLimit, min: 1, max: 200_000, fallback: 1).intValue
         }
         return BulkOptions(
             investmentIds: distinct,
             type: type.flatMap { $0.isEmpty ? nil : $0 },
             perInvestmentLimit: Int(
-                JavaScriptInteger.clamped(
+                IntegralDouble.clamped(
                     request.query("per_investment_limit"), min: 1, max: 5000, fallback: 1000
                 ).value),
             limit: limit,
-            offset: JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0).intValue)
+            offset: IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0).intValue)
     }
 
     // MARK: - The parsed options
 
     struct ListOptions {
-        let limit: JavaScriptInteger
-        let offset: JavaScriptInteger
+        let limit: IntegralDouble
+        let offset: IntegralDouble
         let assetClass: String?
         let active: Bool
     }
@@ -243,8 +243,8 @@ enum InvestmentsArea {
     struct TransactionsOptions {
         let investmentId: InvestmentID
         let type: String?
-        let limit: JavaScriptInteger
-        let offset: JavaScriptInteger
+        let limit: IntegralDouble
+        let offset: IntegralDouble
     }
 
     struct BulkOptions {
@@ -325,10 +325,10 @@ enum InvestmentsArea {
                 .object([
                     "type": .string(try row.text("type")),
                     "income_recognition_role": .string(try row.text("income_recognition_role")),
-                    "total_amount": jsNumber(try row.text("total_amount")),
-                    "total_units": try row.optionalDoubleText("total_units").map(jsNumber) ?? .null,
-                    "total_fees": try row.optionalDoubleText("total_fees").map(jsNumber) ?? .null,
-                    "total_taxes": try row.optionalDoubleText("total_taxes").map(jsNumber) ?? .null,
+                    "total_amount": coercedNumber(try row.text("total_amount")),
+                    "total_units": try row.optionalDoubleText("total_units").map(coercedNumber) ?? .null,
+                    "total_fees": try row.optionalDoubleText("total_fees").map(coercedNumber) ?? .null,
+                    "total_taxes": try row.optionalDoubleText("total_taxes").map(coercedNumber) ?? .null,
                     "count": .int(Int(try row.text("count")) ?? 0),
                 ])
             }),
@@ -421,12 +421,12 @@ enum InvestmentsArea {
     // MARK: - Number emission
 
     /// `Number()` of a stored NUMERIC text: the same double the envelope then prints.
-    static func jsNumber(_ text: String) -> JSONValue {
-        JSValue.number(JavaScriptNumber.fromString(text)).envelopeValue
+    static func coercedNumber(_ text: String) -> JSONValue {
+        WireValue.number(NumberText.fromString(text)).envelopeValue
     }
 
-    static func jsNumber(_ value: Double) -> JSONValue {
-        JSValue.number(value).envelopeValue
+    static func coercedNumber(_ value: Double) -> JSONValue {
+        WireValue.number(value).envelopeValue
     }
 
     /// `mapInvestmentRow`: the four NUMERIC columns as `Number()` of the stored text (NULL stays
@@ -440,13 +440,13 @@ enum InvestmentsArea {
             "symbol": try row.optionalText("symbol").map(JSONValue.string) ?? .null,
             "asset_class": .string(try row.text("asset_class")),
             "currency": .string(try row.text("currency")),
-            "current_price": try row.optionalDoubleText("current_price").map(jsNumber) ?? .null,
-            "interest_rate": try row.optionalDoubleText("interest_rate").map(jsNumber) ?? .null,
+            "current_price": try row.optionalDoubleText("current_price").map(coercedNumber) ?? .null,
+            "interest_rate": try row.optionalDoubleText("interest_rate").map(coercedNumber) ?? .null,
             "maturity_date": try row.optionalText("maturity_date").map(JSONValue.string) ?? .null,
             "location": try row.optionalText("location").map(JSONValue.string) ?? .null,
             "municipality": try row.optionalText("municipality").map(JSONValue.string) ?? .null,
-            "cadastral_income": try row.optionalDoubleText("cadastral_income").map(jsNumber) ?? .null,
-            "municipality_tax_rate": try row.optionalDoubleText("municipality_tax_rate").map(jsNumber) ?? .null,
+            "cadastral_income": try row.optionalDoubleText("cadastral_income").map(coercedNumber) ?? .null,
+            "municipality_tax_rate": try row.optionalDoubleText("municipality_tax_rate").map(coercedNumber) ?? .null,
             "notes": try row.optionalText("notes").map(JSONValue.string) ?? .null,
             "is_active": .bool(try row.bool("is_active")),
             "price_provider": .string(try row.text("price_provider")),
@@ -479,7 +479,7 @@ private let providers: [(key: String, name: String, description: String)] = [
 extension SQLRow {
     /// A NUMERIC text column the emitted row converts with `Number()`: NULL stays NULL.
     func optionalDoubleText(_ column: String) throws -> Double? {
-        try optionalText(column).map { JavaScriptNumber.fromString($0) }
+        try optionalText(column).map { NumberText.fromString($0) }
     }
 
     /// An `INTEGER` column the emitted row shows as an optional JSON number.

@@ -84,7 +84,7 @@ public struct ResearchWatchlistView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: model.add.notice ?? model.notice, strings: strings) { id in
+            NoticeBanner(notice: model.add.notice ?? model.notice, strings: strings) { id in
                 model.add.clearNotice(id)
                 model.clearNotice(id)
             }
@@ -223,9 +223,7 @@ private struct ResearchWatchlistRow: View {
     }
     private func lookup() {
         guard let symbol = item.symbol else { return }
-        var components = URLComponents()
-        components.queryItems = [URLQueryItem(name: "symbol", value: symbol)]
-        shell.navigate(to: "/research/market?" + (components.percentEncodedQuery ?? ""))
+        shell.navigate(to: .researchMarketLookup(.init(symbol: symbol)))
     }
 }
 

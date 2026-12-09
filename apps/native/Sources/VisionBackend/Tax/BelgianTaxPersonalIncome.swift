@@ -15,9 +15,9 @@ struct BracketTax: Equatable, Sendable {
         BracketTax(b1: a.b1 + b.b1, b2: a.b2 + b.b2, b3: a.b3 + b.b3, b4: a.b4 + b.b4, total: a.total + b.total)
     }
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         .object(
-            JSObject([
+            WireObject([
                 ("b1", TaxJSON.number(b1)), ("b2", TaxJSON.number(b2)), ("b3", TaxJSON.number(b3)),
                 ("b4", TaxJSON.number(b4)), ("total", TaxJSON.number(total)),
             ]))
@@ -27,11 +27,11 @@ struct BracketTax: Equatable, Sendable {
 /// How the engine's results are written as JSON: `JSON.stringify` writes a non-finite number
 /// as `null`.
 enum TaxJSON {
-    static func number(_ value: Double) -> JSValue { value.isFinite ? .number(value) : .null }
+    static func number(_ value: Double) -> WireValue { value.isFinite ? .number(value) : .null }
 
     /// An object of the pairs that have a value: `JSON.stringify` leaves an `undefined` member out.
-    static func object(_ pairs: [(String, JSValue?)]) -> JSValue {
-        .object(JSObject(pairs.compactMap { key, value in value.map { (key, $0) } }))
+    static func object(_ pairs: [(String, WireValue?)]) -> WireValue {
+        .object(WireObject(pairs.compactMap { key, value in value.map { (key, $0) } }))
     }
 }
 
@@ -46,9 +46,9 @@ struct TaxReductionBreakdown: Equatable, Sendable {
     var serviceVouchers = 0.0
     var total = 0.0
 
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         .object(
-            JSObject([
+            WireObject([
                 ("pension", TaxJSON.number(pension)), ("lifeInsurance", TaxJSON.number(lifeInsurance)),
                 ("groupInsurance", TaxJSON.number(groupInsurance)), ("donations", TaxJSON.number(donations)),
                 ("childcare", TaxJSON.number(childcare)), ("domesticHelp", TaxJSON.number(domesticHelp)),

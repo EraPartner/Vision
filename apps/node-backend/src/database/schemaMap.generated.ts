@@ -366,6 +366,10 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
     timestamps: ["created_at", "updated_at"],
     updatedAt: true,
   },
+  recipient_pattern_reviews: {
+    booleans: ["needs_review"],
+    timestamps: ["checked_at"],
+  },
   recipients: {
     booleans: ["is_active"],
     timestamps: ["created_at", "updated_at"],

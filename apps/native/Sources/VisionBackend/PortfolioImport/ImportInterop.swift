@@ -80,26 +80,26 @@ enum ImportInterop {
     // MARK: Text
 
     /// `cellText(value)` of `services/cellText.ts`: `String(value ?? "")`.
-    static func cellText(_ value: JSValue?) -> String {
+    static func cellText(_ value: WireValue?) -> String {
         guard let value, value != .null else { return "" }
-        return value.javaScriptString
+        return value.wireString
     }
 
     /// `value.replace(/\s/g, " ").trim()`: how the adapters read a header name.
     static func headerName(_ text: String) -> String {
         var spaced = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars { spaced.append(JavaScriptWhitespace.contains(scalar) ? " " : scalar) }
-        return JavaScriptWhitespace.trim(String(spaced))
+        for scalar in text.unicodeScalars { spaced.append(TextWhitespace.contains(scalar) ? " " : scalar) }
+        return TextWhitespace.trim(String(spaced))
     }
 
     /// `normalizeIdentityText` of `services/importIdentity.ts`: NFKC, trimmed, whitespace
     /// runs collapsed to one space, upper case.
     static func normalizeIdentityText(_ text: String?) -> String {
-        let trimmed = JavaScriptWhitespace.trim((text ?? "").precomposedStringWithCompatibilityMapping)
+        let trimmed = TextWhitespace.trim((text ?? "").precomposedStringWithCompatibilityMapping)
         var collapsed = String.UnicodeScalarView()
         var inRun = false
         for scalar in trimmed.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 if !inRun { collapsed.append(" ") }
                 inRun = true
             } else {
@@ -118,12 +118,12 @@ enum ImportInterop {
 
     /// `toDecimal(value)` for a value read from stored JSON: a number, numeric text, or
     /// nullish (zero). `decimal.js` refuses anything else.
-    static func decimal(_ value: JSValue?) throws -> DecimalJS {
+    static func decimal(_ value: WireValue?) throws -> PrecisionDecimal {
         switch value {
         case nil, .null?: return .zero
-        case .string(let text)?: return try DecimalJS.from(text)
-        case .number(let number)?: return try DecimalJS(number)
-        case .bool?, .array?, .object?: throw DecimalJSError(input: cellText(value))
+        case .string(let text)?: return try PrecisionDecimal.from(text)
+        case .number(let number)?: return try PrecisionDecimal(number)
+        case .bool?, .array?, .object?: throw PrecisionDecimalError(input: cellText(value))
         }
     }
 

@@ -12,47 +12,47 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func text(_ units: [UInt16]) -> JSValue { .string(String(decoding: units, as: UTF16.self)) }
+    private static func text(_ units: [UInt16]) -> WireValue { .string(String(decoding: units, as: UTF16.self)) }
 
-    private static func bytes(_ value: JSValue?) -> [UInt8] {
+    private static func bytes(_ value: WireValue?) -> [UInt8] {
         Array(Data(base64Encoded: value?.stringValue ?? "") ?? Data())
     }
 
-    private static func number(_ value: Double) -> JSValue {
-        value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value))
+    private static func number(_ value: Double) -> WireValue {
+        value.isFinite ? .number(value) : .string(NumberText.text(value))
     }
 
-    private static func cell(_ cell: XLSXCell?) -> JSValue {
+    private static func cell(_ cell: XLSXCell?) -> WireValue {
         switch cell {
         case nil: return .null
         case .text(let text): return .string(text)
-        case .number(let raw): return .object(JSObject([("type", .string("number")), ("raw", .string(raw))]))
+        case .number(let raw): return .object(WireObject([("type", .string("number")), ("raw", .string(raw))]))
         case .boolean(let value): return .bool(value)
-        case .date(let time): return .object(JSObject([("date", number(time))]))
+        case .date(let time): return .object(WireObject([("date", number(time))]))
         }
     }
 
-    private static func items(_ value: JSValue?) -> [JSValue] {
+    private static func items(_ value: WireValue?) -> [WireValue] {
         if case .array(let items)? = value { return items }
         return []
     }
 
-    private static func grid(_ rows: [[XLSXCell?]]) -> JSValue { .array(rows.map { .array($0.map(cell)) }) }
+    private static func grid(_ rows: [[XLSXCell?]]) -> WireValue { .array(rows.map { .array($0.map(cell)) }) }
 
-    private static func failure(_ kind: String, _ message: String? = nil) -> JSValue {
-        .object(JSObject([("error", .string(kind))] + (message.map { [("message", .string($0))] } ?? [])))
+    private static func failure(_ kind: String, _ message: String? = nil) -> WireValue {
+        .object(WireObject([("error", .string(kind))] + (message.map { [("message", .string($0))] } ?? [])))
     }
 
-    static func evaluate(_ op: [JSValue], recorded: JSValue?) throws -> JSValue {
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
+    static func evaluate(_ op: [WireValue], recorded: WireValue?) throws -> WireValue {
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         do {
             switch name {
             case "xml":
-                var events: [JSValue] = []
+                var events: [WireValue] = []
                 var handlers = XLSXMarkup.Handlers()
                 handlers.open = { tag, attributes in
-                    let entries = attributes.names.map { JSValue.array([text($0), text(attributes[units: $0] ?? [])]) }
+                    let entries = attributes.names.map { WireValue.array([text($0), text(attributes[units: $0] ?? [])]) }
                     events.append(.array([.string("open"), text(tag), .array(entries)]))
                 }
                 handlers.close = { tag in events.append(.array([.string("close"), text(tag)])) }
@@ -60,18 +60,18 @@ import Testing
                 do {
                     try XLSXMarkup.parse(Array((at(1)?.stringValue ?? "").utf16), handlers)
                 } catch is XLSXMarkup.Failure {
-                    return .object(JSObject([("error", .string("invalid")), ("events", .array(events))]))
+                    return .object(WireObject([("error", .string("invalid")), ("events", .array(events))]))
                 }
-                return .object(JSObject([("events", .array(events))]))
+                return .object(WireObject([("events", .array(events))]))
             case "dateFormat": return .bool(XLSXWorkbook.isDateFormat(Array((at(1)?.stringValue ?? "").utf16)))
             case "serial":
-                let serial = at(1).map { $0.stringValue.map(JavaScriptNumber.fromString) ?? $0.javaScriptNumber } ?? .nan
+                let serial = at(1).map { $0.stringValue.map(NumberText.fromString) ?? $0.wireNumber } ?? .nan
                 return number(XLSXWorkbook.serialTime(serial, epoch1904: at(2) == .bool(true)))
             case "sheets":
                 guard let sheets = try? XLSXWorkbook.read(bytes(at(1)), trim: at(2) != .bool(false)) else {
                     return failure("unreadable")
                 }
-                return .array(sheets.map { .object(JSObject([("sheet", .string($0.name)), ("data", grid($0.rows))])) })
+                return .array(sheets.map { .object(WireObject([("sheet", .string($0.name)), ("data", grid($0.rows))])) })
             case "bounded":
                 try PortfolioUpload.assertBounded(bytes(at(1)))
                 return .bool(true)
@@ -80,7 +80,7 @@ import Testing
                 return .array(
                     read.sheets.map {
                         .object(
-                            JSObject([
+                            WireObject([
                                 ("sheet", .string($0.name)), ("sourceFileHash", .string(read.sourceFileHash)),
                                 ("data", grid($0.rows)),
                             ]))
@@ -111,14 +111,14 @@ import Testing
                         sourceFileHash: sheet?["sourceFileHash"]?.stringValue ?? "",
                         sourceFormat: sheet?["sourceFormat"]?.stringValue ?? "")
                 }
-                var result: JSValue
+                var result: WireValue
                 do {
                     result = try IbkrFundingHistory.parse(sheets).jsonValue
                 } catch let error as StatementImportError {
                     guard case .validation(let message) = error else { throw error }
                     result = failure("validation", message)
                 }
-                return .object(JSObject([("sheets", .array(wire)), ("result", result)]))
+                return .object(WireObject([("sheets", .array(wire)), ("result", result)]))
             default: throw UnknownOperation(name: name)
             }
         } catch let error as StatementImportError {

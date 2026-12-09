@@ -14,23 +14,23 @@ import Testing
     private struct UnknownOperation: Error { let name: String }
 
     /// A number as the recorder keeps it: NaN and the infinities by name.
-    private static func number(_ value: Double) -> JSValue {
-        value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value))
+    private static func number(_ value: Double) -> WireValue {
+        value.isFinite ? .number(value) : .string(NumberText.text(value))
     }
 
-    private static func day(_ value: Int?) -> JSValue { value.map { .number(Double($0)) } ?? .null }
+    private static func day(_ value: Int?) -> WireValue { value.map { .number(Double($0)) } ?? .null }
 
-    private static func bytes(_ value: JSValue?) -> [UInt8] {
+    private static func bytes(_ value: WireValue?) -> [UInt8] {
         Array(Data(base64Encoded: value?.stringValue ?? "") ?? Data())
     }
 
-    private static func config(_ wire: JSObject) -> CustomBankParserConfig {
+    private static func config(_ wire: WireObject) -> CustomBankParserConfig {
         let mapping = wire["column_mapping"]?.objectValue
         func column(_ key: String) -> String? { mapping?[key]?.stringValue }
         return CustomBankParserConfig(
             bankName: wire["bank_name"]?.stringValue, accountType: wire["account_type"]?.stringValue,
             dateFormat: wire["date_format"]?.stringValue, separator: wire["separator"]?.stringValue,
-            skipRows: wire["skip_rows"].map { Int($0.javaScriptNumber) } ?? 0, encoding: wire["encoding"]?.stringValue,
+            skipRows: wire["skip_rows"].map { Int($0.wireNumber) } ?? 0, encoding: wire["encoding"]?.stringValue,
             numberFormat: wire["number_format"],
             columns: .init(
                 date: column("date") ?? "", recipient: column("recipient") ?? "", amount: column("amount") ?? "",
@@ -38,10 +38,10 @@ import Testing
                 sourceReference: column("source_id")))
     }
 
-    private static func options(_ wire: JSObject?) -> CSVParse.Options {
+    private static func options(_ wire: WireObject?) -> CSVParse.Options {
         var options = CSVParse.Options()
         if let delimiter = wire?["delimiter"]?.stringValue { options.delimiter = delimiter }
-        if let line = wire?["from_line"] { options.fromLine = Int(line.javaScriptNumber) }
+        if let line = wire?["from_line"] { options.fromLine = Int(line.wireNumber) }
         options.skipEmptyLines = wire?["skip_empty_lines"] == .bool(true)
         options.relaxColumnCount = wire?["relax_column_count"] == .bool(true)
         options.relaxQuotes = wire?["relax_quotes"] == .bool(true)
@@ -51,12 +51,12 @@ import Testing
         return options
     }
 
-    private static func failure(_ kind: String, _ pairs: (String, JSValue)...) -> JSValue {
-        .object(JSObject([("error", .string(kind))] + pairs))
+    private static func failure(_ kind: String, _ pairs: (String, WireValue)...) -> WireValue {
+        .object(WireObject([("error", .string(kind))] + pairs))
     }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         let text = at(1)?.stringValue ?? ""
         do {
@@ -65,14 +65,14 @@ import Testing
                 if let wire = at(3)?.objectValue {
                     return try BankAdapters.parse(custom: config(wire), bytes(at(2))).jsonValue
                 }
-                if JavaScriptCase.lowercased(text) == "generic" {
+                if UnicodeCase.lowercased(text) == "generic" {
                     return failure("failed", ("message", .string("Generic adapter requires a customConfig")))
                 }
                 guard let bank = BankAdapters.bank(named: text) else { throw UnknownOperation(name: text) }
                 return try BankAdapters.parse(bank, bytes(at(2))).jsonValue
             case "detect":
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("first", BankAdapters.detect(text).map { .string($0.rawValue) } ?? .null),
                         ("all", .array(BankAdapters.detectAll(text).map { .string($0.rawValue) })),
                     ]))
@@ -84,32 +84,32 @@ import Testing
                 let output = try BankImportText.records(text, options(wire))
                 let named = wire?["columns"] == .bool(true)
                 return .object(
-                    JSObject([
+                    WireObject([
                         (
                             "records",
                             .array(
                                 output.records.map { record in
-                                    let value: JSValue =
+                                    let value: WireValue =
                                         named
-                                        ? .object(JSObject(record.fields.map { ($0.key, .string($0.value)) }))
-                                        : .array(record.cells.map(JSValue.string))
+                                        ? .object(WireObject(record.fields.map { ($0.key, .string($0.value)) }))
+                                        : .array(record.cells.map(WireValue.string))
                                     return .object(
-                                        JSObject([("record", value), ("raw", .string(BankImportText.rawData(record)))]))
+                                        WireObject([("record", value), ("raw", .string(BankImportText.rawData(record)))]))
                                 })
                         ), ("skipped", .number(Double(output.skipped))),
                     ]))
             case "decode":
                 return .string(BankImportText.decode(bytes(at(1)), try BankImportText.encoding(at(2)?.stringValue)))
-            case "lines": return .array(BankImportText.lines(text).map(JSValue.string))
+            case "lines": return .array(BankImportText.lines(text).map(WireValue.string))
             case "decimal": return number(BankImportText.decimal(text))
             case "commaDecimal": return number(BankImportText.commaDecimal(text))
             case "amount": return number(BankImportText.amount(text))
             case "customAmount":
                 return number(
                     try BankImportText.customAmount(
-                        text, try BankImportText.numberFormat(at(2)), rowNumber: at(3).map { Int($0.javaScriptNumber) },
+                        text, try BankImportText.numberFormat(at(2)), rowNumber: at(3).map { Int($0.wireNumber) },
                         column: at(4)?.stringValue))
-            case "currency": return BankImportText.isoCurrency(text).map(JSValue.string) ?? .null
+            case "currency": return BankImportText.isoCurrency(text).map(WireValue.string) ?? .null
             case "dayMonthYear": return day(BankImportText.dayMonthYear(text))
             case "flexibleDay": return day(BankImportText.flexibleDay(text))
             case "formatDay": return day(BankImportText.day(text, format: at(2)?.stringValue ?? ""))

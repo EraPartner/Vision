@@ -13,23 +13,23 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func number(_ value: Double) -> JSValue {
-        value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value))
+    private static func number(_ value: Double) -> WireValue {
+        value.isFinite ? .number(value) : .string(NumberText.text(value))
     }
 
-    private static func points(_ points: [PricePoint]) -> JSValue { .array(points.map(\.jsonValue)) }
+    private static func points(_ points: [PricePoint]) -> WireValue { .array(points.map(\.jsonValue)) }
 
     /// Points as a call passes them where the TypeScript takes `PricePoint[]`.
-    private static func given(_ value: JSValue?) -> [PricePoint] {
+    private static func given(_ value: WireValue?) -> [PricePoint] {
         guard case .array(let items)? = value else { return [] }
         return items.map {
             PricePoint(
-                timestampMs: $0.objectValue?["timestampMs"]?.javaScriptNumber ?? .nan,
-                price: $0.objectValue?["price"]?.javaScriptNumber ?? .nan)
+                timestampMs: $0.objectValue?["timestampMs"]?.wireNumber ?? .nan,
+                price: $0.objectValue?["price"]?.wireNumber ?? .nan)
         }
     }
 
-    private static func settings(_ value: JSValue?) -> PriceProviders.Settings {
+    private static func settings(_ value: WireValue?) -> PriceProviders.Settings {
         let wire = value?.objectValue
         func text(_ key: String) -> String? { wire?[key]?.stringValue }
         return PriceProviders.Settings(
@@ -40,16 +40,16 @@ import Testing
             historyPricePath: text("price_provider_history_price_path"))
     }
 
-    private static func quotes(_ quotes: [(symbol: String, quote: PriceProviders.Quote)]) -> JSValue {
-        .object(JSObject(quotes.map { ($0.symbol, $0.quote.jsonValue) }))
+    private static func quotes(_ quotes: [(symbol: String, quote: PriceProviders.Quote)]) -> WireValue {
+        .object(WireObject(quotes.map { ($0.symbol, $0.quote.jsonValue) }))
     }
 
-    private static let outOfRange = JSValue.object(JSObject([("error", .string("range"))]))
+    private static let outOfRange = WireValue.object(WireObject([("error", .string("range"))]))
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         // A recorded `null` stands for an absent argument.
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
-        func raw(_ index: Int) -> JSValue? { op.count > index ? op[index] : nil }
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
+        func raw(_ index: Int) -> WireValue? { op.count > index ? op[index] : nil }
         let name = op.first?.stringValue ?? ""
         do {
             switch name {
@@ -57,22 +57,22 @@ import Testing
             case "filter": return points(PriceHistory.filter(given(at(1)), from: at(2), to: at(3)))
             case "refresh": return .bool(try PriceHistory.needsRefresh(raw(1), from: at(2), to: at(3)))
             case "changed": return .number(Double(PriceHistory.changedPrices(raw(1), raw(2))))
-            case "number": return PriceHistory.number(raw(1)).map(JSValue.number) ?? .null
+            case "number": return PriceHistory.number(raw(1)).map(WireValue.number) ?? .null
             case "valid": return .bool(PriceHistory.isValid(PriceHistory.number(raw(1))))
-            case "dateOnly": return try PriceHistory.dateOnly(raw(1)?.javaScriptNumber ?? .nan).map(JSValue.string) ?? .null
+            case "dateOnly": return try PriceHistory.dateOnly(raw(1)?.wireNumber ?? .nan).map(WireValue.string) ?? .null
             case "noon": return number(PriceHistory.noon(at(1)?.stringValue ?? ""))
             case "yahooSymbol": return .string(PriceProviders.yahooSymbol(settings(at(1))))
             case "customHistory":
                 let config = PriceProviders.customHistory(settings(at(1)))
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("historyUrl", .string(config.historyURL)), ("historyPath", .string(config.historyPath)),
                         ("timestampPath", .string(config.timestampPath)), ("pricePath", .string(config.pricePath)),
                     ]))
             case "kinesis":
                 let config = PriceProviders.kinesis(settings(at(1)))
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("symbol", .string(config.symbol)), ("timeframe", .number(config.timeframe)),
                         ("fromDate", .string(config.fromDate)), ("needsUsdToEur", .bool(config.needsUsdToEur)),
                     ]))
@@ -88,12 +88,12 @@ import Testing
             case "spikes": return points(PriceProviders.sanitizingKinesisSpikes(given(at(1))))
             case "trendline": return points(PriceProviders.kinesisTrendline(raw(1)))
             case "priceAt":
-                return PriceProviders.price(in: given(at(1)), at: raw(2)?.javaScriptNumber ?? .nan).map(JSValue.number) ?? .null
+                return PriceProviders.price(in: given(at(1)), at: raw(2)?.wireNumber ?? .nan).map(WireValue.number) ?? .null
             case "binance":
-                let ids: [String?] = (at(2).flatMap { value -> [JSValue]? in if case .array(let items) = value { return items } else { return nil } } ?? []).map(\.stringValue)
+                let ids: [String?] = (at(2).flatMap { value -> [WireValue]? in if case .array(let items) = value { return items } else { return nil } } ?? []).map(\.stringValue)
                 return quotes(PriceProviders.binanceQuotes(raw(1), ids: ids))
             case "yahoo":
-                let ids: [String?] = (at(2).flatMap { value -> [JSValue]? in if case .array(let items) = value { return items } else { return nil } } ?? []).map(\.stringValue)
+                let ids: [String?] = (at(2).flatMap { value -> [WireValue]? in if case .array(let items) = value { return items } else { return nil } } ?? []).map(\.stringValue)
                 let batch = PriceProviders.yahooQuotes(raw(1), ids: ids)
                 var found = batch.quotes
                 for symbol in batch.unresolved {
@@ -106,12 +106,12 @@ import Testing
                 let investment = at(1)?.objectValue
                 let config = PriceProviders.kinesis(settings(at(1)))
                 guard !config.symbol.isEmpty, let price = PriceProviders.kinesisLatest(raw(2), symbol: config.symbol) else {
-                    return .object(JSObject())
+                    return .object(WireObject())
                 }
                 let stored = investment?["currency"]?.stringValue ?? ""
-                let currency = stored.isEmpty ? "EUR" : JavaScriptCase.uppercased(stored)
-                let id = JavaScriptNumber.text(investment?["id"]?.javaScriptNumber ?? .nan)
-                return .object(JSObject([(id, PriceProviders.Quote(price: price, currency: currency, source: .live).jsonValue)]))
+                let currency = stored.isEmpty ? "EUR" : UnicodeCase.uppercased(stored)
+                let id = NumberText.text(investment?["id"]?.wireNumber ?? .nan)
+                return .object(WireObject([(id, PriceProviders.Quote(price: price, currency: currency, source: .live).jsonValue)]))
             default: throw UnknownOperation(name: name)
             }
         } catch is PriceHistory.OutOfRange {

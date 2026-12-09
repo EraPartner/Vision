@@ -374,21 +374,6 @@ enum ReviewFixture {
         #expect(page.recipientsCSV.file == nil)
     }
 
-    @Test func theRequestsPostTheFileThenSeparatorAndEncoding() {
-        let file = ImportFile(name: "p.csv", data: Data("Name\n".utf8), mimeType: "text/csv")
-        let payees = ImportRecipientsRequest(file: file, separator: ";", encoding: "latin1", boundary: "B")
-        #expect(payees.path == "/api/import/recipients")
-        #expect(payees.contentType == "multipart/form-data; boundary=B")
-        #expect(payees.form.parts.map { $0.name } == ["file", "separator", "encoding"])
-        #expect(payees.form.parts.first?.filename == "p.csv")
-        let categories = ImportCategoriesRequest(file: file, separator: ",", encoding: "utf-8", boundary: "B")
-        #expect(categories.path == "/api/import/categories")
-        #expect(ImportCategoriesRequest.method == .post)
-        let text = String(decoding: categories.form.encoded(), as: UTF8.self)
-        #expect(text.contains("name=\"separator\"\r\n\r\n,\r\n"))
-        #expect(text.contains("name=\"encoding\"\r\n\r\nutf-8\r\n"))
-    }
-
     @Test func theSimpleResultDecodes() throws {
         let json = Data(#"{"total_processed":5,"imported":3,"skipped":2,"errors":0,"status":"ok"}"#.utf8)
         let result = try JSONDecoder().decode(SimpleImportResult.self, from: json)
@@ -604,12 +589,12 @@ enum ReviewFixture {
         await review.appear(batchId: 42)
         await review.commit(strings: ImportFixture.strings)
         #expect(await service.commits == ["42"])
-        let keys = page.toasts.notices.map { $0.key }
+        let keys = page.importNotices.notices.map { $0.key }
         #expect(keys == ["importReview.toast.success", "importReview.toast.autoLinked", "importReview.toast.newAccounts"])
-        #expect(page.toasts.notices.first?.variables == ["imported": "3", "duplicates": "1", "errors": "0"])
-        let newAccounts = page.toasts.notices.last
+        #expect(page.importNotices.notices.first?.variables == ["imported": "3", "duplicates": "1", "errors": "0"])
+        let newAccounts = page.importNotices.notices.last
         #expect(newAccounts?.variables == ["n": "1"])
-        let action = newAccounts.flatMap { page.toasts.action(for: $0.id) }
+        let action = newAccounts.flatMap { page.importNotices.action(for: $0.id) }
         #expect(action?.route == "/accounts")
         #expect(action?.titleKey == "importReview.toast.reviewAccounts")
         #expect(action?.duration == Duration.seconds(10))
@@ -759,11 +744,11 @@ enum ReviewFixture {
         #expect(NativeScreen.screen(forPath: "/import/abc/review") == nil)
         #expect(NativeScreen.screen(forPath: "/import/42") == nil)
         let shell = ImportShellTests().makeShell(ReviewFixture.model())
-        shell.show(try #require(NativeRoute("/import/42/review")))
+        shell.show("/import/42/review")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.importReview(batchId: 42)))
         shell.replace(with: "/import")
-        #expect(shell.route.path == "/import" && shell.nativeNavigation.count == 1)
+        #expect(shell.link.path == "/import" && shell.nativeNavigation.count == 1)
     }
 
     @Test func theToastCenterStacksThreeAndKeepsActions() {

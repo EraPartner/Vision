@@ -549,7 +549,7 @@ struct InsightTimelineChart: View {
 struct HomeCategoryChart: View {
     let slices: [HomeCategorySlice]
     let strings: any Localizing
-    let navigate: (String) -> Void
+    let navigate: (Destination) -> Void
     @State private var selectedCount: Int?
     @State private var selectedId: String?  // lint:allow raw-id view selection key of chart series, not an API entity
     @FocusState private var focused: Bool
@@ -562,7 +562,7 @@ struct HomeCategoryChart: View {
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         if press.key == .return {
             guard let selected else { return .ignored }
-            navigate(selected.route.string)
+            navigate(selected.destination)
             return .handled
         }
         if press.key == .escape {
@@ -638,7 +638,7 @@ struct HomeCategoryChart: View {
                             .gesture(
                                 SpatialTapGesture().onEnded { tap in
                                     if let slice = slice(at: tap.location, proxy: proxy, geometry: geometry) {
-                                        navigate(slice.route.string)
+                                        navigate(slice.destination)
                                     }
                                 })
                     }
@@ -666,7 +666,7 @@ struct HomeCategoryChart: View {
                 }
                 .accessibilityActions {
                     ForEach(slices) { slice in
-                        Button(slice.name) { navigate(slice.route.string) }
+                        Button(slice.name) { navigate(slice.destination) }
                     }
                 }
                 ChartLegendRow(

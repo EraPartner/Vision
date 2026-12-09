@@ -441,7 +441,7 @@ struct TransactionsTableCard: View {
         }
     }
 
-    /// `maxHeight` the Transactions page gives its `VirtualDataTable`.
+    /// `maxHeight` the Transactions screen gives its `VirtualDataTable`.
     static let bodyMaxHeight: CGFloat = 720
 
     @ViewBuilder
@@ -463,7 +463,7 @@ struct TransactionsTableCard: View {
                 symbol: "tray", title: strings.t(.txPageEmpty), description: strings.t(.transactionsNoTransactions)
             ) {
                 Button(strings.t(.txPageImportLink)) {
-                    shell.navigate(to: "/import")
+                    shell.navigate(to: .importExport)
                 }
                 .buttonStyle(.visionOutline)
             }

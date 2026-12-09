@@ -213,9 +213,9 @@ public final class TransactionAttachmentsModel {
     /// The attachment the Delete attachment alert asks about.
     public private(set) var pendingDelete: OpenAPI.Attachment?
     public private(set) var deletingId: AttachmentID?
-    /// `txPage.deleteAttachmentError` with the reason, for the page's toast.
+    /// `txPage.deleteAttachmentError` with the reason, for the screen's notice.
     public private(set) var deleteError: APIError?
-    /// `txPage.downloadAttachmentError` with the reason, for the page's toast (#342).
+    /// `txPage.downloadAttachmentError` with the reason, for the screen's notice (#342).
     public private(set) var downloadError: APIError?
     /// The attachment whose bytes are being fetched; React's `downloading` state.
     public private(set) var downloadingId: AttachmentID?
@@ -327,7 +327,7 @@ public final class TransactionAttachmentsModel {
 
     /// Download: the file's bytes, saved where the Save panel says under its own name. A
     /// second tap while one runs is ignored (#342 `downloading`); a failure is reported
-    /// through `downloadError` for the toast.
+    /// through `downloadError` for the notice.
     public func download(_ attachment: OpenAPI.Attachment) async {
         guard downloadingId == nil else { return }
         downloadingId = attachment.id
@@ -342,7 +342,7 @@ public final class TransactionAttachmentsModel {
         }
     }
 
-    /// The page showed the download failure.
+    /// The screen showed the download failure.
     public func clearDownloadError() {
         downloadError = nil
     }
@@ -363,7 +363,7 @@ public final class TransactionAttachmentsModel {
     }
 
     /// The alert's Delete: the file goes, then the list refetches; a failure is reported
-    /// through `deleteError` for the toast.
+    /// through `deleteError` for the notice.
     public func confirmDelete() async {
         guard let attachment = pendingDelete else { return }
         pendingDelete = nil
@@ -380,7 +380,7 @@ public final class TransactionAttachmentsModel {
         }
     }
 
-    /// The page showed the delete failure.
+    /// The screen showed the delete failure.
     public func clearDeleteError() {
         deleteError = nil
     }

@@ -934,15 +934,12 @@ enum PlannedFixture {
 
 @MainActor
 @Suite struct PlannedRouteTests {
-    @Test func showAllRoundTripsThroughTheRoute() throws {
-        let route = try #require(NativeRoute("/planned?show_all=true"))
-        #expect(route.path == "/planned")
-        #expect(PlannedPaymentsRoute.showAll(in: route))
-        #expect(NativeScreen.screen(forPath: route.path) == .plannedPayments)
-        #expect(!PlannedPaymentsRoute.showAll(in: try #require(NativeRoute("/planned?show_all=1"))))
-        #expect(!PlannedPaymentsRoute.showAll(in: try #require(NativeRoute("/planned"))))
-        #expect(PlannedPaymentsRoute.showAllValue(true) == "true")
-        #expect(PlannedPaymentsRoute.showAllValue(false) == nil)
+    @Test func showAllRoundTripsThroughTheLink() throws {
+        #expect(DestinationURL.decode("/planned?show_all=true")?.destination == .plannedPayments(showAll: true))
+        #expect(DestinationURL.decode("/planned?show_all=1")?.destination == .plannedPayments(showAll: false))
+        #expect(DestinationURL.decode("/planned")?.destination == .plannedPayments(showAll: false))
+        #expect(DestinationURL.encode(.plannedPayments(showAll: true)) == "/planned?show_all=true")
+        #expect(DestinationURL.encode(.plannedPayments(showAll: false)) == "/planned")
     }
 
     func makeShell(settings: NativeAppSettings) -> NativeShellModel {
@@ -958,29 +955,31 @@ enum PlannedFixture {
 
     @Test func plannedIsNativeWithoutAdminModeOnceSettingsLoad() async throws {
         let shell = makeShell(settings: NativeAppSettings(adminMode: false))
-        shell.show(try #require(NativeRoute("/planned?show_all=true")))
+        shell.show("/planned?show_all=true")
         #expect(shell.detail == .loading)
         await shell.settingsSettled()
         #expect(shell.detail == .native(.plannedPayments))
         // Without admin mode an admin route goes home instead.
-        shell.show(try #require(NativeRoute("/admin/exchange-rates")))
+        shell.show("/admin/exchange-rates")
         await shell.settingsSettled()
-        #expect(shell.route == .home)
-        shell.show(try #require(NativeRoute("/planned")))
+        #expect(shell.link == "/")
+        shell.show("/planned")
         #expect(shell.detail == .native(.plannedPayments))
     }
 
     @Test func theViewMenuReplacesTheRoute() async throws {
         let shell = makeShell(settings: NativeAppSettings(adminMode: true))
-        shell.show(try #require(NativeRoute("/planned")))
+        shell.show("/planned")
         await shell.settingsSettled()
-        shell.replaceQuery(PlannedPaymentsRoute.showAllParameter, with: PlannedPaymentsRoute.showAllValue(true))
-        #expect(shell.route.string == "/planned?show_all=true")
-        #expect(PlannedPaymentsRoute.showAll(in: shell.route))
-        #expect(shell.nativeNavigationLocation.raw == "/planned?show_all=true")
-        shell.replaceQuery(PlannedPaymentsRoute.showAllParameter, with: PlannedPaymentsRoute.showAllValue(false))
-        #expect(shell.route.string == "/planned")
-        #expect(shell.nativeNavigationLocation.raw == "/planned")
+        let entries = shell.nativeNavigation.count
+        shell.replace(with: .plannedPayments(showAll: true))
+        #expect(shell.link.string == "/planned?show_all=true")
+        #expect(shell.destination == .plannedPayments(showAll: true))
+        #expect(shell.link == "/planned?show_all=true")
+        shell.replace(with: .plannedPayments(showAll: false))
+        #expect(shell.nativeNavigation.count == entries)
+        #expect(shell.link.string == "/planned")
+        #expect(shell.link == "/planned")
         #expect(shell.detail == .native(.plannedPayments))
     }
 }

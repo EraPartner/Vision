@@ -20,7 +20,7 @@ public struct AccountsView: View {
     private var settings: NativeAppSettings { shell.settings }
 
     static var symbol: String {
-        NavigationRegistry.matchItem(path: AccountsRoutes.path)?.symbol ?? "building.columns"
+        NavigationRegistry.matchItem(path: AccountsHub.path)?.symbol ?? "building.columns"
     }
 
     public var body: some View {
@@ -38,7 +38,7 @@ public struct AccountsView: View {
         .task { await model.appear(.hub) }
         .onDisappear { model.disappear(.hub) }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings, actionTitle: nil, duration: AccountsModel.noticeDuration,
                 action: {}, clear: { model.clearNotice($0) }, bindsUndoShortcut: false)
         }

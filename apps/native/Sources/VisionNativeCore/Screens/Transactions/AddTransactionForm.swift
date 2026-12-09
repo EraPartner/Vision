@@ -281,7 +281,7 @@ public final class AddTransactionModel {
     }
 
     /// `createAddTransactionSchema`: each field's message key. The transfer's same-account
-    /// check runs once every other field passes, as Zod skips refinements while the base
+    /// check runs once every other field passes, as ValidationSchema skips refinements while the base
     /// shape has issues.
     public func errors(format: NumberFormat) -> [AddTransactionField: String] {
         var errors: [AddTransactionField: String] = [:]

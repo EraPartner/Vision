@@ -26,7 +26,7 @@ struct NetworkPolicyFetcherTests {
         #expect(NetworkPolicy.from(appSettings: .array([.bool(true)])) == .defaults)
         let policy = NetworkPolicy.from(
             appSettings: .object(
-                JSObject([
+                WireObject([
                     ("offlineMode", .bool(true)), ("networkExchangeRates", .bool(false)),
                     ("networkInflation", .string("no")), ("priceRefresh", .string("weekly")),
                     ("aiLocalOnly", .bool(true)),

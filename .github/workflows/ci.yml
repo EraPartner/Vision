@@ -24,6 +24,10 @@ on:
     # No ready_for_review: every job also runs on drafts, so marking a PR
     # ready does not need a second full run.
     types: [opened, synchronize, reopened]
+  # A manual run on a branch, for when a PR run cannot be retried (a startup
+  # failure). It has no commit range, so `scripts/ci-classify.ts` fails safe to
+  # the full pipeline and the Swift jobs; its checks attach to the branch head.
+  workflow_dispatch:
 
 permissions: {}
 

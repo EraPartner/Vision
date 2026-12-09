@@ -31,7 +31,7 @@ enum ResearchDossiersArea {
 
     /// `date`: the pattern issue first, the calendar-day refine after it (both fire for a
     /// wrong day, as both checks continue).
-    static let dateSchema = Zod.checked(
+    static let dateSchema = ValidationSchema.checked(
         .string,
         [
             .format("Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/") { text in
@@ -39,27 +39,27 @@ enum ResearchDossiersArea {
             },
             .refine("Invalid calendar date") { value in
                 guard let text = value?.stringValue else { return true }
-                return Zod.isISODate(text)
+                return ValidationSchema.isISODate(text)
             },
         ])
 
     /// `nonempty(max)`: `z.string().trim().min(1).max(max)`, the bounds on the trimmed text.
-    static func nonempty(_ max: Int) -> Zod {
+    static func nonempty(_ max: Int) -> ValidationSchema {
         .checked(
             .transform(.string) { value, _ in
                 guard let text = value?.stringValue else { return value }
-                return .string(JavaScriptWhitespace.trim(text))
+                return .string(TextWhitespace.trim(text))
             },
             [.minLength(1), .maxLength(max)])
     }
 
     /// `optionalText(max)`: `z.string().max(max).default("")`.
-    static func optionalText(_ max: Int) -> Zod {
-        Zod.string(max: max).defaulted(.string(""))
+    static func optionalText(_ max: Int) -> ValidationSchema {
+        ValidationSchema.string(max: max).defaulted(.string(""))
     }
 
     /// `z.uuid()`: the hex-and-dashes shape, either case.
-    static let uuid = Zod.checked(
+    static let uuid = ValidationSchema.checked(
         .string,
         [.format("Invalid UUID") { text in
             let bytes = Array(text.utf8)
@@ -76,36 +76,36 @@ enum ResearchDossiersArea {
         }])
 
     /// `z.number().int().positive()`.
-    static let positiveInt = Zod.checked(
+    static let positiveInt = ValidationSchema.checked(
         .number,
         [
             .int,
-            ZodCheck(when: nil) { value in
+            ValidationCheck(when: nil) { value in
                 guard let number = Self.number(value), number <= 0 else { return [] }
-                return [ZodIssue(message: "Too small: expected number to be >0", continues: true)]
+                return [ValidationIssue(message: "Too small: expected number to be >0", continues: true)]
             },
         ])
 
     /// `z.iso.datetime({ offset: true })`: `YYYY-MM-DDTHH:MM[:SS[.f*]]` with a `Z` or an
     /// `±HH:MM` offset.
-    static let datetime = Zod.checked(
+    static let datetime = ValidationSchema.checked(
         .string,
         [.format("Invalid ISO datetime") { text in
             Self.isOffsetDatetime(text)
         }])
 
     /// `sourceSchema`'s shape.
-    static let sourceShape: [(String, Zod)] = [
+    static let sourceShape: [(String, ValidationSchema)] = [
         ("title", nonempty(500)),
         ("reference", nonempty(2000)),
-        ("sourceDate", Zod.nullableOf(dateSchema).defaulted(.null)),
-        ("accessedAt", Zod.nullableOf(datetime).defaulted(.null)),
+        ("sourceDate", ValidationSchema.nullableOf(dateSchema).defaulted(.null)),
+        ("accessedAt", ValidationSchema.nullableOf(datetime).defaulted(.null)),
         ("documentId", uuid.optional),
         ("documentVersion", positiveInt.optional),
-        ("passageOrdinal", Zod.checked(.number, [.int, .min(0)]).optional),
+        ("passageOrdinal", ValidationSchema.checked(.number, [.int, .min(0)]).optional),
         (
             "contentSha256",
-            Zod.checked(
+            ValidationSchema.checked(
                 .string,
                 [.format("Invalid string: must match pattern /^[0-9a-f]{64}$/") { text in
                     let bytes = Array(text.utf8)
@@ -117,20 +117,20 @@ enum ResearchDossiersArea {
     ]
 
     /// `sourceSchema`: the strict source object with its document-metadata rule.
-    static let sourceSchema = Zod.strictObject(sourceShape)
+    static let sourceSchema = ValidationSchema.strictObject(sourceShape)
         .check(.superRefine { value in
             guard let object = value?.objectValue else { return [] }
             let metadata = object["documentVersion"] != nil || object["passageOrdinal"] != nil
                 || object["contentSha256"] != nil
             let hasDocument = object["documentId"]?.stringValue?.isEmpty == false
             if metadata && !hasDocument {
-                return [ZodIssue(message: "Document metadata requires documentId")]
+                return [ValidationIssue(message: "Document metadata requires documentId")]
             }
             return []
         })
 
     /// `evidenceSchema`.
-    static let evidenceSchema = Zod.strictObject([
+    static let evidenceSchema = ValidationSchema.strictObject([
         ("id", uuid.optional),
         ("stance", .errored(.enumeration(stances), enumMessage(stances))),
         ("origin", .errored(.enumeration(origins), enumMessage(origins))),
@@ -140,30 +140,30 @@ enum ResearchDossiersArea {
     ])
 
     /// The link id lists: positive integers, and trimmed non-empty texts for the analyses.
-    static let idList = Zod.array(positiveInt, max: listIdMax)
-    static let analysisList = Zod.array(nonempty(100), max: listIdMax)
+    static let idList = ValidationSchema.array(positiveInt, max: listIdMax)
+    static let analysisList = ValidationSchema.array(nonempty(100), max: listIdMax)
 
     /// `dossierContentSchema`'s shape, in the schema's field order.
-    static let contentShape: [(String, Zod)] = [
+    static let contentShape: [(String, ValidationSchema)] = [
         ("title", nonempty(300)),
         ("workspace", .errored(.enumeration(workspaces), enumMessage(workspaces))),
         ("question", nonempty(textMax)),
         ("userThesis", optionalText(thesisMax)),
-        ("assumptions", Zod.array(nonempty(2000), max: assumptionMax).defaulted(.array([]))),
-        ("openQuestions", Zod.array(nonempty(2000), max: assumptionMax).defaulted(.array([]))),
+        ("assumptions", ValidationSchema.array(nonempty(2000), max: assumptionMax).defaulted(.array([]))),
+        ("openQuestions", ValidationSchema.array(nonempty(2000), max: assumptionMax).defaulted(.array([]))),
         ("conclusion", optionalText(thesisMax)),
-        ("reviewDate", Zod.nullableOf(dateSchema).defaulted(.null)),
-        ("evidence", Zod.array(evidenceSchema, max: evidenceMax).defaulted(.array([]))),
+        ("reviewDate", ValidationSchema.nullableOf(dateSchema).defaulted(.null)),
+        ("evidence", ValidationSchema.array(evidenceSchema, max: evidenceMax).defaulted(.array([]))),
         (
             "links",
-            Zod.strictObject([
+            ValidationSchema.strictObject([
                 ("categoryIds", idList.defaulted(.array([]))),
                 ("investmentIds", idList.defaulted(.array([]))),
                 ("savedAnalysisIds", analysisList.defaulted(.array([]))),
             ])
             .defaulted(
                 .object(
-                    JSObject([
+                    WireObject([
                         ("categoryIds", .array([])), ("investmentIds", .array([])),
                         ("savedAnalysisIds", .array([])),
                     ])))
@@ -171,10 +171,10 @@ enum ResearchDossiersArea {
     ]
 
     /// `dossierContentSchema`.
-    static let contentSchema = Zod.strictObject(contentShape)
+    static let contentSchema = ValidationSchema.strictObject(contentShape)
 
     /// `dossierContentSchema.extend({ expectedVersion })`.
-    static let updateSchema = Zod.strictObject(contentShape + [("expectedVersion", positiveInt)])
+    static let updateSchema = ValidationSchema.strictObject(contentShape + [("expectedVersion", positiveInt)])
 
     /// `z.enum(values)`'s own message, which replaces every issue of the enum.
     static func enumMessage(_ values: [String]) -> String {
@@ -222,7 +222,7 @@ enum ResearchDossiersArea {
 
     /// `parse`'s 400 `INVALID_DOSSIER`: `<path>: <message>` (`body` at the root), joined
     /// with `"; "`.
-    static func invalidDossier(_ issues: [ZodIssue]) -> BackendHTTPError {
+    static func invalidDossier(_ issues: [ValidationIssue]) -> BackendHTTPError {
         BackendHTTPError(
             status: 400, code: "INVALID_DOSSIER",
             message: issues
@@ -259,15 +259,15 @@ enum ResearchDossiersArea {
     // MARK: - Parsing
 
     /// `parse(schema, input)`: the parsed output, or the 400 `INVALID_DOSSIER`.
-    static func parse(_ schema: Zod, _ input: JSValue?) throws -> JSValue? {
-        let payload = schema.run(ZodPayload(value: input))
+    static func parse(_ schema: ValidationSchema, _ input: WireValue?) throws -> WireValue? {
+        let payload = schema.run(ValidationPayload(value: input))
         guard payload.issues.isEmpty else { throw invalidDossier(payload.issues) }
         return payload.value
     }
 
     /// `normalizeContent`: the parsed content with its evidence ids assigned and the
     /// duplicate refusals.
-    static func normalizeContent(_ input: JSValue?) throws -> JSObject {
+    static func normalizeContent(_ input: WireValue?) throws -> WireObject {
         guard let parsed = try parse(contentSchema, input)?.objectValue else {
             throw invalidDossier("body: Invalid input: expected object, received undefined")
         }
@@ -295,7 +295,7 @@ enum ResearchDossiersArea {
     }
 
     /// One parsed number leaf of the content document.
-    static func number(_ value: JSValue?) -> Double? {
+    static func number(_ value: WireValue?) -> Double? {
         if case .number(let number)? = value { return number }
         return nil
     }
@@ -308,7 +308,7 @@ enum ResearchDossiersArea {
     /// `validateDocuments`: the provenance checks over the cited documents, pinning the
     /// version and digest of a live citation into the content that is stored. A citation
     /// identical to the stored one is a provenance snapshot and stays editable.
-    static func validateDocuments(_ content: inout JSObject, previous: JSObject?, _ session: BackendSession)
+    static func validateDocuments(_ content: inout WireObject, previous: WireObject?, _ session: BackendSession)
         throws
     {
         let previousEvidence = previous?["evidence"]?.arrayValue ?? []
@@ -386,9 +386,9 @@ enum ResearchDossiersArea {
 
     /// `resolvedLinks`: the live link targets, with the `INVALID_DOSSIER_LINK` refusal of
     /// an unknown one.
-    static func resolvedLinks(_ content: JSObject, _ session: BackendSession) throws -> [LinkEntry] {
-        let links = content["links"]?.objectValue ?? JSObject()
-        let definitions: [(kind: String, ids: [JSValue], sql: String, bind: (JSValue) -> SQLValue, column: String, number: (JSValue) -> Int, text: (JSValue) -> String?)] = [
+    static func resolvedLinks(_ content: WireObject, _ session: BackendSession) throws -> [LinkEntry] {
+        let links = content["links"]?.objectValue ?? WireObject()
+        let definitions: [(kind: String, ids: [WireValue], sql: String, bind: (WireValue) -> SQLValue, column: String, number: (WireValue) -> Int, text: (WireValue) -> String?)] = [
             (
                 Self.categoryLink, links["categoryIds"]?.arrayValue ?? [],
                 "SELECT path_name AS label FROM categories WHERE id = ?",
@@ -404,13 +404,13 @@ enum ResearchDossiersArea {
             (
                 Self.analysisLink, links["savedAnalysisIds"]?.arrayValue ?? [],
                 "SELECT name AS label FROM saved_analyses WHERE id = ?",
-                { .text($0.javaScriptString) }, Self.analysisColumn, { _ in 0 }, { $0.javaScriptString }
+                { .text($0.wireString) }, Self.analysisColumn, { _ in 0 }, { $0.wireString }
             ),
         ]
         var entries: [LinkEntry] = []
         for definition in definitions {
             for (ordinal, id) in definition.ids.enumerated() {
-                let historical = id.javaScriptString
+                let historical = id.wireString
                 guard let row = try session.row(definition.sql, [definition.bind(id)]) else {
                     throw invalidLink("Unknown \(definition.kind) link: \(historical)")
                 }
@@ -478,7 +478,7 @@ enum ResearchDossiersArea {
     /// every link's snapshot detail.
     static func hydrate(_ session: BackendSession, _ row: SQLRow) throws -> [String: JSONValue] {
         let id = try row.text("id")
-        guard let content = JSValue.parse(try row.text("content_json"))?.objectValue else {
+        guard let content = WireValue.parse(try row.text("content_json"))?.objectValue else {
             throw SQLRowDecodingError(column: "content_json", problem: "not an object")
         }
         var out: [String: JSONValue] = [
@@ -566,7 +566,7 @@ enum ResearchDossiersArea {
         return try rows.map { row in
             .object([
                 "version": .int(try row.integerId("version")),
-                "snapshot": JSValue.parse(try row.text("snapshot_json"))?.envelopeValue ?? .null,
+                "snapshot": WireValue.parse(try row.text("snapshot_json"))?.envelopeValue ?? .null,
                 "createdAt": .string(try row.instant("created_at").text),
             ])
         }
@@ -577,7 +577,7 @@ enum ResearchDossiersArea {
     /// `writeVersion`: the version check, the document validation against the stored
     /// content, the update with its new version row, and the link rewrite.
     static func writeVersion(
-        _ session: BackendSession, id: String, expectedVersion: Int, content: inout JSObject
+        _ session: BackendSession, id: String, expectedVersion: Int, content: inout WireObject
     ) throws -> [String: JSONValue] {
         // `withTransaction`: a failed version insert or link rewrite rolls the update back.
         try session.transaction { () throws -> [String: JSONValue] in
@@ -586,12 +586,12 @@ enum ResearchDossiersArea {
     }
 
     private static func writeVersionInTransaction(
-        _ session: BackendSession, id: String, expectedVersion: Int, content: inout JSObject
+        _ session: BackendSession, id: String, expectedVersion: Int, content: inout WireObject
     ) throws -> [String: JSONValue] {
         let current = try getRow(session, id: id)
         if try current.integerId("version") != expectedVersion { throw versionConflict }
         try validateDocuments(
-            &content, previous: JSValue.parse(try current.text("content_json"))?.objectValue, session)
+            &content, previous: WireValue.parse(try current.text("content_json"))?.objectValue, session)
         let entries = try resolvedLinks(content, session)
         guard
             let updated = try session.row(
@@ -605,7 +605,7 @@ enum ResearchDossiersArea {
                 [
                     .text(content["workspace"]?.stringValue ?? ""),
                     .text(content["title"]?.stringValue ?? ""),
-                    .text(JSValue.object(content).jsonText), .text(id),
+                    .text(WireValue.object(content).jsonText), .text(id),
                 ])
         else {
             throw SQLRowDecodingError(column: "research_dossiers", problem: "the update returned no row")
@@ -617,7 +617,7 @@ enum ResearchDossiersArea {
             """,
             [
                 .text(id), .integer(Int64(try updated.integerId("version"))),
-                .text(JSValue.object(content).jsonText),
+                .text(WireValue.object(content).jsonText),
             ])
         try replaceLinks(session, dossier: id, entries: entries)
         return try hydrate(session, updated)
@@ -634,16 +634,16 @@ extension ResearchDossiersArea {
         var issues: [String] = []
         func bounded(_ name: String, _ min: Double, _ max: Double, fallback: Double) -> Int {
             guard let raw = MarketLookupArea.raw(request, name) else { return Int(fallback) }
-            let coerced = raw.javaScriptNumber
+            let coerced = raw.wireNumber
             let issue: String?
             if !coerced.isFinite {
                 issue = "Invalid input: expected number, received NaN"
             } else if coerced.rounded(.towardZero) != coerced {
                 issue = "Invalid input: expected int, received number"
             } else if coerced < min {
-                issue = "Too small: expected number to be >=\(SQLArguments.javaScriptText(min))"
+                issue = "Too small: expected number to be >=\(SQLArguments.wireText(min))"
             } else if coerced > max {
-                issue = "Too big: expected number to be <=\(SQLArguments.javaScriptText(max))"
+                issue = "Too big: expected number to be <=\(SQLArguments.wireText(max))"
             } else {
                 issue = nil
             }
@@ -664,7 +664,7 @@ extension ResearchDossiersArea {
         guard let raw = request.pathParameters["id"] else {
             throw BackendHTTPError.validation("Invalid input: expected string, received undefined")
         }
-        let payload = uuid.run(ZodPayload(value: .string(raw)))
+        let payload = uuid.run(ValidationPayload(value: .string(raw)))
         guard payload.issues.isEmpty else {
             throw BackendHTTPError.validation(
                 payload.issues.map(\.formatted).joined(separator: "; "))
@@ -718,7 +718,7 @@ extension ResearchDossiersArea {
         }
         backend.serve(OpenAPIOperations.CreateResearchDossier.self) { request in
             let normalized = try Self.normalizeContent(
-                RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
+                RequestBody.parseWire(request.body) ?? .object(WireObject()))
             return try await database.run { session in
                 var content = normalized
                 let id = Self.randomUUID()
@@ -737,7 +737,7 @@ extension ResearchDossiersArea {
                                 .text(id),
                                 .text(content["workspace"]?.stringValue ?? ""),
                                 .text(content["title"]?.stringValue ?? ""),
-                                .text(JSValue.object(content).jsonText),
+                                .text(WireValue.object(content).jsonText),
                             ])
                     else {
                         throw SQLRowDecodingError(
@@ -749,7 +749,7 @@ extension ResearchDossiersArea {
                           (dossier_id, version, snapshot_json, created_at)
                         VALUES (?, 1, vision_jsonb(?), now())
                         """,
-                        [.text(id), .text(JSValue.object(content).jsonText)])
+                        [.text(id), .text(WireValue.object(content).jsonText)])
                     try Self.replaceLinks(session, dossier: id, entries: entries)
                     return inserted
                 }
@@ -783,7 +783,7 @@ extension ResearchDossiersArea {
         backend.serve(OpenAPIOperations.UpdateResearchDossier.self) { request in
             let id = try Self.dossierId(request)
             guard var content = try Self.parse(
-                Self.updateSchema, RequestBody.parseJavaScript(request.body) ?? .object(JSObject())
+                Self.updateSchema, RequestBody.parseWire(request.body) ?? .object(WireObject())
             )?.objectValue else {
                 throw Self.invalidDossier("body: Invalid input: expected object, received undefined")
             }
@@ -822,8 +822,8 @@ extension ResearchDossiersArea {
         backend.serve(OpenAPIOperations.RestoreResearchDossier.self) { request in
             let id = try Self.dossierId(request)
             let parsed = try Self.parse(
-                Zod.strictObject([("version", positiveInt), ("expectedVersion", positiveInt)]),
-                RequestBody.parseJavaScript(request.body) ?? .object(JSObject()))
+                ValidationSchema.strictObject([("version", positiveInt), ("expectedVersion", positiveInt)]),
+                RequestBody.parseWire(request.body) ?? .object(WireObject()))
             guard let object = parsed?.objectValue,
                 let version = Self.number(object["version"]),
                 let expectedVersion = Self.number(object["expectedVersion"])
@@ -841,7 +841,7 @@ extension ResearchDossiersArea {
                         [.text(id), .integer(Int64(version))])
                 else { throw Self.versionNotFound }
                 var content = try Self.normalizeContent(
-                    JSValue.parse(try snapshot.text("snapshot_json")))
+                    WireValue.parse(try snapshot.text("snapshot_json")))
                 return HandlerResult(
                     data: .object(
                         try Self.writeVersion(

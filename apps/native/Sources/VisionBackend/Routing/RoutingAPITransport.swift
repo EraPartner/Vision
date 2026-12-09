@@ -103,11 +103,11 @@ public struct InProcessRequest: Sendable {
     }
 }
 
-/// `querystring.parse` of Node, Express 5's default query parser: pairs split on `&`, the first
-/// `=` splits name from value, `+` is a space, and `%XX` escapes decode as UTF-8 bytes (invalid
-/// sequences become U+FFFD and a malformed escape stays as written). Empty pairs (`&&`) are
-/// skipped; at most 1,000 pairs are read.
-enum NodeQueryString {
+/// The wire query of an in-process request, read as the recorded corpus pins it (ADR-278):
+/// pairs split on `&`, the first `=` splits name from value, `+` is a space, and `%XX` escapes
+/// decode as UTF-8 bytes (invalid sequences become U+FFFD and a malformed escape stays as
+/// written). Empty pairs (`&&`) are skipped; at most 1,000 pairs are read.
+enum WireQueryCodec {
     static func parse(_ query: String) -> [URLQueryItem] {
         var items: [URLQueryItem] = []
         for pair in query.split(separator: "&", omittingEmptySubsequences: true).prefix(1000) {
@@ -351,7 +351,7 @@ public struct InProcessBackend: Sendable {
 
 /// The app's API transport: every operation runs in-process (ADR-272, ADR-275). A request no
 /// operation serves — or one sent before the database is open — throws `APIError.backendUnavailable`.
-public struct RoutingAPITransport: APITransport, APIStreamTransport {
+public struct RoutingAPITransport: APITransport {
     private let backend: InProcessBackend
 
     public init(backend: InProcessBackend) {
@@ -364,7 +364,7 @@ public struct RoutingAPITransport: APITransport, APIStreamTransport {
             throw APIError.backendUnavailable
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
-        let items = NodeQueryString.parse(query)
+        let items = WireQueryCodec.parse(query)
         let response = try await route.handler(
             InProcessRequest(
                 operationId: route.operationId, method: request.method, pathParameters: parameters,
@@ -374,21 +374,6 @@ public struct RoutingAPITransport: APITransport, APIStreamTransport {
             routeKey: "\(route.method.rawValue) \(InProcessBackend.expressPath(route.segments))",
             status: response.status, startedMs: startedMs,
             finishedMs: AdminRequestMetrics.nowMs())
-        return response
-    }
-
-    /// A ported event-stream operation answers its whole event text at once; the client's
-    /// reader gets it fed in one chunk. A request no operation serves throws
-    /// `APIError.backendUnavailable`.
-    public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-        guard let matched = backend.match(request), await backend.isActive() else {
-            throw APIError.backendUnavailable
-        }
-        _ = matched
-        let response = try await send(request)
-        if !response.body.isEmpty {
-            try await receive(response.body)
-        }
         return response
     }
 }

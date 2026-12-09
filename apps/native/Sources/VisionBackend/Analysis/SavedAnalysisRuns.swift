@@ -38,8 +38,8 @@ enum SavedAnalysisRuns {
             throw BackendHTTPError(
                 status: 404, code: "INVALID_ANALYSIS_REQUEST", message: "Saved analysis not found")
         }
-        let parameters = saved.parameters.objectValue ?? JSObject()
-        let definition = saved.definition.objectValue ?? JSObject()
+        let parameters = saved.parameters.objectValue ?? WireObject()
+        let definition = saved.definition.objectValue ?? WireObject()
         let runId = UUID().uuidString.lowercased()
         try session.transaction {
             try session.write(
@@ -54,7 +54,7 @@ enum SavedAnalysisRuns {
         }
         do {
             let request = try runtimeRequest(definition, parameters)
-            let raw: JSObject
+            let raw: WireObject
             if let plan = request.financialPlan {
                 raw = try AnalysisFinancialDatasets.execute(session, plan: plan, requestId: runId, offset: nil, limit: nil)
             } else {
@@ -68,7 +68,7 @@ enum SavedAnalysisRuns {
             if let declared = raw["declaredColumns"] {
                 result["declaredColumns"] = declared
             } else {
-                result["declaredColumns"] = .array(request.declaredColumns.map(JSValue.object))
+                result["declaredColumns"] = .array(request.declaredColumns.map(WireValue.object))
             }
             let (finalized, complete) = try finalize(result, parameters)
             let window = finalized["window"]?.objectValue
@@ -86,7 +86,7 @@ enum SavedAnalysisRuns {
         } catch {
             let cancelled = (error as? AnalysisExecutor.Failure)?.code == "57014"  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
             let message = failureMessage(error)
-            let errorJson = JSObject([
+            let errorJson = WireObject([
                 ("code", .string(cancelled ? "cancelled" : "execution-failed")),
                 ("message", .string(message)),
             ])
@@ -95,11 +95,11 @@ enum SavedAnalysisRuns {
                     "UPDATE saved_analysis_runs SET status = ?, error_json = vision_jsonb(?), completed_at = now() WHERE id = ?",
                     [
                         .text(cancelled ? "cancelled" : "failed"),
-                        .text(JSValue.object(errorJson).jsonText), .text(runId),
+                        .text(WireValue.object(errorJson).jsonText), .text(runId),
                     ])
                 try session.write(
                     "UPDATE saved_analyses SET refresh_status = 'failed', last_error_json = vision_jsonb(?), updated_at = now() WHERE id = ?",
-                    [.text(JSValue.object(errorJson).jsonText), .text(id)])
+                    [.text(WireValue.object(errorJson).jsonText), .text(id)])
             }
             throw TaggedRunFailure(cause: error, runId: runId)
         }
@@ -127,18 +127,18 @@ enum SavedAnalysisRuns {
 
     /// The request the saved definition compiles to, for either execution path.
     struct RuntimeRequest {
-        var financialPlan: JSObject?
-        var declaredColumns: [JSObject]
+        var financialPlan: WireObject?
+        var declaredColumns: [WireObject]
         var sql: String
-        var values: [JSValue]
+        var values: [WireValue]
         var datasetIds: [String]
         var limit: Int?
     }
 
     /// `runtimeRequest(saved)`: the definition's source as the executor's SQL or the
     /// financial service's plan, with the declared columns its compiled spec names.
-    static func runtimeRequest(_ definition: JSObject, _ parameters: JSObject) throws -> RuntimeRequest {
-        let source = definition["source"]?.objectValue ?? JSObject()
+    static func runtimeRequest(_ definition: WireObject, _ parameters: WireObject) throws -> RuntimeRequest {
+        let source = definition["source"]?.objectValue ?? WireObject()
         if source["kind"]?.stringValue == "custom-sql" {  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
             let calculations = definition["calculations"]?.arrayValue?.compactMap(\.objectValue) ?? []
             let columns = (definition["expectedResult"]?.objectValue?["columns"]?.arrayValue ?? [])
@@ -167,17 +167,17 @@ enum SavedAnalysisRuns {
                 if !measures.contains(id) { measures.append(id) }
             }
         }
-        var plan = JSObject()
+        var plan = WireObject()
         plan["datasetId"] = source["datasetId"] ?? .null
-        plan["fields"] = .array(fields.map(JSValue.string))
-        plan["measures"] = .array(measures.map(JSValue.string))
+        plan["fields"] = .array(fields.map(WireValue.string))
+        plan["measures"] = .array(measures.map(WireValue.string))
         plan["groups"] = source["groupBy"] ?? .array([])
         let joins = (source["joins"]?.arrayValue ?? []).compactMap { $0.objectValue?["pathId"]?.stringValue }
-        plan["joins"] = .array(joins.map(JSValue.string))
-        var filters: [JSValue] = []
+        plan["joins"] = .array(joins.map(WireValue.string))
+        var filters: [WireValue] = []
         for filter in source["filters"]?.arrayValue ?? [] {
             guard let entry = filter.objectValue, let left = entry["left"]?.objectValue else { continue }
-            var converted = JSObject()
+            var converted = WireObject()
             let columnId = left["columnId"]?.stringValue ?? ""
             converted["fieldId"] = .string(
                 left["datasetId"]?.stringValue == "accounts" ? "account.\(columnId)" : columnId)  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
@@ -188,10 +188,10 @@ enum SavedAnalysisRuns {
             filters.append(.object(converted))
         }
         plan["filters"] = .array(filters)
-        var orderBy: [JSValue] = []
+        var orderBy: [WireValue] = []
         for order in source["orderBy"]?.arrayValue ?? [] {
             guard let entry = order.objectValue else { continue }
-            var converted = JSObject()
+            var converted = WireObject()
             converted["id"] = entry["outputId"] ?? .null
             converted["direction"] = entry["direction"] ?? .null
             orderBy.append(.object(converted))
@@ -224,24 +224,24 @@ enum SavedAnalysisRuns {
     }
 
     /// A compiled spec's columns as the route's JSON carries them.
-    private static func compiledColumns(_ columns: [JSONValue]) -> [JSObject] {
+    private static func compiledColumns(_ columns: [JSONValue]) -> [WireObject] {
         columns.map { column in
-            guard let object = jsValue(column).objectValue else { return JSObject() }
+            guard let object = toWireValue(column).objectValue else { return WireObject() }
             return object
         }
     }
 
-    private static func jsValue(_ value: JSONValue) -> JSValue {
+    private static func toWireValue(_ value: JSONValue) -> WireValue {
         switch value {
         case .null: return .null
         case .bool(let flag): return .bool(flag)
         case .int(let number): return .number(Double(number))
         case .double(let number): return .number(number)
         case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(jsValue))
+        case .array(let items): return .array(items.map(toWireValue))
         case .object(let object):
-            var out = JSObject()
-            for (key, item) in object { out[key] = jsValue(item) }
+            var out = WireObject()
+            for (key, item) in object { out[key] = toWireValue(item) }
             return .object(out)
         }
     }
@@ -250,7 +250,7 @@ enum SavedAnalysisRuns {
 
     /// `finalizeSavedAnalysisResult`: the scenario-model and workbench pipeline, then the
     /// formula model over its rows; the stored result and its completeness.
-    static func finalize(_ result: JSObject, _ parameters: JSObject) throws -> (JSObject, Bool) {
+    static func finalize(_ result: WireObject, _ parameters: WireObject) throws -> (WireObject, Bool) {
         var prepared = result
         let scenarioModel = parameters["scenarioModel"]?.objectValue
         if let joins = scenarioModel?["joins"]?.arrayValue, !joins.isEmpty {
@@ -261,27 +261,27 @@ enum SavedAnalysisRuns {
             rows: result["rows"]?.arrayValue?.compactMap(\.objectValue) ?? [],
             columns: result["columns"]?.arrayValue?.compactMap(\.objectValue) ?? [],
             declaredColumns: result["declaredColumns"]?.arrayValue?.compactMap(\.objectValue),
-            window: result["window"]?.objectValue ?? JSObject(),
+            window: result["window"]?.objectValue ?? WireObject(),
             coverage: result["coverage"]?.objectValue,
             complete: nil)
         workbenchInput = try AnalysisWorkbench.apply(
-            workbenchInput, parameters["workbench"]?.objectValue ?? JSObject())
+            workbenchInput, parameters["workbench"]?.objectValue ?? WireObject())
         var complete = workbenchInput.isComplete
-        prepared["rows"] = .array(workbenchInput.rows.map(JSValue.object))
-        prepared["columns"] = .array(workbenchInput.columns.map(JSValue.object))
-        prepared["declaredColumns"] = .array((workbenchInput.declaredColumns ?? []).map(JSValue.object))
+        prepared["rows"] = .array(workbenchInput.rows.map(WireValue.object))
+        prepared["columns"] = .array(workbenchInput.columns.map(WireValue.object))
+        prepared["declaredColumns"] = .array((workbenchInput.declaredColumns ?? []).map(WireValue.object))
         prepared["window"] = .object(workbenchInput.window)
-        prepared["coverage"] = .object(workbenchInput.coverage ?? JSObject())
+        prepared["coverage"] = .object(workbenchInput.coverage ?? WireObject())
         prepared["complete"] = .bool(complete)
         prepared["transformationErrors"] = .array(workbenchInput.transformationErrors)
         prepared["transformationCoverage"] = .array(workbenchInput.transformationCoverage)
         prepared["preparationLineage"] = .array(workbenchInput.preparationLineage)
-        let formulaModel = parameters["formulaModel"]?.objectValue ?? JSObject()
+        let formulaModel = parameters["formulaModel"]?.objectValue ?? WireObject()
         let formulas = formulaModel["formulas"]?.arrayValue?.compactMap(\.objectValue) ?? []
         let assumptionList = formulaModel["assumptions"]?.arrayValue?.compactMap(\.objectValue) ?? []
-        let assumptionValues = formulaModel["assumptionValues"]?.objectValue ?? JSObject()
-        var assumptions = JSObject()
-        var assumptionUnits = JSObject()
+        let assumptionValues = formulaModel["assumptionValues"]?.objectValue ?? WireObject()
+        var assumptions = WireObject()
+        var assumptionUnits = WireObject()
         for item in assumptionList {
             guard let id = item["id"]?.stringValue else { continue }
             assumptions[id] = assumptionValues[id] ?? item["defaultValue"] ?? .null
@@ -294,9 +294,9 @@ enum SavedAnalysisRuns {
         engineRequest.assumptionUnits = assumptionUnits
         engineRequest.inputComplete = complete
         let formulaResult = try AnalysisFormulaEngine.evaluate(engineRequest)
-        var formulaColumns: [JSObject] = []
+        var formulaColumns: [WireObject] = []
         for formula in formulas where formula["scope"]?.stringValue == "row" {  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
-            var column = JSObject()
+            var column = WireObject()
             let id = formula["id"]?.stringValue ?? ""
             column["id"] = .string(id)
             column["label"] = formula["label"].flatMap { $0 == .null ? nil : $0 } ?? formula["id"] ?? .null
@@ -315,11 +315,11 @@ enum SavedAnalysisRuns {
             formulaColumns.append(column)
         }
         let formulaIds = Set(formulaColumns.compactMap { $0["id"]?.stringValue })
-        func appended(_ columns: [JSObject]) -> [JSObject] {
+        func appended(_ columns: [WireObject]) -> [WireObject] {
             columns.filter { !formulaIds.contains($0["id"]?.stringValue ?? "") } + formulaColumns
         }
         complete = formulaResult.complete && workbenchInput.isComplete
-        var coverage = workbenchInput.coverage ?? JSObject()
+        var coverage = workbenchInput.coverage ?? WireObject()
         coverage["complete"] = .bool(complete)
         coverage["status"] = .string(complete ? "complete" : "partial")
         var final = prepared
@@ -328,10 +328,10 @@ enum SavedAnalysisRuns {
         if !formulas.isEmpty {
             final["sourceResult"] = result["sourceResult"] ?? .object(prepared)
         }
-        final["rows"] = .array(formulaResult.rows.map(JSValue.object))
-        final["columns"] = .array(appended(workbenchInput.columns).map(JSValue.object))
+        final["rows"] = .array(formulaResult.rows.map(WireValue.object))
+        final["columns"] = .array(appended(workbenchInput.columns).map(WireValue.object))
         if let declared = workbenchInput.declaredColumns, !declared.isEmpty {
-            final["declaredColumns"] = .array(appended(declared).map(JSValue.object))
+            final["declaredColumns"] = .array(appended(declared).map(WireValue.object))
         }
         final["formulaSummaries"] = .object(formulaResult.summaries)
         final["formulaErrors"] = .array(formulaResult.errors.map(\.jsonValue))

@@ -2,7 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 /// The web app's active theme for SwiftUI: the generated palette of the variant and
-/// appearance the page last reported (`ThemeSelection`, from `splashTheme`).
+/// appearance the screen last reported (`ThemeSelection`, from `splashTheme`).
 public struct VisionTheme: Equatable, Sendable {
     public var selection: ThemeSelection
     public let isPrintReport: Bool

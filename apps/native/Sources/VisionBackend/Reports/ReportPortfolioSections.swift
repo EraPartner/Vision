@@ -6,10 +6,10 @@ enum ReportPortfolioSections {
     private typealias F = ReportFormat
     private typealias M = ReportMarkup
     private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
-    private static func symbol(_ row: JSValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
+    private static func symbol(_ row: WireValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
 
     /// `renderPortfolioExecutiveSummary(data, { currency })`.
-    static func executiveSummary(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let summary = data["executiveSummary"]
         guard summary.isTruthy else {
@@ -75,7 +75,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderPortfolioAllocation(data, { currency })`.
-    static func allocation(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func allocation(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let latest = data["snapshots"].items.last
         let breakdown = data["breakdown"].items
@@ -118,7 +118,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderTopHoldings(data, { currency })`.
-    static func topHoldings(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func topHoldings(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let breakdown = data["breakdown"].items
         if breakdown.isEmpty {
@@ -142,7 +142,7 @@ enum ReportPortfolioSections {
       <td class="num">\(F.currency(value, currency))</td>
       <td class="num \(F.sign(gain))">\(F.currency(gain, currency))</td>
       <td class="num \(F.sign(gain))">\(F.percent(row["gainLossPercent"].n, raw: true))</td>
-      <td class="num" style="color:hsl(var(--muted))">\(JavaScriptNumber.toFixed(share, 1))%</td>
+      <td class="num" style="color:hsl(var(--muted))">\(NumberText.toFixed(share, 1))%</td>
     </tr>
 """
         }.joined()
@@ -168,7 +168,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderPerformanceTrend(data, { currency })`.
-    static func performanceTrend(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func performanceTrend(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let trend = data["performanceTrend"]
         let points = trend["points"].items
@@ -221,7 +221,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderAssetClassDetail(data, { currency })`.
-    static func assetClassDetail(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func assetClassDetail(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let latest = data["snapshots"].items.last
         let breakdown = data["breakdown"].items
@@ -248,7 +248,7 @@ enum ReportPortfolioSections {
       <td class="num">\(F.currency(c.value, currency))</td>
       <td class="num \(cls)">\(F.currency(gain, currency))</td>
       <td class="num \(cls)">\(F.percent(c.invested > 0 ? gain / c.invested * 100 : 0, raw: true))</td>
-      <td class="num" style="color:hsl(var(--muted))">\(JavaScriptNumber.toFixed(total > 0 ? c.value / total * 100 : 0, 1))%</td>
+      <td class="num" style="color:hsl(var(--muted))">\(NumberText.toFixed(total > 0 ? c.value / total * 100 : 0, 1))%</td>
     </tr>
 """
         }.joined()
@@ -272,7 +272,7 @@ enum ReportPortfolioSections {
     }
 
     /// `renderDividendIncome(data, { currency })`.
-    static func dividendIncome(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func dividendIncome(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let dividends = data["dividends"]
         let byMonth = dividends["byMonth"].items
@@ -281,7 +281,7 @@ enum ReportPortfolioSections {
         let currencies = dividends["unconvertedCurrencies"].items.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")
         let warning =
             unconverted > 0
-            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(currencies)); \(unconverted == 1 ? "1 dividend was" : "\(JavaScriptNumber.text(unconverted)) dividends were") left out of these figures.</p>"
+            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(currencies)); \(unconverted == 1 ? "1 dividend was" : "\(NumberText.text(unconverted)) dividends were") left out of these figures.</p>"
             : ""
         if byMonth.isEmpty && byInvestment.isEmpty && unconverted == 0 {
             return M.emptySection(

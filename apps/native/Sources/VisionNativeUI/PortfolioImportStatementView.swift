@@ -174,7 +174,7 @@ struct PortfolioImportStatementView: View {
     }
     private func batchLink(_ id: PortfolioImportBatchNumericID) -> some View {
         Button(strings.t(.portfolioImportSessionBatch, ["id": String(id.rawValue)])) {
-            shell.navigate(to: "/portfolio/import/\(id.rawValue)/review")
+            shell.navigate(to: .portfolioImportReview(PortfolioImportBatchID(String(id.rawValue))))
         }.buttonStyle(.visionLink)
     }
 }

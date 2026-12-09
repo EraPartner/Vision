@@ -151,7 +151,7 @@ struct PortfolioReadTests {
     @Test func urlPeriodAndFxStateReuseTheRightPerformanceCacheWithoutRefetchingHoldings() async throws {
         let transport = PortfolioReadTransport()
         let model = PortfolioModel(service: portfolioReadClient(transport), now: { PlannedFixture.today })
-        let initialRoute = try #require(NativeRoute("/portfolio?period=all&fx_neutral=true"))
+        let initialRoute = try #require(DestinationURL.Link(raw: "/portfolio?period=all&fx_neutral=true"))
         await model.load(currency: "EUR", route: initialRoute)
         #expect(model.showFxNeutral)
         await model.load(currency: "EUR", period: .oneYear)
@@ -167,7 +167,9 @@ struct PortfolioReadTests {
             requests.filter { $0.url.path == "/api/info/portfolio-performance" && portfolioQuery($0, "period") == "1m" }
                 .count == 1)
         #expect(
-            PortfolioPeriod.all.applying(to: initialRoute.setting("period", to: "1y")).value("period") == nil
+            DestinationURL.Link(
+                initialRoute.setting("period", to: "1y").destination.withPortfolioView(period: .all, fxNeutral: true)
+            ).value("period") == nil
         )
     }
 
@@ -416,8 +418,8 @@ struct PortfolioReadTests {
         let screens = PortfolioScreens(client: portfolioReadClient(transport))
         await screens.model.load(currency: "EUR")
         #expect(screens.model.summary?.totals.totalPortfolioValue == 100)
-        await screens.netWorth.load(currency: "EUR", pageSize: 2, route: NativeRoute(path: "/portfolio/net-worth"))
-        await screens.netWorth.refreshPrices(route: NativeRoute(path: "/portfolio/net-worth"))
+        await screens.netWorth.load(currency: "EUR", pageSize: 2, route: DestinationURL.Link(path: "/portfolio/net-worth"))
+        await screens.netWorth.refreshPrices(route: DestinationURL.Link(path: "/portfolio/net-worth"))
         #expect(screens.dataRevision == 1)
         #expect(screens.netWorth.data?.current.netWorth == 101)
         await screens.model.load(currency: "EUR")
@@ -427,7 +429,7 @@ struct PortfolioReadTests {
     @Test func portfolioRefreshInvalidatesNetWorthEvenAfterALostAcknowledgement() async {
         let transport = PortfolioReadTransport()
         let screens = PortfolioScreens(client: portfolioReadClient(transport))
-        let route = NativeRoute(path: "/portfolio/net-worth")
+        let route = DestinationURL.Link(path: "/portfolio/net-worth")
         await screens.netWorth.load(currency: "EUR", pageSize: 2, route: route)
         #expect(screens.netWorth.data?.current.netWorth == 100)
         await transport.losePriceAcknowledgement()
@@ -441,7 +443,7 @@ struct PortfolioReadTests {
     @Test func netWorthRefreshReadsCommittedValuesAfterALostAcknowledgementAndKeepsTheError() async {
         let transport = PortfolioReadTransport()
         let screens = PortfolioScreens(client: portfolioReadClient(transport))
-        let route = NativeRoute(path: "/portfolio/net-worth")
+        let route = DestinationURL.Link(path: "/portfolio/net-worth")
         await screens.netWorth.load(currency: "EUR", pageSize: 2, route: route)
         await transport.losePriceAcknowledgement()
         await screens.netWorth.refreshPrices(route: route)

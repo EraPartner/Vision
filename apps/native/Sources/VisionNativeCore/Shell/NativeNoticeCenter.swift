@@ -35,7 +35,7 @@ import Observation
     }
 
     /// `source` separates per-model notice counters. Offering an action immediately
-    /// after a plain publication updates that entry rather than showing a second toast.
+    /// after a plain publication updates that entry rather than showing a second notice.
     @discardableResult public func publish(
         _ notice: ScreenNotice, source: UUID, lifetime: TimeInterval = 4,
         replacementKey: NoticeKey? = nil,
@@ -86,8 +86,8 @@ import Observation
         for id in expired { dismiss(id) }
     }
 
-    /// Clicking an older Undo toast clears the shared shortcut slot too, like
-    /// undoToast's clearUndo(). Its own captured action still runs at most once.
+    /// Clicking an older Undo notice clears the shared shortcut slot too, like
+    /// undoNotice's clearUndo(). Its own captured action still runs at most once.
     @discardableResult public func performAction(_ id: UUID) async -> Bool {
         guard let entry = entries.first(where: { $0.id == id }), now() <= entry.expiresAt,
             let action = actions[id]

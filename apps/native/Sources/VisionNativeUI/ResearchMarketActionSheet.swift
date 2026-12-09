@@ -34,7 +34,7 @@ struct ResearchMarketActionSheet: View {
                     }
                     if model.hasUncertainWrite {
                         HStack(spacing: 8) {
-                            Button(strings.t(.navPortfolio)) { shell.navigate(to: "/portfolio") }
+                            Button(strings.t(.navPortfolio)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }
                                 .buttonStyle(.visionOutline)
                             Button(strings.t(.commonRetry)) { Task { await model.acknowledgeUncertainWrite() } }
                                 .buttonStyle(.visionOutline)

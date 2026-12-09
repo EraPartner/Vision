@@ -14,7 +14,7 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("analysis-sandbox.jsonl")
 
     /// One wire value as the copy or the parameter binding holds it.
-    static func sqlValue(_ value: JSValue) -> SQLValue {
+    static func sqlValue(_ value: WireValue) -> SQLValue {
         switch value {
         case .null: return .null
         case .string(let text): return .text(text)
@@ -24,7 +24,7 @@ import Testing
         }
     }
 
-    static func table(_ wire: JSObject) -> AnalysisSandboxTable {
+    static func table(_ wire: WireObject) -> AnalysisSandboxTable {
         var columns: [AnalysisSandboxTable.Column] = []
         for column in wire["columns"]?.arrayValue ?? [] {
             guard let column = column.objectValue else { continue }
@@ -42,13 +42,13 @@ import Testing
     }
 
     /// A recorded request body as the sandbox's request.
-    static func request(_ wire: JSObject) -> AnalysisSandboxRequest {
+    static func request(_ wire: WireObject) -> AnalysisSandboxRequest {
         AnalysisSandboxRequest(
             sql: wire["sql"]?.stringValue ?? "",
             params: (wire["params"]?.arrayValue ?? []).map(sqlValue),
-            limit: Int(wire["limit"]?.javaScriptNumber ?? 500),
-            offset: Int(wire["offset"]?.javaScriptNumber ?? 0),
-            statementTimeoutMs: wire["statementTimeoutMs"]?.javaScriptNumber ?? 5000,
+            limit: Int(wire["limit"]?.wireNumber ?? 500),
+            offset: Int(wire["offset"]?.wireNumber ?? 0),
+            statementTimeoutMs: wire["statementTimeoutMs"]?.wireNumber ?? 5000,
             startedAt: wire["startedAt"]?.stringValue ?? "",
             tables: (wire["tables"]?.arrayValue ?? []).compactMap { $0.objectValue.map(table) })
     }
@@ -60,7 +60,7 @@ import Testing
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             let expected = PlanFixture.canonical(.array(recorded["messages"]?.arrayValue ?? []))
-            let messages = AnalysisSandbox.run(Self.request(recorded["input"]?.objectValue ?? JSObject()))
+            let messages = AnalysisSandbox.run(Self.request(recorded["input"]?.objectValue ?? WireObject()))
             let actual = PlanFixture.canonical(.array(messages.map(\.jsonValue)))
             if expected != actual {
                 failures.append(

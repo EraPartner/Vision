@@ -22,7 +22,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
         // The tax engine computes over its household object; the typed input crosses at this
         // seam with one JSON encode (ADR-276).
         let body = try BelgianTaxArea.computeBody(
-            try RequestBody.parseJavaScript(
+            try RequestBody.parseWire(
                 try APIBody.encode(OpenAPIOperations.ComputeBelgianTax.Body(household: household))))
         return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
     }
@@ -60,8 +60,8 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     public func saveTaxSettings(_ patch: TaxSettingsPatch) async throws {
         let saved: Int = try await call { session in
             let (settings, expected) = try SettingsArea.bulkBody(
-                try RequestBody.parseJavaScript(try APIBody.encode(patch)))
-            var validated = JSObject()
+                try RequestBody.parseWire(try APIBody.encode(patch)))
+            var validated = WireObject()
             for (key, value) in settings.entries {
                 validated[key] = try SettingsArea.validate(key: key, value: value)
             }
@@ -88,7 +88,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
             try SettingsArea.checkWriteKey(key)
             let body = OpenAPIOperations.SaveSetting.Body(
                 value: value, expected: try OpenAPI.SettingBaseline(json: expected))
-            let (value, baseline) = try SettingsArea.putBody(try RequestBody.parseJavaScript(try APIBody.encode(body)))
+            let (value, baseline) = try SettingsArea.putBody(try RequestBody.parseWire(try APIBody.encode(body)))
             let validated = try SettingsArea.validate(key: key, value: value)
             return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
                 .envelopeValue.decode(OpenAPI.Setting.self)

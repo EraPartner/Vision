@@ -1,12 +1,12 @@
 import Foundation
 import VisionNativeCore
 
-/// `routes/info/statistics.ts`'s three metadata the Import page reads: the adapter registry
+/// `routes/info/statistics.ts`'s three metadata the Import screen reads: the adapter registry
 /// (`listAdapters`), the account labels (`infoRepository.getBanks`) and the recurring-pattern
 /// detector (`services/recurringDetectionService.ts`).
 enum InfoArea {
     /// A JSON number printed as JavaScript prints it, for the route answer's figures.
-    static func number(_ value: Double) -> JSONValue { JSValue.number(value).envelopeValue }
+    static func number(_ value: Double) -> JSONValue { WireValue.number(value).envelopeValue }
 
     /// `assertOptionalId`'s `account_id` query key.
     private static let accountFilterKey = "account_id"
@@ -177,9 +177,9 @@ enum InfoArea {
                 "accountId": accountId.map { JSONValue.int($0) } ?? .null,
                 "accountName": .string(try row.text("account_name")),
                 "assignment": .string(accountId == nil ? "unassigned" : "account"),
-                "value": .double(JavaScriptNumber.fromString(try row.text("value"))),
-                "invested": .double(JavaScriptNumber.fromString(try row.text("invested"))),
-                "gainLoss": .double(JavaScriptNumber.fromString(try row.text("gain_loss"))),
+                "value": .double(NumberText.fromString(try row.text("value"))),
+                "invested": .double(NumberText.fromString(try row.text("invested"))),
+                "gainLoss": .double(NumberText.fromString(try row.text("gain_loss"))),
                 // `Date#toISOString()`: the stored instant cut to milliseconds.
                 "computedAt": .string(
                     try SQLRow.isoMilliseconds(fromCanonical: row.text("computed_at")) ?? row.text("computed_at")),
@@ -236,7 +236,7 @@ enum InfoArea {
         guard let first = rows.first, let text = try first.optionalText("count") else {
             throw MissingCountRow()
         }
-        let count = JavaScriptNumber.fromString(text)
+        let count = NumberText.fromString(text)
         return HandlerResult(data: .object(["total_transactions": number(count)]))
     }
 
@@ -283,7 +283,7 @@ enum InfoArea {
     ]
 
     /// `GET /recurring-patterns` with the route's intentional graceful degradation: a failed
-    /// detection answers the successful empty result, so the page stays usable.
+    /// detection answers the successful empty result, so the screen stays usable.
     static func recurringPatterns(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
@@ -382,7 +382,7 @@ enum InfoArea {
                     where COALESCE(r.primary_recipient_id, pt.recipient_id) IN (SELECT value FROM json_each(?))
                       and "pt"."is_active" = ?
                     """,
-                    [.text(JSValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
+                    [.text(WireValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
                 for row in plannedRows {
                     plannedIds.insert(RecipientID(rawValue: Int(try row.int64("recipient_id"))))
                 }
@@ -404,17 +404,17 @@ enum InfoArea {
                 guard let detected = detectInterval(intervals) else { continue }
 
                 // The amounts as decimals: the average then, the latest amount, in half-even.
-                let amounts = try txns.map { try DecimalJS($0.amountText).abs }
+                let amounts = try txns.map { try PrecisionDecimal($0.amountText).abs }
                 let average = DecimalMoney.roundMoney(
-                    try DecimalMoney.addAll(amounts).dividedBy(DecimalJS(Double(amounts.count))))
-                let latestAmount = DecimalMoney.roundMoney(try DecimalJS(latest.amountText).abs)
+                    try DecimalMoney.addAll(amounts).dividedBy(PrecisionDecimal(Double(amounts.count))))
+                let latestAmount = DecimalMoney.roundMoney(try PrecisionDecimal(latest.amountText).abs)
                 let currency = first.currency ?? "EUR"
 
                 let amountChanges = detectAmountChanges(txns)
                 guard let lastSeen = latest.date else { continue }
                 let next = try CalendarDays.adding(detected.medianDays, to: lastSeen)
 
-                let confidence: Int = Int(min(100, JavaScriptNumber.round(
+                let confidence: Int = Int(min(100, NumberText.round(
                     Double(detected.consistency) * 0.5
                         + (min(Double(txns.count), 12) / 12) * 30
                         + (amountChanges.isEmpty ? 20 : 10))))
@@ -480,8 +480,8 @@ enum InfoArea {
             if consistency >= 0.6 {
                 return (
                     pattern.name,
-                    Int(JavaScriptNumber.round(median)),
-                    Int(JavaScriptNumber.round(consistency * 100))
+                    Int(NumberText.round(median)),
+                    Int(NumberText.round(consistency * 100))
                 )
             }
         }
@@ -493,8 +493,8 @@ enum InfoArea {
         if coefficient < 0.25 && average >= 5 {
             return (
                 "custom",
-                Int(JavaScriptNumber.round(median)),
-                Int(JavaScriptNumber.round((1 - coefficient) * 100))
+                Int(NumberText.round(median)),
+                Int(NumberText.round((1 - coefficient) * 100))
             )
         }
         return nil
@@ -517,10 +517,10 @@ enum InfoArea {
         let pairs = Array(zip(sorted, sorted.dropFirst())).suffix(3)
         var changes: [AmountChange] = []
         for (previous, current) in pairs {
-            guard let previousAmount = try? DecimalJS(previous.amountText).abs.toNumber,
+            guard let previousAmount = try? PrecisionDecimal(previous.amountText).abs.toNumber,
                 previousAmount.isFinite, previousAmount != 0
             else { continue }
-            guard let newAmount = try? DecimalJS(current.amountText).abs.toNumber,
+            guard let newAmount = try? PrecisionDecimal(current.amountText).abs.toNumber,
                 newAmount.isFinite
             else { continue }
             let percentChange = ((newAmount - previousAmount) / previousAmount) * 100
@@ -530,7 +530,7 @@ enum InfoArea {
                         date: (current.date ?? "") + "T00:00:00.000Z",
                         previousAmount: previousAmount,
                         newAmount: newAmount,
-                        percentChange: JavaScriptNumber.round(percentChange * 100) / 100,
+                        percentChange: NumberText.round(percentChange * 100) / 100,
                         increased: percentChange > 0))
             }
         }

@@ -46,7 +46,7 @@ enum TaxMath {
     }
 }
 
-extension JSObject {
+extension WireObject {
     /// The key's value when it is a JSON number.
     func number(_ key: String) -> Double? {
         if case .number(let value)? = self[key] { return value }
@@ -55,10 +55,10 @@ extension JSObject {
 
     func text(_ key: String) -> String? { self[key]?.stringValue }
 
-    func object(_ key: String) -> JSObject? { self[key]?.objectValue }
+    func object(_ key: String) -> WireObject? { self[key]?.objectValue }
 
     /// The key's array elements that are objects.
-    func objects(_ key: String) -> [JSObject] {
+    func objects(_ key: String) -> [WireObject] {
         guard case .array(let items)? = self[key] else { return [] }
         return items.compactMap(\.objectValue)
     }
@@ -164,7 +164,7 @@ struct TaxHousehold: Sendable {
         var pensionKind: PensionKind?
         var socialContributionsPaid: Double?
 
-        init(_ json: JSObject) {
+        init(_ json: WireObject) {
             id = json.text("id") ?? ""
             kind = HouseholdActivityKind(rawValue: json.text("kind") ?? "")
             grossIncome = json.number("grossIncome")
@@ -200,9 +200,9 @@ struct TaxHousehold: Sendable {
         var serviceVoucherSpend: Double?
         var serviceVoucherEligible = false
 
-        private static let alternativeScheme = JSValue.string("1350")
+        private static let alternativeScheme = WireValue.string("1350")
 
-        init(_ json: JSObject) {
+        init(_ json: WireObject) {
             personalPensionContributions = json.number("personalPensionContributions")
             alternativePensionScheme = json["pensionScheme"] == Self.alternativeScheme
             pensionEligible = json.flag("pensionEligible")
@@ -239,7 +239,7 @@ struct TaxHousehold: Sendable {
         var annualDividendIncome: Double?
         var annualSavingsInterest: Double?
 
-        init(_ json: JSObject) {
+        init(_ json: WireObject) {
             id = HouseholdPartnerID(rawValue: json.text("id") ?? "")
             birthYear = json.number("birthYear")
             isDisabled = json.flag("isDisabled")
@@ -257,7 +257,7 @@ struct TaxHousehold: Sendable {
             otherTaxableIncome = json.number("otherTaxableIncome")
             alimonyPaid = json.number("alimonyPaid")
             treatyExemptProfessionalIncome = json.number("treatyExemptProfessionalIncome")
-            reductions = Reductions(json.object("reductions") ?? JSObject())
+            reductions = Reductions(json.object("reductions") ?? WireObject())
             annualDividendIncome = json.number("annualDividendIncome")
             annualSavingsInterest = json.number("annualSavingsInterest")
         }
@@ -282,7 +282,7 @@ struct TaxHousehold: Sendable {
         var partnerID: HouseholdPartnerID?
 
         /// `Number(event.date.slice(0, 4))`.
-        var year: Double { JavaScriptNumber.fromString(String(date.prefix(4))) }
+        var year: Double { NumberText.fromString(String(date.prefix(4))) }
     }
 
     /// `HouseholdDependents`.
@@ -334,15 +334,15 @@ struct TaxHousehold: Sendable {
     var dependents: Dependents
     var home: Home
 
-    private static let jointElection = JSValue.string("joint")
-    private static let separateElection = JSValue.string("separate")
+    private static let jointElection = WireValue.string("joint")
+    private static let separateElection = WireValue.string("separate")
 
-    init(_ json: JSObject) {
+    init(_ json: WireObject) {
         taxYear = json.number("taxYear") ?? .nan
         region = BelgianRegion(rawValue: json.text("region") ?? "")
         communalSurchargePercent = json.number("communalSurchargePercent") ?? .nan
         partners = json.objects("partners").map(Partner.init)
-        let relationship = json.object("relationship") ?? JSObject()
+        let relationship = json.object("relationship") ?? WireObject()
         events = relationship.objects("events").map { event in
             Event(
                 id: event.text("id") ?? "", kind: Event.Kind(rawValue: event.text("kind") ?? ""),
@@ -351,14 +351,14 @@ struct TaxHousehold: Sendable {
         let election = relationship["deathYearElection"]
         deathYearElection = election == Self.jointElection ? .joint : election == Self.separateElection ? .separate : nil
         legacyAssumedJoint = relationship["legacyAssumedJoint"] == .bool(true)
-        let dependentValues = json.object("dependents") ?? JSObject()
+        let dependentValues = json.object("dependents") ?? WireObject()
         dependents = Dependents(
             children: dependentValues.number("children"), childrenUnder3: dependentValues.number("childrenUnder3"),
             childrenDisabled: dependentValues.number("childrenDisabled"),
             otherPersons: dependentValues.number("otherPersons"),
             otherPersonsDisabled: dependentValues.number("otherPersonsDisabled"),
             claimantPartnerID: dependentValues.text("claimantPartnerId").map(HouseholdPartnerID.init(rawValue:)))
-        let homeValues = json.object("home") ?? JSObject()
+        let homeValues = json.object("home") ?? WireObject()
         home = Home(
             cadastralIncome: homeValues.number("cadastralIncome"),
             cadastralCentimesOverride: homeValues.number("cadastralCentimesOverride"),

@@ -42,7 +42,7 @@ import Testing
     /// JavaScript's `Number(text)` for the comparison of date_part results.
     private static func number(_ text: String?) -> String {
         guard let text, let value = Double(text) else { return "NaN" }
-        return SQLArguments.javaScriptText(value)
+        return SQLArguments.wireText(value)
     }
 
     @Test func matchesPostgreSQL() throws {
@@ -70,7 +70,7 @@ import Testing
             if op == "interval_fields" {
                 do {
                     let interval = try SQLTimestamps.parseInterval(rawArgs.first as? String ?? "")
-                    let parts = [interval.months, interval.days, interval.micros].map(SQLArguments.javaScriptText)
+                    let parts = [interval.months, interval.days, interval.micros].map(SQLArguments.wireText)
                     got = "value [\(parts.joined(separator: ","))]"
                 } catch let error as SQLStateError {
                     got = "error \(error.code)"
@@ -99,7 +99,7 @@ import Testing
         guard let pg, let items = try? JSONSerialization.jsonObject(with: Data(pg.utf8)) as? [NSNumber] else {
             return "null"
         }
-        return "[" + items.map { SQLArguments.javaScriptText($0.doubleValue) }.joined(separator: ",") + "]"
+        return "[" + items.map { SQLArguments.wireText($0.doubleValue) }.joined(separator: ",") + "]"
     }
 
     @Test func keepsDatesAndTimestampsApart() throws {

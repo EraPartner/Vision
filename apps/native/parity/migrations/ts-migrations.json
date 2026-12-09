@@ -19,12 +19,19 @@
       "name": "0003_exposure_classification_origin",
       "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
       "hasDown": true
+    },
+    {
+      "version": 4,
+      "name": "0004_recipient_pattern_reviews",
+      "sha256": "e98ddd7051e14e225faf939428719ab8ae51cbad0acc6b69a20b03cf330dac9f",
+      "hasDown": true
     }
   ],
   "fingerprints": {
     "1": "1b1fa03199aa97e15ae26fd36baeb30e01fe9aa3af4739f308142fa0712992e1",
     "2": "29ae370d563dca50dbe07abe7071c9cd9a220684464f24ff11a28c81581ceeee",
-    "3": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7"
+    "3": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7",
+    "4": "bc2e1f5927428edb2abb6250c77ef06be3f50c600b6939959b58f0a59804f551"
   },
   "files": {
     "1": {
@@ -42,9 +49,9 @@
       "fingerprint": "1b1fa03199aa97e15ae26fd36baeb30e01fe9aa3af4739f308142fa0712992e1",
       "tableCount": 81
     },
-    "3": {
-      "file": "ts-v3.sqlite3.deflate",
-      "bytes": 1548288,
+    "4": {
+      "file": "ts-v4.sqlite3.deflate",
+      "bytes": 1552384,
       "ledger": [
         {
           "version": 1,
@@ -63,15 +70,21 @@
           "name": "0003_exposure_classification_origin",
           "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
           "appliedAt": "2026-01-01T09:00:00.000Z"
+        },
+        {
+          "version": 4,
+          "name": "0004_recipient_pattern_reviews",
+          "sha256": "e98ddd7051e14e225faf939428719ab8ae51cbad0acc6b69a20b03cf330dac9f",
+          "appliedAt": "2026-01-01T09:00:00.000Z"
         }
       ],
-      "userVersion": 3,
-      "fingerprint": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7",
-      "tableCount": 81
+      "userVersion": 4,
+      "fingerprint": "bc2e1f5927428edb2abb6250c77ef06be3f50c600b6939959b58f0a59804f551",
+      "tableCount": 82
     }
   },
   "revert": {
-    "revision": "0002_index_foreign_keys",
+    "revision": "0003_exposure_classification_origin",
     "ledger": [
       {
         "version": 1,
@@ -84,10 +97,16 @@
         "name": "0002_index_foreign_keys",
         "sha256": "a3958ed7cee70cfcfd075ec2e5fba51816ed513065e7640c545e32360e0cf90a",
         "appliedAt": "2026-01-01T09:00:00.000Z"
+      },
+      {
+        "version": 3,
+        "name": "0003_exposure_classification_origin",
+        "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
+        "appliedAt": "2026-01-01T09:00:00.000Z"
       }
     ],
-    "userVersion": 2,
-    "fingerprint": "29ae370d563dca50dbe07abe7071c9cd9a220684464f24ff11a28c81581ceeee",
+    "userVersion": 3,
+    "fingerprint": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7",
     "tableCount": 81
   },
   "failures": [
@@ -216,14 +235,14 @@
           "vision_sequences": 12,
           "watchlist": 0
         },
-        "pendingMigrations": 2
+        "pendingMigrations": 3
       },
-      "ts-v3": {
+      "ts-v4": {
         "ok": true,
-        "file": "<scratch>/ts-v3.sqlite3",
-        "bytes": 1548288,
-        "sha256": "d9b08dcd3d697d5eaa0e889add0a3f6b8233d184400b23916dec6c75b44c3827",
-        "schemaVersion": 3,
+        "file": "<scratch>/ts-v4.sqlite3",
+        "bytes": 1552384,
+        "sha256": "75d6c925ecbd937f6272ec058fe70ce10b441c8e70b371743c8a012207d2bdfd",
+        "schemaVersion": 4,
         "tableCounts": {
           "account_statement_balances": 0,
           "accounts": 0,
@@ -283,6 +302,7 @@
           "provider_quota": 0,
           "recipient_bank_accounts": 0,
           "recipient_match_patterns": 0,
+          "recipient_pattern_reviews": 0,
           "recipients": 0,
           "research_dossier_links": 0,
           "research_dossier_versions": 0,
@@ -303,7 +323,7 @@
           "transactions": 0,
           "transfer_dismissals": 0,
           "user_settings": 0,
-          "vision_migrations": 3,
+          "vision_migrations": 4,
           "vision_sequences": 12,
           "watchlist": 0
         },
@@ -313,7 +333,7 @@
     "verifyRefusals": {
       "missing": "<scratch>/missing.sqlite3 does not exist",
       "no-ledger": "The database holds tables but no migration ledger; refusing to migrate it. Open a database created by Vision, or restore a Vision backup.",
-      "extra-table": "schema differs from a fresh Vision install at version 3",
+      "extra-table": "schema differs from a fresh Vision install at version 4",
       "foreign-keys": "foreign_key_check found 1 violation(s)",
       "newer-ledger": "The migration ledger has a gap before version 9999",
       "edited-migration": "Migration 0001_baseline changed after it was applied (recorded edited, file 0001_baseline 765a5efeba4f). Applied migrations must never be edited; add a new one."
@@ -321,7 +341,7 @@
     "snapshot": {
       "ok": true,
       "file": "<scratch>/snapshot.sqlite3",
-      "schemaVersion": 3,
+      "schemaVersion": 4,
       "tableCounts": {
         "account_statement_balances": 0,
         "accounts": 0,
@@ -381,6 +401,7 @@
         "provider_quota": 0,
         "recipient_bank_accounts": 0,
         "recipient_match_patterns": 0,
+        "recipient_pattern_reviews": 0,
         "recipients": 0,
         "research_dossier_links": 0,
         "research_dossier_versions": 0,
@@ -401,7 +422,7 @@
         "transactions": 0,
         "transfer_dismissals": 0,
         "user_settings": 0,
-        "vision_migrations": 3,
+        "vision_migrations": 4,
         "vision_sequences": 12,
         "watchlist": 0
       },
@@ -415,7 +436,7 @@
       "plain": {
         "ok": true,
         "file": "<scratch>/created.sqlite3",
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "tableCounts": {
           "account_statement_balances": 0,
           "accounts": 0,
@@ -475,6 +496,7 @@
           "provider_quota": 0,
           "recipient_bank_accounts": 0,
           "recipient_match_patterns": 0,
+          "recipient_pattern_reviews": 0,
           "recipients": 0,
           "research_dossier_links": 0,
           "research_dossier_versions": 0,
@@ -495,7 +517,7 @@
           "transactions": 0,
           "transfer_dismissals": 0,
           "user_settings": 0,
-          "vision_migrations": 3,
+          "vision_migrations": 4,
           "vision_sequences": 12,
           "watchlist": 0
         },
@@ -518,14 +540,20 @@
             "name": "0003_exposure_classification_origin",
             "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
             "appliedAt": "2026-01-01T09:00:00.000Z"
+          },
+          {
+            "version": 4,
+            "name": "0004_recipient_pattern_reviews",
+            "sha256": "e98ddd7051e14e225faf939428719ab8ae51cbad0acc6b69a20b03cf330dac9f",
+            "appliedAt": "2026-01-01T09:00:00.000Z"
           }
         ],
-        "fingerprint": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7"
+        "fingerprint": "bc2e1f5927428edb2abb6250c77ef06be3f50c600b6939959b58f0a59804f551"
       },
       "seeded": {
         "ok": true,
         "file": "<scratch>/seeded.sqlite3",
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "tableCounts": {
           "account_statement_balances": 0,
           "accounts": 1,
@@ -585,6 +613,7 @@
           "provider_quota": 0,
           "recipient_bank_accounts": 0,
           "recipient_match_patterns": 0,
+          "recipient_pattern_reviews": 0,
           "recipients": 0,
           "research_dossier_links": 0,
           "research_dossier_versions": 0,
@@ -605,7 +634,7 @@
           "transactions": 0,
           "transfer_dismissals": 0,
           "user_settings": 0,
-          "vision_migrations": 3,
+          "vision_migrations": 4,
           "vision_sequences": 12,
           "watchlist": 0
         },
@@ -628,9 +657,15 @@
             "name": "0003_exposure_classification_origin",
             "sha256": "fcfa1f7bcb209e6ae973c5739552cc1210bfb8de4b0c6dbbfd59f88d609d287f",
             "appliedAt": "2026-01-01T09:00:00.000Z"
+          },
+          {
+            "version": 4,
+            "name": "0004_recipient_pattern_reviews",
+            "sha256": "e98ddd7051e14e225faf939428719ab8ae51cbad0acc6b69a20b03cf330dac9f",
+            "appliedAt": "2026-01-01T09:00:00.000Z"
           }
         ],
-        "fingerprint": "2112d4121cbe3bf3e6871706c5c346a5f01a6ebb74de7dd7275def3444aea5a7"
+        "fingerprint": "bc2e1f5927428edb2abb6250c77ef06be3f50c600b6939959b58f0a59804f551"
       }
     },
     "createRefusals": {

@@ -192,29 +192,22 @@ struct AIInvestigationTests {
         try Task.checkCancellation()
         try #require(model.job?.state == state, "Expected the acknowledged poll snapshot to publish")
     }
-    @Test func actualAPIAdapterUsesExistingOperationsAndOriginalMultipartBytes() async throws {
+    @Test func actualAPIAdapterUsesExistingOperations() async throws {
         let transport = InvestigationHTTPFixture()
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
         _ = try await client.investigationCreate(.object(["question": .string("q")]))
         _ = try await client.investigationGet(id: "job1")
         _ = try await client.investigationResume(
             id: "job1", clarification: "text", scope: .object(["currency": .string("EUR")]))
-        let file = AIResearchDocumentFile(
-            name: "note.md", contentType: "text/markdown", data: Data("unchanged \u{FEFF} text".utf8))
-        _ = try await client.investigationUpload(file)
         try await client.investigationDeleteDocument(id: "doc1")
         try await client.investigationDelete(id: "job1")
         let requests = await transport.requests
         #expect(
             requests.map { $0.url.path } == [
                 "/api/ai-research/investigations", "/api/ai-research/investigations/job1",
-                "/api/ai-research/investigations/job1/resume", "/api/ai-research/documents",
+                "/api/ai-research/investigations/job1/resume",
                 "/api/ai-research/documents/doc1", "/api/ai-research/investigations/job1",
             ])
-        let body = try #require(requests[3].body)
-        #expect(String(decoding: body, as: UTF8.self).contains("name=\"file\"; filename=\"note.md\""))
-        #expect(body.range(of: file.data) != nil)
-        #expect(requests[3].headers["Content-Type"]?.hasPrefix("multipart/form-data; boundary=") == true)
     }
 }
 

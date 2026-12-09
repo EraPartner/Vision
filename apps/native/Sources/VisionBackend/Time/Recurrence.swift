@@ -28,9 +28,9 @@ enum Recurrence {
     /// `parseRecurrenceStep` (exported `__parseRecurrenceStep`): a named cadence or
     /// `every N days`, case- and whitespace-insensitive; a non-string, an empty string and
     /// anything else are nil.
-    static func parseStep(_ pattern: JSValue?) -> Step? {
+    static func parseStep(_ pattern: WireValue?) -> Step? {
         guard let text = pattern?.stringValue, !text.isEmpty else { return nil }
-        let normalized = JavaScriptWhitespace.trim(text.lowercased())
+        let normalized = TextWhitespace.trim(text.lowercased())
         if let named = Self.named[normalized] { return named }
         // `/^every\s+(\d+)\s+days?$/` over the normalized text: whitespace-runs around the
         // digits, `day` or `days`, and nothing after.
@@ -46,9 +46,9 @@ enum Recurrence {
         guard !digits.isEmpty else { return nil }
         rest = rest[lastDigit...]
         guard rest.first?.isJSWhitespace == true, let afterDigits = rest.firstIndex(where: { !$0.isJSWhitespace }) else { return nil }
-        let tail = JavaScriptWhitespace.trim(String(rest[afterDigits...]))
+        let tail = TextWhitespace.trim(String(rest[afterDigits...]))
         guard ["day", "days"].contains(tail) else { return nil }
-        guard let days = JavaScriptInteger.parse(String(digits)), days >= 1 else { return nil }
+        guard let days = IntegralDouble.parse(String(digits)), days >= 1 else { return nil }
         return Step(unit: .day, amount: days)
     }
 
@@ -83,7 +83,7 @@ enum Recurrence {
     }
 
     /// `isValidPattern`.
-    static func isValidPattern(_ pattern: JSValue?) -> Bool { parseStep(pattern) != nil }
+    static func isValidPattern(_ pattern: WireValue?) -> Bool { parseStep(pattern) != nil }
 
     /// `fastForwardYmd`: a stale day-stepped anchor jumped a whole number of steps before
     /// `targetYmd`; month steppers and near anchors unchanged.
@@ -99,12 +99,12 @@ enum Recurrence {
 
     /// `monthlyOccurrenceFactor`: how many occurrences of the pattern fall in an average
     /// month (30.4375 days), nil for a pattern the grammar does not recognise.
-    static func monthlyOccurrenceFactor(_ pattern: String?) throws -> DecimalJS? {
+    static func monthlyOccurrenceFactor(_ pattern: String?) throws -> PrecisionDecimal? {
         guard let step = parseStep(.string(pattern ?? "")) else { return nil }
-        let amount = try DecimalJS.from(SQLArguments.javaScriptText(step.amount))
+        let amount = try PrecisionDecimal.from(SQLArguments.wireText(step.amount))
         return step.unit == .month
-            ? try DecimalJS.one.dividedBy(amount)
-            : try DecimalJS.from("30.4375").dividedBy(amount)
+            ? try PrecisionDecimal.one.dividedBy(amount)
+            : try PrecisionDecimal.from("30.4375").dividedBy(amount)
     }
 
     /// `expandOccurrences` (the `plannedTotalsService` walk): the ordered occurrence dates
@@ -142,5 +142,5 @@ extension Character {
     }
 
     /// JavaScript's `\s`: the Unicode whitespace a pattern's runs may hold.
-    var isJSWhitespace: Bool { unicodeScalars.allSatisfy(JavaScriptWhitespace.contains) }
+    var isJSWhitespace: Bool { unicodeScalars.allSatisfy(TextWhitespace.contains) }
 }

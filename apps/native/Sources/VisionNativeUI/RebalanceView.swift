@@ -31,17 +31,17 @@ public struct RebalanceView: View {
                 if let result = model.result { resultCards(result) }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: shell.route.string + settings.defaultCurrency.rawValue + String(shell.settingsRevision)) {
-            await model.load(route: shell.route, settings: settings)
+        .task(id: DestinationURL.encode(shell.destination) + settings.defaultCurrency.rawValue + String(shell.settingsRevision)) {
+            await model.load(draft: requestedDraft, settings: settings)
         }
-        .onChange(of: model.route) {
-            if model.route.string != shell.route.string { shell.replace(with: model.route.string) }
+        .onChange(of: model.draft) {
+            if shell.destination != .rebalance(model.draft) { shell.replace(with: .rebalance(model.draft)) }
         }
         .onChange(of: model.noticeRevision) {
             if model.errorKey == "rebalance.plan.nameRequired" { focus = "name" }
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings, actionTitle: nil, duration: .seconds(4), action: {},
                 clear: model.clearNotice)
         }
@@ -276,5 +276,11 @@ public struct RebalanceView: View {
             content()
         }
     }
-    func reload() async { await model.load(route: shell.route, settings: settings, force: true) }
+    func reload() async { await model.load(draft: requestedDraft, settings: settings, force: true) }
+
+    /// The draft the destination carries.
+    private var requestedDraft: RebalanceDraft {
+        guard case .rebalance(let draft) = shell.destination else { return .defaults }
+        return draft
+    }
 }

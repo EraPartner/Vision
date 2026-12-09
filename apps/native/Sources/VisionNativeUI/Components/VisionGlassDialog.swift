@@ -385,7 +385,7 @@ extension View {
     /// Backdrop blur: SwiftUI has no variable-radius backdrop filter, so the frosted scrim of Full
     /// effects (or the enhanced tier) blurs the presenting view itself by
     /// `DesignTokens.Overlay.blur` instead of what is behind the panel. That equals the web
-    /// result because the dialog's backdrop is the page, but system chrome outside the SwiftUI
+    /// result because the dialog's backdrop is the screen, but system chrome outside the SwiftUI
     /// tree (the window titlebar) stays sharp.
     public func visionDialog<Content: View>(
         isPresented: Binding<Bool>, metrics: VisionDialogMetrics = .standard, dismissDisabled: Bool = false,

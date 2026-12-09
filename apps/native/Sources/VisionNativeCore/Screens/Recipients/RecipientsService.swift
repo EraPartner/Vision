@@ -326,7 +326,7 @@ extension APIClient: RecipientsService {
 // MARK: - Hand-written requests
 
 /// `PATCH /api/recipients/{id}` (operationId `updateRecipient`) with `PayeePatch`. The
-/// answer is not read (the page refetches).
+/// answer is not read (the screen refetches).
 public struct PayeePatchRequest: APIOperation {
     public typealias Response = APIEmpty
     public static let operationId = OpenAPIOperations.UpdateRecipient.operationId
@@ -349,7 +349,7 @@ public struct PayeePatchRequest: APIOperation {
 }
 
 /// `POST /api/recipients/{id}/merge` (operationId `mergeRecipient`): the spec leaves the
-/// answer an untyped envelope, so this request reads the fields the toasts need.
+/// answer an untyped envelope, so this request reads the fields the notices need.
 public struct PayeeMergeRequest: APIOperation {
     public typealias Response = PayeeMergeResult
     public static let operationId = OpenAPIOperations.MergeRecipient.operationId

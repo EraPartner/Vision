@@ -454,14 +454,14 @@ public struct ImportCommitReceipt: Equatable, Sendable {
         text.range(of: "^\\d{4}-\\d{2}-\\d{2}$", options: .regularExpression) != nil
     }
 
-    /// `importedTransactionsHref`: the Transactions page narrowed to the imported rows' date
-    /// span, labelled `importPage.importedFilterLabel`; plain `/transactions` without dates.
-    public func transactionsRoute(filterLabel: String) -> String {
-        var route = NativeRoute(path: "/transactions")
-        if let dateFrom { route = route.setting("start_date", to: dateFrom) }
-        if let dateTo { route = route.setting("end_date", to: dateTo) }
-        if dateFrom != nil || dateTo != nil { route = route.setting("filter_label", to: filterLabel) }
-        return route.string
+    /// `importedTransactionsHref`: the Transactions screen narrowed to the imported rows' date
+    /// span, labelled `importPage.importedFilterLabel`; plain Transactions without dates.
+    public func transactionsDestination(filterLabel: String) -> Destination {
+        var filters = TransactionFilters()
+        filters.startDate = dateFrom.flatMap { CalendarDay($0) }
+        filters.endDate = dateTo.flatMap { CalendarDay($0) }
+        if dateFrom != nil || dateTo != nil { filters.filterLabel = filterLabel }
+        return .transactions(.init(filters: filters))
     }
 }
 

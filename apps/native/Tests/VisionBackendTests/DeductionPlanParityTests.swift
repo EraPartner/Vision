@@ -11,14 +11,14 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
         switch name {
         case "classify":
             let type = DeductionClassifier.classify(
                 general: op[safe: 1]?.stringValue ?? "",
                 detail: op[safe: 2]?.stringValue ?? "")
-            return type.map(JSValue.string) ?? .null
+            return type.map(WireValue.string) ?? .null
         default:
             throw UnknownOperation(name: name)
         }

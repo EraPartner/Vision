@@ -113,7 +113,7 @@ enum CategoriesFixture {
     ) async throws -> (CategoriesModel, NativeShellModel) {
         let model = CategoriesModel(service: service)
         let shell = shell(model)
-        shell.show(try #require(NativeRoute(route)))
+        shell.show(try #require(DestinationURL.Link(raw: route)))
         await shell.settingsSettled()
         await model.appear()
         return (model, shell)
@@ -131,28 +131,33 @@ enum CategoriesFixture {
     }
 
     @Test func expandedKeepsUrlOrderWithoutRepeatsOrJunk() throws {
-        let route = try #require(NativeRoute("/categories?expanded=4&show_all=true&expanded=x&expanded=1&expanded=4"))
-        #expect(CategoriesRoutes.expanded(in: route) == [4, 1])
-        #expect(CategoriesRoutes.showAll(in: route))
-        let written = CategoriesRoutes.writingExpanded([1], to: route)
-        #expect(written.map(\.name) == ["show_all", "expanded"])
-        #expect(written.last?.value == "1")
-        let off = try #require(NativeRoute("/categories?show_all=1"))
-        #expect(!CategoriesRoutes.showAll(in: off))
+        let link = try #require(DestinationURL.decode("/categories?expanded=4&show_all=true&expanded=x&expanded=1&expanded=4"))
+        guard case .categories(var state) = link.destination else {
+            Issue.record("not the categories page")
+            return
+        }
+        #expect(state.expanded == [4, 1])
+        #expect(state.showAll)
+        state.expanded = [1]
+        #expect(DestinationURL.encode(.categories(state)) == "/categories?show_all=true&expanded=1")
+        let off = try #require(DestinationURL.decode("/categories?show_all=1"))
+        #expect(off.destination == .categories(.init()))
     }
 
     @Test func theNameLinkFiltersTheLeafOrTheWholeSubtree() throws {
         let nodes = CategoriesFixture.tree()
         let tree = CategoryTree(nodes: nodes, showAll: false)
         let food = try #require(tree.node(1))
-        let branch = CategoriesRoutes.transactionsLink(food, subtreeIds: tree.subtreeIds(1))
-        let branchFilters = TransactionFilters(route: try #require(NativeRoute(branch)))
+        let branchFilters = CategoriesScreen.transactionsFilters(food, subtreeIds: tree.subtreeIds(1))
         #expect(branchFilters.categoryIds == [1, 2, 3])
         #expect(branchFilters.filterLabel == "Food")
+        #expect(
+            DestinationURL.encode(.transactions(.init(filters: branchFilters)))
+                == "/transactions?category_ids=1%2C2%2C3&filter_label=Food")
         let groceries = try #require(tree.node(2))
-        let leaf = CategoriesRoutes.transactionsLink(groceries, subtreeIds: tree.subtreeIds(2))
-        let leafFilters = TransactionFilters(route: try #require(NativeRoute(leaf)))
+        let leafFilters = CategoriesScreen.transactionsFilters(groceries, subtreeIds: tree.subtreeIds(2))
         #expect(leafFilters.categoryId == 2)
+        #expect(leafFilters.categoryIds == nil)
         #expect(leafFilters.filterLabel == "Food / Groceries")
     }
 
@@ -256,7 +261,7 @@ enum CategoriesFixture {
         model.toggleExpanded(4)
         model.toggleExpanded(1)
         #expect(model.expandedIds == [4, 1])
-        #expect(shell.nativeNavigationLocation.raw == "/categories?expanded=4&expanded=1")
+        #expect(shell.link == "/categories?expanded=4&expanded=1")
         model.toggleExpanded(4)
         #expect(model.expandedIds == [1])
         model.toggleExpandAll()
@@ -267,7 +272,7 @@ enum CategoriesFixture {
         #expect(model.showAll)
         #expect(model.tree.visible.count == 8)
         model.setShowAll(false)
-        #expect(shell.route.value("show_all") == nil)
+        #expect(shell.link.value("show_all") == nil)
     }
 
     @Test func theNameLinkNavigatesOnlyWhileShown() async throws {
@@ -276,11 +281,11 @@ enum CategoriesFixture {
         defer { withExtendedLifetime(shell) {} }
         let bills = try #require(model.tree.node(8))
         model.openTransactions(bills)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?category_id=8&filter_label=Bills")
+        #expect(shell.link == "/transactions?category_id=8&filter_label=Bills")
         model.disappear()
-        let before = shell.nativeNavigationLocation.raw
+        let before = shell.link
         model.openTransactions(bills)
-        #expect(shell.nativeNavigationLocation.raw == before)
+        #expect(shell.link == before)
     }
 
     @Test func addValidatesThenCreatesAndRefetches() async throws {

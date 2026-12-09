@@ -11,12 +11,12 @@ import VisionNativeCore
             method: method, url: try #require(URL(string: "http://127.0.0.1:3001\(path)")), headers: [:], body: nil)
     }
 
-    /// The multipart and SSE uploads and the report download have no generated struct
-    /// (`native-openapi.ts` writes JSON bodies only); their hand-written operations in
-    /// VisionNativeCore carry the id too.
+    /// The multipart and event-stream routes and the report download have no generated struct
+    /// (`native-openapi.ts` writes JSON bodies only); their hand-written route descriptors
+    /// carry the id too.
     static let handWrittenUploadIds: Set<String> = [
         AttachmentUploadRequest.operationId,
-        NativeOnboardingImportRequest.operationId,
+        ImportCsvRequest.operationId,
         ImportCsvCustomRequest.operationId,
         ImportCsvStreamRequest.operationId,
         ImportRecipientsRequest.operationId,

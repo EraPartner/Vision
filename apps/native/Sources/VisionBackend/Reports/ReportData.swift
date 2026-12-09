@@ -9,7 +9,7 @@ enum ReportData {
     // MARK: - Shared
 
     /// `periodToDateRange(period)`: the report's calendar bounds in the app zone.
-    static func dateRange(_ period: JSValue?, today: String) -> (startDate: String, endDate: String) {
+    static func dateRange(_ period: WireValue?, today: String) -> (startDate: String, endDate: String) {
         let year = Int(today.prefix(4)) ?? 1970
         switch period["kind"]?.stringValue {
         case "ytd":  // lint:allow string-literal-compare the request period kinds
@@ -19,7 +19,7 @@ enum ReportData {
         case "custom":  // lint:allow string-literal-compare the request period kinds
             return (period["from"].s, period["to"].s)
         case "year":  // lint:allow string-literal-compare the request period kinds
-            let periodYear = JavaScriptNumber.text(period["year"].n)
+            let periodYear = NumberText.text(period["year"].n)
             return ("\(periodYear)-01-01", "\(periodYear)-12-31")
         default:
             return ("\(year - 1)-01-01", today)
@@ -27,7 +27,7 @@ enum ReportData {
     }
 
     /// The envelope value as the renderers read it.
-    static func jsValue(_ value: JSONValue) -> JSValue {
+    static func toWireValue(_ value: JSONValue) -> WireValue {
         switch value {
         case .null: return .null
         case .bool(let flag): return .bool(flag)
@@ -35,18 +35,18 @@ enum ReportData {
         case .int(let number): return .number(Double(number))
         case .double(let number): return .number(number)
         case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(jsValue))
+        case .array(let items): return .array(items.map(toWireValue))
         case .object(let object):
-            var out = JSObject()
-            for (key, item) in object { out[key] = jsValue(item) }
+            var out = WireObject()
+            for (key, item) in object { out[key] = toWireValue(item) }
             return .object(out)
         }
     }
 
     /// The `data` of an aggregation route's `{ data, meta }` envelope.
-    static func envelopeData(_ result: HandlerResult) -> JSValue {
+    static func envelopeData(_ result: HandlerResult) -> WireValue {
         guard case .object(let object) = result.data, let data = object["data"] else { return .null }
-        return jsValue(data)
+        return toWireValue(data)
     }
 
     /// A NUMERIC column's text (`dbNumeric`), whatever storage class SQLite kept it in.
@@ -55,14 +55,14 @@ enum ReportData {
         case .null: return nil
         case .text(let text): return text
         case .integer(let number): return String(number)
-        case .real(let number): return SQLArguments.javaScriptText(number)
+        case .real(let number): return SQLArguments.wireText(number)
         default: return nil
         }
     }
 
     /// `Number(text)`.
     // lint:allow double-money `Number` of the driver's text, as the fetchers read it
-    static func number(_ text: String?) -> Double { text.map(JavaScriptNumber.fromString) ?? .nan }
+    static func number(_ text: String?) -> Double { text.map(NumberText.fromString) ?? .nan }
 
     /// `toNumber(addAll(values))`.
     // lint:allow double-money the fetchers' JSON numbers, summed through the decimal type
@@ -72,7 +72,7 @@ enum ReportData {
 
     /// `(code || "EUR").toUpperCase().trim()`.
     static func currencyKey(_ code: String?) -> String {
-        let text = JavaScriptWhitespace.trim((code ?? "").uppercased())
+        let text = TextWhitespace.trim((code ?? "").uppercased())
         return text.isEmpty ? "EUR" : text
     }
 
@@ -112,9 +112,9 @@ enum ReportData {
     ]
 
     static func financial(
-        _ session: BackendSession, currency: String, period: JSValue?, sections: [String],  // lint:allow raw-currency the report's validated ISO code
+        _ session: BackendSession, currency: String, period: WireValue?, sections: [String],  // lint:allow raw-currency the report's validated ISO code
         excludedCategoryIds: [Int], excludedRecipientIds: [Int]
-    ) throws -> JSValue {
+    ) throws -> WireValue {
         let (startDate, endDate) = dateRange(period, today: session.today())
         let hasExclusions = !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
         let needed = Set(sections.flatMap { financialSources[$0] ?? [] })
@@ -125,7 +125,7 @@ enum ReportData {
                 queryItems: [URLQueryItem(name: "currency", value: currency)], headers: [:], body: nil)
         }
 
-        var data = JSObject()
+        var data = WireObject()
         data["monthly"] =
             want("monthly")
             ? .object(
@@ -174,7 +174,7 @@ enum ReportData {
             : .null
         data["planned"] = want("planned") ? .object(try plannedNextMonth(session, target: currency)) : .null
         data["exclusions"] = .object(
-            JSObject([
+            WireObject([
                 ("categoryIds", .array(excludedCategoryIds.map { .number(Double($0)) })),
                 ("recipientIds", .array(excludedRecipientIds.map { .number(Double($0)) })),
             ]))
@@ -188,7 +188,7 @@ enum ReportData {
     static func categoryBreakdown(
         _ session: BackendSession, target: String, startDate: String?, endDate: String?,  // lint:allow raw-currency the report's validated ISO code
         excludedCategoryIds: [Int], excludedRecipientIds: [Int]
-    ) throws -> JSObject {
+    ) throws -> WireObject {
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let exclusion = AggregationsArea.ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
@@ -227,7 +227,7 @@ enum ReportData {
             var id: Int?  // lint:allow raw-id a category id read back into JSON
             var name: String
             var count = 0
-            var total = DecimalJS.zero
+            var total = PrecisionDecimal.zero
         }
         // `Object.values` of the id-keyed map: integer keys ascending, then the "null" key.
         var totals: [Int: Total] = [:]  // lint:allow raw-id category ids
@@ -235,7 +235,7 @@ enum ReportData {
         for row in rows {
             let currency = try row.optionalText("currency")
             let count = Int(try row.int64("cnt"))
-            let amount = (try? DecimalJS.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
             guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
                 tally.note(currency, count)
                 continue
@@ -257,11 +257,11 @@ enum ReportData {
         var ordered = totals.keys.sorted().compactMap { totals[$0] }
         if let uncategorised { ordered.append(uncategorised) }
         let sorted = ReportFormat.sorted(ordered) { a, b in Double(b.count - a.count) }
-        var data = JSObject()
+        var data = WireObject()
         data["categories"] = .array(
             sorted.map { entry in
                 .object(
-                    JSObject([
+                    WireObject([
                         ("id", entry.id.map { .number(Double($0)) } ?? .null),
                         ("name", .string(entry.name)),
                         ("count", .number(Double(entry.count))),
@@ -274,7 +274,7 @@ enum ReportData {
 
     /// `getPlannedExpensesNextMonth(target)`: next month's planned occurrences in the app zone,
     /// recurring rows expanded into the month, each converted at the latest rates.
-    static func plannedNextMonth(_ session: BackendSession, target: String) throws -> JSObject {  // lint:allow raw-currency the report's validated ISO code
+    static func plannedNextMonth(_ session: BackendSession, target: String) throws -> WireObject {  // lint:allow raw-currency the report's validated ISO code
         let todayYmd = session.today()
         let startYmd = BelgianTaxArea.firstOfMonthYmd(todayYmd, 1)
         let endYmd = BelgianTaxArea.firstOfMonthYmd(todayYmd, 2)
@@ -306,16 +306,16 @@ enum ReportData {
         let rates = try currentRates(session)
         var tally = AggregationsArea.UnconvertedTally()
         struct Day {
-            var income = DecimalJS.zero
-            var expenses = DecimalJS.zero
-            var transactions: [JSValue] = []
+            var income = PrecisionDecimal.zero
+            var expenses = PrecisionDecimal.zero
+            var transactions: [WireValue] = []
         }
         var days: [String: Day] = [:]
         var dayOrder: [String] = []
         var occurrenceCount = 0
         for row in rows {
             let currency = try row.optionalText("currency")
-            let amount = (try? DecimalJS.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
             guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
                 tally.note(currency)
                 continue
@@ -329,14 +329,14 @@ enum ReportData {
             } else {
                 occurrences = plannedDate >= startYmd && plannedDate < endYmd ? [plannedDate] : []
             }
-            let transaction = JSValue.object(
-                JSObject([
+            let transaction = WireValue.object(
+                WireObject([
                     ("id", .number(Double(try row.integerId("id")))),
-                    ("recipient_name", (try row.optionalText("recipient_name")).map(JSValue.string) ?? .null),
+                    ("recipient_name", (try row.optionalText("recipient_name")).map(WireValue.string) ?? .null),
                     ("amount", .number(DecimalMoney.roundMoney(PortfolioSummaryResponse.decimal(eur)))),
-                    ("category_name", (try row.optionalText("category_name")).map(JSValue.string) ?? .null),
+                    ("category_name", (try row.optionalText("category_name")).map(WireValue.string) ?? .null),
                     ("is_recurring", .bool(isRecurring)),
-                    ("recurrence_pattern", pattern.map(JSValue.string) ?? .null),
+                    ("recurrence_pattern", pattern.map(WireValue.string) ?? .null),
                 ]))
             for ymd in occurrences {
                 if days[ymd] == nil {
@@ -359,7 +359,7 @@ enum ReportData {
         let orderedDays = ReportFormat.sorted(dayOrder) { a, b in a < b ? -1 : a > b ? 1 : 0 }
         let totalIncome = DecimalMoney.addAll(orderedDays.compactMap { days[$0]?.income })
         let totalExpenses = DecimalMoney.addAll(orderedDays.compactMap { days[$0]?.expenses })
-        var data = JSObject()
+        var data = WireObject()
         data["month"] = .number(Double(Int(startYmd.dropFirst(5).prefix(2)) ?? 0))
         data["year"] = .number(Double(Int(startYmd.prefix(4)) ?? 0))
         data["period_start"] = .string(startYmd)
@@ -368,7 +368,7 @@ enum ReportData {
             orderedDays.compactMap { ymd in
                 guard let day = days[ymd] else { return nil }
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("date", .string(ymd)),
                         ("total_income", .number(day.income.toNumber)),
                         ("total_expenses", .number(day.expenses.toNumber)),
@@ -376,7 +376,7 @@ enum ReportData {
                     ]))
             })
         data["summary"] = .object(
-            JSObject([
+            WireObject([
                 ("total_income", .number(DecimalMoney.roundMoney(totalIncome))),
                 ("total_expenses", .number(DecimalMoney.roundMoney(totalExpenses))),
                 ("net_amount", .number(DecimalMoney.roundMoney(totalIncome.plus(totalExpenses)))),
@@ -405,30 +405,30 @@ enum ReportData {
 
     // MARK: - Portfolio (`fetchPortfolioData`)
 
-    static func portfolio(_ session: BackendSession, currency: String, period: JSValue?, sections: [String]) throws  // lint:allow raw-currency the report's validated ISO code
-        -> JSValue
+    static func portfolio(_ session: BackendSession, currency: String, period: WireValue?, sections: [String]) throws  // lint:allow raw-currency the report's validated ISO code
+        -> WireValue
     {
         let (startDate, endDate) = dateRange(period, today: session.today())
         func needs(_ ids: String...) -> Bool { sections.isEmpty || ids.contains { sections.contains($0) } }
 
-        var snapshots: [JSObject]?
+        var snapshots: [WireObject]?
         if needs("portfolioExecutiveSummary", "performanceTrend") {
             snapshots = try portfolioSnapshots(session, startDate: startDate, endDate: endDate, currency: currency)
         }
-        var breakdown: [JSObject]?
+        var breakdown: [WireObject]?
         if needs("portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail") {
             let live = try PortfolioSummaryResponse.build(session, target: currency)
-            breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { jsValue($0).objectValue }.map(normalizedBreakdown)
+            breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { toWireValue($0).objectValue }.map(normalizedBreakdown)
         }
-        var dividends: JSObject?
+        var dividends: WireObject?
         if needs("portfolioExecutiveSummary", "dividendIncome") {
             dividends = try self.dividends(session, target: currency, startDate: startDate, endDate: endDate)
         }
 
-        var data = JSObject()
-        data["snapshots"] = snapshots.map { .array($0.map(JSValue.object)) } ?? .null
-        data["breakdown"] = breakdown.map { .array($0.map(JSValue.object)) } ?? .null
-        data["dividends"] = dividends.map(JSValue.object) ?? .null
+        var data = WireObject()
+        data["snapshots"] = snapshots.map { .array($0.map(WireValue.object)) } ?? .null
+        data["breakdown"] = breakdown.map { .array($0.map(WireValue.object)) } ?? .null
+        data["dividends"] = dividends.map(WireValue.object) ?? .null
         data["performanceTrend"] = performanceTrend(snapshots)
         data["executiveSummary"] = executiveSummary(breakdown, snapshots, dividends)
         data["period"] = period ?? .null
@@ -439,7 +439,7 @@ enum ReportData {
     /// `getSnapshots(start, end, currency)`: the stored daily snapshots, the decimals as their
     /// text (`dbNumeric`), the day as its calendar day.
     static func portfolioSnapshots(_ session: BackendSession, startDate: String, endDate: String, currency: String)  // lint:allow raw-currency the report's validated ISO code
-        throws -> [JSObject]
+        throws -> [WireObject]
     {
         let rows = try session.rows(
             """
@@ -452,10 +452,10 @@ enum ReportData {
             "return_pct", "inflation_adjusted_value", "stocks_etfs_invested", "crypto_invested", "metals_invested",
         ]
         return try rows.map { row in
-            var snapshot = JSObject()
+            var snapshot = WireObject()
             snapshot["snapshot_date"] = .string(String(try row.text("snapshot_date").prefix(10)))
             for column in columns {
-                snapshot[column] = (try numericText(row, column)).map(JSValue.string) ?? .null
+                snapshot[column] = (try numericText(row, column)).map(WireValue.string) ?? .null
             }
             snapshot["currency"] = .string(try row.text("currency"))
             if row.columns.indexes["value_fx_neutral"] != nil, let fxNeutral = try numericText(row, "value_fx_neutral") {
@@ -466,9 +466,9 @@ enum ReportData {
     }
 
     /// `normalizeBreakdownRow`.
-    static func normalizedBreakdown(_ row: JSObject) -> JSObject {
+    static func normalizedBreakdown(_ row: WireObject) -> WireObject {
         var out = row
-        func orDefault(_ key: String, _ fallback: JSValue) {
+        func orDefault(_ key: String, _ fallback: WireValue) {
             if row[key] == nil || row[key] == .some(.null) { out[key] = fallback }
         }
         orDefault("assetClass", .string("other"))
@@ -480,19 +480,19 @@ enum ReportData {
     }
 
     /// `buildPerformanceTrendData`: the last snapshot of each calendar month.
-    static func performanceTrend(_ snapshots: [JSObject]?) -> JSValue {
+    static func performanceTrend(_ snapshots: [WireObject]?) -> WireValue {
         guard let snapshots, !snapshots.isEmpty else { return .null }
-        var byMonth: [String: JSObject] = [:]
+        var byMonth: [String: WireObject] = [:]
         for snapshot in snapshots {
-            byMonth[String(JSValue.object(snapshot)["snapshot_date"].s.prefix(7))] = snapshot
+            byMonth[String(WireValue.object(snapshot)["snapshot_date"].s.prefix(7))] = snapshot
         }
-        let points: [JSValue] = byMonth.keys.sorted().compactMap { key in
+        let points: [WireValue] = byMonth.keys.sorted().compactMap { key in
             guard let snapshot = byMonth[key] else { return nil }
-            let row = JSValue.object(snapshot)
+            let row = WireValue.object(snapshot)
             let value = row["value"].n
             let invested = row["invested"].n
             return .object(
-                JSObject([
+                WireObject([
                     ("year", .number(Double(Int(key.prefix(4)) ?? 0))),
                     ("month", .number(Double(Int(key.dropFirst(5)) ?? 0))),
                     ("value", .number(value)),
@@ -502,14 +502,14 @@ enum ReportData {
                     ("returnPct", .number(row["return_pct"].n)),
                 ]))
         }
-        return .object(JSObject([("points", .array(points)), ("tablePoints", .array(Array(points.suffix(12))))]))
+        return .object(WireObject([("points", .array(points)), ("tablePoints", .array(Array(points.suffix(12))))]))
     }
 
     /// `buildPortfolioExecutiveSummaryData`.
-    static func executiveSummary(_ breakdown: [JSObject]?, _ snapshots: [JSObject]?, _ dividends: JSObject?) -> JSValue {
-        let holdings = (breakdown ?? []).map(JSValue.object)
+    static func executiveSummary(_ breakdown: [WireObject]?, _ snapshots: [WireObject]?, _ dividends: WireObject?) -> WireValue {
+        let holdings = (breakdown ?? []).map(WireValue.object)
         if holdings.isEmpty && (snapshots ?? []).isEmpty { return .null }
-        let latest = snapshots?.last.map(JSValue.object)
+        let latest = snapshots?.last.map(WireValue.object)
         func sum(_ key: String) -> Double { PortfolioSummaryResponse.addAll(holdings.map { $0[key].n }).toNumber }
         let totalValue = latest.map { $0["value"].n } ?? sum("currentValue")
         let totalInvested = latest.map { $0["invested"].n } ?? sum("totalInvested")
@@ -519,13 +519,13 @@ enum ReportData {
             : sum("gainLoss")
         let returnPct =
             latest.map { $0["return_pct"].n } ?? (totalInvested > 0 ? (totalGainLoss / totalInvested) * 100 : 0)
-        let dividendMonths = JSValue.object(dividends ?? JSObject())["byMonth"].items
+        let dividendMonths = WireValue.object(dividends ?? WireObject())["byMonth"].items
         let topHoldings = ReportFormat.sorted(holdings) { left, right in
             Double(PortfolioSummaryResponse.decimal(right["currentValue"].n)
                 .compared(to: PortfolioSummaryResponse.decimal(left["currentValue"].n)))
         }.prefix(5)
         return .object(
-            JSObject([
+            WireObject([
                 ("totalValue", .number(totalValue)),
                 ("totalInvested", .number(totalInvested)),
                 ("totalGainLoss", .number(totalGainLoss)),
@@ -543,7 +543,7 @@ enum ReportData {
     /// `fetchDividends`: dividends in the period by month and by investment, converted at the
     /// latest rates; dividends recognised in units total separately at their day's rate.
     static func dividends(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
-        -> JSObject
+        -> WireObject
     {
         let rows = try session.rows(
             """
@@ -586,7 +586,7 @@ enum ReportData {
         }
         var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
         var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
-        var totalInKindIncome = DecimalJS.zero
+        var totalInKindIncome = PrecisionDecimal.zero
         var tally = AggregationsArea.UnconvertedTally()
         for row in rows {
             let currency = try row.text("currency")
@@ -612,7 +612,7 @@ enum ReportData {
             }
             let year = try row.double("year")
             let month = try row.double("month")
-            let key = "\(JavaScriptNumber.text(year))-\(month < 10 ? "0" : "")\(JavaScriptNumber.text(month))"
+            let key = "\(NumberText.text(year))-\(month < 10 ? "0" : "")\(NumberText.text(month))"
             byMonth[key] = (year, month, (byMonth[key]?.amount ?? 0) + converted)
             let investmentId = try row.integerId("investment_id")
             if investments[investmentId] == nil {
@@ -629,22 +629,22 @@ enum ReportData {
         let byInvestment = ReportFormat.sorted(investmentOrder.compactMap { investments[$0] }) { a, b in
             Double(PortfolioSummaryResponse.decimal(b.total).compared(to: PortfolioSummaryResponse.decimal(a.total)))
         }
-        var data = JSObject()
+        var data = WireObject()
         data["byMonth"] = .array(
             byMonth.keys.sorted().compactMap { key in
                 guard let entry = byMonth[key] else { return nil }
                 return .object(
-                    JSObject([
+                    WireObject([
                         ("year", .number(entry.year)), ("month", .number(entry.month)), ("amount", .number(entry.amount)),
                     ]))
             })
         data["byInvestment"] = .array(
             byInvestment.map { investment in
                 .object(
-                    JSObject([
+                    WireObject([
                         ("investmentId", .number(Double(investment.id))),
                         ("name", .string(investment.name)),
-                        ("symbol", investment.symbol.map(JSValue.string) ?? .null),
+                        ("symbol", investment.symbol.map(WireValue.string) ?? .null),
                         ("assetClass", .string(investment.assetClass)),
                         ("total", .number(investment.total)),
                     ]))
@@ -653,7 +653,7 @@ enum ReportData {
         data["inKindIncomeCount"] = .number(Double(inKind.count))
         data["unconvertedCount"] = .number(Double(tally.count))
         data["unconvertedCurrencies"] = .array(
-            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
         return data
     }
 
@@ -661,14 +661,14 @@ enum ReportData {
 
     /// `periodToTaxContext(period)`: the tax year whose tables apply, the bounds, and a note
     /// when the period spans years.
-    static func taxContext(_ period: JSValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
+    static func taxContext(_ period: WireValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
         let currentYear = Double(Int(today.prefix(4)) ?? 1970)
-        let current = JavaScriptNumber.text(currentYear)
+        let current = NumberText.text(currentYear)
         switch period["kind"]?.stringValue {
         case "ytd":  // lint:allow string-literal-compare the request period kinds
             return (currentYear, "\(current)-01-01", today, nil)
         case "year":  // lint:allow string-literal-compare the request period kinds
-            let year = JavaScriptNumber.text(period["year"].n)
+            let year = NumberText.text(period["year"].n)
             return (period["year"].n, "\(year)-01-01", "\(year)-12-31", nil)
         case "rolling":  // lint:allow string-literal-compare the request period kinds
             let months = period["months"].n
@@ -676,17 +676,17 @@ enum ReportData {
             let startYear = Double(Int(startDate.prefix(4)) ?? 1970)
             let note =
                 startYear != currentYear
-                ? "Rolling \(JavaScriptNumber.text(months))-month window spans \(JavaScriptNumber.text(startYear))–\(current); brackets use \(current) rates."
+                ? "Rolling \(NumberText.text(months))-month window spans \(NumberText.text(startYear))–\(current); brackets use \(current) rates."
                 : nil
             return (currentYear, startDate, today, note)
         case "custom":  // lint:allow string-literal-compare the request period kinds
             let from = period["from"].s
             let to = period["to"].s
-            let fromYear = JavaScriptNumber.fromString(String(from.prefix(4)))
-            let toYear = JavaScriptNumber.fromString(String(to.prefix(4)))
+            let fromYear = NumberText.fromString(String(from.prefix(4)))
+            let toYear = NumberText.fromString(String(to.prefix(4)))
             let note =
                 fromYear != toYear
-                ? "Custom date range spans \(JavaScriptNumber.text(fromYear))–\(JavaScriptNumber.text(toYear)); brackets use \(JavaScriptNumber.text(fromYear)) rates."
+                ? "Custom date range spans \(NumberText.text(fromYear))–\(NumberText.text(toYear)); brackets use \(NumberText.text(fromYear)) rates."
                 : nil
             return (fromYear, from, to, note)
         default:
@@ -696,17 +696,17 @@ enum ReportData {
 
     /// `getTaxTable(year)` of `services/reports/belgianTaxTables.ts`: the year's reference
     /// rates, or the latest year's marked as approximated.
-    static func taxTable(_ year: Double) -> JSValue {
-        func tob(_ rate: Double, _ cap: Double) -> JSValue {
-            .object(JSObject([("rate", .number(rate)), ("cap", .number(cap))]))
+    static func taxTable(_ year: Double) -> WireValue {
+        func tob(_ rate: Double, _ cap: Double) -> WireValue {
+            .object(WireObject([("rate", .number(rate)), ("cap", .number(cap))]))
         }
-        let tobDefault = JSValue.object(
-            JSObject([
+        let tobDefault = WireValue.object(
+            WireObject([
                 ("bonds", tob(0.0012, 1300)), ("sharesAndOther", tob(0.0035, 1600)),
                 ("accumulatingFunds", tob(0.0132, 4000)), ("distributingFunds", tob(0.0012, 1300)),
             ]))
-        func table(_ year: Double, cgtRate: Double, single: Double, married: Double) -> JSObject {
-            JSObject([
+        func table(_ year: Double, cgtRate: Double, single: Double, married: Double) -> WireObject {
+            WireObject([
                 ("year", .number(year)), ("dividendExemption", .number(833)), ("dividendWHTRate", .number(0.30)),
                 ("capitalGainsTaxRate", .number(cgtRate)), ("capitalGainsTaxExemptionSingle", .number(single)),
                 ("capitalGainsTaxExemptionMarried", .number(married)), ("reyndersTaxRate", .number(0.30)),
@@ -724,18 +724,18 @@ enum ReportData {
         }
     }
 
-    static func tax(_ session: BackendSession, currency: String, period: JSValue?, body: JSObject) throws -> JSValue {  // lint:allow raw-currency the report's validated ISO code
+    static func tax(_ session: BackendSession, currency: String, period: WireValue?, body: WireObject) throws -> WireValue {  // lint:allow raw-currency the report's validated ISO code
         let context = taxContext(period, today: session.today())
         let txns = try taxTransactions(session, target: currency, startDate: context.startDate, endDate: context.endDate)
         let taxProfile = body["taxProfile"]
-        let annualTaxApplies = period["kind"]?.stringValue == "year" && taxProfile["taxYear"]?.javaScriptNumber == context.taxYear  // lint:allow string-literal-compare the period kind of the request
-        var data = JSObject()
+        let annualTaxApplies = period["kind"]?.stringValue == "year" && taxProfile["taxYear"]?.wireNumber == context.taxYear  // lint:allow string-literal-compare the period kind of the request
+        var data = WireObject()
         data["taxYear"] = .number(context.taxYear)
         data["startDate"] = .string(context.startDate)
         data["endDate"] = .string(context.endDate)
         data["currency"] = .string(currency)
         data["period"] = period ?? .null
-        data["periodNote"] = context.note.map(JSValue.string) ?? .null
+        data["periodNote"] = context.note.map(WireValue.string) ?? .null
         data["taxTables"] = taxTable(context.taxYear)
         for key in ["taxProfile", "precomputedPIT", "household", "precomputedHousehold"] {
             if annualTaxApplies, let value = body[key] { data[key] = value }
@@ -747,7 +747,7 @@ enum ReportData {
     /// `fetchTaxTransactions`: the period's taxes and fees by kind, month, asset class and
     /// investment, each row converted at its day's rate (else the latest).
     static func taxTransactions(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
-        -> JSObject
+        -> WireObject
     {
         let rows = try session.rows(
             """
@@ -860,7 +860,7 @@ enum ReportData {
 
             let year = try row.double("year")
             let month = try row.double("month")
-            let monthKey = "\(JavaScriptNumber.text(year))-\(month < 10 ? "0" : "")\(JavaScriptNumber.text(month))"
+            let monthKey = "\(NumberText.text(year))-\(month < 10 ? "0" : "")\(NumberText.text(month))"
             if months[monthKey] == nil {
                 monthOrder.append(monthKey)
                 months[monthKey] = Month(year: year, month: month)
@@ -914,7 +914,7 @@ enum ReportData {
         let sortedInvestments = ReportFormat.sorted(investmentOrder.compactMap { investments[$0] }) { a, b in
             Double(PortfolioSummaryResponse.decimal(b.total).compared(to: PortfolioSummaryResponse.decimal(a.total)))
         }
-        var data = JSObject()
+        var data = WireObject()
         data["tobTotal"] = .number(tobTotal)
         data["dividendWHTTotal"] = .number(dividendWHTTotal)
         data["sellTaxTotal"] = .number(sellTaxTotal)
@@ -929,7 +929,7 @@ enum ReportData {
         data["byMonth"] = .array(
             sortedMonths.map { m in
                 .object(
-                    JSObject([
+                    WireObject([
                         ("year", .number(m.year)), ("month", .number(m.month)), ("tob", .number(m.tob)),
                         ("wht", .number(m.wht)), ("sell", .number(m.sell)), ("other", .number(m.other)),
                         ("fees", .number(m.fees)),
@@ -938,21 +938,21 @@ enum ReportData {
         data["byAssetClass"] = .array(
             sortedClasses.map { c in
                 .object(
-                    JSObject([("assetClass", .string(c.assetClass)), ("taxes", .number(c.taxes)), ("fees", .number(c.fees))]))
+                    WireObject([("assetClass", .string(c.assetClass)), ("taxes", .number(c.taxes)), ("fees", .number(c.fees))]))
             })
         data["byInvestment"] = .array(
             sortedInvestments.map { i in
                 .object(
-                    JSObject([
+                    WireObject([
                         ("investmentId", .number(Double(i.id))), ("name", .string(i.name)),
-                        ("symbol", i.symbol.map(JSValue.string) ?? .null), ("assetClass", .string(i.assetClass)),
+                        ("symbol", i.symbol.map(WireValue.string) ?? .null), ("assetClass", .string(i.assetClass)),
                         ("tob", .number(i.tob)), ("wht", .number(i.wht)), ("sell", .number(i.sell)),
                         ("other", .number(i.other)), ("fees", .number(i.fees)), ("total", .number(i.total)),
                     ]))
             })
         data["unconvertedCount"] = .number(Double(tally.count))
         data["unconvertedCurrencies"] = .array(
-            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
         return data
     }
 

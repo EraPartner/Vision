@@ -89,9 +89,9 @@ public final class ResearchWatchlistModel {
             ) {
                 try await service.researchWatchlist()
             }
-            // A newer read or leaving the page changes `readRevision`. A cancelled caller is not
+            // A newer read or leaving the screen changes `readRevision`. A cancelled caller is not
             // stale: a restarted visit that arrives while this read is in flight returns early,
-            // so dropping this result would leave the page blank.
+            // so dropping this result would leave the screen blank.
             guard readRevision == revision else { return }
             let previousTarget = selectedItem?.targetPrice
             page = result

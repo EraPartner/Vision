@@ -21,7 +21,7 @@ enum PortfolioTransactionsArea {
     ) {
         backend.serve(OpenAPIOperations.CreateInvestmentTransaction.self) { request in
             let id = try InvestmentsArea.pathId(request)
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let result = try await database.run { session in
                 try Self.create(session, Int(id.rawValue), body)
             }
@@ -30,7 +30,7 @@ enum PortfolioTransactionsArea {
         }
         backend.serve(OpenAPIOperations.UpdatePortfolioTransaction.self) { request in
             let txnId = try Self.txnPathId(request)
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             let row = try await database.run { session in
                 try Self.updatedRow(session, txnId, body)
             }
@@ -46,7 +46,7 @@ enum PortfolioTransactionsArea {
             return HandlerResult(status: 204, data: .null)
         }
         backend.serve(OpenAPIOperations.BulkRetagPortfolioTransactions.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body)
+            let body = try RequestBody.parseWire(request.body)
             return try await database.run { session in
                 try Self.retag(session, body)
             }
@@ -81,7 +81,7 @@ enum PortfolioTransactionsArea {
     }
 
     /// The zod shape issue text of a received value.
-    static func received(_ value: JSValue) -> String {
+    static func received(_ value: WireValue) -> String {
         switch value {
         case .null: return "null"
         case .bool: return "boolean"
@@ -125,8 +125,8 @@ enum PortfolioTransactionsArea {
     /// `portfolioNumberField`: null and the empty string pass through; otherwise a number or
     /// a decimal string, bounds-checked by `validateNumber`.
     static func numberField(
-        _ value: JSValue?, _ field: String, _ max: Double, _ issues: inout [String]
-    ) -> JSValue? {
+        _ value: WireValue?, _ field: String, _ max: Double, _ issues: inout [String]
+    ) -> WireValue? {
         guard let value, value != .null, value != .string("") else { return value }
         let bounds = "must be between \(formatInteger(-max)) and \(formatInteger(max))"
         switch value {
@@ -145,7 +145,7 @@ enum PortfolioTransactionsArea {
                 issues.append("\(field): \(field) must be a number")
                 return nil
             }
-            let parsed = JavaScriptNumber.fromString(text)
+            let parsed = NumberText.fromString(text)
             guard parsed.isFinite else {
                 issues.append("\(field): \(field) must be a finite number")
                 return nil
@@ -164,14 +164,14 @@ enum PortfolioTransactionsArea {
     static func formatInteger(_ value: Double) -> String {
         value == value.rounded() && abs(value) < 1e15
             ? String(Int64(value))
-            : SQLArguments.javaScriptText(value)
+            : SQLArguments.wireText(value)
     }
 
     /// `portfolioDateField`: `validateDateString`'s `YYYY-MM-DD` shape, then the same
     /// calendar-day reality `new Date(value)` and the ISO round-trip assert together (an
     /// impossible day like 2024-13-45 or 2024-02-30 is `is not a valid date`).
     static func dateField(
-        _ value: JSValue?, _ field: String, _ allowClear: Bool, _ issues: inout [String]
+        _ value: WireValue?, _ field: String, _ allowClear: Bool, _ issues: inout [String]
     ) -> String? {
         guard let value else { return nil }
         if value == .null || value == .string("") {
@@ -205,19 +205,19 @@ enum PortfolioTransactionsArea {
     struct TxnBody {
         var type: String?
         var date: String?
-        var amount: JSValue?
-        var units: JSValue?
-        var pricePerUnit: JSValue?
-        var fees: JSValue?
-        var taxes: JSValue?
+        var amount: WireValue?
+        var units: WireValue?
+        var pricePerUnit: WireValue?
+        var fees: WireValue?
+        var taxes: WireValue?
         var dividendAmountConvention: String?
-        var currency: JSValue?
-        var fxRateToEur: JSValue?
+        var currency: WireValue?
+        var fxRateToEur: WireValue?
         var note: String?
         var isRecurring: Bool?
         var recurrenceInterval: String?
         var recurrenceEndDate: String?
-        var accountId: JSValue?
+        var accountId: WireValue?
         var hasRecurrenceEndDate = false
         var recurrenceEndDay: String?
         var hasIncomeRecognitionRole = false
@@ -227,7 +227,7 @@ enum PortfolioTransactionsArea {
 
     /// `parsePortfolioTransactionBody`: the schema's safeParse issues joined with `; `, the
     /// loose pass-through shape beside them.
-    static func parseBody(_ body: JSValue?) throws -> TxnBody {
+    static func parseBody(_ body: WireValue?) throws -> TxnBody {
         var out = TxnBody()
         var issues: [String] = []
         guard let body, case .object(let object) = body else {
@@ -291,7 +291,7 @@ enum PortfolioTransactionsArea {
 
     /// `portfolioCurrencyField`: null/'' stay for the endpoint's own decision; a string is
     /// ISO-checked through `assertCurrency`.
-    static func currencyField(_ value: JSValue?, _ issues: inout [String]) -> JSValue? {
+    static func currencyField(_ value: WireValue?, _ issues: inout [String]) -> WireValue? {
         guard let value else { return nil }
         if value == .null { return .null }
         if value == .string("") { return .string("") }
@@ -303,7 +303,7 @@ enum PortfolioTransactionsArea {
     }
 
     /// `portfolioRecurrenceIntervalField`: the enum, null, or the empty string as null.
-    static func recurrenceField(_ value: JSValue?, _ issues: inout [String]) -> String? {
+    static func recurrenceField(_ value: WireValue?, _ issues: inout [String]) -> String? {
         guard let value else { return nil }
         if value == .null || value == .string("") { return "" }
         guard case .string(let text) = value, recurrenceIntervals.contains(text) else {
@@ -329,10 +329,10 @@ extension PortfolioTransactionsArea {
     }
 
     /// `parseOptionalNumber`: nullish and the empty string are absent, `Number(value)` else.
-    static func optionalNumber(_ value: JSValue?, _ field: String, _ issues: inout [String]) -> Double? {
+    static func optionalNumber(_ value: WireValue?, _ field: String, _ issues: inout [String]) -> Double? {
         guard let value, value != .null else { return nil }
         if case .string(let text) = value, text.isEmpty { return nil }
-        let parsed = value.javaScriptNumber
+        let parsed = value.wireNumber
         guard !parsed.isNaN else {
             issues.append("\(field) must be a valid number")
             return nil
@@ -345,12 +345,12 @@ extension PortfolioTransactionsArea {
     static let epsilon = 1e-8
 
     /// Decimal helpers on the money shift the rules engine uses.
-    static func decimal(_ value: Double) -> DecimalJS { (try? DecimalJS(value)) ?? .zero }
-    static func decimalText(_ value: JSValue?) -> DecimalJS {
+    static func decimal(_ value: Double) -> PrecisionDecimal { (try? PrecisionDecimal(value)) ?? .zero }
+    static func decimalText(_ value: WireValue?) -> PrecisionDecimal {
         guard let value, value != .null else { return .zero }
         switch value {
         case .number(let number): return decimal(number)
-        case .string(let text): return (try? DecimalJS(text)) ?? .zero
+        case .string(let text): return (try? PrecisionDecimal(text)) ?? .zero
         default: return .zero
         }
     }
@@ -412,8 +412,8 @@ extension PortfolioTransactionsArea {
     /// pass-through fields, with the rules' derived unit math.
     static func normalize(
         _ type: String?, _ recurrenceInterval: String?, _ dividendConvention: String?,
-        _ amount: JSValue?, _ units: JSValue?, _ pricePerUnit: JSValue?,
-        _ fees: JSValue?, _ taxes: JSValue?, _ fxRateToEur: JSValue?,
+        _ amount: WireValue?, _ units: WireValue?, _ pricePerUnit: WireValue?,
+        _ fees: WireValue?, _ taxes: WireValue?, _ fxRateToEur: WireValue?,
         assetClass: String?
     ) throws -> Normalized {
         if let type, !txnTypes.contains(type) {
@@ -488,7 +488,7 @@ extension PortfolioTransactionsArea {
 
     /// `replayUnits`: the engine's unit walk over a history.
     static func replayUnits(_ rows: [PortfolioCore.Txn]) -> Double {
-        var net = DecimalJS.zero
+        var net = PrecisionDecimal.zero
         for row in rows {
             let units = row.units.decimal
             switch row.kind {
@@ -497,7 +497,7 @@ extension PortfolioTransactionsArea {
             case .transferOut, .assetFee, .unitReversal:
                 net = net.minus(units)
             case .sell:
-                net = DecimalJS.max(DecimalJS.zero, net.minus(units))
+                net = PrecisionDecimal.max(PrecisionDecimal.zero, net.minus(units))
             case .split where units.gt(.zero) && net.gt(.zero):
                 net = units
             default:
@@ -549,7 +549,7 @@ extension PortfolioTransactionsArea {
             adjustmentKind = try row.optionalText("adjustment_kind")
             basisPolicy = try row.optionalText("basis_policy")
             if let hashes = try row.optionalText("eligible_source_record_hashes"),
-                case .array(let items)? = JSValue.parse(hashes)
+                case .array(let items)? = WireValue.parse(hashes)
             {
                 eligibleSourceRecordHashes = items.map { $0 == .null ? nil : $0.stringValue }
             } else {
@@ -700,7 +700,7 @@ extension PortfolioTransactionsArea {
 
         var projected: [UnitEvent] = retained
         if !mutation.omitCandidate {
-            let units = SQLArguments.javaScriptText(max0(mutation.units ?? 0))
+            let units = SQLArguments.wireText(max0(mutation.units ?? 0))
             let base = mutation.candidate
                 ?? projectedCandidateRow(
                     type: mutation.type, date: mutation.date ?? "", units: mutation.units,
@@ -786,7 +786,7 @@ extension PortfolioTransactionsArea {
     ) -> UnitEvent {
         UnitEvent(
             id: 9_007_199_254_740_991, type: type, date: date,
-            units: SQLArguments.javaScriptText(max0(units ?? 0)), accountId: accountId)
+            units: SQLArguments.wireText(max0(units ?? 0)), accountId: accountId)
     }
 
     /// The projected candidate the mutation appends to the history.
@@ -825,7 +825,7 @@ extension PortfolioTransactionsArea {
     }
 
     /// `validateId(value, "account_id")` for a present, non-null write value.
-    static func accountId(_ value: JSValue?) throws -> Int? {
+    static func accountId(_ value: WireValue?) throws -> Int? {
         guard let value, value != .null else { return nil }
         if case .number(let number) = value {
             guard number.rounded() == number, number >= 1, number <= 2_147_483_647 else {
@@ -860,15 +860,15 @@ extension PortfolioTransactionsArea {
             """,
             [.text(code), .text(date), .text(date)]
         ) else { return nil }
-        let rate = JavaScriptNumber.fromString(try row.text("rate_to_eur"))
+        let rate = NumberText.fromString(try row.text("rate_to_eur"))
         return rate.isFinite ? rate : nil
     }
 
     /// The decimal text a NUMERIC column stores: a JavaScript number prints as it printed.
-    static func decimalParam(_ value: JSValue?) -> String? {
+    static func decimalParam(_ value: WireValue?) -> String? {
         guard let value, value != .null else { return nil }
         if case .string(let text) = value { return text }
-        return SQLArguments.javaScriptText(value.javaScriptNumber)
+        return SQLArguments.wireText(value.wireNumber)
     }
 
     /// `insert(payload)`: the write route's INSERT, with the column defaults the ORM applies.
@@ -881,12 +881,12 @@ extension PortfolioTransactionsArea {
         var arguments: [SQLValue] = []
         func bind(_ value: String?) { arguments.append(value.map(SQLValue.text) ?? .null) }
         func bindInteger(_ value: Int?) { arguments.append(value.map { SQLValue.integer(Int64($0)) } ?? .null) }
-        bind(SQLArguments.javaScriptText(normalized.amount ?? 0))
+        bind(SQLArguments.wireText(normalized.amount ?? 0))
         arguments.append(.integer(Int64(fields.investmentId)))
         bind(txn.type)
         bind(txn.date)
-        bind(normalized.units.map { SQLArguments.javaScriptText($0) })
-        bind(normalized.pricePerUnit.map { SQLArguments.javaScriptText($0) })
+        bind(normalized.units.map { SQLArguments.wireText($0) })
+        bind(normalized.pricePerUnit.map { SQLArguments.wireText($0) })
         bind(decimalParam(.number(normalized.fees)))
         bind(decimalParam(.number(normalized.taxes)))
         bind(fields.currency)
@@ -894,7 +894,7 @@ extension PortfolioTransactionsArea {
         arguments.append(.integer(fields.isRecurring ? 1 : 0))
         bind(fields.recurrenceInterval)
         bind(fields.recurrenceEndDate)
-        bind(fields.fxRateToEur.map { SQLArguments.javaScriptText($0) })
+        bind(fields.fxRateToEur.map { SQLArguments.wireText($0) })
         bindInteger(fields.accountId)
         bind(fields.dividendAmountConvention)
         let rows = try session.rows(
@@ -932,7 +932,7 @@ extension PortfolioTransactionsArea {
     /// `createTransaction`: the investment must exist, the body's vocabulary must validate,
     /// and the service's rules and unit-history guards must accept the row. The answer is the
     /// inserted row (`returningAll`), or null when a uniqueness conflict skipped it.
-    static func create(_ session: BackendSession, _ investmentId: Int, _ body: JSValue?) throws -> HandlerResult {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+    static func create(_ session: BackendSession, _ investmentId: Int, _ body: WireValue?) throws -> HandlerResult {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         guard let assetClass = try assetClass(session, investmentId) else {
             throw BackendHTTPError.notFound("Investment not found")
         }
@@ -1012,16 +1012,16 @@ extension PortfolioTransactionsArea {
 
     /// The numbers the repository may write: a JavaScript number prints as it printed.
     static func numberText(_ value: Double?) -> SQLValue {
-        .text(SQLArguments.javaScriptText(value ?? 0))
+        .text(SQLArguments.wireText(value ?? 0))
     }
 
     static func optionalNumberText(_ value: Double?) -> SQLValue {
-        value.map { SQLValue.text(SQLArguments.javaScriptText($0)) } ?? .null
+        value.map { SQLValue.text(SQLArguments.wireText($0)) } ?? .null
     }
 
     /// `updatePeriod` over one PATCH, in the order the service builds `normalizedFields`.
     static func update(
-        _ session: BackendSession, _ id: Int, _ body: JSValue?
+        _ session: BackendSession, _ id: Int, _ body: WireValue?
     ) throws -> HandlerResult {
         let row = try updatedRow(session, id, body)
         return HandlerResult(data: .object(row.json))
@@ -1029,7 +1029,7 @@ extension PortfolioTransactionsArea {
 
     /// `update`'s row: the updated transaction, whose investment the route refreshes.
     static func updatedRow(
-        _ session: BackendSession, _ id: Int, _ body: JSValue?
+        _ session: BackendSession, _ id: Int, _ body: WireValue?
     ) throws -> PortfolioTxRow {
         // The route's own pre-service guards.
         var txn = try parseBody(body ?? .null)
@@ -1099,13 +1099,13 @@ extension PortfolioTransactionsArea {
         let mergedType = txn.type ?? existing.type
 
         // `merged = { ...existing, ...fields }` over the unit math's three fields.
-        let mergedAmount = txn.amount.map { JSValue.number($0.javaScriptNumber) }
+        let mergedAmount = txn.amount.map { WireValue.number($0.wireNumber) }
             ?? .number(existing.amount)
-        let mergedUnits = txn.units ?? existing.units.map { JSValue.number($0) } ?? .null
-        let mergedPrice = txn.pricePerUnit ?? existing.pricePerUnit.map { JSValue.number($0) } ?? .null
+        let mergedUnits = txn.units ?? existing.units.map { WireValue.number($0) } ?? .null
+        let mergedPrice = txn.pricePerUnit ?? existing.pricePerUnit.map { WireValue.number($0) } ?? .null
         let mergedFees = txn.fees ?? .number(existing.fees ?? 0)
         let mergedTaxes = txn.taxes ?? .number(existing.taxes ?? 0)
-        let mergedFx = txn.fxRateToEur ?? existing.fxRateToEur.map { JSValue.number($0) } ?? .null
+        let mergedFx = txn.fxRateToEur ?? existing.fxRateToEur.map { WireValue.number($0) } ?? .null
         let mergedConvention = txn.dividendAmountConvention ?? existing.dividendAmountConvention
         let mergedInterval = txn.recurrenceInterval ?? existing.recurrenceInterval
 
@@ -1119,9 +1119,9 @@ extension PortfolioTransactionsArea {
                 "For buy/sell transaction updates, provide at least two of amount, units, and price_per_unit")
         }
 
-        var normalizationInputAmount: JSValue? = mergedAmount
-        var normalizationInputUnits: JSValue? = mergedUnits
-        var normalizationInputPrice: JSValue? = mergedPrice
+        var normalizationInputAmount: WireValue? = mergedAmount
+        var normalizationInputUnits: WireValue? = mergedUnits
+        var normalizationInputPrice: WireValue? = mergedPrice
         // The 2-of-3 patch re-derives the missing unit-math field from scratch.
         if appliesUnitMath && patchCount == 2 {
             if txn.amount == nil { normalizationInputAmount = nil }
@@ -1244,11 +1244,11 @@ extension PortfolioTransactionsArea {
         }
         let candidate = UnitEvent(
             id: Double(id), type: mergedType, date: mergedDate,
-            units: SQLArguments.javaScriptText(normalized.units ?? existing.units ?? 0),
+            units: SQLArguments.wireText(normalized.units ?? existing.units ?? 0),
             accountId: mergedAccount,
-            amount: SQLArguments.javaScriptText(normalized.amount ?? existing.amount),
-            fees: SQLArguments.javaScriptText(normalized.fees),
-            taxes: SQLArguments.javaScriptText(normalized.taxes),
+            amount: SQLArguments.wireText(normalized.amount ?? existing.amount),
+            fees: SQLArguments.wireText(normalized.fees),
+            taxes: SQLArguments.wireText(normalized.taxes),
             fxMultiplier: nil,
             currency: txn.currency.flatMap { c -> String? in
                 if case .string(let text) = c { return assertCurrency(text) ?? text }
@@ -1448,7 +1448,7 @@ extension PortfolioTransactionsArea {
     }
 
     /// `parseBrokerRetagBody`: the strict shape with the corpus's issue texts.
-    static func parseRetagBody(_ body: JSValue?) throws -> RetagRequest {
+    static func parseRetagBody(_ body: WireValue?) throws -> RetagRequest {
         guard let body, case .object(let object) = body else {
             throw BackendHTTPError.validation(
                 "Invalid input: expected object, received \(body.map(received) ?? "null")")
@@ -1507,7 +1507,7 @@ extension PortfolioTransactionsArea {
         var key: String?
         switch object["idempotency_key"] {
         case .string(let text)?:
-            if isZodUUID(text) { key = text } else { issues.append("idempotency_key: Invalid UUID") }
+            if isWireUUID(text) { key = text } else { issues.append("idempotency_key: Invalid UUID") }
         case .some(let value):
             issues.append(
                 "idempotency_key: Invalid input: expected string, received \(received(value))")
@@ -1533,7 +1533,7 @@ extension PortfolioTransactionsArea {
 extension PortfolioTransactionsArea {
     /// zod 4's `z.uuid()`: an RFC 9562 UUID (versions 1–8, variant 10xx) or the nil and max
     /// UUIDs, either case.
-    static func isZodUUID(_ text: String) -> Bool {
+    static func isWireUUID(_ text: String) -> Bool {
         let lower = text.lowercased()
         if lower == "00000000-0000-0000-0000-000000000000" || lower == "ffffffff-ffff-ffff-ffff-ffffffffffff" {  // lint:allow string-literal-compare the nil and max UUIDs zod accepts
             return true
@@ -1552,7 +1552,7 @@ extension PortfolioTransactionsArea {
     }
 
     /// `retagPortfolioTransactions`: the compare-and-set write with both history guards.
-    static func retag(_ session: BackendSession, _ body: JSValue?) throws -> HandlerResult {
+    static func retag(_ session: BackendSession, _ body: WireValue?) throws -> HandlerResult {
         try retag(session, try parseRetagBody(body))
     }
 
@@ -1719,14 +1719,14 @@ extension PortfolioTransactionsArea {
         ).map { row in
             RateRow(
                 currency: try row.text("currency_code"), date: try row.text("rate_date"),
-                rate: PortfolioCore.jsToNumber(.text(try row.text("rate_to_eur"))))
+                rate: PortfolioCore.decimalNumber(.text(try row.text("rate_to_eur"))))
         }
     }
 
     /// `resolveCostBasisMethod`: the stored setting, or weighted average.
     static func costBasisMethod(_ session: BackendSession) -> String {
         guard let row = try? session.row("SELECT value FROM user_settings WHERE key = 'cost_basis_method'"),
-            let raw = try? row.text("value"), case .string(let value) = JSValue.parse(raw),
+            let raw = try? row.text("value"), case .string(let value) = WireValue.parse(raw),
             PortfolioCore.isCostBasisMethod(value)
         else { return "weighted_avg" }
         return value
@@ -1849,7 +1849,7 @@ extension PortfolioTransactionsArea {
                 investment, beforeRows.map { $0.txn(fxMultiplier: nil) }, opts: options).core
             let after = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                 investment, afterRows.map { $0.txn(fxMultiplier: nil) }, opts: options).core
-            func drifted(_ afterValue: DecimalJS, _ beforeValue: DecimalJS, _ field: String) throws {
+            func drifted(_ afterValue: PrecisionDecimal, _ beforeValue: PrecisionDecimal, _ field: String) throws {
                 if afterValue.minus(beforeValue).abs.gt(epsilonDecimal) {
                     throw BackendHTTPError.validation(
                         "re-tag would change \(field) for investment \(investmentId)"
@@ -1865,13 +1865,13 @@ extension PortfolioTransactionsArea {
                     try rowsToAnnotate.map { row in
                         let source = (row.currency ?? "EUR").uppercased()
                         let stamped: Double = row.fxRateToEur.map {
-                            PortfolioCore.jsToNumber(.text($0))
+                            PortfolioCore.decimalNumber(.text($0))
                         } ?? 0
                         let sourceRate =
                             stamped.isFinite && stamped > 0
                             ? stamped
                             : source == "EUR" ? 1 : (rateOnOrBefore(index, source, row.date) ?? Double.nan)  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
-                        let fxEur: Double = row.fxEur.map { PortfolioCore.jsToNumber(.text($0)) } ?? 0
+                        let fxEur: Double = row.fxEur.map { PortfolioCore.decimalNumber(.text($0)) } ?? 0
                         let targetRate = rateOnOrBefore(index, target, row.date)
                         let fxMultiplier: Double
                         if source == target {
@@ -1886,7 +1886,7 @@ extension PortfolioTransactionsArea {
                                 "re-tag cannot verify \(target) cost basis for investment"
                                 + " \(investmentId)")
                         }
-                        return row.txn(fxMultiplier: SQLArguments.javaScriptText(fxMultiplier))
+                        return row.txn(fxMultiplier: SQLArguments.wireText(fxMultiplier))
                     }
                 }
                 let beforeTarget = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
@@ -1895,7 +1895,7 @@ extension PortfolioTransactionsArea {
                 let afterTarget = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                     investment, withTargetFx(afterRows), opts: options
                 ).core.converted
-                func driftedConverted(_ afterValue: DecimalJS, _ beforeValue: DecimalJS, _ field: String) throws {
+                func driftedConverted(_ afterValue: PrecisionDecimal, _ beforeValue: PrecisionDecimal, _ field: String) throws {
                     if afterValue.minus(beforeValue).abs.gt(epsilonDecimal) {
                         throw BackendHTTPError.validation(
                             "re-tag would change \(target) \(field) for investment \(investmentId)"

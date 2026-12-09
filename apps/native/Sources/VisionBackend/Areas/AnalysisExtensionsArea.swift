@@ -10,7 +10,7 @@ enum AnalysisExtensionsArea {
 
     static func register(_ backend: inout InProcessBackend) {
         backend.serve(OpenAPIOperations.EvaluateAnalysisExtension.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return HandlerResult(data: try evaluate(body).envelopeValue)
         }
     }
@@ -19,32 +19,32 @@ enum AnalysisExtensionsArea {
 
     /// `extensionBodySchema`: a loose object, so unknown keys pass through to the
     /// operations that read them untyped.
-    static func validated(_ body: JSValue) throws -> JSObject {
+    static func validated(_ body: WireValue) throws -> WireObject {
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "body: Invalid input: expected object, received \(body.zodTypeName)")
+                "body: Invalid input: expected object, received \(body.validationTypeName)")
         }
         var issues: [String] = []
-        func received(_ value: JSValue?) -> String {
-            value?.zodTypeName ?? "undefined"
+        func received(_ value: WireValue?) -> String {
+            value?.validationTypeName ?? "undefined"
         }
-        func requireObject(_ key: String, _ value: JSValue?, _ kind: String) {
+        func requireObject(_ key: String, _ value: WireValue?, _ kind: String) {
             guard let value, value.objectValue == nil else { return }
-            issues.append("\(key): Invalid input: expected \(kind), received \(value.zodTypeName)")
+            issues.append("\(key): Invalid input: expected \(kind), received \(value.validationTypeName)")
         }
-        func requireArray(_ key: String, _ value: JSValue?) {
+        func requireArray(_ key: String, _ value: WireValue?) {
             guard let value, value.arrayValue == nil else { return }
             issues.append("\(key): Invalid input: expected array, received \(received(value))")
         }
-        func requireString(_ key: String, _ value: JSValue?) {
+        func requireString(_ key: String, _ value: WireValue?) {
             guard let value, value.stringValue == nil else { return }
             issues.append("\(key): Invalid input: expected string, received \(received(value))")
         }
-        func requireBoolean(_ key: String, _ value: JSValue?) {
+        func requireBoolean(_ key: String, _ value: WireValue?) {
             guard let value, value.boolValue == nil else { return }
             issues.append("\(key): Invalid input: expected boolean, received \(received(value))")
         }
-        func requireRecords(_ key: String, _ value: JSValue?, _ kind: String) {
+        func requireRecords(_ key: String, _ value: WireValue?, _ kind: String) {
             guard let list = value?.arrayValue else { return }
             for (index, item) in list.enumerated() where item.objectValue == nil {
                 issues.append("\(key).\(index): Invalid input: expected \(kind), received \(received(item))")
@@ -119,7 +119,7 @@ enum AnalysisExtensionsArea {
 
     /// `evaluateAnalysisExtension`: the workbench pipeline first for the formula-model
     /// operations, then the operation itself, with the `formulas` answer shaped.
-    static func evaluate(_ body: JSValue) throws -> JSObject {
+    static func evaluate(_ body: WireValue) throws -> WireObject {
         let object = try validated(body)
         guard let operation = object["operation"]?.stringValue, operations.contains(operation) else {
             throw BackendHTTPError.validation("Unsupported analysis operation")
@@ -138,8 +138,8 @@ enum AnalysisExtensionsArea {
                     }
                 }
                 request = object
-                request["rows"] = .array(prepared.rows.map(JSValue.object))
-                request["columns"] = .array(prepared.columns.map(JSValue.object))
+                request["rows"] = .array(prepared.rows.map(WireValue.object))
+                request["columns"] = .array(prepared.columns.map(WireValue.object))
                 request["complete"] = .bool(prepared.isComplete && object["inputComplete"] != .bool(false))
             }
             let complete = request["complete"]?.boolValue ?? true
@@ -162,8 +162,8 @@ enum AnalysisExtensionsArea {
                 var engineRequest = AnalysisFormulaRequest(rows: rows)
                 engineRequest.formulas = request["formulas"]?.arrayValue?.compactMap(\.objectValue) ?? []
                 engineRequest.columns = request["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
-                engineRequest.assumptions = request["assumptions"]?.objectValue ?? JSObject()
-                engineRequest.assumptionUnits = request["assumptionUnits"]?.objectValue ?? JSObject()
+                engineRequest.assumptions = request["assumptions"]?.objectValue ?? WireObject()
+                engineRequest.assumptionUnits = request["assumptionUnits"]?.objectValue ?? WireObject()
                 engineRequest.inputComplete = complete
                 let evaluated = try AnalysisFormulaEngine.evaluate(engineRequest)
                 var output = evaluated.jsonValue.objectValue!  // lint:allow force-unwrap the engine's jsonValue builds an object
@@ -172,10 +172,10 @@ enum AnalysisExtensionsArea {
                     request["formulas"]?.arrayValue?.compactMap(\.objectValue) ?? [],
                     evaluated)
                 output["complete"] = .bool(complete && evaluated.complete)
-                output["columns"] = .array(columns.map(JSValue.object))
-                output["declaredColumns"] = .array(columns.map(JSValue.object))
+                output["columns"] = .array(columns.map(WireValue.object))
+                output["declaredColumns"] = .array(columns.map(WireValue.object))
                 output["window"] = .object(prepared.windowWith(returnedRows: evaluated.rows.count))
-                var coverage = prepared.coverage ?? JSObject()
+                var coverage = prepared.coverage ?? WireObject()
                 coverage["complete"] = .bool(complete && evaluated.complete)
                 coverage["status"] = .string(complete && evaluated.complete ? "complete" : "partial")
                 output["coverage"] = .object(coverage)
@@ -195,11 +195,11 @@ enum AnalysisExtensionsArea {
     /// The `AnalysisResultLike` the route builds from the request before the
     /// workbench applies: the rows and columns as sent, the window defaulted, the
     /// coverage and completeness as sent.
-    private static func preparedResult(_ object: JSObject) throws -> AnalysisWorkbenchResult {
+    private static func preparedResult(_ object: WireObject) throws -> AnalysisWorkbenchResult {
         let rows = object["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
         let columns = object["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
         var window = object["window"]?.objectValue
-            ?? JSObject([("kind", .string("page")), ("offset", .int(0))])
+            ?? WireObject([("kind", .string("page")), ("offset", .int(0))])
         if object["window"]?.objectValue == nil {
             window["hasMore"] = .bool(object["complete"] == .bool(false))
             window["returnedRows"] = .int(rows.count)
@@ -211,11 +211,11 @@ enum AnalysisExtensionsArea {
 
     /// `formulaOutputColumns`: the base columns with the row formulas appended.
     private static func formulaOutputColumns(
-        _ columns: [JSObject], _ formulas: [JSObject], _ evaluated: AnalysisFormulaEvaluation
-    ) -> [JSObject] {
-        var additions: [JSObject] = []
+        _ columns: [WireObject], _ formulas: [WireObject], _ evaluated: AnalysisFormulaEvaluation
+    ) -> [WireObject] {
+        var additions: [WireObject] = []
         for formula in formulas where formula["scope"]?.stringValue == "row" {  // lint:allow string-literal-compare the TypeScript formula contract's own scope spellings
-            var column = JSObject()
+            var column = WireObject()
             column["id"] = formula["id"] ?? .null
             column["label"] = formula["label"].flatMap { $0 == .null ? nil : $0 } ?? formula["id"] ?? .null
             column["type"] = formula["resultType"].flatMap { $0 == .null ? nil : $0 } ?? .string("decimal")
@@ -234,7 +234,7 @@ enum AnalysisExtensionsArea {
 
 extension AnalysisWorkbenchResult {
     /// `{ ...window, returnedRows }` keeping the window's own key order.
-    func windowWith(returnedRows: Int) -> JSObject {
+    func windowWith(returnedRows: Int) -> WireObject {
         var window = window
         window["returnedRows"] = .int(returnedRows)
         return window

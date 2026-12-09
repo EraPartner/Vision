@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 private struct NativeDataAdmission: Sendable {
     let mutationID: UUID?
@@ -110,18 +110,14 @@ public actor NativeDataSession {
     }
 }
 
-/// Supply this same value as APIClient's normal and streaming transports. It leaves
-/// URLSession's HTTP behavior unchanged and holds only the shared session admission.
-/// The stream receiver stays outside the actor, preserving APIStreamTransport's
-/// non-Sendable callback contract.
-public struct NativeSessionAPITransport: APITransport, APIStreamTransport {
+/// The client's transport fenced by the shared session admission: a request runs only while
+/// its data session is usable.
+public struct NativeSessionAPITransport: APITransport {
     private let base: any APITransport
-    private let streamBase: any APIStreamTransport
     public let session: NativeDataSession
 
-    public init(base: any APITransport, streamBase: any APIStreamTransport, session: NativeDataSession) {
+    public init(base: any APITransport, session: NativeDataSession) {
         self.base = base
-        self.streamBase = streamBase
         self.session = session
     }
 
@@ -130,24 +126,6 @@ public struct NativeSessionAPITransport: APITransport, APIStreamTransport {
         do {
             try await session.checkUsable(admission)
             let response = try await base.send(request)
-            await session.finished(admission)
-            try await session.checkUsable(admission)
-            return response
-        } catch {
-            await session.finished(admission)
-            try await session.checkUsable(admission)
-            throw error
-        }
-    }
-
-    public func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-        let admission = try await session.admit(request.method)
-        do {
-            try await session.checkUsable(admission)
-            let response = try await streamBase.stream(request) { chunk in
-                try await session.checkUsable(admission)
-                try await receive(chunk)
-            }
             await session.finished(admission)
             try await session.checkUsable(admission)
             return response

@@ -5,7 +5,7 @@ import VisionNativeCore
 /// calls: the list, one key, and the conditional single and bulk saves. `DELETE /:key` is not
 /// in the generated client, so it stays on Bun.
 ///
-/// Values are handled as JavaScript holds them (`JSValue`): a write stores
+/// Values are handled as JavaScript holds them (`WireValue`): a write stores
 /// `vision_jsonb(JSON.stringify(value))` and the optimistic-concurrency baseline compares
 /// canonical jsonb text, so the text must be JavaScript's. Bun keeps no cache over
 /// `user_settings` that a write clears (ADR-270 decision 4).
@@ -26,7 +26,7 @@ enum SettingsArea {
         backend.serve(OpenAPIOperations.SaveSetting.self) { request in
             let key = request.pathParameters["key"] ?? ""
             try SettingsArea.checkWriteKey(key)
-            let (value, expected) = try SettingsArea.putBody(try RequestBody.parseJavaScript(request.body))
+            let (value, expected) = try SettingsArea.putBody(try RequestBody.parseWire(request.body))
             let validated = try SettingsArea.validate(key: key, value: value)
             return try await database.run { session -> HandlerResult in
                 let saved = try SettingsArea.replace(session, key: key, value: validated, expected: expected)
@@ -34,8 +34,8 @@ enum SettingsArea {
             }
         }
         backend.serve(OpenAPIOperations.SaveSettings.self) { request in
-            let (settings, expected) = try SettingsArea.bulkBody(try RequestBody.parseJavaScript(request.body))
-            var validated = JSObject()
+            let (settings, expected) = try SettingsArea.bulkBody(try RequestBody.parseWire(request.body))
+            var validated = WireObject()
             for (key, value) in settings.entries { validated[key] = try SettingsArea.validate(key: key, value: value) }
             let entries = validated
             try await database.run { session in
@@ -47,23 +47,23 @@ enum SettingsArea {
 
     /// The baseline a conditional write expects: `{ exists: false }` or `{ exists: true, value }`.
     struct Expectation: Sendable {
-        let value: JSValue?
+        let value: WireValue?
 
-        var json: JSValue {
-            guard let value else { return .object(JSObject([("exists", .bool(false))])) }
-            return .object(JSObject([("exists", .bool(true)), ("value", value)]))
+        var json: WireValue {
+            guard let value else { return .object(WireObject([("exists", .bool(false))])) }
+            return .object(WireObject([("exists", .bool(true)), ("value", value)]))
         }
 
         /// `isSettingExpectation`: a plain object whose keys are only `exists` (a boolean) and
         /// `value`, with `value` present exactly when `exists` is true.
-        init?(_ raw: JSValue?) {
+        init?(_ raw: WireValue?) {
             guard let object = raw?.objectValue, case .bool(let exists)? = object["exists"],
                 object.keys.allSatisfy({ $0 == "exists" || $0 == "value" }), object.has("value") == exists
             else { return nil }
             value = exists ? object["value"] : nil
         }
 
-        init(stored value: JSValue?) { self.value = value }
+        init(stored value: WireValue?) { self.value = value }
 
         static let absent = Expectation(stored: nil)
     }
@@ -108,8 +108,8 @@ enum SettingsArea {
 
     /// `putSettingBodySchema`: a body that is not an object reads as `{}`; both messages are
     /// reported, value first.
-    static func putBody(_ body: JSValue?) throws -> (JSValue, Expectation) {
-        let object = body?.objectValue ?? JSObject()
+    static func putBody(_ body: WireValue?) throws -> (WireValue, Expectation) {
+        let object = body?.objectValue ?? WireObject()
         var messages: [String] = []
         let value = object["value"]
         if value == nil { messages.append("Missing \"value\" in request body") }
@@ -121,10 +121,10 @@ enum SettingsArea {
 
     /// `bulkSettingsBodySchema`: the `settings` guard (an object of known keys), the `expected`
     /// guard (an object), and only when both pass, one valid baseline per settings key.
-    static func bulkBody(_ body: JSValue?) throws -> (JSObject, [String: Expectation]) {
-        let object = body?.objectValue ?? JSObject()
+    static func bulkBody(_ body: WireValue?) throws -> (WireObject, [String: Expectation]) {
+        let object = body?.objectValue ?? WireObject()
         var messages: [String] = []
-        var settings: JSObject?
+        var settings: WireObject?
         if let candidate = object["settings"]?.objectValue {
             do {
                 for key in candidate.keys {
@@ -154,7 +154,7 @@ enum SettingsArea {
     }
 
     /// `validateSettingValue`: the schema's output for a schema'd key, else the value as sent.
-    static func validate(key: String, value: JSValue) throws -> JSValue {
+    static func validate(key: String, value: WireValue) throws -> WireValue {
         guard let schema = SettingSchemas.schemas[key] else { return value }
         switch schema.parse(value) {
         case .success(let output): return output ?? value
@@ -165,9 +165,9 @@ enum SettingsArea {
     // MARK: - Reads
 
     /// A stored jsonb text as `JSON.parse` reads it.
-    static func stored(_ row: SQLRow) throws -> JSValue {
+    static func stored(_ row: SQLRow) throws -> WireValue {
         let text = try row.text("value")
-        guard let value = JSValue.parse(text) else {
+        guard let value = WireValue.parse(text) else {
             throw SQLRowDecodingError(column: "value", problem: "not JSON")
         }
         return value
@@ -175,16 +175,16 @@ enum SettingsArea {
 
     /// `reviveLegacyJsonString`: a string value of a key that is not string-valued is parsed
     /// as JSON when it parses.
-    static func revive(key: String, _ value: JSValue) -> JSValue {
+    static func revive(key: String, _ value: WireValue) -> WireValue {
         guard case .string(let text) = value, key != "cost_basis_method" else { return value }
-        return JSValue.parse(text) ?? value
+        return WireValue.parse(text) ?? value
     }
 
     /// `GET /api/settings`: every row by key, with the stored baselines on request.
-    static func list(_ session: BackendSession, withBaselines: Bool) throws -> JSValue {
+    static func list(_ session: BackendSession, withBaselines: Bool) throws -> WireValue {
         let rows = try session.rows("SELECT key, value FROM user_settings ORDER BY key")
-        var settings = JSObject()
-        var expected = JSObject()
+        var settings = WireObject()
+        var expected = WireObject()
         for row in rows {
             let key = try row.text("key")
             let value = try stored(row)
@@ -192,15 +192,15 @@ enum SettingsArea {
             expected[key] = Expectation(stored: value).json
         }
         guard withBaselines else { return .object(settings) }
-        return .object(JSObject([("settings", .object(settings)), ("expected", .object(expected))]))
+        return .object(WireObject([("settings", .object(settings)), ("expected", .object(expected))]))
     }
 
     /// `GET /api/settings/:key`: the stored value, else the key's default, else a 404.
-    static func get(_ session: BackendSession, key: String) throws -> JSValue {
+    static func get(_ session: BackendSession, key: String) throws -> WireValue {
         if let row = try session.row("SELECT value FROM user_settings WHERE key = ?", [.text(key)]) {
             let value = try stored(row)
             return .object(
-                JSObject([
+                WireObject([
                     ("key", .string(key)), ("value", revive(key: key, value)),
                     ("expected", Expectation(stored: value).json),
                 ]))
@@ -209,7 +209,7 @@ enum SettingsArea {
             throw BackendHTTPError.notFound("Setting '\(key)' not found")
         }
         return .object(
-            JSObject([
+            WireObject([
                 ("key", .string(key)), ("value", fallback), ("expected", Expectation.absent.json),
             ]))
     }
@@ -220,7 +220,7 @@ enum SettingsArea {
 
     /// `replace`: an update guarded by the baseline's canonical jsonb text, or an insert that
     /// does nothing when the key exists; no row written is a 409.
-    static func replace(_ session: BackendSession, key: String, value: JSValue, expected: Expectation) throws -> JSValue {
+    static func replace(_ session: BackendSession, key: String, value: WireValue, expected: Expectation) throws -> WireValue {
         let written: SQLRow?
         if let baseline = expected.value {
             written = try session.row(
@@ -239,13 +239,13 @@ enum SettingsArea {
         }
         guard written != nil else { throw BackendHTTPError.conflict(conflictMessage) }
         return .object(
-            JSObject([
+            WireObject([
                 ("key", .string(key)), ("value", value), ("expected", Expectation(stored: value).json),
             ]))
     }
 
     /// `replaceMany`: every key in sorted order in one transaction, all or nothing.
-    static func replaceMany(_ session: BackendSession, _ settings: JSObject, expected: [String: Expectation]) throws {
+    static func replaceMany(_ session: BackendSession, _ settings: WireObject, expected: [String: Expectation]) throws {
         try session.transaction {
             for key in settings.keys.sorted() {
                 guard let value = settings[key], let baseline = expected[key] else {

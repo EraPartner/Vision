@@ -50,7 +50,7 @@ struct AiInvestigationService {
     // MARK: - The request schema
 
     /// `calendarDateSchema`: the `YYYY-MM-DD` pattern then the real-day refine.
-    static let calendarDate = Zod.checked(
+    static let calendarDate = ValidationSchema.checked(
         .string,
         [
             .format("Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/") { text in
@@ -61,51 +61,51 @@ struct AiInvestigationService {
             },
             .refine("Date must be a real calendar date") { value in
                 guard let text = value?.stringValue else { return false }
-                return Zod.isISODate(text)
+                return ValidationSchema.isISODate(text)
             },
         ])
 
     /// `aiInvestigationScopeSchema` (`strictObject`, with its defaults and superRefine).
-    static let scopeSchema = Zod.strictObject([
-        ("workspaces", Zod.array(.enumeration(["budgeting", "portfolio", "research", "cross-workspace"]), min: 1, max: 4)),
+    static let scopeSchema = ValidationSchema.strictObject([
+        ("workspaces", ValidationSchema.array(.enumeration(["budgeting", "portfolio", "research", "cross-workspace"]), min: 1, max: 4)),
         // `z.number().int().positive()`: zod's exclusive `>0`, not `.min(1)`.
-        ("accountIds", Zod.array(Zod.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
-        ("investmentIds", Zod.array(Zod.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
+        ("accountIds", ValidationSchema.array(ValidationSchema.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
+        ("investmentIds", ValidationSchema.array(ValidationSchema.checked(.number, [.int, .positive]), max: 100).defaulted(.array([]))),
         ("dateFrom", calendarDate.nullable.defaulted(.null)),
         ("dateTo", calendarDate.nullable.defaulted(.null)),
         (
             "currency",
-            Zod.string.check(
+            ValidationSchema.string.check(
                 .format("Invalid string: must match pattern /^[A-Z]{3}$/") { text in
                     let bytes = Array(text.utf8)
                     return bytes.count == 3 && bytes.allSatisfy { $0 >= 65 && $0 <= 90 }
                 }
             ).defaulted(.string("EUR"))
         ),
-        ("constraints", Zod.array(Zod.string(min: 1, max: 500), max: 30).defaulted(.array([]))),
+        ("constraints", ValidationSchema.array(ValidationSchema.string(min: 1, max: 500), max: 30).defaulted(.array([]))),
     ]).check(.superRefine { value in
-        let scope = value?.objectValue ?? JSObject()
+        let scope = value?.objectValue ?? WireObject()
         // `scope.dateFrom && scope.dateTo`: an empty string is falsy and skips the order check.
         guard let from = scope["dateFrom"]?.stringValue, !from.isEmpty,
             let to = scope["dateTo"]?.stringValue, !to.isEmpty
         else { return [] }
         return from > to
-            ? [ZodIssue(path: [.key("dateTo")], message: "dateTo must not be before dateFrom")] : []
+            ? [ValidationIssue(path: [.key("dateTo")], message: "dateTo must not be before dateFrom")] : []
     })
 
     /// `aiInvestigationRequestSchema` (`strictObject`, with its defaults and superRefine).
-    static let requestSchema = Zod.strictObject([
-        ("question", Zod.string(min: 1, max: 8000)),
-        ("route", Zod.literal(.string("local")).defaulted(.string("local"))),
+    static let requestSchema = ValidationSchema.strictObject([
+        ("question", ValidationSchema.string(min: 1, max: 8000)),
+        ("route", ValidationSchema.literal(.string("local")).defaulted(.string("local"))),
         (
             "researchMode",
-            Zod.enumeration(["local-only", "public-providers", "public-web"]).defaulted(.string("local-only"))
+            ValidationSchema.enumeration(["local-only", "public-providers", "public-web"]).defaulted(.string("local-only"))
         ),
-        ("publicWebQuery", Zod.string(min: 1, max: 300).nullable.defaulted(.null)),
+        ("publicWebQuery", ValidationSchema.string(min: 1, max: 300).nullable.defaulted(.null)),
         (
             "publicSymbols",
-            Zod.array(
-                Zod.string.check(
+            ValidationSchema.array(
+                ValidationSchema.string.check(
                     .format("Invalid string: must match pattern /^[A-Za-z0-9][A-Za-z0-9._:-]{0,19}$/") { text in
                         let bytes = Array(text.utf8)
                         guard bytes.count >= 1, bytes.count <= 20 else { return false }
@@ -121,22 +121,22 @@ struct AiInvestigationService {
                 ), max: 3
             ).defaulted(.array([]))
         ),
-        ("publicMacroQueries", Zod.array(Zod.string(min: 1, max: 120), max: 3).defaulted(.array([]))),
-        ("clarification", Zod.string(min: 1, max: 1000).nullable.defaulted(.null)),
-        ("model", Zod.string(min: 1, max: 200).nullable.defaulted(.null)),
-        ("depth", Zod.enumeration(["quick", "detailed"]).defaulted(.string("quick"))),
-        ("language", Zod.enumeration(["en", "nl"]).defaulted(.string("en"))),
+        ("publicMacroQueries", ValidationSchema.array(ValidationSchema.string(min: 1, max: 120), max: 3).defaulted(.array([]))),
+        ("clarification", ValidationSchema.string(min: 1, max: 1000).nullable.defaulted(.null)),
+        ("model", ValidationSchema.string(min: 1, max: 200).nullable.defaulted(.null)),
+        ("depth", ValidationSchema.enumeration(["quick", "detailed"]).defaulted(.string("quick"))),
+        ("language", ValidationSchema.enumeration(["en", "nl"]).defaulted(.string("en"))),
         ("scope", scopeSchema),
-        ("savedAnalysisId", Zod.string(max: 100).nullable.defaulted(.null)),
+        ("savedAnalysisId", ValidationSchema.string(max: 100).nullable.defaulted(.null)),
     ]).check(.superRefine { value in
-        let object = value?.objectValue ?? JSObject()
-        var issues: [ZodIssue] = []
+        let object = value?.objectValue ?? WireObject()
+        var issues: [ValidationIssue] = []
         if object["researchMode"]?.stringValue == "public-web",  // lint:allow string-literal-compare the TS literals, compared as recorded
             object["publicWebQuery"] == nil || object["publicWebQuery"] == .null
                 || object["publicWebQuery"] == .string("")  // `!request.publicWebQuery`: "" is falsy too
         {
             issues.append(
-                ZodIssue(
+                ValidationIssue(
                     path: [.key("publicWebQuery")],
                     message: "Public web research requires a separately authored public query"))
         }
@@ -145,7 +145,7 @@ struct AiInvestigationService {
             let queries = object["publicMacroQueries"]?.arrayValue?.count ?? 0
             if symbols == 0 && queries == 0 {
                 issues.append(
-                    ZodIssue(
+                    ValidationIssue(
                         path: [.key("publicSymbols")],
                         message: "Public provider research requires an explicit public symbol or macro query"))
             }
@@ -154,8 +154,8 @@ struct AiInvestigationService {
     })
 
     /// `resumeInvestigationSchema` (`strictObject`).
-    static let resumeSchema = Zod.strictObject([
-        ("clarification", Zod.string(min: 1, max: 1000).optional),
+    static let resumeSchema = ValidationSchema.strictObject([
+        ("clarification", ValidationSchema.string(min: 1, max: 1000).optional),
         ("scope", scopeSchema.optional),
     ])
 
@@ -172,19 +172,19 @@ struct AiInvestigationService {
         var model: String?
         var depth: String
         var language: String
-        var scope: JSValue
+        var scope: WireValue
         var savedAnalysisId: String?  // lint:allow raw-id an investigation step or analysis id, not an entity identifier
 
         /// The scope envelope `createJob` writes to `scope_json`.
-        var wire: JSValue {
-            .object(JSObject([
+        var wire: WireValue {
+            .object(WireObject([
                 ("scope", scope),
                 ("researchMode", .string(researchMode)),
-                ("publicWebQuery", publicWebQuery.map(JSValue.string) ?? .null),
-                ("publicSymbols", .array(publicSymbols.map(JSValue.string))),
-                ("publicMacroQueries", .array(publicMacroQueries.map(JSValue.string))),
-                ("clarification", clarification.map(JSValue.string) ?? .null),
-                ("savedAnalysisId", savedAnalysisId.map(JSValue.string) ?? .null),
+                ("publicWebQuery", publicWebQuery.map(WireValue.string) ?? .null),
+                ("publicSymbols", .array(publicSymbols.map(WireValue.string))),
+                ("publicMacroQueries", .array(publicMacroQueries.map(WireValue.string))),
+                ("clarification", clarification.map(WireValue.string) ?? .null),
+                ("savedAnalysisId", savedAnalysisId.map(WireValue.string) ?? .null),
             ]))
         }
 
@@ -201,7 +201,7 @@ struct AiInvestigationService {
             }
         }
 
-        init(parsed: JSValue) throws {
+        init(parsed: WireValue) throws {
             guard let object = parsed.objectValue else { throw Failure.jobNotFound }
             guard let question = object["question"]?.stringValue,
                 let route = object["route"]?.stringValue,
@@ -231,10 +231,10 @@ struct AiInvestigationService {
         /// values in place of the body's.
         static func fromJob(_ job: AiInvestigationRepository.Job) throws -> Request {
             let legacy = AiInvestigationRepository.field(job.scope, "scope") == nil
-            let envelope: JSValue
+            let envelope: WireValue
             if legacy {
-                envelope = .object(JSObject([
-                    ("scope", job.scope ?? .object(JSObject())),
+                envelope = .object(WireObject([
+                    ("scope", job.scope ?? .object(WireObject())),
                     ("researchMode", .string("local-only")),
                     ("publicWebQuery", .null),
                     ("publicSymbols", .array([])),
@@ -243,19 +243,19 @@ struct AiInvestigationService {
                     ("savedAnalysisId", .null),
                 ]))
             } else {
-                envelope = job.scope ?? .object(JSObject())
+                envelope = job.scope ?? .object(WireObject())
             }
-            let stored = envelope.objectValue ?? JSObject()
-            func optional(_ key: String) -> JSValue? {
+            let stored = envelope.objectValue ?? WireObject()
+            func optional(_ key: String) -> WireValue? {
                 let value = stored[key]
                 return value == .null ? nil : value
             }
-            let body = JSObject([
+            let body = WireObject([
                 ("question", .string(job.question)),
-                ("model", job.model.map(JSValue.string) ?? .null),
+                ("model", job.model.map(WireValue.string) ?? .null),
                 ("depth", .string(job.depth)),
                 ("language", .string(job.language)),
-                ("scope", stored["scope"] ?? .object(JSObject())),
+                ("scope", stored["scope"] ?? .object(WireObject())),
                 ("researchMode", optional("researchMode") ?? .string("local-only")),
                 ("publicWebQuery", optional("publicWebQuery") ?? .null),
                 ("publicSymbols", optional("publicSymbols") ?? .array([])),
@@ -268,12 +268,12 @@ struct AiInvestigationService {
 
         /// `parseInput(aiInvestigationRequestSchema, body)`: the parsed request, or the 400
         /// `parseInput` throws with the joined zod issues.
-        static func parse(_ body: JSValue?) throws -> Request {
+        static func parse(_ body: WireValue?) throws -> Request {
             switch requestSchema.parse(body) {
             case .failure(let failure):
                 throw BackendHTTPError.validation(failure.message)
             case .success(let parsed):
-                return try Request(parsed: parsed ?? .object(JSObject()))
+                return try Request(parsed: parsed ?? .object(WireObject()))
             }
         }
     }
@@ -282,28 +282,28 @@ struct AiInvestigationService {
 
     /// `generateLocal`: every investigation model pass runs on the configured Ollama
     /// endpoint, the context window the tuner picks, and the residency the chat model keeps.
-    func generate(_ request: Request, _ messages: [JSValue]) async throws -> (text: String, provider: String) {
+    func generate(_ request: Request, _ messages: [WireValue]) async throws -> (text: String, provider: String) {
         let model = request.model ?? AiSettings.defaultModel
         let choice = await stack.tuner.choose(model, .array(messages), nil)
         let keepAlive = model == AppleFoundationModel.name
             ? nil
             : (await stack.tuner.residencyFor(model)).active
-        let options = JSObject([("num_ctx", .int(choice.numCtx))])
+        let options = WireObject([("num_ctx", .int(choice.numCtx))])
         let response = try await stack.client.chat(
             model: model, messages: messages, tools: nil, options: options, keepAlive: keepAlive)
-        return (JavaScriptWhitespace.trim(response.content), "ollama")
+        return (TextWhitespace.trim(response.content), "ollama")
     }
 
     // MARK: - The plan
 
     /// `planInvestigation`: the bounded candidate plan the question and the scope build.
-    static func planInvestigation(_ request: Request) -> JSValue {
-        var steps: [JSValue] = []
+    static func planInvestigation(_ request: Request) -> WireValue {
+        var steps: [WireValue] = []
         func step(
-            _ id: String, _ tool: String, _ args: JSObject, _ purpose: String,
-            dependsOn: [JSValue] = [], parallel: Bool
+            _ id: String, _ tool: String, _ args: WireObject, _ purpose: String,
+            dependsOn: [WireValue] = [], parallel: Bool
         ) {
-            steps.append(.object(JSObject([
+            steps.append(.object(WireObject([
                 ("id", .string(id)),
                 ("tool", .string(tool)),
                 ("args", .object(args)),
@@ -314,7 +314,7 @@ struct AiInvestigationService {
         }
         if let analysisId = request.savedAnalysisId {
             step(
-                "saved-analysis", "getSavedAnalysisContext", JSObject([("id", .string(analysisId))]),
+                "saved-analysis", "getSavedAnalysisContext", WireObject([("id", .string(analysisId))]),
                 "Preserve the current saved analysis scope and version", parallel: false)
         }
         func includes(_ workspace: String) -> Bool { request.workspaces.contains(workspace) }
@@ -323,28 +323,28 @@ struct AiInvestigationService {
         if includesBudgeting, let from = request.dateFrom, let to = request.dateTo {
             step(
                 "cashflow-range", "getNetCashflow",
-                JSObject([("from", .string(from)), ("to", .string(to))]),
+                WireObject([("from", .string(from)), ("to", .string(to))]),
                 "Calculate canonical cash flow for the selected date range", parallel: true)
         } else if includesBudgeting {
             step(
-                "balances", "getBankBalances", JSObject(),
+                "balances", "getBankBalances", WireObject(),
                 "Establish current account balances", parallel: true)
         }
         if includesPortfolio {
             step(
-                "holdings", "getPortfolioHoldings", JSObject(),
+                "holdings", "getPortfolioHoldings", WireObject(),
                 "Establish current portfolio holdings", parallel: true)
         }
         if includesPortfolio, let from = request.dateFrom, let to = request.dateTo {
             step(
                 "portfolio-income-range", "getReturnsForRange",
-                JSObject([("from", .string(from)), ("to", .string(to))]),
+                WireObject([("from", .string(from)), ("to", .string(to))]),
                 "Retrieve canonical portfolio income for the selected date range", parallel: true)
         }
         if includes("research") || includes("cross-workspace") {
             step(
                 "documents", "searchLocalResearchDocuments",
-                JSObject([
+                WireObject([
                     ("query", .string(request.question)),
                     ("mode", .string("hybrid")),
                     ("limit", .int(request.depth == "detailed" ? 12 : 6)),  // lint:allow string-literal-compare the TS literals, compared as recorded
@@ -354,7 +354,7 @@ struct AiInvestigationService {
         if request.researchMode == "public-web" {  // lint:allow string-literal-compare the TS literals, compared as recorded
             step(
                 "web", "searchPublicResearchWeb",
-                JSObject([
+                WireObject([
                     ("query", .string(request.publicWebQuery ?? "")),
                     ("count", .int(request.depth == "detailed" ? 5 : 3)),  // lint:allow string-literal-compare the TS literals, compared as recorded
                 ]),
@@ -363,7 +363,7 @@ struct AiInvestigationService {
             for index in 0..<pageCount {
                 step(
                     "web-page-\(index + 1)", "fetchPublicResearchPage",
-                    JSObject([("urlFromStep", .string("web")), ("resultIndex", .int(index))]),
+                    WireObject([("urlFromStep", .string("web")), ("resultIndex", .int(index))]),
                     "Retrieve bounded text from a selected public search result",
                     dependsOn: [.string("web")], parallel: false)
             }
@@ -381,19 +381,19 @@ struct AiInvestigationService {
                             character.isLetter || character.isNumber ? character : "-"
                         })
                     step(
-                        "\(suffix)-\(slug)", tool, JSObject([("symbol", .string(symbol))]), purpose, parallel: true)
+                        "\(suffix)-\(slug)", tool, WireObject([("symbol", .string(symbol))]), purpose, parallel: true)
                 }
             }
             for (index, query) in request.publicMacroQueries.enumerated() {
                 step(
                     "macro-search-\(index + 1)", "searchMacroResearch",
-                    JSObject([("query", .string(query))]),
+                    WireObject([("query", .string(query))]),
                     "Search the bounded public macroeconomic catalog", parallel: true)
             }
         }
         if steps.isEmpty {
             step(
-                "context", "getCategories", JSObject(),
+                "context", "getCategories", WireObject(),
                 "Establish the available analysis context", parallel: true)
         }
         let needsComparisonPeriod =
@@ -401,20 +401,20 @@ struct AiInvestigationService {
                 of: "\\b(compare|comparison|versus|vs\\.?|vergelijk)\\b",
                 options: [.regularExpression, .caseInsensitive]) != nil
             && request.dateFrom == nil && request.dateTo == nil && request.clarification == nil
-        var assumptions: [JSValue] = []
+        var assumptions: [WireValue] = []
         if request.accountIds.isEmpty {
             assumptions.append(.string("All accounts in the selected workspaces are in scope."))
         }
         if let clarification = request.clarification {
             assumptions.append(.string("User clarification: \(clarification)"))
         }
-        return .object(JSObject([
+        return .object(WireObject([
             ("schemaVersion", .int(1)),
             ("resolvedScope", request.scope),
             ("assumptions", .array(assumptions)),
             (
                 "ambiguity",
-                .object(JSObject([
+                .object(WireObject([
                     ("material", .bool(needsComparisonPeriod)),
                     (
                         "question",
@@ -430,9 +430,9 @@ struct AiInvestigationService {
 
     /// `parseStepIds`: the `stepIds` array of the JSON object embedded in a model reply, or
     /// nil when absent or the text is not the JSON it looks like.
-    static func parseStepIds(_ text: String) -> [JSValue]? {
+    static func parseStepIds(_ text: String) -> [WireValue]? {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start <= end,
-            let parsed = JSValue.parse(String(text[start...end]))
+            let parsed = WireValue.parse(String(text[start...end]))
         else { return nil }
         guard let object = parsed.objectValue else { return nil }
         guard case .array(let stepIds)? = object["stepIds"] else { return nil }
@@ -442,16 +442,16 @@ struct AiInvestigationService {
     /// `applyPlannerOrdering`: the model's step priorities reorder the baseline, its unknown
     /// or duplicate ids dropped, the unselected candidates appended, the plan's own
     /// assumption line added.
-    static func applyPlannerOrdering(_ text: String, _ baseline: JSValue, _ provider: String) -> JSValue {
+    static func applyPlannerOrdering(_ text: String, _ baseline: WireValue, _ provider: String) -> WireValue {
         guard let stepIds = parseStepIds(text),
             let baselineObject = baseline.objectValue,
             let baselineSteps = baselineObject["steps"]?.arrayValue
         else { return baseline }
-        var byId: [String: JSValue] = [:]
+        var byId: [String: WireValue] = [:]
         for step in baselineSteps {
             if let id = step.objectValue?["id"]?.stringValue { byId[id] = step }
         }
-        var selected: [JSValue] = []
+        var selected: [WireValue] = []
         var seen: Set<String> = []
         for id in stepIds {
             guard let name = id.stringValue, !seen.contains(name) else { continue }
@@ -497,14 +497,14 @@ struct AiInvestigationService {
     /// `buildRetryPlan`: the failed, locally retryable steps the inspection selected, as
     /// bounded retry steps appended to the plan.
     static func buildRetryPlan(
-        _ plan: JSValue, _ stepRows: [AiInvestigationRepository.Step], _ selectedStepIds: [String]
-    ) -> JSValue {
+        _ plan: WireValue, _ stepRows: [AiInvestigationRepository.Step], _ selectedStepIds: [String]
+    ) -> WireValue {
         let failed = Set(stepRows.filter { $0.state == "failed" }.map(\.stepId))  // lint:allow string-literal-compare the TS literals, compared as recorded
-        var byId: [String: JSValue] = [:]
+        var byId: [String: WireValue] = [:]
         for step in plan.objectValue?["steps"]?.arrayValue ?? [] {
             if let id = step.objectValue?["id"]?.stringValue { byId[id] = step }
         }
-        var retries: [JSValue] = []
+        var retries: [WireValue] = []
         var seen: Set<String> = []
         for id in selectedStepIds {
             guard retries.count < 3, failed.contains(id), !seen.contains(id),
@@ -513,7 +513,7 @@ struct AiInvestigationService {
                 locallyRetryableTools.contains(tool)
             else { continue }
             seen.insert(id)
-            var retry = original.objectValue ?? JSObject()
+            var retry = original.objectValue ?? WireObject()
             var retryId = "retry-" + (retry["id"]?.stringValue ?? "")
             if retryId.count > 64 { retryId = String(retryId.prefix(64)) }
             retry["id"] = .string(retryId)
@@ -526,7 +526,7 @@ struct AiInvestigationService {
         }
         let planSteps = plan.objectValue?["steps"]?.arrayValue ?? []
         guard !retries.isEmpty, planSteps.count + retries.count <= 24 else { return plan }
-        var object = plan.objectValue ?? JSObject()
+        var object = plan.objectValue ?? WireObject()
         var assumptions = object["assumptions"]?.arrayValue ?? []
         assumptions.append(
             .string("Detailed mode inspected failed local steps and scheduled one bounded retry pass."))
@@ -543,10 +543,10 @@ struct AiInvestigationService {
     // MARK: - The step execution
 
     /// `errorProperty(error, "code" | "message")` of a caught value.
-    static func errorProperty(_ error: (any Error)?, _ key: String) -> JSValue? {
+    static func errorProperty(_ error: (any Error)?, _ key: String) -> WireValue? {
         guard let error else { return nil }
         if let failure = error as? OllamaError {
-            if key == "code" { return failure.code.map { JSValue.string($0) } }  // lint:allow string-literal-compare the TS literals, compared as recorded
+            if key == "code" { return failure.code.map { WireValue.string($0) } }  // lint:allow string-literal-compare the TS literals, compared as recorded
             return .string(failure.message)
         }
         if let failure = error as? BackendHTTPError {
@@ -561,7 +561,7 @@ struct AiInvestigationService {
     /// `executeSteps`: every plan step through the dispatcher, with the per-run reuse and
     /// the cancel check before each one.
     func executeSteps(
-        id: String, steps: [JSValue], request: Request, budget: AiChatTools.Context.Budget,
+        id: String, steps: [WireValue], request: Request, budget: AiChatTools.Context.Budget,
         skipAttemptedExternal: Bool
     ) async throws -> AiInvestigationRepository.Job? {
         for step in steps {
@@ -574,7 +574,7 @@ struct AiInvestigationService {
                 return try await database.run { session in
                     try AiInvestigationRepository.finishJob(
                         session, id: id, state: "cancelled", result: nil,
-                        error: JSValue.object(JSObject([("code", .string("CANCELLED"))])))
+                        error: WireValue.object(WireObject([("code", .string("CANCELLED"))])))
                 }
             }
             let existing = try await self.steps(of: id).first { $0.stepId == stepId }
@@ -591,7 +591,7 @@ struct AiInvestigationService {
                     AiInvestigationRepository.field(
                         AiInvestigationRepository.field(dependency?.result, "data"), String(index)),
                     "url")
-                args = .object(JSObject([("url", url ?? .null)]))
+                args = .object(WireObject([("url", url ?? .null)]))
             }
             let dispatched = await AiChatTools.dispatch(
                 tool,
@@ -614,8 +614,8 @@ struct AiInvestigationService {
                         dateTo: request.dateTo,
                         currency: request.scope.objectValue?["currency"]?.stringValue))
                 )
-            let ok = dispatched.result.objectValue?["ok"] == JSValue.bool(true)
-            let error: JSValue? = ok ? nil : dispatched.result.objectValue?["error"]
+            let ok = dispatched.result.objectValue?["ok"] == WireValue.bool(true)
+            let error: WireValue? = ok ? nil : dispatched.result.objectValue?["error"]
             try await database.run { session in
                 try AiInvestigationRepository.finishStep(
                     session, id: id, stepId: stepId, result: dispatched.result, error: error)
@@ -634,14 +634,14 @@ struct AiInvestigationService {
     }
 
     /// `evidenceFromSteps`: the evidence references the completed steps collect.
-    static func evidenceFromSteps(_ rows: [AiInvestigationRepository.Step]) -> [JSValue] {
-        rows.flatMap { step -> [JSValue] in
+    static func evidenceFromSteps(_ rows: [AiInvestigationRepository.Step]) -> [WireValue] {
+        rows.flatMap { step -> [WireValue] in
             guard step.state == "completed" else { return [] }  // lint:allow string-literal-compare the TS literals, compared as recorded
             let result = step.result
             let data = AiInvestigationRepository.field(result, "data")
             if step.stepId == "documents", case .array(let citations)? = data {  // lint:allow string-literal-compare the TS literals, compared as recorded
                 return citations.map { passage in
-                    let object = passage.objectValue ?? JSObject()
+                    let object = passage.objectValue ?? WireObject()
                     var locator: [String] = []
                     locator.append(MacroCatalog.valueText(object["sourceName"]))
                     if let number = object["pageNumber"]?.numberValue, number != 0 {
@@ -651,7 +651,7 @@ struct AiInvestigationService {
                         locator.append("section \(section)")
                     }
                     locator.append("passage \(MacroCatalog.valueText(object["passageOrdinal"]))")
-                    return .object(JSObject([
+                    return .object(WireObject([
                         ("id", .string(MacroCatalog.valueText(object["id"]))),
                         ("kind", .string("document")),
                         (
@@ -673,12 +673,12 @@ struct AiInvestigationService {
             }
             if step.stepId == "web", case .array(let results)? = data {  // lint:allow string-literal-compare the TS literals, compared as recorded
                 return results.enumerated().map { index, item in
-                    let object = item.objectValue ?? JSObject()
+                    let object = item.objectValue ?? WireObject()
                     let publishedAt = object["publishedAt"] == .null ? nil : object["publishedAt"]
                     let fetchedAt = AiInvestigationRepository.field(
                         AiInvestigationRepository.field(result, "meta"), "fetchedAt")
                     let sourceDate = MacroCatalog.valueText(publishedAt ?? fetchedAt)
-                    return .object(JSObject([
+                    return .object(WireObject([
                         ("id", .string(slice("web:\(index):\(MacroCatalog.valueText(object["url"]))", 160))),
                         ("kind", .string("web")),
                         ("label", .string(slice(MacroCatalog.valueText(object["title"]), 300))),
@@ -693,10 +693,10 @@ struct AiInvestigationService {
                 }
             }
             if step.stepId.hasPrefix("web-page-"), let data, data != .null {
-                let object = data.objectValue ?? JSObject()
+                let object = data.objectValue ?? WireObject()
                 let fetchedAt = object["fetchedAt"] == .null ? nil : object["fetchedAt"]
                 return [
-                    .object(JSObject([
+                    .object(WireObject([
                         ("id", .string(slice("page:" + MacroCatalog.valueText(object["url"]), 160))),
                         ("kind", .string("web")),
                         ("label", .string(slice(MacroCatalog.valueText(object["title"]), 300))),
@@ -711,9 +711,9 @@ struct AiInvestigationService {
                 ]
             }
             if step.stepId == "saved-analysis", let data, data != .null {  // lint:allow string-literal-compare the TS literals, compared as recorded
-                let object = data.objectValue ?? JSObject()
+                let object = data.objectValue ?? WireObject()
                 return [
-                    .object(JSObject([
+                    .object(WireObject([
                         (
                             "id",
                             .string(
@@ -732,7 +732,7 @@ struct AiInvestigationService {
                             "locator",
                             .string("/analysis?savedAnalysis=\(MacroCatalog.valueText(object["id"]))")
                         ),
-                        ("excerpt", .string(slice(JSValue.object(object).jsonText, 2000))),
+                        ("excerpt", .string(slice(WireValue.object(object).jsonText, 2000))),
                         ("available", .bool(true)),
                     ]))
                 ]
@@ -740,7 +740,7 @@ struct AiInvestigationService {
             let fetchedAt = AiInvestigationRepository.field(
                 AiInvestigationRepository.field(result, "meta"), "fetchedAt")
             return [
-                .object(JSObject([
+                .object(WireObject([
                     ("id", .string("tool:\(step.stepId)")),
                     ("kind", .string("research-service")),
                     ("label", .string(step.stepId)),
@@ -754,13 +754,13 @@ struct AiInvestigationService {
     }
 
     /// `analysisReferenceFromSteps`.
-    static func analysisReferenceFromSteps(_ rows: [AiInvestigationRepository.Step]) -> JSValue? {
+    static func analysisReferenceFromSteps(_ rows: [AiInvestigationRepository.Step]) -> WireValue? {
         let completed = rows.first { $0.stepId == "saved-analysis" && $0.state == "completed" }  // lint:allow string-literal-compare the TS literals, compared as recorded
         guard let data = AiInvestigationRepository.field(completed?.result, "data") else { return nil }
-        let object = data.objectValue ?? JSObject()
+        let object = data.objectValue ?? WireObject()
         guard let id = object["id"] else { return nil }
         let version = object["version"]?.numberValue ?? 0
-        return .object(JSObject([
+        return .object(WireObject([
             ("id", .string(MacroCatalog.valueText(id))),
             ("version", .number(version)),
         ]))
@@ -769,7 +769,7 @@ struct AiInvestigationService {
     /// `fallbackAnswer`: the abstained or partial answer without a model synthesis.
     static func fallbackAnswer(
         depth: String, language: String, rows: [AiInvestigationRepository.Step], error: (any Error)?
-    ) -> JSValue {
+    ) -> WireValue {
         let evidence = evidenceFromSteps(rows)
         let dutch = language == "nl"  // lint:allow string-literal-compare the TS literals, compared as recorded
         let missing =
@@ -777,7 +777,7 @@ struct AiInvestigationService {
             ?? (dutch
                 ? "Een geldig gestructureerd modelantwoord is niet beschikbaar."
                 : "A valid structured model response is unavailable.")
-        return .object(JSObject([
+        return .object(WireObject([
             ("schemaVersion", .int(1)),
             ("status", .string(evidence.isEmpty ? "abstained" : "partial")),
             ("depth", .string(depth)),
@@ -807,7 +807,7 @@ struct AiInvestigationService {
     /// `aiAnswerSchema.parse`: the strict answer schema with its defaults applied, the
     /// evidence ids cross-checked; nil when the value fails any check. The defaults are the
     /// parsed output's own (`sourceDate`, `excerpt`, `available` present as zod writes them).
-    static func parseAnswer(_ value: JSValue) -> JSValue? {
+    static func parseAnswer(_ value: WireValue) -> WireValue? {
         guard let object = value.objectValue else { return nil }
         guard Set(object.keys) == Set([
             "schemaVersion", "status", "depth", "language", "summary", "facts", "calculations",
@@ -822,7 +822,7 @@ struct AiInvestigationService {
         guard let summary = object["summary"]?.stringValue,
             !summary.isEmpty, summary.utf16.count <= 12000
         else { return nil }
-        func evidenceIds(_ entry: JSValue, minimum: Int) -> [String]? {
+        func evidenceIds(_ entry: WireValue, minimum: Int) -> [String]? {
             guard let fields = entry.objectValue, let text = fields["text"]?.stringValue,
                 !text.isEmpty, text.utf16.count <= 2000,
                 case .array(let ids)? = fields["evidenceIds"],
@@ -906,9 +906,9 @@ struct AiInvestigationService {
     /// assigned over it, or the fallback answer when the text is not the schema.
     static func parseModelAnswer(
         _ text: String, depth: String, language: String, rows: [AiInvestigationRepository.Step]
-    ) -> JSValue {
+    ) -> WireValue {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start <= end,
-            let parsed = JSValue.parse(String(text[start...end]))
+            let parsed = WireValue.parse(String(text[start...end]))
         else {
             return fallbackAnswer(depth: depth, language: language, rows: rows, error: nil)
         }
@@ -927,8 +927,8 @@ struct AiInvestigationService {
     /// generation, its parse and its checkpoint write.
     func resolveProviderAnswer(
         job: AiInvestigationRepository.Job?, request: Request, rows: [AiInvestigationRepository.Step],
-        messages: [JSValue]
-    ) async throws -> JSValue {
+        messages: [WireValue]
+    ) async throws -> WireValue {
         if let stored = AiInvestigationRepository.field(job?.checkpoint, "providerResult") {
             guard let answer = Self.parseAnswer(stored) else { throw Failure.jobNotFound }
             return answer
@@ -957,10 +957,10 @@ struct AiInvestigationService {
     }
 
     /// The messages of one model pass: the system instruction and the user JSON payload.
-    private static func messages(_ system: String, _ payload: JSObject) -> [JSValue] {
+    private static func messages(_ system: String, _ payload: WireObject) -> [WireValue] {
         [
-            .object(JSObject([("role", .string("system")), ("content", .string(system))])),
-            .object(JSObject([("role", .string("user")), ("content", .string(JSValue.object(payload).jsonText))])),
+            .object(WireObject([("role", .string("system")), ("content", .string(system))])),
+            .object(WireObject([("role", .string("user")), ("content", .string(WireValue.object(payload).jsonText))])),
         ]
     }
 
@@ -978,7 +978,7 @@ struct AiInvestigationService {
         } catch let failure as BackendHTTPError {
             throw failure
         }
-        var plan: JSValue
+        var plan: WireValue
         if let stored = job.plan {
             plan = stored
         } else {
@@ -989,7 +989,7 @@ struct AiInvestigationService {
                 }
             }
             if request.depth == "quick" {  // lint:allow string-literal-compare the TS literals, compared as recorded
-                var object = baseline.objectValue ?? JSObject()
+                var object = baseline.objectValue ?? WireObject()
                 var assumptions = object["assumptions"]?.arrayValue ?? []
                 assumptions.append(
                     .string("Quick mode used the deterministic bounded plan to avoid an extra local model pass."))
@@ -997,13 +997,13 @@ struct AiInvestigationService {
                 plan = .object(object)
             } else {
                 do {
-                    let candidates = JSObject([
+                    let candidates = WireObject([
                         ("question", .string(request.question)),
                         (
                             "candidates",
                             .array(
                                 (baseline.objectValue?["steps"]?.arrayValue ?? []).map { step in
-                                    .object(JSObject([
+                                    .object(WireObject([
                                         ("id", step.objectValue?["id"] ?? .null),
                                         ("purpose", step.objectValue?["purpose"] ?? .null),
                                         ("dependsOn", step.objectValue?["dependsOn"] ?? .null),
@@ -1019,7 +1019,7 @@ struct AiInvestigationService {
                     plan = Self.applyPlannerOrdering(planning.text, baseline, planning.provider)
                 } catch {
                     let code = Self.errorProperty(error, "code")?.stringValue ?? "PLANNER_FAILED"
-                    var object = baseline.objectValue ?? JSObject()
+                    var object = baseline.objectValue ?? WireObject()
                     var assumptions = object["assumptions"]?.arrayValue ?? []
                     assumptions.append(
                         .string(
@@ -1059,7 +1059,7 @@ struct AiInvestigationService {
         if request.depth == "detailed", stepRows.contains(where: { $0.state == "failed" }), !hasRetrySteps {  // lint:allow string-literal-compare the TS literals, compared as recorded
             do {
                 let candidates = stepRows.filter { $0.state == "failed" }.map { step in  // lint:allow string-literal-compare the TS literals, compared as recorded
-                    JSValue.object(JSObject([
+                    WireValue.object(WireObject([
                         ("id", .string(step.stepId)),
                         ("error", step.error ?? .null),
                     ]))
@@ -1069,14 +1069,14 @@ struct AiInvestigationService {
                         request,
                         Self.messages(
                             "Inspect the failed local evidence steps. Return JSON only as {stepIds:string[]} with at most three candidate ids worth retrying once. Do not answer the question and do not select external or web steps.",
-                            JSObject([
+                            WireObject([
                                 ("question", .string(request.question)),
                                 ("candidates", .array(candidates)),
                                 (
                                     "collectedEvidence",
                                     .array(
                                         Self.evidenceFromSteps(stepRows).map { item in
-                                            .object(JSObject([
+                                            .object(WireObject([
                                                 ("id", item.objectValue?["id"] ?? .null),
                                                 ("label", item.objectValue?["label"] ?? .null),
                                             ]))
@@ -1110,7 +1110,7 @@ struct AiInvestigationService {
             }
         }
         do {
-            let synthesis = JSObject([
+            let synthesis = WireObject([
                 ("question", .string(request.question)),
                 ("depth", .string(request.depth)),
                 ("language", .string(request.language)),
@@ -1119,7 +1119,7 @@ struct AiInvestigationService {
                     "failedSteps",
                     .array(
                         stepRows.filter { $0.state == "failed" }.map { step in  // lint:allow string-literal-compare the TS literals, compared as recorded
-                            .object(JSObject([
+                            .object(WireObject([
                                 ("id", .string(step.stepId)),
                                 ("error", step.error ?? .null),
                             ]))
@@ -1142,11 +1142,11 @@ struct AiInvestigationService {
                 return try await database.run { session in
                     try AiInvestigationRepository.finishJob(
                         session, id: id, state: "cancelled", result: nil,
-                        error: JSValue.object(JSObject([("code", .string("CANCELLED"))])))
+                        error: WireValue.object(WireObject([("code", .string("CANCELLED"))])))
                 }
             }
             let caught = error
-            let failure = JSValue.object(JSObject([
+            let failure = WireValue.object(WireObject([
                 ("code", Self.errorProperty(caught, "code") ?? .string("SYNTHESIS_FAILED")),
                 ("message", Self.errorProperty(caught, "message") ?? .null),
             ]))
@@ -1199,13 +1199,13 @@ struct AiInvestigationService {
     /// reset. Returns the row as the route read it before the run, exactly the row the Bun
     /// backend's answered body holds.
     func resume(
-        id: String, clarification: String?, scope: JSValue?
+        id: String, clarification: String?, scope: WireValue?
     ) async throws -> AiInvestigationRepository.Job? {
         guard var job = try await self.job(id) else { return nil }
         if job.state == "waiting" {  // lint:allow string-literal-compare the TS literals, compared as recorded
             guard let clarification else { throw Failure.clarificationRequired }
             let storedScope =
-                scope ?? AiInvestigationRepository.field(job.scope, "scope") ?? job.scope ?? .object(JSObject())
+                scope ?? AiInvestigationRepository.field(job.scope, "scope") ?? job.scope ?? .object(WireObject())
             let resolved = try Self.parseScope(storedScope)
             guard resolved.objectValue?["dateFrom"]?.stringValue != nil,
                 resolved.objectValue?["dateTo"]?.stringValue != nil
@@ -1222,7 +1222,7 @@ struct AiInvestigationService {
         } else if let scope {
             let supplied = try Self.parseScope(scope)
             let stored = try Self.parseScope(
-                AiInvestigationRepository.field(job.scope, "scope") ?? job.scope ?? .object(JSObject()))
+                AiInvestigationRepository.field(job.scope, "scope") ?? job.scope ?? .object(WireObject()))
             if supplied.jsonText != stored.jsonText { throw Failure.scopeChangeRequiresNewJob }
         }
         guard ["queued", "waiting", "partial", "failed", "running"].contains(job.state) else { return job }
@@ -1245,12 +1245,12 @@ struct AiInvestigationService {
 
     /// `aiInvestigationScopeSchema.parse`: the parsed scope, or the same 400 a route parse
     /// throws (the resume of a malformed scope is the zod parse the service runs).
-    private static func parseScope(_ value: JSValue) throws -> JSValue {
+    private static func parseScope(_ value: WireValue) throws -> WireValue {
         switch scopeSchema.parse(value) {
         case .failure(let failure):
             throw BackendHTTPError.validation(failure.message)
         case .success(let parsed):
-            return parsed ?? .object(JSObject())
+            return parsed ?? .object(WireObject())
         }
     }
 }

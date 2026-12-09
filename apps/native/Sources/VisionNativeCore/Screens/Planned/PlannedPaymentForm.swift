@@ -24,7 +24,7 @@ public enum PlannedFormField: String, CaseIterable, Sendable {
 
 /// What a valid submit sends: the create body for a new payment, the patch for an edit.
 public struct PlannedFormSubmission: Equatable, Sendable {
-    /// The trimmed name, for the success toast.
+    /// The trimmed name, for the success notice.
     public let name: String
     public let create: OpenAPI.PlannedTransactionCreate
     public let patch: PlannedPaymentPatch

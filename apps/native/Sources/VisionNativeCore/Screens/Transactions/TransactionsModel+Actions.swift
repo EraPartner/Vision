@@ -59,7 +59,7 @@ extension CreatedRecipient {
 extension TransactionsModel {
     /// The sheet's primary button, Enter and ⌘Enter; Add anyway resubmits with
     /// `allowDuplicate`. An expense or income is one create (a 409 shows the duplicate
-    /// prompt and toasts `addTxn.duplicateError`); a transfer creates (or reuses) a payee
+    /// prompt and notices `addTxn.duplicateError`); a transfer creates (or reuses) a payee
     /// named after each counterpart account, posts the outflow and the inflow, then links
     /// them. On success the form resets, the sheet closes and the created (outflow) row is
     /// selected on `/transactions` (`navigate("/transactions", { replace, state })`).
@@ -72,7 +72,7 @@ extension TransactionsModel {
             return
         }
         guard form.currencyOrDefault != nil else {
-            // The typed currency is not a code; the server used to refuse it with this toast.
+            // The typed currency is not a code; the server used to refuse it with this notice.
             post(.error, "transactions.createFailedTitle")
             return
         }
@@ -145,18 +145,19 @@ extension TransactionsModel {
         dismissAdd()
         fetchedAt = nil
         selection.clear()
-        if let shell, shell.route.path == TransactionsRoutes.path {
-            // `id` is read and removed by `sync`, which then selects the row in the first page.
-            shell.replace(with: "\(TransactionsRoutes.path)?\(TransactionsRoutes.selectParameter)=\(created.id)")
-        } else if let shell, shell.route.path == InsightsRoutes.home {
-            shell.home?.invalidate()
-            shell.navigate(to: "\(TransactionsRoutes.path)?\(TransactionsRoutes.selectParameter)=\(created.id)")
+        // The selection is read and dropped by `sync`, which then selects the row in the first page.
+        let selected = Destination.transactions(.init(selection: created.id))
+        if case .transactions? = shell?.destination {
+            shell?.replace(with: selected)
+        } else if case .home? = shell?.destination {
+            shell?.home?.invalidate()
+            shell?.navigate(to: selected)
         }
         await refreshNeedsCategoryCount()
     }
 
     /// The payee combobox's create row: `POST /api/recipients`, then the payee is known to
-    /// the pickers. Toasts `recipients.created`, `recipients.exists` (info) or
+    /// the pickers. Notices `recipients.created`, `recipients.exists` (info) or
     /// `recipients.createFailedTitle`. Returns the payee's id.
     public func createRecipient(named name: String) async -> RecipientID? {
         do {
@@ -184,7 +185,7 @@ extension TransactionsModel {
 // MARK: - Split transaction
 
 extension TransactionsModel {
-    /// The dialog's Split: `POST /api/splits/batch`; toasts `splits.created` and closes, or
+    /// The dialog's Split: `POST /api/splits/batch`; notices `splits.created` and closes, or
     /// `splits.createFailed`.
     public func submitSplit() async {
         guard let form = splitForm else { return }
@@ -408,7 +409,7 @@ extension TransactionsModel {
         defer { bulkBusy = false }
         do {
             let result = try await bulkService.bulkUpdate(bulkSelector, fields: fields)
-            let toast = Self.bulkUpdatedToast(result, language: strings.language)
+            let toast = Self.bulkUpdatedNotice(result, language: strings.language)
             post(.success, toast.key, toast.variables)
             if let dialog, bulkDialog == dialog { closeBulkDialog() }
             selection.clear()
@@ -424,7 +425,7 @@ extension TransactionsModel {
         defer { bulkBusy = false }
         do {
             let result = try await bulkService.bulkDelete(bulkSelector)
-            let toast = Self.bulkDeletedToast(result, language: strings.language)
+            let toast = Self.bulkDeletedNotice(result, language: strings.language)
             post(.success, toast.key, toast.variables)
             selection.clear()
             await reloadAfterBulk()
@@ -433,12 +434,12 @@ extension TransactionsModel {
         }
     }
 
-    /// `useBulkDeleteTransactions`' toast.
-    static func bulkDeletedToast(_ result: BulkDeleteResult, language: NativeLanguage)
+    /// `useBulkDeleteTransactions`' notice.
+    static func bulkDeletedNotice(_ result: BulkDeleteResult, language: NativeLanguage)
         -> (key: String, variables: [String: String])
     {
         if result.matched != result.requested {
-            return pluralToast(
+            return pluralNotice(
                 "txPage.bulk.deletedSelectionChanged", result.deleted, language: language,
                 [
                     "affected": String(result.deleted), "requested": String(result.requested),
@@ -446,9 +447,9 @@ extension TransactionsModel {
                 ])
         }
         if result.deleted == result.requested {
-            return pluralToast("txPage.bulk.deleted", result.deleted, language: language, ["n": String(result.deleted)])
+            return pluralNotice("txPage.bulk.deleted", result.deleted, language: language, ["n": String(result.deleted)])
         }
-        return pluralToast(
+        return pluralNotice(
             "txPage.bulk.deletedOf", result.requested, language: language,
             [
                 "affected": String(result.deleted), "requested": String(result.requested),
@@ -457,7 +458,7 @@ extension TransactionsModel {
     }
 
     /// The plural key `tc` picks for `count`, with `{count}` filled like `tc`.
-    static func pluralToast(
+    static func pluralNotice(
         _ key: String, _ count: Int, language: NativeLanguage, _ variables: [String: String] = [:]
     ) -> (key: String, variables: [String: String]) {
         let category = PluralCategory.of(count, language: language).rawValue
@@ -465,7 +466,7 @@ extension TransactionsModel {
     }
 
     /// Download: `POST /api/transactions/bulk-export` (ids or filter), saved through the Save
-    /// panel; toasts `txPage.bulk.exportedCount` and closes.
+    /// panel; notices `txPage.bulk.exportedCount` and closes.
     public func applyBulkExport() async {
         guard !bulkBusy else { return }
         bulkBusy = true
@@ -479,7 +480,7 @@ extension TransactionsModel {
             if case .ids(let ids) = selector { fallback = ids.count } else { fallback = 0 }
             let count = file.exportedCount ?? fallback
             if try await save(file.data, TransactionBulkExportRequest.fileName(format, now: now())) {
-                let toast = Self.pluralToast("txPage.bulk.exportedCount", count, language: strings.language)
+                let toast = Self.pluralNotice("txPage.bulk.exportedCount", count, language: strings.language)
                 post(.success, toast.key, toast.variables)
             }
         } catch is CancellationError {
@@ -489,7 +490,7 @@ extension TransactionsModel {
         }
     }
 
-    /// Apply tags: ids only; toasts `tags.bulkApplied` or `tags.bulkFailed`.
+    /// Apply tags: ids only; notices `tags.bulkApplied` or `tags.bulkFailed`.
     public func applyBulkTags() async {
         guard !bulkBusy, !bulkIdsOnly, !bulkDrafts.tagsEmpty else { return }
         let add = bulkDrafts.tagsToAdd
@@ -509,7 +510,7 @@ extension TransactionsModel {
         }
     }
 
-    /// Split: ids only; `POST /api/splits/bulk`. The toast names what was not split.
+    /// Split: ids only; `POST /api/splits/bulk`. The notice names what was not split.
     public func applyBulkSplit() async {
         guard !bulkBusy, !bulkIdsOnly, let recipientId = bulkDrafts.splitRecipientId else { return }
         bulkBusy = true
@@ -522,7 +523,7 @@ extension TransactionsModel {
             if result.split == 0 {
                 post(.info, "splits.bulkNothingSplit", detail: detail)
             } else {
-                let toast = Self.pluralToast("splits.bulkCreated", result.split, language: strings.language)
+                let toast = Self.pluralNotice("splits.bulkCreated", result.split, language: strings.language)
                 post(.success, toast.key, toast.variables, detail: detail)
             }
             if bulkDialog == .split { closeBulkDialog() }
@@ -533,7 +534,7 @@ extension TransactionsModel {
         }
     }
 
-    /// The bulk split toast's description: the already-split and the other skipped rows.
+    /// The bulk split notice's description: the already-split and the other skipped rows.
     static func bulkSplitDetail(_ result: OpenAPI.BulkSplitResult, strings: any Localizing) -> String? {
         var lines: [String] = []
         if result.skippedAlreadySplit > 0 {

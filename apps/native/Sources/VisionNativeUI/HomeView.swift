@@ -30,7 +30,7 @@ public struct HomeView: View {
             // PageShell rhythm="airy": 32 pt between the header, the cards and the charts.
             // Lazy: the charts below the fold are not built (or measured) for the first frame.
             LazyVStack(alignment: .leading, spacing: 32) {
-                // The shared reminder banner is the first thing in the page, so it scrolls away
+                // The shared reminder banner is the first thing in the screen, so it scrolls away
                 // with it (AppLayout renders it above the routed page inside `<main>`).
                 if let notifications = shell.shellNotifications, notifications.upcoming.shouldShow {
                     ShellUpcomingPaymentsBanner(model: notifications.upcoming, shell: shell)
@@ -71,7 +71,9 @@ public struct HomeView: View {
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
         .insightsWindowWidth($windowWidth)
-        .task(id: shell.route.string + currency.rawValue + String(shell.settingsRevision)) { await reload() }
+        .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
+            await reload()
+        }
         .onAppear {
             HomeArrival.played = true
             shell.setLeaveGuard(
@@ -107,12 +109,25 @@ public struct HomeView: View {
         }
     }
 
+    /// The forecast mode and window Home's destination carries.
+    private var requestedForecast: Destination.Forecast {
+        guard case .home(let forecast) = shell.destination else { return Destination.Forecast() }
+        return forecast
+    }
+
+    /// Needs category: the uncategorised transactions.
+    private static let uncategorisedFilters: TransactionFilters = {
+        var filters = TransactionFilters()
+        filters.uncategorised = true
+        return filters
+    }()
+
     private func reload(force: Bool = false) async {
-        async let home: Void = model.appear(settings: settings, route: shell.route, force: force)
+        async let home: Void = model.appear(settings: settings, forecast: requestedForecast, force: force)
         async let pickers: Void = shell.transactions.pickers.load()
         _ = await (home, pickers)
     }
-    private func navigate(_ route: String) { shell.navigate(to: route) }
+    private func navigate(_ destination: Destination) { shell.navigate(to: destination) }
     private func money(_ value: Decimal, currency code: CurrencyCode? = nil) -> String {
         MoneyText.text(value, currency: code ?? currency, settings: settings, signed: false)
     }
@@ -309,14 +324,14 @@ public struct HomeView: View {
                     if model.needsCategory > 0 {
                         routeRow(
                             strings.tc("home.attention.needsCategory", model.needsCategory),
-                            route: "/transactions?uncategorised=true", trailing: strings.t(.homeAttentionReview),
+                            route: .transactions(.init(filters: Self.uncategorisedFilters)), trailing: strings.t(.homeAttentionReview),
                             symbol: "tag")
                     }
                     if model.matchCount > 0 {
                         if model.needsCategory > 0 { Divider() }
                         routeRow(
                             strings.tc("home.attention.looksPaid", model.matchCount),
-                            route: "/planned", subtitle: model.matchPayees.isEmpty ? nil : model.matchPayees.joined(separator: ", "),
+                            route: .plannedPayments(showAll: false), subtitle: model.matchPayees.isEmpty ? nil : model.matchPayees.joined(separator: ", "),
                             trailing: strings.t(.homeAttentionConfirm), symbol: "doc.text")
                     }
                     ForEach(model.staleAccounts) { account in
@@ -332,7 +347,7 @@ public struct HomeView: View {
                                         "date": VisionFormat.appDate(
                                             account.last_transaction, format: settings.dateFormat),
                                     ]),
-                                route: "/import", trailing: strings.t(.homeAttentionImport),
+                                route: .importExport, trailing: strings.t(.homeAttentionImport),
                                 symbol: "square.and.arrow.down")
                             Button {
                                 Task { await model.dismissInactivity(account) }
@@ -364,7 +379,7 @@ public struct HomeView: View {
         }
     }
     private var netWorth: some View {
-        card("home.netWorth.title", action: ("home.netWorth.details", "/portfolio/net-worth")) {
+        card("home.netWorth.title", action: ("home.netWorth.details", .netWorth(period: .year))) {
             if let worth = model.netWorth, worth.hasData {
                 MoneyText(
                     amount: worth.current.netWorth, currency: currency, settings: settings, signed: false,
@@ -387,7 +402,7 @@ public struct HomeView: View {
                 widgetFailure("netWorth")
             } else {
                 Text(strings.t(.homeNetWorthEmpty)).font(.callout).foregroundStyle(theme.secondaryLabel)
-                Button(strings.t(.homeAccountsTitle)) { navigate("/accounts") }.buttonStyle(.visionLink)
+                Button(strings.t(.homeAccountsTitle)) { navigate(.accounts) }.buttonStyle(.visionLink)
             }
         }
     }
@@ -428,7 +443,7 @@ public struct HomeView: View {
         NSDecimalNumber(decimal: min(1, max(0, value / scale))).doubleValue
     }
     private var upcoming: some View {
-        card("home.upcoming.title", action: ("home.upcoming.all", "/planned")) {
+        card("home.upcoming.title", action: ("home.upcoming.all", .plannedPayments(showAll: false))) {
             InsightsInsetList {
                 if model.upcomingRows.isEmpty {
                     HomeInsetRow(title: strings.t(.homeUpcomingNone), settings: settings) {
@@ -441,19 +456,19 @@ public struct HomeView: View {
                         title: payment.recipientName ?? payment.bankAccount ?? "",
                         subtitle: upcomingDay(payment.plannedDate),
                         amount: (payment.amount, payment.currency ?? currency), settings: settings,
-                        action: { navigate("/planned") })
+                        action: { navigate(.plannedPayments(showAll: false)) })
                 }
             }
         }
     }
     private var accounts: some View {
-        card("home.accounts.title", action: ("home.accounts.showAll", "/accounts")) {
+        card("home.accounts.title", action: ("home.accounts.showAll", .accounts)) {
             if model.accounts.isEmpty {
                 Text(strings.t(.homeAccountsNone)).foregroundStyle(theme.secondaryLabel)
             }
             ForEach(model.sortedAccounts.prefix(6), id: \.id) { account in
                 routeRow(
-                    account.displayName ?? account.name, route: "/accounts/\(account.id.rawValue)",
+                    account.displayName ?? account.name, route: .accountDetail(account.id, since: nil),
                     subtitle: [
                         strings.t(HomeModel.accountTypeKey(account)),
                         AccountProvenance.text(account, settings: settings, strings: strings),
@@ -513,16 +528,16 @@ public struct HomeView: View {
                 strings.t(.dashboardStatLastMonthIncome),
                 route: InsightsRoutes.drill(
                     month: months.last, type: "income", label: strings.t(.dashboardStatLastMonthIncome)
-                ).string,
+                ),
                 trailing: money(months.last?.total_income ?? 0))
             routeRow(
                 strings.t(.dashboardStatLastMonthSpending),
                 route: InsightsRoutes.drill(
                     month: months.last, type: "expense", label: strings.t(.dashboardStatLastMonthSpending)
-                ).string,
+                ),
                 trailing: money(abs(months.last?.total_spending ?? 0)))
             routeRow(
-                strings.t(.dashboardStatTotalTransactions), route: "/transactions",
+                strings.t(.dashboardStatTotalTransactions), route: .transactions(.init()),
                 trailing: String(model.transactionCount))
         }
     }
@@ -541,7 +556,7 @@ public struct HomeView: View {
                     }, id: \.id
                 ) { account in
                     routeRow(
-                        AccountKinds.label(account), route: "/accounts/\(account.id.rawValue)",
+                        AccountKinds.label(account), route: .accountDetail(account.id, since: nil),
                         subtitle: AccountProvenance.text(account, settings: settings, strings: strings),
                         trailing: money(account.computedBalance ?? 0, currency: account.currency))
                     if let drift = AccountDrift.of(
@@ -611,7 +626,7 @@ public struct HomeView: View {
         return card(
             "dashboard.recentTransactions",
             subtitle: strings.t(.dashboardRecentTransactionsSubtitle, ["n": String(rows.count)]),
-            action: ("home.recent.seeAll", "/transactions"), exclusion: "recentTransactions"
+            action: ("home.recent.seeAll", .transactions(.init())), exclusion: "recentTransactions"
         ) {
             InsightsInsetList {
                 if rows.isEmpty && model.isRecentPending {
@@ -635,7 +650,7 @@ public struct HomeView: View {
                         subtitle: [VisionFormat.appDate(row.transactionDate, format: settings.dateFormat), category]
                             .joined(separator: " \u{00B7} "),
                         amount: (row.amount, row.currency ?? currency), settings: settings, chevron: true,
-                        action: { navigate("/transactions?id=\(row.id.rawValue)") }
+                        action: { navigate(.transactions(.init(selection: row.id))) }
                     ) {
                         HomeCategoryDot(category: category, isCategorised: row.categoryId != nil)
                     }
@@ -764,7 +779,7 @@ public struct HomeView: View {
             set: { value in
                 model.forecastOptions.mode = value
                 model.selectedMethods = nil
-                shell.replace(with: model.forecastOptions.applying(to: shell.route).string)
+                shell.replace(with: .home(model.forecastOptions.forecast))
                 Task { await model.loadForecast() }
             })
     }
@@ -773,7 +788,7 @@ public struct HomeView: View {
             get: { model.forecastOptions.rollingDays },
             set: { value in
                 model.forecastOptions.rollingDays = value
-                shell.replace(with: model.forecastOptions.applying(to: shell.route).string)
+                shell.replace(with: .home(model.forecastOptions.forecast))
                 Task { await model.loadForecast() }
             })
     }
@@ -815,7 +830,7 @@ public struct HomeView: View {
         return format.string(from: Date())
     }
     private func routeRow(
-        _ title: String, route: String, subtitle: String? = nil, trailing: String? = nil,
+        _ title: String, route: Destination, subtitle: String? = nil, trailing: String? = nil,
         amount: (Decimal, CurrencyCode)? = nil, signed: Bool = true, colored: Bool = true, symbol: String? = nil
     ) -> some View {
         Button {
@@ -846,7 +861,7 @@ public struct HomeView: View {
         }.buttonStyle(.plain)
     }
     private func card<Content: View>(
-        _ titleKey: String?, subtitle: String? = nil, action: (String, String)? = nil, exclusion: String? = nil,
+        _ titleKey: String?, subtitle: String? = nil, action: (String, Destination)? = nil, exclusion: String? = nil,
         hero: TrendHue.Tone? = nil, titleFont: Font = Font.visionTitle3, fillsHeight: Bool = false,
         @ViewBuilder content: () -> Content
     ) -> some View {
@@ -872,7 +887,7 @@ public struct HomeView: View {
     /// The card header: title and description on the left, the exclusion toggle and the card's
     /// link on the right (`flex-wrap`, so they drop under the title in a narrow card).
     private func cardHeader(
-        _ titleKey: String?, subtitle: String?, action: (String, String)?, exclusion: String?, titleFont: Font
+        _ titleKey: String?, subtitle: String?, action: (String, Destination)?, exclusion: String?, titleFont: Font
     ) -> some View {
         InsightsCardHeader(
             title: titleKey.map { strings.t($0) } ?? "", subtitle: subtitle, titleFont: titleFont

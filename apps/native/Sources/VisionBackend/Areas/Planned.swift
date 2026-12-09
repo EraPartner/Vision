@@ -147,7 +147,7 @@ struct PlannedRow: Sendable {
     /// `toNumber(toDecimal(text))`, or nil for a NULL column.
     static func money(_ text: String?) throws -> JSONValue? {
         guard let text else { return nil }
-        return JSValue.number(try DecimalJS.from(text).toNumber).envelopeValue
+        return WireValue.number(try PrecisionDecimal.from(text).toNumber).envelopeValue
     }
 
     /// `ymd`: a DATE value as the calendar-day string it stores.
@@ -233,8 +233,8 @@ enum PlannedArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.GetPlannedTransactions.self) { request in
             let query = try PlannedArea.listQuery(request)
-            let limit = JavaScriptInteger.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
-            let offset = JavaScriptInteger.clamped(request.query("offset"), min: 0, fallback: 0)
+            let limit = IntegralDouble.clamped(request.query("limit"), min: 1, max: 5000, fallback: 50)
+            let offset = IntegralDouble.clamped(request.query("offset"), min: 0, fallback: 0)
             return try await database.run { session in
                 let page = try PlannedArea.getAll(
                     session, query, limit: limit.intValue, offset: offset.intValue)
@@ -385,15 +385,15 @@ enum PlannedArea {
     /// `search` (`optionalQueryString`), then `start_date`, `end_date` (`assertYmd`), then
     /// `account_id`, `category_id`, `recipient_id` (`assertOptionalId`).
     static func listQuery(_ request: InProcessRequest) throws -> Filters {
-        func raw(_ key: String) -> JSValue? { TransactionsArea.raw(request, key) }
-        func single(_ value: JSValue?, _ field: String) throws -> String? {
+        func raw(_ key: String) -> WireValue? { TransactionsArea.raw(request, key) }
+        func single(_ value: WireValue?, _ field: String) throws -> String? {
             guard let value else { return nil }
             guard case .string(let text) = value else {
                 throw BackendHTTPError.validation("\(field) must be a single value")
             }
             return text
         }
-        func optionalId(_ value: JSValue?, _ field: String) throws -> Int {
+        func optionalId(_ value: WireValue?, _ field: String) throws -> Int {
             guard let value, value != .null, value != .string("") else { throw MissingId(field: field) }
             guard let id = RequestID.valid(value) else {
                 throw BackendHTTPError.validation("\(field) must be a positive integer")
@@ -425,10 +425,10 @@ enum PlannedArea {
             set(Int(id))
         }
         if let recurring = raw("is_recurring") {
-            filters.isRecurring = QueryInput.boolean(recurring.javaScriptString, default: false)
+            filters.isRecurring = QueryInput.boolean(recurring.wireString, default: false)
         }
         if let executed = raw("is_executed") {
-            filters.isExecuted = QueryInput.boolean(executed.javaScriptString, default: false)
+            filters.isExecuted = QueryInput.boolean(executed.wireString, default: false)
         }
         if let search, !search.isEmpty {
             filters.search = String(decoding: Array(search.utf16.prefix(200)), as: UTF16.self)
@@ -444,8 +444,8 @@ enum PlannedArea {
         return grouped
     }
 
-    /// `plannedTransactionRepository.getAll`: the page with `COUNT(*) OVER()`, then the
-    /// executions, the loan schedules of the loan rows and the tags of the page's rows,
+    /// `plannedTransactionRepository.getAll`: the screen with `COUNT(*) OVER()`, then the
+    /// executions, the loan schedules of the loan rows and the tags of the screen's rows,
     /// with the filtered count as the empty page's fallback.
     static func getAll(
         _ session: BackendSession, _ filters: Filters, limit: Int, offset: Int
@@ -465,7 +465,7 @@ enum PlannedArea {
         var rows = try page.map(PlannedRow.init)
         var total = 0
         if let count = page.first.flatMap({ try? $0.optionalText("total_count") }) {
-            total = Int(JavaScriptInteger.parse(count) ?? 0)
+            total = Int(IntegralDouble.parse(count) ?? 0)
         } else if page.isEmpty {
             if let row = try session.row(
                 """
@@ -474,12 +474,12 @@ enum PlannedArea {
                 """, clause.arguments),
                 let count = try row.optionalText("count")
             {
-                total = Int(JavaScriptInteger.parse(count) ?? 0)
+                total = Int(IntegralDouble.parse(count) ?? 0)
             }
         }
         if rows.isEmpty { return (rows, total) }
 
-        let ids = JSValue.array(rows.map { .int($0.id.rawValue) }).jsonText
+        let ids = WireValue.array(rows.map { .int($0.id.rawValue) }).jsonText
         // Executions, newest first within each planned transaction.
         let executions = try grouped(
             try session.rows(
@@ -491,7 +491,7 @@ enum PlannedArea {
                 """, [.text(ids)]),
             "planned_transaction_id")
         // Loan schedules, for the loan rows only.
-        let loanIds = JSValue.array(rows.filter(\.isLoan).map { .int($0.id.rawValue) }).jsonText
+        let loanIds = WireValue.array(rows.filter(\.isLoan).map { .int($0.id.rawValue) }).jsonText
         var schedules: [Int: [PlannedRow.Installment]] = [:]
         if loanIds != "[]" {
             schedules = try grouped(
@@ -539,7 +539,7 @@ enum PlannedArea {
             throw BackendHTTPError.validation("currency must be a single value")
         }
         if text.isEmpty { return "EUR" }
-        let currency = JavaScriptWhitespace.trim(text.uppercased())
+        let currency = TextWhitespace.trim(text.uppercased())
         guard AccountsArea.isCurrencyCode(currency) else {
             throw BackendHTTPError.validation("currency must be a 3-letter ISO code")
         }
@@ -629,35 +629,35 @@ enum PlannedArea {
 
     /// A Money figure: the amount with its stored currency (`money()` of `lib/money.ts`).
     struct Money: Sendable {
-        let amount: DecimalJS
+        let amount: PrecisionDecimal
         let currency: String
     }
 
     /// `plannedAmount`: `money(row.amount, currencyCode(row.currency))`.
     static func plannedAmount(_ row: Commitment) throws -> Money {
-        Money(amount: try DecimalJS.from(row.amount), currency: AccountsArea.storedCurrencyCode(row.currency))
+        Money(amount: try PrecisionDecimal.from(row.amount), currency: AccountsArea.storedCurrencyCode(row.currency))
     }
 
     /// `times`: `money(multiply(value.amount, factor), value.currency)`.
-    static func times(_ value: Money, _ factor: DecimalJS) -> Money {
+    static func times(_ value: Money, _ factor: PrecisionDecimal) -> Money {
         Money(amount: value.amount.times(factor), currency: value.currency)
     }
 
     /// `sumMoney` over one currency: the exact sum.
-    static func sum(_ values: [DecimalJS]) -> DecimalJS {
-        var total = DecimalJS.zero
+    static func sum(_ values: [PrecisionDecimal]) -> PrecisionDecimal {
+        var total = PrecisionDecimal.zero
         for value in values { total = total.plus(value) }
         return total
     }
 
     /// `roundMoney`: half-even to two places, as a number.
-    static func roundMoney(_ value: DecimalJS) -> Double { value.toDecimalPlaces(2).toNumber }
+    static func roundMoney(_ value: PrecisionDecimal) -> Double { value.toDecimalPlaces(2).toNumber }
 
     /// `roundedSum` of `plannedTotalsService`.
-    static func roundedSum(_ values: [DecimalJS]) -> Double { roundMoney(sum(values)) }
+    static func roundedSum(_ values: [PrecisionDecimal]) -> Double { roundMoney(sum(values)) }
 
     /// `convertAtLatestRates`: through EUR, nil when either side has no stored rate.
-    static func convert(_ value: Money, to target: String, rates: [String: DecimalJS]) throws -> Money? {
+    static func convert(_ value: Money, to target: String, rates: [String: PrecisionDecimal]) throws -> Money? {
         let source = AccountsArea.storedCurrencyCode(value.currency)
         if source == target { return Money(amount: value.amount, currency: target) }
         guard let fromRate = rates[source], let toRate = rates[target] else { return nil }
@@ -674,8 +674,8 @@ enum PlannedArea {
 
         // restOfMonthTotals
         let monthEnd = try CalendarDays.adding(-1, to: CalendarDays.firstOfMonth(today, monthOffset: 1))
-        var restIncoming: [DecimalJS] = []
-        var restOutgoing: [DecimalJS] = []
+        var restIncoming: [PrecisionDecimal] = []
+        var restOutgoing: [PrecisionDecimal] = []
         var restUnconverted = 0
         for row in rows {
             let count = try occurrencesBetween(row, today, monthEnd).count
@@ -684,12 +684,12 @@ enum PlannedArea {
                 restUnconverted += 1
                 continue
             }
-            let total = times(converted, try DecimalJS.from(String(count))).amount
+            let total = times(converted, try PrecisionDecimal.from(String(count))).amount
             if converted.amount.lt(.zero) { restOutgoing.append(total) } else { restIncoming.append(total) }
         }
 
         // monthlyEquivalent
-        var equivalents: [DecimalJS] = []
+        var equivalents: [PrecisionDecimal] = []
         var equivalentsUnconverted = 0
         for row in rows {
             guard row.isRecurring else { continue }
@@ -707,8 +707,8 @@ enum PlannedArea {
         for offset in 0..<8 { dates.append(try CalendarDays.adding(offset, to: today)) }
         let lastDate = dates[7]
         struct DayBucket {
-            var incoming: [DecimalJS] = []
-            var outgoing: [DecimalJS] = []
+            var incoming: [PrecisionDecimal] = []
+            var outgoing: [PrecisionDecimal] = []
             var unconverted = 0
         }
         var days = Dictionary(uniqueKeysWithValues: dates.map { ($0, DayBucket()) })
@@ -740,29 +740,29 @@ enum PlannedArea {
                 "today": .string(today),
                 "month_end": .string(monthEnd),
                 "rest_of_month": .object([
-                    "incoming": JSValue.number(roundedSum(restIncoming)).envelopeValue,
-                    "outgoing": JSValue.number(roundedSum(restOutgoing)).envelopeValue,
+                    "incoming": WireValue.number(roundedSum(restIncoming)).envelopeValue,
+                    "outgoing": WireValue.number(roundedSum(restOutgoing)).envelopeValue,
                     "unconverted_count": .int(restUnconverted),
                 ]),
                 "monthly_equivalent": .object([
-                    "total": JSValue.number(roundedSum(equivalents)).envelopeValue,
+                    "total": WireValue.number(roundedSum(equivalents)).envelopeValue,
                     "unconverted_count": .int(equivalentsUnconverted),
                 ]),
                 "next_days": .array(dates.map { date in
                     let bucket = days[date] ?? DayBucket()
                     return .object([
                         "date": .string(date),
-                        "incoming": JSValue.number(roundedSum(bucket.incoming)).envelopeValue,
-                        "outgoing": JSValue.number(roundedSum(bucket.outgoing)).envelopeValue,
+                        "incoming": WireValue.number(roundedSum(bucket.incoming)).envelopeValue,
+                        "outgoing": WireValue.number(roundedSum(bucket.outgoing)).envelopeValue,
                         "unconverted_count": .int(bucket.unconverted),
                     ])
                 }),
                 "next_days_total": .object([
                     "from": .string(today),
                     "to": .string(lastDate),
-                    "incoming": JSValue.number(roundMoney(windowIncoming)).envelopeValue,
-                    "outgoing": JSValue.number(roundMoney(windowOutgoing)).envelopeValue,
-                    "net": JSValue.number(roundMoney(windowIncoming.plus(windowOutgoing))).envelopeValue,
+                    "incoming": WireValue.number(roundMoney(windowIncoming)).envelopeValue,
+                    "outgoing": WireValue.number(roundMoney(windowOutgoing)).envelopeValue,
+                    "net": WireValue.number(roundMoney(windowIncoming.plus(windowOutgoing))).envelopeValue,
                     "unconverted_count": .int(unconvertedRows.count),
                 ]),
             ]))
@@ -861,21 +861,21 @@ enum PlannedArea {
             let recent = try recentUnlinked(session, sinceDate: sinceDate)
             for planned in active {
                 let like = PlannedMatchLike(
-                    recipientClusterId: planned.recipientClusterId.map { JSValue.int($0.rawValue) },
-                    currency: planned.currency.map { JSValue.string($0) },
+                    recipientClusterId: planned.recipientClusterId.map { WireValue.int($0.rawValue) },
+                    currency: planned.currency.map { WireValue.string($0) },
                     amount: .string(planned.amount),
                     plannedDate: .string(planned.plannedDate))
                 let candidates = recent.filter { transaction in
                     PlannedMatching.matchesTolerance(
                         like,
                         TxMatchLike(
-                            recipientClusterId: transaction.recipientClusterId.map { JSValue.int($0.rawValue) },
-                            currency: transaction.currency.map { JSValue.string($0) },
+                            recipientClusterId: transaction.recipientClusterId.map { WireValue.int($0.rawValue) },
+                            currency: transaction.currency.map { WireValue.string($0) },
                             amount: .string(transaction.amount),
                             transactionDate: .string(transaction.transactionDate)))
                 }
                 if candidates.isEmpty { continue }
-                let plannedAmount = try DecimalJS.from(planned.amount).toNumber
+                let plannedAmount = try PrecisionDecimal.from(planned.amount).toNumber
                 let plannedFields: [String: JSONValue] = [
                     "id": .int(planned.id),
                     "recipient_id": planned.recipientId.map { JSONValue.int($0.rawValue) } ?? .null,
@@ -889,7 +889,7 @@ enum PlannedArea {
                     .object([
                         "id": .int(transaction.id.rawValue),
                         "recipient_name": transaction.recipientName.map(JSONValue.string) ?? .null,
-                        "amount": .double(try DecimalJS.from(transaction.amount).toNumber),
+                        "amount": .double(try PrecisionDecimal.from(transaction.amount).toNumber),
                         "transaction_date": .string(transaction.transactionDate),
                         "currency": transaction.currency.map(JSONValue.string) ?? .null,
                         "memo": transaction.memo.map(JSONValue.string) ?? .null,
@@ -914,7 +914,7 @@ enum PlannedArea {
     /// `SQLITE_FLOAT` even for integral values; a column's INTEGER/NUMERIC affinity makes
     /// the storage integer when exact), a boolean binds its 1/0 the same way, and arrays
     /// and objects bind as their `JSON.stringify` text. NaN raises, as the Typecheck did.
-    static func looseSQL(_ value: JSValue?) throws -> SQLValue {
+    static func looseSQL(_ value: WireValue?) throws -> SQLValue {
         switch value {
         case nil, .null?:
             return .null
@@ -931,13 +931,13 @@ enum PlannedArea {
     }
 
     /// `decimalParam` of the repositories: a number binds as `String(n)`, anything else raw.
-    static func decimalSQL(_ value: JSValue?) throws -> SQLValue {
-        if case .number(let number)? = value { return .text(SQLArguments.javaScriptText(number)) }
+    static func decimalSQL(_ value: WireValue?) throws -> SQLValue {
+        if case .number(let number)? = value { return .text(SQLArguments.wireText(number)) }
         return try looseSQL(value)
     }
 
     /// `booleanInput` bound as a parameter: the flag, or a 22P02 that surfaces as a 500.
-    static func booleanSQL(_ value: JSValue?) throws -> SQLValue {
+    static func booleanSQL(_ value: WireValue?) throws -> SQLValue {
         if let flag = try SQLBooleanInput.read(value) { return .integer(flag ? 1 : 0) }
         return .null
     }
@@ -945,9 +945,9 @@ enum PlannedArea {
     /// `assertCurrency` for a body value: null and "" clear, anything else must read as a
     /// 3-letter ISO code (upper-cased, trimmed). The issue message names the field twice,
     /// as `formatZodIssues` prefixes the path.
-    static func currencyField(_ value: JSValue?, issues: inout [String]) -> String? {
+    static func currencyField(_ value: WireValue?, issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string("") else { return nil }
-        let code = JavaScriptWhitespace.trim(value.javaScriptString.uppercased())
+        let code = TextWhitespace.trim(value.wireString.uppercased())
         guard AccountsArea.isCurrencyCode(code) else {
             issues.append("currency: currency must be a 3-letter ISO code")
             return nil
@@ -961,7 +961,7 @@ enum PlannedArea {
     }
 
     /// A string body value, as `z.string()` accepts.
-    static func isJSString(_ value: JSValue?) -> Bool {
+    static func isJSString(_ value: WireValue?) -> Bool {
         if case .string? = value { return true }
         return false
     }
@@ -969,11 +969,11 @@ enum PlannedArea {
     /// `createPlannedSchema`: the leaf checks of the loose object in shape order, then —
     /// only when every leaf parsed — the superRefine checks (path-less messages) and the
     /// amount/max-occurrences coercions of its transform.
-    static func createFields(_ request: InProcessRequest) throws -> JSObject {
-        let body = try RequestBody.parseJavaScript(request.body)
-        guard case .object(var object)? = body ?? .object(JSObject()) else {
+    static func createFields(_ request: InProcessRequest) throws -> WireObject {
+        let body = try RequestBody.parseWire(request.body)
+        guard case .object(var object)? = body ?? .object(WireObject()) else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         var issues: [String] = []
         // A parse-level leaf issue (a transform that answers z.NEVER, a type
@@ -1000,7 +1000,7 @@ enum PlannedArea {
         }
         // reminder_days_before: null passes; else an integer within 0...365, coerced.
         if let reminder = object["reminder_days_before"], reminder != .null {
-            let number = reminder.javaScriptNumber
+            let number = reminder.wireNumber
             if !isJSInteger(number) || !(0...365).contains(number) {
                 issues.append("reminder_days_before: reminder_days_before must be an integer between 0 and 365")
                 fatal = true
@@ -1027,7 +1027,7 @@ enum PlannedArea {
             } else {
                 accountFatal = true
                 issues.append(
-                    "account_id: Invalid input: expected number, received \(account.zodTypeName)")
+                    "account_id: Invalid input: expected number, received \(account.validationTypeName)")
             }
         } else {
             accountFatal = true
@@ -1035,7 +1035,7 @@ enum PlannedArea {
         }
         // bank_account: retired — anything but absence fails.
         if let bankAccount = object["bank_account"] {
-            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.zodTypeName)")
+            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.validationTypeName)")
             fatal = true
         }
 
@@ -1051,7 +1051,7 @@ enum PlannedArea {
                     issues.append("Missing required fields: planned_date, amount")
                 } else {
                     // Number(amount), the value a non-finite or zero one refuses.
-                    let value = amount?.javaScriptNumber ?? .nan
+                    let value = amount?.wireNumber ?? .nan
                     if !value.isFinite || value == 0 {
                         issues.append("amount must be a non-zero finite number")
                     } else if abs(value) > 1_000_000_000_000 {
@@ -1059,7 +1059,7 @@ enum PlannedArea {
                     }
                 }
             } else if let term = object["loan_term_months"], truthy(term) {
-                let value = term.javaScriptNumber
+                let value = term.wireNumber
                 if value < 1 || value > 600 {
                     issues.append("loan_term_months must be between 1 and 600 months")
                 }
@@ -1074,7 +1074,7 @@ enum PlannedArea {
                 issues.append(contentsOf: dateIssues)
             }
             if let max = object["max_occurrences"], max != .null, !(isLoan && truthy(max)),
-                !isJSInteger(max.javaScriptNumber) || max.javaScriptNumber < 1
+                !isJSInteger(max.wireNumber) || max.wireNumber < 1
             {
                 issues.append("max_occurrences must be a positive integer")
             }
@@ -1089,16 +1089,16 @@ enum PlannedArea {
 
         // The transform: a non-loan amount and max_occurrences coerce through Number().
         if !isLoan {
-            if let amount = object["amount"], amount != .null { object["amount"] = .number(amount.javaScriptNumber) }
+            if let amount = object["amount"], amount != .null { object["amount"] = .number(amount.wireNumber) }
             if let max = object["max_occurrences"], max != .null {
-                object["max_occurrences"] = .number(max.javaScriptNumber)
+                object["max_occurrences"] = .number(max.wireNumber)
             }
         }
         return object
     }
 
     /// POST "/": the loan schedule branch of the route, then `plannedTransactionService.create`.
-    static func create(_ session: BackendSession, fields input: JSObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, fields input: WireObject) throws -> HandlerResult {
         var data = input
         var schedule: [LoanSchedule.Installment] = []
         if truthy(data["is_loan"] ?? .null) {
@@ -1126,35 +1126,35 @@ enum PlannedArea {
         }
 
         // `plannedTransactionService.create`'s normalizations, mirrored field by field.
-        let memo: JSValue
+        let memo: WireValue
         if let raw = data["memo"], truthy(raw), case .string(let text) = raw {
             memo = .string(text.uppercased())
         } else {
             memo = .null
         }
-        let currency: JSValue
+        let currency: WireValue
         if let code = data["currency"], truthy(code), case .string(let text) = code {
             currency = .string(text.uppercased())
         } else {
             currency = .string("EUR")
         }
         // The `Number(...) : null` coercions of the normalizations.
-        func coerced(_ value: JSValue?) -> JSValue? {
+        func coerced(_ value: WireValue?) -> WireValue? {
             guard let value, value != .null else { return .null }
-            return .number(value.javaScriptNumber)
+            return .number(value.wireNumber)
         }
         // `x || null` — a falsy value clears.
-        func orNull(_ value: JSValue?) -> JSValue? {
+        func orNull(_ value: WireValue?) -> WireValue? {
             (value.map(truthy) ?? false) ? value : .null
         }
         let isLoan = truthy(data["is_loan"] ?? .null)
-        let recurrencePattern: JSValue = isLoan
+        let recurrencePattern: WireValue = isLoan
             ? .string("monthly")
             : (orNull(data["recurrence_pattern"]) ?? .null)
         // `x || false`: a truthy value stays as written for `booleanInput` to read.
-        let isRecurringFlag: JSValue = truthy(data["is_recurring"] ?? .null)
+        let isRecurringFlag: WireValue = truthy(data["is_recurring"] ?? .null)
             ? (data["is_recurring"] ?? .bool(true)) : .bool(false)
-        let isLoanFlag: JSValue = isLoan ? (data["is_loan"] ?? .bool(true)) : .bool(false)
+        let isLoanFlag: WireValue = isLoan ? (data["is_loan"] ?? .bool(true)) : .bool(false)
 
         let plannedId = try session.transaction { () throws -> Int in
             // `stampAccountIdForUpdate` — `account_id` always survives the schema.
@@ -1233,10 +1233,10 @@ enum PlannedArea {
                     + "vision_numeric(?, 18, 4), vision_numeric(?, 18, 4))")
             values.append(contentsOf: [
                 idValue(id), .integer(Int64(installment.number)), .text(installment.dueDate),
-                .text(SQLArguments.javaScriptText(installment.paymentAmount)),
-                .text(SQLArguments.javaScriptText(installment.principalAmount)),
-                .text(SQLArguments.javaScriptText(installment.interestAmount)),
-                .text(SQLArguments.javaScriptText(installment.remainingPrincipal)),
+                .text(SQLArguments.wireText(installment.paymentAmount)),
+                .text(SQLArguments.wireText(installment.principalAmount)),
+                .text(SQLArguments.wireText(installment.interestAmount)),
+                .text(SQLArguments.wireText(installment.remainingPrincipal)),
             ])
         }
         try session.rows(
@@ -1250,15 +1250,15 @@ enum PlannedArea {
 
     /// `setPlannedTransactionTags`: replace the attached tags with the active slugs given.
     static func setPlannedTransactionTags(
-        _ session: BackendSession, _ id: PlannedTransactionID, _ slugs: [JSValue]
+        _ session: BackendSession, _ id: PlannedTransactionID, _ slugs: [WireValue]
     ) throws {
         try session.rows("DELETE FROM planned_transaction_tags WHERE planned_transaction_id = ?", [idValue(id)])
         let resolved = try session.rows(
             """
             SELECT id FROM tags WHERE slug IN (SELECT value FROM json_each(?)) AND is_active = 1
-            """, [.text(JSValue.array(slugs).jsonText)])
+            """, [.text(WireValue.array(slugs).jsonText)])
         guard !resolved.isEmpty else { return }
-        let ids = try JSValue.array(resolved.map { try .int($0.integerId("id")) })
+        let ids = try WireValue.array(resolved.map { try .int($0.integerId("id")) })
         try session.rows(
             """
             INSERT INTO planned_transaction_tags (planned_transaction_id, tag_id)
@@ -1279,7 +1279,7 @@ enum PlannedArea {
     ]
 
     /// The write plugin's conversions for an `UPDATE planned_transactions SET`.
-    static func updateSQL(_ column: String, _ value: JSValue, _ time: SQLTimestamps) throws -> SQLValue {
+    static func updateSQL(_ column: String, _ value: WireValue, _ time: SQLTimestamps) throws -> SQLValue {
         func canonical(precision: Int, scale: Int) throws -> SQLValue {
             if value == .null { return .null }
             switch value {
@@ -1287,7 +1287,7 @@ enum PlannedArea {
                 return .text(try ExactDecimal.parse(text).coerced(precision: precision, scale: scale).description)
             case .number(let number):
                 return .text(
-                    try ExactDecimal.parse(SQLArguments.javaScriptText(number))
+                    try ExactDecimal.parse(SQLArguments.wireText(number))
                         .coerced(precision: precision, scale: scale).description)
             default:
                 return try looseSQL(value)
@@ -1316,15 +1316,15 @@ enum PlannedArea {
 
     /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
     /// it, so the stored text does not depend on the system SQLite version.
-    static func textSQL(_ value: JSValue?) throws -> SQLValue {
+    static func textSQL(_ value: WireValue?) throws -> SQLValue {
         SQLiteRealText.textAffinity(try looseSQL(value))
     }
 
     /// The typed create body as the normalized fields the writer reads (ADR-276): the same
     /// values the wire schema's parse leaves — no JSON round-trip, no re-validation of typed
     /// values. The parity envelope keeps `createFields(_:)`.
-    static func createFields(of body: OpenAPI.PlannedTransactionCreate) -> JSObject {
-        var object = JSObject()
+    static func createFields(of body: OpenAPI.PlannedTransactionCreate) -> WireObject {
+        var object = WireObject()
         object["planned_date"] = .string(body.plannedDate.description)
         object["account_id"] = .number(Double(body.accountId.rawValue))
         body.recipientId.map { object["recipient_id"] = .number(Double($0.rawValue)) }
@@ -1347,14 +1347,14 @@ enum PlannedArea {
         body.loanTermMonths.map { object["loan_term_months"] = .number(Double($0)) }
         body.loanStartDate.map { object["loan_start_date"] = .string($0.description) }
         body.loanPaymentDay.map { object["loan_payment_day"] = .number(Double($0)) }
-        body.tags.map { slugs in object["tags"] = .array(slugs.map(JSValue.string)) }
+        body.tags.map { slugs in object["tags"] = .array(slugs.map(WireValue.string)) }
         return object
     }
 
     /// The Track dialog's typed body as the normalized fields the writer reads (ADR-276): a
     /// recurring payment with the given pattern.
-    static func createFields(of body: PlannedTrackBody) -> JSObject {
-        var object = JSObject()
+    static func createFields(of body: PlannedTrackBody) -> WireObject {
+        var object = WireObject()
         object["planned_date"] = .string(body.plannedDate)
         body.accountId.map { object["account_id"] = .number(Double($0.rawValue)) }
         object["recipient_id"] = .number(Double(body.recipientId.rawValue))
@@ -1370,8 +1370,8 @@ enum PlannedArea {
     /// The screen patch as the normalized fields the writer reads (ADR-276): an absent field
     /// leaves the column alone, an explicit `null` (`.some(nil)`) clears it. The parity
     /// envelope keeps `patchFields(_:)`.
-    static func patchFields(of patch: PlannedPaymentPatch) -> JSObject {
-        var object = JSObject()
+    static func patchFields(of patch: PlannedPaymentPatch) -> WireObject {
+        var object = WireObject()
         patch.plannedDate.map { object["planned_date"] = .string($0) }
         patch.accountId.map { object["account_id"] = .number(Double($0.rawValue)) }
         if let recipientId = patch.recipientId {
@@ -1383,12 +1383,12 @@ enum PlannedArea {
         if let categoryId = patch.categoryId {
             object["category_id"] = categoryId.map { .number(Double($0.rawValue)) } ?? .null
         }
-        if let comment = patch.comment { object["comment"] = comment.map(JSValue.string) ?? .null }
-        if let url = patch.url { object["url"] = url.map(JSValue.string) ?? .null }
+        if let comment = patch.comment { object["comment"] = comment.map(WireValue.string) ?? .null }
+        if let url = patch.url { object["url"] = url.map(WireValue.string) ?? .null }
         patch.isRecurring.map { object["is_recurring"] = .bool($0) }
         patch.recurrencePattern.map { object["recurrence_pattern"] = .string($0) }
         if let endDate = patch.recurrenceEndDate {
-            object["recurrence_end_date"] = endDate.map(JSValue.string) ?? .null
+            object["recurrence_end_date"] = endDate.map(WireValue.string) ?? .null
         }
         if let maxOccurrences = patch.maxOccurrences {
             object["max_occurrences"] = maxOccurrences.map { .number(Double($0)) } ?? .null
@@ -1403,16 +1403,16 @@ enum PlannedArea {
         patch.loanTermMonths.map { object["loan_term_months"] = .number(Double($0)) }
         patch.loanStartDate.map { object["loan_start_date"] = .string($0) }
         patch.loanPaymentDay.map { object["loan_payment_day"] = .number(Double($0)) }
-        patch.tags.map { slugs in object["tags"] = .array(slugs.map(JSValue.string)) }
+        patch.tags.map { slugs in object["tags"] = .array(slugs.map(WireValue.string)) }
         return object
     }
 
     /// `patchPlannedSchema`: the leaf checks in shape order, with transform coercions applied.
-    static func patchFields(_ request: InProcessRequest) throws -> JSObject {
-        let body = try RequestBody.parseJavaScript(request.body)
-        guard case .object(var object)? = body ?? .object(JSObject()) else {
+    static func patchFields(_ request: InProcessRequest) throws -> WireObject {
+        let body = try RequestBody.parseWire(request.body)
+        guard case .object(var object)? = body ?? .object(WireObject()) else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         var issues: [String] = []
 
@@ -1426,7 +1426,7 @@ enum PlannedArea {
             }
         }
         if let reminder = object["reminder_days_before"], reminder != .null {
-            let number = reminder.javaScriptNumber
+            let number = reminder.wireNumber
             if !isJSInteger(number) || !(0...365).contains(number) {
                 issues.append("reminder_days_before: reminder_days_before must be an integer between 0 and 365")
             } else {
@@ -1439,7 +1439,7 @@ enum PlannedArea {
             issues.append(contentsOf: dateIssues.map { "recurrence_end_date: \($0)" })
         }
         if let max = object["max_occurrences"], max != .null,
-            !isJSInteger(max.javaScriptNumber) || max.javaScriptNumber < 1
+            !isJSInteger(max.wireNumber) || max.wireNumber < 1
         {
             issues.append("max_occurrences: max_occurrences must be a positive integer")
         }
@@ -1461,14 +1461,14 @@ enum PlannedArea {
                 }
             } else if account != .null {
                 issues.append(
-                    "account_id: Invalid input: expected number, received \(account.zodTypeName)")
+                    "account_id: Invalid input: expected number, received \(account.validationTypeName)")
             }
         }
         if let bankAccount = object["bank_account"] {
-            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.zodTypeName)")
+            issues.append("bank_account: Invalid input: expected never, received \(bankAccount.validationTypeName)")
         }
         if let amount = object["amount"], amount != .null, amount != .string("") {
-            let number = amount.javaScriptNumber
+            let number = amount.wireNumber
             if !number.isFinite || number == 0 || abs(number) > 1_000_000_000_000 {
                 issues.append("amount: amount must be a non-zero finite number within range")
             } else {
@@ -1488,7 +1488,7 @@ enum PlannedArea {
     }
 
     /// `parseInput`'s throw once every leaf of the patch schema was checked.
-    static func objectAfterIssues(_ object: JSObject, _ issues: [String]) throws -> JSObject {
+    static func objectAfterIssues(_ object: WireObject, _ issues: [String]) throws -> WireObject {
         if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         return object
     }
@@ -1507,7 +1507,7 @@ enum PlannedArea {
 
     /// The typed update core (ADR-276): the normalized patch fields without the request parse;
     /// the parity envelope keeps the request version above.
-    static func update(_ session: BackendSession, id: PlannedTransactionID, fields patch: JSObject) throws
+    static func update(_ session: BackendSession, id: PlannedTransactionID, fields patch: WireObject) throws
         -> HandlerResult
     {
         guard let existing = try getById(session, id: id) else {
@@ -1535,7 +1535,7 @@ enum PlannedArea {
         if let name = fields["category_name"], truthy(name),
             !(fields["category_id"].map(truthy) ?? false)
         {
-            let normalized = JavaScriptWhitespace.trim(AccountsArea.looseText(name).uppercased())
+            let normalized = TextWhitespace.trim(AccountsArea.looseText(name).uppercased())
             let byPath = try session.rows(
                 "SELECT id FROM categories WHERE path_name = ? AND is_active = 1 ORDER BY id LIMIT 2",
                 [.text(normalized)])
@@ -1550,8 +1550,8 @@ enum PlannedArea {
                     throw BackendHTTPError.validation(
                         "Invalid category name format '\(normalized)'. Select a category id or use 'General:Detail'.")
                 }
-                let general = JavaScriptWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
-                let detail = JavaScriptWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
+                let general = TextWhitespace.trim(String(normalized[normalized.startIndex..<delimiter]))
+                let detail = TextWhitespace.trim(String(normalized[normalized.index(after: delimiter)...]))
                 let legacy = try session.rows(
                     """
                     SELECT id FROM categories WHERE general = ? AND detail = ? AND is_active = 1
@@ -1581,7 +1581,7 @@ enum PlannedArea {
         var generatedSchedule: [LoanSchedule.Installment]?
         if resultingIsLoan && (loanFieldsChanged || fields["is_loan"] == .bool(true)) {
             // `??` reads null as absent here, as JavaScript's nullish coalescing does.
-            func loanValue(_ key: String, _ existingValue: JSValue?) -> JSValue? {
+            func loanValue(_ key: String, _ existingValue: WireValue?) -> WireValue? {
                 let patched = fields[key]
                 if let patched, patched != .null { return patched }
                 return existingValue
@@ -1644,7 +1644,7 @@ enum PlannedArea {
             } else {
                 resultingRecurring = existing.isRecurring
             }
-            let resultingPattern: JSValue?
+            let resultingPattern: WireValue?
             if let pattern = fields["recurrence_pattern"] {
                 resultingPattern = pattern
             } else {
@@ -1657,10 +1657,10 @@ enum PlannedArea {
         }
 
         // `sanitizeUpdateFields` — the allow-list, with lower-cased, trimmed keys.
-        var sanitized: [(String, JSValue)] = []
-        var tags: [JSValue]?
+        var sanitized: [(String, WireValue)] = []
+        var tags: [WireValue]?
         for (key, value) in fields.entries {
-            let normalized = JavaScriptWhitespace.trim(key.lowercased())
+            let normalized = TextWhitespace.trim(key.lowercased())
             if ["tags"].contains(key) {
                 if case .array(let slugs) = value { tags = slugs }
                 continue
@@ -1719,10 +1719,10 @@ enum PlannedArea {
     /// The execute body as `parseInput(executeBodySchema, req.body ?? {})` reads it: an
     /// object whose transform checks the id first, then the date; the first failure wins.
     static func executeBody(_ request: InProcessRequest) throws -> ExecuteBody {
-        let body = try RequestBody.parseJavaScript(request.body)
-        guard case .object(let fields)? = body ?? .object(JSObject()) else {
+        let body = try RequestBody.parseWire(request.body)
+        guard case .object(let fields)? = body ?? .object(WireObject()) else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \((body ?? .null).zodTypeName)")
+                "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         let id = fields["executed_transaction_id"]
         guard let id, PlannedArea.truthy(id) else {
@@ -1747,7 +1747,7 @@ enum PlannedArea {
     }
 
     /// JavaScript truthiness of a body value.
-    static func truthy(_ value: JSValue) -> Bool {
+    static func truthy(_ value: WireValue) -> Bool {
         switch value {
         case .null: return false
         case .bool(let bool): return bool
@@ -1921,7 +1921,7 @@ enum PlannedArea {
                     fields[1] = ("is_executed", .integer(0))
                     fields.append(("planned_date", .text(next.due)))
                     // The next installment's whole payment (finding 5).
-                    fields.append(("amount", .text(try DecimalJS.from(next.payment).abs.negated.description)))
+                    fields.append(("amount", .text(try PrecisionDecimal.from(next.payment).abs.negated.description)))
                 } else {
                     fields[1] = ("is_executed", .integer(1))
                 }
@@ -1956,7 +1956,7 @@ enum PlannedArea {
                 fields.map(\.1) + [idValue(id)])
             // `inheritTransactionTagsInTransaction`.
             if !tagIds.isEmpty {
-                let tagIdsText = JSValue.array(tagIds.map { .int($0) }).jsonText
+                let tagIdsText = WireValue.array(tagIds.map { .int($0) }).jsonText
                 try session.rows(
                     """
                     INSERT INTO transaction_tags (transaction_id, tag_id) \
@@ -1984,7 +1984,7 @@ enum PlannedArea {
     /// the ±5-day buckets, the mutually-unambiguous pair, `executePlanned` with the expected
     /// occurrence. A failure never fails the create. Returns the linked planned id.
     static func autoLink(
-        _ session: BackendSession, transaction: TransactionID, fields: JSObject,
+        _ session: BackendSession, transaction: TransactionID, fields: WireObject,
         // lint:allow raw-id the TypeScript helper carries the account row id as a plain number
         txDate: String, accountId: Int
     ) throws -> Int? {
@@ -1992,7 +1992,7 @@ enum PlannedArea {
         let autoClear: Bool
         if let stored = try? session.row("SELECT value FROM user_settings WHERE key = 'app_settings'"),
             let text = try? stored.optionalText("value"),
-            let value = JSValue.parse(text), case .object(let settings) = value,
+            let value = WireValue.parse(text), case .object(let settings) = value,
             let flag = settings["autoClearPlannedOnMatch"]
         {
             autoClear = flag != .bool(false)
@@ -2008,21 +2008,21 @@ enum PlannedArea {
             [.integer(Int64(transaction.rawValue))]),
             let recipient = try? recipientRow.optionalInt64("recipient_id")
         else { return nil }
-        let storedAmount: JSValue = (try? recipientRow.optionalText("amount")).map(JSValue.string) ?? .null
-        let storedCurrency: JSValue =
-            (try? recipientRow.optionalText("currency")).map(JSValue.string) ?? .null
+        let storedAmount: WireValue = (try? recipientRow.optionalText("amount")).map(WireValue.string) ?? .null
+        let storedCurrency: WireValue =
+            (try? recipientRow.optionalText("currency")).map(WireValue.string) ?? .null
         let active = try activeUnexecuted(session)
         guard !active.isEmpty else { return nil }
         let clusterRoot = try session.row(
             """
             SELECT COALESCE(primary_recipient_id, id) AS cluster_root FROM recipients \
             WHERE id = (SELECT value FROM json_each(?))
-            """, [.text(JSValue.array([.int(Int(recipient))]).jsonText)])
+            """, [.text(WireValue.array([.int(Int(recipient))]).jsonText)])
         guard let cluster = try clusterRoot?.optionalInt64("cluster_root") else { return nil }
 
         guard let txDay = dayOrdinal(String(txDate.prefix(10))) else { return nil }
-        let txCurrency = storedCurrency.javaScriptString.uppercased()
-        let txAmount = storedAmount.javaScriptNumber
+        let txCurrency = storedCurrency.wireString.uppercased()
+        let txAmount = storedAmount.wireNumber
         let txSign = txAmount.isFinite && txAmount != 0 ? (txAmount < 0 ? -1 : 1) : 0
 
         // The ±5-day window over the same cluster/currency/sign/day buckets, each candidate
@@ -2081,13 +2081,13 @@ struct UnhandledJSError: Error, Sendable {
 }
 
 struct PlannedMatchLike: Sendable {
-    var recipientClusterId: JSValue?
-    var currency: JSValue?
-    var amount: JSValue?
-    var plannedDate: JSValue?
+    var recipientClusterId: WireValue?
+    var currency: WireValue?
+    var amount: WireValue?
+    var plannedDate: WireValue?
 
     init(
-        recipientClusterId: JSValue?, currency: JSValue?, amount: JSValue?, plannedDate: JSValue?
+        recipientClusterId: WireValue?, currency: WireValue?, amount: WireValue?, plannedDate: WireValue?
     ) {
         self.recipientClusterId = recipientClusterId
         self.currency = currency
@@ -2098,13 +2098,13 @@ struct PlannedMatchLike: Sendable {
 
 /// `TxLike` of `lib/plannedMatching.ts`.
 struct TxMatchLike: Sendable {
-    var recipientClusterId: JSValue?
-    var currency: JSValue?
-    var amount: JSValue?
-    var transactionDate: JSValue?
+    var recipientClusterId: WireValue?
+    var currency: WireValue?
+    var amount: WireValue?
+    var transactionDate: WireValue?
 
     init(
-        recipientClusterId: JSValue?, currency: JSValue?, amount: JSValue?, transactionDate: JSValue?
+        recipientClusterId: WireValue?, currency: WireValue?, amount: WireValue?, transactionDate: WireValue?
     ) {
         self.recipientClusterId = recipientClusterId
         self.currency = currency
@@ -2123,13 +2123,13 @@ enum PlannedMatching {
         guard let plannedCluster = planned.recipientClusterId, plannedCluster != .null,
             let txCluster = tx.recipientClusterId, txCluster != .null
         else { return false }
-        if plannedCluster.javaScriptNumber != txCluster.javaScriptNumber { return false }
+        if plannedCluster.wireNumber != txCluster.wireNumber { return false }
         guard case .string(let plannedCurrency)? = planned.currency, !plannedCurrency.isEmpty,
             case .string(let txCurrency)? = tx.currency, !txCurrency.isEmpty,
             plannedCurrency.uppercased() == txCurrency.uppercased()
         else { return false }
-        let plannedAmount = planned.amount?.javaScriptNumber ?? .nan
-        let txAmount = tx.amount?.javaScriptNumber ?? .nan
+        let plannedAmount = planned.amount?.wireNumber ?? .nan
+        let txAmount = tx.amount?.wireNumber ?? .nan
         guard plannedAmount.isFinite, txAmount.isFinite, plannedAmount != 0, txAmount != 0,
             sign(plannedAmount) == sign(txAmount)
         else { return false }
@@ -2146,10 +2146,10 @@ enum PlannedMatching {
     /// and a corpus JSON value hold: nil, a string with a real calendar-day `YYYY-MM-DD`
     /// prefix, or a string whose trimmed form names a bare number. The loose local-`Date`
     /// parse of other strings is not ported: a DATE column never holds one.
-    static func normalizeDateLikeToYmd(_ value: JSValue?) -> String? {
+    static func normalizeDateLikeToYmd(_ value: WireValue?) -> String? {
         guard let value, value != .null else { return nil }
         guard case .string(let text) = value else { return nil }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         if trimmed.isEmpty || isBareNumber(trimmed) { return nil }
         let prefix = String(decoding: Array(trimmed.utf16.prefix(10)), as: UTF16.self)
         if TransactionsArea.isYmdShape(prefix), (try? CalendarDays.epochDay(prefix)) != nil {

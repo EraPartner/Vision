@@ -1,9 +1,9 @@
 import SwiftUI
 import VisionNativeCore
 
-/// The Import & export toasts (one Sonner toaster for `/import` and its review page): up to
-/// three stacked, newest at the bottom; a toast with an action opens its route.
-struct ImportToastStack: View {
+/// The Import & export notices (one notice stack for `/import` and its review page): up to
+/// three stacked, newest at the bottom; a notice with an action opens its route.
+struct ImportNoticeStack: View {
     let center: ImportNoticeCenter
     let strings: any Localizing
     let open: (String) -> Void
@@ -12,7 +12,7 @@ struct ImportToastStack: View {
         VStack(spacing: 8) {
             ForEach(center.notices) { notice in
                 let action = center.action(for: notice.id)
-                ActionToast(
+                ActionNotice(
                     notice: notice, strings: strings, actionTitle: action.map { strings.t($0.titleKey) },
                     duration: center.duration(of: notice),
                     action: {

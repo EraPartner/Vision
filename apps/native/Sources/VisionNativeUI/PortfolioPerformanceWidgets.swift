@@ -49,7 +49,7 @@ struct PortfolioPerformanceWidgets: View {
                                 shell.strings.t(.performanceFxNeutral),
                                 isOn: Binding(
                                     get: { model.showFxNeutral },
-                                    set: { shell.replaceQuery("fx_neutral", with: $0 ? "true" : nil) })
+                                    set: { shell.replace(with: shell.destination.withPortfolioView(fxNeutral: $0)) })
                             ).toggleStyle(.visionSwitch)
                             PortfolioInlineDisclosure(
                                 label: "ⓘ", explanation: shell.strings.t(.performanceFxNeutralDesc))

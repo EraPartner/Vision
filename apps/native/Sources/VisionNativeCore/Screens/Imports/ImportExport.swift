@@ -14,7 +14,8 @@ public protocol ImportExportService: Sendable {
     func importCategoriesCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult
 }
 
-extension APIClient: ImportExportService {
+/// The generated client's export and bank-label reads.
+extension APIClient {
     public func exportTransactions(_ format: ExportFormat, filters: ExportFilters) async throws -> Data {
         switch format {
         case .csv:
@@ -32,18 +33,6 @@ extension APIClient: ImportExportService {
 
     public func bankAccountLabels() async throws -> [String] {
         try await send(OpenAPIOperations.GetInfoBanks()).items
-    }
-
-    public func importRecipientsCSV(file: ImportFile, separator: String, encoding: String) async throws
-        -> SimpleImportResult
-    {
-        try await send(ImportRecipientsRequest(file: file, separator: separator, encoding: encoding))
-    }
-
-    public func importCategoriesCSV(file: ImportFile, separator: String, encoding: String) async throws
-        -> SimpleImportResult
-    {
-        try await send(ImportCategoriesRequest(file: file, separator: separator, encoding: encoding))
     }
 }
 
@@ -167,19 +156,19 @@ public final class TransactionExportModel {
 
     @ObservationIgnored private let service: any ImportExportService
     @ObservationIgnored private let pickers: any PickerDataService
-    @ObservationIgnored private let toasts: ImportNoticeCenter
+    @ObservationIgnored private let importNotices: ImportNoticeCenter
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private var listsInFlight: Task<Void, Never>?
     @ObservationIgnored private var listsLoaded = false
 
     public init(
-        service: any ImportExportService, pickers: any PickerDataService, toasts: ImportNoticeCenter,
+        service: any ImportExportService, pickers: any PickerDataService, importNotices: ImportNoticeCenter,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current
     ) {
         self.service = service
         self.pickers = pickers
-        self.toasts = toasts
+        self.importNotices = importNotices
         self.now = now
         self.calendar = calendar
     }
@@ -243,7 +232,7 @@ public final class TransactionExportModel {
     }
 
     /// Export CSV / Export JSON: the file with the filters, saved under
-    /// `transactions_<today>.<csv|ndjson>`. Toasts `importPage.toast.exportSuccess` once
+    /// `transactions_<today>.<csv|ndjson>`. Notices `importPage.toast.exportSuccess` once
     /// written, or `importPage.toast.exportFailed` with the reason.
     public func export(_ format: ExportFormat, strings: any Localizing) async {
         guard exportingFormat == nil else { return }
@@ -253,16 +242,16 @@ public final class TransactionExportModel {
         do {
             let data = try await service.exportTransactions(format, filters: filters)
             if try await save(data, name) {
-                toasts.post(.success, "importPage.toast.exportSuccess")
+                importNotices.post(.success, "importPage.toast.exportSuccess")
             }
         } catch is CancellationError {
             return
         } catch {
-            toasts.post(.error, "importPage.toast.exportFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importPage.toast.exportFailed", detail: ImportErrorText.text(error, strings: strings))
         }
     }
 
-    /// The page went away: the card's state resets like an unmounted component.
+    /// The screen went away: the card's state resets like an unmounted component.
     public func reset() {
         filters = ExportFilters()
         showsFilters = false
@@ -289,60 +278,6 @@ public struct SimpleImportResult: Decodable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case totalProcessed = "total_processed"
         case imported, skipped, errors
-    }
-}
-
-/// The multipart body of `importRecipients` / `importCategories` (`postMultipartImport`):
-/// the file, then `separator` and `encoding`.
-enum SimpleImportForm {
-    static func make(file: ImportFile, separator: String, encoding: String, boundary: String?) -> MultipartFormData {
-        var form = boundary.map { MultipartFormData(boundary: $0) } ?? MultipartFormData()
-        form.append(file: "file", filename: file.name, contentType: file.uploadType, data: file.data)
-        form.append("separator", separator)
-        form.append("encoding", encoding)
-        return form
-    }
-}
-
-/// `POST /api/import/recipients` (operationId `importRecipients`), multipart.
-public struct ImportRecipientsRequest: APIOperation {
-    public typealias Response = SimpleImportResult
-    public static let operationId = "importRecipients"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/import/recipients"
-
-    public let form: MultipartFormData
-
-    public init(file: ImportFile, separator: String, encoding: String, boundary: String? = nil) {
-        form = SimpleImportForm.make(file: file, separator: separator, encoding: encoding, boundary: boundary)
-    }
-
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { form.contentType }
-
-    public func encodedBody() throws -> Data? {
-        form.encoded()
-    }
-}
-
-/// `POST /api/import/categories` (operationId `importCategories`), multipart.
-public struct ImportCategoriesRequest: APIOperation {
-    public typealias Response = SimpleImportResult
-    public static let operationId = "importCategories"
-    public static let method = HTTPMethod.post
-    public static let pathTemplate = "/api/import/categories"
-
-    public let form: MultipartFormData
-
-    public init(file: ImportFile, separator: String, encoding: String, boundary: String? = nil) {
-        form = SimpleImportForm.make(file: file, separator: separator, encoding: encoding, boundary: boundary)
-    }
-
-    public var path: String { Self.pathTemplate }
-    public var contentType: String { form.contentType }
-
-    public func encodedBody() throws -> Data? {
-        form.encoded()
     }
 }
 
@@ -406,19 +341,19 @@ public final class SimpleCSVImportModel {
     public private(set) var result: SimpleImportResult?
 
     @ObservationIgnored private let service: any ImportExportService
-    @ObservationIgnored private let toasts: ImportNoticeCenter
+    @ObservationIgnored private let importNotices: ImportNoticeCenter
 
-    public init(kind: SimpleCSVImportKind, service: any ImportExportService, toasts: ImportNoticeCenter) {
+    public init(kind: SimpleCSVImportKind, service: any ImportExportService, importNotices: ImportNoticeCenter) {
         self.kind = kind
         self.service = service
-        self.toasts = toasts
+        self.importNotices = importNotices
     }
 
     /// The compact dropzone's drop or Open panel choice: a file that is not a CSV is refused
     /// with `importPage.toast.noFile`; a new file clears the last result.
     public func chooseFile(_ next: ImportFile) {
         guard next.isCSV else {
-            toasts.post(.error, "importPage.toast.noFile")
+            importNotices.post(.error, "importPage.toast.noFile")
             return
         }
         file = next
@@ -428,7 +363,7 @@ public final class SimpleCSVImportModel {
     /// A dropped or picked file that could not be read (a folder, unreadable, or above
     /// `CSVHandoff.maximumBytes`): refused like a file that is not a CSV.
     public func fileUnreadable() {
-        toasts.post(.error, "importPage.toast.noFile")
+        importNotices.post(.error, "importPage.toast.noFile")
     }
 
     /// Remove: the file and the last result go.
@@ -439,11 +374,11 @@ public final class SimpleCSVImportModel {
 
     public var canImport: Bool { file != nil && !isImporting }
 
-    /// Import payees / Import categories: the result line and a toast, then the file clears;
-    /// a failure toasts the card's failure key with the reason.
+    /// Import payees / Import categories: the result line and a notice, then the file clears;
+    /// a failure notices the card's failure key with the reason.
     public func startImport(strings: any Localizing) async {
         guard let file else {
-            toasts.post(.error, "importPage.toast.noFileSel")
+            importNotices.post(.error, "importPage.toast.noFileSel")
             return
         }
         guard !isImporting else { return }
@@ -461,11 +396,11 @@ public final class SimpleCSVImportModel {
             result = data
             switch kind {
             case .recipients:
-                toasts.post(
+                importNotices.post(
                     .success, "importPage.recipientsResult",
                     ["n": String(data.imported), "e": String(data.skipped), "x": String(data.errors)])
             case .categories:
-                toasts.post(
+                importNotices.post(
                     .success, "importPage.toast.importSuccess",
                     ["n": String(data.imported), "dups": String(data.skipped), "total": String(data.totalProcessed)])
             }
@@ -473,11 +408,11 @@ public final class SimpleCSVImportModel {
         } catch is CancellationError {
             return
         } catch {
-            toasts.post(.error, kind.failedKey, detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, kind.failedKey, detail: ImportErrorText.text(error, strings: strings))
         }
     }
 
-    /// The page went away: the card resets like an unmounted component.
+    /// The screen went away: the card resets like an unmounted component.
     public func reset() {
         file = nil
         separator = ","

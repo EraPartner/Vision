@@ -15,13 +15,13 @@ enum PortfolioImportReconciliationArea {
         batchIds: [Int], adoptPolicy: String?, batchPolicies: [BatchPolicyInput],
         rowChoices: [RowChoiceInput]
     ) {
-        let parsed = try RequestBody.parseJavaScript(request.body)
+        let parsed = try RequestBody.parseWire(request.body)
         guard let body = parsed else {
             throw BackendHTTPError.validation("Invalid input: expected object, received undefined")
         }
         guard case .object(let object) = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body.zodTypeName)")
+                "Invalid input: expected object, received \(body.validationTypeName)")
         }
         var issues: [String] = []
         var batchIds: [Int] = []
@@ -38,12 +38,12 @@ enum PortfolioImportReconciliationArea {
                         }
                     } else {
                         issues.append(
-                            "Invalid input: expected number, received \(item.zodTypeName)")
+                            "Invalid input: expected number, received \(item.validationTypeName)")
                     }
                 }
             }
         } else if let value = object["batch_ids"] {
-            issues.append("Invalid input: expected array, received \(value.zodTypeName)")
+            issues.append("Invalid input: expected array, received \(value.validationTypeName)")
         } else {
             issues.append("Invalid input: expected array, received undefined")
         }
@@ -71,7 +71,7 @@ enum PortfolioImportReconciliationArea {
                     }
                 }
             } else {
-                issues.append("Invalid input: expected array, received \(value.zodTypeName)")
+                issues.append("Invalid input: expected array, received \(value.validationTypeName)")
             }
         }
         var rowChoices: [RowChoiceInput] = []
@@ -87,7 +87,7 @@ enum PortfolioImportReconciliationArea {
                     }
                 }
             } else {
-                issues.append("Invalid input: expected array, received \(value.zodTypeName)")
+                issues.append("Invalid input: expected array, received \(value.validationTypeName)")
             }
         }
         for key in object.keys
@@ -126,9 +126,9 @@ enum PortfolioImportReconciliationArea {
     }
 
     /// One `batch_policies` item: a strict object of `batch_id` and `adopt_policy`.
-    static func policyItem(_ value: JSValue, issues: inout [String]) -> BatchPolicyInput? {
+    static func policyItem(_ value: WireValue, issues: inout [String]) -> BatchPolicyInput? {
         guard case .object(let object) = value else {
-            issues.append("Invalid input: expected object, received \(value.zodTypeName)")
+            issues.append("Invalid input: expected object, received \(value.validationTypeName)")
             return nil
         }
         var batchId: PortfolioImportBatchNumericID?
@@ -138,7 +138,7 @@ enum PortfolioImportReconciliationArea {
             }
         } else {
             issues.append(
-                "Invalid input: expected number, received \(object["batch_id"].map { $0.zodTypeName } ?? "undefined")")
+                "Invalid input: expected number, received \(object["batch_id"].map { $0.validationTypeName } ?? "undefined")")
         }
         var adoptPolicy: String?
         if case .string(let text)? = object["adopt_policy"],
@@ -159,9 +159,9 @@ enum PortfolioImportReconciliationArea {
     }
 
     /// One `row_choices` item: a strict object of `batch_id`, `row_id` and `choice`.
-    static func choiceItem(_ value: JSValue, issues: inout [String]) -> RowChoiceInput? {
+    static func choiceItem(_ value: WireValue, issues: inout [String]) -> RowChoiceInput? {
         guard case .object(let object) = value else {
-            issues.append("Invalid input: expected object, received \(value.zodTypeName)")
+            issues.append("Invalid input: expected object, received \(value.validationTypeName)")
             return nil
         }
         var batchId: PortfolioImportBatchNumericID?
@@ -171,7 +171,7 @@ enum PortfolioImportReconciliationArea {
             }
         } else {
             issues.append(
-                "Invalid input: expected number, received \(object["batch_id"].map { $0.zodTypeName } ?? "undefined")")
+                "Invalid input: expected number, received \(object["batch_id"].map { $0.validationTypeName } ?? "undefined")")
         }
         var rowId: PortfolioImportRowID?
         if case .number(let number)? = object["row_id"] {
@@ -180,7 +180,7 @@ enum PortfolioImportReconciliationArea {
             }
         } else {
             issues.append(
-                "Invalid input: expected number, received \(object["row_id"].map { $0.zodTypeName } ?? "undefined")")
+                "Invalid input: expected number, received \(object["row_id"].map { $0.validationTypeName } ?? "undefined")")
         }
         var choice: String?
         if case .string(let text)? = object["choice"],
@@ -235,15 +235,15 @@ enum PortfolioImportReconciliationArea {
 
     /// `storedBatchConfigSchema`: the stored jsonb text parses to the object the plan reads.
     static func storedConfig(_ text: String) -> StoredBatchConfig {
-        guard let value = JSValue.parse(text), case .object(let object) = value else {
+        guard let value = WireValue.parse(text), case .object(let object) = value else {
             return .text(text)
         }
         return .object(object)
     }
 
     /// One json/jsonb column as an object, or nil.
-    static func jsonObject(_ row: SQLRow, _ column: String) throws -> JSObject? {
-        guard let text = try row.optionalText(column), let value = JSValue.parse(text),
+    static func jsonObject(_ row: SQLRow, _ column: String) throws -> WireObject? {
+        guard let text = try row.optionalText(column), let value = WireValue.parse(text),
             case .object(let object) = value
         else { return nil }
         return object
@@ -347,7 +347,7 @@ enum PortfolioImportReconciliationArea {
             arguments)
         var history: [HistoryImage] = []
         for row in snapshotRows {
-            guard let text = try row.optionalText("snapshot"), let value = JSValue.parse(text),
+            guard let text = try row.optionalText("snapshot"), let value = WireValue.parse(text),
                 case .object(let snapshot) = value
             else { throw SourceRowError(column: "snapshot") }
             history.append(try historyImage(snapshot))
@@ -443,7 +443,7 @@ enum PortfolioImportReconciliationArea {
     }
 
     /// `portfolioTransactionSnapshotSchema` as `HistoryImage` reads it.
-    static func historyImage(_ snapshot: JSObject) throws -> HistoryImage {
+    static func historyImage(_ snapshot: WireObject) throws -> HistoryImage {
         func text(_ key: String) -> String? {
             guard case .string(let value)? = snapshot[key] else { return nil }
             return value
@@ -716,7 +716,7 @@ enum PortfolioImportReconciliationArea {
         var aliases: Set<String> = []
         for row in rows {
             guard let text = try row.optionalText("before_data"),
-                let value = JSValue.parse(text), case .object(let before) = value,
+                let value = WireValue.parse(text), case .object(let before) = value,
                 case .object(let snapshot)? = before["snapshot"],
                 case .string(let fingerprint)? = snapshot["dedup_fingerprint"]
             else { continue }
@@ -832,14 +832,14 @@ enum PortfolioImportReconciliationArea {
             }
             let accountId: Int?  // lint:allow raw-id the id the repository query binds
             if let value = details["accountId"], value != .null {
-                let number = value.javaScriptNumber
+                let number = value.wireNumber
                 accountId = number.isFinite && number == number.rounded() ? Int(number) : nil
             } else {
                 accountId = rows[index].accountID?.rawValue
             }
             let hashes = try eligibleYieldSourceHashes(
                 session, investmentId: rows[index].investmentID?.rawValue ?? 0, accountId: accountId)
-            details["eligibleSourceRecordHashes"] = .array(hashes.map(JSValue.string))
+            details["eligibleSourceRecordHashes"] = .array(hashes.map(WireValue.string))
             rows[index].assetAdjustmentDetails = details
         }
         var investmentIds: [Int] = []

@@ -75,7 +75,7 @@ public struct NativeNetWorthPrintSnapshot: Sendable {
     }
 
     @MainActor public static func capture(shell: NativeShellModel) throws -> Self {
-        guard shell.route.path == "/portfolio/net-worth", let model = shell.portfolio?.netWorth else {
+        guard case .netWorth = shell.destination, let model = shell.portfolio?.netWorth else {
             throw APIError.invalidRequest("Net worth print requires the currently displayed page")
         }
         return try capture(model: model, settings: shell.settings, strings: shell.strings, theme: shell.theme)

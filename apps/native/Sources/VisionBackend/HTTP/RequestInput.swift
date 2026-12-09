@@ -1,9 +1,9 @@
 import Foundation
 import VisionNativeCore
 
-/// The whitespace of JavaScript's `String.prototype.trim` and of `\s` in a regular
-/// expression: WhiteSpace and LineTerminator.
-enum JavaScriptWhitespace {
+/// The whitespace request text is trimmed of: the Unicode space separators, tab, the line
+/// terminators (LF, CR, LS, PS), vertical tab, form feed and the byte-order mark.
+enum TextWhitespace {
     static func contains(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
@@ -13,7 +13,7 @@ enum JavaScriptWhitespace {
         }
     }
 
-    /// `String.prototype.trim`.
+    /// `text` without leading and trailing whitespace.
     static func trim(_ text: String) -> String {
         let scalars = text.unicodeScalars
         guard let first = scalars.firstIndex(where: { !contains($0) }),
@@ -105,9 +105,9 @@ struct ObjectInput {
     }
 }
 
-/// A number as JavaScript's `parseInt` yields it: an integral double, possibly beyond
-/// `Int64`, which SQLite then refuses where an integer is required.
-struct JavaScriptInteger: Equatable, Sendable {
+/// A whole number read from request text: an integral double, possibly beyond `Int64`, which
+/// SQLite then refuses where an integer is required.
+struct IntegralDouble: Equatable, Sendable {
     let value: Double
 
     /// `value` as a Swift `Int`, saturating: a finite value beyond the `Int` range (or an
@@ -122,7 +122,7 @@ struct JavaScriptInteger: Equatable, Sendable {
         return Int(value)
     }
 
-    /// Bound as SQLite would receive the JavaScript number.
+    /// The SQLite binding: an integer when exact, else a real.
     var sqlValue: SQLValue {
         if let exact = Int64(exactly: value) { return .integer(exact) }
         return .real(value)
@@ -137,7 +137,7 @@ struct JavaScriptInteger: Equatable, Sendable {
     /// `parseInt(String(raw), 10)`; nil for NaN.
     static func parse(_ raw: String?) -> Double? {
         guard let raw else { return nil }
-        var scalars = Substring(raw).unicodeScalars.drop { JavaScriptWhitespace.contains($0) }
+        var scalars = Substring(raw).unicodeScalars.drop { TextWhitespace.contains($0) }
         var negative = false
         if let sign = scalars.first, sign == "-" || sign == "+" {
             negative = sign == "-"
@@ -158,8 +158,8 @@ struct JavaScriptInteger: Equatable, Sendable {
 
 /// `{ limit, offset }` of `lib/pagination.ts`.
 struct PageParams: Equatable, Sendable {
-    let limit: JavaScriptInteger
-    let offset: JavaScriptInteger
+    let limit: IntegralDouble
+    let offset: IntegralDouble
 
     /// `parseOptionalPagination`: nil when neither limit nor offset is given (an empty
     /// value counts as absent), else `parsePagination` with the cap as the limit fallback.
@@ -177,7 +177,7 @@ enum QueryInput {
     /// `parseBooleanQueryParam` of `lib/httpParams.ts`.
     static func boolean(_ raw: String?, default defaultValue: Bool) -> Bool {
         guard let raw, !raw.isEmpty else { return defaultValue }
-        switch JavaScriptWhitespace.trim(raw).lowercased() {
+        switch TextWhitespace.trim(raw).lowercased() {
         case "true", "1": return true
         case "false", "0": return false
         default: return defaultValue
@@ -206,8 +206,8 @@ func listBody(_ items: [JSONValue], total: Int, page: PageParams?) -> [String: J
 func slugify(_ input: String) -> String {
     var out = String.UnicodeScalarView()
     var inWhitespace = false
-    for scalar in JavaScriptWhitespace.trim(input.lowercased()).unicodeScalars {
-        if JavaScriptWhitespace.contains(scalar) {
+    for scalar in TextWhitespace.trim(input.lowercased()).unicodeScalars {
+        if TextWhitespace.contains(scalar) {
             if !inWhitespace { out.append("-") }
             inWhitespace = true
             continue
@@ -230,12 +230,12 @@ func slugify(_ input: String) -> String {
 enum RequestID {
     /// `validateId`: a number, or a string of ASCII digits, that is an integer from 1 to
     /// 2147483647.
-    static func valid(_ value: JSValue) -> Double? {
+    static func valid(_ value: WireValue) -> Double? {
         let number: Double
         switch value {
         case .number(let raw): number = raw
         case .string(let text) where !text.isEmpty && text.utf8.allSatisfy({ (48...57).contains($0) }):
-            number = JavaScriptNumber.fromString(text)
+            number = NumberText.fromString(text)
         default: return nil
         }
         guard number.isFinite, number.rounded(.towardZero) == number, number >= 1, number <= 2_147_483_647 else {

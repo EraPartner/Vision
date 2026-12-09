@@ -2,7 +2,7 @@
 title: "Native parity: design system"
 type: reference
 status: active
-date: 2026-10-25
+date: 2026-12-08
 updated: 2026-10-25
 tags:
   [
@@ -72,7 +72,7 @@ phase 2b sweep reaches its last screen.
 | 19  | Full effects switch              | `:root.fx-full`                      | `visionFullEffects`, `VisualEffectsTier` | foundation done, screen sweep pending (phase 2b) |
 | 20  | Smooth aurora drift              | `aurora-drift-*-smooth`              | `AuroraCanvas`                           | foundation done, screen sweep pending (phase 2b) |
 | 21  | Glass card, hover frame and lift | `card.tsx`                           | `VisionCard`                             | foundation done, screen sweep pending (phase 2b) |
-| 22  | Glass toasts and chrome          | `glass-thick`, chrome                | `ActionToast`, `ShellGlassViews`         | foundation done, screen sweep pending (phase 2b) |
+| 22  | Glass toasts and chrome          | `glass-thick`, chrome                | `ActionNotice`, `ShellGlassViews`        | foundation done, screen sweep pending (phase 2b) |
 | 23  | Canvas text halo                 | `.page-header-title`, `.canvas-text` | `VisionEffects`, `VisionPageHeader`      | foundation done, screen sweep pending (phase 2b) |
 
 ## Settings

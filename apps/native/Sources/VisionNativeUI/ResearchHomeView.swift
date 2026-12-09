@@ -11,7 +11,7 @@ public struct ResearchHomeView: View {
         self.model = model
         self.shell = shell
     }
-    /// Quote and news polls run while the page is shown, the app active and the user present (ADR-256 F5).
+    /// Quote and news polls run while the screen is shown, the app active and the user present (ADR-256 F5).
     private var polling: Bool { visible && scenePhase == .active && model.isOnline && !UserPresence.shared.isAway }
     private var locale: Locale { shell.settings.numberFormat.locale }
     public var body: some View {
@@ -110,7 +110,7 @@ public struct ResearchHomeView: View {
                 Spacer()
                 if !model.watchlist.isEmpty {
                     Button {
-                        shell.navigate(to: "/research/watchlist")
+                        shell.navigate(to: .researchWatchlist)
                     } label: {
                         HStack(spacing: 4) {
                             Text(shell.strings.t(.researchViewAll))
@@ -122,7 +122,7 @@ public struct ResearchHomeView: View {
             if model.watchlist.isEmpty {
                 VisionEmptyState(symbol: "star", title: shell.strings.t(.researchWatchlistEmpty)) {
                     Button(shell.strings.t(.researchWatchlistEmptyCta), systemImage: "plus") {
-                        shell.navigate(to: "/research/watchlist")
+                        shell.navigate(to: .researchWatchlist)
                     }.buttonStyle(.visionOutline)
                 }.padding(.vertical, 28)
             } else {

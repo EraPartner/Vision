@@ -84,7 +84,7 @@ extension AccountsModel {
         if form?.mode == .edit(id: id) { closeForm() }
     }
 
-    /// `setOpeningBalance` with the saved / warning / failed toast.
+    /// `setOpeningBalance` with the saved / warning / failed notice.
     @discardableResult
     private func stampOpeningBalance(id: AccountID, balance: Decimal, date: String, currency: CurrencyCode) async -> Bool {
         do {
@@ -177,7 +177,7 @@ extension AccountsModel {
     public func showSince() {
         guard let draft = reconcile, let since = draft.sinceDate else { return }
         reconcile = nil
-        navigate(to: AccountsRoutes.sinceRoute(draft.account.id, since: since))
+        navigate(to: .accountDetail(draft.account.id, since: since))
     }
 
     // MARK: Set opening balance
@@ -267,7 +267,7 @@ extension AccountsModel {
             ])
     }
 
-    /// Merge: `POST /api/accounts/:targetId/merge`, with the receipt toast.
+    /// Merge: `POST /api/accounts/:targetId/merge`, with the receipt notice.
     public func confirmMerge() async {
         guard let draft = merge, draft.canMerge, let target = draft.targetId else { return }
         merge?.isMerging = true
@@ -493,7 +493,7 @@ extension AccountsModel {
         do {
             try await service.deleteAccount(id: account.id)
             post(.success, "accounts.deleted")
-            navigate(to: AccountsRoutes.path)
+            navigate(to: .accounts)
             await refreshAfterWrite()
         } catch {
             if case .client(let failure) = APIError.wrapping(error), failure.status == 409 {

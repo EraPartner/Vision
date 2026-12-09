@@ -19,7 +19,7 @@ public struct RecipientsView: View {
     private var strings: any Localizing { shell.strings }
 
     static var symbol: String {
-        NavigationRegistry.matchItem(path: RecipientsRoutes.path)?.symbol ?? "person.2"
+        NavigationRegistry.matchItem(path: RecipientsScreen.path)?.symbol ?? "person.2"
     }
 
     public var body: some View {
@@ -57,11 +57,11 @@ public struct RecipientsView: View {
         }
         .onAppear { shell.setLeaveGuard(model.leaveGuard) }
         .onDisappear {
-            shell.removeLeaveGuard(id: RecipientsRoutes.path)
+            shell.removeLeaveGuard(id: RecipientsScreen.path)
             model.disappear()
         }
         .overlay(alignment: .bottom) {
-            ActionToast(
+            ActionNotice(
                 notice: model.notice, strings: strings,
                 actionTitle: model.notice.flatMap { model.actionTitle(for: $0) },
                 duration: model.notice.map { model.duration(of: $0) } ?? RecipientsModel.noticeDuration,
@@ -845,6 +845,11 @@ struct MatchRulesSheet: View {
                     }
                     if rule.source != .user {
                         VisionBadge(text: rule.source.rawValue, tone: .secondary, small: true)
+                    }
+                    if rule.needsReview == true {
+                        VisionBadge(text: strings.t(.recipientPatternsNeedsReview), tone: .warning, small: true)
+                            .visionTooltip(strings.t(.recipientPatternsNeedsReviewHint))
+                            .accessibilityLabel(strings.t(.recipientPatternsNeedsReviewHint))
                     }
                 }
                 if let notes = rule.notes, !notes.isEmpty {

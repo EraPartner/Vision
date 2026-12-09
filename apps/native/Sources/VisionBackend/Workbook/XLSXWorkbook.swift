@@ -28,7 +28,7 @@ enum XLSXWorkbook {
 
     private static func units(_ text: String) -> Units { Array(text.utf16) }
     private static func text(_ units: Units) -> String { String(decoding: units, as: UTF16.self) }
-    private static func number(_ units: Units) -> Double { JavaScriptNumber.fromString(text(units)) }
+    private static func number(_ units: Units) -> Double { NumberText.fromString(text(units)) }
     private static func nonZero(_ value: Double?) -> Bool { value.map { $0 != 0 && !$0.isNaN } ?? false }
 
     /// A whole non-negative index into an array of `count`, or nil (`array[number]` is undefined).
@@ -158,7 +158,7 @@ enum XLSXWorkbook {
     /// `isDateFormatTemplate(format)`: read-excel-file's guess whether a custom number format
     /// shows a date.
     static func isDateFormat(_ format: Units) -> Bool {
-        var template = units(JavaScriptCase.lowercased(text(format)))
+        var template = units(UnicodeCase.lowercased(text(format)))
         if template.suffix(2).elementsEqual([59, 64]) { template.removeLast(2) }
         template = replacing(template) { s, p in
             guard s[p] == 92, p + 1 < s.count, ![0x0A, 0x0D, 0x2028, 0x2029].contains(s[p + 1]) else { return nil }
@@ -342,7 +342,7 @@ enum XLSXWorkbook {
         var dateFormats: [String: Bool] = [:]
     }
 
-    private static func key(_ id: Double) -> String { JavaScriptNumber.text(id) }
+    private static func key(_ id: Double) -> String { NumberText.text(id) }
 
     private static let relationshipBases = [
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/",
@@ -550,7 +550,7 @@ enum XLSXWorkbook {
         case .missing, .empty: return nil
         case .failed(let reason): throw Unreadable(reason: reason)
         case .string(let value):
-            let string = context.trim ? JavaScriptWhitespace.trim(text(value)) : text(value)
+            let string = context.trim ? TextWhitespace.trim(text(value)) : text(value)
             return value.isEmpty || string.isEmpty ? nil : .text(string)
         case .number(let raw): return .number(raw: text(raw))
         case .date(let time): return .date(time)

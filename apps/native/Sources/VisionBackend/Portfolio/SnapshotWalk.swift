@@ -204,13 +204,13 @@ extension SnapshotBuilder {
 
         /// `convertAmount`.
         func convertAmount(
-            _ amount: DecimalJS, _ fromCurrency: String, _ fxRateToEur: Double?,  // lint:allow raw-currency the transaction's raw wire currency, as the TypeScript service reads it
+            _ amount: PrecisionDecimal, _ fromCurrency: String, _ fxRateToEur: Double?,  // lint:allow raw-currency the transaction's raw wire currency, as the TypeScript service reads it
             _ asOfDay: String?
-        ) -> DecimalJS {
+        ) -> PrecisionDecimal {
             let from = fromCurrency.isEmpty ? "EUR" : fromCurrency.uppercased()
             let to = targetCurrency.uppercased()
             if from == to { return amount }
-            let rateTo = to == "EUR" ? DecimalJS.one : decimal(rateToEurOnOrBefore(to, asOfDay))  // lint:allow string-literal-compare the currency code the conversion dispatches on
+            let rateTo = to == "EUR" ? PrecisionDecimal.one : decimal(rateToEurOnOrBefore(to, asOfDay))  // lint:allow string-literal-compare the currency code the conversion dispatches on
             let storedRate = fxRateToEur.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             let rateFrom = storedRate.map(decimal) ?? decimal(rateToEurOnOrBefore(from, asOfDay))
             return (try? amount.times(rateFrom).dividedBy(rateTo)) ?? .zero
@@ -260,14 +260,14 @@ extension SnapshotBuilder {
             }
         }
 
-        var unitsByInvestment: [Double: DecimalJS] = [:]
-        var unitsByInvestmentPartition: [Double: OrderedPartitions<DecimalJS>] = [:]
+        var unitsByInvestment: [Double: PrecisionDecimal] = [:]
+        var unitsByInvestmentPartition: [Double: OrderedPartitions<PrecisionDecimal>] = [:]
         var fxNeutralState: [Double: OrderedPartitions<FxNeutral>] = [:]
 
         func partitionKey(_ tx: TxEntry) -> Double? {
             fullyAssignedUnitInvestments.contains(tx.investmentId) ? tx.accountId : nil
         }
-        func partitionUnits(_ investmentId: Double) -> OrderedPartitions<DecimalJS> {
+        func partitionUnits(_ investmentId: Double) -> OrderedPartitions<PrecisionDecimal> {
             if unitsByInvestmentPartition[investmentId] == nil {
                 unitsByInvestmentPartition[investmentId] = OrderedPartitions()
             }
@@ -275,7 +275,7 @@ extension SnapshotBuilder {
         }
         func refreshTotalUnits(_ investmentId: Double) {
             unitsByInvestment[investmentId] = partitionUnits(investmentId).entries.reduce(
-                DecimalJS.zero) { $0.plus($1.value ?? .zero) }
+                PrecisionDecimal.zero) { $0.plus($1.value ?? .zero) }
         }
         func neutralPartitions(_ investmentId: Double) -> OrderedPartitions<FxNeutral> {
             if fxNeutralState[investmentId] == nil {
@@ -300,7 +300,7 @@ extension SnapshotBuilder {
                         date: row.day,
                         fxMultiplier: PortfolioCore.Numeric.text(
                             convertAmount(
-                                DecimalJS.one, row.currency, row.fxRateToEur, row.day).toFixed),
+                                PrecisionDecimal.one, row.currency, row.fxRateToEur, row.day).toFixed),
                         nativeCurrency: row.currency,
                         units: .text(row.units),
                         amount: .text(row.amount),
@@ -326,9 +326,9 @@ extension SnapshotBuilder {
             }
         }
 
-        var cumulativeInvested = DecimalJS.zero
-        var investedBySleeve: [String: DecimalJS] = sleeveAccumulator()
-        var cumulativeInflation = DecimalJS.one
+        var cumulativeInvested = PrecisionDecimal.zero
+        var investedBySleeve: [String: PrecisionDecimal] = sleeveAccumulator()
+        var cumulativeInflation = PrecisionDecimal.one
         var lastInflationMonth = ""
         var lastKnownPrice: [Double: Double] = [:]
         var snapshots: [Row] = []
@@ -511,7 +511,7 @@ extension SnapshotBuilder {
                     if heldUnits.gt(.zero), tx.units.gt(.zero) {
                         var partitions = partitionUnits(tx.investmentId)
                         let entries = partitions.entries.filter { ($0.value ?? .zero).gt(.zero) }
-                        var allocated = DecimalJS.zero
+                        var allocated = PrecisionDecimal.zero
                         for (index, entry) in entries.enumerated() {
                             let units = entry.value ?? .zero
                             let nextUnits =
@@ -549,8 +549,8 @@ extension SnapshotBuilder {
             }
 
             // Compute portfolio value
-            var totalValue = DecimalJS.zero
-            var totalValueFxNeutral = DecimalJS.zero
+            var totalValue = PrecisionDecimal.zero
+            var totalValueFxNeutral = PrecisionDecimal.zero
             var valueBySleeve = sleeveAccumulator()
 
             let isLatestDay = day == todayYmd
@@ -583,7 +583,7 @@ extension SnapshotBuilder {
                 // Positions with no recorded buy amounts have no purchase rate to lock —
                 // they contribute at the day's rate.
                 if let fxs = fxNeutralState[inv.id] {
-                    var invValueNeutral = DecimalJS.zero
+                    var invValueNeutral = PrecisionDecimal.zero
                     for (key, held) in partitionUnits(inv.id).entries {
                         guard let held, held.gt(.zero) else { continue }
                         let state = fxs[key]
@@ -602,7 +602,7 @@ extension SnapshotBuilder {
             }
 
             // Non-unit assets — value mirrors live summary formulas exactly.
-            var fixedIncomeValue = DecimalJS.zero
+            var fixedIncomeValue = PrecisionDecimal.zero
             for inv in nonUnitInvestments {
                 guard let state = nonUnitState[inv.id] else {
                     throw SnapshotError("nonUnitState is seeded for every non-unit investment")
@@ -610,11 +610,11 @@ extension SnapshotBuilder {
                 let isFixedIncome = fixedIncomeClasses.contains(inv.assetClass)
                 let isRealEstate = inv.assetClass == realEstateClass  // lint:allow string-literal-compare the non-unit asset class the walk dispatches on
 
-                var invValue: DecimalJS
+                var invValue: PrecisionDecimal
                 if isFixedIncome {
                     // accruedInterest = dailyRate × Σ principal × days per principal segment
                     // since the last interest date (or first buy).
-                    var accrued = DecimalJS.zero
+                    var accrued = PrecisionDecimal.zero
                     if inv.interestRate > 0, state.runningInvested.gt(.zero) {
                         if let segmentStart = state.segmentStart {
                             let days = max(0, calendarDaysBetween(segmentStart, day))
@@ -652,7 +652,7 @@ extension SnapshotBuilder {
             let monthKey = String(day.prefix(7))
             if monthKey != lastInflationMonth {
                 cumulativeInflation = cumulativeInflation.times(
-                    DecimalJS.one.plus(decimal(inflationByMonth[monthKey] ?? 0)))
+                    PrecisionDecimal.one.plus(decimal(inflationByMonth[monthKey] ?? 0)))
                 lastInflationMonth = monthKey
             }
 
@@ -670,7 +670,7 @@ extension SnapshotBuilder {
                     cryptoInvested: round(investedBySleeve["crypto"] ?? .zero),
                     metalsInvested: round(investedBySleeve["metals"] ?? .zero),
                     cumulativeInflation: round(
-                        cumulativeInflation.minus(DecimalJS.one).times(decimal(100)), places: 2),
+                        cumulativeInflation.minus(PrecisionDecimal.one).times(decimal(100)), places: 2),
                     inflationAdjustedValue:
                         cumulativeInflation.gt(.zero)
                         ? round((try? totalValue.dividedBy(cumulativeInflation)) ?? .zero)

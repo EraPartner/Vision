@@ -20,12 +20,12 @@ enum AiToolsExpenses {
         name: "getSpendByCategory",
         description:
             "Total outgoing spend grouped by category within a date range. Use for \"biggest category\", \"what did I spend on groceries\", etc.",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("topN", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("topN", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Limit to top N categories. Default 10.")),
                     ("minimum", .int(1)),
@@ -44,7 +44,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to)
 
-            var byCategory: [String: (category: String, total: DecimalJS, count: Int)] = [:]
+            var byCategory: [String: (category: String, total: PrecisionDecimal, count: Int)] = [:]
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.gte(.zero) { continue }
@@ -57,22 +57,22 @@ enum AiToolsExpenses {
 
             let sorted = byCategory.values
                 .map { entry in
-                    JSValue.object(JSObject([
+                    WireValue.object(WireObject([
                         ("category", .string(entry.category)),
                         ("total", .number(AiToolSupport.cents(entry.total))),
                         ("count", .int(entry.count)),
                     ]))
                 }
                 .sorted { lhs, rhs in
-                    (lhs.objectValue?["total"]?.javaScriptNumber ?? 0)
-                        > (rhs.objectValue?["total"]?.javaScriptNumber ?? 0)
+                    (lhs.objectValue?["total"]?.wireNumber ?? 0)
+                        > (rhs.objectValue?["total"]?.wireNumber ?? 0)
                 }
                 .prefix(topN)
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(sorted.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("rowsScanned", .int(rows.count)),
@@ -92,12 +92,12 @@ enum AiToolsExpenses {
         name: "getMonthlySpend",
         description:
             "Income, spend and net totals bucketed by month or quarter. Use for trend questions like \"how did my spending change this year\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive"))]))),
-                ("groupBy", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive"))]))),
+                ("groupBy", .object(WireObject([
                     ("type", .string("string")),
                     ("enum", .array([.string("month"), .string("quarter")])),
                     ("description", .string("Bucket size. Default month.")),
@@ -115,10 +115,10 @@ enum AiToolsExpenses {
         return try await AiToolSupport.withSession(context) { session in
             let canonical = try AiToolSupport.canonicalCashflow(
                 context.cache, session, from: from, to: to, groupBy: groupBy)
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(canonical.rows.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("groupBy", .string(groupBy)),
@@ -138,12 +138,12 @@ enum AiToolsExpenses {
         name: "getTopRecipients",
         description:
             "Recipients ranked by total outgoing spend within a date range. Use for \"who do I pay the most\", \"top merchants\", etc.",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("topN", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("topN", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Limit to top N recipients. Default 10.")),
                     ("minimum", .int(1)),
@@ -162,7 +162,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to)
 
-            var byRecipient: [String: (recipient: String, total: DecimalJS, count: Int)] = [:]
+            var byRecipient: [String: (recipient: String, total: PrecisionDecimal, count: Int)] = [:]
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.gte(.zero) { continue }
@@ -175,22 +175,22 @@ enum AiToolsExpenses {
 
             let sorted = byRecipient.values
                 .map { entry in
-                    JSValue.object(JSObject([
+                    WireValue.object(WireObject([
                         ("recipient", .string(entry.recipient)),
                         ("total", .number(AiToolSupport.cents(entry.total))),
                         ("count", .int(entry.count)),
                     ]))
                 }
                 .sorted { lhs, rhs in
-                    (lhs.objectValue?["total"]?.javaScriptNumber ?? 0)
-                        > (rhs.objectValue?["total"]?.javaScriptNumber ?? 0)
+                    (lhs.objectValue?["total"]?.wireNumber ?? 0)
+                        > (rhs.objectValue?["total"]?.wireNumber ?? 0)
                 }
                 .prefix(topN)
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(sorted.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("rowsScanned", .int(rows.count)),
@@ -210,14 +210,14 @@ enum AiToolsExpenses {
         name: "getTransactionsInRange",
         description:
             "List raw transactions in a date range, optionally filtered by category or recipient. Use when user asks to see individual transactions, not an aggregate.",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("categoryId", .object(JSObject([("type", .string("integer")), ("description", .string("Optional category filter."))]))),
-                ("recipientId", .object(JSObject([("type", .string("integer")), ("description", .string("Optional recipient filter."))]))),
-                ("limit", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("categoryId", .object(WireObject([("type", .string("integer")), ("description", .string("Optional category filter."))]))),
+                ("recipientId", .object(WireObject([("type", .string("integer")), ("description", .string("Optional recipient filter."))]))),
+                ("limit", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Max rows to return. Default 100, max 500.")),
                     ("minimum", .int(1)),
@@ -241,14 +241,14 @@ enum AiToolsExpenses {
                 context.cache, session, from: from, to: to, limit: limit,
                 categoryId: categoryId, recipientId: recipientId)
             let shaped = rows.prefix(limit).map(AiToolSupport.shapeTransaction)
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
-                    ("categoryId", categoryId.map { JSValue.int($0) } ?? .null),
-                    ("recipientId", recipientId.map { JSValue.int($0) } ?? .null),
+                    ("categoryId", categoryId.map { WireValue.int($0) } ?? .null),
+                    ("recipientId", recipientId.map { WireValue.int($0) } ?? .null),
                     ("totalFetched", .int(rows.count)),
                     ("truncated", .bool(rows.count > limit)),
                     ("currency", .string("EUR")),
@@ -264,12 +264,12 @@ enum AiToolsExpenses {
         name: "getMonthlyCategoryBreakdown",
         description:
             "Top spending categories for each month in a date range. Use for \"what did I spend the most on each month\", \"category breakdown per month\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("topN", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("topN", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Top N categories per month. Default 5, max 20.")),
                     ("minimum", .int(1)),
@@ -288,10 +288,10 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to)
             let result = aggregateByMonthCategory(rows, topN: topN)
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(result.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("topN", .int(topN)),
@@ -303,8 +303,8 @@ enum AiToolsExpenses {
     }
 
     /// `aggregateByMonthCategory`.
-    static func aggregateByMonthCategory(_ rows: [TransactionRow], topN: Int) -> [JSValue] {
-        var byMonth: [String: [String: (total: DecimalJS, count: Int)]] = [:]
+    static func aggregateByMonthCategory(_ rows: [TransactionRow], topN: Int) -> [WireValue] {
+        var byMonth: [String: [String: (total: PrecisionDecimal, count: Int)]] = [:]
         for row in rows {
             let amount = AiToolSupport.dec(row.amount)
             if amount.gte(.zero) { continue }
@@ -318,12 +318,12 @@ enum AiToolsExpenses {
             byMonth[month] = monthMap
         }
 
-        var result: [JSValue] = []
+        var result: [WireValue] = []
         for month in byMonth.keys.sorted() {
             let top = (byMonth[month] ?? [:])
                 .map { (category: $0.key, entry: $0.value) }
                 .map { pair in
-                    JSValue.object(JSObject([
+                    WireValue.object(WireObject([
                         ("month", .string(month)),
                         ("category", .string(pair.category)),
                         ("total", .number(AiToolSupport.cents(pair.entry.total))),
@@ -331,8 +331,8 @@ enum AiToolsExpenses {
                     ]))
                 }
                 .sorted { lhs, rhs in
-                    (lhs.objectValue?["total"]?.javaScriptNumber ?? 0)
-                        > (rhs.objectValue?["total"]?.javaScriptNumber ?? 0)
+                    (lhs.objectValue?["total"]?.wireNumber ?? 0)
+                        > (rhs.objectValue?["total"]?.wireNumber ?? 0)
                 }
                 .prefix(topN)
             result.append(contentsOf: top)
@@ -346,16 +346,16 @@ enum AiToolsExpenses {
         name: "searchTransactions",
         description:
             "Search transactions by text matching recipient name, memo, or category. Use when the user mentions a specific name, merchant, or keyword.",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("query", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("query", .object(WireObject([
                     ("type", .string("string")),
                     ("description", .string("Search text to match against recipient, memo, or category.")),
                 ]))),
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("Optional ISO date filter start (YYYY-MM-DD)."))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("Optional ISO date filter end (YYYY-MM-DD)."))]))),
-                ("limit", .object(JSObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("Optional ISO date filter start (YYYY-MM-DD)."))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("Optional ISO date filter end (YYYY-MM-DD)."))]))),
+                ("limit", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Max results. Default 50, max 200.")),
                     ("minimum", .int(1)),
@@ -366,11 +366,11 @@ enum AiToolsExpenses {
         ]))
     ) { args, context in
         let rawQuery = AiChatTools.argText(args["query"])
-        guard !JavaScriptWhitespace.trim(rawQuery).isEmpty else {
+        guard !TextWhitespace.trim(rawQuery).isEmpty else {
             throw AiChatTools.ToolValidationError(
                 message: "query is required and must be non-empty", field: "query")
         }
-        let searchQuery = JavaScriptWhitespace.trim(rawQuery)
+        let searchQuery = TextWhitespace.trim(rawQuery)
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 200, defaultValue: 50) ?? 50
         let from = try args["from"].map { try AiChatTools.requireDate($0, "from") }
         let to = try args["to"].map { try AiChatTools.requireDate($0, "to") }
@@ -380,13 +380,13 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.searchTransactions(
                 session, search: searchQuery, from: from, to: to, limit: limit)
             let shaped = rows.prefix(limit).map(AiToolSupport.shapeTransaction)
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("query", .string(searchQuery)),
-                    ("from", from.map(JSValue.string) ?? .null),
-                    ("to", to.map(JSValue.string) ?? .null),
+                    ("from", from.map(WireValue.string) ?? .null),
+                    ("to", to.map(WireValue.string) ?? .null),
                     ("count", .int(shaped.count)),
                     ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
@@ -401,18 +401,18 @@ enum AiToolsExpenses {
         name: "getLargestTransactions",
         description:
             "Largest individual transactions in a date range by absolute amount. Use for \"biggest purchases\", \"largest payments\", \"biggest expenses\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("to", .object(JSObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
-                ("topN", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("to", .object(WireObject([("type", .string("string")), ("description", .string("ISO date, inclusive (YYYY-MM-DD)"))]))),
+                ("topN", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Number of transactions to return. Default 10, max 100.")),
                     ("minimum", .int(1)),
                     ("maximum", .int(100)),
                 ]))),
-                ("direction", .object(JSObject([
+                ("direction", .object(WireObject([
                     ("type", .string("string")),
                     ("enum", .array([.string("expense"), .string("income"), .string("both")])),
                     ("description", .string("Filter to expenses (negative), income (positive), or both. Default expense.")),
@@ -432,7 +432,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to, limit: AiToolSupport.maxRows)
 
-            var withAbs: [(row: JSValue, abs: Double)] = []
+            var withAbs: [(row: WireValue, abs: Double)] = []
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 let keep =
@@ -442,10 +442,10 @@ enum AiToolsExpenses {
             }
             withAbs.sort { $0.abs > $1.abs }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(withAbs.prefix(topN).map(\.row).prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("direction", .string(direction)),
@@ -462,15 +462,15 @@ enum AiToolsExpenses {
         name: "getSpendTrendForCategory",
         description:
             "Monthly spending trend for a specific category over the past N months. Use for \"how has my groceries spending changed\", \"trend for a category\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("categoryId", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("categoryId", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("ID of the category to analyse. Use getCategories first if you only have the name.")),
                     ("minimum", .int(1)),
                 ]))),
-                ("months", .object(JSObject([
+                ("months", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Number of past months to cover. Default 12, max 36.")),
                     ("minimum", .int(1)),
@@ -491,7 +491,7 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to, categoryId: categoryId)
 
-            var byMonth: [String: (bucket: String, total: DecimalJS, count: Int)] = [:]
+            var byMonth: [String: (bucket: String, total: PrecisionDecimal, count: Int)] = [:]
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 if amount.gte(.zero) { continue }
@@ -505,17 +505,17 @@ enum AiToolsExpenses {
             let series = byMonth.values
                 .sorted { $0.bucket < $1.bucket }
                 .map { entry in
-                    JSValue.object(JSObject([
+                    WireValue.object(WireObject([
                         ("bucket", .string(entry.bucket)),
                         ("total", .number(AiToolSupport.cents(entry.total))),
                         ("count", .int(entry.count)),
                     ]))
                 }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(series.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("categoryId", .int(categoryId)),
                     ("from", .string(from)),
                     ("to", .string(to)),
@@ -535,16 +535,16 @@ enum AiToolsExpenses {
         name: "getYearOverYearComparison",
         description:
             "Compare spending by category between two calendar years. Use for \"how did 2025 compare to 2024\", \"year over year spending\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("year", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("year", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Primary year (e.g. 2025).")),
                     ("minimum", .int(2000)),
                     ("maximum", .int(2100)),
                 ]))),
-                ("prevYear", .object(JSObject([
+                ("prevYear", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Comparison year. Defaults to year - 1.")),
                     ("minimum", .int(2000)),
@@ -566,8 +566,8 @@ enum AiToolsExpenses {
             let prevRows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: "\(prevYear)-01-01", to: "\(prevYear)-12-31")
 
-            func sumByCategory(_ rows: [TransactionRow]) -> [String: DecimalJS] {
-                var map: [String: DecimalJS] = [:]
+            func sumByCategory(_ rows: [TransactionRow]) -> [String: PrecisionDecimal] {
+                var map: [String: PrecisionDecimal] = [:]
                 for row in rows {
                     let amount = AiToolSupport.dec(row.amount)
                     if amount.gte(.zero) { continue }
@@ -586,8 +586,8 @@ enum AiToolsExpenses {
                     let prev = AiToolSupport.cents(prevMap[category] ?? .zero)
                     return (category, curr, prev)
                 }
-                .map { pair -> JSValue in
-                    var object = JSObject()
+                .map { pair -> WireValue in
+                    var object = WireObject()
                     object["category"] = .string(pair.category)
                     object[String(year)] = .number(pair.curr)
                     object[String(prevYear)] = .number(pair.prev)
@@ -599,17 +599,17 @@ enum AiToolsExpenses {
                     } else {
                         object["pctChange"] = .null
                     }
-                    return JSValue.object(object)
+                    return WireValue.object(object)
                 }
                 .sorted {
-                    ($0.objectValue?[String(year)]?.javaScriptNumber ?? 0)
-                        > ($1.objectValue?[String(year)]?.javaScriptNumber ?? 0)
+                    ($0.objectValue?[String(year)]?.wireNumber ?? 0)
+                        > ($1.objectValue?[String(year)]?.wireNumber ?? 0)
                 }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(comparison.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("year", .int(year)),
                     ("prevYear", .int(prevYear)),
                     ("currency", .string("EUR")),
@@ -625,10 +625,10 @@ enum AiToolsExpenses {
         name: "getUncategorisedTransactions",
         description:
             "List transactions that have no category assigned. Use for \"what transactions are uncategorised\", \"what needs categorising\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("limit", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("limit", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Max rows. Default 50, max 200.")),
                     ("minimum", .int(1)),
@@ -642,7 +642,7 @@ enum AiToolsExpenses {
         return try await AiToolSupport.withSession(context) { session in
             let rows = try AiToolSupport.uncategorisedTransactions(session, limit: limit)
             let shaped = rows.map { row in
-                JSValue.object(JSObject([
+                WireValue.object(WireObject([
                     ("id", .int(row.id.rawValue)),
                     ("date", .string(row.date)),
                     ("amount", .number(AiToolSupport.cents(AiToolSupport.dec(row.amount)))),
@@ -650,10 +650,10 @@ enum AiToolsExpenses {
                     ("memo", .string(row.memo ?? "")),
                 ]))
             }
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("count", .int(shaped.count)),
                     ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
@@ -668,20 +668,20 @@ enum AiToolsExpenses {
         name: "getNetCashflow",
         description:
             "Net cashflow (income minus expenses) grouped by month or quarter. Use for \"am I net positive this quarter\", \"how much money came in vs went out\", \"cashflow trend\".",
-        parameters: .object(JSObject([
+        parameters: .object(WireObject([
             ("type", .string("object")),
-            ("properties", .object(JSObject([
-                ("from", .object(JSObject([
+            ("properties", .object(WireObject([
+                ("from", .object(WireObject([
                     ("type", .string("string")),
                     ("description", .string("Start date ISO 8601 (YYYY-MM-DD).")),
                     ("format", .string("date")),
                 ]))),
-                ("to", .object(JSObject([
+                ("to", .object(WireObject([
                     ("type", .string("string")),
                     ("description", .string("End date ISO 8601 (YYYY-MM-DD).")),
                     ("format", .string("date")),
                 ]))),
-                ("groupBy", .object(JSObject([
+                ("groupBy", .object(WireObject([
                     ("type", .string("string")),
                     ("enum", .array([.string("month"), .string("quarter")])),
                     ("description", .string("Period granularity. Default month.")),
@@ -700,8 +700,8 @@ enum AiToolsExpenses {
             let canonical = try AiToolSupport.canonicalCashflow(
                 context.cache, session, from: from, to: to, groupBy: groupBy)
             let shaped = canonical.rows.map { row in
-                let object = row.objectValue ?? JSObject()
-                return JSValue.object(JSObject([
+                let object = row.objectValue ?? WireObject()
+                return WireValue.object(WireObject([
                     ("period", object["bucket"] ?? .null),
                     ("income", object["income"] ?? .null),
                     ("expenses", object["spend"] ?? .null),
@@ -712,14 +712,14 @@ enum AiToolsExpenses {
             var totalIncome = 0.0
             var totalExpenses = 0.0
             for row in shaped {
-                totalIncome += row.objectValue?["income"]?.javaScriptNumber ?? 0
-                totalExpenses += row.objectValue?["expenses"]?.javaScriptNumber ?? 0
+                totalIncome += row.objectValue?["income"]?.wireNumber ?? 0
+                totalExpenses += row.objectValue?["expenses"]?.wireNumber ?? 0
             }
 
-            return .object(JSObject([
+            return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(JSObject([
+                ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("groupBy", .string(groupBy)),

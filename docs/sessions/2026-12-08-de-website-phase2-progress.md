@@ -1,7 +1,7 @@
 ---
 title: "De-website phases 2–6 — execution state and backlog"
 type: session
-date: 2026-12-08
+date: 2026-12-09
 tags: [session, swift, native-app, de-website, adr-275, adr-276, adr-277, parity, refactor]
 description: "2026-12-08 execution state of the de-website refactor (ADR-275): phase 2 in progress on PR #563 with the migration pattern, per-service status, remaining backlog, and the verified gotchas a follow-up agent needs to continue phases 2 through 6."
 related_code:
@@ -14,7 +14,7 @@ related_code:
 
 # De-website phases 2–6 — execution state and backlog
 
-[[docs/adr/275-de-website-the-native-app|ADR-275]] defines the phases; [[docs/adr/276-native-value-primitives|ADR-276]] is phase 2's decision; [[docs/adr/277-swift-native-engines-and-vocabulary|ADR-277]] adds phase 6 and folds the JS→native renames into phase 5. This note records the execution state so work continues from the repository alone. The owner wants phases 2–6 in **one PR (#563, branch `vibe/de-website-phase2-js-runtime-920814`)**.
+[[docs/adr/275-de-website-the-native-app|ADR-275]] defines the phases; [[docs/adr/276-native-value-primitives|ADR-276]] is phase 2's decision; [[docs/adr/277-swift-native-engines-and-vocabulary|ADR-277]] adds phase 6 and folds the JS→native renames into phase 5. This note records the execution state so work continues from the repository alone. Phase 2 merged as #563. Phases 3–6 run on **one PR (#564, branch `vibe/de-website-phases3-6-667963`)**, with an owner review after each phase's green CI.
 
 ## The migration pattern (established in phase 2)
 
@@ -33,6 +33,104 @@ Remaining under phase 2:
 2. `Nullable` stays only in `Generated/OpenAPIModels.swift` (PATCH explicit-null wire edge) — documented, not deleted.
 3. The lint ratchet was swept (`--update-baseline`, only lowers); no count changed.
 
+## Phase 3 status (PR #564)
+
+Done:
+- **Streams.** The client has no stream transport. Both stream readers (`ServerSentEvents.swift` and the `APIStreamTransport`/`streamTransport` seam) are deleted.
+  - **AI chat.** `AiChatService.Event` is a typed enum. `BackendAIChatTurns` yields `AsyncThrowingStream<AIChatEvent, any Error>`, and `AIChatStreamReader` reads it with the stall watchdog unchanged.
+  - **Bank import.** `ImportUploadsArea.StreamEvent` is typed, and the route's SSE text is built from it (`wireFrame`).
+- **Uploads.** `MultipartFormData.swift` is deleted. Each upload passes the typed file and setup through a native service: bank, custom, payee and category imports, attachments, onboarding (`BackendOnboardingService`), research documents (`BackendAIResearchDocumentUploads`), and the portfolio probe and run (`BackendPortfolioImportUploads`). `MultipartParts` and the SSE writer stay route-side as the corpus codec.
+- **Read-only client wrappers.** APIClient no longer conforms to the chat, investigation, portfolio-import, import, import/export, attachment or onboarding protocols. The reads go through thin `*ClientService` wrappers over the generated client. The print shells use `NativePrintInertServices`.
+- **Printer.** `NativeReportHTMLPrinter` is **not ported**. The corpus has no report PDF, and WebKit/PDFKit output is not byte-reproducible (it embeds the creation date, font subsets and producer). So "byte-for-byte against the corpus" cannot be verified. The printer stays as is (WebKit, JavaScript off); porting it needs a frozen-PDF fixture strategy that the owner decides.
+
+Behaviour notes:
+- A typed upload passes the real UTF-8 file name.
+- Native services bypass the `NativeDataSession` admission fence, as the phase 1–2 services do.
+
+Deleted tests, each covering removed client code:
+- SSE parser and JSON-stream tests.
+- `MultipartFormData` byte tests and the upload request-descriptor tests.
+- The client import-stream tests and the `NativeDataSession` stream-admission tests.
+
+The typed step mapping is covered by `BackendStreamStepTests`.
+
+## Phase 4 status (PR #564)
+
+Done:
+- **Typed destinations (ADR-278).** `Destination` holds each screen's state as typed values. `DestinationURL` is the one codec: it decodes legacy spellings and writes one canonical spelling. `NativeNavigationHistory` stores `DestinationURL.Link` entries.
+- **Shell and screens.** `NativeShellModel` exposes `destination`, `link` and `path`, and navigates with `navigate(to:)`/`replace(with:)`. Section roots are `NavigationStack` roots; ⌘[/⌘] walk the section history.
+- **Deleted.** `NativeRoute` with its query helpers and `TransactionFilters(route:)`. `NativeScreen` now lives in `Navigation/NativeScreen.swift`. The generated sidebar page enum is `NavigationRegistry.Page`, and the command palette navigates to a `Destination`.
+- **API Inspector.** The service-call log replaces it.
+
+Behaviour changes:
+- Canonical links drop unknown query parameters and default values. Tax and Portfolio-tax canonicalisation keeps only the year.
+- An overlay change (settings, report) no longer reloads the screen under it.
+- Rebalance applies a saved plan's targets only while the draft still has the default rows. This is a heuristic.
+
+Tests:
+- Screens are driven through codec-decoded link fixtures (`LinkFixtures.swift`, `DestinationLinkLiteral.swift`).
+- Assertions that unknown parameters are preserved now expect the canonical link.
+- `NativeRouteTests` is deleted; its refusal and query-parsing cases moved to `DestinationURLTests`.
+
+Remaining: rename the leftover `*Route.swift`/`*URLState.swift` files, which now hold only domain helpers.
+
+## Phase 5 status (PR #564)
+
+- **5a typed settings** (`a62054d98`): `NativeShellState` (Codable, named fields; flags as `Bool`,
+  component documents as their owners' text) persisted by `NativeShellStateStore` as
+  `raw-state.json` version 2 `{ version, settings, retainedLegacyValues }`. The owner chose the
+  v2 migration over keeping v1. `LegacyLocalStateCodec` holds the legacy names, `backupKeys` in
+  their exact order, and the v1 reader; unknown names and non-canonical flag text are retained
+  verbatim so backups round-trip byte for byte. A v1 file is rewritten as v2 on the next change; an
+  older app then refuses v2 (`unsupportedVersion`) rather than replacing it. Home, Tax, Analysis and
+  the shell notifications address settings by `NativeShellState.TextField`, not legacy key strings.
+- **5b ADR-277 renames**: `DecimalJS` → `PrecisionDecimal` (`ExactDecimal` already names the stored
+  NUMERIC decimal), `JavaScriptNumber` → `NumberText`, `JavaScriptWhitespace` → `TextWhitespace`,
+  `JavaScriptInteger` → `IntegralDouble`, `JavaScriptCase` → `UnicodeCase`, `CalendarDays.utc` →
+  `carriedEpochMilliseconds`.
+- **5c corpus codecs**: `JSValue`/`JSObject` → `WireValue`/`WireObject`, `JavaScriptJSON` →
+  `WireJSON`, `Zod*` → `ValidationSchema`/`ValidationIssue`/`ValidationCheck`/`ValidationPayload`/
+  `ValidationFailure`; `javaScript*`/`js*` members renamed after their contract behaviour.
+  `WireJSON` still runs in JavaScriptCore (malformed-filter message text), so phase 6 must port it too.
+- **5d**: `AccountsRoutes` → `AccountsHub`, `CategoriesRoutes` → `CategoriesScreen`,
+  `RecipientsRoutes` → `RecipientsScreen`, `TransactionsRoutes` → `TransactionsScreen`,
+  `TaxYearRoute` → `TaxYearSelection`, `RebalanceURLState`/`RebalanceURLDraft` →
+  `RebalanceDrafts`/`RebalanceDraft`; files follow.
+- **5e vocabulary**: toast types → notice types (`ActionNotice`, `NoticeBanner`, `NoticeSurface`, …);
+  `ScreenNotice.titleSuffix` replaces the `__titleSuffix` variable; comments speak of screens,
+  notices and freshness. Localization keys (`*.toast.*`, `*Page.*`) are a shared contract and stay.
+  `shell:route-changed` had no remaining Swift reference.
+- **Lint ratchet lowered (owner request)**: the baseline now holds the exact current counts
+  (string-literal-compare 714→649, switch-default 378→371, public-sendable 413→412).
+  `--update-baseline` used to lower per file only, so hits in renamed files lost their budget and
+  the lowered baseline failed. It now takes the exact current per-file counts for any rule within
+  its total, and still only lowers a rule that is over it, so no total rises.
+
+## Phase 6 status (PR #564)
+
+- **Regex**: `HTTP/JavaScriptRegExp.swift` is deleted. `Areas/RecipientPatternRegex.swift` parses
+  the JavaScript dialect (non-Unicode mode with Annex B) in two passes, as the engine does: the first
+  counts groups and names, the second reads `\N` and `\k<…>` against them. It throws Bun's
+  messages (the nine recorded in the recipients corpora and the rest of the engine's list). It writes
+  Swift syntax: every non-alphanumeric literal as `\x{…}`, JavaScript's own sets for `.`, `\d`,
+  `\w` and `\s`, `\A`/`\z` for `^`/`$`, backreferences as `\g{N}`, and lookaheads wrapped so a
+  quantifier can follow them. Patterns match by Unicode scalar with simple ASCII word boundaries.
+  Swift's engine rejects lookbehind; such a pattern answers
+  `Invalid regular expression: not supported by the regex engine`.
+- **No engine left**: `WireJSON` reproduces the JSON parser's error names (lexer error first,
+  `Unable to parse JSON string` for trailing tokens). `WireDate` decides `new Date` validity.
+  The `javascript-engine` lint rule bans `import JavaScriptCore` and `JSContext`.
+- **Review** ([[docs/adr/279-recipient-pattern-review-table|ADR-279]], owner's choice): migration
+  `0004_recipient_pattern_reviews` (side table plus a `.down.sql`). It was applied only to the
+  in-memory codegen database and the recorder's scratch files, never to user data.
+  `RecipientPatternReview.run` runs when `BackendDatabase` opens a session. The probe set is
+  `import_staging_rows.recipient_raw` per `matched_pattern_id`. The migration fixtures were
+  re-recorded with `bun scripts/native-migration-fixtures.ts` (`ts-v3` → `ts-v4`). The pattern list
+  carries `needs_review: true` only on flagged rows, and the rule builder shows a badge.
+- **Verification without a Swift toolchain**: the generators (164), native lint, typecheck,
+  `validate-locales`, and node `tests/database` + dbEditor (3,994) pass locally. The Swift build and
+  tests run only in CI.
+
 ## Phases 3–6 (same PR, after phase 2's backlog is empty)
 
 Per ADR-275 decisions 3–5 and ADR-277:
@@ -43,7 +141,7 @@ Per ADR-275 decisions 3–5 and ADR-277:
 
 ## Verified gotchas
 
-- `JSObject` is `[String: JSValue]`; crossing to the envelope uses `.envelopeValue`. `JSValue` has no `decode` (only `JSONValue`/`TaxValue`); `BelgianTaxArea`/`AnalysisExecutionArea` return `JSValue`, most areas `JSONValue` or `HandlerResult`.
+- `WireObject` (was `JSObject`) is `[String: WireValue]`; crossing to the envelope uses `.envelopeValue`. `JSValue` has no `decode` (only `JSONValue`/`TaxValue`); `BelgianTaxArea`/`AnalysisExecutionArea` return `JSValue`, most areas `JSONValue` or `HandlerResult`.
 - Backend internal shadows (e.g. `enum PortfolioTaxDashboard` shadows Core's public struct — qualify `VisionNativeCore.`).
 - `JSObject`-based area functions are also used by tests (`AstraReportBackendTests`) — keep them as adapters; don't change signatures.
 - `TransactionsArea.ymd` has a typed `String` overload next to the `JSValue?` one; schema field order matters (`AccountsArea.Fields` keeps the wire schema's column order).

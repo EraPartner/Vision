@@ -33,7 +33,7 @@ extension AggregationsArea {
     /// non-finite drop out, and an empty result falls back to the default bands.
     static func percentiles(_ request: InProcessRequest, _ name: String) -> [Double] {
         let values = queryValues(request, name)
-        let parsed = values.compactMap { JavaScriptNumber.fromString($0) }.filter { $0.isFinite }
+        let parsed = values.compactMap { NumberText.fromString($0) }.filter { $0.isFinite }
         return parsed.isEmpty ? [10, 50, 90] : parsed
     }
 
@@ -62,7 +62,7 @@ extension AggregationsArea {
     /// `clampedIntQuery` (`parseIntClamped`): a missing or unparseable value falls back, a
     /// parsed one is clamped to `[1, max]`.
     static func clampedInt(_ request: InProcessRequest, _ name: String, max: Double, fallback: Double) -> Int {
-        JavaScriptInteger.clamped(request.query(name), max: max, fallback: fallback).intValue
+        IntegralDouble.clamped(request.query(name), max: max, fallback: fallback).intValue
     }
 
     /// `parseAggregationDateRange` (`lib/aggregationDateRange.ts`): the retired `start`/`end`
@@ -148,15 +148,15 @@ extension AggregationsArea {
         /// `noteUnconverted`.
         mutating func note(_ currency: String?, _ count: Int = 1) {
             self.count += count
-            let code = JavaScriptWhitespace.trim((currency ?? "").uppercased())
+            let code = TextWhitespace.trim((currency ?? "").uppercased())
             currencies.insert(code.isEmpty ? "EUR" : code)
         }
 
         /// `unconvertedFields`: the additive `unconverted_count` and sorted
         /// `unconverted_currencies` response fields.
-        func fields(_ object: inout JSObject) {
+        func fields(_ object: inout WireObject) {
             object["unconverted_count"] = .int(count)
-            object["unconverted_currencies"] = .array(currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(JSValue.string))
+            object["unconverted_currencies"] = .array(currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
         }
     }
 
@@ -212,6 +212,6 @@ extension AggregationsArea {
 
     /// `roundMoney(value)`: the cents rounding of `lib/money.ts`, from a double.
     static func roundMoney(_ value: Double) throws -> Double {
-        DecimalMoney.roundMoney(try DecimalJS(value))
+        DecimalMoney.roundMoney(try PrecisionDecimal(value))
     }
 }

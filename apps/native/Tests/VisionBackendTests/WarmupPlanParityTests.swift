@@ -15,26 +15,26 @@ import Testing
 
     private struct UnknownOperation: Error { let name: String }
 
-    private static func object(_ entries: [(String, JSValue)]) -> JSValue {
-        .object(JSObject(entries))
+    private static func object(_ entries: [(String, WireValue)]) -> WireValue {
+        .object(WireObject(entries))
     }
 
     /// One recorded operation, answered by the Swift counterpart of the TypeScript rule.
-    static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) throws -> WireValue {
         let name = op.first?.stringValue ?? ""
-        func at(_ index: Int) -> JSValue? { op.count > index && op[index] != .null ? op[index] : nil }
-        func input(_ index: Int) -> JSValue { at(index) ?? .null }
+        func at(_ index: Int) -> WireValue? { op.count > index && op[index] != .null ? op[index] : nil }
+        func input(_ index: Int) -> WireValue { at(index) ?? .null }
         let online = at(1) == .bool(true)
-        let policy = at(2)?.objectValue ?? JSObject()
+        let policy = at(2)?.objectValue ?? WireObject()
         switch name {
         case "liveConfig":
-            return .bool(Warmup.hasLivePriceRefreshConfig(input(1).objectValue ?? JSObject()))
+            return .bool(Warmup.hasLivePriceRefreshConfig(input(1).objectValue ?? WireObject()))
         case "storedPrice":
             return .bool(Warmup.isValidStoredPrice(at(1)))
         case "split":
             let rows = at(1)?.arrayValue ?? []
             let split = Warmup.splitStartupPriceRefresh(rows)
-            func ids(_ rows: [JSValue?]) -> JSValue {
+            func ids(_ rows: [WireValue?]) -> WireValue {
                 .array(rows.map { row in
                     guard case .number(let id)? = row?.objectValue?["id"] else { return .null }
                     return .number(id)
@@ -42,44 +42,44 @@ import Testing
             }
             return object([("immediate", ids(split.immediate)), ("deferredKinesis", ids(split.deferredKinesis))])
         case "persist":
-            var prices = JSObject()
+            var prices = WireObject()
             for entry in at(1)?.arrayValue ?? [] {
                 guard case .array(let cells) = entry, let id = cells.first else { continue }
-                prices[SQLArguments.javaScriptText(id.javaScriptNumber)] = cells.count > 1 ? cells[1] : .null
+                prices[SQLArguments.wireText(id.wireNumber)] = cells.count > 1 ? cells[1] : .null
             }
             return .array(Warmup.selectPersistedPrices(prices).map { update in
                 object([("investmentId", .number(Double(update.investmentId))), ("price", update.price)])
             })
         case "gates":
             let gates = Warmup.startupDataGates(online, policy)
-            let sources = policy["sources"]?.objectValue ?? JSObject()
-            func jsAnd(_ left: JSValue, _ right: JSValue) -> JSValue {
+            let sources = policy["sources"]?.objectValue ?? WireObject()
+            func jsAnd(_ left: WireValue, _ right: WireValue) -> WireValue {
                 BelgianInflation.isTruthy(left) ? right : left
             }
             let rawFx = sources["exchangeRates"] ?? .null
             let rawMarket = sources["marketData"] ?? .null
-            let notManual = JSValue.bool(policy["priceRefresh"]?.stringValue != "manual")
+            let notManual = WireValue.bool(policy["priceRefresh"]?.stringValue != "manual")
             return object([
                 ("fxOnline", jsAnd(.bool(online), rawFx)),
                 ("pricesOnline", jsAnd(jsAnd(.bool(online), rawMarket), notManual)),
-                ("skipReason", gates.skipReason.map(JSValue.string) ?? .null),
+                ("skipReason", gates.skipReason.map(WireValue.string) ?? .null),
             ])
         case "fxTick":
-            return .array(Warmup.exchangeRateTickActions(online, policy).map(JSValue.string))
+            return .array(Warmup.exchangeRateTickActions(online, policy).map(WireValue.string))
         case "quoteTick":
             return .string(Warmup.quotesTickAction(online, policy))
         case "dispatch":
-            return Warmup.startupPriceDispatch(online, policy).map(JSValue.string) ?? .null
+            return Warmup.startupPriceDispatch(online, policy).map(WireValue.string) ?? .null
         case "dailyDue":
-            let dailyPolicy = at(1)?.objectValue ?? JSObject()
-            let dailySources = dailyPolicy["sources"]?.objectValue ?? JSObject()
-            let isDaily = JSValue.bool(dailyPolicy["priceRefresh"]?.stringValue == "daily")
+            let dailyPolicy = at(1)?.objectValue ?? WireObject()
+            let dailySources = dailyPolicy["sources"]?.objectValue ?? WireObject()
+            let isDaily = WireValue.bool(dailyPolicy["priceRefresh"]?.stringValue == "daily")
             return BelgianInflation.isTruthy(isDaily) ? (dailySources["marketData"] ?? .null) : isDaily
         case "gapsDue":
-            let gapsPolicy = at(1)?.objectValue ?? JSObject()
-            let gapsSources = gapsPolicy["sources"]?.objectValue ?? JSObject()
+            let gapsPolicy = at(1)?.objectValue ?? WireObject()
+            let gapsSources = gapsPolicy["sources"]?.objectValue ?? WireObject()
             let rawMarket = gapsSources["marketData"] ?? .null
-            let notManual = JSValue.bool(gapsPolicy["priceRefresh"]?.stringValue != "manual")
+            let notManual = WireValue.bool(gapsPolicy["priceRefresh"]?.stringValue != "manual")
             return BelgianInflation.isTruthy(rawMarket) ? notManual : rawMarket
         default:
             throw UnknownOperation(name: name)

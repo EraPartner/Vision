@@ -540,8 +540,8 @@ struct AnalysisInterchangeTests {
         #expect(throws: InterchangeJSON.ParseError.self) { try json("{") }
         #expect(throws: InterchangeJSON.ParseError.self) { try json("[1,]") }
         #expect(try json(#""😀""#) == .string("\u{1F600}"))
-        #expect(InterchangeJSON.array([.array([.number(1), .null]), .string("x")]).jsString() == "1,,x")
-        #expect(InterchangeJSON.object([]).jsString() == "[object Object]")
+        #expect(InterchangeJSON.array([.array([.number(1), .null]), .string("x")]).coercedText() == "1,,x")
+        #expect(InterchangeJSON.object([]).coercedText() == "[object Object]")
     }
     @Test func numberParsingFollowsJavaScriptNumber() {
         #expect(JSNumber.parse("0x10") == 16)

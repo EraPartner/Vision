@@ -10,7 +10,7 @@ enum ReportPeriod: Equatable, Sendable {
     case allTime
 
     /// The period of a request body.
-    init(_ wire: JSValue?) {
+    init(_ wire: WireValue?) {
         switch wire["kind"]?.stringValue {
         case "ytd": self = .yearToDate
         case "rolling": self = .rolling(months: wire["months"].n)
@@ -47,7 +47,7 @@ enum ReportFinancialSections {
     }
 
     /// `filterMonthsByPeriod(months, period)`.
-    static func months(_ months: JSValue?, in context: ReportContext) -> [JSValue] {
+    static func months(_ months: WireValue?, in context: ReportContext) -> [WireValue] {
         let rows = months.items
         if rows.isEmpty { return [] }
         let now = context.zone.parts(at: Self.instant(milliseconds: context.nowMs))
@@ -79,11 +79,11 @@ enum ReportFinancialSections {
         }
     }
 
-    private static func sum(_ rows: [JSValue], _ key: String) -> Double { rows.reduce(0) { $0 + $1[key].n } }
+    private static func sum(_ rows: [WireValue], _ key: String) -> Double { rows.reduce(0) { $0 + $1[key].n } }
     private static func plural(_ count: Int) -> String { count != 1 ? "s" : "" }
 
     /// `renderExecutiveSummary(data, { currency, period })`.
-    static func executiveSummary(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         guard data["monthly"].isTruthy else {
             return M.emptySection(
@@ -105,7 +105,7 @@ enum ReportFinancialSections {
             M.Card(label: "Net Position", value: F.currency(netAmount, currency), cls: F.sign(netAmount)),
             M.Card(
                 label: "Transactions", value: F.count(txCount),
-                sub: "avg \(JavaScriptNumber.text(JavaScriptNumber.round(txCount / Double(max(months.count, 1)))))/mo"),
+                sub: "avg \(NumberText.text(NumberText.round(txCount / Double(max(months.count, 1)))))/mo"),
         ])
         let averages = M.grid(
             [
@@ -157,7 +157,7 @@ enum ReportFinancialSections {
             func difference(_ value: Double, isCount: Bool = false) -> String {
                 if value == 0 { return "<span class=\"badge badge-neutral\">—</span>" }
                 let sign = value > 0 ? "+" : ""
-                let formatted = isCount ? "\(sign)\(JavaScriptNumber.text(value))" : "\(sign)\(F.currency(value, currency))"
+                let formatted = isCount ? "\(sign)\(NumberText.text(value))" : "\(sign)\(F.currency(value, currency))"
                 let percent = isCount && txCount != 0 ? " (\(F.percent(value / txCount * 100, raw: true)))" : ""
                 return "<span class=\"badge \(value > 0 ? "badge-pos" : "badge-neg")\">\(escape(formatted + percent))</span>"
             }
@@ -213,7 +213,7 @@ enum ReportFinancialSections {
     }
 
     /// `renderCashflowTrend(data, { currency, period })`.
-    static func cashflowTrend(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func cashflowTrend(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         guard data["monthly"].isTruthy else {
             return M.emptySection(
@@ -261,12 +261,12 @@ enum ReportFinancialSections {
 """, pageBreak: true)
     }
 
-    private static func byAbsoluteTotal(_ rows: [JSValue]) -> [JSValue] {
+    private static func byAbsoluteTotal(_ rows: [WireValue]) -> [WireValue] {
         F.sorted(rows) { a, b in abs(b["total"].n) - abs(a["total"].n) }
     }
 
     /// `renderCategoryBreakdown(data, { currency })`.
-    static func categoryBreakdown(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func categoryBreakdown(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let categories = data["categories"]["categories"].items
         let excluded = data["exclusions"]["categoryIds"].items
@@ -278,7 +278,7 @@ enum ReportFinancialSections {
         }
         let sorted = byAbsoluteTotal(categories)
         let filtered = hasExclusions ? byAbsoluteTotal(data["filteredCategories"]["categories"].items) : nil
-        func bars(_ rows: [JSValue]) -> [M.Bar] {
+        func bars(_ rows: [WireValue]) -> [M.Bar] {
             rows.prefix(10).map { M.Bar(label: $0["name"].s, value: abs($0["total"].n), formatted: F.currency(abs($0["total"].n), currency)) }
         }
         func noun(_ count: Int) -> String { count == 1 ? "y" : "ies" }
@@ -336,7 +336,7 @@ enum ReportFinancialSections {
     }
 
     /// `renderTopRecipients(data, { currency })`.
-    static func topRecipients(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func topRecipients(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let merchants = data["recipients"]["topMerchants"].items
         let excluded = data["exclusions"]["recipientIds"].items
@@ -348,7 +348,7 @@ enum ReportFinancialSections {
                 pageBreak: true)
         }
         let filtered = hasExclusions ? data["filteredRecipients"]["topMerchants"].items : nil
-        func bars(_ rows: [JSValue]) -> [M.Bar] {
+        func bars(_ rows: [WireValue]) -> [M.Bar] {
             rows.prefix(10).map { M.Bar(label: $0["name"].s, value: $0["totalSpend"].n, formatted: F.currency($0["totalSpend"].n, currency)) }
         }
         func noun(_ count: Int) -> String { count == 1 ? "" : "s" }
@@ -441,7 +441,7 @@ enum ReportFinancialSections {
     }
 
     /// `renderBankBalances(data, { currency })`.
-    static func bankBalances(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func bankBalances(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let accounts = data["banks"]["accounts"].items
         let position = data["banks"]["total_net_position"].isNullish ? 0 : data["banks"]["total_net_position"].n
@@ -474,7 +474,7 @@ enum ReportFinancialSections {
     }
 
     /// `renderRollingAverages(data, { currency })`.
-    static func rollingAverages(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func rollingAverages(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let averages = data["averages"]
         guard averages.isTruthy else {
@@ -485,8 +485,8 @@ enum ReportFinancialSections {
         let past = averages["past_6_months"]
         let current = averages["current_month"]
         let comparison = averages["comparison"]
-        func or(_ value: JSValue?, _ fallback: Double) -> Double { value.isNullish ? fallback : value.n }
-        func text(_ value: JSValue?, _ fallback: String) -> String { value.isNullish ? fallback : value.s }
+        func or(_ value: WireValue?, _ fallback: Double) -> Double { value.isNullish ? fallback : value.n }
+        func text(_ value: WireValue?, _ fallback: String) -> String { value.isNullish ? fallback : value.s }
         let pace: Double? = comparison["pace"].isNullish ? nil : comparison["pace"].n
         let variance = or(comparison["variance"], 0)
         let projected = or(comparison["projected_monthly_total"], 0)
@@ -525,7 +525,7 @@ enum ReportFinancialSections {
       </div>
       <div class="stat-row">
         <span class="stat-label">Pace ratio</span>
-        <span class="stat-value">\(pace.map { "\(JavaScriptNumber.toFixed($0 * 100, 0))%" } ?? "—")</span>
+        <span class="stat-value">\(pace.map { "\(NumberText.toFixed($0 * 100, 0))%" } ?? "—")</span>
       </div>
       <div class="stat-row">
         <span class="stat-label">Days elapsed</span>
@@ -547,7 +547,7 @@ enum ReportFinancialSections {
     }
 
     /// `renderPlannedOutlook(data, { currency })`.
-    static func plannedOutlook(_ data: JSValue?, _ context: ReportContext) -> String {
+    static func plannedOutlook(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
         let planned = data["planned"]
         guard planned.isTruthy else {

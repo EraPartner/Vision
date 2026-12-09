@@ -236,7 +236,7 @@ public struct ExchangeRatesView: View {
         .visionCardBackground()
     }
 
-    // MARK: Toast
+    // MARK: Notice
 
     @ViewBuilder
     private var noticeView: some View {
@@ -247,7 +247,7 @@ public struct ExchangeRatesView: View {
             )
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background { ToastSurface() }
+            .background { NoticeSurface() }
             .foregroundStyle(notice.kind == .success ? theme.foreground : theme.destructive)
             .padding(.bottom, 20)
             .transition(.move(edge: .bottom).combined(with: .opacity))

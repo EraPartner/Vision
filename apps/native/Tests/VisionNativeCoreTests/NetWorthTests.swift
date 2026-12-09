@@ -8,7 +8,7 @@ struct NetWorthTests {
     @Test func dailyHistoryAndNewestFirstPagesStayIndependentAndDeduplicateDates() async throws {
         let service = NetWorthFake()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth")))
+        await model.load(currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth")))
         #expect(model.snapshots.map(\.date) == ["2025-06-01", "2025-06-02", "2025-06-03", "2025-06-04"])
         #expect(model.tableSnapshots.map(\.date) == ["2025-06-04", "2025-06-03"])
         #expect(model.hasMore)
@@ -24,7 +24,7 @@ struct NetWorthTests {
         let service = NetWorthFake()
         await service.startAtZero()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth")))
+        await model.load(currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth")))
         #expect(model.allTimeChange == 100)
         #expect(model.allTimePercent == nil)
     }
@@ -32,7 +32,7 @@ struct NetWorthTests {
         let service = NetWorthFake()
         await service.setEmptyPage()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth")))
+        await model.load(currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth")))
         #expect(model.data != nil)
         #expect(model.tableError != nil)
         #expect(model.tableSnapshots.isEmpty)
@@ -42,7 +42,7 @@ struct NetWorthTests {
         let service = NetWorthFake()
         await service.pauseEuroHistory()
         let model = NetWorthModel(service: service)
-        let route = try #require(NativeRoute("/portfolio/net-worth"))
+        let route = try #require(DestinationURL.Link(raw: "/portfolio/net-worth"))
         let old = Task { await model.load(currency: "EUR", pageSize: 2, route: route) }
         await service.waitForPause()
         await model.load(currency: "USD", pageSize: 2, route: route)
@@ -60,15 +60,15 @@ struct NetWorthTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
         #expect(NetWorthPeriod.month.filter(rows, calendar: calendar).map(\.date) == ["2025-04-01", "2025-05-01"])
-        #expect(NetWorthPeriod(route: try #require(NativeRoute("/portfolio/net-worth?period=invalid"))) == .year)
+        #expect(NetWorthPeriod(route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth?period=invalid"))) == .year)
         let service = NetWorthFake()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth")))
+        await model.load(currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth")))
         let before = await service.calls.count
         model.selection = "2025-06-01"
         model.rangeStart = "2025-06-02"
         await model.load(
-            currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth?period=all")))
+            currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth?period=all")))
         #expect(model.period == .all)
         #expect(model.selection == nil && model.rangeStart == nil)
         #expect(await service.calls.count == before)
@@ -108,7 +108,7 @@ struct NetWorthTests {
     @Test func theDisplayedBreakdownTotalIsTheServerSum() async throws {
         let service = NetWorthFake()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth")))
+        await model.load(currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth")))
         #expect(model.accountRows?.count == 1)
         #expect(model.accountsTotal == 10)
         #expect(await service.byAccountCurrencies == ["EUR"])
@@ -117,7 +117,7 @@ struct NetWorthTests {
         let service = NetWorthFake()
         await service.failBreakdown()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: try #require(NativeRoute("/portfolio/net-worth")))
+        await model.load(currency: "EUR", pageSize: 2, route: try #require(DestinationURL.Link(raw: "/portfolio/net-worth")))
         #expect(model.data?.current.netWorth == 100)
         #expect(model.accountRows == nil)
         #expect(model.accountsError != nil)
@@ -126,7 +126,7 @@ struct NetWorthTests {
     @Test func priceRefreshHonorsOfflineAndRefreshesAllCurrentSurfaces() async throws {
         let service = NetWorthFake()
         let model = NetWorthModel(service: service, now: { Date(timeIntervalSince1970: 1_760_000_000) })
-        let route = try #require(NativeRoute("/portfolio/net-worth"))
+        let route = try #require(DestinationURL.Link(raw: "/portfolio/net-worth"))
         await model.load(currency: "EUR", pageSize: 2, route: route)
         #expect(model.priceFreshness == "2025-01-01T00:00:00Z")
         #expect(model.stalePriceCount == 1)
@@ -152,7 +152,7 @@ struct NativeNetWorthPrintTests {
     @Test func captureAndInertFormattingPerformNoQueriesOrPriceWritesAndRetainCurrentControls() async throws {
         let service = NetWorthFake()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: NativeRoute("/portfolio/net-worth?period=all")!)
+        await model.load(currency: "EUR", pageSize: 2, route: DestinationURL.Link(raw: "/portfolio/net-worth?period=all")!)
         model.selection = "2025-06-03"
         model.rangeStart = "2025-06-01"
         model.tableQuery.setFilter("date", to: "06-03")
@@ -178,11 +178,11 @@ struct NativeNetWorthPrintTests {
     @Test func acceptedSnapshotSurvivesLaterCurrencyPeriodTableAndSelectionChanges() async throws {
         let service = NetWorthFake()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: NativeRoute("/portfolio/net-worth?period=all")!)
+        await model.load(currency: "EUR", pageSize: 2, route: DestinationURL.Link(raw: "/portfolio/net-worth?period=all")!)
         model.selection = "2025-06-03"
         let captured = try NativeNetWorthPrintSnapshot.capture(
             model: model, settings: .defaults, strings: strings, theme: theme)
-        await model.load(currency: "USD", pageSize: 2, route: NativeRoute("/portfolio/net-worth?period=1m")!)
+        await model.load(currency: "USD", pageSize: 2, route: DestinationURL.Link(raw: "/portfolio/net-worth?period=1m")!)
         model.tableQuery.search = "No matching rows"
         model.selection = nil
         #expect(captured.data.current.netWorth == 100 && captured.currency == "EUR")
@@ -199,7 +199,7 @@ struct NativeNetWorthPrintTests {
             try NativeNetWorthPrintSnapshot.capture(model: model, settings: .defaults, strings: strings, theme: theme)
         }
         #expect(await service.calls.isEmpty)
-        await model.load(currency: "EUR", pageSize: 2, route: NativeRoute("/portfolio/net-worth")!)
+        await model.load(currency: "EUR", pageSize: 2, route: DestinationURL.Link(raw: "/portfolio/net-worth")!)
         let calls = await service.calls.count
         let usd = NativeAppSettings(defaultCurrency: "USD")
         #expect(throws: APIError.self) {
@@ -213,7 +213,7 @@ struct NativeNetWorthPrintTests {
         await service.setEmptyPage()
         await service.failBreakdown()
         let model = NetWorthModel(service: service)
-        await model.load(currency: "EUR", pageSize: 2, route: NativeRoute("/portfolio/net-worth")!)
+        await model.load(currency: "EUR", pageSize: 2, route: DestinationURL.Link(raw: "/portfolio/net-worth")!)
         let captured = try NativeNetWorthPrintSnapshot.capture(
             model: model, settings: .defaults, strings: strings, theme: theme)
         #expect(captured.accounts == nil && captured.accountsError != nil)

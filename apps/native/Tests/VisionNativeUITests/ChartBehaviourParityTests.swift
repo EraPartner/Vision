@@ -43,7 +43,7 @@ struct ChartBehaviourParityTests {
     @Test func pageEntranceSettlesUnderReduceMotion() {
         #expect(PageEntrance.settleAnimation(reduceMotion: true) == nil)
         #expect(PageEntrance.settleAnimation(reduceMotion: false) != nil)
-        // onAppear always sets `entered`; with it set, the page shows whatever the preference.
+        // onAppear always sets `entered`; with it set, the screen shows whatever the preference.
         #expect(PageEntrance.shown(entered: true, reduceMotion: false))
         #expect(!PageEntrance.shown(entered: false, reduceMotion: false))
     }

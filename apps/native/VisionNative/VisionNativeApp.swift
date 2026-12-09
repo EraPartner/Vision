@@ -108,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
-    /// Finder's CSV files go to the import card; a share link (`NativeDeepLink`) opens its route.
+    /// Finder's CSV files go to the import card; a share link (`DestinationURL`) opens its destination.
     func application(_ application: NSApplication, open urls: [URL]) {
         shell.openFiles(urls.filter(\.isFileURL))
         for url in urls where !url.isFileURL {

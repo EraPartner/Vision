@@ -21,7 +21,7 @@ enum PortfolioProjection {
 
     struct Holding: Equatable, Sendable {
         /// The holding's identity, as the summary gives it (a number or a text).
-        let id: JSValue
+        let id: WireValue
         let symbol: String?
         let assetClass: String?
         let currentValue: Double
@@ -64,9 +64,9 @@ enum PortfolioProjection {
 
     /// What the research providers answered for one symbol; nil where a provider had nothing.
     struct ProviderData: Equatable, Sendable {
-        var quote: JSObject?
-        var analyst: JSObject?
-        var fundamentals: JSObject?
+        var quote: WireObject?
+        var analyst: WireObject?
+        var fundamentals: WireObject?
     }
 
     struct ScheduleError: Error, Equatable {
@@ -128,16 +128,16 @@ enum PortfolioProjection {
 
     // MARK: The projection
 
-    private static func round2(_ value: Double) -> Double { JavaScriptNumber.round(value * 100) / 100 }
-    private static func round4(_ value: Double) -> Double { JavaScriptNumber.round(value * 10000) / 10000 }
+    private static func round2(_ value: Double) -> Double { NumberText.round(value * 100) / 100 }
+    private static func round4(_ value: Double) -> Double { NumberText.round(value * 10000) / 10000 }
 
     private static func clampInteger(_ value: Double?, _ lower: Double, _ upper: Double, _ fallback: Double) -> Double {
         guard let value, value.isFinite else { return fallback }
-        return min(upper, max(lower, JavaScriptNumber.round(value)))
+        return min(upper, max(lower, NumberText.round(value)))
     }
 
-    private static func number(_ object: JSObject?, _ key: String) -> Double {
-        object?[key]?.javaScriptNumber ?? .nan
+    private static func number(_ object: WireObject?, _ key: String) -> Double {
+        object?[key]?.wireNumber ?? .nan
     }
 
     private struct Forward {
@@ -149,7 +149,7 @@ enum PortfolioProjection {
 
     private static func forward(_ holding: Holding, _ providers: (String) -> ProviderData) -> Forward? {
         guard let symbol = holding.symbol, !symbol.isEmpty,
-            forwardEligible.contains(JavaScriptCase.lowercased(holding.assetClass ?? ""))
+            forwardEligible.contains(UnicodeCase.lowercased(holding.assetClass ?? ""))
         else { return nil }
         let data = providers(symbol)
         let price = number(data.quote, "price")
@@ -176,17 +176,17 @@ enum PortfolioProjection {
         return sum
     }
 
-    private static func mapKey(_ id: JSValue) -> String {
+    private static func mapKey(_ id: WireValue) -> String {
         if case .string(let text) = id { return "s:" + text }
-        return "v:" + id.javaScriptString
+        return "v:" + id.wireString
     }
 
     /// `runPortfolioForecast(input, deps)`, as the JSON the route answers with.
     static func run(
         _ input: Input, summary: Summary, snapshots: [Snapshot], today: String,
         providers: (String) -> ProviderData = { _ in ProviderData() }
-    ) throws -> JSObject {
-        let currency = JavaScriptCase.uppercased(input.currency.flatMap { $0.isEmpty ? nil : $0 } ?? "EUR")
+    ) throws -> WireObject {
+        let currency = UnicodeCase.uppercased(input.currency.flatMap { $0.isEmpty ? nil : $0 } ?? "EUR")
         let horizonMonths = clampInteger(input.horizonMonths, 1, maximumHorizonMonths, 120)
         let horizon = Int(horizonMonths)
         let monthlyContribution =
@@ -215,14 +215,14 @@ enum PortfolioProjection {
         let goalMonth: Double? =
             targetValue != nil && input.goalMonth != nil
             ? clampInteger(input.goalMonth, 1, horizonMonths, horizonMonths) : nil
-        let text = JavaScriptNumber.text
+        let text = NumberText.text
         let seed =
             input.seed.flatMap { $0.isEmpty ? nil : $0 }
             ?? "pf:\(currency):\(text(horizonMonths)):\(text(paths)):\(method):\(text(forwardBlend)):\(text(monthlyContribution))"
             + (hasScheduleOverride ? ":" + contributions.map(text).joined(separator: ",") : "")
 
         let startValue = summary.totalPortfolioValue.isNaN ? 0 : summary.totalPortfolioValue
-        guard startValue > 0 else { return JSObject([("available", .bool(false)), ("reason", .string("no_holdings"))]) }
+        guard startValue > 0 else { return WireObject([("available", .bool(false)), ("reason", .string("no_holdings"))]) }
         let remaining = summary.remainingCostBasis
         let startInvested =
             remaining.isFinite && remaining > 0
@@ -231,7 +231,7 @@ enum PortfolioProjection {
         let (logReturns, flowArtifactDays) = flowAdjustedLogReturns(
             snapshots.map(\.value), invested: snapshots.map(\.invested))
         if logReturns.count < 2 {
-            return JSObject([
+            return WireObject([
                 ("available", .bool(false)), ("reason", .string("insufficient_history")),
                 ("historyDays", .number(Double(logReturns.count))),
             ])
@@ -292,14 +292,14 @@ enum PortfolioProjection {
         }
 
         let quantile = ForecastCalendar.quantile
-        func percentiles(_ sorted: [Double]) -> [(String, JSValue)] {
+        func percentiles(_ sorted: [Double]) -> [(String, WireValue)] {
             [("p10", 10.0), ("p25", 25), ("p50", 50), ("p75", 75), ("p90", 90)].map {
                 ($0.0, ForecastJSON.number(round2(quantile(sorted, $0.1))))
             }
         }
-        let points = try monthValues.enumerated().map { h, values -> JSValue in
+        let points = try monthValues.enumerated().map { h, values -> WireValue in
             .object(
-                JSObject(
+                WireObject(
                     [
                         ("monthIndex", .number(Double(h + 1))),
                         ("date", .string(try CalendarDays.firstOfMonth(today, monthOffset: h + 1))),
@@ -312,7 +312,7 @@ enum PortfolioProjection {
         let goalValues = goalMonth.map { monthValues[Int($0) - 1] } ?? finals
         let probabilityTarget = targetValue.map { target in Double(goalValues.filter { $0 >= target }.count) / paths }
 
-        var out = JSObject([
+        var out = WireObject([
             ("available", .bool(true)), ("currency", .string(currency)), ("method", .string(method)),
             ("horizonMonths", .number(horizonMonths)), ("paths", .number(paths)), ("seed", .string(seed)),
             ("historyDays", .number(Double(logReturns.count))), ("flowArtifactDays", .number(Double(flowArtifactDays))),
@@ -332,7 +332,7 @@ enum PortfolioProjection {
                 "forwardHoldings",
                 .array(
                     forwardHoldings.map { holding in
-                        var entry = JSObject([
+                        var entry = WireObject([
                             ("symbol", .string(holding.symbol)),
                             ("expectedAnnual", ForecastJSON.number(round4(holding.expectedAnnual))),
                             ("growth", ForecastJSON.number(round4(holding.growth))),
@@ -343,7 +343,7 @@ enum PortfolioProjection {
             ),
             (
                 "projected",
-                .object(JSObject([("mean", ForecastJSON.number(round2(mean(finals))))] + percentiles(finals.sorted())))
+                .object(WireObject([("mean", ForecastJSON.number(round2(mean(finals))))] + percentiles(finals.sorted())))
             ),
             ("probBelowInvested", ForecastJSON.number(round4(probabilityBelowInvested))),
         ])

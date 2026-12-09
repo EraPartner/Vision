@@ -33,7 +33,7 @@ enum AiResearchDocuments {
             section = try row.optionalText("section")
             content = try row.text("content")
             if let text = try row.optionalText("embedding_json"),
-                let embedding = JSValue.parse(text)?.objectValue
+                let embedding = WireValue.parse(text)?.objectValue
             {
                 embeddingModel = embedding["model"]?.stringValue
                 embeddingVector = (embedding["vector"]?.arrayValue ?? []).compactMap {
@@ -104,8 +104,8 @@ enum AiResearchDocuments {
     /// `cite`: one passage as a research document citation.
     static func cite(
         _ passage: Passage, score: Double, retrieval: String
-    ) -> JSValue {
-        .object(JSObject([
+    ) -> WireValue {
+        .object(WireObject([
             ("id", .string("document:\(passage.documentId):v\(passage.version):p\(passage.ordinal)")),
             ("kind", .string("document")),
             ("title", .string(passage.title)),
@@ -115,8 +115,8 @@ enum AiResearchDocuments {
             ("documentHash", .string(passage.documentHash)),
             ("passageId", .string(passage.id)),
             ("passageOrdinal", .int(passage.ordinal)),
-            ("pageNumber", passage.pageNumber.map { JSValue.int($0) } ?? .null),
-            ("section", passage.section.map(JSValue.string) ?? .null),
+            ("pageNumber", passage.pageNumber.map { WireValue.int($0) } ?? .null),
+            ("section", passage.section.map(WireValue.string) ?? .null),
             ("text", .string(passage.content)),
             ("score", .number(score)),
             ("retrieval", .string(retrieval)),
@@ -128,8 +128,8 @@ enum AiResearchDocuments {
     /// better score kept, the retrieval mode recorded.
     static func search(
         _ database: BackendDatabase, stack: AiChatStack, query: String, mode: String, limit: Int
-    ) async throws -> (passages: [JSValue], meta: JSValue) {
-        let normalized = JavaScriptWhitespace.trim(query)
+    ) async throws -> (passages: [WireValue], meta: WireValue) {
+        let normalized = TextWhitespace.trim(query)
         guard !normalized.isEmpty else {
             throw OllamaError("Search query is required", code: "INVALID_INPUT")
         }
@@ -141,7 +141,7 @@ enum AiResearchDocuments {
 
         // A Map in the TypeScript: insertion order is the stable sort's tie order.
         var order: [String] = []
-        var merged: [String: JSValue] = [:]
+        var merged: [String: WireValue] = [:]
         var scores: [String: Double] = [:]
         if mode != "semantic" {
             let keyword = try await database.run { session in
@@ -192,7 +192,7 @@ enum AiResearchDocuments {
             return left != right ? left > right : a.offset < b.offset
         }
         let passages = ranked.prefix(boundedLimit).compactMap { merged[$0.element] }
-        let meta = JSValue.object(JSObject([
+        let meta = WireValue.object(WireObject([
             ("mode", .string(mode)),
             ("semanticStatus", .string(semanticStatus)),
             ("partial", .bool(mode != "keyword" && semanticStatus != "available")),

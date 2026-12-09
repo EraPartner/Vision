@@ -5,25 +5,29 @@ import Testing
 
 @MainActor @Suite("Native Market Lookup scopes, mappings, and writes")
 struct ResearchMarketLookupTests {
-    @Test func routeKeepsRawHoldingIdentifierAndUnrelatedQueryWhileSelectingRangesAndSymbols() {
-        let state = ResearchMarketLookupState(
-            route: .init(
-                path: "/research/market",
-                query: [
-                    .init(name: "symbol", value: " synth "), .init(name: "investmentId", value: "02"),
-                    .init(name: "range", value: "bogus"), .init(name: "tab", value: "bogus"),
-                    .init(name: "future", value: "keep"),
-                ]))
+    @Test func linkKeepsRawHoldingIdentifierWhileSelectingRangesAndSymbols() throws {
+        let route = DestinationURL.Link(
+            path: "/research/market",
+            query: [
+                .init(name: "symbol", value: " synth "), .init(name: "investmentId", value: "02"),
+                .init(name: "range", value: "bogus"), .init(name: "tab", value: "bogus"),
+                .init(name: "future", value: "keep"),
+            ])
+        guard case .researchMarketLookup(let lookup) = route.destination else { Issue.record("not Lookup"); return }
+        let state = ResearchMarketLookupState(lookup)
+        func link(_ next: Destination.MarketLookup) -> DestinationURL.Link { .init(.researchMarketLookup(next)) }
         #expect(state.symbol == "SYNTH")
         #expect(state.mappingInvestmentId == 2)
         #expect(state.rawInvestmentId == "02")
         #expect(state.range.range == "1mo")
         #expect(state.tab == .fundamentals)
-        #expect(state.selectingTab(.fundamentals).value("tab") == "fundamentals")
-        #expect(state.selectingTab(.fundamentals).value("future") == "keep")
-        #expect(state.selecting("OTHER").value("future") == "keep")
-        #expect(state.selecting("OTHER").value("investmentId") == nil)
-        #expect(state.selectingRange("1mo").value("range") == nil)
+        // The canonical link writes no default values and drops unknown parameters (ADR-278).
+        #expect(link(state.selectingTab(.fundamentals)).value("tab") == nil)
+        #expect(link(state.selectingTab(.fundamentals)).value("future") == nil)
+        #expect(link(state.selecting("OTHER")).value("symbol") == "OTHER")
+        #expect(link(state.selecting("OTHER")).value("investmentId") == nil)
+        #expect(link(state.selectingRange("1mo")).value("range") == nil)
+        #expect(link(state.lookup).value("investmentId") == "02")
         #expect(ResearchMarketLookupState.historyDays("3mo") == 91)
         #expect(ResearchMarketLookupState.historyDays("max") == 0)
     }
@@ -33,7 +37,7 @@ struct ResearchMarketLookupTests {
         let model = ResearchMarketLookupModel(
             service: lookupClient(transport), now: { Date(timeIntervalSince1970: 1_800_000_000) })
         let load = Task {
-            await model.load(route: NativeRoute("/research/market?symbol=SYNTH&investmentId=2&range=3mo")!)
+            await model.load(route: DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2&range=3mo")!)
         }
         await transport.waitForPause()
         #expect(model.isResolvingProvider)
@@ -55,7 +59,7 @@ struct ResearchMarketLookupTests {
         let transport = LookupTransport()
         await transport.pause("research-presentation")
         let model = ResearchMarketLookupModel(service: lookupClient(transport))
-        let route = NativeRoute("/research/market?symbol=SYNTH&investmentId=2")!
+        let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2")!
         let first = Task { await model.load(route: route) }
         await transport.waitForPause()
         model.configure(settings: .init(defaultCurrency: "USD"))
@@ -169,7 +173,7 @@ struct ResearchMarketLookupTests {
     @Test func yahooPriceChartAndBothDirtyFormsSurviveDefaultCurrencyChange() async throws {
         let transport = LookupTransport()
         let model = ResearchMarketLookupModel(service: lookupClient(transport))
-        let route = NativeRoute("/research/market?symbol=SYNTH")!
+        let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH")!
         model.configure(settings: .init(numberFormat: .us))
         await model.load(route: route)
         let initialChart = model.chart

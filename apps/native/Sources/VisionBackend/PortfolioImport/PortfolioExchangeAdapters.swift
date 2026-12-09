@@ -40,7 +40,7 @@ enum NexoStatement {
 
     /// `assetCode(value)`: two to ten capitals or digits, else empty.
     private static func assetCode(_ value: String?) -> String {
-        let code = JavaScriptCase.uppercased(PortfolioAdapters.clean(value))
+        let code = UnicodeCase.uppercased(PortfolioAdapters.clean(value))
         let all = Text.units(code)
         let fits = (2...10).contains(all.count) && all.allSatisfy { Text.isDigit($0) || ($0 >= 0x41 && $0 <= 0x5A) }
         return fits ? code : ""
@@ -108,11 +108,11 @@ enum NexoStatement {
         return ImportInterop.daysFromCivil(year: year, month: month, day: day)
     }
 
-    private static let tolerance = try? DecimalJS("0.00000001")
+    private static let tolerance = try? PrecisionDecimal("0.00000001")
 
     private static func equalAmount(_ left: Double?, _ right: Double?) throws -> Bool {
         guard let left, let right, let tolerance else { return false }
-        return try DecimalJS(left).minus(try DecimalJS(right)).abs.lt(tolerance)
+        return try PrecisionDecimal(left).minus(try PrecisionDecimal(right)).abs.lt(tolerance)
     }
 
     private static func isFiatWrapper(_ record: Record) -> Bool {
@@ -196,7 +196,7 @@ enum NexoStatement {
             if deposit {
                 if let output { reconciles = try output == 0 || equalAmount(input, output) }
             } else if let input, let tolerance {
-                reconciles = !(try DecimalJS(input).minus(try DecimalJS(amount)).minus(try DecimalJS(fee)).abs.gt(tolerance))
+                reconciles = !(try PrecisionDecimal(input).minus(try PrecisionDecimal(amount)).minus(try PrecisionDecimal(fee)).abs.gt(tolerance))
             }
         }
         guard reconciles, let amount = deposit ? input : output else {
@@ -248,7 +248,7 @@ enum NexoStatement {
         row.typeRaw = buying ? "Buy" : "Sell"
         row.symbolRaw = buying ? outputCode : inputCode
         row.units = units
-        row.pricePerUnit = try DecimalJS(value).dividedBy(try DecimalJS(units)).toNumber
+        row.pricePerUnit = try PrecisionDecimal(value).dividedBy(try PrecisionDecimal(units)).toNumber
         row.amount = value
         row.fees = feeInDollars ? fee : nil
         row.currency = "USD"
@@ -289,7 +289,7 @@ enum NexoStatement {
         received.typeRaw = "Gift"
         received.symbolRaw = symbol
         received.units = units
-        received.pricePerUnit = try DecimalJS(value).dividedBy(try DecimalJS(units)).toNumber
+        received.pricePerUnit = try PrecisionDecimal(value).dividedBy(try PrecisionDecimal(units)).toNumber
         received.amount = value
         received.currency = "USD"
         received.note = "Nexo interest units"
@@ -314,7 +314,7 @@ enum NexoStatement {
             row.note =
                 "Nexo internal asset transfer in; original acquisition basis is carried from the configured origin"
             row.assetTransfer = .init(
-                direction: .incoming, basisStatus: .carried, feeUnits: "0", receivedUnits: JavaScriptNumber.text(units))
+                direction: .incoming, basisStatus: .carried, feeUnits: "0", receivedUnits: NumberText.text(units))
             return row
         }
         row.typeRaw = "Gift"
@@ -345,7 +345,7 @@ enum NexoStatement {
         guard let gross = try magnitude(record, "Input Amount"), let received = try magnitude(record, "Output Amount"),
             let fee = feeAmount(record), !symbol.isEmpty, Text.same(symbol, assetCode(record, "Output Currency")),
             gross != 0, received != 0, !(fee > 0 && !Text.same(assetCode(record, "Fee Currency"), symbol)),
-            try DecimalJS(gross).eq(try DecimalJS(received).plus(try DecimalJS(fee)))
+            try PrecisionDecimal(gross).eq(try PrecisionDecimal(received).plus(try PrecisionDecimal(fee)))
         else { return try unsupported(record, "Nexo asset withdrawal has unresolved units or fee currency") }
         var row = base(record)
         row.typeRaw = "AssetTransfer"
@@ -356,8 +356,8 @@ enum NexoStatement {
         row.taxes = 0
         row.note = "Nexo internal asset transfer"
         row.assetTransfer = .init(
-            direction: .outgoing, basisStatus: .carried, feeUnits: JavaScriptNumber.text(fee),
-            receivedUnits: JavaScriptNumber.text(received))
+            direction: .outgoing, basisStatus: .carried, feeUnits: NumberText.text(fee),
+            receivedUnits: NumberText.text(received))
         return row
     }
 
@@ -442,7 +442,7 @@ enum NexoProSpotHistory {
     private static func isFiat(_ code: String) -> Bool { fiatQuotes.contains { Text.same($0, code) } }
 
     /// `/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/` read as an exact decimal.
-    private static func decimal(_ text: String) -> DecimalJS? {
+    private static func decimal(_ text: String) -> PrecisionDecimal? {
         var rest = Text.units(text)[...]
         let whole = rest.prefix(while: Text.isDigit)
         rest = rest.dropFirst(whole.count)
@@ -461,14 +461,14 @@ enum NexoProSpotHistory {
             rest = []
         }
         guard rest.isEmpty else { return nil }
-        return try? DecimalJS(text)
+        return try? PrecisionDecimal(text)
     }
 
-    private static func withinReach(_ value: DecimalJS) -> Bool {
+    private static func withinReach(_ value: PrecisionDecimal) -> Bool {
         value.isZero || Swift.abs(value.exponent + value.coefficient.digitCount) <= exponentLimit
     }
 
-    private static func representable(_ value: DecimalJS) -> Bool {
+    private static func representable(_ value: PrecisionDecimal) -> Bool {
         let number = value.toNumber
         return number.isFinite && (value.isZero || number != 0)
     }
@@ -498,7 +498,7 @@ enum NexoProSpotHistory {
 
     /// `pair(record)`: `BASE/QUOTE`, each two to twelve capitals or digits.
     private static func pair(_ record: Record) -> (base: String, quote: String)? {
-        let parts = Text.split(JavaScriptCase.uppercased(text(record, "pair")), "/")
+        let parts = Text.split(UnicodeCase.uppercased(text(record, "pair")), "/")
         func fits(_ code: String) -> Bool {
             let all = Text.units(code)
             return (2...12).contains(all.count) && all.allSatisfy { Text.isDigit($0) || ($0 >= 0x41 && $0 <= 0x5A) }
@@ -522,11 +522,11 @@ enum NexoProSpotHistory {
             row.note = reason
             return row
         }
-        func cell(_ column: String) -> DecimalJS? {
+        func cell(_ column: String) -> PrecisionDecimal? {
             let value = text(record, column)
             return value.isEmpty ? .zero : decimal(value)
         }
-        let status = JavaScriptCase.lowercased(text(record, "status"))
+        let status = UnicodeCase.lowercased(text(record, "status"))
         guard let filled = cell("filledAmount"), let fee = cell("tradingFee"), let execution = cell("executedPrice") else {
             return refused("Nexo Pro Spot order contains an invalid fill quantity, execution price, or fee")
         }
@@ -545,11 +545,11 @@ enum NexoProSpotHistory {
         {
             return refused("Nexo Pro Spot final order is missing a filled quantity, execution price, or explicit fee")
         }
-        let orderType = JavaScriptCase.lowercased(text(record, "type"))
+        let orderType = UnicodeCase.lowercased(text(record, "type"))
         guard orderTypes.contains(where: { Text.same($0, orderType) }) else {
             return refused("Nexo Pro Spot order type is unsupported")
         }
-        let side = JavaScriptCase.lowercased(text(record, "side"))
+        let side = UnicodeCase.lowercased(text(record, "side"))
         let buying = Text.same(side, "buy")
         guard buying || Text.same(side, "sell") else { return refused("Nexo Pro Spot order side must be buy or sell") }
         guard let instrument = pair(record), !Text.same(instrument.base, instrument.quote), !isFiat(instrument.base) else {
@@ -558,7 +558,7 @@ enum NexoProSpotHistory {
         guard isFiat(instrument.quote) else {
             return refused("Nexo Pro Spot crypto-quoted fills require a separate valuation and asset-leg contract")
         }
-        let feeCurrency = JavaScriptCase.uppercased(text(record, "feeCurrency"))
+        let feeCurrency = UnicodeCase.uppercased(text(record, "feeCurrency"))
         let feeInBase = Text.same(feeCurrency, instrument.base)
         if !fee.isZero, !feeInBase, !Text.same(feeCurrency, instrument.quote) {
             return refused("Nexo Pro Spot fee in a third asset cannot be valued from this export")
@@ -805,7 +805,7 @@ enum SaxoStatement {
     }
 
     static func currency(_ value: XLSXCell?) -> String? {
-        let code = JavaScriptCase.uppercased(clean(value))
+        let code = UnicodeCase.uppercased(clean(value))
         return Text.isoCurrency(code).flatMap { Text.same($0, code) ? $0 : nil }
     }
 
@@ -862,10 +862,10 @@ enum SaxoStatement {
         let sameCurrency = currency(record["Valuta"]).map { Text.same($0, instrumentCurrency) } ?? false
         let rate = sameCurrency ? 1 : try magnitude(record["Omrekeningskoers"], format)
         guard let booked, booked != 0, let rate, rate != 0 else { return true }
-        let costs = try DecimalJS(try magnitude(record["Totale kosten"], format) ?? 0)
-        let value = try DecimalJS(units).times(try DecimalJS(price)).times(try DecimalJS(rate))
-        let tolerance = costs.plus(DecimalJS.max(.one, value.times(try DecimalJS("0.01"))))
-        return value.minus(try DecimalJS(booked)).abs.lte(tolerance)
+        let costs = try PrecisionDecimal(try magnitude(record["Totale kosten"], format) ?? 0)
+        let value = try PrecisionDecimal(units).times(try PrecisionDecimal(price)).times(try PrecisionDecimal(rate))
+        let tolerance = costs.plus(PrecisionDecimal.max(.one, value.times(try PrecisionDecimal("0.01"))))
+        return value.minus(try PrecisionDecimal(booked)).abs.lte(tolerance)
     }
 
     private static func trade(_ record: Record, _ format: Format?) throws -> ParsedPortfolioRow {
@@ -896,7 +896,7 @@ enum SaxoStatement {
         let sameCurrency = accountCurrency.map { Text.same($0, instrumentCurrency) } ?? false
         var fees = accountFees
         if let accountFees, accountFees != 0, !sameCurrency, let rate, rate != 0 {
-            fees = try DecimalJS(accountFees).dividedBy(try DecimalJS(rate)).toNumber
+            fees = try PrecisionDecimal(accountFees).dividedBy(try PrecisionDecimal(rate)).toNumber
         }
         let remark = clean(record, "Opmerking")
         var row = try base(record)
@@ -911,8 +911,8 @@ enum SaxoStatement {
     }
 
     private static func known(_ record: Record, _ format: Format?) throws -> ParsedPortfolioRow {
-        let kind = JavaScriptCase.lowercased(clean(record, "Transactietype"))
-        let action = JavaScriptCase.lowercased(clean(record, "Acties"))
+        let kind = UnicodeCase.lowercased(clean(record, "Transactietype"))
+        let action = UnicodeCase.lowercased(clean(record, "Acties"))
         func isKind(_ names: String...) -> Bool { names.contains { Text.same($0, kind) } }
         func isAction(_ names: String...) -> Bool { names.contains { Text.same($0, action) } }
         if isKind("transactie", "trade") { return try trade(record, format) }

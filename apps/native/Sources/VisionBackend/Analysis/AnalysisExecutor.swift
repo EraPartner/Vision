@@ -25,7 +25,7 @@ enum AnalysisExecutor {
     struct Request {
         var requestId: String?  // lint:allow raw-id the analysis request id the registry keys by
         var sql: String
-        var values: [JSValue] = []
+        var values: [WireValue] = []
         var datasetIds: [String] = []
         var limit: Double?
         var offset: Double?
@@ -156,7 +156,7 @@ enum AnalysisExecutor {
 
     /// `checkParameters`: scalar values only, bound the way SQLite stores them
     /// (booleans as 1/0).
-    static func checkParameters(_ values: [JSValue]) throws -> [SQLValue] {
+    static func checkParameters(_ values: [WireValue]) throws -> [SQLValue] {
         try values.map { value in
             switch value {
             case .null: return SQLValue.null
@@ -176,7 +176,7 @@ enum AnalysisExecutor {
     // MARK: - executeAnalysisSql
 
     /// `executeAnalysisSql`: one bounded read statement over the copied views.
-    static func execute(_ session: BackendSession, _ request: Request) throws -> JSObject {
+    static func execute(_ session: BackendSession, _ request: Request) throws -> WireObject {
         guard let requestId = request.requestId,
             AnalysisFinancialDatasets.matchesRequestId(requestId)
         else {
@@ -198,8 +198,8 @@ enum AnalysisExecutor {
             AnalysisSandboxRequest(
                 sql: checked.sql, params: params, limit: Int(pageLimit), offset: Int(pageOffset),
                 statementTimeoutMs: statementTimeoutMs, startedAt: startedAt, tables: tables))
-        var columns: [JSObject] = []
-        var rows: [JSObject] = []
+        var columns: [WireObject] = []
+        var rows: [WireObject] = []
         var hasMore = false
         for message in sandbox {
             switch message.body {
@@ -213,19 +213,19 @@ enum AnalysisExecutor {
                 hasMore = more
                 for (index, key, value) in special {
                     if index < rows.count {
-                        rows[index][key] = .number(JavaScriptNumber.fromString(value))
+                        rows[index][key] = .number(NumberText.fromString(value))
                     }
                 }
             }
         }
-        var byteLength = JSValue.array(rows.map(JSValue.object)).jsonText.utf8.count
+        var byteLength = WireValue.array(rows.map(WireValue.object)).jsonText.utf8.count
         var byteTruncated = false
         while !rows.isEmpty && byteLength > maxResultBytes {
             rows.removeLast()
             byteTruncated = true
-            byteLength = JSValue.array(rows.map(JSValue.object)).jsonText.utf8.count
+            byteLength = WireValue.array(rows.map(WireValue.object)).jsonText.utf8.count
         }
-        var window = JSObject()
+        var window = WireObject()
         if byteTruncated {
             window["kind"] = .string("truncated")
             window["returnedRows"] = .int(rows.count)
@@ -238,13 +238,13 @@ enum AnalysisExecutor {
             window["hasMore"] = .bool(hasMore)
             window["returnedRows"] = .int(rows.count)
         }
-        var result = JSObject()
+        var result = WireObject()
         result["requestId"] = .string(requestId)
         result["startedAt"] = .string(startedAt)
         result["completedAt"] = .string(AnalysisFinancialDatasets.nowISO(session))
         result["executor"] = .string(executorName)
-        result["rows"] = .array(rows.map(JSValue.object))
-        result["columns"] = .array(columns.map(JSValue.object))
+        result["rows"] = .array(rows.map(WireValue.object))
+        result["columns"] = .array(columns.map(WireValue.object))
         result["window"] = .object(window)
         result["byteLength"] = .int(byteLength)
         return result

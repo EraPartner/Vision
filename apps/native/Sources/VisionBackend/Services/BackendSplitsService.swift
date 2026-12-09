@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// cores of ADR-276 take the screens' values directly; the wire schemas stay on the parity
 /// envelope.
 public struct BackendSplitsService: SplitsService, Sendable {
-    private let database: BackendDatabase
+    let database: BackendDatabase
 
     public init(database: BackendDatabase) {
         self.database = database
@@ -104,8 +104,8 @@ public struct BackendSplitsService: SplitsService, Sendable {
         try await call { session in
             var query = TransactionsArea.ListQuery()
             query.filters.recipientGroupId = RecipientID(rawValue: groupId.rawValue)
-            query.limit = JavaScriptInteger(value: Double(limit))
-            query.offset = JavaScriptInteger(value: Double(offset))
+            query.limit = IntegralDouble(value: Double(limit))
+            query.offset = IntegralDouble(value: Double(offset))
             query.sortBy = "transaction_date"
             query.sortDir = "desc"
             let list = try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self)
@@ -114,14 +114,6 @@ public struct BackendSplitsService: SplitsService, Sendable {
     }
 
     // MARK: - The seam's helpers
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 
     static func wholeNumber(_ value: JSONValue?) -> Int? {
         if case .int(let number) = value { return number }

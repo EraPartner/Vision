@@ -5,28 +5,21 @@ import Testing
 
 @MainActor @Suite("Native portfolio import staging and receipts")
 struct PortfolioImportTests {
-    @Test func terminalLessSSEAndDuplicateTerminalsCannotInventSuccessfulImport() async throws {
-        let transport = ImportReceiptTransport()
-        let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport,
-            streamTransport: transport)
+    @Test func terminalLessAndDuplicateTerminalStepsCannotInventSuccessfulImport() async throws {
+        let progress = ImportProgress(phase: .parsing, current: 1, total: 1, percent: 40)
+        let staged = try PortfolioImportOutcome(
+            batchId: 7, total: nil, skipped: 0, imported: 0, duplicates: 0, errors: 0, status: "review_required",
+            requiresReview: true)
+        let panel = ImportProgress(phase: .reviewRequired, percent: 70)
         await #expect(throws: PortfolioImportFailure.self) {
-            try await client.importStream(
-                file: importFile("synthetic.csv"), config: PortfolioImportConfig(), adapterName: "synthetic",
-                onProgress: { _ in })
+            try await PortfolioImportStreamEvents.outcome(of: [.progress(progress)], onProgress: { _ in })
         }
-        await transport.setStream(
-            "event: review_required\ndata: {\"batch_id\":7,\"skipped\":0}\n\nevent: review_required\ndata: {\"batch_id\":7}\n\n"
-        )
         await #expect(throws: PortfolioImportFailure.self) {
-            try await client.importStream(
-                file: importFile("synthetic.csv"), config: PortfolioImportConfig(), adapterName: "synthetic",
-                onProgress: { _ in })
+            try await PortfolioImportStreamEvents.outcome(
+                of: [.finished(staged, panel), .finished(staged, panel)], onProgress: { _ in })
         }
-        await transport.setStream("event: review_required\ndata: {\"batch_id\":7,\"skipped\":0}\n\n")
-        let outcome = try await client.importStream(
-            file: importFile("synthetic.csv"), config: PortfolioImportConfig(), adapterName: "synthetic",
-            onProgress: { _ in })
+        let outcome = try await PortfolioImportStreamEvents.outcome(
+            of: [.progress(progress), .finished(staged, panel)], onProgress: { _ in })
         #expect(outcome.batchId == 7)
         #expect(outcome.requiresReview)
     }
@@ -34,8 +27,7 @@ struct PortfolioImportTests {
     @Test func actualParserAPIUsesCompleteUnknownPreservingJSONAndProbeUsesCamelSkipRows() async throws {
         let transport = ImportReceiptTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport,
-            streamTransport: transport)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         var config = PortfolioImportConfig.preset("ibkr")!
         config.accountId = 42
         config.skipRows = 2
@@ -45,17 +37,11 @@ struct PortfolioImportTests {
         let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.first?.body))
         #expect(body["config"]?["dateColumn"] == .string("Date"))
         #expect(body["config"]?["future_key"] == .string("retain"))
-        _ = try await client.importProbe(file: importFile("synthetic.csv"), config: config)
-        let request = try #require(await transport.requests.last)
-        let multipart = String(decoding: try #require(request.body), as: UTF8.self)
-        #expect(multipart.contains("name=\"skipRows\"\r\n\r\n2"))
-        #expect(!multipart.contains("name=\"skip_rows\""))
+        let probe = Dictionary(uniqueKeysWithValues: config.probeFields)
+        #expect(probe["skipRows"] == "2")
+        #expect(probe["skip_rows"] == nil)
         config.encoding = "iso-8859-1"
-        _ = try await client.importProbe(file: importFile("synthetic.csv"), config: config)
-        let aliasRequest = try #require(await transport.requests.last)
-        #expect(
-            String(decoding: try #require(aliasRequest.body), as: UTF8.self).contains("name=\"encoding\"\r\n\r\nlatin1")
-        )
+        #expect(Dictionary(uniqueKeysWithValues: config.probeFields)["encoding"] == "latin1")
         #expect(config.encoding == "iso-8859-1")
     }
 
@@ -91,7 +77,7 @@ struct PortfolioImportTests {
         let encoded = try TaxValue(encoding: config)
         #expect(encoded["future_key"] == .string("retain"))
         let fields = Dictionary(
-            uniqueKeysWithValues: try config.multipartFields(adapterName: "ibkr_transaction_history"))
+            uniqueKeysWithValues: try config.uploadFields(adapterName: "ibkr_transaction_history"))
         #expect(fields["portfolio_format"] == "ibkr_transaction_history")
         #expect(fields["account_id"] == "42")
         #expect(fields["is_brokerage"] == "true")
@@ -382,8 +368,7 @@ struct PortfolioImportTests {
     @Test func reconciliationRequestsCarryNoRemovedFieldsAndEchoTheOwnersAnswers() async throws {
         let transport = ImportReceiptTransport()
         let client = APIClient(
-            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport,
-            streamTransport: transport)
+            baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
         let scope = PortfolioImportReconciliationScope(
             batchIds: [7], adoptPolicy: .preserveExisting,
             batchPolicies: [.init(batchId: 7, adoptPolicy: .preferSource)],
@@ -614,22 +599,10 @@ struct PortfolioImportTests {
     }
 }
 
-private actor ImportReceiptTransport: APITransport, APIStreamTransport {
+private actor ImportReceiptTransport: APITransport {
     var requests: [APIRequest] = []
-    private var streamText =
-        "event: progress\ndata: {\"phase\":\"parsing\",\"current\":1,\"total\":1,\"imported\":0,\"duplicates\":0,\"errors\":0,\"percent\":40}\n\n"
     private var resolvedCount = 1
-    func setStream(_ text: String) { streamText = text }
     func setResolvedCount(_ count: Int) { resolvedCount = count }
-    private func recordStream(_ request: APIRequest) -> String {
-        requests.append(request)
-        return streamText
-    }
-    nonisolated func stream(_ request: APIRequest, receive: (Data) async throws -> Void) async throws -> APIResponse {
-        let text = await recordStream(request)
-        try await receive(Data(text.utf8))
-        return APIResponse(status: 200, body: Data())
-    }
     func send(_ request: APIRequest) async throws -> APIResponse {
         requests.append(request)
         let value: TaxValue

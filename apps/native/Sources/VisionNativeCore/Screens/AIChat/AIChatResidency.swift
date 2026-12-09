@@ -5,7 +5,7 @@ import Foundation
 public let appleFoundationModel = "apple-foundation"
 
 /// `useModelResidency` (apps/frontend/src/hooks/useModelResidency.ts, ADR-248): keep the chat model
-/// loaded while the AI page is open and let it go when the page is left or the model changes.
+/// loaded while the AI screen is open and let it go when the screen is left or the model changes.
 /// Warms 2 s after the model is first known, re-warms every 4 minutes while the app is in the
 /// foreground (one loop), and releases the previous model when the target changes or `stop()` runs.
 /// Does nothing for the Apple Foundation model, a missing model or an unreachable Ollama.

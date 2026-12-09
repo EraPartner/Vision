@@ -41,7 +41,7 @@ public final class AnalysisScreens {
         }
         self.init(service: service, historyStore: store)
     }
-    public func load(route: NativeRoute? = nil, force: Bool = false) async {
+    public func load(_ destination: Destination? = nil, force: Bool = false) async {
         let firstVisit = !isActive
         if firstVisit {
             isActive = true
@@ -51,11 +51,11 @@ public final class AnalysisScreens {
         let revision = visitRevision
         if firstVisit { await workspace.refreshHistoryForVisit() }
         guard isActive, revision == visitRevision else { return }
-        await workspace.load(force: force, route: route)
+        await workspace.load(force: force, destination: destination)
         guard isActive, revision == visitRevision else { return }
         synchronizeWorkbench()
     }
-    public func didAppear(route: NativeRoute? = nil) async { await load(route: route) }
+    public func didAppear(_ destination: Destination? = nil) async { await load(destination) }
     public func didDisappear() {
         guard isActive else { return }
         isActive = false

@@ -15,7 +15,7 @@ import VisionNativeCore
 enum AnalysisProposals {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.PreviewAnalysisProposal.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 do { return try preview(session, body: body) } catch {
                     throw AnalysisExecutionArea.inputError(error)
@@ -23,7 +23,7 @@ enum AnalysisProposals {
             }
         }
         backend.serve(OpenAPIOperations.ApplyAnalysisProposal.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 do { return try applyProposal(session, body: body) } catch {
                     throw AnalysisExecutionArea.inputError(error)
@@ -36,7 +36,7 @@ enum AnalysisProposals {
     struct Operation {
         let name: String
         let path: String
-        let value: JSValue?
+        let value: WireValue?
     }
 
     /// The parsed proposal: the echoed body (the schema is strict, so the echo is the
@@ -50,10 +50,10 @@ enum AnalysisProposals {
 
     /// `aiAnalysisEditProposalSchema`: the field issues `parseInput` raises, in the
     /// schema's declaration order.
-    static func parse(_ body: JSValue) throws -> Proposal {
+    static func parse(_ body: WireValue) throws -> Proposal {
         guard case .object(let keys) = body else {
             throw SavedAnalysesArea.routeValidation(
-                "body", "Invalid input: expected object, received \(body.zodTypeName)")
+                "body", "Invalid input: expected object, received \(body.validationTypeName)")
         }
         if keys["schemaVersion"] != .number(1) {
             throw SavedAnalysesArea.routeValidation("schemaVersion", "Invalid input: expected 1")
@@ -61,14 +61,14 @@ enum AnalysisProposals {
         guard case .string(let savedAnalysisId)? = keys["savedAnalysisId"], !savedAnalysisId.isEmpty else {
             throw SavedAnalysesArea.routeValidation(
                 "savedAnalysisId",
-                "Invalid input: expected string, received \(keys["savedAnalysisId"]?.zodTypeName ?? "undefined")")
+                "Invalid input: expected string, received \(keys["savedAnalysisId"]?.validationTypeName ?? "undefined")")
         }
         guard case .number(let baseVersion)? = keys["baseVersion"],
             baseVersion == baseVersion.rounded(), baseVersion > 0
         else {
             throw SavedAnalysesArea.routeValidation(
                 "baseVersion",
-                "Invalid input: expected number, received \(keys["baseVersion"]?.zodTypeName ?? "undefined")")
+                "Invalid input: expected number, received \(keys["baseVersion"]?.validationTypeName ?? "undefined")")
         }
         guard case .string(let rationale)? = keys["rationale"], (1...2000).contains(rationale.utf8.count) else {
             throw SavedAnalysesArea.routeValidation("rationale", "Invalid input: expected string")
@@ -113,11 +113,11 @@ enum AnalysisProposals {
     // MARK: - The editable shape
 
     /// `visualPlanFromSource`: the plan the definition's source compiles again.
-    private static func visualPlan(from source: JSObject) -> JSValue {
-        var plan = JSObject()
+    private static func visualPlan(from source: WireObject) -> WireValue {
+        var plan = WireObject()
         plan["datasetId"] = source["datasetId"] ?? .null
-        var fields: [JSValue] = []
-        var measures: [JSValue] = []
+        var fields: [WireValue] = []
+        var measures: [WireValue] = []
         for entry in source["select"]?.arrayValue ?? [] {
             guard case .object(let select) = entry else { continue }
             switch select["source"] {
@@ -135,12 +135,12 @@ enum AnalysisProposals {
             (source["joins"]?.arrayValue ?? []).compactMap { join in
                 join.objectValue?["pathId"] ?? .null
             })
-        var filters: [JSValue] = []
+        var filters: [WireValue] = []
         for filter in source["filters"]?.arrayValue ?? [] {
             guard case .object(let entry) = filter,
                 case .object(let left)? = entry["left"]
             else { continue }
-            var json = JSObject()
+            var json = WireObject()
             let column = left["columnId"]?.stringValue ?? ""
             json["fieldId"] = .string(
                 left["datasetId"]?.stringValue == "accounts" ? "account.\(column)" : column)  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
@@ -153,7 +153,7 @@ enum AnalysisProposals {
         plan["filters"] = .array(filters)
         plan["orderBy"] = .array(
             (source["orderBy"]?.arrayValue ?? []).map { sort in
-                var json = JSObject()
+                var json = WireObject()
                 json["id"] = sort.objectValue?["outputId"] ?? .null
                 json["direction"] = sort.objectValue?["direction"] ?? .null
                 return .object(json)
@@ -163,12 +163,12 @@ enum AnalysisProposals {
     }
 
     /// `querySpecFromDefinition`: the source back as the update's querySpec.
-    private static func querySpec(from definition: JSValue) -> JSValue {
+    private static func querySpec(from definition: WireValue) -> WireValue {
         guard case .object(let keys) = definition, let source = keys["source"]?.objectValue else {
             return .null
         }
         if source["kind"]?.stringValue == "custom-sql" {  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
-            var spec = JSObject()
+            var spec = WireObject()
             spec["mode"] = .string("sql")
             spec["sql"] = source["text"] ?? .null
             spec["datasetIds"] = source["datasetIds"] ?? .array([])
@@ -178,15 +178,15 @@ enum AnalysisProposals {
             }
             return .object(spec)
         }
-        var spec = JSObject()
+        var spec = WireObject()
         spec["mode"] = .string("visual")
         spec["plan"] = visualPlan(from: source)
         return .object(spec)
     }
 
     /// `editable`: the saved analysis as the model edits it.
-    static func editable(_ saved: SavedAnalysesArea.SavedJSON) -> JSValue {
-        var json = JSObject()
+    static func editable(_ saved: SavedAnalysesArea.SavedJSON) -> WireValue {
+        var json = WireObject()
         json["name"] = .string(saved.name)
         json["workspace"] = .string(saved.workspace)
         json["querySpec"] = querySpec(from: saved.definition)
@@ -201,7 +201,7 @@ enum AnalysisProposals {
 
     /// `applyOperations`: the cloned shape with every operation applied, or the
     /// service's plain error.
-    static func apply(_ value: JSValue, _ operations: [Operation]) throws -> JSValue {
+    static func apply(_ value: WireValue, _ operations: [Operation]) throws -> WireValue {
         var result = clone(value)
         for operation in operations {
             let parts = operation.path.dropFirst().split(separator: "/").map(String.init)
@@ -215,12 +215,12 @@ enum AnalysisProposals {
     }
 
     /// `structuredClone`: the JSON round trip of the value.
-    private static func clone(_ value: JSValue) -> JSValue {
-        JSValue.parse(value.jsonText) ?? .null
+    private static func clone(_ value: WireValue) -> WireValue {
+        WireValue.parse(value.jsonText) ?? .null
     }
 
     /// One operation at the end of `parts`, recursing through the containers.
-    private static func step(_ container: JSValue, _ parts: [String], _ operation: Operation) throws -> JSValue {
+    private static func step(_ container: WireValue, _ parts: [String], _ operation: Operation) throws -> WireValue {
         let path = operation.path
         let key = parts.last ?? ""
         if parts.count == 1 {
@@ -302,7 +302,7 @@ enum AnalysisProposals {
 
     /// `previewAnalysisProposal`: the saved analysis, the operations applied, and the
     /// definition the result builds (validated, not stored).
-    static func preview(_ session: BackendSession, body: JSValue) throws -> HandlerResult {
+    static func preview(_ session: BackendSession, body: WireValue) throws -> HandlerResult {
         try preview(session, try parse(body))
     }
 
@@ -315,7 +315,7 @@ enum AnalysisProposals {
         return HandlerResult(
             data: .object([
                 "proposal": proposal.echo,
-                "before": JSValue.object(beforeKeys).envelopeValue,
+                "before": WireValue.object(beforeKeys).envelopeValue,
                 "after": after.envelopeValue,
                 "baseVersion": .int(saved.version),
             ]))
@@ -325,7 +325,7 @@ enum AnalysisProposals {
     /// existence checks and the definition the result builds.
     private static func checked(
         _ session: BackendSession, _ proposal: Proposal
-    ) throws -> (SavedAnalysesArea.SavedJSON, JSValue) {
+    ) throws -> (SavedAnalysesArea.SavedJSON, WireValue) {
         guard let saved = try SavedAnalysesArea.savedRow(session, id: proposal.savedAnalysisId) else {
             throw SavedAnalysesArea.analysisError(404, "Saved analysis not found")
         }
@@ -357,14 +357,14 @@ enum AnalysisProposals {
     }
 
     /// `applyAnalysisProposal`: the preview's `after` written through the update.
-    static func applyProposal(_ session: BackendSession, body: JSValue) throws -> HandlerResult {
+    static func applyProposal(_ session: BackendSession, body: WireValue) throws -> HandlerResult {
         let proposal = try parse(body)
         let (saved, after) = try checked(session, proposal)
         guard case .object(let afterKeys) = after else {
             throw VisualCompiler.Failure(
                 message: "Proposal path does not exist: \(proposal.operations.first?.path ?? "")")
         }
-        var update = JSObject()
+        var update = WireObject()
         for (key, value) in afterKeys.entries { update[key] = value }
         update["expectedVersion"] = .number(Double(saved.version))
         return try SavedAnalysesArea.update(session, id: proposal.savedAnalysisId, body: .object(update))
@@ -383,7 +383,7 @@ extension AnalysisProposals {
     ) {
         backend.serve(OpenAPIOperations.GenerateAnalysisProposal.self) { request in
             let id = request.pathParameters["id"] ?? ""
-            let (instruction, model) = try generateBody(try RequestBody.parseJavaScript(request.body))
+            let (instruction, model) = try generateBody(try RequestBody.parseWire(request.body))
             do {
                 let current = try await database.run { session -> EditableSnapshot in
                     guard let saved = try SavedAnalysesArea.savedRow(session, id: id) else {
@@ -404,33 +404,33 @@ extension AnalysisProposals {
     /// The saved analysis as the model is shown it, and the version the proposal is based on.
     struct EditableSnapshot: Sendable {
         let version: Int
-        let editable: JSValue
+        let editable: WireValue
     }
 
     /// `aiProposalBodySchema`: the trimmed 1–2000 character instruction and the nullish
     /// model, every issue joined as `parseInput` joins them.
-    static func generateBody(_ body: JSValue?) throws -> (instruction: String, model: String?) {
+    static func generateBody(_ body: WireValue?) throws -> (instruction: String, model: String?) {
         guard case .object(let fields)? = body else {
             throw BackendHTTPError.validation(
-                "Invalid input: expected object, received \(body?.zodTypeName ?? "undefined")")
+                "Invalid input: expected object, received \(body?.validationTypeName ?? "undefined")")
         }
         var issues: [String] = []
         var instruction = ""
         if case .string(let text)? = fields["instruction"] {
-            instruction = JavaScriptWhitespace.trim(text)
+            instruction = TextWhitespace.trim(text)
             if !(1...2000).contains(instruction.utf16.count) {
                 issues.append("instruction: AI edit instruction must contain 1 to 2000 characters")
             }
         } else {
             issues.append(
                 "instruction: Invalid input: expected string, received "
-                    + (fields["instruction"]?.zodTypeName ?? "undefined"))
+                    + (fields["instruction"]?.validationTypeName ?? "undefined"))
         }
         var model: String?
         switch fields["model"] {
         case nil, .null?: model = nil
         case .string(let text)?: model = text
-        case let other?: issues.append("model: Invalid input: expected string, received \(other.zodTypeName)")
+        case let other?: issues.append("model: Invalid input: expected string, received \(other.validationTypeName)")
         }
         if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         return (instruction, model)
@@ -449,13 +449,13 @@ extension AnalysisProposals {
     /// The model call: `model || defaultModel`, the tuner's window, the chat model's
     /// residency (none for the Apple model) and `format: "json"`; any failure is the 502.
     static func askModel(
-        _ stack: AiChatStack, instruction: String, current: JSValue, model: String?
+        _ stack: AiChatStack, instruction: String, current: WireValue, model: String?
     ) async throws -> String {
-        let messages: [JSValue] = [
-            .object(JSObject([("role", .string("system")), ("content", .string(proposalSystemPrompt))])),
-            .object(JSObject([
+        let messages: [WireValue] = [
+            .object(WireObject([("role", .string("system")), ("content", .string(proposalSystemPrompt))])),
+            .object(WireObject([
                 ("role", .string("user")),
-                ("content", .string(JSValue.object(JSObject([
+                ("content", .string(WireValue.object(WireObject([
                     ("instruction", .string(instruction)), ("current", current),
                 ])).jsonText)),
             ])),
@@ -468,7 +468,7 @@ extension AnalysisProposals {
         do {
             let response = try await stack.client.chat(
                 model: activeModel, messages: messages, tools: nil,
-                options: JSObject([("num_ctx", .int(choice.numCtx))]), keepAlive: keepAlive, format: "json")
+                options: WireObject([("num_ctx", .int(choice.numCtx))]), keepAlive: keepAlive, format: "json")
             return response.content
         } catch {
             throw upstreamFailure
@@ -483,14 +483,14 @@ extension AnalysisProposals {
         savedAnalysisId: String,  // lint:allow raw-id the TypeScript contract's own saved-analysis id spelling
         baseVersion: Int
     ) throws -> Proposal {
-        guard let candidate = JSValue.parse(content) else { throw upstreamFailure }
+        guard let candidate = WireValue.parse(content) else { throw upstreamFailure }
         let fields = candidate.objectValue
         guard baseVersion > 0, !savedAnalysisId.isEmpty,
             case .string(let rationale)? = fields?["rationale"], (1...2000).contains(rationale.utf16.count),
             case .array(let rawOperations)? = fields?["operations"], (1...30).contains(rawOperations.count)
         else { throw upstreamFailure }
         var operations: [Operation] = []
-        var echoed: [JSValue] = []
+        var echoed: [WireValue] = []
         for raw in rawOperations {
             guard case .object(let entry) = raw,
                 entry.keys.allSatisfy({ ["op", "path", "value"].contains($0) }),
@@ -498,11 +498,11 @@ extension AnalysisProposals {
                 case .string(let path)? = entry["path"], isContractPath(path)
             else { throw upstreamFailure }
             operations.append(Operation(name: name, path: path, value: entry["value"]))
-            var echo = JSObject([("op", .string(name)), ("path", .string(path))])
+            var echo = WireObject([("op", .string(name)), ("path", .string(path))])
             if let value = entry["value"] { echo["value"] = value }
             echoed.append(.object(echo))
         }
-        let proposal = JSValue.object(JSObject([
+        let proposal = WireValue.object(WireObject([
             ("schemaVersion", .number(1)), ("savedAnalysisId", .string(savedAnalysisId)),
             ("baseVersion", .number(Double(baseVersion))), ("rationale", .string(rationale)),
             ("operations", .array(echoed)),

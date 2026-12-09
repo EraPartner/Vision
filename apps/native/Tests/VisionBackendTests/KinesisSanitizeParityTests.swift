@@ -14,14 +14,14 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("kinesis-sanitize.jsonl")
 
     /// One recorded sweep, answered by the Swift counterpart of the sanitize sweep.
-    static func evaluate(_ op: [JSValue]) async throws -> JSValue {
+    static func evaluate(_ op: [WireValue]) async throws -> WireValue {
         let seed = (op[1].arrayValue ?? []).map { $0.stringValue ?? "" }
         let file = try ParityTests.migratedDatabase(seed: seed, foreignKeysWhileSeeding: false)
         defer { try? FileManager.default.removeItem(at: file) }
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
             wall: { SQLTimestamps.Instant(ms: 1_780_000_000_000) })
-        return try await database.run { session -> JSValue in
+        return try await database.run { session -> WireValue in
             let counts = try PriceProviders.sanitizePersistedKinesisHistory(session)
             let rows = try session.rows(
                 """
@@ -29,7 +29,7 @@ import Testing
                 ORDER BY investment_id, price_date, id
                 """
             )
-            let stored = try rows.map { row -> JSValue in
+            let stored = try rows.map { row -> WireValue in
                 .array([
                     .int(Int(try row.optionalInt64("investment_id") ?? 0)),
                     .string(try row.text("price_date")),
@@ -37,8 +37,8 @@ import Testing
                     .string(try row.text("source")),
                 ])
             }
-            return .object(JSObject([
-                ("counts", .object(JSObject([
+            return .object(WireObject([
+                ("counts", .object(WireObject([
                     ("processed", .number(Double(counts.processed))),
                     ("updated", .number(Double(counts.updated))),
                     ("correctedPoints", .number(Double(counts.correctedPoints))),

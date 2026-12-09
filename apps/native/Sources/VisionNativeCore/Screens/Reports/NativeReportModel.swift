@@ -102,7 +102,7 @@ import Observation
         isPresented = false
         isSubmitting = false
     }
-    /// Closing a dialog keeps its page-owned form; leaving the page retires that draft.
+    /// Closing a dialog keeps its page-owned form; leaving the screen retires that draft.
     public func didLeavePage() {
         didDisappear()
         configuredOriginPath = nil

@@ -31,8 +31,7 @@ struct AIInvestigationAnswerView: View {
             }
             if let id = answer.analysisReference?["id"]?.stringValue {
                 Button(strings.t(.aiResearchOpenAnalysis)) {
-                    shell.navigate(
-                        to: NativeRoute(.analysisWorkspace, query: [.init(name: "savedAnalysis", value: id)]).string)
+                    shell.navigate(to: .analysis(savedAnalysis: SavedAnalysisID(id)))
                 }.buttonStyle(.visionOutline).controlSize(.small)
             }
             if let evidence = selectedEvidence { evidenceDetail(evidence) }

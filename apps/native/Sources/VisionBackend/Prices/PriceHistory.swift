@@ -5,9 +5,9 @@ struct PricePoint: Equatable, Sendable {
     var timestampMs: Double
     var price: Double
 
-    var jsonValue: JSValue {
-        func number(_ value: Double) -> JSValue { value.isFinite ? .number(value) : .string(JavaScriptNumber.text(value)) }
-        return .object(JSObject([("timestampMs", number(timestampMs)), ("price", number(price))]))
+    var jsonValue: WireValue {
+        func number(_ value: Double) -> WireValue { value.isFinite ? .number(value) : .string(NumberText.text(value)) }
+        return .object(WireObject([("timestampMs", number(timestampMs)), ("price", number(price))]))
     }
 }
 
@@ -20,8 +20,8 @@ enum PriceHistory {
     struct OutOfRange: Error, Equatable, Sendable {}
 
     /// `toNumber(value)`: `Number(value)` when finite. `nil` in is JavaScript's `undefined`.
-    static func number(_ value: JSValue?) -> Double? {
-        guard let number = value?.javaScriptNumber, number.isFinite else { return nil }
+    static func number(_ value: WireValue?) -> Double? {
+        guard let number = value?.wireNumber, number.isFinite else { return nil }
         return number
     }
 
@@ -47,7 +47,7 @@ enum PriceHistory {
     /// (`YYYY-MM-DD`, then anything), NaN for anything else. (The TypeScript also takes a `Date`
     /// and other date text through the engine's parser; the price layer passes it day text only.)
     static func noon(_ dateOnly: String) -> Double {
-        let units = Array(Array(JavaScriptWhitespace.trim(dateOnly).utf16).prefix(10))
+        let units = Array(Array(TextWhitespace.trim(dateOnly).utf16).prefix(10))
         guard units.count == 10, units[4] == 0x2D, units[7] == 0x2D,
             units.enumerated().allSatisfy({ $0.offset == 4 || $0.offset == 7 || ($0.element >= 0x30 && $0.element <= 0x39) })
         else { return .nan }
@@ -69,14 +69,14 @@ enum PriceHistory {
 
     /// `normalizeHistoryPoints(points)`: the valid points, one per UTC day (the last one
     /// wins), in date order. Anything that is not an array is no points.
-    static func normalize(_ points: JSValue?) throws -> [PricePoint] {
+    static func normalize(_ points: WireValue?) throws -> [PricePoint] {
         guard case .array(let raw)? = points else { return [] }
         var order: [String] = []
         var byDate: [String: PricePoint] = [:]
         for point in raw {
             let fields = point.objectValue
             // `Number(undefined)` is NaN: a point without a timestamp is dropped.
-            guard let timestamp = fields?["timestampMs"]?.javaScriptNumber, timestamp.isFinite,
+            guard let timestamp = fields?["timestampMs"]?.wireNumber, timestamp.isFinite,
                 let price = number(fields?["price"]), isValid(price), let day = try dateOnly(timestamp)
             else { continue }
             if byDate[day] == nil { order.append(day) }
@@ -88,14 +88,14 @@ enum PriceHistory {
     }
 
     static func normalize(_ points: [PricePoint]) throws -> [PricePoint] {
-        try normalize(.array(points.map { .object(JSObject([("timestampMs", .number($0.timestampMs)), ("price", .number($0.price))])) }))
+        try normalize(.array(points.map { .object(WireObject([("timestampMs", .number($0.timestampMs)), ("price", .number($0.price))])) }))
     }
 
     /// A bound as the TypeScript reads it: `Number(value)` when finite.
-    private static func bound(_ value: JSValue?) -> Double? { number(value) }
+    private static func bound(_ value: WireValue?) -> Double? { number(value) }
 
     /// `filterPointsByRange(points, { fromMs, toMs })`.
-    static func filter(_ points: [PricePoint], from: JSValue? = nil, to: JSValue? = nil) -> [PricePoint] {
+    static func filter(_ points: [PricePoint], from: WireValue? = nil, to: WireValue? = nil) -> [PricePoint] {
         let from = bound(from)
         let to = bound(to)
         return points.filter { point in
@@ -107,7 +107,7 @@ enum PriceHistory {
 
     /// `needsHistoryRefresh(points, { fromMs, toMs })`: no usable points, or the series starts
     /// more than a day after the window or ends more than a day before it.
-    static func needsRefresh(_ points: JSValue?, from: JSValue? = nil, to: JSValue? = nil) throws -> Bool {
+    static func needsRefresh(_ points: WireValue?, from: WireValue? = nil, to: WireValue? = nil) throws -> Bool {
         let normalized = try normalize(points)
         guard let first = normalized.first?.timestampMs, let last = normalized.last?.timestampMs, first.isFinite,
             last.isFinite
@@ -119,7 +119,7 @@ enum PriceHistory {
 
     /// `countChangedPointPrices(before, after)`: positions where both prices are valid and
     /// differ by more than 1e-9.
-    static func changedPrices(_ before: JSValue?, _ after: JSValue?) -> Int {
+    static func changedPrices(_ before: WireValue?, _ after: WireValue?) -> Int {
         guard case .array(let before)? = before, case .array(let after)? = after else { return 0 }
         return zip(before, after).filter { old, new in
             guard let a = number(old.objectValue?["price"]), let b = number(new.objectValue?["price"]), isValid(a),

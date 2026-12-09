@@ -41,7 +41,7 @@ public struct ResearchMarketLookupView: View {
                     isError: model.search.error != nil, placeholder: strings.t(.marketSearchPlaceholder),
                     autoFocus: true, shell: shell
                 ) { item in
-                    if let symbol = item.symbol { shell.navigate(to: model.selectSymbol(symbol).string) }
+                    if let symbol = item.symbol { shell.navigate(to: .researchMarketLookup(model.selectSymbol(symbol))) }
                 }
                 if let symbol = model.state.symbol {
                     ResearchCard {
@@ -61,7 +61,7 @@ public struct ResearchMarketLookupView: View {
                             VisionSegmentedControl(
                                 selection: Binding(
                                     get: { model.state.range.range },
-                                    set: { shell.replace(with: model.selectRange($0).string) }),
+                                    set: { shell.replace(with: .researchMarketLookup(model.selectRange($0))) }),
                                 values: ResearchRangeOption.lookup.map(\.range),
                                 title: { strings.t("research.range." + $0) }
                             ).accessibilityLabel(strings.t(.marketPriceChart)).frame(maxWidth: 510)
@@ -84,7 +84,7 @@ public struct ResearchMarketLookupView: View {
                             Text(strings.t(.researchDetails)).font(.researchCardTitle)
                             VisionSegmentedControl(
                                 selection: Binding(
-                                    get: { model.state.tab }, set: { shell.replace(with: model.selectTab($0).string) }),
+                                    get: { model.state.tab }, set: { shell.replace(with: .researchMarketLookup(model.selectTab($0))) }),
                                 options: [
                                     VisionSegmentOption(value: ResearchLookupTab.fundamentals, title: strings.t(.marketFundamentals)),
                                     VisionSegmentOption(value: ResearchLookupTab.analyst, title: strings.t(.marketAnalystRatings)),
@@ -117,7 +117,7 @@ public struct ResearchMarketLookupView: View {
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: watchlistAdd.notice ?? actionNotice, strings: strings) {
+            NoticeBanner(notice: watchlistAdd.notice ?? actionNotice, strings: strings) {
                 watchlistAdd.clearNotice($0)
                 model.action.clearNotice($0)
             }

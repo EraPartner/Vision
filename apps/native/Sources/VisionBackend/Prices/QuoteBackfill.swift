@@ -126,7 +126,7 @@ enum QuoteBackfill {
     static func investmentWithHoldingWindows(
         _ session: BackendSession, _ investment: Int  // lint:allow raw-id the investments row id the TypeScript passes as a number
     ) throws -> (investment: PricesArea.Investment, windows: [HoldingWindow])? {
-        let classes = JSValue.array(priceableAssetClasses.map { .string($0) }).jsonText
+        let classes = WireValue.array(priceableAssetClasses.map { .string($0) }).jsonText
         let rows = try session.rows(
             """
             SELECT i.id, NULL AS name, NULL AS current_price, i.asset_class, i.currency, \
@@ -147,7 +147,7 @@ enum QuoteBackfill {
         for row in rows {
             transactions.append(HoldingTx(
                 id: try row.integerId("tx_id"), type: try row.text("tx_type"), date: try row.text("tx_date"),
-                units: JavaScriptNumber.fromString(try row.optionalText("tx_units") ?? "0")))
+                units: NumberText.fromString(try row.optionalText("tx_units") ?? "0")))
         }
         let windows = holdingWindows(transactions)
         guard !windows.isEmpty else { return nil }
@@ -160,9 +160,9 @@ enum QuoteBackfill {
         _ session: BackendSession, _ investment: Int, _ windows: [HoldingWindow], todayUtc: String  // lint:allow raw-id as above
     ) throws {
         guard !windows.isEmpty else { return }
-        let ids = JSValue.array([.int(investment)]).jsonText
-        let bounds = JSValue.array(windows.map { window in
-            .object(JSObject([
+        let ids = WireValue.array([.int(investment)]).jsonText
+        let bounds = WireValue.array(windows.map { window in
+            .object(WireObject([
                 ("inv", .int(investment)), ("from", .string(window.fromDate)),
                 ("to", .string(window.toDate ?? todayUtc)),
             ]))

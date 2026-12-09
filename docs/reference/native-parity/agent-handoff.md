@@ -2,7 +2,7 @@
 title: "Vision Native agent handoff"
 type: reference
 status: active
-date: 2026-10-15
+date: 2026-12-08
 updated: 2026-10-25
 tags: [reference, swift-rewrite, native-parity, handoff]
 description: "Resumable checkpoint for the Swift port: published branch, current phase, ownership, remaining work, verification evidence and subsequent-phase gates."
@@ -133,7 +133,7 @@ Tor chose to port the helper document's work to Swift and add a web-free mode, d
   longer use the helper document, in any mode.
 - The native-only mode is the eligible Debug Demo default (supervised runtime;
   `VISION_NATIVE_WEB_FREE=0` opts out, `VISION_NATIVE_HELPER_DOCUMENT=1` selects the helper): storage
-  via `NativeShellStorage` over `NativeRawStateStore` (`native/<runtimeId>/raw-state.json`), a
+  via `NativeShellStorage` over `NativeShellStateStore` (`native/<runtimeId>/raw-state.json`), a
   one-time capture through a transient web view (`NativeStorageCapture`), no web view afterwards.
   Owner decisions: transient-view capture; a complete empty capture is an explicit empty start;
   a migrated store opens under its recorded source after a port change; errors fail closed.
@@ -449,7 +449,7 @@ metadata; these checks supplement, and do not replace, the full macOS package ga
 The official Swift 6.2.3 Linux toolchain is now installed at
 `/workspace/.vision-tools/swift623/swift-6.2.3-RELEASE-ubuntu24.04/usr/bin` (official detached
 signature verified). Focused proof **12 tests / two suites / zero drift / zero adapters** includes
-four exact production files (`NativeRawStateStore`, `NativeRendererReadiness`,
+four exact production files (`NativeShellStateStore`, `NativeRendererReadiness`,
 `NativeSettingsStorageBridge`, `JSONValue`) and two exact permanent test files. Preserve
 `/workspace/vision-phase4-foundation-check/{verification.log,verification.json,SHA-manifest.json}`;
 manifest SHA `8a5e5917da460da79fef710576c3f88bb951e71123f251161fcfc924d1cf2cce`.

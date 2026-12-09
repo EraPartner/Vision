@@ -3,15 +3,15 @@ import Foundation
 /// How the report renderers read their data. The TypeScript renderers take the fetched data
 /// as plain objects and lean on JavaScript's conversions; the data fetchers are not ported
 /// yet, so the Swift renderers read the same JSON with the same conversions.
-extension Optional where Wrapped == JSValue {
+extension Optional where Wrapped == WireValue {
     /// `value?.[key]`: `nil` is `undefined`.
-    subscript(key: String) -> JSValue? { self?.objectValue?[key] }
+    subscript(key: String) -> WireValue? { self?.objectValue?[key] }
     /// `Number(value)`; `undefined` is NaN.
-    var n: Double { self?.javaScriptNumber ?? .nan }
+    var n: Double { self?.wireNumber ?? .nan }
     /// `String(value)`.
-    var s: String { self?.javaScriptString ?? "undefined" }
+    var s: String { self?.wireString ?? "undefined" }
     /// The elements of an array; anything else has none.
-    var items: [JSValue] {
+    var items: [WireValue] {
         if case .array(let items)? = self { return items }
         return []
     }
@@ -29,11 +29,11 @@ extension Optional where Wrapped == JSValue {
     }
 }
 
-extension JSValue {
-    subscript(key: String) -> JSValue? { objectValue?[key] }
-    var n: Double { javaScriptNumber }
-    var s: String { javaScriptString }
-    var items: [JSValue] { Optional(self).items }
+extension WireValue {
+    subscript(key: String) -> WireValue? { objectValue?[key] }
+    var n: Double { wireNumber }
+    var s: String { wireString }
+    var items: [WireValue] { Optional(self).items }
     var isTruthy: Bool { Optional(self).isTruthy }
 }
 
@@ -76,7 +76,7 @@ enum ReportFormat {
     static func number(_ value: Double, minimumFraction: Int, maximumFraction: Int) -> String {
         if value.isNaN { return "NaN" }
         if value.isInfinite { return value < 0 ? "-∞" : "∞" }
-        guard let decimal = try? DecimalJS(value) else { return "NaN" }
+        guard let decimal = try? PrecisionDecimal(value) else { return "NaN" }
         let rounded = decimal.toDecimalPlaces(maximumFraction, .halfUp)
         var text = rounded.abs.toFixed(maximumFraction, .halfUp)
         var fraction = ""
@@ -108,7 +108,7 @@ enum ReportFormat {
     /// `fmtPct(value, isRaw, digits)`.
     static func percent(_ value: Double, raw: Bool = false, digits: Int = 1) -> String {
         let percent = raw ? value : value * 100
-        return "\(percent < 0 ? "-" : "+")\(JavaScriptNumber.toFixed(Swift.abs(percent), digits))%"
+        return "\(percent < 0 ? "-" : "+")\(NumberText.toFixed(Swift.abs(percent), digits))%"
     }
 
     static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -129,7 +129,7 @@ enum ReportFormat {
     /// `fmtDate(text)`: `12 Jan 2025`, or a dash for no date. A `YYYY-MM-DD` text is that
     /// calendar day; any other ISO 8601 text is the day in `zone` (the machine's zone in the
     /// TypeScript). Text the language standard does not define is no date here.
-    static func date(_ value: JSValue?, zone: TimeZone = .current) -> String {
+    static func date(_ value: WireValue?, zone: TimeZone = .current) -> String {
         guard case .string(let text)? = value, !text.isEmpty, let time = XLSXWorkbook.isoTime(text), time.isFinite else { return "—" }
         let units = Array(text.utf8)
         let calendarDate =
@@ -156,7 +156,7 @@ enum ReportFormat {
     }
 
     /// `fmtMonthLabel(year, month)`: `Jan'25`.
-    static func monthLabel(_ year: JSValue?, _ month: JSValue?) -> String {
+    static func monthLabel(_ year: WireValue?, _ month: WireValue?) -> String {
         let index = (month.n - 1).truncatingRemainder(dividingBy: 12)
         // An index that is not 0...11 reads `undefined` from the table.
         let name = index >= 0 && index < 12 && index == index.rounded() ? months[Int(index)] : "undefined"
@@ -168,9 +168,9 @@ enum ReportFormat {
 
     /// `toNumber(addAll(values))`: the decimal sum of the numbers' shortest texts.
     static func decimalSum(_ values: [Double]) -> Double {
-        var total = DecimalJS.zero
+        var total = PrecisionDecimal.zero
         for value in values {
-            guard let decimal = try? DecimalJS(value) else { return .nan }
+            guard let decimal = try? PrecisionDecimal(value) else { return .nan }
             total = total.plus(decimal)
         }
         return total.toNumber

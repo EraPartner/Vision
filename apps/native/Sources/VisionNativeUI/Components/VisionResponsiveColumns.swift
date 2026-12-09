@@ -15,7 +15,7 @@ nonisolated enum VisionBreakpoint {
 /// `grid gap-6 lg:grid-cols-3` with `lg:col-span-2` on the first child is `weights: [2, 1]`;
 /// `lg:grid-cols-2` is `[1, 1]`. A lone child spans every column
 /// (`lg:[&>*:only-child]:col-span-N`). The breakpoint is compared with the width this layout
-/// is given plus the page padding, which is the page width.
+/// is given plus the screen padding, which is the screen width.
 struct VisionResponsiveColumns: Layout {
     /// The plan for the last width measured: `sizeThatFits` and `placeSubviews` run with the
     /// same width in one layout pass, and a plan measures every child's whole subtree.

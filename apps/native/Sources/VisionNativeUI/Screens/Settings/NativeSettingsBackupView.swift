@@ -209,7 +209,7 @@ struct NativeSettingsBackupNotices: View {
     var body: some View {
         VStack(spacing: 8) {
             ForEach(notices) { notice in
-                NoticeToast(
+                NoticeBanner(
                     notice: .init(
                         id: notice.id, kind: notice.kind, key: notice.key, variables: notice.variables,
                         detail: NativeSettingsBackupNotice.detail(notice, strings: strings)), strings: strings,

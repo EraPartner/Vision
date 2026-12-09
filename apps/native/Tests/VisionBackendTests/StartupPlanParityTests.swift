@@ -36,20 +36,20 @@ import Testing
     /// `String(number)` of a checkpoint write, as the recorder prints it.
     private static func numberText(_ value: Double) -> String {
         value == value.rounded() && value.magnitude < 1e21
-            ? String(Int64(value)) : SQLArguments.javaScriptText(value)
+            ? String(Int64(value)) : SQLArguments.wireText(value)
     }
 
-    private static func object(_ entries: [(String, JSValue)]) -> JSValue {
-        .object(JSObject(entries))
+    private static func object(_ entries: [(String, WireValue)]) -> WireValue {
+        .object(WireObject(entries))
     }
 
     /// One recorded scenario, answered by the Swift counterparts of the two helpers.
-    private static func evaluate(_ op: [JSValue]) async throws -> JSValue {
+    private static func evaluate(_ op: [WireValue]) async throws -> WireValue {
         let name = op.first?.stringValue ?? ""
         if name == "daily" || name == "daily-overlap" {
             let overlap = name == "daily-overlap"
             let events = Mutex<[String]>([])
-            let stored = Mutex<JSValue>(op.count > 1 ? op[1] : .null)
+            let stored = Mutex<WireValue>(op.count > 1 ? op[1] : .null)
             let clock = Mutex<Double>(864_000_000)
             let runs = Mutex(0)
             let getFails = op.count > 3 && op[3] == .bool(true)
@@ -102,11 +102,11 @@ import Testing
                 await first
             } else {
                 for step in ticks {
-                    clock.withLock { $0 += step.arrayValue?[0].javaScriptNumber ?? 0 }
+                    clock.withLock { $0 += step.arrayValue?[0].wireNumber ?? 0 }
                     await job.tick()
                 }
             }
-            return object([("events", .array(events.withLock { $0 }.map(JSValue.string)))])
+            return object([("events", .array(events.withLock { $0 }.map(WireValue.string)))])
         }
         if name == "prepare" {
             let prepare = op.count > 1 ? op[1].stringValue ?? "" : ""
@@ -128,11 +128,11 @@ import Testing
                     ))
             } catch let failure as FixtureFailure {
                 return object([
-                    ("events", .array(events.withLock { $0 }.map(JSValue.string))),
+                    ("events", .array(events.withLock { $0 }.map(WireValue.string))),
                     ("error", .string(failure.message)),
                 ])
             }
-            return object([("events", .array(events.withLock { $0 }.map(JSValue.string)))])
+            return object([("events", .array(events.withLock { $0 }.map(WireValue.string)))])
         }
         throw UnknownOperation(name: name)
     }
@@ -144,7 +144,7 @@ import Testing
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
-            let got: JSValue
+            let got: WireValue
             do { got = try await Self.evaluate(op) } catch is UnknownOperation {
                 throw PlanFixture.Malformed(what: String(line))
             }

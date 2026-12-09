@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// `DomainError` failures, no envelope, no path, no status; the wire parses stay on the
 /// parity envelope.
 public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEditingService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -42,7 +42,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
             try PlannedArea.update(
-                session, id: id, fields: JSObject([("is_active", .bool(isActive))]))
+                session, id: id, fields: WireObject([("is_active", .bool(isActive))]))
                 .data.decode(OpenAPI.PlannedTransaction.self)
         }
     }
@@ -57,7 +57,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         try await call { session in
             var query = TransactionsArea.ListQuery()
             query.filters.transactionId = id
-            query.limit = JavaScriptInteger(value: 1)
+            query.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, query).data
                 .decode(OpenAPI.TransactionList.self).items.first
         }
@@ -147,7 +147,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             } else {
                 list.filters.active = query.active
             }
-            list.limit = JavaScriptInteger(value: 50)
+            list.limit = IntegralDouble(value: 50)
             return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).items
         }
@@ -165,8 +165,8 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
             try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = JSValue(value)
-            let expectedJSON = JSValue(expected)
+            let valueJSON = WireValue(value)
+            let expectedJSON = WireValue(expected)
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
@@ -179,12 +179,4 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     }
 
     // MARK: - The seam's helpers
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 }

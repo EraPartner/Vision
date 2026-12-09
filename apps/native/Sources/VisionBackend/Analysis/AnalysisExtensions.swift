@@ -43,25 +43,25 @@ enum AnalysisExtensions {
     }
 
     /// `valueText` of `services/valueText.ts`: the string form a message names a value in.
-    static func valueText(_ value: JSValue) -> String {
+    static func valueText(_ value: WireValue) -> String {
         switch value {
         case .null: return "null"
         case .string(let text): return text
-        case .bool, .number: return value.javaScriptString
+        case .bool, .number: return value.wireString
         case .array, .object: return value.jsonText
         }
     }
 
     /// `String(value)` for a value JSON holds.
-    private static func jsString(_ value: JSValue) -> String { value.javaScriptString }
+    private static func coercedText(_ value: WireValue) -> String { value.wireString }
 
     /// `Buffer.byteLength(JSON.stringify(rows))`.
-    private static func byteLength(_ rows: [JSObject]) -> Int {
-        JSValue.array(rows.map(JSValue.object)).jsonText.utf8.count
+    private static func byteLength(_ rows: [WireObject]) -> Int {
+        WireValue.array(rows.map(WireValue.object)).jsonText.utf8.count
     }
 
     /// `bounded`: the row, column and output limits every operation enforces.
-    static func bounded(rows: [JSObject]?, columns: [JSObject]) throws {
+    static func bounded(rows: [WireObject]?, columns: [WireObject]) throws {
         guard let rows, rows.count <= maximumRows, columns.count <= maximumColumns else {
             try fail("Analysis extensions allow at most 1000 rows and 128 columns")
         }
@@ -69,7 +69,7 @@ enum AnalysisExtensions {
     }
 
     /// `boundedInput`: a step's input table, which must be present.
-    private static func boundedInput(_ input: JSObject?) throws -> JSObject {
+    private static func boundedInput(_ input: WireObject?) throws -> WireObject {
         try bounded(
             rows: input?["rows"]?.arrayValue?.compactMap(\.objectValue),
             columns: input?["columns"]?.arrayValue?.compactMap(\.objectValue) ?? [])
@@ -83,44 +83,44 @@ enum AnalysisExtensions {
     }
 
     /// `field`: the column `id` names, or the analysis error.
-    static func field(_ columns: [JSObject], _ id: JSValue?) throws -> JSObject {
+    static func field(_ columns: [WireObject], _ id: WireValue?) throws -> WireObject {
         let found = columns.first { $0["id"] == id }
         guard let found else {
-            try fail("Unknown analysis column: \(id.map(jsString) ?? "undefined")")
+            try fail("Unknown analysis column: \(id.map(coercedText) ?? "undefined")")
         }
         return found
     }
 
     /// The column `id` names, `id` being the string it always is in a valid request.
-    static func field(_ columns: [JSObject], _ id: String) throws -> JSObject {
+    static func field(_ columns: [WireObject], _ id: String) throws -> WireObject {
         try field(columns, .string(id))
     }
 
     /// `newField`: an output column's identifier must be valid and fresh.
-    private static func newField(_ columns: [JSObject], _ id: JSValue?) throws {
+    private static func newField(_ columns: [WireObject], _ id: WireValue?) throws {
         let text = id?.stringValue
         let valid = text.map { $0.wholeMatch(of: /[A-Za-z][A-Za-z0-9._:-]{0,127}/) != nil } ?? false
         if !valid || columns.contains(where: { $0["id"] == id }) {
-            try fail("New column identifier is invalid or already exists: \(id.map(jsString) ?? "undefined")")
+            try fail("New column identifier is invalid or already exists: \(id.map(coercedText) ?? "undefined")")
         }
     }
 
     /// `cellDecimal`: untyped cells go straight to `new Decimal`.
-    static func cellDecimal(_ value: JSValue?) throws -> DecimalJS? {
+    static func cellDecimal(_ value: WireValue?) throws -> PrecisionDecimal? {
         guard let value, value != .null else { return nil }
         switch value {
         case .string(let text):
             if text.isEmpty { return nil }
-            if case .finite(let decimal) = DecimalJS.parse(text) { return decimal }
+            if case .finite(let decimal) = PrecisionDecimal.parse(text) { return decimal }
         case .number(let number):
-            if let decimal = try? DecimalJS(number) { return decimal }
+            if let decimal = try? PrecisionDecimal(number) { return decimal }
         case .null, .bool, .array, .object: break
         }
         throw AnalysisExtensionFailure(code: nil, message: "[DecimalError] Invalid argument: \(valueText(value))")
     }
 
     /// `scalar`: the conversion a `convert` step, an append or a key build applies.
-    static func scalar(_ value: JSValue?, _ type: String) throws -> JSValue {
+    static func scalar(_ value: WireValue?, _ type: String) throws -> WireValue {
         if value == nil || value == .null || value == .string("") { return .null }
         let value = value ?? .null
         if type == "string" || type == "currency" { return .string(valueText(value)) }  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
@@ -146,7 +146,7 @@ enum AnalysisExtensions {
             if type == "integer" && !result.isInteger {  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
                 try fail("Cannot convert \(valueText(value)) to integer")
             }
-            if type == "integer" && result.abs.gt(DecimalJS(9_007_199_254_740_991)) {  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+            if type == "integer" && result.abs.gt(PrecisionDecimal(9_007_199_254_740_991)) {  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
                 try fail("Integer exceeds the safe integer range")
             }
             if type == "integer" { return .number(result.toNumber) }  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
@@ -156,26 +156,26 @@ enum AnalysisExtensions {
     }
 
     /// `key`: the JSON string that identifies a row across a join or a grouping.
-    private static func key(_ row: JSObject, _ ids: [String], _ columns: [JSObject]) throws -> String {
-        let items = try ids.map { id -> JSValue in
+    private static func key(_ row: WireObject, _ ids: [String], _ columns: [WireObject]) throws -> String {
+        let items = try ids.map { id -> WireValue in
             let type = try field(columns, id)["type"]?.stringValue ?? "undefined"
             let value = try scalar(row[id], type)
             if value == .null { return .null }
             if numericTypes.contains(type), let decimal = try cellDecimal(value) {
-                return .string(decimal.javaScriptString)
+                return .string(decimal.wireString)
             }
             return value
         }
-        return JSValue.array(items).jsonText
+        return WireValue.array(items).jsonText
     }
 
     /// A unit field read the untyped way the TypeScript operations read it.
-    private static func unit(_ column: JSObject) -> JSObject? { column["unit"]?.objectValue }
+    private static func unit(_ column: WireObject) -> WireObject? { column["unit"]?.objectValue }
 
-    private static func unitField(_ unit: JSObject?, _ field: String) -> JSValue? { unit?[field] }
+    private static func unitField(_ unit: WireObject?, _ field: String) -> WireValue? { unit?[field] }
 
     /// The distinct non-empty currencies of `row.currency`, the `filter(Boolean)` set.
-    private static func distinctCurrencies(_ rows: [JSObject]) -> Set<String> {
+    private static func distinctCurrencies(_ rows: [WireObject]) -> Set<String> {
         Set(rows.compactMap { row -> String? in
             guard case .string(let text)? = row["currency"] else { return nil }
             return text.isEmpty ? nil : text
@@ -184,7 +184,7 @@ enum AnalysisExtensions {
 
     /// `requireUnits`: aggregations keep money and quantity provenance separable.
     static func requireUnits(
-        _ rows: [JSObject], _ columns: [JSObject], _ groups: [String], _ measureIds: [String]
+        _ rows: [WireObject], _ columns: [WireObject], _ groups: [String], _ measureIds: [String]
     ) throws {
         if columns.contains(where: { $0["id"] == .string("currency") }), !groups.contains("currency"),
             distinctCurrencies(rows).count > 1 {
@@ -197,7 +197,7 @@ enum AnalysisExtensions {
                     || (try? unitField(unit(field(columns, id)), "kind")) == .string("quantity")
             }),
             Set(
-                rows.compactMap { $0["investment_id"] }.filter { $0 != .null }.map(\.javaScriptString)
+                rows.compactMap { $0["investment_id"] }.filter { $0 != .null }.map(\.wireString)
             ).count > 1 {
             try fail("Unit quantities require investment separation")
         }
@@ -222,7 +222,7 @@ enum AnalysisExtensions {
                 let scope = unitField(unit, "instrumentColumn")?.stringValue ?? "investment_id"
                 let values = rows.map { $0[scope] }
                 if values.contains(where: { $0 == nil || $0 == .null })
-                    || (!groups.contains(scope) && Set(values.map { ($0 ?? .null).javaScriptString }).count != 1) {
+                    || (!groups.contains(scope) && Set(values.map { ($0 ?? .null).wireString }).count != 1) {
                     try fail("Quantity aggregation requires one instrument or instrument grouping")
                 }
             }
@@ -231,8 +231,8 @@ enum AnalysisExtensions {
 
     /// `scopedColumn`: an output measure resolves the scope its unit omits.
     static func scopedColumn(
-        _ column: JSObject, _ sourceRows: [JSObject], _ retainedColumns: [String]
-    ) throws -> JSObject {
+        _ column: WireObject, _ sourceRows: [WireObject], _ retainedColumns: [String]
+    ) throws -> WireObject {
         guard let unit = unit(column) else { return column }
         if unitField(unit, "kind") == .string("money"),
             unitField(unit, "currency") == nil || unitField(unit, "currency") == .null {
@@ -266,12 +266,12 @@ enum AnalysisExtensions {
             }
             let values = sourceRows.map { $0[scope] }
             if values.isEmpty || values.contains(where: { $0 == nil || $0 == .null })
-                || Set(values.map { ($0 ?? .null).javaScriptString }).count != 1 {
+                || Set(values.map { ($0 ?? .null).wireString }).count != 1 {
                 try fail("Output quantity unit cannot resolve its omitted instrument scope")
             }
             var resolved = unit
             resolved["instrumentColumn"] = nil
-            resolved["instrumentId"] = .string((values[0] ?? .null).javaScriptString)
+            resolved["instrumentId"] = .string((values[0] ?? .null).wireString)
             var column = column
             column["unit"] = .object(resolved)
             return column
@@ -281,22 +281,22 @@ enum AnalysisExtensions {
 
     /// `result`: the shape every prepare, time and sensitivity answer shares.
     private static func result(
-        rows: [JSObject], columns: [JSObject], lineage: [JSValue],
-        coverage: [(String, JSValue)] = [], errors: [JSObject] = []
-    ) throws -> JSObject {
+        rows: [WireObject], columns: [WireObject], lineage: [WireValue],
+        coverage: [(String, WireValue)] = [], errors: [WireObject] = []
+    ) throws -> WireObject {
         try bounded(rows: rows, columns: columns)
-        var coverageObject = JSObject([("complete", .bool(true)), ("returnedRows", .int(rows.count))])
+        var coverageObject = WireObject([("complete", .bool(true)), ("returnedRows", .int(rows.count))])
         for (key, value) in coverage { coverageObject[key] = value }
-        return JSObject([
-            ("rows", .array(rows.map(JSValue.object))),
-            ("columns", .array(columns.map(JSValue.object))),
+        return WireObject([
+            ("rows", .array(rows.map(WireValue.object))),
+            ("columns", .array(columns.map(WireValue.object))),
             ("lineage", .array(lineage)),
             ("coverage", .object(coverageObject)),
-            ("errors", .array(errors.map(JSValue.object))),
+            ("errors", .array(errors.map(WireValue.object))),
         ])
     }
 
-    private static func errorObject(_ pairs: [(String, JSValue)]) -> JSObject { JSObject(pairs) }
+    private static func errorObject(_ pairs: [(String, WireValue)]) -> WireObject { WireObject(pairs) }
 
     // MARK: - Prepare
 
@@ -306,17 +306,17 @@ enum AnalysisExtensions {
 
     /// `prepareAnalysisData`.
     static func prepare(
-        rows: [JSObject], columns: [JSObject], complete: Bool, steps: [JSObject]
-    ) throws -> JSObject {
+        rows: [WireObject], columns: [WireObject], complete: Bool, steps: [WireObject]
+    ) throws -> WireObject {
         try bounded(rows: rows, columns: columns)
         if steps.count > 32 { try fail("At most 32 preparation steps are allowed") }
         var data = rows
         var schema = columns
-        var lineage: [JSValue] = []
-        var errors: [JSObject] = []
+        var lineage: [WireValue] = []
+        var errors: [WireObject] = []
         for (index, step) in steps.enumerated() {
             let before = data.count
-            let typeName = step["type"].map(jsString) ?? "undefined"
+            let typeName = step["type"].map(coercedText) ?? "undefined"
             guard stepTypes.contains(typeName) else {
                 try fail("Unsupported preparation step: \(typeName)")
             }
@@ -332,7 +332,7 @@ enum AnalysisExtensions {
             default: try pivot(step, complete: complete, data: &data, schema: &schema, index: index, &errors)
             }
             try bounded(rows: data, columns: schema)
-            var entry = JSObject()
+            var entry = WireObject()
             if let input = step["input"] {
                 entry["sourceHash"] = .string(
                     SHA256.hash(data: Data(input.jsonText.utf8))
@@ -353,8 +353,8 @@ enum AnalysisExtensions {
 
     /// A `convert` step: `scalar` per row, or a recorded error with `onError: "null"`.
     private static func convert(
-        _ step: JSObject, into data: inout [JSObject], _ schema: inout [JSObject],
-        _ index: Int, _ errors: inout [JSObject]
+        _ step: WireObject, into data: inout [WireObject], _ schema: inout [WireObject],
+        _ index: Int, _ errors: inout [WireObject]
     ) throws {
         let columnId = step["columnId"]
         let columnKey = columnId?.stringValue ?? "undefined"
@@ -364,7 +364,7 @@ enum AnalysisExtensions {
             try fail("Unsupported conversion type")
         }
         let soft = step["onError"]?.stringValue == "null"  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        var converted: [JSObject] = []
+        var converted: [WireObject] = []
         for (rowIndex, row) in data.enumerated() {
             do {
                 var row = row
@@ -396,7 +396,7 @@ enum AnalysisExtensions {
 
     /// A `lookup` or `merge` step: the joined columns, and the unmatched rows counted.
     private static func lookup(
-        _ step: JSObject, data: inout [JSObject], schema: inout [JSObject]
+        _ step: WireObject, data: inout [WireObject], schema: inout [WireObject]
     ) throws -> Int {
         let input = try boundedInput(step["input"]?.objectValue)
         let inputRows = input["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
@@ -417,7 +417,7 @@ enum AnalysisExtensions {
                 try fail("Lookup key types do not match")
             }
         }
-        var lookup: [String: JSObject] = [:]
+        var lookup: [String: WireObject] = [:]
         for row in inputRows {
             if right.contains(where: { row[$0] == nil || row[$0] == .null }) { continue }
             let match = try key(row, right, inputColumns)
@@ -433,7 +433,7 @@ enum AnalysisExtensions {
             }
         } else {
             // `step.prefix || "input"`.
-            let prefix = step["prefix"].isTruthy ? (step["prefix"] ?? .null).javaScriptString : "input"
+            let prefix = step["prefix"].isTruthy ? (step["prefix"] ?? .null).wireString : "input"
             bindings = inputColumns
                 .filter { column in !right.contains(column["id"]?.stringValue ?? "") }
                 .map { $0["id"]?.stringValue ?? "undefined" }
@@ -447,8 +447,8 @@ enum AnalysisExtensions {
             var unit = self.unit(sourceColumn)
             for scope in ["currencyColumn", "instrumentColumn"] {
                 guard let scoped = unit?[scope] else { continue }
-                guard let mapped = outputBindings[scoped.javaScriptString] else {
-                    try fail("Lookup unit binding requires importing \(scoped.javaScriptString)")
+                guard let mapped = outputBindings[scoped.wireString] else {
+                    try fail("Lookup unit binding requires importing \(scoped.wireString)")
                 }
                 unit?[scope] = .string(mapped)
             }
@@ -460,9 +460,9 @@ enum AnalysisExtensions {
             schema.append(column)
         }
         var unmatchedRows = 0
-        var joined: [JSObject] = []
+        var joined: [WireObject] = []
         for row in data {
-            let match: JSObject?
+            let match: WireObject?
             if left.contains(where: { row[$0] == nil || row[$0] == .null }) {
                 match = nil
             } else {
@@ -484,7 +484,7 @@ enum AnalysisExtensions {
 
     /// An `append` step: rows coerced into the existing schema.
     private static func append(
-        _ step: JSObject, complete: Bool, data: inout [JSObject], schema: [JSObject]
+        _ step: WireObject, complete: Bool, data: inout [WireObject], schema: [WireObject]
     ) throws {
         try population(complete)
         let input = try boundedInput(step["input"]?.objectValue)
@@ -497,7 +497,7 @@ enum AnalysisExtensions {
         }
         if !matches { try fail("Append requires matching column identifiers and types") }
         for row in inputRows {
-            var appended = JSObject()
+            var appended = WireObject()
             for column in schema {
                 appended[column["id"]?.stringValue ?? "undefined"] =
                     try scalar(row[column["id"]?.stringValue ?? "undefined"], column["type"]?.stringValue ?? "")
@@ -508,8 +508,8 @@ enum AnalysisExtensions {
 
     /// A `calculate` step: one row-scope formula over the data so far.
     private static func calculate(
-        _ step: JSObject, data: inout [JSObject], schema: inout [JSObject], complete: Bool,
-        index: Int, _ errors: inout [JSObject]
+        _ step: WireObject, data: inout [WireObject], schema: inout [WireObject], complete: Bool,
+        index: Int, _ errors: inout [WireObject]
     ) throws {
         let formula = step["formula"]?.objectValue
         try newField(schema, formula?["id"])
@@ -519,14 +519,14 @@ enum AnalysisExtensions {
         var request = AnalysisFormulaRequest(rows: data)
         request.formulas = [formula!]  // lint:allow force-unwrap the guard above established the formula
         request.columns = schema
-        request.assumptions = step["assumptions"]?.objectValue ?? JSObject()
+        request.assumptions = step["assumptions"]?.objectValue ?? WireObject()
         request.inputComplete = complete
         let calculated = try AnalysisFormulaEngine.evaluate(request)
         data = calculated.rows
         for issue in calculated.errors {
             errors.append(errorObject([("stepIndex", .int(index))] + issue.jsonValue.objectValue!.entries))  // lint:allow force-unwrap the engine's jsonValue builds an object
         }
-        var column = JSObject()
+        var column = WireObject()
         column["id"] = formula?["id"] ?? .null
         column["label"] = formula?["label"].flatMap { $0 == .null ? nil : $0 } ?? formula?["id"] ?? .null
         column["type"] = formula?["resultType"].flatMap { $0 == .null ? nil : $0 } ?? .string("decimal")
@@ -539,7 +539,7 @@ enum AnalysisExtensions {
 
     /// An `unpivot` step: the value columns become name/value rows.
     private static func unpivot(
-        _ step: JSObject, complete: Bool, data: inout [JSObject], schema: inout [JSObject]
+        _ step: WireObject, complete: Bool, data: inout [WireObject], schema: inout [WireObject]
     ) throws {
         try population(complete)
         let ids = step["columnIds"]?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -559,10 +559,10 @@ enum AnalysisExtensions {
         }
         try newField(schema, .string(nameColumn))
         try newField(schema, .string(valueColumn))
-        var unpivoted: [JSObject] = []
+        var unpivoted: [WireObject] = []
         for row in data {
             for id in ids {
-                var spread = JSObject()
+                var spread = WireObject()
                 for (name, value) in row.entries where !ids.contains(name) { spread[name] = value }
                 spread[nameColumn] = .string(id)
                 spread[valueColumn] = row[id] ?? .null
@@ -573,7 +573,7 @@ enum AnalysisExtensions {
         schema =
             schema.filter { column in !ids.contains(column["id"]?.stringValue ?? "") }
             + [
-                JSObject([
+                WireObject([
                     ("id", .string(nameColumn)), ("label", .string("Variable")), ("type", .string("string")),
                 ]),
                 labelled(valueSchema, id: valueColumn, label: "Value"),
@@ -581,7 +581,7 @@ enum AnalysisExtensions {
     }
 
     /// `{ ...column, id: id, label: label }` keeping the column's own key order.
-    private static func labelled(_ column: JSObject, id: String, label: String) -> JSObject {
+    private static func labelled(_ column: WireObject, id: String, label: String) -> WireObject {
         var column = column
         column["id"] = .string(id)
         column["label"] = .string(label)
@@ -590,8 +590,8 @@ enum AnalysisExtensions {
 
     /// A `pivot` step: the categories of the name column become measures.
     private static func pivot(
-        _ step: JSObject, complete: Bool, data: inout [JSObject], schema: inout [JSObject],
-        index: Int, _ errors: inout [JSObject]
+        _ step: WireObject, complete: Bool, data: inout [WireObject], schema: inout [WireObject],
+        index: Int, _ errors: inout [WireObject]
     ) throws {
         try population(complete)
         let groups = step["groupColumns"]?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -603,11 +603,11 @@ enum AnalysisExtensions {
         let valueColumn = step["valueColumn"]?.stringValue ?? "undefined"
         let nameColumn = step["nameColumn"]?.stringValue ?? "undefined"
         if !isCount { try requireUnits(data, schema, groups, [valueColumn]) }
-        let scopedMeasure: JSObject
+        let scopedMeasure: WireObject
         if isCount {
             var column = measure
             column["type"] = .string("integer")
-            column["unit"] = .object(JSObject([("kind", .string("count"))]))
+            column["unit"] = .object(WireObject([("kind", .string("count"))]))
             scopedMeasure = column
         } else {
             scopedMeasure = try scopedColumn(measure, data, groups)
@@ -617,7 +617,7 @@ enum AnalysisExtensions {
             try fail("Pivot requires a numeric value and supported aggregation")
         }
         var categoryOrder: [String] = []
-        var categoryLabels: [String: JSValue] = [:]
+        var categoryLabels: [String: WireValue] = [:]
         for row in data {
             let value = row[nameColumn] ?? .null
             let categoryKey = value.jsonText
@@ -631,11 +631,11 @@ enum AnalysisExtensions {
             try fail("Pivot output column conflicts with a retained group column")
         }
         var slotOrder: [String] = []
-        var slots: [String: (row: JSObject, values: [String: [DecimalJS?]])] = [:]
+        var slots: [String: (row: WireObject, values: [String: [PrecisionDecimal?]])] = [:]
         for row in data {
             let groupKey = try key(row, groups, schema)
             if slots[groupKey] == nil {
-                var group = JSObject()
+                var group = WireObject()
                 for id in groups { group[id] = row[id] ?? .null }
                 slots[groupKey] = (group, [:])
                 slotOrder.append(groupKey)
@@ -643,7 +643,7 @@ enum AnalysisExtensions {
             let category = (row[nameColumn] ?? .null).jsonText
             slots[groupKey]?.values[category, default: []].append(try cellDecimal(row[valueColumn]))
         }
-        var pivoted: [JSObject] = []
+        var pivoted: [WireObject] = []
         for groupKey in slotOrder {
             let slot = slots[groupKey]!  // lint:allow force-unwrap slotOrder holds inserted keys
             var row = slot.row
@@ -676,15 +676,15 @@ enum AnalysisExtensions {
     }
 
     /// The aggregate of one pivot slot's contributor values.
-    private static func pivotValue(_ values: [DecimalJS?], _ aggregate: String) throws -> JSValue {
+    private static func pivotValue(_ values: [PrecisionDecimal?], _ aggregate: String) throws -> WireValue {
         if values.isEmpty || values.contains(where: { $0 == nil }) { return .null }
         let present = values.compactMap { $0 }
         switch aggregate {
         case "count": return .string(String(values.count))  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "min": return .string(present.dropFirst().reduce(present[0], DecimalJS.min).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "max": return .string(present.dropFirst().reduce(present[0], DecimalJS.max).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "average": return .string(try DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        default: return .string(DecimalJS.sum(present).toFixed)
+        case "min": return .string(present.dropFirst().reduce(present[0], PrecisionDecimal.min).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "max": return .string(present.dropFirst().reduce(present[0], PrecisionDecimal.max).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        case "average": return .string(try PrecisionDecimal.sum(present).dividedBy(PrecisionDecimal(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        default: return .string(PrecisionDecimal.sum(present).toFixed)
         }
     }
 
@@ -694,8 +694,8 @@ enum AnalysisExtensions {
 
     /// `compareAnalysisTime`.
     static func compareTime(
-        _ body: JSObject, rows: [JSObject], columns: [JSObject], complete: Bool
-    ) throws -> JSObject {
+        _ body: WireObject, rows: [WireObject], columns: [WireObject], complete: Bool
+    ) throws -> WireObject {
         try bounded(rows: rows, columns: columns)
         try population(complete)
         let dateColumn = body["dateColumn"]?.stringValue ?? "undefined"
@@ -755,18 +755,18 @@ enum AnalysisExtensions {
         try requireUnits(rows, columns, groupColumns, valueColumns)
 
         var partitionOrder: [String] = []
-        var partitions: [String: (group: JSObject, periods: [String: [String: [DecimalJS?]]])] = [:]
+        var partitions: [String: (group: WireObject, periods: [String: [String: [PrecisionDecimal?]]])] = [:]
         for row in sortedByDate(rows, dateColumn) {
             let partitionKey = try key(row, groupColumns, columns)
             if partitions[partitionKey] == nil {
-                var group = JSObject()
+                var group = WireObject()
                 for id in groupColumns { group[id] = row[id] ?? .null }
                 partitions[partitionKey] = (group, [:])
                 partitionOrder.append(partitionKey)
             }
             let period = try bucketDate(row[dateColumn] ?? .null, bucket).text
             if partitions[partitionKey]?.periods[period] == nil {
-                partitions[partitionKey]?.periods[period] = [String: [DecimalJS?]](
+                partitions[partitionKey]?.periods[period] = [String: [PrecisionDecimal?]](
                     valueColumns.map { ($0, []) }, uniquingKeysWith: { first, _ in first })
             }
             for id in valueColumns {
@@ -774,11 +774,11 @@ enum AnalysisExtensions {
             }
         }
         if partitions.isEmpty && groupColumns.isEmpty && from != nil && to != nil {
-            partitions["[]"] = (JSObject(), [:])
+            partitions["[]"] = (WireObject(), [:])
             partitionOrder.append("[]")
         }
-        var output: [JSObject] = []
-        var errors: [JSObject] = []
+        var output: [WireObject] = []
+        var errors: [WireObject] = []
         var missingPeriods = 0
         for partitionKey in partitionOrder {
             let partition = partitions[partitionKey]!  // lint:allow force-unwrap partitionOrder holds inserted keys
@@ -788,7 +788,7 @@ enum AnalysisExtensions {
             let last = try to.map { try bucketDate(.string($0), bucket).text }
                 ?? present(dates.last, "last period")
             if first > last { try fail("Comparison start date must not exceed end date") }
-            var series: [JSObject] = []
+            var series: [WireObject] = []
             var current = first
             while current <= last {
                 if series.count >= maximumRows { try fail("Time comparison exceeds 1000 periods") }
@@ -815,9 +815,9 @@ enum AnalysisExtensions {
                 series.append(row)
                 current = try shift(current, bucket, 1).text
             }
-            var byDate: [String: JSObject] = [:]
+            var byDate: [String: WireObject] = [:]
             for row in series { byDate[row[dateColumn]?.stringValue ?? ""] = row }
-            var totals = [String: DecimalJS](valueColumns.map { ($0, .zero) }, uniquingKeysWith: { first, _ in first })
+            var totals = [String: PrecisionDecimal](valueColumns.map { ($0, .zero) }, uniquingKeysWith: { first, _ in first })
             var incomplete: Set<String> = []
             for (i, var row) in series.enumerated() {
                 for id in valueColumns {
@@ -835,7 +835,7 @@ enum AnalysisExtensions {
                     if let current, let prior, prior != .null, let priorDecimal = try cellDecimal(prior),
                         !priorDecimal.isZero {
                         row["\(id)_change_percent"] = .string(
-                            try current.minus(priorDecimal).dividedBy(priorDecimal.abs).times(DecimalJS(100)).toFixed)
+                            try current.minus(priorDecimal).dividedBy(priorDecimal.abs).times(PrecisionDecimal(100)).toFixed)
                     } else { row["\(id)_change_percent"] = .null }
                     if let current, let yoy, yoy != .null, let yoyDecimal = try cellDecimal(yoy) {
                         row["\(id)_yoy_change"] = .string(current.minus(yoyDecimal).toFixed)
@@ -843,7 +843,7 @@ enum AnalysisExtensions {
                     if let current, let yoy, yoy != .null, let yoyDecimal = try cellDecimal(yoy),
                         !yoyDecimal.isZero {
                         row["\(id)_yoy_percent"] = .string(
-                            try current.minus(yoyDecimal).dividedBy(yoyDecimal.abs).times(DecimalJS(100)).toFixed)
+                            try current.minus(yoyDecimal).dividedBy(yoyDecimal.abs).times(PrecisionDecimal(100)).toFixed)
                     } else { row["\(id)_yoy_percent"] = .null }
                     let windowValues = series[max(0, i - window + 1)...i].map { $0[id] ?? .null }
                     if windowValues.contains(where: { $0 == .null }) {
@@ -851,7 +851,7 @@ enum AnalysisExtensions {
                     } else {
                         let decimals = try windowValues.compactMap { try cellDecimal($0) }
                         row["\(id)_rolling_average"] = .string(
-                            try DecimalJS.sum(decimals).dividedBy(DecimalJS(windowValues.count)).toFixed)
+                            try PrecisionDecimal.sum(decimals).dividedBy(PrecisionDecimal(windowValues.count)).toFixed)
                     }
                     if let current {
                         totals[id] = try present(totals[id], "running total").plus(current)
@@ -873,7 +873,7 @@ enum AnalysisExtensions {
                 || column["id"]?.stringValue == dateColumn
                 || valueColumns.contains(column["id"]?.stringValue ?? "")
         }
-        schema.append(JSObject([
+        schema.append(WireObject([
             ("id", .string("period_missing")), ("label", .string("Missing period")), ("type", .string("boolean")),
         ]))
         for id in valueColumns {
@@ -890,7 +890,7 @@ enum AnalysisExtensions {
                 column["nullable"] = .bool(true)
                 if suffix.hasSuffix("percent") {
                     column["unit"] = .object(
-                        JSObject([("kind", .string("percentage")), ("percentageBasis", .string("percent"))]))
+                        WireObject([("kind", .string("percentage")), ("percentageBasis", .string("percent"))]))
                 }
                 schema.append(column)
             }
@@ -898,7 +898,7 @@ enum AnalysisExtensions {
         return try result(
             rows: output, columns: schema,
             lineage: [
-                .object(JSObject([
+                .object(WireObject([
                     ("type", .string("calendar-comparison")), ("bucket", .string(bucket)),
                     ("missing", .string(missing)), ("rollingWindow", .int(window)),
                     ("aggregation", .string(aggregation)),
@@ -910,8 +910,8 @@ enum AnalysisExtensions {
 
     /// The cell of one period: its aggregate, or the fill for a missing one.
     private static func periodValue(
-        _ values: [DecimalJS?]?, _ aggregation: String, _ missing: String
-    ) throws -> JSValue {
+        _ values: [PrecisionDecimal?]?, _ aggregation: String, _ missing: String
+    ) throws -> WireValue {
         guard let values, !values.isEmpty else {
             return missing == "zero" && values == nil ? .string("0") : .null  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
         }
@@ -919,16 +919,16 @@ enum AnalysisExtensions {
         let present = values.compactMap { $0 }
         switch aggregation {
         case "last": return .string(present[present.count - 1].toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        case "average": return .string(try DecimalJS.sum(present).dividedBy(DecimalJS(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
-        default: return .string(DecimalJS.sum(present).toFixed)
+        case "average": return .string(try PrecisionDecimal.sum(present).dividedBy(PrecisionDecimal(values.count)).toFixed)  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
+        default: return .string(PrecisionDecimal.sum(present).toFixed)
         }
     }
 
     /// `[...rows].sort((a, b) => String(a[dateColumn]).localeCompare(...))`, stable.
-    private static func sortedByDate(_ rows: [JSObject], _ dateColumn: String) -> [JSObject] {
+    private static func sortedByDate(_ rows: [WireObject], _ dateColumn: String) -> [WireObject] {
         rows.enumerated().sorted { a, b in
-            let left = a.element[dateColumn]?.javaScriptString ?? "undefined"
-            let right = b.element[dateColumn]?.javaScriptString ?? "undefined"
+            let left = a.element[dateColumn]?.wireString ?? "undefined"
+            let right = b.element[dateColumn]?.wireString ?? "undefined"
             return left == right ? a.offset < b.offset : left < right
         }.map(\.element)
     }
@@ -941,7 +941,7 @@ enum AnalysisExtensions {
     /// the JSON number it is, the default when absent, and otherwise the configuration
     /// rejection its own check raises.
     private static func jsonNumber(
-        _ value: JSValue?, default fallback: Double, orFail message: String
+        _ value: WireValue?, default fallback: Double, orFail message: String
     ) throws -> Double {
         switch value {
         case .number(let number)?: return number
@@ -953,15 +953,15 @@ enum AnalysisExtensions {
     // MARK: - Scenarios
 
     /// `runAnalysisScenarios`.
-    static func scenarios(_ body: JSObject, rows: [JSObject], columns: [JSObject], complete: Bool) throws -> JSObject {
+    static func scenarios(_ body: WireObject, rows: [WireObject], columns: [WireObject], complete: Bool) throws -> WireObject {
         try bounded(rows: rows, columns: columns)
         try population(complete)
         let scenarios = body["scenarios"]?.arrayValue?.compactMap(\.objectValue) ?? []
         if scenarios.count > 64 { try fail("At most 64 named scenarios are allowed") }
-        let assumptions = body["assumptions"]?.objectValue ?? JSObject()
-        let assumptionUnits = body["assumptionUnits"]?.objectValue ?? JSObject()
+        let assumptions = body["assumptions"]?.objectValue ?? WireObject()
+        let assumptionUnits = body["assumptionUnits"]?.objectValue ?? WireObject()
         var ids: Set<String> = []
-        var outputs: [JSValue] = []
+        var outputs: [WireValue] = []
         for scenario in scenarios {
             let id = scenario["id"]?.stringValue ?? ""
             if id.wholeMatch(of: /[A-Za-z][A-Za-z0-9._:-]{0,127}/) == nil || ids.contains(id) {
@@ -969,13 +969,13 @@ enum AnalysisExtensions {
             }
             ids.insert(id)
             var values = assumptions
-            for (key, value) in (scenario["assumptions"]?.objectValue ?? JSObject()).entries {
+            for (key, value) in (scenario["assumptions"]?.objectValue ?? WireObject()).entries {
                 values[key] = value
             }
             let computed = try evaluation(
                 body: body, rows: rows, columns: columns, complete: complete, assumptions: values,
                 assumptionUnits: assumptionUnits)
-            var output = JSObject([
+            var output = WireObject([
                 ("id", .string(id)),
                 ("name", scenario["name"].flatMap { $0 == .null ? nil : $0 } ?? .string(id)),
                 ("assumptions", .object(values)),
@@ -984,27 +984,27 @@ enum AnalysisExtensions {
             for (key, value) in computed.entries { output[key] = value }
             outputs.append(.object(output))
         }
-        if JSValue.array(outputs).jsonText.utf8.count > maximumBytes {
+        if WireValue.array(outputs).jsonText.utf8.count > maximumBytes {
             try fail("Scenario output exceeds 2 MiB")
         }
-        var coverage = JSObject()
+        var coverage = WireObject()
         coverage["complete"] = .bool(outputs.allSatisfy { output in
             output.objectValue?["complete"] == .bool(true)
         })
         coverage["scenarios"] = .int(outputs.count)
-        return JSObject([("scenarios", .array(outputs)), ("coverage", .object(coverage))])
+        return WireObject([("scenarios", .array(outputs)), ("coverage", .object(coverage))])
     }
 
     /// `evaluation`: the formula model over one assumption set.
     static func evaluation(
-        body: JSObject, rows: [JSObject], columns: [JSObject], complete: Bool,
-        assumptions: JSObject, assumptionUnits: JSObject? = nil
-    ) throws -> JSObject {
+        body: WireObject, rows: [WireObject], columns: [WireObject], complete: Bool,
+        assumptions: WireObject, assumptionUnits: WireObject? = nil
+    ) throws -> WireObject {
         var request = AnalysisFormulaRequest(rows: rows)
         request.formulas = body["formulas"]?.arrayValue?.compactMap(\.objectValue) ?? []
         request.columns = columns
         request.assumptions = assumptions
-        request.assumptionUnits = assumptionUnits ?? body["assumptionUnits"]?.objectValue ?? JSObject()
+        request.assumptionUnits = assumptionUnits ?? body["assumptionUnits"]?.objectValue ?? WireObject()
         request.inputComplete = complete
         return try AnalysisFormulaEngine.evaluate(request).jsonValue.objectValue!  // lint:allow force-unwrap the engine's jsonValue builds an object
     }
@@ -1012,7 +1012,7 @@ enum AnalysisExtensions {
     // MARK: - Sensitivity
 
     /// `buildAnalysisSensitivity`.
-    static func sensitivity(_ body: JSObject, rows: [JSObject], columns: [JSObject], complete: Bool) throws -> JSObject {
+    static func sensitivity(_ body: WireObject, rows: [WireObject], columns: [WireObject], complete: Bool) throws -> WireObject {
         try bounded(rows: rows, columns: columns)
         try population(complete)
         let outcomeId = body["outcomeId"]?.stringValue ?? "undefined"
@@ -1032,7 +1032,7 @@ enum AnalysisExtensions {
             try fail("Sensitivity outcome must be a summary formula")
         }
         let firstValues = variables[0]["values"]?.arrayValue ?? []
-        let combinations: [[JSValue]]
+        let combinations: [[WireValue]]
         if variables.count == 1 {
             combinations = firstValues.map { [$0] }
         } else {
@@ -1040,9 +1040,9 @@ enum AnalysisExtensions {
             combinations = firstValues.flatMap { a in secondValues.map { b in [a, b] } }
         }
         if combinations.count > 400 { try fail("Sensitivity supports at most 400 combinations") }
-        let assumptions = body["assumptions"]?.objectValue ?? JSObject()
-        var errors: [JSObject] = []
-        var output: [JSObject] = []
+        let assumptions = body["assumptions"]?.objectValue ?? WireObject()
+        var errors: [WireObject] = []
+        var output: [WireObject] = []
         for (index, values) in combinations.enumerated() {
             var inputs = assumptions
             for (i, variable) in variables.enumerated() {
@@ -1051,11 +1051,11 @@ enum AnalysisExtensions {
             let computed = try evaluation(
                 body: body, rows: rows, columns: columns, complete: complete, assumptions: inputs)
             for issue in (computed["errors"]?.arrayValue ?? []).compactMap(\.objectValue) {
-                var error = JSObject([("combinationIndex", .int(index))])
+                var error = WireObject([("combinationIndex", .int(index))])
                 for (key, value) in issue.entries { error[key] = value }
                 errors.append(error)
             }
-            var row = JSObject()
+            var row = WireObject()
             for (i, variable) in variables.enumerated() {
                 row[variable["id"]?.stringValue ?? "undefined"] = values[i]
             }
@@ -1063,18 +1063,18 @@ enum AnalysisExtensions {
             output.append(row)
         }
         var schema = variables.map { variable in
-            JSObject([
+            WireObject([
                 ("id", variable["id"] ?? .null), ("label", variable["id"] ?? .null),
                 ("type", .string("decimal")),
             ])
         }
-        schema.append(JSObject([
+        schema.append(WireObject([
             ("id", .string("outcome")), ("label", .string(outcomeId)), ("type", .string("decimal")),
             ("nullable", .bool(true)),
         ]))
         return try result(
             rows: output, columns: schema,
-            lineage: [.object(JSObject([("type", .string("sensitivity")), ("outcomeId", .string(outcomeId))]))],
+            lineage: [.object(WireObject([("type", .string("sensitivity")), ("outcomeId", .string(outcomeId))]))],
             coverage: [("complete", .bool(errors.isEmpty)), ("combinations", .int(output.count))],
             errors: errors)
     }
@@ -1082,7 +1082,7 @@ enum AnalysisExtensions {
     // MARK: - Goal seek
 
     /// `seekAnalysisGoal`.
-    static func goal(_ body: JSObject, rows: [JSObject], columns: [JSObject], complete: Bool) throws -> JSObject {
+    static func goal(_ body: WireObject, rows: [WireObject], columns: [WireObject], complete: Bool) throws -> WireObject {
         try bounded(rows: rows, columns: columns)
         try population(complete)
         let outcomeId = body["outcomeId"]?.stringValue ?? "undefined"
@@ -1095,8 +1095,8 @@ enum AnalysisExtensions {
             try fail("Invalid Goal Seek configuration")
         }
         let iterationLimit = Int(maxIterations)
-        func attempt(_ value: DecimalJS) throws -> DecimalJS {
-            var assumptions = body["assumptions"]?.objectValue ?? JSObject()
+        func attempt(_ value: PrecisionDecimal) throws -> PrecisionDecimal {
+            var assumptions = body["assumptions"]?.objectValue ?? WireObject()
             assumptions[variableId] = .string(value.toFixed)
             let computed = try evaluation(
                 body: body, rows: rows, columns: columns, complete: complete, assumptions: assumptions)
@@ -1111,10 +1111,10 @@ enum AnalysisExtensions {
             return result
         }
         func answer(
-            converged: Bool, reason: String, iterations: Int, value: JSValue, outcome: JSValue,
+            converged: Bool, reason: String, iterations: Int, value: WireValue, outcome: WireValue,
             error: String? = nil
-        ) -> JSObject {
-            var object = JSObject([
+        ) -> WireObject {
+            var object = WireObject([
                 ("converged", .bool(converged)), ("reason", .string(reason)),
                 ("iterations", .int(iterations)), ("value", value), ("outcome", outcome),
             ])
@@ -1126,7 +1126,7 @@ enum AnalysisExtensions {
             var lo = try decimalInput(body, "lower")
             var hi = try decimalInput(body, "upper")
             let desired = try decimalInput(body, "target")
-            let epsilon: DecimalJS
+            let epsilon: PrecisionDecimal
             if body["tolerance"] != nil {
                 epsilon = try decimalInput(body, "tolerance")
             } else {
@@ -1158,7 +1158,7 @@ enum AnalysisExtensions {
             var outcome = lowOutcome
             iterationsRun = 1
             while iterationsRun <= iterationLimit {
-                value = try lo.plus(hi).dividedBy(DecimalJS(2))
+                value = try lo.plus(hi).dividedBy(PrecisionDecimal(2))
                 outcome = try attempt(value)
                 let delta = outcome.minus(desired)
                 if delta.abs.lte(epsilon) {
@@ -1195,23 +1195,23 @@ enum AnalysisExtensions {
     }
 
     /// A bound of the goal seek, the string or number the request held.
-    private static func decimalInput(_ body: JSObject, _ key: String) throws -> DecimalJS {
+    private static func decimalInput(_ body: WireObject, _ key: String) throws -> PrecisionDecimal {
         switch body[key] {
         case .string(let text)?: return try decimalText(text)
-        case .number(let number)?: return try decimalText(SQLArguments.javaScriptText(number))
+        case .number(let number)?: return try decimalText(SQLArguments.wireText(number))
         default: try fail("Goal Seek requires finite ordered bounds and positive tolerance")
         }
     }
 
-    private static func decimalText(_ text: String) throws -> DecimalJS {
-        guard case .finite(let decimal) = DecimalJS.parse(text) else {
+    private static func decimalText(_ text: String) throws -> PrecisionDecimal {
+        guard case .finite(let decimal) = PrecisionDecimal.parse(text) else {
             try fail("Goal Seek requires finite ordered bounds and positive tolerance")
         }
         return decimal
     }
 
     /// `bucketDate(raw, bucket)`: the scalar date, then the bucket start.
-    static func bucketDate(_ raw: JSValue, _ bucket: String) throws -> CalendarDate {
+    static func bucketDate(_ raw: WireValue, _ bucket: String) throws -> CalendarDate {
         let raw = valueText(raw)
         guard let date = CalendarDate(raw) else {
             throw AnalysisExtensionFailure.fail("Cannot convert \(raw) to date")

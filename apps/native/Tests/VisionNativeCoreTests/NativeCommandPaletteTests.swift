@@ -264,13 +264,13 @@ struct NativeCommandPaletteModelTests {
         model.open()
         let first = try #require(
             model.groups(strings: strings).flatMap(\.entries).first {
-                $0.action == .navigate(.home)
+                $0.action == .navigate(.home(.init()))
             })
         model.activate(first)
         model.open()
         let second = try #require(
             model.groups(strings: strings).flatMap(\.entries).first {
-                $0.action == .navigate(.init(path: "/transactions"))
+                $0.action == .navigate(DestinationURL.Link(path: "/transactions").destination)
             })
         model.activate(second)
         model.open()
@@ -337,15 +337,18 @@ struct NativeCommandPaletteModelTests {
         #expect(
             recipient.action
                 == .navigate(
-                    .init(
+                    DestinationURL.Link(
                         path: "/transactions",
                         query: [
                             .init(name: "recipient_id", value: "2"), .init(name: "filter_label", value: "Acme & Sons"),
-                        ])))
+                        ]
+                    ).destination))
         let search = try #require(groups.first { $0.id == "transaction-search" }?.entries.first)
         #expect(
             search.action
-                == .navigate(.init(path: "/transactions", query: [.init(name: "search", value: "Acme & Sons")])))
+                == .navigate(
+                    DestinationURL.Link(path: "/transactions", query: [.init(name: "search", value: "Acme & Sons")])
+                        .destination))
         var dispatched: NativeCommandPaletteAction?
         model.onAction = { action in
             #expect(!model.isOpen && model.query.isEmpty)

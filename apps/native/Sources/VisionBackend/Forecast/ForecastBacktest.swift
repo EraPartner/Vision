@@ -28,17 +28,17 @@ enum ForecastBacktest {
         var mape: Double?
         var months = 0
 
-        var jsonValue: JSValue {
-            func optional(_ value: Double?) -> JSValue { value.map(ForecastJSON.number) ?? .null }
+        var jsonValue: WireValue {
+            func optional(_ value: Double?) -> WireValue { value.map(ForecastJSON.number) ?? .null }
             return .object(
-                JSObject([
+                WireObject([
                     ("id", .string(id)), ("label", .string(label)),
                     (
                         "perMonth",
                         .array(
                             perMonth.map { month in
                                 .object(
-                                    JSObject([
+                                    WireObject([
                                         ("month", .string(month.month)), ("mae", ForecastJSON.number(month.mae)),
                                         ("rmse", ForecastJSON.number(month.rmse)), ("mape", optional(month.mape)),
                                         ("residuals", .array(month.residuals.map(ForecastJSON.number))),
@@ -49,7 +49,7 @@ enum ForecastBacktest {
                     (
                         "aggregate",
                         .object(
-                            JSObject([
+                            WireObject([
                                 ("mae", ForecastJSON.number(mae)), ("rmse", ForecastJSON.number(rmse)),
                                 ("mape", optional(mape)), ("months", .number(Double(months))),
                             ]))

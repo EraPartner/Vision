@@ -5,7 +5,8 @@ public struct HomeCategorySlice: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let count: Int
-    public let route: NativeRoute
+    /// The drill-down the slice opens.
+    public let destination: Destination
 }
 
 /// Home's independent queries keep successful data on refetch failures. Settings and
@@ -61,8 +62,8 @@ public final class HomeModel {
     @ObservationIgnored private let service: any HomeService
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let calendar: Calendar
-    @ObservationIgnored private let readLocal: @MainActor (String) async -> JSONValue?
-    @ObservationIgnored private let writeLocal: @MainActor (String, JSONValue) async -> Void
+    @ObservationIgnored private let readLocal: @MainActor (NativeShellState.TextField) async -> JSONValue?
+    @ObservationIgnored private let writeLocal: @MainActor (NativeShellState.TextField, JSONValue) async -> Void
     @ObservationIgnored private var currency = LedgerCurrency.eur
     @ObservationIgnored private var fetchedAt: Date?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -79,8 +80,8 @@ public final class HomeModel {
     public init(
         service: any HomeService, calendar: Calendar = .current,
         now: @escaping @Sendable () -> Date = { Date() },
-        readLocal: @escaping @MainActor (String) async -> JSONValue? = { _ in nil },
-        writeLocal: @escaping @MainActor (String, JSONValue) async -> Void = { _, _ in }
+        readLocal: @escaping @MainActor (NativeShellState.TextField) async -> JSONValue? = { _ in nil },
+        writeLocal: @escaping @MainActor (NativeShellState.TextField, JSONValue) async -> Void = { _, _ in }
     ) {
         self.service = service
         self.calendar = calendar
@@ -98,7 +99,7 @@ public final class HomeModel {
         return widgets.isVisible(widget, page: "dashboard")
     }
 
-    public func appear(settings: NativeAppSettings, route: NativeRoute, force: Bool = false) async {
+    public func appear(settings: NativeAppSettings, forecast: Destination.Forecast, force: Bool = false) async {
         let nextCurrency = LedgerCurrency.display(settings)
         let currencyChanged = nextCurrency != currency
         if currencyChanged {
@@ -120,7 +121,7 @@ public final class HomeModel {
             fetchedAt = nil
         }
         currency = nextCurrency
-        let routeOptions = InsightForecastOptions(route: route)
+        let routeOptions = InsightForecastOptions(forecast)
         let forecastChanged =
             routeOptions.mode != forecastOptions.mode
             || routeOptions.rollingDays != forecastOptions.rollingDays
@@ -272,14 +273,14 @@ public final class HomeModel {
             plannedTotals, upcoming, count, needsCategory, matches, widgetSetting, accountTotals
         )
         guard token == revision, !Task.isCancelled else { return }
-        let storedDismissals = await readLocal("vision.home.dismissedAccountInactivity")
+        let storedDismissals = await readLocal(.accountInactivity)
         guard token == revision, !Task.isCancelled else { return }
         if inactivityToken == inactivityRevision, let values = storedDismissals?.objectValue {
             dismissedAccounts = values.compactMapValues(\.stringValue)
         }
         if !usesSharedUpcoming {
             let keys =
-                (await readLocal("dismissed_upcoming_planned_payments"))?.arrayValue?.compactMap(\.stringValue) ?? []
+                (await readLocal(.upcomingDismissals))?.arrayValue?.compactMap(\.stringValue) ?? []
             guard token == revision, !Task.isCancelled else { return }
             if !usesSharedUpcoming, dismissalToken == upcomingDismissalRevision {
                 dismissedUpcoming = Set(keys)
@@ -371,14 +372,14 @@ public final class HomeModel {
             let label = String(detail.prefix(1)) + detail.dropFirst().lowercased()
             return HomeCategorySlice(
                 id: String(id.rawValue), name: label, count: rows.count,
-                route: InsightsRoutes.drill(categoryIds: [id], label: name))
+                destination: InsightsRoutes.drill(categoryIds: [id], label: name))
         }
         if !uncategorisedRows.isEmpty {
             let label = strings.t(.txPageFieldUncategorized)
             slices.append(
                 HomeCategorySlice(
                     id: "uncategorised", name: label, count: uncategorisedRows.count,
-                    route: InsightsRoutes.drill(uncategorised: true, label: label)))
+                    destination: InsightsRoutes.drill(uncategorised: true, label: label)))
         }
         let others = sorted.dropFirst(5)
         if !others.isEmpty {
@@ -386,7 +387,7 @@ public final class HomeModel {
             slices.append(
                 HomeCategorySlice(
                     id: "other", name: label, count: others.reduce(0) { $0 + $1.value.count },
-                    route: InsightsRoutes.drill(categoryIds: others.map(\.key), label: label)))
+                    destination: InsightsRoutes.drill(categoryIds: others.map(\.key), label: label)))
         }
         return slices
     }
@@ -447,16 +448,14 @@ public final class HomeModel {
     public func dismissInactivity(_ account: HomeBankBalances.Account) async {
         inactivityRevision = UUID()
         dismissedAccounts[String(account.id.rawValue)] = String(account.last_transaction.prefix(10))
-        await persistLocal(
-            "vision.home.dismissedAccountInactivity",
-            .object(dismissedAccounts.mapValues(JSONValue.string)))
+        await persistLocal(.accountInactivity, .object(dismissedAccounts.mapValues(JSONValue.string)))
     }
     public func restoreInactivity() async {
         inactivityRevision = UUID()
         dismissedAccounts = [:]
-        await persistLocal("vision.home.dismissedAccountInactivity", .object([:]))
+        await persistLocal(.accountInactivity, .object([:]))
     }
-    private func persistLocal(_ key: String, _ value: JSONValue) async {
+    private func persistLocal(_ key: NativeShellState.TextField, _ value: JSONValue) async {
         let previous = localWriteTask
         let write = writeLocal
         let task = Task {

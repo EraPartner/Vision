@@ -858,6 +858,12 @@ export interface RecipientMatchPatterns {
   updated_at: Generated<Timestamp>;
 }
 
+export interface RecipientPatternReviews {
+  checked_at: Generated<Timestamp>;
+  needs_review: boolean;
+  pattern_id: number;
+}
+
 export interface Recipients {
   created_at: Generated<Timestamp | null>;
   default_category_id: CategoryId | null;
@@ -1278,6 +1284,7 @@ export interface DB {
   provider_quota: ProviderQuota;
   recipient_bank_accounts: RecipientBankAccounts;
   recipient_match_patterns: RecipientMatchPatterns;
+  recipient_pattern_reviews: RecipientPatternReviews;
   recipients: Recipients;
   research_dossier_links: ResearchDossierLinks;
   research_dossier_versions: ResearchDossierVersions;

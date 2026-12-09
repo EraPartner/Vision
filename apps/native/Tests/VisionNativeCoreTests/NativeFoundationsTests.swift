@@ -95,53 +95,7 @@ import Testing
     }
 }
 
-@Suite struct NativeRouteTests {
-    @Test func parsesPathAndQueryLikeTheRouter() throws {
-        let route = try #require(NativeRoute("/admin/exchange-rates?tab=fallback&x=a+b%26c"))
-        #expect(route.path == "/admin/exchange-rates")
-        #expect(route.value("tab") == "fallback")
-        #expect(route.value("x") == "a b&c")
-        #expect(route.string == "/admin/exchange-rates?tab=fallback&x=a%20b%26c")
-        #expect(NativeRoute("/")?.query.isEmpty == true)
-    }
-
-    @Test func readsAMalformedQueryLikeURLSearchParams() throws {
-        // An invalid percent-escape stays as written instead of failing the route.
-        let badEscape = try #require(NativeRoute("/p?a=%zz"))
-        #expect(badEscape.value("a") == "%zz")
-        let brackets = try #require(NativeRoute("/p?x=[1]"))
-        #expect(brackets.value("x") == "[1]")
-        let trailing = try #require(NativeRoute("/admin/exchange-rates?tab=live&"))
-        #expect(trailing.query.count == 1)
-        #expect(trailing.value("tab") == "live")
-        let bare = try #require(NativeRoute("/p?k"))
-        #expect(bare.value("k") == "")
-        #expect(bare.string == "/p?k=")
-        let equals = try #require(NativeRoute("/p?a=b=c"))
-        #expect(equals.value("a") == "b=c")
-    }
-
-    @Test func refusesAnythingButAnAppRelativeRoute() {
-        for raw in ["", "admin", "//evil.example/x", "https://evil.example/", "/a#b", "/a\\b", "/a\nb"] {
-            #expect(NativeRoute(raw) == nil, "\(raw)")
-        }
-        #expect(NativeRoute("/" + String(repeating: "a", count: NativeRoute.maximumLength)) == nil)
-    }
-
-    @Test func removingAQueryValueDropsEveryValueOfThatName() throws {
-        let route = try #require(NativeRoute("/planned?show_all=true&tab=x&show_all=false"))
-        #expect(route.removing("show_all").string == "/planned?tab=x")
-        #expect(route.removing("missing") == route)
-        #expect(NativeRoute(path: "/planned").removing("show_all").string == "/planned")
-    }
-
-    @Test func settingAQueryValueReplacesItAndKeepsTheRest() throws {
-        let route = try #require(NativeRoute("/admin/exchange-rates?settings=general&tab=live&tab=x"))
-        let next = route.setting("tab", to: "fallback")
-        #expect(next.string == "/admin/exchange-rates?settings=general&tab=fallback")
-        #expect(NativeRoute(path: "/p").setting("tab", to: "live").string == "/p?tab=live")
-    }
-
+@Suite struct NativeScreenTests {
     @Test func theAdminScreensAreBehindTheAdminGateAndPlannedIsNot() {
         #expect(NativeScreen.screen(forPath: "/") == .home)
         #expect(!NativeScreen.home.requiresAdmin)

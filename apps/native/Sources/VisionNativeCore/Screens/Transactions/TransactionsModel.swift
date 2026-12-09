@@ -34,9 +34,9 @@ public struct TransactionRowEditor: Equatable, Sendable {
     }
 }
 
-/// The action button of the page's toast.
-public enum TransactionToastAction: Equatable, Sendable {
-    /// `undoToast`'s Undo of a delete (also ⌘Z): recreates the row.
+/// The action button of the screen's notice.
+public enum TransactionNoticeAction: Equatable, Sendable {
+    /// `undoNotice`'s Undo of a delete (also ⌘Z): recreates the row.
     case undoDelete(TransactionRow)
     /// The load-more failure's Retry.
     case retryLoadMore
@@ -49,10 +49,10 @@ struct DeferredDelete {
     let task: Task<Void, Never>
 }
 
-/// The toast's action while it may still be taken.
+/// The notice's action while it may still be taken.
 public struct TransactionPendingAction: Equatable, Sendable {
     public let noticeID: Int  // lint:allow raw-id local notice counter, not an API entity
-    public let action: TransactionToastAction
+    public let action: TransactionNoticeAction
 }
 
 /// What an empty table says.
@@ -80,11 +80,11 @@ public enum TransactionRowKey: Equatable, Sendable {
 /// The state of `/transactions` (`TransactionsPage` with `useTransactionListData`): the paged
 /// list for the URL's filters, the search and the sort, the toolbar, the filter banner, the
 /// client column filters, inline editing, the checkbox selection, the row actions with their
-/// toasts, the inspector and Quick Look.
+/// notices, the inspector and Quick Look.
 ///
 /// The URL stays the source of truth for the filters and the sort: filter changes push a
 /// new route (`setSearchParams`), the search and the sort replace it, and `sync` reads the
-/// route the page reports. A mutation writes the server's row into the loaded list instead of
+/// route the screen reports. A mutation writes the server's row into the loaded list instead of
 /// collapsing the scroll position with a refetch; a create (Duplicate, Undo, Use for all)
 /// reloads the first page.
 @MainActor
@@ -201,7 +201,7 @@ public final class TransactionsModel {
     /// How often the filtered rows were rebuilt, for tests.
     @ObservationIgnored public private(set) var visibleRowsBuilds = 0
     /// The `?search=` value last read or written, so only a new value from the route
-    /// replaces the typed search (a palette search while the page is open).
+    /// replaces the typed search (a palette search while the screen is open).
     @ObservationIgnored private var lastSearchParam: String?
     @ObservationIgnored var notices = NoticeCounter()
     @ObservationIgnored private var visibilitySetting: JSONValue?
@@ -213,7 +213,7 @@ public final class TransactionsModel {
     @ObservationIgnored private var countInFlight: Task<Void, Never>?
     @ObservationIgnored private var bannerRecipientId: RecipientID?
     /// `QUERY_GC_TIME_MS.LARGE_LIST` (ADR-256 E3): the loaded rows are let go this long after
-    /// the page is left, so a long session does not keep every visited ledger resident.
+    /// the screen is left, so a long session does not keep every visited ledger resident.
     static let releaseAfter: Duration = .seconds(120)
     @ObservationIgnored var releaseDelay = TransactionsModel.releaseAfter
     @ObservationIgnored private var releaseTask: Task<Void, Never>?
@@ -251,24 +251,26 @@ public final class TransactionsModel {
 
     // MARK: Route
 
-    /// The filters of the route the screen shows.
-    public var filters: TransactionFilters {
-        shell.map { TransactionFilters(route: $0.route) } ?? TransactionFilters()
+    /// The destination's state while the screen shows.
+    private var state: Destination.Transactions? {
+        guard case .transactions(let state)? = shell?.destination else { return nil }
+        return state
     }
 
-    /// The URL's sort.
-    public var sort: LocalTableSort? {
-        shell.flatMap { TransactionsRoutes.sort(in: $0.route) }
-    }
+    /// The filters of the destination the screen shows.
+    public var filters: TransactionFilters { state?.filters ?? TransactionFilters() }
 
-    /// The route moved (or the screen appeared): a palette search lands in the search field,
-    /// `new=1` and `id` are handled and removed with replace, and the list loads for the
-    /// filters, search, sort, Show excluded and page size.
+    /// The destination's sort.
+    public var sort: LocalTableSort? { state?.sort }
+
+    /// The destination moved (or the screen appeared): a palette search lands in the search
+    /// field, the one-shot Add sheet and selection are handled and dropped with replace, and the
+    /// list loads for the filters, search, sort, Show excluded and page size.
     public func sync() async {
-        guard let shell, shell.route.path == TransactionsRoutes.path else { return }
+        guard let shell, var next = state else { return }
         releaseTask?.cancel()
         releaseTask = nil
-        let param = shell.route.value(TransactionsRoutes.searchParameter)
+        let param = next.search.isEmpty ? nil : next.search
         if param != lastSearchParam {
             lastSearchParam = param
             if let param {
@@ -276,70 +278,83 @@ public final class TransactionsModel {
                 search = param
             }
         }
-        if TransactionsRoutes.wantsNewTransaction(shell.route) {
+        let consumesIntent = next.opensNewTransaction || next.selection != nil
+        if next.opensNewTransaction {
             requestAdd()
-            shell.replaceQuery(TransactionsRoutes.newParameter, with: nil)
+            next.opensNewTransaction = false
         }
-        if shell.route.value(TransactionsRoutes.selectParameter) != nil {
-            if let id = TransactionsRoutes.selectedId(shell.route) { select(id) }
-            shell.replaceQuery(TransactionsRoutes.selectParameter, with: nil)
+        if let id = next.selection {
+            select(id)
+            next.selection = nil
         }
+        if consumesIntent { shell.replace(with: .transactions(next)) }
         await load(currentQuery())
         await loadBannerRecipient()
     }
 
     private func currentQuery() -> TransactionListQuery {
-        let route = shell?.route ?? NativeRoute(path: TransactionsRoutes.path)
         let pageSize = settings.defaultPageSize > 0 ? settings.defaultPageSize : 50
         return TransactionListQuery(
-            filters: TransactionFilters(route: route), search: search, sort: TransactionsRoutes.sort(in: route),
-            includeExcluded: showAll, pageSize: pageSize)
+            filters: filters, search: search, sort: sort, includeExcluded: showAll, pageSize: pageSize)
     }
 
-    /// A filter control's new route: pushed like `setSearchParams`.
-    public func apply(_ route: NativeRoute) {
-        shell?.navigate(to: route.string)
+    /// A filter control's change: the new filter set is pushed like `setSearchParams`; the
+    /// search and the sort stay.
+    private func applyFilters(_ change: (inout TransactionFilters) -> Void) {
+        var next = state ?? Destination.Transactions()
+        change(&next.filters)
+        shell?.navigate(to: .transactions(next))
     }
 
-    private var route: NativeRoute { shell?.route ?? NativeRoute(path: TransactionsRoutes.path) }
-
+    /// `handleAccountFilterChange`: the account and its label, or neither.
     public func setAccountFilter(_ account: OpenAPI.Account?) {
-        var selection: (id: AccountID, label: String)?
-        if let account { selection = (id: account.id, label: Self.accountLabel(account)) }
-        apply(TransactionsRoutes.route(route, account: selection))
+        applyFilters { filters in
+            filters.accountId = account?.id
+            filters.filterLabel = account.map(Self.accountLabel)
+        }
     }
 
+    /// `handleCategoryFilterChange`: a subtree filter always goes; the category and its label
+    /// are set, or both go.
     public func setCategoryFilter(_ id: CategoryID?) {
-        var selection: (id: CategoryID, label: String)?
-        if let id, let label = pickers.categoryLabel(id) { selection = (id: id, label: label) }
-        apply(TransactionsRoutes.route(route, category: selection))
+        let label = id.flatMap { pickers.categoryLabel($0) }
+        applyFilters { filters in
+            filters.categoryIds = nil
+            filters.categoryId = label == nil ? nil : id
+            filters.filterLabel = label
+        }
     }
 
+    /// `handleDatePresetChange`.
     public func setDatePreset(_ preset: TransactionDatePreset) {
-        apply(TransactionsRoutes.route(route, datePreset: preset, today: today, calendar: calendar))
+        let range = preset.range(today: today, calendar: calendar)
+        applyFilters { filters in
+            filters.startDate = range.flatMap { CalendarDay($0.start) }
+            filters.endDate = range.flatMap { CalendarDay($0.end) }
+        }
     }
 
     public func setType(_ type: TransactionTypeFilter?) {
-        apply(TransactionsRoutes.route(route, type: type))
+        applyFilters { $0.transactionType = type }
     }
 
     public func setNeedsCategory(_ on: Bool) {
-        apply(TransactionsRoutes.route(route, needsCategory: on))
+        applyFilters { $0.uncategorised = on }
     }
 
     /// A search suggestion: its parameters merge into the filter set.
     public func applyQuickFilter(_ parameters: [QuickFilterParameter]) {
-        apply(TransactionsRoutes.route(route, applying: parameters))
+        applyFilters { $0 = DestinationURL.applying(parameters, to: $0) }
     }
 
     /// The banner's clear: every filter goes, the sort stays.
     public func clearFilters() {
-        apply(TransactionsRoutes.clearingFilters(route))
+        shell?.navigate(to: .transactions((state ?? Destination.Transactions()).clearingFilters))
     }
 
     /// The banner's tag clear.
     public func clearTags() {
-        apply(route.removing(TransactionsRoutes.tagsParameter))
+        applyFilters { $0.tags = nil }
     }
 
     /// The account's label: its display name, else its name.
@@ -385,8 +400,9 @@ public final class TransactionsModel {
         search = searchText
         let value = search.isEmpty ? nil : search
         lastSearchParam = value
-        if let shell, shell.route.value(TransactionsRoutes.searchParameter) != value {
-            shell.replaceQuery(TransactionsRoutes.searchParameter, with: value)
+        if var next = state, next.search != search {
+            next.search = search
+            shell?.replace(with: .transactions(next))
         }
         await load(currentQuery())
     }
@@ -399,9 +415,9 @@ public final class TransactionsModel {
 
     /// A header click: none → ascending → descending → none, written with replace.
     public func toggleSort(_ column: TransactionColumn) async {
-        guard column.sortable, let shell else { return }
-        let next = TransactionsRoutes.route(shell.route, sortedBy: LocalTableSort.cycled(sort, key: column.rawValue))
-        shell.replaceQuery(next.query)
+        guard column.sortable, var next = state else { return }
+        next.sort = LocalTableSort.cycled(sort, key: column.rawValue)
+        shell?.replace(with: .transactions(next))
         await load(currentQuery())
     }
 
@@ -409,8 +425,9 @@ public final class TransactionsModel {
     public func clearAll() async {
         columnFilters.removeAll()
         searchText = ""
-        if let shell, sort != nil {
-            shell.replaceQuery(TransactionsRoutes.route(shell.route, sortedBy: nil).query)
+        if var next = state, next.sort != nil {
+            next.sort = nil
+            shell?.replace(with: .transactions(next))
         }
         if search.isEmpty {
             await load(currentQuery())
@@ -431,7 +448,7 @@ public final class TransactionsModel {
 
     // MARK: Loading
 
-    /// `isLoading`: no answer for the page yet.
+    /// `isLoading`: no answer for the screen yet.
     public var isLoading: Bool { rows == nil && error == nil }
 
     /// More rows exist on the server.
@@ -505,7 +522,7 @@ public final class TransactionsModel {
         pickers.reset()
     }
 
-    /// The page was left: the rows go after `releaseDelay` unless it is shown again first.
+    /// The screen was left: the rows go after `releaseDelay` unless it is shown again first.
     /// Coming back later shows the loading state, as the rows would refetch anyway once stale.
     public func didLeavePage() {
         releaseTask?.cancel()
@@ -518,7 +535,7 @@ public final class TransactionsModel {
 
     private func releaseRows() {
         releaseTask = nil
-        guard shell?.route.path != TransactionsRoutes.path, rows != nil, inFlight == nil, !isFetchingMore,
+        guard state == nil, rows != nil, inFlight == nil, !isFetchingMore,
             updatesInFlight == 0, !deletePending, deferredDeletes.isEmpty
         else { return }
         listVersion += 1
@@ -536,7 +553,7 @@ public final class TransactionsModel {
     }
 
     /// `loadMore`: the next page after the loaded rows; a page answering an older query is
-    /// dropped. A failure toasts `txPage.loadMoreFailed` with Retry.
+    /// dropped. A failure notices `txPage.loadMoreFailed` with Retry.
     public func loadMore() async {
         guard let query, rows != nil, !isFetchingMore, hasMore, inFlight == nil, error == nil else { return }
         await flushDeferredDeletes()
@@ -827,7 +844,7 @@ public final class TransactionsModel {
     }
 
     /// A row that left the loaded list closes the inspector; one that arrived later (a
-    /// deep link answered by the page) opens it.
+    /// deep link answered by the screen) opens it.
     private func reconcileSelection() {
         if let rows {
             selection.keep(only: Set(rows.map(\.id)))
@@ -970,7 +987,7 @@ public final class TransactionsModel {
 
     /// The PATCH every edit goes through: `optimistic` changes the loaded row first and is
     /// undone on failure. The server's row replaces it; a row excluded while Show excluded is
-    /// off leaves the list, as the refetch would drop it. Toasts `transactions.updated` or
+    /// off leaves the list, as the refetch would drop it. Notices `transactions.updated` or
     /// `transactions.updateFailedTitle` with the reason.
     @discardableResult
     func update(
@@ -1072,7 +1089,10 @@ public final class TransactionsModel {
         searchText = ""
         search = ""
         lastSearchParam = nil
-        apply(TransactionsRoutes.showingAll(from: recipientId, name: row.recipient(labels)))
+        var filters = TransactionFilters()
+        filters.recipientId = recipientId
+        filters.filterLabel = row.recipient(labels)
+        shell?.navigate(to: .transactions(.init(filters: filters)))
     }
 
     /// Delete…: asks first.
@@ -1087,7 +1107,7 @@ public final class TransactionsModel {
     /// The alert's Delete: the inspector closes if it shows the row and the row leaves the
     /// list at once. The DELETE waits for the Undo window (`deleteDelay`), so Undo puts the
     /// row back with everything it carries (splits, attachments, links) instead of recreating
-    /// a copy (Astra report 1, finding 1). A failed DELETE puts the row back and toasts
+    /// a copy (Astra report 1, finding 1). A failed DELETE puts the row back and notices
     /// `transactions.deleteFailedTitle`.
     public func confirmDelete() async {
         guard let row = pendingDelete else { return }
@@ -1147,7 +1167,7 @@ public final class TransactionsModel {
         reconcileSelection()
     }
 
-    /// The toast's action: Undo (also ⌘Z) or Retry.
+    /// The notice's action: Undo (also ⌘Z) or Retry.
     public func performPendingAction() async {
         guard let pending = pendingAction else { return }
         pendingAction = nil
@@ -1184,7 +1204,7 @@ public final class TransactionsModel {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
     }
 
-    /// The label of the toast's action button.
+    /// The label of the notice's action button.
     public func actionTitle(for notice: ScreenNotice) -> String? {
         guard let pendingAction, pendingAction.noticeID == notice.id else { return nil }
         switch pendingAction.action {
@@ -1233,7 +1253,7 @@ public final class TransactionsModel {
             let result = try await service.categorizeUncategorised(
                 recipientId: recipientId, categoryId: categoryId,
                 expectedCount: inspector.uncategorisedCount ?? 0)
-            let toast = Self.bulkUpdatedToast(result, language: strings.language)
+            let toast = Self.bulkUpdatedNotice(result, language: strings.language)
             notice = notices.make(.success, toast.key, toast.variables)
             await reload()
             await refreshAfterCategoryChange()
@@ -1242,9 +1262,9 @@ public final class TransactionsModel {
         }
     }
 
-    /// `useBulkUpdateTransactions`'s toast: the plural key `tc` picks for the count, with
+    /// `useBulkUpdateTransactions`'s notice: the plural key `tc` picks for the count, with
     /// `{count}` filled like `tc`.
-    static func bulkUpdatedToast(_ result: BulkUpdateResult, language: NativeLanguage)
+    static func bulkUpdatedNotice(_ result: BulkUpdateResult, language: NativeLanguage)
         -> (key: String, variables: [String: String])
     {
         func plural(_ key: String, _ count: Int, _ variables: [String: String]) -> (
@@ -1288,17 +1308,17 @@ public final class TransactionsModel {
 
     /// Edit rule…: `/recipients`.
     public func editRule() {
-        shell?.navigate(to: "/recipients")
+        shell?.navigate(to: .recipients(.init()))
     }
 
-    /// The attachment delete failed: the page's toast.
+    /// The attachment delete failed: the screen's notice.
     public func reportAttachmentDeleteFailure() {
         guard let inspector, let error = inspector.attachments.deleteError else { return }
         inspector.attachments.clearDeleteError()
         post(.error, "txPage.deleteAttachmentError", detail: APIErrorMessage.text(error, strings: strings))
     }
 
-    /// The attachment download failed: the page's `txPage.downloadAttachmentError` toast.
+    /// The attachment download failed: the screen's `txPage.downloadAttachmentError` notice.
     public func reportAttachmentDownloadFailure() {
         guard let inspector, let error = inspector.attachments.downloadError else { return }
         inspector.attachments.clearDownloadError()
@@ -1308,7 +1328,7 @@ public final class TransactionsModel {
     // MARK: Export
 
     /// The banner's Export CSV / Export JSON: the filtered rows, saved where the Save panel
-    /// says. Toasts `txPage.toast.exportSuccess` once written, or `txPage.toast.exportFailed`.
+    /// says. Notices `txPage.toast.exportSuccess` once written, or `txPage.toast.exportFailed`.
     public func export(_ format: ExportFormat) async {
         guard exportingFormat == nil else { return }
         exportingFormat = format
@@ -1361,7 +1381,7 @@ public final class TransactionsModel {
     /// navigation to another page behind the Leave this page? alert.
     public var leaveGuard: NativeLeaveGuard {
         NativeLeaveGuard(
-            id: TransactionsRoutes.path,
+            id: TransactionsScreen.path,
             hasUnsavedChanges: { [weak self] in self?.hasUnsavedChanges ?? false },
             discard: { [weak self] in self?.discardUnsavedChanges() })
     }
@@ -1380,15 +1400,15 @@ public final class TransactionsModel {
         bulkDrafts.tagsToRemove = []
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
-    /// The toast was dismissed or timed out; its action goes with it.
+    /// The notice was dismissed or timed out; its action goes with it.
     public func clearNotice(_ id: Int) {
         if notice?.id == id { notice = nil }
         if pendingAction?.noticeID == id { pendingAction = nil }
     }
 
-    /// The Undo toast lives as long as its Undo.
+    /// The Undo notice lives as long as its Undo.
     public func duration(of notice: ScreenNotice) -> Duration {
         if pendingAction?.noticeID == notice.id, actionIsUndo { return Self.undoDuration }
         return Self.noticeDuration
@@ -1403,7 +1423,7 @@ public final class TransactionsModel {
     }
 
     /// The screen went away: its dialogs, editors and table state go with it, like an
-    /// unmounted page. The loaded list stays cached; a toast and its Undo stay.
+    /// unmounted page. The loaded list stays cached; a notice and its Undo stay.
     public func disappear() {
         visibleCache = nil
         pendingDelete = nil

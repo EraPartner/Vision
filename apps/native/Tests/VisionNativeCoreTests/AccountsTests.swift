@@ -289,10 +289,10 @@ enum AccountsFixture {
     ) async throws -> (AccountsModel, NativeShellModel) {
         let model = model(service, keys: keys)
         let shell = shell(model)
-        let parsed = try #require(NativeRoute(route))
+        let parsed = try #require(DestinationURL.Link(raw: route))
         shell.show(parsed)
         await shell.settingsSettled()
-        let id = AccountsRoutes.detailId(forPath: parsed.path)
+        let id = AccountsHub.detailId(forPath: parsed.path)
         await model.appear(id.map { AccountsScreen.detail($0) } ?? .hub)
         return (model, shell)
     }
@@ -318,19 +318,16 @@ enum AccountsFixture {
     }
 
     @Test func sinceAcceptsOnlyADay() throws {
-        let good = try #require(NativeRoute("/accounts/3?since=2026-09-01"))
-        #expect(AccountsRoutes.since(in: good) == "2026-09-01")
-        let bad = try #require(NativeRoute("/accounts/3?since=2026-9-1"))
-        #expect(AccountsRoutes.since(in: bad) == nil)
-        #expect(AccountsRoutes.sinceRoute(3, since: "2026-09-01") == "/accounts/3?since=2026-09-01")
+        #expect(DestinationURL.decode("/accounts/3?since=2026-09-01")?.destination == .accountDetail(3, since: "2026-09-01"))
+        #expect(DestinationURL.decode("/accounts/3?since=2026-9-1")?.destination == .accountDetail(3, since: nil))
+        #expect(DestinationURL.encode(.accountDetail(3, since: "2026-09-01")) == "/accounts/3?since=2026-09-01")
         #expect(AccountDates.daysBetween("2026-08-01", "2026-09-15") == 45)
     }
 
     @Test func viewTransactionsHitsTheTransactionsDeepLink() throws {
         let account = AccountsFixture.account(5, "kbc", displayName: "My Bank")
-        let link = AccountsRoutes.transactionsLink(account)
-        #expect(link == "/transactions?account_id=5&filter_label=My%20Bank")
-        let filters = TransactionFilters(route: try #require(NativeRoute(link)))
+        let filters = AccountsHub.transactionsFilters(account)
+        #expect(DestinationURL.encode(.transactions(.init(filters: filters))) == "/transactions?account_id=5&filter_label=My+Bank")
         #expect(filters.accountId == 5)
         #expect(filters.filterLabel == "My Bank")
     }
@@ -482,13 +479,13 @@ enum AccountsFixture {
         let (model, shell) = try await AccountsFixture.opened(FakeAccountsService(list: [account]))
         defer { withExtendedLifetime(shell) {} }
         model.openDetail(account)
-        #expect(shell.nativeNavigationLocation.raw == "/accounts/5")
+        #expect(shell.link == "/accounts/5")
         model.openTransactions(account)
-        #expect(shell.nativeNavigationLocation.raw == "/transactions?account_id=5&filter_label=My%20Bank")
+        #expect(shell.link == "/transactions?account_id=5&filter_label=My%20Bank")
         model.disappear(.hub)
-        let before = shell.nativeNavigationLocation.raw
+        let before = shell.link
         model.openDetail(account)
-        #expect(shell.nativeNavigationLocation.raw == before)
+        #expect(shell.link == before)
     }
 
     @Test func reconcileShowsForDriftOrMultiCurrencyCashButNotHoldingsOnly() async throws {
@@ -506,7 +503,7 @@ enum AccountsFixture {
     @Test func accountsIsNativeWithoutAdminMode() async throws {
         let model = AccountsFixture.idleModel()
         let shell = AccountsFixture.shell(model)
-        shell.show(try #require(NativeRoute("/accounts/4?since=2026-01-01")))
+        shell.show("/accounts/4?since=2026-01-01")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.accountDetail(id: 4)))
     }
@@ -809,7 +806,7 @@ enum AccountsFixture {
         model.openReconcile(account)
         model.showSince()
         #expect(model.reconcile == nil)
-        #expect(shell.nativeNavigationLocation.raw == "/accounts/7?since=2026-09-30")
+        #expect(shell.link == "/accounts/7?since=2026-09-30")
     }
 
     @Test func theOpeningBalancePrefillsFromTheStatementThenTheBase() async throws {
@@ -980,7 +977,7 @@ enum AccountsFixture {
         await model.confirmDelete()
         #expect(await service.log.contains("delete 6"))
         #expect(model.notice?.key == "accounts.deleted")
-        #expect(shell.nativeNavigationLocation.raw == "/accounts")
+        #expect(shell.link == "/accounts")
     }
 
     @Test func aStillReferencedAccountOpensCloseInstead() async throws {
@@ -1081,7 +1078,7 @@ enum AccountsFixture {
         #expect(!model.visibleLedger.isEmpty)
         #expect(!model.ledgerHasMore)
         model.clearSince()
-        #expect(shell.nativeNavigationLocation.raw == "/accounts/2")
+        #expect(shell.link == "/accounts/2")
         #expect(model.since == nil)
         #expect(model.ledgerHasMore)
     }

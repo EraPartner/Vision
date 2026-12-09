@@ -24,7 +24,10 @@ public struct TaxOverviewView: View {
         else { return nil }
         return data
     }
-    private var requestedYear: Int? { TaxYearRoute.parse(shell.route.value("year")) }
+    private var requestedYear: Int? {
+        guard case .tax(let year) = shell.destination else { return nil }
+        return year
+    }
 
     public var body: some View {
         ScrollView {
@@ -40,7 +43,7 @@ public struct TaxOverviewView: View {
                     content(overview)
                 }
                 if let failure = screens.actions.computeFailure {
-                    // YearActionsMenu's toast: the title, then the server's reason.
+                    // YearActionsMenu's notice: the title, then the server's reason.
                     VStack(alignment: .leading, spacing: 2) {
                         Text(strings.t(.taxYearActionsComputeFailed, ["year": String(failure.year)]))
                         Text(failure.detail).font(.footnote)
@@ -53,7 +56,7 @@ public struct TaxOverviewView: View {
                 }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: shell.route.string + shell.settings.defaultCurrency.rawValue + String(shell.settingsRevision)) {
+        .task(id: DestinationURL.encode(shell.destination) + shell.settings.defaultCurrency.rawValue + String(shell.settingsRevision)) {
             await reload()
         }
         .onDisappear { screens.printLocalState = .init() }
@@ -293,11 +296,12 @@ public struct TaxOverviewView: View {
         if await screens.actions.perform(action) { await reload(force: true) }
     }
     private func reload(force: Bool = false) async {
-        let route = shell.route
+        let destination = shell.destination
+        let requested = requestedYear
         let currency = TaxScreens.currency
-        guard let canonical = await screens.loadRoute(route: route, currency: currency, force: force),
-            !Task.isCancelled, shell.route == route, TaxScreens.currency == currency
+        guard let selected = await screens.loadYear(requested: requested, currency: currency, force: force),
+            !Task.isCancelled, shell.destination == destination, TaxScreens.currency == currency
         else { return }
-        if canonical != route { shell.replaceQuery(canonical.query) }
+        if selected != requested { shell.replace(with: .tax(year: selected)) }
     }
 }

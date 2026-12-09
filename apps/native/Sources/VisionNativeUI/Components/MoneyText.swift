@@ -131,7 +131,7 @@ struct DisplayFontModifier: ViewModifier {
     }
 }
 
-/// The locale of the page's language, for weekday names (`appLanguageToLocale`).
+/// The locale of the screen's language, for weekday names (`appLanguageToLocale`).
 enum LanguageLocale {
     static func locale(_ language: NativeLanguage) -> Locale {
         switch language {

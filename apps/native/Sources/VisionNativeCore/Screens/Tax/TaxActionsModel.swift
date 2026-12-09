@@ -2,7 +2,7 @@ public import Foundation
 import Observation
 
 /// The server could not compute the figures a year action needs (`tax.yearActions.computeFailed`,
-/// the web's YearActionsMenu toast): the year and the reason.
+/// the web's YearActionsMenu notice): the year and the reason.
 public struct TaxComputeFailure: Equatable, Sendable {
     public let year: Int
     public let detail: String
@@ -30,7 +30,7 @@ public final class TaxActionsModel {
         self.now = now
     }
 
-    /// The page showed the compute failure.
+    /// The screen showed the compute failure.
     public func clearComputeFailure() {
         computeFailure = nil
     }

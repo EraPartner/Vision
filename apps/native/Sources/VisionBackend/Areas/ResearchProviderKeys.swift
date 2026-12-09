@@ -42,7 +42,7 @@ enum ResearchProviderKeysArea {
         backend.serve(OpenAPIOperations.ResearchSetProviderKey.self) { request in
             await service.hydrateIfNeeded()
             let provider = try Self.provider(request)
-            let apiKey = try Self.apiKey(RequestBody.parseJavaScript(request.body))
+            let apiKey = try Self.apiKey(RequestBody.parseWire(request.body))
             try await service.setKey(provider, apiKey: apiKey)
             let items = service.listKeyStatuses()
             return HandlerResult(
@@ -72,13 +72,13 @@ enum ResearchProviderKeysArea {
 
     /// `apiKeySchema` over `bodyFields(req.body).api_key`: a non-empty string after the
     /// trim, every other shape the schema's own message.
-    static func apiKey(_ body: JSValue?) throws -> String {
-        var value: JSValue?
+    static func apiKey(_ body: WireValue?) throws -> String {
+        var value: WireValue?
         if case .object(let fields)? = body { value = fields["api_key"] }
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
         }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         guard !trimmed.isEmpty else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
         }
@@ -109,7 +109,7 @@ final class ResearchProviderKeyService: Sendable {
         overrides.withLock { map in
             map.removeAll()
             for (provider, key) in rows where !provider.isEmpty && !key.isEmpty {
-                map[provider] = JavaScriptWhitespace.trim(key)
+                map[provider] = TextWhitespace.trim(key)
             }
         }
         hydrated.withLock { $0 = true }
@@ -118,7 +118,7 @@ final class ResearchProviderKeyService: Sendable {
     /// `envKey`: the provider's variable from the environment, trimmed, when set.
     static func envKey(_ envVar: String) -> String? {
         let value = ProcessInfo.processInfo.environment[envVar]
-        guard let trimmed = value.map(JavaScriptWhitespace.trim), !trimmed.isEmpty else { return nil }
+        guard let trimmed = value.map(TextWhitespace.trim), !trimmed.isEmpty else { return nil }
         return trimmed
     }
 

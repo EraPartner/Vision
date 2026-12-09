@@ -1,18 +1,13 @@
 import Foundation
 
-/// The original localStorage values; SDK callers supply the retained web-storage bridge.
+/// The shell notifications' settings: `fxDismissedAt` and `upcomingDismissals`, as text.
 @MainActor public struct NativeShellNotificationStorage {
-    public enum Key: String, Sendable {
-        case fxDismissedAt = "fx-status-banner-dismissed-at"
-        case upcomingDismissals = "dismissed_upcoming_planned_payments"
-    }
-
-    public let read: @MainActor (Key) async throws -> String?
-    public let write: @MainActor (Key, String) async throws -> Void
+    public let read: @MainActor (NativeShellState.TextField) async throws -> String?
+    public let write: @MainActor (NativeShellState.TextField, String) async throws -> Void
 
     public init(
-        read: @escaping @MainActor (Key) async throws -> String?,
-        write: @escaping @MainActor (Key, String) async throws -> Void
+        read: @escaping @MainActor (NativeShellState.TextField) async throws -> String?,
+        write: @escaping @MainActor (NativeShellState.TextField, String) async throws -> Void
     ) {
         self.read = read
         self.write = write

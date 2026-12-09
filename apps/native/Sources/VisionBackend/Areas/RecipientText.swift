@@ -8,7 +8,7 @@ enum RecipientText {
     /// unless every token is one, the tokens sorted (UTF-16 order) and joined by one space.
     static func normalizeForMatching(_ name: String) -> String {
         if name.isEmpty { return name }
-        let upper = JavaScriptWhitespace.trim(name).uppercased()
+        let upper = TextWhitespace.trim(name).uppercased()
             .replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: ",", with: " ")
         let tokens = splitOnWhitespace(upper)
         if tokens.isEmpty { return "" }
@@ -24,7 +24,7 @@ enum RecipientText {
         var tokens: [String] = []
         var current = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            if JavaScriptWhitespace.contains(scalar) {
+            if TextWhitespace.contains(scalar) {
                 if !current.isEmpty { tokens.append(String(current)) }
                 current = String.UnicodeScalarView()
             } else {
@@ -155,7 +155,7 @@ enum RecipientText {
         }
         var scalars = Array(String(decoding: prefix, as: UTF16.self).unicodeScalars)
         while let last = scalars.last,
-            JavaScriptWhitespace.contains(last) || last == "," || last == "-" || last == "." || last == "'"
+            TextWhitespace.contains(last) || last == "," || last == "-" || last == "." || last == "'"
         {
             scalars.removeLast()
         }
@@ -171,10 +171,10 @@ enum RecipientText {
     /// stop phrase.
     static func suggestPattern(_ names: [String]) -> Suggestion? {
         guard names.count >= 2 else { return nil }
-        let prefix = longestCommonPrefix(names.map { JavaScriptWhitespace.trim($0).uppercased() })
+        let prefix = longestCommonPrefix(names.map { TextWhitespace.trim($0).uppercased() })
         let length = prefix.utf16.count
         if length < 8 { return nil }
-        if stopPatterns.contains(JavaScriptWhitespace.trim(prefix)) { return nil }
+        if stopPatterns.contains(TextWhitespace.trim(prefix)) { return nil }
         return Suggestion(pattern: prefix, confidence: length >= 16 ? "high" : "medium")
     }
 }

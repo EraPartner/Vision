@@ -6,14 +6,11 @@ public enum ResearchLookupTab: String, CaseIterable, Sendable {
     case fundamentals, analyst, news
 }
 
+/// What the lookup page shows, read from its destination.
 public struct ResearchMarketLookupState: Equatable, Sendable {
-    public let route: NativeRoute
-    public var symbol: String? {
-        route.value("symbol").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.flatMap {
-            $0.isEmpty ? nil : $0
-        }
-    }
-    public var rawInvestmentId: String? { route.value("investmentId") }  // lint:allow raw-id unparsed route parameter, typed when read
+    public let lookup: Destination.MarketLookup
+    public var symbol: String? { lookup.symbol }
+    public var rawInvestmentId: String? { lookup.investmentText }  // lint:allow raw-id unparsed link value, typed when read
     public var mappingInvestmentId: InvestmentID? {
         guard let raw = rawInvestmentId,
             let number = Decimal(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), number > 0,
@@ -22,22 +19,23 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
         return InvestmentID(NSDecimalNumber(decimal: number).intValue)
     }
     public var range: ResearchRangeOption {
-        ResearchRangeOption.lookup.first { $0.range == route.value("range") } ?? ResearchRangeOption.lookup.first {
+        ResearchRangeOption.lookup.first { $0.range == lookup.range } ?? ResearchRangeOption.lookup.first {
             $0.range == "1mo"
         }!
     }
-    public var tab: ResearchLookupTab {
-        route.value("tab").flatMap(ResearchLookupTab.init(rawValue:)) ?? .fundamentals
+    public var tab: ResearchLookupTab { lookup.tab }
+    public init(_ lookup: Destination.MarketLookup = Destination.MarketLookup()) { self.lookup = lookup }
+    /// Another symbol: the holding it was opened from no longer applies.
+    public func selecting(_ symbol: String) -> Destination.MarketLookup {
+        Destination.MarketLookup(symbol: symbol, investmentText: nil, range: lookup.range, tab: lookup.tab)
     }
-    public init(route: NativeRoute) { self.route = route }
-    public func selecting(_ symbol: String) -> NativeRoute {
-        route.setting("symbol", to: symbol).removing("investmentId")
+    public func selectingRange(_ range: String) -> Destination.MarketLookup {
+        Destination.MarketLookup(
+            symbol: lookup.symbol, investmentText: lookup.investmentText, range: range, tab: lookup.tab)
     }
-    public func selectingRange(_ range: String) -> NativeRoute {
-        range == "1mo" ? route.removing("range") : route.setting("range", to: range)
-    }
-    public func selectingTab(_ tab: ResearchLookupTab) -> NativeRoute {
-        route.setting("tab", to: tab.rawValue)
+    public func selectingTab(_ tab: ResearchLookupTab) -> Destination.MarketLookup {
+        Destination.MarketLookup(
+            symbol: lookup.symbol, investmentText: lookup.investmentText, range: lookup.range, tab: tab)
     }
     public static func historyDays(_ range: String) -> Int {
         ["1d": 1, "5d": 5, "1mo": 30, "3mo": 91, "6mo": 182, "1y": 365, "5y": 1825][range] ?? 0
@@ -47,8 +45,8 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
     public let search: ResearchSearchModel
     public let mapping: ResearchMarketMappingModel
     public let action: ResearchMarketActionModel
-    public private(set) var route = NativeRoute(.marketLookup)
-    public var state: ResearchMarketLookupState { .init(route: route) }
+    public private(set) var lookup = Destination.MarketLookup()
+    public var state: ResearchMarketLookupState { .init(lookup) }
     public private(set) var holdings: [PortfolioHolding] = []
     public private(set) var holdingsLoaded = false
     public private(set) var quote: ResearchQuote?
@@ -123,16 +121,16 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
             instrumentKey: state.symbol ?? "", displayName: quote?.name ?? state.symbol ?? "",
             investmentId: state.mappingInvestmentId)
     }
-    public func selectSymbol(_ symbol: String) -> NativeRoute {
+    public func selectSymbol(_ symbol: String) -> Destination.MarketLookup {
         search.clear()
         return state.selecting(symbol)
     }
-    public func selectRange(_ range: String) -> NativeRoute { state.selectingRange(range) }
-    public func selectTab(_ tab: ResearchLookupTab) -> NativeRoute { state.selectingTab(tab) }
-    public func load(route: NativeRoute, force: Bool = false) async {
+    public func selectRange(_ range: String) -> Destination.MarketLookup { state.selectingRange(range) }
+    public func selectTab(_ tab: ResearchLookupTab) -> Destination.MarketLookup { state.selectingTab(tab) }
+    public func load(_ requested: Destination.MarketLookup, force: Bool = false) async {
         isActive = true
         let old = state
-        self.route = route
+        lookup = requested
         let current = state
         if old.symbol != current.symbol || old.rawInvestmentId != current.rawInvestmentId {
             revision = UUID()

@@ -42,7 +42,7 @@ struct TaxYearSwitcherView: View {
             Divider()
             ForEach(years, id: \.self) { year in
                 Button {
-                    shell.replaceQuery("year", with: String(year))
+                    shell.replace(with: shell.destination.withTaxYear(year))
                 } label: {
                     yearRow(year)
                 }
@@ -148,7 +148,7 @@ struct TaxMastheadView: View {
                         }.disabled(actions.isSaving)
                     }
                     Button(strings.t(.taxHistoricalBannerReturnCta, ["year": String(overview.liveYear)])) {
-                        shell.replaceQuery("year", with: String(overview.liveYear))
+                        shell.replace(with: shell.destination.withTaxYear(overview.liveYear))
                     }
                 }.buttonStyle(.visionOutline)
             }

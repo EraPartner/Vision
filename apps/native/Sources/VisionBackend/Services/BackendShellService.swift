@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// inbox's unread count — Swift values in and out, `DomainError` failures, no envelope, no
 /// path, no status.
 public struct BackendShellService: Sendable, ShellNotificationsService, NativeSidebarBadgeService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let ungated: any ProviderFetching
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -54,7 +54,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = JavaScriptInteger(value: 1)
+            query.limit = IntegralDouble(value: 1)
             return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
         }
     }
@@ -76,12 +76,4 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     }
 
     // MARK: - The seam's helpers
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 }

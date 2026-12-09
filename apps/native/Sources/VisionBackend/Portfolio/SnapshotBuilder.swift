@@ -80,18 +80,18 @@ public enum SnapshotBuilder {
 
     /// `FxNeutralAccumulator`: cost-weighted purchase-date FX (m&#772;), per partition.
     struct FxNeutral: Sendable {
-        var weight: DecimalJS
-        var weightedRate: DecimalJS
+        var weight: PrecisionDecimal
+        var weightedRate: PrecisionDecimal
     }
 
     /// `NonUnitRunningState`: one non-unit investment across the walk.
     struct NonUnitState: Sendable {
-        var runningInvested: DecimalJS
-        var runningAppreciation: DecimalJS
+        var runningInvested: PrecisionDecimal
+        var runningAppreciation: PrecisionDecimal
         var lastInterestDate: String?
         var firstBuyDate: String?
         var segmentStart: String?
-        var closedPrincipalDays: DecimalJS
+        var closedPrincipalDays: PrecisionDecimal
     }
 
     /// `SnapshotTxEntry`: one replayed transaction of the walk.
@@ -99,12 +99,12 @@ public enum SnapshotBuilder {
         let investmentId: Double
         let id: Double
         let type: String
-        let amount: DecimalJS
-        let units: DecimalJS
+        let amount: PrecisionDecimal
+        let units: PrecisionDecimal
         let accountId: Double?
         let sourceAccountId: Double?
         let destinationAccountId: Double?
-        let feeUnits: DecimalJS
+        let feeUnits: PrecisionDecimal
         let currency: String
         let fxRateToEur: Double?
     }

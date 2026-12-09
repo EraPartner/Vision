@@ -446,22 +446,22 @@ enum AdminFixture {
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             loadSettings: { NativeAppSettings(adminMode: true) })
-        model.show(try #require(NativeRoute("/admin")))
+        model.show("/admin")
         #expect(model.detail == .loading)
         await model.settingsSettled()
         #expect(model.detail == .native(.adminOverview))
-        model.show(try #require(NativeRoute("/admin/providers")))
+        model.show("/admin/providers")
         #expect(model.detail == .native(.providerHealth))
-        model.show(try #require(NativeRoute("/admin/endpoints")))
+        model.show("/admin/endpoints")
         #expect(model.detail == .native(.endpointLiveness))
-        model.show(try #require(NativeRoute("/admin/db")))
+        model.show("/admin/db")
         #expect(model.detail == .native(.databaseMaintenance))
-        model.show(try #require(NativeRoute("/admin/db/transactions")))
+        model.show("/admin/db/transactions")
         #expect(model.detail == .native(.tableEditor(table: "transactions")))
         #expect(model.admin.database.editor?.table == "transactions")
         // A tile moves the shell.
         model.navigate(to: "/admin/providers")
-        #expect(model.nativeNavigationLocation.raw == "/admin/providers")
+        #expect(model.link == "/admin/providers")
         await model.settingsSettled()
     }
 

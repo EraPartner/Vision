@@ -34,7 +34,7 @@ public struct NativeNavigationStartup: Sendable {
             StartupSection.allCases.first { $0.rawValue == raw }
         }
         // Source readLastPage does not validate the complete route. Preserve that
-        // selection; NativeNavigationLocation must still admit it before navigation.
+        // selection; `DestinationURL.decode` must still admit it before navigation.
         self.lastRoute = lastRoute.flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 
@@ -70,7 +70,7 @@ public struct NativeNavigationStartup: Sendable {
     }
 
     private static let sectionHomes: [StartupSection: String] = [
-        .budgeting: NativeRoute.Destination.home.rawValue, .portfolio: NativeRoute.Destination.portfolio.rawValue,
-        .research: NativeRoute.Destination.researchHome.rawValue, .aiChat: NativeRoute.Destination.aiChat.rawValue,
+        .budgeting: NavigationRegistry.Page.home.rawValue, .portfolio: NavigationRegistry.Page.portfolio.rawValue,
+        .research: NavigationRegistry.Page.researchHome.rawValue, .aiChat: NavigationRegistry.Page.aiChat.rawValue,
     ]
 }

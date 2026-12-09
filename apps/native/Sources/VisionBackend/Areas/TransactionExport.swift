@@ -68,7 +68,7 @@ enum TransactionExportArea {
         if let accountIds { selection.accountIds = Array(accountIds.prefix(TransactionWhere.maxListSize)) }
         if let raw = TransactionsArea.raw(request, "bank_accounts"), raw != .null {
             let list = AccountsArea.looseText(raw).split(separator: ",")
-                .map { JavaScriptWhitespace.trim(String($0)) }
+                .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
         }
@@ -111,8 +111,8 @@ enum TransactionExportArea {
 
         /// The tag slugs of the `json_group_array` column.
         var tagSlugs: [String] {
-            guard case .array(let items)? = JSValue.parse(tags) else { return [] }
-            return items.map { $0.javaScriptString }
+            guard case .array(let items)? = WireValue.parse(tags) else { return [] }
+            return items.map { $0.wireString }
         }
 
         /// `buildCsvRow`.
@@ -135,7 +135,7 @@ enum TransactionExportArea {
 
         /// `buildNdjsonRow`, key order and value shapes as `JSON.stringify` wrote them.
         func ndjsonLine() -> String {
-            let fields: [(String, JSValue)] = [
+            let fields: [(String, WireValue)] = [
                 ("id", .int(id)),
                 ("date", .string(date)),
                 ("bank_account", bankAccount.map { .string($0) } ?? .null),
@@ -148,7 +148,7 @@ enum TransactionExportArea {
                 ("comment", comment.map { .string($0) } ?? .null),
                 ("tags", .array(tagSlugs.map { .string($0) })),
             ]
-            return JSValue.object(JSObject(fields)).jsonText
+            return WireValue.object(WireObject(fields)).jsonText
         }
     }
 
@@ -164,7 +164,7 @@ enum TransactionExportArea {
         }
         var body = ""
         var rowCount = 0
-        var runningBalances: [Int?: DecimalJS] = [:]
+        var runningBalances: [Int?: PrecisionDecimal] = [:]
         var cursorDate: String?
         // lint:allow raw-id the keyset cursor rows are identified by their plain row id
         var cursorId: Int?
@@ -199,8 +199,8 @@ enum TransactionExportArea {
                     var running: String?
                     if includeBalance {
                         let key = row.accountId
-                        let amount = try DecimalJS.from(row.amount)
-                        let next = (runningBalances[key] ?? DecimalJS.zero).plus(amount)
+                        let amount = try PrecisionDecimal.from(row.amount)
+                        let next = (runningBalances[key] ?? PrecisionDecimal.zero).plus(amount)
                         runningBalances[key] = next
                         running = next.description
                     }
@@ -285,8 +285,8 @@ enum TransactionExportArea {
         selection.endDate = endDate
         let joined = bankAccounts.joined(separator: ",")
         if !joined.isEmpty {
-            let list = AccountsArea.looseText(JSValue.string(joined)).split(separator: ",")
-                .map { JavaScriptWhitespace.trim(String($0)) }
+            let list = AccountsArea.looseText(WireValue.string(joined)).split(separator: ",")
+                .map { TextWhitespace.trim(String($0)) }
                 .filter { !$0.isEmpty }
             selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
         }
@@ -297,13 +297,13 @@ enum TransactionExportArea {
     /// `bulk-export`: the body of the bulk actions, the `format` shape and the selector
     /// resolution, answering with the `X-Exported-Count` of the selection.
     static func bulkExport(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        try bulkExport(session, body: try RequestBody.parseJavaScript(request.body))
+        try bulkExport(session, body: try RequestBody.parseWire(request.body))
     }
 
     /// The bulk export over the typed selector's value (ADR-276): the native service hands
     /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func bulkExport(_ session: BackendSession, body: JSValue?) throws -> HandlerResult {
+    static func bulkExport(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
         let body = try TransactionBulkArea.bulkBody(body)
         let raw = body.raw
         var format = "csv"
@@ -316,7 +316,7 @@ enum TransactionExportArea {
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
             session, ids: body.ids, filter: body.filter, allowEmpty: expected != nil)
-        let txText = JSValue.array(txIds.map { .int($0) }).jsonText
+        let txText = WireValue.array(txIds.map { .int($0) }).jsonText
         let countRows = try session.rows(
             "SELECT COUNT(*) AS \"count\" FROM transactions WHERE id IN (SELECT value FROM json_each(?))",
             [.text(txText)])
@@ -330,7 +330,7 @@ enum TransactionExportArea {
         }
         var body2 = ""
         var rowCount = 0
-        var runningBalances: [Int?: DecimalJS] = [:]
+        var runningBalances: [Int?: PrecisionDecimal] = [:]
         // Keyset cursor: each chunk continues strictly after the previous chunk's last row.
         var cursorDate: String?
         // lint:allow raw-id the keyset cursor rows are identified by their plain row id
@@ -366,8 +366,8 @@ enum TransactionExportArea {
                     var running: String?
                     if includeBalance {
                         let key = row.accountId
-                        let amount = try DecimalJS.from(row.amount)
-                        let next = (runningBalances[key] ?? DecimalJS.zero).plus(amount)
+                        let amount = try PrecisionDecimal.from(row.amount)
+                        let next = (runningBalances[key] ?? PrecisionDecimal.zero).plus(amount)
                         runningBalances[key] = next
                         running = next.description
                     }

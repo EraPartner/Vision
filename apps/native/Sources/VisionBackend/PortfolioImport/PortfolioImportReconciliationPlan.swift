@@ -283,7 +283,7 @@ enum PortfolioImportReconciliation {
     /// `equalNumber`: equal at `places` decimals; two missing values are equal.
     private static func equalNumber(_ left: String?, _ right: String?, _ places: Int) throws -> Bool {
         guard let left, let right else { return left == nil && right == nil }
-        return try DecimalJS.from(left).toDecimalPlaces(places).eq(try DecimalJS.from(right).toDecimalPlaces(places))
+        return try PrecisionDecimal.from(left).toDecimalPlaces(places).eq(try PrecisionDecimal.from(right).toDecimalPlaces(places))
     }
 
     /// `sameValue`: a NUMERIC column at its staging precision, the dividend convention with
@@ -314,7 +314,7 @@ enum PortfolioImportReconciliation {
     private static func literalRawData(_ rawData: String?) -> String? {
         guard let rawData, rawData.hasPrefix("{") else { return rawData }
         // Otherwise an ordinary record that starts with a brace.
-        return JSValue.parse(rawData)?.objectValue?["primaryRawData"]?.stringValue ?? rawData
+        return WireValue.parse(rawData)?.objectValue?["primaryRawData"]?.stringValue ?? rawData
     }
 
     /// The Nexo Pro execution facts that stay literal in the staged row.
@@ -337,7 +337,7 @@ enum PortfolioImportReconciliation {
 
     /// A base-currency fee charged in units explains a gross/net unit difference.
     private static func proFeeExplainsUnits(_ proof: NexoProSpotEvidence?, _ current: HistoryImage) throws -> Bool {
-        guard let proof, proof.feeAsset == proof.symbol, try DecimalJS.from(proof.feeUnits).gt(.zero) else {
+        guard let proof, proof.feeAsset == proof.symbol, try PrecisionDecimal.from(proof.feeUnits).gt(.zero) else {
             return false
         }
         return try equalNumber(proof.grossUnits, current.units, 8)
@@ -352,20 +352,20 @@ enum PortfolioImportReconciliation {
 
     private static func plausibleUnits(_ left: String?, _ right: String?) throws -> Bool {
         guard let left, let right else { return left == nil && right == nil }
-        let floor = try DecimalJS("0.00000001")
-        let value = try DecimalJS.from(left)
+        let floor = try PrecisionDecimal("0.00000001")
+        let value = try PrecisionDecimal.from(left)
         let relative = value.abs.times(floor)
         let tolerance = relative.gt(floor) ? relative : floor
-        return value.minus(try DecimalJS.from(right)).abs.lte(tolerance)
+        return value.minus(try PrecisionDecimal.from(right)).abs.lte(tolerance)
     }
 
     /// The imported and recorded amounts describe the same money.
     private static func equivalentEconomics(
         _ source: NormalizedSource, _ current: HistoryImage, _ proof: NexoProSpotEvidence?
     ) throws -> Bool {
-        let amount = try DecimalJS.from(source.amount)
-        let fees = try DecimalJS.from(source.fees)
-        let taxes = try DecimalJS.from(source.taxes)
+        let amount = try PrecisionDecimal.from(source.amount)
+        let fees = try PrecisionDecimal.from(source.fees)
+        let taxes = try PrecisionDecimal.from(source.taxes)
         let signed =
             source.kind.map(incomeKinds.contains) == true
             ? amount.minus(fees).minus(taxes) : amount.plus(fees).plus(taxes)
@@ -379,13 +379,13 @@ enum PortfolioImportReconciliation {
         if current.currency == .eur {
             currentEUR = current.amount
         } else if let rate = current.fxRateToEUR {
-            currentEUR = try DecimalJS.from(current.amount).times(try DecimalJS.from(rate)).toFixed
+            currentEUR = try PrecisionDecimal.from(current.amount).times(try PrecisionDecimal.from(rate)).toFixed
         } else {
             return false
         }
-        let rate = try DecimalJS.from(sourceRate)
+        let rate = try PrecisionDecimal.from(sourceRate)
         return try sourceAmounts.contains {
-            try equalNumber(try DecimalJS.from($0).times(rate).toFixed, currentEUR, 4)
+            try equalNumber(try PrecisionDecimal.from($0).times(rate).toFixed, currentEUR, 4)
         }
     }
 
@@ -408,7 +408,7 @@ enum PortfolioImportReconciliation {
         guard let kind = source.kind, unitKinds.contains(kind) else { return true }
         if try plausibleUnits(source.units, current.units) { return true }
         if let price = source.pricePerUnit, let currentPrice = current.pricePerUnit,
-            try DecimalJS.from(price).gt(.zero), try equalNumber(price, currentPrice, 6),
+            try PrecisionDecimal.from(price).gt(.zero), try equalNumber(price, currentPrice, 6),
             try equivalentEconomics(source, current, proof)
         {
             return true
@@ -785,7 +785,7 @@ enum PortfolioImportReconciliation {
                     ) { action in
                         action.transfer = .init(
                             day: event.day, units: event.units, feeUnits: event.feeUnits,
-                            receivedUnits: (try? DecimalJS.from(event.units).minus(DecimalJS.from(event.feeUnits)).toFixed)
+                            receivedUnits: (try? PrecisionDecimal.from(event.units).minus(PrecisionDecimal.from(event.feeUnits)).toFixed)
                                 ?? event.units,
                             sourceAccountID: event.sourceAccountID, destinationAccountID: event.destinationAccountID)
                     }
@@ -923,7 +923,7 @@ enum PortfolioImportReconciliation {
             let corrections = try PlanValueField.allCases.filter {
                 try !sameValue($0, sourceValues[$0], existing[$0])
             }
-            let hasBasis = try DecimalJS.from(current.amount).gt(.zero)
+            let hasBasis = try PrecisionDecimal.from(current.amount).gt(.zero)
             if transferWithoutBasis(row), !hasBasis || effectivePolicy != .preserveExisting {
                 addBlocker(row, .missingOriginalBasis, candidateIDs)
                 continue

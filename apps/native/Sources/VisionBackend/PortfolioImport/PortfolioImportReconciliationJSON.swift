@@ -7,15 +7,15 @@ import VisionNativeCore
 
 extension PlanTransactionValues {
     /// `publicValues`: the type and every value field, `null` when missing.
-    var jsonObject: JSObject {
-        var object = JSObject()
-        for field in PlanValueField.allCases { object[field.rawValue] = self[field].map(JSValue.string) ?? .null }
+    var jsonObject: WireObject {
+        var object = WireObject()
+        for field in PlanValueField.allCases { object[field.rawValue] = self[field].map(WireValue.string) ?? .null }
         return object
     }
 }
 
 extension PlanValues {
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         switch self {
         case .transaction(let values, let includedInUnits):
             var object = values.jsonObject
@@ -23,8 +23,8 @@ extension PlanValues {
             return .object(object)
         case .cash(let day, let amount, let currency):
             return .object(
-                JSObject([
-                    ("date", day.map(JSValue.string) ?? .null), ("amount", .string(amount)),
+                WireObject([
+                    ("date", day.map(WireValue.string) ?? .null), ("amount", .string(amount)),
                     ("currency", .string(currency.rawValue)),
                 ]))
         }
@@ -32,9 +32,9 @@ extension PlanValues {
 }
 
 extension PlanIssue {
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         .object(
-            JSObject([
+            WireObject([
                 ("batchId", .int(batchID.rawValue)), ("rowId", .int(rowID.rawValue)), ("rowOrdinal", .int(rowOrdinal)),
                 ("reason", .string(reason.rawValue)),
                 ("candidateTransactionIds", .array(candidateTransactionIDs.map { .int($0.rawValue) })),
@@ -43,8 +43,8 @@ extension PlanIssue {
 }
 
 extension PlanAction {
-    var jsonValue: JSValue {
-        var object = JSObject([
+    var jsonValue: WireValue {
+        var object = WireObject([
             ("batchId", .int(batchID.rawValue)), ("rowId", .int(rowID.rawValue)), ("rowOrdinal", .int(rowOrdinal)),
             ("action", .string(action.rawValue)),
         ])
@@ -64,7 +64,7 @@ extension PlanAction {
         if cash { object["cash"] = .bool(true) }
         if let transfer {
             object["transfer"] = .object(
-                JSObject([
+                WireObject([
                     ("date", .string(transfer.day)), ("units", .string(transfer.units)),
                     ("feeUnits", .string(transfer.feeUnits)), ("receivedUnits", .string(transfer.receivedUnits)),
                     ("sourceAccountId", .int(transfer.sourceAccountID.rawValue)),
@@ -73,7 +73,7 @@ extension PlanAction {
         }
         if let adjustment {
             object["adjustment"] = .object(
-                JSObject([
+                WireObject([
                     ("date", .string(adjustment.day)), ("units", .string(adjustment.units)),
                     ("kind", .string(adjustment.kind.rawValue)),
                     ("basisPolicy", .string(adjustment.basisPolicy.rawValue)),
@@ -85,9 +85,9 @@ extension PlanAction {
 }
 
 extension ReconciliationPlan {
-    var jsonValue: JSValue {
+    var jsonValue: WireValue {
         .object(
-            JSObject([
+            WireObject([
                 ("batchIds", .array(batchIDs.map { .int($0.rawValue) })),
                 ("adoptPolicy", adoptPolicy.map { .string($0.rawValue) } ?? .null),
                 (
@@ -95,7 +95,7 @@ extension ReconciliationPlan {
                     .array(
                         batchPolicies.map {
                             .object(
-                                JSObject([
+                                WireObject([
                                     ("batchId", .int($0.batchID.rawValue)),
                                     ("adoptPolicy", .string($0.adoptPolicy.rawValue)),
                                 ]))
@@ -106,7 +106,7 @@ extension ReconciliationPlan {
                     .array(
                         rowChoices.map {
                             .object(
-                                JSObject([
+                                WireObject([
                                     ("batchId", .int($0.batchID.rawValue)), ("rowId", .int($0.rowID.rawValue)),
                                     ("choice", .string($0.choice.rawValue)),
                                 ]))
@@ -117,7 +117,7 @@ extension ReconciliationPlan {
                 ("blockers", .array(blockers.map(\.jsonValue))),
                 (
                     "summary",
-                    .object(JSObject(PlanActionKind.allCases.map { ($0.rawValue, .int(summary[$0] ?? 0)) }))
+                    .object(WireObject(PlanActionKind.allCases.map { ($0.rawValue, .int(summary[$0] ?? 0)) }))
                 ),
             ]))
     }

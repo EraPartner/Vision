@@ -99,7 +99,7 @@ struct TaxDeductionsView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: notice, strings: strings) { id in if notice?.id == id { notice = nil } }
+            NoticeBanner(notice: notice, strings: strings) { id in if notice?.id == id { notice = nil } }
         }
         .onChange(of: model.appliedTypes) { previous, next in
             if let type = next.subtracting(previous).first {
@@ -187,8 +187,8 @@ struct TaxDeductionsView: View {
     }
 }
 
-/// The incomplete-year confirm of the deduction candidates. It presents from the page, not
-/// from the card inside the scrolling content, so the in-window dialog centres over the page.
+/// The incomplete-year confirm of the deduction candidates. It presents from the screen, not
+/// from the card inside the scrolling content, so the in-window dialog centres over the screen.
 struct TaxDeductionsConfirmation: ViewModifier {
     let host: TaxDeductionsView?
 

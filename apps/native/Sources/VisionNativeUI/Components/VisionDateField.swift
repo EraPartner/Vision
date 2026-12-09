@@ -175,7 +175,7 @@ struct VisionDatePopover: View {
     }
 }
 
-/// A month grid of day buttons in the page theme, starting on the week day the
+/// A month grid of day buttons in the screen theme, starting on the week day the
 /// `AppSettings.startOfWeek` preference picks (monday by default, like the web `DatePicker`).
 struct VisionCalendarGrid: View {
     let selected: PlannedDay?

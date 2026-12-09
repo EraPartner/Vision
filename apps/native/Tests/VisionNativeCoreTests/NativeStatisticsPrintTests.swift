@@ -8,20 +8,20 @@ import Testing
     private let strings = DictionaryStrings(language: .nl, table: ["statsPage.title": "Inzichten"])
     private let settings = NativeAppSettings(defaultCurrency: "CHF", numberFormat: .ch, showDecimalPlaces: 3)
     private func page(_ tab: String = "overview", visibility: JSONValue = .object([:])) async throws
-        -> (StatisticsScreens, StatisticsPrintFixtureService, NativeRoute)
+        -> (StatisticsScreens, StatisticsPrintFixtureService, DestinationURL.Link)
     {
         let service = StatisticsPrintFixtureService(visibility: visibility)
         let model = StatisticsModel(service: service, now: { Date(timeIntervalSince1970: 1_791_936_000) })
         let screens = StatisticsScreens(
             model: model, saved: SavedChartsModel(service: service), digest: StatisticsDigestModel(service: service))
-        let route = NativeRoute("/statistics?window=all&tab=" + tab)!
+        let route = DestinationURL.Link(raw: "/statistics?window=all&tab=" + tab)!
         await model.appear(settings: settings, route: route)
         await screens.digest.load()
         return (screens, service, route)
     }
-    private func capture(_ screens: StatisticsScreens, _ route: NativeRoute) throws -> NativeStatisticsPrintSnapshot {
+    private func capture(_ screens: StatisticsScreens, _ route: DestinationURL.Link) throws -> NativeStatisticsPrintSnapshot {
         try NativeStatisticsPrintSnapshot(
-            screens: screens, settings: settings, strings: strings, theme: .init(appearance: .dark), route: route)
+            screens: screens, settings: settings, strings: strings, theme: .init(appearance: .dark), destination: route.destination)
     }
     @Test func capturesViewLocalComparisonAndDecimalsWithoutRequests() async throws {
         let (screens, service, route) = try await page()
@@ -100,14 +100,14 @@ import Testing
         let screens = StatisticsScreens(
             model: StatisticsModel(service: service), saved: SavedChartsModel(service: service),
             digest: StatisticsDigestModel(service: service))
-        #expect(throws: APIError.self) { try capture(screens, NativeRoute("/statistics")!) }
+        #expect(throws: APIError.self) { try capture(screens, DestinationURL.Link(raw: "/statistics")!) }
         let (loaded, _, route) = try await page()
-        #expect(throws: APIError.self) { try capture(loaded, NativeRoute("/statistics?tab=yearly&window=all")!) }
-        #expect(throws: APIError.self) { try capture(loaded, NativeRoute("/statistics?tab=overview&window=24m")!) }
-        #expect(throws: APIError.self) { try capture(loaded, NativeRoute("/tax")!) }
+        #expect(throws: APIError.self) { try capture(loaded, DestinationURL.Link(raw: "/statistics?tab=yearly&window=all")!) }
+        #expect(throws: APIError.self) { try capture(loaded, DestinationURL.Link(raw: "/statistics?tab=overview&window=24m")!) }
+        #expect(throws: APIError.self) { try capture(loaded, DestinationURL.Link(raw: "/tax")!) }
         #expect(throws: APIError.self) {
             try NativeStatisticsPrintSnapshot(
-                screens: loaded, settings: .defaults, strings: strings, theme: .init(appearance: .light), route: route)
+                screens: loaded, settings: .defaults, strings: strings, theme: .init(appearance: .light), destination: route.destination)
         }
     }
     @Test func failedSameQueryRefreshKeepsTheVisibleCachedPagePrintable() async throws {
@@ -133,7 +133,7 @@ import Testing
         screens.model.flowYear = 2025
         #expect(throws: APIError.self) { try capture(screens, flowRoute) }
         #expect(flowPresentation.screens.model.flowYear == 2026)
-        let customRoute = NativeRoute("/statistics?window=all&tab=custom")!
+        let customRoute = DestinationURL.Link(raw: "/statistics?window=all&tab=custom")!
         await screens.model.appear(settings: settings, route: customRoute)
         #expect(throws: APIError.self) { try capture(screens, customRoute) }
         await screens.saved.appear(

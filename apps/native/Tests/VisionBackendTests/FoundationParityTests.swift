@@ -23,25 +23,25 @@ import VisionNativeCore
         Int((instant.timeIntervalSince1970 * 1000).rounded(.down))
     }
 
-    private static func evaluate(_ op: [JSValue]) throws -> JSValue {
+    private static func evaluate(_ op: [WireValue]) throws -> WireValue {
         func text(_ index: Int) -> String { op.count > index ? op[index].stringValue ?? "" : "" }
-        func number(_ index: Int) -> Double { op.count > index ? op[index].javaScriptNumber : .nan }
+        func number(_ index: Int) -> Double { op.count > index ? op[index].wireNumber : .nan }
         func integer(_ index: Int) -> Int { Int(number(index)) }
-        func numbers(from index: Int) -> [Double] { op.dropFirst(index).map(\.javaScriptNumber) }
-        func rendered(_ value: Double) -> JSValue { .string(JavaScriptNumber.text(value)) }
+        func numbers(from index: Int) -> [Double] { op.dropFirst(index).map(\.wireNumber) }
+        func rendered(_ value: Double) -> WireValue { .string(NumberText.text(value)) }
         func zone(_ index: Int) throws -> AppTimeZone { try AppTimeZone(identifier: text(index)) }
         let name = text(0)
         switch name {
-        case "toFixed": return .string(JavaScriptNumber.toFixed(number(1), integer(2)))
-        case "toPrecision": return .string(JavaScriptNumber.toPrecision(number(1), integer(2)))
-        case "round": return rendered(JavaScriptNumber.round(number(1)))
-        case "roundMoney": return rendered(DecimalMoney.roundMoney(try DecimalJS.from(text(1)), places: integer(2)))
-        case "roundToCents": return .string(DecimalMoney.roundToCents(try DecimalJS.from(text(1))).toFixed)
+        case "toFixed": return .string(NumberText.toFixed(number(1), integer(2)))
+        case "toPrecision": return .string(NumberText.toPrecision(number(1), integer(2)))
+        case "round": return rendered(NumberText.round(number(1)))
+        case "roundMoney": return rendered(DecimalMoney.roundMoney(try PrecisionDecimal.from(text(1)), places: integer(2)))
+        case "roundToCents": return .string(DecimalMoney.roundToCents(try PrecisionDecimal.from(text(1))).toFixed)
         case "addAll":
-            return .string(DecimalMoney.addAll(try op.indices.dropFirst().map { try DecimalJS.from(text($0)) }).toFixed)
+            return .string(DecimalMoney.addAll(try op.indices.dropFirst().map { try PrecisionDecimal.from(text($0)) }).toFixed)
         case "decimalToFixed":
-            return .string(try DecimalJS(text(1)).toFixed(integer(2), op[3] == .string("up") ? .halfUp : .halfEven))
-        case "isInteger": return .bool(try DecimalJS(text(1)).isInteger)
+            return .string(try PrecisionDecimal(text(1)).toFixed(integer(2), op[3] == .string("up") ? .halfUp : .halfEven))
+        case "isInteger": return .bool(try PrecisionDecimal(text(1)).isInteger)
         case "numericColumn":
             return try DecimalMoney.numericColumn(op[1] == .null ? nil : text(1)).map(rendered) ?? .null
         case "median": return RobustStatistics.median(numbers(from: 1)).map(rendered) ?? .null
@@ -59,7 +59,7 @@ import VisionNativeCore
                     RobustStatistics.returnStatistics(numbers(from: 4))))
         case "zoneParts":
             let parts = try zone(2).parts(at: instant(milliseconds: integer(1)))
-            return .array([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second].map(JSValue.int))
+            return .array([parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second].map(WireValue.int))
         case "zoneInstant":
             let parts = AppTimeZone.Parts(
                 year: integer(2), month: integer(3), day: integer(4), hour: integer(5), minute: integer(6),
@@ -78,10 +78,10 @@ import VisionNativeCore
 
     /// Whether two rendered doubles are the same or adjacent: the logarithm of the system
     /// library may differ from the JavaScript engine's in the last place.
-    private static func adjacent(_ a: JSValue, _ b: JSValue) -> Bool {
+    private static func adjacent(_ a: WireValue, _ b: WireValue) -> Bool {
         guard case .array(let left) = a, case .array(let right) = b, left.count == right.count else { return false }
         return zip(left, right).allSatisfy { pair in
-            let (x, y) = (pair.0.javaScriptNumber, pair.1.javaScriptNumber)
+            let (x, y) = (pair.0.wireNumber, pair.1.wireNumber)
             return x == y || x.nextUp == y || x.nextDown == y
         }
     }
@@ -93,7 +93,7 @@ import VisionNativeCore
         for line in lines {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"], let expected = recorded["r"] else { continue }
-            let actual: JSValue
+            let actual: WireValue
             do {
                 actual = try Self.evaluate(op)
             } catch is UnknownOperation {
@@ -116,8 +116,8 @@ import VisionNativeCore
     }
 
     @Test func mixedCurrenciesAreRefused() throws {
-        let euros = MoneyAmount(amount: try DecimalJS("1.10"), currency: .eur)
-        let dollars = MoneyAmount(amount: try DecimalJS("2"), currency: try CurrencyCode(validating: "USD"))
+        let euros = MoneyAmount(amount: try PrecisionDecimal("1.10"), currency: .eur)
+        let dollars = MoneyAmount(amount: try PrecisionDecimal("2"), currency: try CurrencyCode(validating: "USD"))
         #expect(try euros.adding(euros).amount.toFixed == "2.2")
         #expect(throws: CurrencyMismatchError(expected: .eur, actual: dollars.currency)) { try euros.adding(dollars) }
         #expect(try MoneyAmount.sum([], in: .eur).amount.isZero)

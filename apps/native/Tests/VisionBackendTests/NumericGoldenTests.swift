@@ -53,7 +53,7 @@ enum GoldenFixtures {
             switch try body() {
             case nil, .null?: return .value(nil)
             case .integer(let number)?: return .value(String(number))
-            case .real(let number)?: return .value(SQLArguments.javaScriptText(number))
+            case .real(let number)?: return .value(SQLArguments.wireText(number))
             case .text(let text)?: return .value(text)
             case .blob?: return .value("<blob>")
             }

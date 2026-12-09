@@ -18,22 +18,22 @@ enum SettingSchemas {
         "dependentOtherPersonsDisabled", "childcareEligibleDays", "serviceVoucherCount",
     ]
 
-    private static let money = Zod.number(min: 0, max: 1e12)
-    private static let count = Zod.number(min: 0, max: 1000, int: true)
-    private static let year = Zod.number(min: 1900, max: 2200, int: true)
-    private static let centimes = Zod.number(min: 0, max: 100_000)
+    private static let money = ValidationSchema.number(min: 0, max: 1e12)
+    private static let count = ValidationSchema.number(min: 0, max: 1000, int: true)
+    private static let year = ValidationSchema.number(min: 1900, max: 2200, int: true)
+    private static let centimes = ValidationSchema.number(min: 0, max: 100_000)
 
-    static let belgianTaxProfile: Zod = {
-        var shape: [(String, Zod)] = [("communalSurchargePercent", Zod.number(min: 0, max: 9).nullish)]
+    static let belgianTaxProfile: ValidationSchema = {
+        var shape: [(String, ValidationSchema)] = [("communalSurchargePercent", ValidationSchema.number(min: 0, max: 9).nullish)]
         for field in profileMoneyFields { shape.append((field, money.nullish)) }
         for field in profileCountFields { shape.append((field, count.nullish)) }
-        let residence = Zod.looseObject([("cadastralIncome", money.nullish), ("centimesOverride", centimes.nullish)])
+        let residence = ValidationSchema.looseObject([("cadastralIncome", money.nullish), ("centimesOverride", centimes.nullish)])
         shape += [
             ("taxYear", year.nullish),
             ("mortgageStartYear", year.nullish),
             ("cadastralCentimesOverride", centimes.nullish),
-            ("selfEmployedIncomeKind", Zod.enumeration(["profits", "fees"]).nullish),
-            ("additionalResidences", Zod.array(residence).nullish),
+            ("selfEmployedIncomeKind", ValidationSchema.enumeration(["profits", "fees"]).nullish),
+            ("additionalResidences", ValidationSchema.array(residence).nullish),
         ]
         return .looseObject(shape)
     }()
@@ -41,7 +41,7 @@ enum SettingSchemas {
     // MARK: - theme, dashboard, rebalance plans, brokerage cash categories
 
     /// `/^([01]\d|2[0-3]):[0-5]\d$/` with the message "must be HH:MM".
-    private static let hhmm = Zod.checked(.string, [.format("must be HH:MM") { isHHMM($0) }])
+    private static let hhmm = ValidationSchema.checked(.string, [.format("must be HH:MM") { isHHMM($0) }])
 
     static func isHHMM(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
@@ -51,23 +51,23 @@ enum SettingSchemas {
         return (h1 <= 1 || (h1 == 2 && h2 <= 3)) && m1 <= 5
     }
 
-    private static let themeSettings = Zod.looseObject([
-        ("variant", Zod.enumeration(["default", "dracula", "solarized", "nord", "high-contrast"]).optional),
-        ("mode", Zod.enumeration(["light", "dark", "system", "schedule"]).optional),
-        ("schedule", Zod.looseObject([("lightFrom", hhmm.optional), ("darkFrom", hhmm.optional)]).optional),
+    private static let themeSettings = ValidationSchema.looseObject([
+        ("variant", ValidationSchema.enumeration(["default", "dracula", "solarized", "nord", "high-contrast"]).optional),
+        ("mode", ValidationSchema.enumeration(["light", "dark", "system", "schedule"]).optional),
+        ("schedule", ValidationSchema.looseObject([("lightFrom", hhmm.optional), ("darkFrom", hhmm.optional)]).optional),
     ])
 
     /// `intArrayField`: an array of ids, coerced to numbers by `validateIntArray`.
-    private static func intArrayField(_ field: String) -> Zod {
-        Zod.transform(.unknown) { value, issues in
+    private static func intArrayField(_ field: String) -> ValidationSchema {
+        ValidationSchema.transform(.unknown) { value, issues in
             guard case .array(let items)? = value else {
-                issues.append(ZodIssue(message: "\(field) must be an array"))
+                issues.append(ValidationIssue(message: "\(field) must be an array"))
                 return nil
             }
-            var ids: [JSValue] = []
+            var ids: [WireValue] = []
             for item in items {
                 guard let id = RequestID.valid(item) else {
-                    issues.append(ZodIssue(message: "\(field) contains invalid value: \(item.javaScriptString)"))
+                    issues.append(ValidationIssue(message: "\(field) contains invalid value: \(item.wireString)"))
                     return nil
                 }
                 ids.append(.number(id))
@@ -76,32 +76,32 @@ enum SettingSchemas {
         }.optional
     }
 
-    private static let dashboardSettings = Zod.looseObject([
+    private static let dashboardSettings = ValidationSchema.looseObject([
         ("excludedCategoryIds", intArrayField("excludedCategoryIds")),
         ("excludedRecipientIds", intArrayField("excludedRecipientIds")),
-        ("excludeHiddenCategories", Zod.boolean.optional),
-        ("exclusionScope", Zod.enumeration(["everywhere", "dashboard", "statistics"]).optional),
+        ("excludeHiddenCategories", ValidationSchema.boolean.optional),
+        ("exclusionScope", ValidationSchema.enumeration(["everywhere", "dashboard", "statistics"]).optional),
     ])
 
-    private static let rebalancePlan = Zod.looseObject([
-        ("id", Zod.string(min: 1, max: 100)),
+    private static let rebalancePlan = ValidationSchema.looseObject([
+        ("id", ValidationSchema.string(min: 1, max: 100)),
         (
             "name",
-            Zod.string(max: 80).check(
+            ValidationSchema.string(max: 80).check(
                 .refine("name must not be blank") { value in
                     guard let text = value?.stringValue else { return true }
-                    return !JavaScriptWhitespace.trim(text).isEmpty
+                    return !TextWhitespace.trim(text).isEmpty
                 })
         ),
         (
             "targetWeights",
-            Zod.record(key: .string, value: .unknown, partial: false).check(.superRefine { targetWeightIssues($0) })
+            ValidationSchema.record(key: .string, value: .unknown, partial: false).check(.superRefine { targetWeightIssues($0) })
         ),
         (
             "cashCap",
-            Zod.unknown.check(
+            ValidationSchema.unknown.check(
                 .refine("cashCap must be a non-negative number") { value in
-                    let number = value?.javaScriptNumber ?? .nan
+                    let number = value?.wireNumber ?? .nan
                     return number.isFinite && number >= 0
                 }
             ).optional
@@ -110,32 +110,32 @@ enum SettingSchemas {
 
     /// The `targetWeights` superRefine: at least one sleeve, each `Number()`-coercible to a
     /// finite non-negative weight (the first bad one ends the check), and a positive sum.
-    private static func targetWeightIssues(_ value: JSValue?) -> [ZodIssue] {
+    private static func targetWeightIssues(_ value: WireValue?) -> [ValidationIssue] {
         guard let weights = value?.objectValue else { return [] }
         let entries = weights.entries
-        if entries.isEmpty { return [ZodIssue(message: "targetWeights must have at least one sleeve")] }
+        if entries.isEmpty { return [ValidationIssue(message: "targetWeights must have at least one sleeve")] }
         var sum = 0.0
         for (sleeve, weight) in entries {
-            let number = weight.javaScriptNumber
+            let number = weight.wireNumber
             if !number.isFinite || number < 0 {
-                return [ZodIssue(path: [.key(sleeve)], message: "must be a non-negative number")]
+                return [ValidationIssue(path: [.key(sleeve)], message: "must be a non-negative number")]
             }
             sum += number
         }
-        return sum > 0 ? [] : [ZodIssue(message: "targetWeights must include at least one positive weight")]
+        return sum > 0 ? [] : [ValidationIssue(message: "targetWeights must include at least one positive weight")]
     }
 
-    private static let nullableCategoryId = Zod.number(min: 1, max: 2_147_483_647, int: true).nullable
+    private static let nullableCategoryId = ValidationSchema.number(min: 1, max: 2_147_483_647, int: true).nullable
 
-    private static let brokerageCashCategoryIds = Zod.strictObject([
+    private static let brokerageCashCategoryIds = ValidationSchema.strictObject([
         ("dividend", nullableCategoryId), ("interest", nullableCategoryId), ("fee", nullableCategoryId),
         ("tax", nullableCategoryId),
     ])
 
     /// Any plain JSON object (null, an array or a scalar is rejected; every key passes).
-    private static let jsonObject = Zod.looseObject([])
+    private static let jsonObject = ValidationSchema.looseObject([])
 
-    private static let snapshotMetaEntry = Zod.looseObject([
+    private static let snapshotMetaEntry = ValidationSchema.looseObject([
         ("frozenCalculation", jsonObject.optional),
         ("frozenHouseholdResult", jsonObject.optional),
     ]).check(
@@ -144,7 +144,7 @@ enum SettingSchemas {
                 calculation.has("federalPITTotal")
             else { return [] }
             return [
-                ZodIssue(
+                ValidationIssue(
                     path: [.key("frozenCalculation"), .key("federalPITTotal")],
                     message: "legacy field is no longer accepted; use federalPITBeforeExemption")
             ]
@@ -152,10 +152,10 @@ enum SettingSchemas {
 
     // MARK: - Belgian tax household (ADR-200)
 
-    private static let region = Zod.enumeration(["flanders", "wallonia", "brussels"])
-    private static let partnerId = Zod.enumeration(["A", "B"])
+    private static let region = ValidationSchema.enumeration(["flanders", "wallonia", "brussels"])
+    private static let partnerId = ValidationSchema.enumeration(["A", "B"])
     private static let activityPattern = "/^act_[A-Za-z0-9_-]{1,64}$/"
-    private static let activityId = Zod.checked(
+    private static let activityId = ValidationSchema.checked(
         .string, [.format("Invalid string: must match pattern \(activityPattern)") { isActivityId($0) }])
 
     static func isActivityId(_ text: String) -> Bool {
@@ -170,62 +170,62 @@ enum SettingSchemas {
             }
     }
 
-    private static let activitySchema = Zod.looseObject([
+    private static let activitySchema = ValidationSchema.looseObject([
         ("id", activityId),
         (
             "kind",
-            Zod.enumeration([
+            ValidationSchema.enumeration([
                 "employee", "civil_servant", "director", "self_employed_profits", "self_employed_fees",
                 "helping_spouse", "pension", "other_professional", "net_professional_amount",
             ])
         ),
-        ("label", Zod.string(max: 200).optional),
+        ("label", ValidationSchema.string(max: 200).optional),
         ("grossIncome", money),
         ("netProfessionalIncome", money.optional),
-        ("pensionKind", Zod.enumeration(["statutory_from_legal_age", "survivor_or_transition", "other"]).optional),
-        ("startDate", Zod.isoDate.optional),
-        ("endDate", Zod.isoDate.optional),
-        ("selfEmployedOccupation", Zod.enumeration(["main", "secondary"]).optional),
+        ("pensionKind", ValidationSchema.enumeration(["statutory_from_legal_age", "survivor_or_transition", "other"]).optional),
+        ("startDate", ValidationSchema.isoDate.optional),
+        ("endDate", ValidationSchema.isoDate.optional),
+        ("selfEmployedOccupation", ValidationSchema.enumeration(["main", "secondary"]).optional),
         ("socialContributionsPaid", money.optional),
         ("withholdingTax", money.optional),
         ("prepayments", money.optional),
-        ("sourceRefs", Zod.array(Zod.string(max: 200), max: 100).optional),
+        ("sourceRefs", ValidationSchema.array(ValidationSchema.string(max: 200), max: 100).optional),
     ])
 
-    private static let reductionsSchema = Zod.looseObject([
+    private static let reductionsSchema = ValidationSchema.looseObject([
         ("personalPensionContributions", money),
-        ("pensionScheme", Zod.enumeration(["1050", "1350"]).optional),
-        ("pensionEligible", Zod.boolean.optional),
+        ("pensionScheme", ValidationSchema.enumeration(["1050", "1350"]).optional),
+        ("pensionEligible", ValidationSchema.boolean.optional),
         ("lifeInsurancePremiums", money),
-        ("lifeInsuranceEligible", Zod.boolean.optional),
+        ("lifeInsuranceEligible", ValidationSchema.boolean.optional),
         ("employeeGroupInsuranceContributions", money.optional),
-        ("employeeGroupInsuranceEligible", Zod.boolean.optional),
+        ("employeeGroupInsuranceEligible", ValidationSchema.boolean.optional),
         ("charitableDonations", money),
-        ("charitableDonationsEligible", Zod.boolean.optional),
+        ("charitableDonationsEligible", ValidationSchema.boolean.optional),
         ("childcareCosts", money),
         ("childcareEligibleDays", count.optional),
-        ("childcareEligible", Zod.boolean.optional),
+        ("childcareEligible", ValidationSchema.boolean.optional),
         ("domesticHelpCosts", money.optional),
-        ("domesticHelpEligible", Zod.boolean.optional),
+        ("domesticHelpEligible", ValidationSchema.boolean.optional),
         ("serviceVoucherCount", count.optional),
         ("serviceVoucherSpend", money.optional),
-        ("serviceVoucherEligible", Zod.boolean.optional),
+        ("serviceVoucherEligible", ValidationSchema.boolean.optional),
         ("medicalExpenses", money),
     ])
 
-    private static let partnerSchema = Zod.looseObject([
+    private static let partnerSchema = ValidationSchema.looseObject([
         ("id", partnerId),
-        ("displayName", Zod.string(max: 80).optional),
+        ("displayName", ValidationSchema.string(max: 80).optional),
         ("birthYear", year.optional),
-        ("isDisabled", Zod.boolean),
-        ("isIsolatedParent", Zod.boolean.optional),
-        ("activities", Zod.array(activitySchema, max: 20)),
+        ("isDisabled", ValidationSchema.boolean),
+        ("isIsolatedParent", ValidationSchema.boolean.optional),
+        ("activities", ValidationSchema.array(activitySchema, max: 20)),
         (
             "professionalExpenses",
-            Zod.record(
+            ValidationSchema.record(
                 key: .enumeration(["remuneration", "profits", "director", "fees", "helping_spouse", "none"]),
                 value: .looseObject([
-                    ("method", Zod.enumeration(["lump_sum", "actual"])), ("actualAmount", money),
+                    ("method", ValidationSchema.enumeration(["lump_sum", "actual"])), ("actualAmount", money),
                 ]),
                 partial: true)
         ),
@@ -238,30 +238,30 @@ enum SettingSchemas {
         ("annualSavingsInterest", money.optional),
     ])
 
-    private static let eventSchema = Zod.looseObject([
-        ("id", Zod.string(min: 1, max: 64)),
+    private static let eventSchema = ValidationSchema.looseObject([
+        ("id", ValidationSchema.string(min: 1, max: 64)),
         (
             "kind",
-            Zod.enumeration([
+            ValidationSchema.enumeration([
                 "marriage", "legal_cohabitation", "legal_cohabitation_ended", "factual_cohabitation_start",
                 "factual_separation", "divorce", "death",
             ])
         ),
-        ("date", Zod.isoDate),
+        ("date", ValidationSchema.isoDate),
         ("partnerId", partnerId.optional),
     ])
 
-    private static let homeSchema = Zod.looseObject([
+    private static let homeSchema = ValidationSchema.looseObject([
         ("cadastralIncome", money),
         ("cadastralCentimesOverride", centimes.optional),
         (
             "additionalResidences",
-            Zod.array(
+            ValidationSchema.array(
                 .looseObject([
-                    ("label", Zod.string(max: 200).optional),
+                    ("label", ValidationSchema.string(max: 200).optional),
                     ("cadastralIncome", money),
                     ("region", region.optional),
-                    ("isOwnHome", Zod.boolean.optional),
+                    ("isOwnHome", ValidationSchema.boolean.optional),
                     ("centimesOverride", centimes.optional),
                 ]),
                 max: 50
@@ -271,31 +271,31 @@ enum SettingSchemas {
         ("mortgageCapitalRepaid", money.optional),
         ("mortgageStartYear", year.optional),
         ("mortgageRegion", region.optional),
-        ("mortgageIsPrimaryResidence", Zod.boolean.optional),
+        ("mortgageIsPrimaryResidence", ValidationSchema.boolean.optional),
         ("mortgageCreditPartnerId", partnerId.optional),
-        ("mortgageSharePartnerB", Zod.number(min: 0, max: 100).optional),
+        ("mortgageSharePartnerB", ValidationSchema.number(min: 0, max: 100).optional),
         ("firstQualifyingYear", year.optional),
         ("woonbonusChildrenAtLoanStart", count.optional),
     ])
 
-    static let belgianTaxHouseholdV2 = Zod.looseObject([
-        ("version", Zod.literal(.number(2))),
+    static let belgianTaxHouseholdV2 = ValidationSchema.looseObject([
+        ("version", ValidationSchema.literal(.number(2))),
         ("taxYear", year),
-        ("profileConfigured", Zod.boolean),
+        ("profileConfigured", ValidationSchema.boolean),
         ("region", region),
-        ("communalSurchargePercent", Zod.number(min: 0, max: 9)),
-        ("partners", Zod.array(partnerSchema, min: 1, max: 2)),
+        ("communalSurchargePercent", ValidationSchema.number(min: 0, max: 9)),
+        ("partners", ValidationSchema.array(partnerSchema, min: 1, max: 2)),
         (
             "relationship",
-            Zod.looseObject([
-                ("events", Zod.array(eventSchema, max: 50)),
-                ("deathYearElection", Zod.enumeration(["joint", "separate"]).optional),
-                ("legacyAssumedJoint", Zod.boolean.optional),
+            ValidationSchema.looseObject([
+                ("events", ValidationSchema.array(eventSchema, max: 50)),
+                ("deathYearElection", ValidationSchema.enumeration(["joint", "separate"]).optional),
+                ("legacyAssumedJoint", ValidationSchema.boolean.optional),
             ])
         ),
         (
             "dependents",
-            Zod.looseObject([
+            ValidationSchema.looseObject([
                 ("children", count),
                 ("childrenUnder3", count.optional),
                 ("childrenDisabled", count.optional),
@@ -305,17 +305,17 @@ enum SettingSchemas {
             ])
         ),
         ("home", homeSchema),
-        ("taxIncomeCategoryIds", Zod.array(Zod.number(min: 1, int: true), max: 1000).optional),
+        ("taxIncomeCategoryIds", ValidationSchema.array(ValidationSchema.number(min: 1, int: true), max: 1000).optional),
         (
             "migratedFrom",
-            Zod.looseObject([
-                ("fromVersion", Zod.literal(.number(1))),
+            ValidationSchema.looseObject([
+                ("fromVersion", ValidationSchema.literal(.number(1))),
                 (
                     "unmappedFields",
-                    Zod.array(
+                    ValidationSchema.array(
                         .looseObject([
-                            ("field", Zod.string(max: 100)), ("note", Zod.string(max: 100)),
-                            ("value", Zod.unknown.optional),
+                            ("field", ValidationSchema.string(max: 100)), ("note", ValidationSchema.string(max: 100)),
+                            ("value", ValidationSchema.unknown.optional),
                         ]),
                         max: 200)
                 ),
@@ -325,71 +325,71 @@ enum SettingSchemas {
 
     /// The household superRefine: unique partner ids with an A, unique activity ids, kind-bound
     /// activity fields, and partner references that name a partner.
-    private static func householdIssues(_ value: JSValue?) -> [ZodIssue] {
+    private static func householdIssues(_ value: WireValue?) -> [ValidationIssue] {
         guard let household = value?.objectValue else { return [] }
-        var issues: [ZodIssue] = []
-        let partners: [JSObject] = arrayOfObjects(household["partners"])
+        var issues: [ValidationIssue] = []
+        let partners: [WireObject] = arrayOfObjects(household["partners"])
         let ids = partners.compactMap { $0["id"]?.stringValue }
         if Set(ids).count != ids.count {
-            issues.append(ZodIssue(path: [.key("partners")], message: "partner ids must be unique"))
+            issues.append(ValidationIssue(path: [.key("partners")], message: "partner ids must be unique"))
         }
         if !ids.contains("A") {
-            issues.append(ZodIssue(path: [.key("partners")], message: "partner A is required"))
+            issues.append(ValidationIssue(path: [.key("partners")], message: "partner A is required"))
         }
         var activityIds = Set<String>()
         for (pi, partner) in partners.enumerated() {
             for (ai, activity) in arrayOfObjects(partner["activities"]).enumerated() {
-                let path: [ZodIssue.PathElement] = [.key("partners"), .index(pi), .key("activities"), .index(ai)]
+                let path: [ValidationIssue.PathElement] = [.key("partners"), .index(pi), .key("activities"), .index(ai)]
                 let id = activity["id"]?.stringValue ?? ""
                 if activityIds.contains(id) {
-                    issues.append(ZodIssue(path: path + [.key("id")], message: "activity ids must be unique"))
+                    issues.append(ValidationIssue(path: path + [.key("id")], message: "activity ids must be unique"))
                 }
                 activityIds.insert(id)
                 let kind = activity["kind"]?.stringValue
                 if activity.has("netProfessionalIncome"), kind != "net_professional_amount" {
                     issues.append(
-                        ZodIssue(
+                        ValidationIssue(
                             path: path + [.key("netProfessionalIncome")],
                             message: "netProfessionalIncome is only allowed on net_professional_amount"))
                 }
                 if activity.has("pensionKind"), kind != "pension" {
                     issues.append(
-                        ZodIssue(path: path + [.key("pensionKind")], message: "pensionKind is only allowed on pension"))
+                        ValidationIssue(path: path + [.key("pensionKind")], message: "pensionKind is only allowed on pension"))
                 }
             }
         }
         let known = Set(ids)
         let events = arrayOfObjects(household["relationship"]?.objectValue?["events"])
         for (ei, event) in events.enumerated() {
-            let path: [ZodIssue.PathElement] = [.key("relationship"), .key("events"), .index(ei), .key("partnerId")]
+            let path: [ValidationIssue.PathElement] = [.key("relationship"), .key("events"), .index(ei), .key("partnerId")]
             let partner = event["partnerId"]?.stringValue
             if let partner, !known.contains(partner) {
-                issues.append(ZodIssue(path: path, message: "unknown partner"))
+                issues.append(ValidationIssue(path: path, message: "unknown partner"))
             }
             if event["kind"]?.stringValue == "death", !event.has("partnerId") {
-                issues.append(ZodIssue(path: path, message: "a death event names the deceased partner"))
+                issues.append(ValidationIssue(path: path, message: "a death event names the deceased partner"))
             }
         }
         if let claimant = household["dependents"]?.objectValue?["claimantPartnerId"]?.stringValue,
             !known.contains(claimant)
         {
-            issues.append(ZodIssue(path: [.key("dependents"), .key("claimantPartnerId")], message: "unknown partner"))
+            issues.append(ValidationIssue(path: [.key("dependents"), .key("claimantPartnerId")], message: "unknown partner"))
         }
         if let mortgagePartner = household["home"]?.objectValue?["mortgageCreditPartnerId"]?.stringValue,
             !known.contains(mortgagePartner)
         {
-            issues.append(ZodIssue(path: [.key("home"), .key("mortgageCreditPartnerId")], message: "unknown partner"))
+            issues.append(ValidationIssue(path: [.key("home"), .key("mortgageCreditPartnerId")], message: "unknown partner"))
         }
         return issues
     }
 
-    private static func arrayOfObjects(_ value: JSValue?) -> [JSObject] {
+    private static func arrayOfObjects(_ value: WireValue?) -> [WireObject] {
         guard case .array(let items)? = value else { return [] }
         return items.compactMap(\.objectValue)
     }
 
     /// Year-keyed household snapshots: four-digit keys, each equal to its household's `taxYear`.
-    static let belgianTaxHouseholdSnapshotsV2 = Zod.record(
+    static let belgianTaxHouseholdSnapshotsV2 = ValidationSchema.record(
         key: .checked(
             .string,
             [
@@ -401,12 +401,12 @@ enum SettingSchemas {
     ).check(
         .superRefine { value in
             guard let snapshots = value?.objectValue else { return [] }
-            var issues: [ZodIssue] = []
+            var issues: [ValidationIssue] = []
             for (key, household) in snapshots.entries {
                 let taxYear = household.objectValue?["taxYear"]
-                if taxYear != .number(JavaScriptNumber.fromString(key)) {
+                if taxYear != .number(NumberText.fromString(key)) {
                     issues.append(
-                        ZodIssue(path: [.key(key), .key("taxYear")], message: "must equal the snapshot key \(key)"))
+                        ValidationIssue(path: [.key(key), .key("taxYear")], message: "must equal the snapshot key \(key)"))
                 }
             }
             return issues
@@ -415,7 +415,7 @@ enum SettingSchemas {
     // MARK: - The key maps
 
     /// `SETTING_SCHEMAS`.
-    static let schemas: [String: Zod] = [
+    static let schemas: [String: ValidationSchema] = [
         "dashboard_settings": dashboardSettings,
         "theme_settings": themeSettings,
         "cost_basis_method": .enumeration(["weighted_avg", "fifo", "lifo"]),
@@ -426,7 +426,7 @@ enum SettingSchemas {
         "backup_settings": jsonObject,
         "services_settings": jsonObject,
         "widget_visibility": jsonObject,
-        "rebalance_plans": Zod.array(rebalancePlan, max: 50),
+        "rebalance_plans": ValidationSchema.array(rebalancePlan, max: 50),
         "belgian_tax_profile": belgianTaxProfile,
         "belgian_tax_profile_snapshots_v1": .record(key: .string, value: belgianTaxProfile, partial: false),
         "belgian_tax_profile_snapshot_meta_v1": .record(key: .string, value: snapshotMetaEntry, partial: false),
@@ -438,10 +438,10 @@ enum SettingSchemas {
         "fx_full_history_repair_done": .boolean,
     ]
 
-    private static func object(_ pairs: [(String, JSValue)]) -> JSValue { .object(JSObject(pairs)) }
+    private static func object(_ pairs: [(String, WireValue)]) -> WireValue { .object(WireObject(pairs)) }
 
     /// `SETTING_DEFAULTS`: what a GET of an absent key answers.
-    static let defaults: [String: JSValue] = [
+    static let defaults: [String: WireValue] = [
         "onboarding_complete": .bool(false),
         "dismissed_recurring_patterns": .array([]),
         "app_settings": object([

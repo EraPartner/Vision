@@ -103,13 +103,15 @@ public final class TaxScreens {
         advanceTask = nil
     }
 
-    /// Adopt and mirror the URL after the live household and stored snapshot years are known.
+    /// Adopt the requested year once the live household and stored snapshot years are known.
     /// Belgian tax is assessed in euros: the tax screens read and show every figure in EUR,
     /// whatever the reporting currency, so a euro amount is never labelled as another
     /// currency (Astra report 1, finding 6).
     public static let currency: CurrencyCode = .eur
 
-    public func loadRoute(route: NativeRoute, currency: CurrencyCode, force: Bool = false) async -> NativeRoute? {
+    /// Loads the year the screen shows for `requested` and returns it, for the screen to mirror;
+    /// `nil` when a newer request took over or the live year is unavailable.
+    public func loadYear(requested: Int?, currency: CurrencyCode, force: Bool = false) async -> Int? {
         let token = UUID()
         routeRevision = token
         routeLoadError = nil
@@ -125,13 +127,12 @@ public final class TaxScreens {
             let source = try await computations.taxOverview(year: nil)
             guard token == routeRevision, !Task.isCancelled else { return nil }
             guard source.year == source.liveYear else { throw APIError.invalidRequest("Live tax year is unavailable") }
-            let canonical = TaxYearRoute.canonicalRoute(
-                route: route, liveYear: source.liveYear,
+            let selected = TaxYearSelection.selectedYear(
+                requested: requested, liveYear: source.liveYear,
                 snapshotYears: Set(source.householdSnapshots.keys.compactMap(Int.init)), fallbackYear: fallbackYear)
-            let selected = TaxYearRoute.parse(canonical.value("year")) ?? source.liveYear
             await load(year: selected, currency: currency, force: force)
             guard token == routeRevision, !Task.isCancelled else { return nil }
-            return canonical
+            return selected
         } catch {
             if token == routeRevision, !Task.isCancelled { routeLoadError = error.localizedDescription }
             return nil

@@ -38,11 +38,12 @@ import Testing
         let expected = MigrationLedger.expected
         try MigrationLedger.check(try Self.ledgerDb(expected))
         #expect(throws: MigrationLedger.Mismatch.noLedger) { try MigrationLedger.check(try GoldenFixtures.connection()) }
-        #expect(throws: MigrationLedger.Mismatch.behind(applied: expected[0].name, expected: expected[2].name)) {
+        #expect(throws: MigrationLedger.Mismatch.behind(applied: expected[0].name, expected: expected[expected.count - 1].name)) {
             try MigrationLedger.check(try Self.ledgerDb(Array(expected.prefix(1))))
         }
-        let newer = MigrationLedger.Entry(version: 4, name: "0004_future", sha256: String(repeating: "0", count: 64))
-        #expect(throws: MigrationLedger.Mismatch.ahead(unknown: "0004_future")) {
+        let newer = MigrationLedger.Entry(
+            version: Int64(expected.count + 1), name: "9999_future", sha256: String(repeating: "0", count: 64))
+        #expect(throws: MigrationLedger.Mismatch.ahead(unknown: "9999_future")) {
             try MigrationLedger.check(try Self.ledgerDb(expected + [newer]))
         }
         var edited = expected

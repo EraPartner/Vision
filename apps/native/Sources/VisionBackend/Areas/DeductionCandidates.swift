@@ -108,9 +108,9 @@ enum DeductionCandidates {
     /// One contributing category: its running total, transaction count and per-owner split.
     struct CategoryTotal {
         var deductionType: String
-        var total: DecimalJS = DecimalJS.zero
+        var total: PrecisionDecimal = PrecisionDecimal.zero
         var count: Int = 0
-        var byOwner: [String: DecimalJS] = [:]
+        var byOwner: [String: PrecisionDecimal] = [:]
 
         init(deductionType: String) { self.deductionType = deductionType }
     }
@@ -118,9 +118,9 @@ enum DeductionCandidates {
     /// One rolled-up deduction type.
     struct TypeTotal {
         let type: String
-        var total: DecimalJS = DecimalJS.zero
-        var byOwner: [String: DecimalJS] = [:]
-        var categories: [(name: String, total: DecimalJS, count: Int)] = []
+        var total: PrecisionDecimal = PrecisionDecimal.zero
+        var byOwner: [String: PrecisionDecimal] = [:]
+        var categories: [(name: String, total: PrecisionDecimal, count: Int)] = []
     }
 
     /// `assertOptionalYear`: absent or empty is nil (the caller defaults to the current year),
@@ -136,7 +136,7 @@ enum DeductionCandidates {
         default: text = values.joined(separator: ",")
         }
         if text.isEmpty { return nil }
-        guard let parsed = JavaScriptInteger.parse(text), parsed.isFinite,
+        guard let parsed = IntegralDouble.parse(text), parsed.isFinite,
             parsed >= 1970, parsed <= 3000, parsed.rounded(.towardZero) == parsed,
             let year = Int(exactly: parsed)
         else { throw BackendHTTPError.validation("year must be an integer between 1970 and 3000") }
@@ -242,14 +242,14 @@ enum DeductionCandidates {
             [.text(from), .text(to)])
 
         struct Row: Sendable {
-            let amount: DecimalJS
+            let amount: PrecisionDecimal
             let account: Int?
             let effectiveCategory: Int?
             let categoryName: String?
         }
         let source: [Row] = try rows.map { row in
             Row(
-                amount: try DecimalJS.from(try row.text("amount")),
+                amount: try PrecisionDecimal.from(try row.text("amount")),
                 account: (try? row.optionalInt64("account_id")).flatMap { Int(exactly: $0) },
                 effectiveCategory: (try? row.optionalInt64("effective_category_id")).flatMap { Int(exactly: $0) },
                 categoryName: try? row.optionalText("category_name"))
@@ -289,7 +289,7 @@ enum DeductionCandidates {
             guard let deductionType = DeductionClassifier.classify(general: general, detail: detail) else {
                 continue
             }
-            let spend = row.amount.lt(.zero) ? DecimalJS.zero.minus(row.amount) : row.amount
+            let spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
             let accountOwner = row.account.flatMap { ownerById[$0] } ?? "me"
             if byCategory[categoryName] == nil {
                 categoryOrder.append(categoryName)
@@ -297,7 +297,7 @@ enum DeductionCandidates {
             }
             guard var entry = byCategory[categoryName] else { continue }
             entry.total = entry.total.plus(spend)
-            entry.byOwner[accountOwner] = (entry.byOwner[accountOwner] ?? DecimalJS.zero).plus(spend)
+            entry.byOwner[accountOwner] = (entry.byOwner[accountOwner] ?? PrecisionDecimal.zero).plus(spend)
             entry.count += 1
             byCategory[categoryName] = entry
         }
@@ -315,8 +315,8 @@ enum DeductionCandidates {
             guard var agg = byType[entry.deductionType] else { continue }
             agg.total = agg.total.plus(entry.total)
             for owner in ["me", "partner", "joint"] {
-                agg.byOwner[owner] = (agg.byOwner[owner] ?? DecimalJS.zero)
-                    .plus(entry.byOwner[owner] ?? DecimalJS.zero)
+                agg.byOwner[owner] = (agg.byOwner[owner] ?? PrecisionDecimal.zero)
+                    .plus(entry.byOwner[owner] ?? PrecisionDecimal.zero)
             }
             agg.categories.append((name, entry.total, entry.count))
             byType[entry.deductionType] = agg
@@ -325,21 +325,21 @@ enum DeductionCandidates {
         var groups: [(index: Int, json: JSONValue, total: Double)] = []
         for (index, type) in typeOrder.enumerated() {
             guard let agg = byType[type] else { continue }
-            let partner = DecimalMoney.roundToCents(agg.byOwner["partner"] ?? DecimalJS.zero)
-            let joint = DecimalMoney.roundToCents(agg.byOwner["joint"] ?? DecimalJS.zero)
+            let partner = DecimalMoney.roundToCents(agg.byOwner["partner"] ?? PrecisionDecimal.zero)
+            let joint = DecimalMoney.roundToCents(agg.byOwner["joint"] ?? PrecisionDecimal.zero)
             let total = DecimalMoney.roundToCents(agg.total)
             let me = total.minus(partner).minus(joint)
             let totalNumber = total.toNumber
             // `roundOwnerTotals`: me takes the rounding remainder.
             let byOwner = JSONValue.object([
-                "me": JSValue.number(me.toNumber).envelopeValue,
-                "partner": JSValue.number(partner.toNumber).envelopeValue,
-                "joint": JSValue.number(joint.toNumber).envelopeValue,
+                "me": WireValue.number(me.toNumber).envelopeValue,
+                "partner": WireValue.number(partner.toNumber).envelopeValue,
+                "joint": WireValue.number(joint.toNumber).envelopeValue,
             ])
             // `attributeToPartners(total, byOwner, true)`.
             let shares = RecordedIncomeAttribution.attribute(
                 totalNumber,
-                JSObject([
+                WireObject([
                     ("me", .number(me.toNumber)),
                     ("partner", .number(partner.toNumber)),
                     ("joint", .number(joint.toNumber)),
@@ -352,7 +352,7 @@ enum DeductionCandidates {
                         entry.offset,
                         JSONValue.object([
                             "category": .string(entry.element.name),
-                            "total": JSValue.number(DecimalMoney.roundToCents(entry.element.total).toNumber)
+                            "total": WireValue.number(DecimalMoney.roundToCents(entry.element.total).toNumber)
                                 .envelopeValue,
                             "count": .int(entry.element.count),
                         ]),
@@ -365,13 +365,13 @@ enum DeductionCandidates {
                 index,
                 JSONValue.object([
                     "deductionType": .string(type),
-                    "total": JSValue.number(totalNumber).envelopeValue,
+                    "total": WireValue.number(totalNumber).envelopeValue,
                     "byOwner": byOwner,
                     "categoryCount": .int(categories.count),
                     "categories": .array(categories),
                     "partnerShares": JSONValue.object([
-                        "A": JSValue.number(shares.a).envelopeValue,
-                        "B": JSValue.number(shares.b).envelopeValue,
+                        "A": WireValue.number(shares.a).envelopeValue,
+                        "B": WireValue.number(shares.b).envelopeValue,
                     ]),
                 ]),
                 totalNumber

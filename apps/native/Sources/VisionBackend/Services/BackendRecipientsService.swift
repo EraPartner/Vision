@@ -9,7 +9,7 @@ public import VisionNativeCore
 /// The screen bodies become the areas' typed inputs directly (ADR-276): the wire schemas' rules
 /// are checked as typed values here; the zod codecs stay on the parity envelope only.
 public struct BackendRecipientsService: RecipientsService, Sendable {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -23,7 +23,7 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
 
     public func payeePage(_ query: PayeePageQuery, offset: Int, limit: Int) async throws -> PayeePage {
         let filters = RecipientsArea.ListFilters(
-            limit: JavaScriptInteger(value: Double(limit)), offset: JavaScriptInteger(value: Double(offset)),
+            limit: IntegralDouble(value: Double(limit)), offset: IntegralDouble(value: Double(offset)),
             name: nil, search: query.search, sortBy: query.sortBy, sortDir: query.sortDir,
             defaultCategoryId: nil, active: query.active, uncategorized: query.uncategorized ?? false)
         return try await call { session in
@@ -120,12 +120,4 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
     }
 
     // MARK: - The seam's helpers
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
-        }
-    }
 }

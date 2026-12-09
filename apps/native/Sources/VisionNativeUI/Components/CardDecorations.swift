@@ -51,19 +51,19 @@ struct CardSheen: View {
     }
 }
 
-/// BackgroundQueryIndicator: while a read refreshes data already shown (an endpoint that has
-/// answered before; cold loads keep the page's own loading surface), a 2 pt
+/// BackgroundQueryIndicator: while a call refreshes data already shown (an operation that has
+/// answered before; cold loads keep the screen's own loading surface), a 2 pt
 /// primary/25 track with a primary → accent shimmer crossing it every 2.4 s (linear);
 /// Reduce Motion keeps the static track, as does an open modal (`fx-modal-open .animate-shimmer`:
 /// nothing re-renders under the frosted overlay).
 struct BackgroundQueryIndicator: View {
-    let inspector: NativeAPIInspectorModel
+    let calls: ServiceCallLogModel
     @Environment(\.visionTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var windowLive = true
 
     var body: some View {
-        if inspector.isRefreshingShownData {
+        if calls.isRefreshingShownData {
             ZStack(alignment: .leading) {
                 theme.primary.opacity(0.25)
                 if !reduceMotion && UserPresence.shared.permitsDecorativeMotion(

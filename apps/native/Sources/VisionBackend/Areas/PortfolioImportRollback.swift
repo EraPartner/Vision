@@ -18,8 +18,8 @@ enum PortfolioImportRollbackArea {
         let policy: String
         let beforeText: String
         let afterText: String
-        var before: JSValue? { JSValue.parse(beforeText) }
-        var after: JSValue? { JSValue.parse(afterText) }
+        var before: WireValue? { WireValue.parse(beforeText) }
+        var after: WireValue? { WireValue.parse(afterText) }
     }
 
     /// `getActiveAdoptionReceipts`: the batch's adopt rows no later restore undid.
@@ -100,8 +100,8 @@ enum PortfolioImportRollbackArea {
     }
 
     /// `financialImage`: the compared subset of a snapshot, absent keys as nulls.
-    static func cashFinancialImage(_ snapshot: JSObject) -> [String: JSValue] {
-        var image: [String: JSValue] = [:]
+    static func cashFinancialImage(_ snapshot: WireObject) -> [String: WireValue] {
+        var image: [String: WireValue] = [:]
         for key in cashFinancialKeys {
             image[key] = snapshot[key] ?? .null
         }
@@ -116,7 +116,7 @@ enum PortfolioImportRollbackArea {
         let cash = receipts.filter(isIbkrCashReceipt)
         let ids = cash.map { $0.transactionID }
         guard Set(ids).count == ids.count else { throw cashReceiptChanged() }
-        var current: [Int: JSObject] = [:]
+        var current: [Int: WireObject] = [:]
         if !ids.isEmpty {
             let placeholders = ids.map { _ in "?" }.joined(separator: ", ")
             for row in try session.rows(
@@ -129,7 +129,7 @@ enum PortfolioImportRollbackArea {
                 ids.map { .integer(Int64($0)) }
             ) {
                 guard let text = try row.optionalText("image"),
-                    let value = JSValue.parse(text), case .object(let image) = value
+                    let value = WireValue.parse(text), case .object(let image) = value
                 else { throw cashReceiptChanged() }
                 current[Int(try row.int64("id"))] = image
             }
@@ -146,13 +146,13 @@ enum PortfolioImportRollbackArea {
 
     /// `sameSnapshot` for a journal image against the current row: key sets and
     /// values equal after the income-role normalization (absent means standard).
-    static func sameSnapshot(_ current: HistoryImage?, _ data: JSObject) throws -> Bool {
+    static func sameSnapshot(_ current: HistoryImage?, _ data: WireObject) throws -> Bool {
         guard let current,
-            let currentText = JSValue.parse(try PortfolioImportCommitArea.snapshotJSON(current)),
+            let currentText = WireValue.parse(try PortfolioImportCommitArea.snapshotJSON(current)),
             case .object(let currentObject) = currentText
         else { return false }
-        func normalizeRole(_ object: JSObject) -> [String: JSValue] {
-            var image: [String: JSValue] = [:]
+        func normalizeRole(_ object: WireObject) -> [String: WireValue] {
+            var image: [String: WireValue] = [:]
             for (key, value) in object.entries { image[key] = value }
             if image["income_recognition_role"] == nil || image["income_recognition_role"] == .string("standard") {
                 image["income_recognition_role"] = .null
@@ -274,8 +274,8 @@ enum PortfolioImportRollbackArea {
         else { throw cashReceiptChanged() }
         // `compareAndSetIbkrCashImage(after, before)`: the row must still equal the
         // receipt's after image, and it is set back to the before image.
-        let afterImage = JSValue.object(afterSnapshot).jsonText
-        let beforeImage = JSValue.object(beforeSnapshot).jsonText
+        let afterImage = WireValue.object(afterSnapshot).jsonText
+        let beforeImage = WireValue.object(beforeSnapshot).jsonText
         let updated = try session.rows(
             """
             UPDATE transactions SET
@@ -407,8 +407,8 @@ extension PortfolioImportRollbackArea {
         let policy: String
         let beforeText: String
         let afterText: String
-        var before: JSValue? { JSValue.parse(beforeText) }
-        var after: JSValue? { JSValue.parse(afterText) }
+        var before: WireValue? { WireValue.parse(beforeText) }
+        var after: WireValue? { WireValue.parse(afterText) }
     }
 
     /// `getActiveDuplicateRepairReceipts`: the batch's repair rows no later restore undid.
@@ -444,12 +444,12 @@ extension PortfolioImportRollbackArea {
     }
 
     /// `isDeepStrictEqual` of the journal images: key-order independent.
-    static func sameRepairImage(_ left: JSValue?, _ right: JSValue?) -> Bool {
+    static func sameRepairImage(_ left: WireValue?, _ right: WireValue?) -> Bool {
         switch (left, right) {
         case (nil, nil): return true
         case (.object(let a), .object(let b)):
-            var leftImage: [String: JSValue] = [:]
-            var rightImage: [String: JSValue] = [:]
+            var leftImage: [String: WireValue] = [:]
+            var rightImage: [String: WireValue] = [:]
             for (key, value) in a.entries { leftImage[key] = value }
             for (key, value) in b.entries { rightImage[key] = value }
             guard leftImage.count == rightImage.count else { return false }
@@ -522,8 +522,8 @@ extension PortfolioImportRollbackArea {
     }
 
     /// `financialRepairImage`: the snapshot without its timestamps, as a journal object.
-    static func financialRepairImage(_ data: JSObject) -> [String: JSValue] {
-        var image: [String: JSValue] = [:]
+    static func financialRepairImage(_ data: WireObject) -> [String: WireValue] {
+        var image: [String: WireValue] = [:]
         for (key, value) in data.entries where key != "created_at" && key != "updated_at" {
             image[key] = value
         }
@@ -541,7 +541,7 @@ extension PortfolioImportRollbackArea {
     static func validateDuplicateRepairRollback(
         _ session: BackendSession, _ receipts: [RepairReceipt]
     ) throws {
-        var batches: [Int: JSValue] = [:]
+        var batches: [Int: WireValue] = [:]
         for receipt in receipts {
             let legacy = try session.row(
                 "SELECT \(fullRepairTransactionSQL(alias: "pt")) AS image FROM portfolio_transactions pt WHERE pt.id = ?",
@@ -553,16 +553,16 @@ extension PortfolioImportRollbackArea {
                 case .object(let after)? = receipt.after,
                 case .object(let afterLegacy)? = after["legacy"],
                 !importedExists,
-                sameRepairImage(JSValue.parse(legacyText), .object(afterLegacy))
+                sameRepairImage(WireValue.parse(legacyText), .object(afterLegacy))
             else { throw repairConflict() }
             let originalBatch = try session.row(
                 "SELECT \(repairBatchSQL(alias: "b")) AS image FROM portfolio_import_batches b WHERE b.id = ?",
                 [.integer(Int64(receipt.originalBatchID))])
             guard let batchText = try originalBatch?.optionalText("image"),
                 case .object(let afterBatch)? = after["originalBatch"],
-                sameRepairImage(JSValue.parse(batchText), .object(afterBatch))
+                sameRepairImage(WireValue.parse(batchText), .object(afterBatch))
             else { throw repairConflict() }
-            let currentBatch = batches[receipt.originalBatchID] ?? JSValue.parse(batchText)
+            let currentBatch = batches[receipt.originalBatchID] ?? WireValue.parse(batchText)
             if !sameRepairImage(currentBatch, .object(afterBatch)) { throw repairConflict() }
             guard case .array(let afterStaging)? = after["originalStaging"] else {
                 throw repairConflict()
@@ -584,7 +584,7 @@ extension PortfolioImportRollbackArea {
             guard currentStaging.count == afterStaging.count else { throw repairConflict() }
             for (index, row) in currentStaging.enumerated() {
                 guard let text = try row.optionalText("image"),
-                    sameRepairImage(JSValue.parse(text), afterStaging[index])
+                    sameRepairImage(WireValue.parse(text), afterStaging[index])
                 else { throw repairConflict() }
             }
             // A receipt after-image holds the batch's before state for the next one.
@@ -597,7 +597,7 @@ extension PortfolioImportRollbackArea {
     /// financialRepairImage(before.legacy), after.legacy.updated_at)`: the raw journal images,
     /// without their timestamps, compared and written as the TypeScript passes them.
     static func compareAndSetRepairTransaction(
-        _ session: BackendSession, current: JSValue, target: JSValue, id: Int,  // lint:allow raw-id the legacy transaction id of the journal row
+        _ session: BackendSession, current: WireValue, target: WireValue, id: Int,  // lint:allow raw-id the legacy transaction id of the journal row
         expectedUpdatedAt: String?
     ) throws -> HistoryImage? {
         let afterImage = "json_remove(?1, '$.created_at', '$.updated_at')"
@@ -634,7 +634,7 @@ extension PortfolioImportRollbackArea {
 
     /// `restoreExactImportedCopy`: re-insert the exact imported copy a repair deleted.
     static func restoreExactImportedCopy(
-        _ session: BackendSession, _ imported: JSValue
+        _ session: BackendSession, _ imported: WireValue
     ) throws -> Bool {
         let image = imported.jsonText
         let inserted = try session.rows(
@@ -668,7 +668,7 @@ extension PortfolioImportRollbackArea {
 
     /// `replaceRepairStaging`: write the before state's status and pointer back.
     static func replaceRepairStaging(
-        _ session: BackendSession, _ before: JSValue, _ after: JSValue
+        _ session: BackendSession, _ before: WireValue, _ after: WireValue
     ) throws -> Bool {
         let image = after.jsonText
         let updated = try session.rows(
@@ -687,7 +687,7 @@ extension PortfolioImportRollbackArea {
 
     /// `replaceRepairBatch`: write the before state's counters back.
     static func replaceRepairBatch(
-        _ session: BackendSession, _ before: JSValue, _ after: JSValue
+        _ session: BackendSession, _ before: WireValue, _ after: WireValue
     ) throws -> Bool {
         let image = after.jsonText
         let updated = try session.rows(
@@ -720,7 +720,7 @@ extension PortfolioImportRollbackArea {
             else { throw repairConflict() }
             guard let imported = before["imported"], try restoreExactImportedCopy(session, imported)
             else { throw repairConflict() }
-            var restoredStaging: [JSValue] = []
+            var restoredStaging: [WireValue] = []
             guard case .array(let beforeStaging)? = before["originalStaging"],
                 case .array(let afterStaging)? = after["originalStaging"]
             else { throw repairConflict() }
@@ -733,7 +733,7 @@ extension PortfolioImportRollbackArea {
                 let readBack = try session.row(
                     "SELECT \(repairStagingSQL(alias: "s")) AS image FROM portfolio_import_staging_rows s WHERE s.id = ?",
                     [.integer(Int64(id))])
-                guard let text = try readBack?.optionalText("image"), let value = JSValue.parse(text)
+                guard let text = try readBack?.optionalText("image"), let value = WireValue.parse(text)
                 else { throw repairConflict() }
                 restoredStaging.append(value)
             }
@@ -747,7 +747,7 @@ extension PortfolioImportRollbackArea {
                 "SELECT \(repairBatchSQL(alias: "b")) AS image FROM portfolio_import_batches b WHERE b.id = ?",
                 [.integer(Int64(batchKey))])
             guard let batchText = try readBackBatch?.optionalText("image"),
-                let batchValue = JSValue.parse(batchText)
+                let batchValue = WireValue.parse(batchText)
             else { throw repairConflict() }
             _ = batchValue
             _ = try session.rows(
@@ -778,7 +778,7 @@ extension PortfolioImportRollbackArea {
 
 extension PortfolioImportRollbackArea {
     /// A row id of a repair image: the jsonb images hold BIGINT ids as text.
-    static func imageID(_ value: JSValue?) -> Int? {
+    static func imageID(_ value: WireValue?) -> Int? {
         switch value {
         case .number(let number)?: return Int(exactly: number)
         case .string(let text)?: return Int(text)
@@ -787,7 +787,7 @@ extension PortfolioImportRollbackArea {
     }
 
     /// The staging-row ids of the restore receipt's read-back images, as `json_each` text.
-    static func restoredIdsJSON(_ staging: [JSValue]) -> String {
+    static func restoredIdsJSON(_ staging: [WireValue]) -> String {
         var ids: [Int] = []
         for entry in staging {
             guard case .object(let object) = entry, let id = imageID(object["id"]) else { continue }

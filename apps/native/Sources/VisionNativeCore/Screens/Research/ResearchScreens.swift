@@ -24,7 +24,7 @@ import Observation
         }
     }
     @ObservationIgnored private let cache: ResearchReadCache
-    @ObservationIgnored private var activeRoute: NativeRoute?
+    @ObservationIgnored private var activeDestination: Destination?
     @ObservationIgnored private var visitRevision = UUID()
     public init(service: any ResearchService, cache: ResearchReadCache? = nil) {
         let cache = cache ?? ResearchReadCache()
@@ -44,31 +44,31 @@ import Observation
         lookup.configure(settings: settings)
         watchlist.configure(settings: settings)
     }
-    public func didAppear(route: NativeRoute) async { await load(route: route) }
-    public func load(route: NativeRoute, force: Bool = false) async {
-        if activeRoute?.path != route.path {
-            if let previous = activeRoute { disappear(screen: previous.screen) }
+    public func didAppear(_ destination: Destination) async { await load(destination) }
+    public func load(_ destination: Destination, force: Bool = false) async {
+        if activeDestination.map({ !$0.isSameScreen(as: destination) }) ?? true {
+            if let previous = activeDestination { disappear(screen: previous.screen) }
             visitRevision = UUID()
-            if route.screen == .researchHome { home.beginVisit() }
-            if route.screen == .researchMarkets { markets.beginVisit() }
+            if destination.screen == .researchHome { home.beginVisit() }
+            if destination.screen == .researchMarkets { markets.beginVisit() }
         }
-        activeRoute = route
+        activeDestination = destination
         let visit = visitRevision
-        switch route.screen {
+        switch destination {
         case .researchHome: await home.load(force: force)
         case .researchMarkets: await markets.load(force: force)
-        case .researchMarketLookup: await lookup.load(route: route, force: force)
+        case .researchMarketLookup(let state): await lookup.load(state, force: force)
         case .researchWatchlist: await watchlist.load(force: force)
-        case .researchCompare: await compare.load(route: route, force: force)
+        case .researchCompare(let state): await compare.load(state, force: force)
         default: return
         }
         guard visit == visitRevision else { return }
     }
-    public func didDisappear(route: NativeRoute) {
-        guard activeRoute?.path == route.path else { return }
+    public func didDisappear(screen: NativeScreen) {
+        guard activeDestination?.screen == screen else { return }
         visitRevision = UUID()
-        activeRoute = nil
-        disappear(screen: route.screen)
+        activeDestination = nil
+        disappear(screen: screen)
     }
     private func disappear(screen: NativeScreen?) {
         switch screen {
@@ -84,8 +84,8 @@ import Observation
     }
     public func invalidate() {
         revision += 1
-        guard let route = activeRoute else { return }
-        switch route.screen {
+        guard let destination = activeDestination else { return }
+        switch destination.screen {
         case .researchHome: home.invalidate()
         case .researchMarkets: markets.invalidate()
         case .researchMarketLookup: lookup.invalidate()
@@ -94,17 +94,17 @@ import Observation
         default: return
         }
         Task { [weak self] in
-            guard let self, activeRoute?.string == route.string else { return }
-            await load(route: route, force: true)
+            guard let self, activeDestination == destination else { return }
+            await load(destination, force: true)
         }
     }
     public func portfolioDataDidChange() {
         revision += 1
         markets.invalidate()
         lookup.portfolioDataDidChange()
-        if activeRoute?.screen == .researchMarkets {
+        if activeDestination?.screen == .researchMarkets {
             Task { [weak self] in
-                guard let self, activeRoute?.screen == .researchMarkets else { return }
+                guard let self, activeDestination?.screen == .researchMarkets else { return }
                 await markets.refreshHoldings()
             }
         }
@@ -114,10 +114,10 @@ import Observation
         home.invalidateWatchlist()
         watchlist.invalidate()
         await didMutateWatchlist?()
-        if let route = activeRoute {
-            if route.screen == .researchHome {
+        if let destination = activeDestination {
+            if destination.screen == .researchHome {
                 await home.load()
-            } else if route.screen == .researchWatchlist, refreshCurrent {
+            } else if destination.screen == .researchWatchlist, refreshCurrent {
                 await watchlist.refreshAfterAdd()
             }
         }

@@ -23,10 +23,10 @@ enum ImportParsersArea {
     // MARK: - Body parsing
 
     /// The body as `req.body ?? {}` sees it: nil without a body, else strict JSON.
-    static func bodyObject(_ request: InProcessRequest) throws -> JSObject {
-        guard let body = try RequestBody.parseJavaScript(request.body) else { return JSObject() }
+    static func bodyObject(_ request: InProcessRequest) throws -> WireObject {
+        guard let body = try RequestBody.parseWire(request.body) else { return WireObject() }
         guard case .object(let object) = body else {
-            throw BackendHTTPError.validation("Invalid input: expected object, received \(body.zodTypeName)")
+            throw BackendHTTPError.validation("Invalid input: expected object, received \(body.validationTypeName)")
         }
         return object
     }
@@ -37,21 +37,21 @@ enum ImportParsersArea {
     }
 
     /// `normalizeParserName`: trimmed text, or one `ValidationError`.
-    static func normalizeName(_ value: JSValue?) throws -> String? {
+    static func normalizeName(_ value: WireValue?) throws -> String? {
         guard case .string(let text)? = value else { return nil }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         guard !trimmed.isEmpty else { return nil }
         return trimmed
     }
 
     /// `normalizeCsvEncoding`: the accepted encodings and their aliases. The guard's
     /// message becomes one issue of the enclosing parse, so other fields' issues keep it.
-    static func normalizeEncoding(_ value: JSValue, issues: inout [String]) -> String {
+    static func normalizeEncoding(_ value: WireValue, issues: inout [String]) -> String {
         guard case .string(let raw) = value else {
             issues.append("Unsupported CSV encoding")
             return "utf-8"
         }
-        let encoding = JavaScriptWhitespace.trim(raw.lowercased())
+        let encoding = TextWhitespace.trim(raw.lowercased())
         if utf8Encodings.contains(encoding) { return "utf-8" }
         if latin1Encodings.contains(encoding) { return "latin1" }
         if windowsEncodings.contains(encoding) { return "windows-1252" }
@@ -59,37 +59,37 @@ enum ImportParsersArea {
         return "utf-8"
     }
 
-    /// `String(value)` over a JSValue, for `parseInt(String(value), 10)`.
-    static func javaScriptText(_ value: JSValue) -> String {
+    /// `String(value)` over a WireValue, for `parseInt(String(value), 10)`.
+    static func wireText(_ value: WireValue) -> String {
         switch value {
         case .null: return "null"
         case .bool(let flag): return flag ? "true" : "false"
-        case .number(let number): return SQLArguments.javaScriptText(number)
+        case .number(let number): return SQLArguments.wireText(number)
         case .string(let text): return text
         case .array(let items):
-            return "[" + items.map { javaScriptText($0) }.joined(separator: ",") + "]"
+            return "[" + items.map { wireText($0) }.joined(separator: ",") + "]"
         case .object(let object):
-            return "{" + object.entries.map { "\($0.0):" + javaScriptText($0.1) }
+            return "{" + object.entries.map { "\($0.0):" + wireText($0.1) }
                 .joined(separator: ",") + "}"
         }
     }
 
     /// The required columns of `parserConfigSchema`: `config.<key> is required`.
-    static func requiredColumn(_ object: JSObject, _ key: String) -> (String, Bool) {
+    static func requiredColumn(_ object: WireObject, _ key: String) -> (String, Bool) {
         guard case .string(let text)? = object[key] else { return ("", false) }
-        let trimmed = JavaScriptWhitespace.trim(text)
+        let trimmed = TextWhitespace.trim(text)
         return trimmed.isEmpty ? ("", false) : (trimmed, true)
     }
 
     /// `parserConfigSchema` (`normalizeParserConfig`): a strip-mode zod object, its
     /// leaves in shape order, each with the normalised default. The first issue's
     /// "Invalid option" wording for `number_format` is zod's enum message.
-    static func normalizeConfig(_ value: JSValue, issues: inout [String]) throws -> JSObject? {
+    static func normalizeConfig(_ value: WireValue, issues: inout [String]) throws -> WireObject? {
         guard case .object(let input) = value else {
             issues.append("Missing or invalid \"config\"")
             return nil
         }
-        var output = JSObject()
+        var output = WireObject()
         for key in ["dateColumn", "recipientColumn", "amountColumn"] {
             let (trimmed, ok) = requiredColumn(input, key)
             if ok {
@@ -100,13 +100,13 @@ enum ImportParsersArea {
         }
         // memoColumn: a string trimmed, anything else (and an absent key) the empty string.
         if case .string(let memo)? = input["memoColumn"] {
-            output["memoColumn"] = .string(JavaScriptWhitespace.trim(memo))
+            output["memoColumn"] = .string(TextWhitespace.trim(memo))
         } else {
             output["memoColumn"] = .string("")
         }
         // dateFormat: a non-empty string, else %Y-%m-%d.
-        if case .string(let format)? = input["dateFormat"], !JavaScriptWhitespace.trim(format).isEmpty {
-            output["dateFormat"] = .string(JavaScriptWhitespace.trim(format))
+        if case .string(let format)? = input["dateFormat"], !TextWhitespace.trim(format).isEmpty {
+            output["dateFormat"] = .string(TextWhitespace.trim(format))
         } else {
             output["dateFormat"] = .string("%Y-%m-%d")
         }
@@ -141,25 +141,25 @@ enum ImportParsersArea {
         // skipRows: parseInt(String(value), 10), kept when positive.
         let skipRows: Double
         if case .some(let present) = input["skipRows"] {
-            skipRows = BankImportText.parseInt(javaScriptText(present))
+            skipRows = BankImportText.parseInt(wireText(present))
         } else {
             skipRows = .nan
         }
         output["skipRows"] =
             skipRows.isFinite && skipRows > 0
-                ? (Int(exactly: skipRows).map(JSValue.int) ?? JSValue.number(skipRows)) : JSValue.int(0)
+                ? (Int(exactly: skipRows).map(WireValue.int) ?? WireValue.number(skipRows)) : WireValue.int(0)
         return output
     }
 
     /// `parseInput(bodySchemas.create, ...)`: both fields required, name first.
-    static func createBody(_ request: InProcessRequest) throws -> (name: String, config: JSObject) {
+    static func createBody(_ request: InProcessRequest) throws -> (name: String, config: WireObject) {
         let object = try bodyObject(request)
         return try createBody(name: object["name"], config: object["config"])
     }
 
     /// The create body's typed core (ADR-276): the native service crosses its name and its
     /// parser config as values — no JSON text; the parity envelope keeps the schema parse.
-    static func createBody(name: JSValue?, config: JSValue?) throws -> (name: String, config: JSObject) {
+    static func createBody(name: WireValue?, config: WireValue?) throws -> (name: String, config: WireObject) {
         var issues: [String] = []
         var nameOut: String?
         if let trimmed = try normalizeName(name) {
@@ -173,14 +173,14 @@ enum ImportParsersArea {
     }
 
     /// `parseInput(bodySchemas.update, ...)`: an absent field stays unchanged.
-    static func updateBody(_ request: InProcessRequest) throws -> (name: String?, config: JSObject?) {
+    static func updateBody(_ request: InProcessRequest) throws -> (name: String?, config: WireObject?) {
         let object = try bodyObject(request)
         return try updateBody(name: object["name"], config: object["config"])
     }
 
     /// The update body's typed core (ADR-276): the native service crosses its name and its
     /// parser config as values — no JSON text; the parity envelope keeps the schema parse.
-    static func updateBody(name: JSValue?, config: JSValue?) throws -> (name: String?, config: JSObject?) {
+    static func updateBody(name: WireValue?, config: WireValue?) throws -> (name: String?, config: WireObject?) {
         var issues: [String] = []
         var nameOut: String?
         if let rawName = name {
@@ -190,7 +190,7 @@ enum ImportParsersArea {
                 issues.append("Missing or invalid \"name\"")
             }
         }
-        var configOut: JSObject?
+        var configOut: WireObject?
         if let rawConfig = config {
             configOut = try normalizeConfig(rawConfig, issues: &issues)
         }
@@ -202,7 +202,7 @@ enum ImportParsersArea {
 
     /// `mapRow`: the stored jsonb echoed as `JSON.parse` reads it.
     static func parserJSON(_ row: SQLRow) throws -> [String: JSONValue] {
-        guard let config = JSValue.parse(try row.text("config_json")) else {
+        guard let config = WireValue.parse(try row.text("config_json")) else {
             throw SQLRowDecodingError(column: "config_json", problem: "not JSON")
         }
         return [
@@ -245,7 +245,7 @@ enum ImportParsersArea {
     }
 
     /// `POST /parsers` (`create`): 201 with the new row.
-    static func create(_ session: BackendSession, _ body: (name: String, config: JSObject)) throws
+    static func create(_ session: BackendSession, _ body: (name: String, config: WireObject)) throws
         -> HandlerResult
     {
         do {
@@ -255,7 +255,7 @@ enum ImportParsersArea {
                 VALUES (?, ?, vision_jsonb(?))
                 RETURNING \(columns)
                 """,
-                [.text(body.name), .text("transaction"), .text(JSValue.object(body.config).jsonText)])
+                [.text(body.name), .text("transaction"), .text(WireValue.object(body.config).jsonText)])
             guard let row else { throw SQLRowDecodingError(column: "id", problem: "insert returned no row") }
             return HandlerResult(
                 status: 201, data: .object(try parserJSON(row)))
@@ -266,7 +266,7 @@ enum ImportParsersArea {
 
     /// `PATCH /parsers/:id` (`update`): the row, a 404 when it does not exist. An absent
     /// field stays unchanged; an empty PATCH still bumps nothing but re-reads the row.
-    static func update(_ session: BackendSession, id: Int, _ body: (name: String?, config: JSObject?)) throws
+    static func update(_ session: BackendSession, id: Int, _ body: (name: String?, config: WireObject?)) throws
         -> HandlerResult
     {
         if body.name == nil && body.config == nil {
@@ -283,7 +283,7 @@ enum ImportParsersArea {
         }
         if let config = body.config {
             sets.append("config_json = vision_jsonb(?)")
-            arguments.append(.text(JSValue.object(config).jsonText))
+            arguments.append(.text(WireValue.object(config).jsonText))
         }
         arguments.append(.integer(Int64(id)))
         do {
@@ -361,10 +361,10 @@ extension ImportParsersArea {
     /// `validateId` must accept or the field's issue lands in the enclosing parse. `field`
     /// is the message's own prefix (`config.transferDestinationAccountId`).
     private static func optionalAccountId(
-        _ object: JSObject, _ field: String, _ message: String, issues: inout [String]
-    ) -> JSValue? {
+        _ object: WireObject, _ field: String, _ message: String, issues: inout [String]
+    ) -> WireValue? {
         if let id = TransactionsArea.validId(object[field]) {
-            return JSValue.int(id)
+            return WireValue.int(id)
         }
         guard let value = object[field] else { return nil }
         if value == .null { return nil }
@@ -376,12 +376,12 @@ extension ImportParsersArea {
     /// `portfolioParserConfigSchema` (`normalizePortfolioParserConfig`): a loose object,
     /// so unknown keys pass through untouched; the known fields replace themselves with
     /// their transforms, an issue drops the field. Issue order follows the shape.
-    static func normalizePortfolioConfig(_ value: JSValue, issues: inout [String]) -> JSObject? {
+    static func normalizePortfolioConfig(_ value: WireValue, issues: inout [String]) -> WireObject? {
         guard case .object(let input) = value else {
             issues.append("Missing or invalid \"config\"")
             return nil
         }
-        var output = JSObject()
+        var output = WireObject()
         // number_format: the enum, `auto` by default.
         switch input["number_format"] {
         case .none, .null:
@@ -406,7 +406,7 @@ extension ImportParsersArea {
             output["encoding"] = .string(normalizeEncoding(present, issues: &issues))
         }
         // dateColumn: required, kept as written (the transaction schema trims; this one does not).
-        if case .string(let raw)? = input["dateColumn"], !JavaScriptWhitespace.trim(raw).isEmpty {
+        if case .string(let raw)? = input["dateColumn"], !TextWhitespace.trim(raw).isEmpty {
             output["dateColumn"] = .string(raw)
         } else {
             issues.append("config.dateColumn is required")
@@ -458,13 +458,13 @@ extension ImportParsersArea {
     }
 
     /// `symbolColumn`/`nameColumn` as the refine reads them.
-    private static func symbolColumnFilled(_ value: JSValue?) -> Bool {
+    private static func symbolColumnFilled(_ value: WireValue?) -> Bool {
         guard case .string(let text)? = value else { return false }
-        return !JavaScriptWhitespace.trim(text).isEmpty
+        return !TextWhitespace.trim(text).isEmpty
     }
 
     /// `parseInput(bodySchemas.create, ...)` with the portfolio normaliser.
-    static func portfolioCreateBody(_ request: InProcessRequest) throws -> (name: String, config: JSObject) {
+    static func portfolioCreateBody(_ request: InProcessRequest) throws -> (name: String, config: WireObject) {
         let object = try bodyObject(request)
         var issues: [String] = []
         var name: String?
@@ -473,7 +473,7 @@ extension ImportParsersArea {
         } else {
             issues.append("Missing or invalid \"name\"")
         }
-        var config: JSObject? = nil
+        var config: WireObject? = nil
         if let rawConfig = object["config"] {
             config = normalizePortfolioConfig(rawConfig, issues: &issues)
         } else {
@@ -484,7 +484,7 @@ extension ImportParsersArea {
     }
 
     /// `parseInput(bodySchemas.update, ...)`: an absent field stays unchanged.
-    static func portfolioUpdateBody(_ request: InProcessRequest) throws -> (name: String?, config: JSObject?) {
+    static func portfolioUpdateBody(_ request: InProcessRequest) throws -> (name: String?, config: WireObject?) {
         let object = try bodyObject(request)
         var issues: [String] = []
         var name: String?
@@ -495,7 +495,7 @@ extension ImportParsersArea {
                 issues.append("Missing or invalid \"name\"")
             }
         }
-        var config: JSObject? = nil
+        var config: WireObject? = nil
         if let rawConfig = object["config"] {
             config = normalizePortfolioConfig(rawConfig, issues: &issues)
         }
@@ -516,7 +516,7 @@ extension ImportParsersArea {
     }
 
     static func portfolioCreate(
-        _ session: BackendSession, _ body: (name: String, config: JSObject)
+        _ session: BackendSession, _ body: (name: String, config: WireObject)
     ) throws -> HandlerResult {
         do {
             let row = try session.row(
@@ -527,7 +527,7 @@ extension ImportParsersArea {
                 """,
                 [
                     .text(body.name), .text("portfolio"),
-                    .text(JSValue.object(body.config).jsonText),
+                    .text(WireValue.object(body.config).jsonText),
                 ])
             guard let row else { throw SQLRowDecodingError(column: "id", problem: "insert returned no row") }
             return HandlerResult(status: 201, data: .object(try parserJSON(row)))
@@ -537,7 +537,7 @@ extension ImportParsersArea {
     }
 
     static func portfolioUpdate(
-        _ session: BackendSession, id: Int, _ body: (name: String?, config: JSObject?)
+        _ session: BackendSession, id: Int, _ body: (name: String?, config: WireObject?)
     ) throws -> HandlerResult {
         if body.name == nil && body.config == nil {
             guard let row = try byId(session, id) else {
@@ -553,7 +553,7 @@ extension ImportParsersArea {
         }
         if let config = body.config {
             sets.append("config_json = vision_jsonb(?)")
-            arguments.append(.text(JSValue.object(config).jsonText))
+            arguments.append(.text(WireValue.object(config).jsonText))
         }
         arguments.append(.integer(Int64(id)))
         do {

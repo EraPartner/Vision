@@ -85,7 +85,7 @@ public struct LocalTableQuery: Equatable, Sendable {
     public var showsClearAll: Bool { !filters.isEmpty || !search.isEmpty || sort != nil }
 
     /// The table is narrowed by search or a filter: an empty result says "no results"
-    /// instead of the page's empty state.
+    /// instead of the screen's empty state.
     public var isNarrowed: Bool { !search.isEmpty || !filters.isEmpty }
 
     /// `setColumnFilter`: an empty value removes the filter; a changed one keeps its place.

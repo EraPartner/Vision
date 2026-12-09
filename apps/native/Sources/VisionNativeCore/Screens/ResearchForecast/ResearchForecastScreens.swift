@@ -10,7 +10,7 @@ import Observation
     }
     public convenience init(client: APIClient) { self.init(service: client) }
     public func configure(settings: NativeAppSettings) { model.configure(settings: settings) }
-    public func didAppear(route: NativeRoute? = nil) async { await load(force: false) }
+    public func didAppear() async { await load(force: false) }
     public func load(force: Bool = false) async {
         if !isActive {
             isActive = true

@@ -141,7 +141,7 @@ import Observation
             "total": String(Int((Double(fit.totalMemoryBytes) / gib).rounded())),
         ]
     }
-    /// `useModelFit`: staleTime 60 s, no retry, keyed by model; a model change drops the shown data.
+    /// The model fit: fresh for 60 s, no retry, keyed by model; a model change drops the shown data.
     func refreshFit() {
         guard active, isOnline, let target = fitTarget else { return }
         if fitModel != target {

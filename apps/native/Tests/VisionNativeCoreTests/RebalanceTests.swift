@@ -7,22 +7,24 @@ import Testing
 struct RebalanceURLTests {
     @Test func repeatedTargetsBlankCapAndUnfinishedFieldsSurviveRoundTrip() throws {
         let route = try #require(
-            NativeRoute("/portfolio/rebalance?source=custom&target=stocks%3A&target=%3A7%2C5&name=My+mix&cap=&keep=yes")
+            DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A&target=%3A7%2C5&name=My+mix&cap=&keep=yes")
         )
-        let draft = RebalanceURLState.parse(route)
+        let draft = RebalanceDrafts.parse(route)
         #expect(draft.rows == [.init(sleeve: "stocks", pct: ""), .init(sleeve: "", pct: "7,5")])
         #expect(draft.capEnabled && draft.cap.isEmpty)
         #expect(draft.name == "My mix")
-        let written = RebalanceURLState.write(draft, preserving: route)
-        #expect(written.value("keep") == "yes")
-        #expect(RebalanceURLState.parse(written) == draft)
+        let written = DestinationURL.Link(.rebalance(draft))
+        // Unknown parameters are dropped from the canonical link (ADR-278).
+        #expect(written.value("keep") == nil)
+        #expect(RebalanceDrafts.parse(written) == draft)
     }
-    @Test func switchingToDefaultPresetRemovesOnlyOwnedParameters() throws {
+    @Test func switchingToDefaultPresetRemovesTheDraftParameters() throws {
         let route = try #require(
-            NativeRoute("/portfolio/rebalance?source=custom&target=stocks%3A30&name=Draft&cap=200&keep=x&keep=y"))
-        let written = RebalanceURLState.write(.defaults, preserving: route)
-        #expect(written.string == "/portfolio/rebalance?keep=x&keep=y")
-        #expect(RebalanceURLState.parse(written) == .defaults)
+            DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A30&name=Draft&cap=200&keep=x&keep=y"))
+        #expect(RebalanceDrafts.parse(route) != .defaults)
+        let written = DestinationURL.Link(.rebalance(.defaults))
+        #expect(written.string == "/portfolio/rebalance")
+        #expect(RebalanceDrafts.parse(written) == .defaults)
     }
     @Test func invalidSourcesUnknownSleevesAndBoundedStringsMatchTheWebCodec() {
         let values = [
@@ -31,19 +33,19 @@ struct RebalanceURLTests {
             .init(name: "name", value: String(repeating: "😀", count: 80)),
             .init(name: "cap", value: String(repeating: "1", count: 100)),
         ]
-        let draft = RebalanceURLState.parse(NativeRoute(path: "/portfolio/rebalance", query: values))
+        let draft = RebalanceDrafts.parse(DestinationURL.Link(path: "/portfolio/rebalance", query: values))
         #expect(draft.source == "model:sixty_forty")
         #expect(draft.rows.count == 1 && draft.rows[0].pct.count == 32)
         #expect(draft.name.utf16.count == 80)
         #expect(draft.cap.count == 32)
-        let tooLong = NativeRoute(
+        let tooLong = DestinationURL.Link(
             path: "/portfolio/rebalance",
             query: [.init(name: "source", value: "plan:" + String(repeating: "a", count: 129))])
-        #expect(RebalanceURLState.parse(tooLong).source == "model:sixty_forty")
+        #expect(RebalanceDrafts.parse(tooLong).source == "model:sixty_forty")
     }
     @Test func onlyTheFirstEightTargetParametersAreConsidered() {
         let targets = (0..<10).map { URLQueryItem(name: "target", value: "stocks:\($0)") }
-        let draft = RebalanceURLState.parse(NativeRoute(path: "/portfolio/rebalance", query: targets))
+        let draft = RebalanceDrafts.parse(DestinationURL.Link(path: "/portfolio/rebalance", query: targets))
         #expect(draft.rows.count == 8 && draft.rows.last?.pct == "7")
     }
 }
@@ -68,7 +70,7 @@ struct RebalanceDataTests {
     @Test func presetsAndCurrentMixRetainFractionalPercentages() {
         let allWeather = RebalanceForm.rows(RebalancePreset.allWeather.weights, format: .eu)
         #expect(allWeather.first { $0.sleeve == "gold" }?.pct == "7,5")
-        #expect(RebalanceForm.currentMix([:], format: .us) == RebalanceURLDraft.defaults.rows)
+        #expect(RebalanceForm.currentMix([:], format: .us) == RebalanceDraft.defaults.rows)
         #expect(
             RebalanceForm.currentMix(["stocks": 250, "bonds": 750], format: .us).first { $0.sleeve == "stocks" }?.pct
                 == "25")
@@ -151,23 +153,23 @@ struct RebalanceModelTests {
     @Test func savedPlanDeepLinkSeedsOnceAndExplicitDraftWins() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
-        await model.load(route: NativeRoute("/portfolio/rebalance?source=plan%3Afirst&keep=yes")!, settings: .defaults)
+        await model.load(route: DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst&keep=yes")!, settings: .defaults)
         #expect(model.draft.name == "First plan")
         #expect(model.draft.capEnabled && model.draft.cap == "250")
-        #expect(model.route.value("keep") == "yes")
-        let explicit = NativeRoute("/portfolio/rebalance?source=plan%3Afirst&target=gold%3A7%2C5&name=Draft&cap=")!
+        // Unknown parameters are not kept: the screen holds typed state only (ADR-278).
+        let explicit = DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst&target=gold%3A7%2C5&name=Draft&cap=")!
         await model.load(route: explicit, settings: .defaults)
         #expect(model.draft.name == "Draft" && model.draft.rows == [.init(sleeve: "gold", pct: "7,5")])
         #expect(model.draft.capEnabled && model.draft.cap.isEmpty)
         await model.load(
-            route: NativeRoute("/portfolio/rebalance?source=plan%3Amissing&target=stocks%3A20")!, settings: .defaults)
+            route: DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Amissing&target=stocks%3A20")!, settings: .defaults)
         #expect(model.draft.source == "custom" && model.draft.rows[0].pct == "20")
     }
     @Test func computationCallsCashProjectionBeforeServerDeploymentAndKeepsUncappedBalance() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
         await model.load(
-            route: NativeRoute("/portfolio/rebalance?source=custom&target=stocks%3A20&target=bonds%3A30&cap=400")!,
+            route: DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A20&target=bonds%3A30&cap=400")!,
             settings: .defaults)
         model.setReserveFloor("77,001")
         await model.compute()
@@ -181,7 +183,7 @@ struct RebalanceModelTests {
     @Test func invalidFloorCannotReachEitherFinancialOperationAndEditingClearsTheError() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
-        await model.load(route: NativeRoute(path: "/portfolio/rebalance"), settings: .defaults)
+        await model.load(route: DestinationURL.Link(path: "/portfolio/rebalance"), settings: .defaults)
         let count = await service.requests.count
         model.setReserveFloor("-1")
         await model.compute()
@@ -200,7 +202,7 @@ struct RebalanceModelTests {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
         await model.load(
-            route: NativeRoute("/portfolio/rebalance?source=custom&target=stocks%3A20&cap=100.50")!,
+            route: DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A20&cap=100.50")!,
             settings: .defaults)
         let count = await service.requests.count
         #expect(model.capIsInvalid)
@@ -213,7 +215,7 @@ struct RebalanceModelTests {
     /// Astra report 1, finding 36: a saved cap keeps its currency and is converted, not relabelled.
     @Test func aSavedCapKeepsItsCurrencyUnderAnotherReportingCurrency() async throws {
         let service = try RebalanceFixtureService()
-        let route = NativeRoute("/portfolio/rebalance?source=plan%3Afirst")!
+        let route = DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst")!
         let legacy = RebalanceModel(service: service)
         await legacy.load(route: route, settings: .init(defaultCurrency: "JPY"))
         #expect(legacy.draft.cap == "250")
@@ -233,7 +235,7 @@ struct RebalanceModelTests {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
         await model.load(
-            route: NativeRoute("/portfolio/rebalance?source=custom&target=stocks%3A60&name=Original")!,
+            route: DestinationURL.Link(raw: "/portfolio/rebalance?source=custom&target=stocks%3A60&name=Original")!,
             settings: .defaults)
         await model.compute()
         model.updateDraft { $0.name = "Renamed" }
@@ -252,7 +254,7 @@ struct RebalanceModelTests {
         let model = RebalanceModel(service: service)
         let center = NativeNoticeCenter(automaticExpiry: false)
         model.attachNotices(center)
-        await model.load(route: NativeRoute("/portfolio/rebalance?source=plan%3Afirst")!, settings: .defaults)
+        await model.load(route: DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst")!, settings: .defaults)
         let baseline = await service.record.expected.json
         model.updateDraft { $0.name = "Updated" }
         await service.setFailure(true)
@@ -277,7 +279,7 @@ struct RebalanceModelTests {
     @Test func deletingRequiresConfirmationAndResetsOnlyOwnedURLState() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
-        await model.load(route: NativeRoute("/portfolio/rebalance?source=plan%3Afirst&keep=yes")!, settings: .defaults)
+        await model.load(route: DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst&keep=yes")!, settings: .defaults)
         model.requestDelete()
         model.deletingPlan = nil
         #expect(await service.writes.isEmpty)
@@ -285,15 +287,15 @@ struct RebalanceModelTests {
         await model.deletePlan()
         #expect(model.plans.map(\.id) == ["other"])
         #expect(model.draft.source == "model:sixty_forty")
-        #expect(model.route.value("keep") == "yes")
+        // Unknown parameters are not kept: the screen holds typed state only (ADR-278).
         #expect(model.noticeKey == "rebalance.plan.deleted")
     }
     @Test func stalePlanReadCannotReplaceAnAcknowledgedWrite() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)
-        await model.load(route: NativeRoute("/portfolio/rebalance?source=plan%3Afirst")!, settings: .defaults)
+        await model.load(route: DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst")!, settings: .defaults)
         await service.pausePlans()
-        let read = Task { await model.load(route: model.route, settings: .defaults, force: true) }
+        let read = Task { await model.load(draft: model.draft, settings: .defaults, force: true) }
         await service.waitForPause()
         model.updateDraft { $0.name = "New name" }
         await model.savePlan()
@@ -306,9 +308,9 @@ struct RebalanceModelTests {
         let service = try RebalanceFixtureService()
         await service.pauseInputs()
         let model = RebalanceModel(service: service)
-        let old = Task { await model.load(route: NativeRoute(path: "/portfolio/rebalance"), settings: .defaults) }
+        let old = Task { await model.load(route: DestinationURL.Link(path: "/portfolio/rebalance"), settings: .defaults) }
         await service.waitForPause()
-        await model.load(route: NativeRoute(path: "/portfolio/rebalance"), settings: .init(defaultCurrency: "USD"))
+        await model.load(route: DestinationURL.Link(path: "/portfolio/rebalance"), settings: .init(defaultCurrency: "USD"))
         #expect(model.inputs?.currency == "USD")
         await service.release()
         await old.value

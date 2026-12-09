@@ -45,9 +45,9 @@ extension APIClient: PlannedPaymentsService {
     }
 }
 
-/// The Undo action of the Pause and Resume toast (`undoToast`).
+/// The Undo action of the Pause and Resume notice (`undoNotice`).
 public struct PlannedUndo: Equatable, Sendable {
-    /// The toast it belongs to.
+    /// The notice it belongs to.
     public let noticeID: Int  // lint:allow raw-id local notice counter, not an API entity
     public let paymentID: PlannedTransactionID
     public let restoreActive: Bool
@@ -59,7 +59,7 @@ public struct PlannedEditorRequest: Equatable, Sendable, Identifiable {
     public let payment: PlannedPayment?
 }
 
-/// The state of the Planned page (`PlannedPaymentsPage` with `usePlannedPayments`): the list
+/// The state of the Planned screen (`PlannedPaymentsPage` with `usePlannedPayments`): the list
 /// for the `show_all` view, the eight-day strip and Estimated monthly (server totals in the
 /// default currency, `usePlannedTotals`),
 /// the table's search, filters and sort, Pause and Resume with Undo, Delete behind its
@@ -70,11 +70,11 @@ public struct PlannedEditorRequest: Equatable, Sendable, Identifiable {
 @MainActor
 @Observable
 public final class PlannedPaymentsModel {
-    /// The default `staleTime` of the web app's `QueryClient`.
+    /// How long loaded planned payments stay fresh.
     public static let staleAfter: TimeInterval = 30
-    /// `DEFAULT_UNDO_TTL_MS`: how long the Undo toast lives.
+    /// `DEFAULT_UNDO_TTL_MS`: how long the Undo notice lives.
     public static let undoDuration: Duration = .seconds(8)
-    /// The default toast duration.
+    /// The default notice duration.
     public static let noticeDuration: Duration = .seconds(4)
 
     /// One `show_all` view's query.
@@ -103,7 +103,7 @@ public final class PlannedPaymentsModel {
     /// A Pause, Resume or Delete request is running (`actionLoading`): row actions wait.
     public private(set) var actionLoading = false
     public private(set) var notice: ScreenNotice?
-    /// The Undo of the current toast, while it may still be taken.
+    /// The Undo of the current notice, while it may still be taken.
     public private(set) var undo: PlannedUndo?
     /// The payment the Delete planned payment alert asks about.
     public private(set) var pendingDelete: PlannedPayment?
@@ -171,13 +171,13 @@ public final class PlannedPaymentsModel {
     /// table subtitle and the Payment history read these.
     public var payments: [PlannedPayment] { current.payments ?? [] }
 
-    /// The query failed (`error`): the page shows its error state, even over older data.
+    /// The query failed (`error`): the screen shows its error state, even over older data.
     public var error: APIError? { current.error }
 
     /// `loading`: no answer yet for this view.
     public var isLoading: Bool { current.payments == nil && current.error == nil }
 
-    /// The page appeared or the route's `show_all` changed: fetch unless a fresh answer for
+    /// The screen appeared or the route's `show_all` changed: fetch unless a fresh answer for
     /// that view is cached. The server totals load alongside.
     public func appear(showAll: Bool, defaultCurrency: CurrencyCode) async {
         setDefaultCurrency(defaultCurrency)
@@ -263,7 +263,7 @@ public final class PlannedPaymentsModel {
     }
 
     /// The query's `retry: 1`: a failed load is tried once more after React Query's first
-    /// retry delay before the page shows its error.
+    /// retry delay before the screen shows its error.
     private func load(_ key: Bool) async throws -> [OpenAPI.PlannedTransaction] {
         do {
             return try await service.plannedPayments(includePaused: key)
@@ -404,8 +404,8 @@ public final class PlannedPaymentsModel {
     }
 
     /// The sheet's Add payment or Save changes (and Enter): validates, then creates or
-    /// updates. Success writes the server's row into the list, toasts and closes the sheet;
-    /// a failure toasts `plannedPage.saveFailed` and keeps it open.
+    /// updates. Success writes the server's row into the list, notices and closes the sheet;
+    /// a failure notices `plannedPage.saveFailed` and keeps it open.
     public func saveEditor(strings: any Localizing) async {
         guard let form = editor, !actionLoading, let submission = form.submit() else { return }
         form.resetErrors()
@@ -452,8 +452,8 @@ public final class PlannedPaymentsModel {
     }
 
     /// Link and mark as paid: `POST …/execute` with the chosen transaction and its date. On
-    /// success the row updates in place, a toast confirms, the dialog closes and the
-    /// suggestions refetch in the background; a failure toasts `plannedPage.link.executeFailed`
+    /// success the row updates in place, a notice confirms, the dialog closes and the
+    /// suggestions refetch in the background; a failure notices `plannedPage.link.executeFailed`
     /// and keeps it open.
     public func executeLink(strings: any Localizing) async {
         guard let dialog = link, let transactionId = dialog.selectedTransaction?.id, !dialog.isExecuting else { return }
@@ -533,7 +533,7 @@ public final class PlannedPaymentsModel {
     }
 
     /// Pause or Resume: flips `is_active` of the cached row at once, then offers Undo for
-    /// eight seconds. The toast names the action the row showed when it was chosen.
+    /// eight seconds. The notice names the action the row showed when it was chosen.
     public func toggleActive(_ payment: PlannedPayment) async {
         guard !actionLoading, let cached = payments.first(where: { $0.id == payment.id }) else { return }
         actionLoading = true
@@ -555,7 +555,7 @@ public final class PlannedPaymentsModel {
         }
     }
 
-    /// The toast's Undo: flips the same row back once.
+    /// The notice's Undo: flips the same row back once.
     public func undoToggle() async {
         guard let undo else { return }
         self.undo = nil
@@ -612,15 +612,15 @@ public final class PlannedPaymentsModel {
         }
     }
 
-    // MARK: Toasts
+    // MARK: Notices
 
-    /// The toast was dismissed or timed out; its Undo goes with it.
+    /// The notice was dismissed or timed out; its Undo goes with it.
     public func clearNotice(_ id: Int) {
         if notice?.id == id { notice = nil }
         if undo?.noticeID == id { undo = nil }
     }
 
-    /// How long a toast stays: the Undo toast lives as long as its Undo.
+    /// How long a notice stays: the Undo notice lives as long as its Undo.
     public func duration(of notice: ScreenNotice) -> Duration {
         undo?.noticeID == notice.id ? Self.undoDuration : Self.noticeDuration
     }
@@ -631,7 +631,7 @@ public final class PlannedPaymentsModel {
 
     // MARK: Payment history
 
-    /// The page menu's Payment history.
+    /// The screen menu's Payment history.
     public func openHistory() {
         isHistoryPresented = true
     }
@@ -643,7 +643,7 @@ public final class PlannedPaymentsModel {
     }
 
     /// The screen went away: its dialogs, alert and table state go with it, like an
-    /// unmounted page. A toast and its Undo stay.
+    /// unmounted page. A notice and its Undo stay.
     public func disappear() {
         closeHistory()
         pendingDelete = nil

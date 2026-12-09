@@ -10,7 +10,7 @@ struct AIChatScreenView: View {
     private let path = "/ai-chat"
 
     private var visitKey: String {
-        shell.route.string + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
             + "|" + shell.strings.language.rawValue
     }
     private var currentSettings: NativeAppSettings {
@@ -25,16 +25,22 @@ struct AIChatScreenView: View {
             + "|" + String(screens.chat.statusPollInterval ?? -1)
     }
     private var canPoll: Bool {
-        visible && scenePhase == .active && screens.isOnline && shell.route.path == path && !UserPresence.shared.isAway
+        visible && scenePhase == .active && screens.isOnline && isShown && !UserPresence.shared.isAway
+    }
+
+    /// The shell shows the chat page.
+    private var isShown: Bool {
+        guard case .aiChat = shell.destination else { return false }
+        return true
     }
 
     var body: some View {
         AIChatView(model: screens.chat, investigation: screens.investigation, shell: shell)
             .task(id: visitKey) {
-                let route = shell.route
-                guard route.path == path else { return }
+                let destination = shell.destination
+                guard case .aiChat = destination else { return }
                 screens.configure(settings: currentSettings)
-                await screens.didAppear(route: route)
+                await screens.didAppear(destination)
             }
             .task(id: pollKey) {
                 while canPoll, let seconds = screens.chat.statusPollInterval {
@@ -53,8 +59,8 @@ struct AIChatScreenView: View {
                     screens.isOnline = online
                     if reconnecting {
                         Task {
-                            guard visible, shell.route.path == path else { return }
-                            await screens.refresh(route: shell.route)
+                            guard visible, isShown else { return }
+                            await screens.refresh(shell.destination)
                         }
                     }
                 }

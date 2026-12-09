@@ -55,7 +55,7 @@ enum AnalysisMonitors {
     }
 
     /// The threshold of a create or patch body: the zod shape's 400s and its crash.
-    private static func threshold(_ value: JSValue?) throws -> String? {
+    private static func threshold(_ value: WireValue?) throws -> String? {
         guard let value else { return nil }
         guard case .string(let text) = value else { throw failure(400) }
         if text.utf8.count > 100 { throw failure(400) }
@@ -94,7 +94,7 @@ enum AnalysisMonitors {
         func number(_ field: String, lower: Int, upper: Int, fallback: Int) throws -> Int {
             let values = request.queryItems.filter { $0.name == field }.map { $0.value ?? "" }
             guard let text = values.first else { return fallback }
-            let coerced = JavaScriptNumber.fromString(text)
+            let coerced = NumberText.fromString(text)
             guard coerced.isFinite else {
                 throw BackendHTTPError.validation(
                     "\(field): Invalid input: expected number, received NaN")
@@ -163,7 +163,7 @@ enum AnalysisMonitors {
             "updatedAt": .string(try row.instant("updated_at").text),
         ]
         if let embedded = try row.optionalText("last_observation::json") {
-            json["lastObservation"] = observationObject(JSValue.parse(embedded))
+            json["lastObservation"] = observationObject(WireValue.parse(embedded))
         } else {
             json["lastObservation"] = .null
         }
@@ -181,7 +181,7 @@ enum AnalysisMonitors {
     }
 
     /// `mapObservation` of the embedded JSON object (the stored timestamp text).
-    private static func observationObject(_ value: JSValue?) -> JSONValue {
+    private static func observationObject(_ value: WireValue?) -> JSONValue {
         guard let value, case .object(let keys) = value else { return .null }
         func id(_ name: String) -> JSONValue { keys[name]?.envelopeValue ?? .null }
         return .object([
@@ -233,7 +233,7 @@ enum AnalysisMonitors {
     /// A stored jsonb document echoed as `JSON.parse` reads it; SQL NULL stays null.
     static func jsonbDocument(_ row: SQLRow, _ column: String) throws -> JSONValue {
         guard let text = try row.optionalText(column) else { return .null }
-        return JSValue.parse(text)?.envelopeValue ?? .null
+        return WireValue.parse(text)?.envelopeValue ?? .null
     }
 
     /// `mapNotification`.
@@ -285,14 +285,14 @@ enum AnalysisMonitors {
             }
         }
         backend.serve(OpenAPIOperations.CreateAnalysisMonitor.self) { request in
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 try AnalysisMonitors.create(session, body: body)
             }
         }
         backend.serve(OpenAPIOperations.PatchAnalysisMonitor.self) { request in
             let id = try AnalysisMonitors.uuidPath(request, "id")
-            let body = try RequestBody.parseJavaScript(request.body) ?? .null
+            let body = try RequestBody.parseWire(request.body) ?? .null
             return try await database.run { session in
                 try AnalysisMonitors.patch(session, id: id, body: body)
             }
@@ -333,7 +333,7 @@ enum AnalysisMonitors {
         }
     }
 
-    /// `GET /monitors`: created_at descending, the page and the total.
+    /// `GET /monitors`: created_at descending, the screen and the total.
     static func list(_ session: BackendSession, page: (limit: Int, offset: Int)) throws -> HandlerResult {
         let rows = try session.rows(
             """
@@ -358,7 +358,7 @@ enum AnalysisMonitors {
     }
 
     /// `POST /monitors`: the threshold or dossier monitor over an existing target.
-    static func create(_ session: BackendSession, body: JSValue) throws -> HandlerResult {
+    static func create(_ session: BackendSession, body: WireValue) throws -> HandlerResult {
         guard case .object(let keys) = body else { throw failure(400) }
         let kind = keys["kind"]?.stringValue
         let title = (keys["title"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -427,7 +427,7 @@ enum AnalysisMonitors {
     }
 
     /// A `z.number().int().min().max()` body field with its default.
-    private static func intField(_ value: JSValue?, _ lower: Int, _ upper: Int, _ fallback: Int) throws -> Int {
+    private static func intField(_ value: WireValue?, _ lower: Int, _ upper: Int, _ fallback: Int) throws -> Int {
         guard let value else { return fallback }
         guard case .number(let number) = value, number == number.rounded(), number.isFinite else {
             throw failure(400)
@@ -437,9 +437,9 @@ enum AnalysisMonitors {
     }
 
     /// `PATCH /monitors/:id`: the strict field set with its condition-change resets.
-    static func patch(_ session: BackendSession, id: String, body: JSValue) throws -> HandlerResult {
+    static func patch(_ session: BackendSession, id: String, body: WireValue) throws -> HandlerResult {
         guard case .object(let keys) = body, !keys.keys.isEmpty else { throw failure(400) }
-        var changes: [String: JSValue] = [:]
+        var changes: [String: WireValue] = [:]
         for key in keys.keys where !patchFields.contains(key) { throw failure(400) }
         if keys.has("title") {
             let title = (keys["title"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -533,17 +533,17 @@ enum AnalysisMonitors {
         "title", "enabled", "fieldId", "operator", "threshold", "intervalMinutes", "cooldownMinutes",
     ]
 
-    private static func textOrNull(_ value: JSValue?) -> SQLValue {
+    private static func textOrNull(_ value: WireValue?) -> SQLValue {
         guard case .string(let text)? = value else { return .null }
         return .text(text)
     }
 
-    private static func boolOrNull(_ value: JSValue?) -> SQLValue {
+    private static func boolOrNull(_ value: WireValue?) -> SQLValue {
         guard case .bool(let flag)? = value else { return .null }
         return .integer(flag ? 1 : 0)
     }
 
-    private static func intOrNull(_ value: JSValue?) -> SQLValue {
+    private static func intOrNull(_ value: WireValue?) -> SQLValue {
         guard case .number(let number)? = value, let whole = Int64(exactly: number) else { return .null }
         return .integer(whole)
     }

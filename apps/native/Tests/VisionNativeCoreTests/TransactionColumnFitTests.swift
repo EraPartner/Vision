@@ -16,7 +16,7 @@ import Testing
     }
 
     /// Regression: at a 1,000 pt table the default widths (1,116 pt with chrome) pushed the
-    /// Amount and Edit columns and the page's header actions past the window edge.
+    /// Amount and Edit columns and the screen's header actions past the window edge.
     @Test func narrowTableShrinksFixedColumnsToFit() throws {
         let widths = TransactionColumn.fittedWidths(columns, resized: [:], available: 1000, chrome: chrome)
         let total = chrome + columns.reduce(0) { $0 + (widths[$1.rawValue] ?? 0) }

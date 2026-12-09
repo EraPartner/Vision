@@ -150,12 +150,12 @@
             let model = StatisticsModel(service: client, now: { Date(timeIntervalSince1970: 1_791_936_000) })
             let screens = StatisticsScreens(
                 model: model, saved: SavedChartsModel(service: client), digest: StatisticsDigestModel(service: client))
-            let route = NativeRoute("/statistics?tab=categories&window=all")!
-            await model.appear(settings: .defaults, route: route)
+            let destination = Destination.statistics(tab: .categories, window: .all)
+            await model.appear(settings: .defaults, tab: .categories, window: .all)
             try #require(model.hasData, "\(model.error ?? "missing synthetic statistics")")
             let snapshot = try NativeStatisticsPrintSnapshot(
                 screens: screens, settings: .defaults, strings: CatalogStrings(language: .en),
-                theme: .init(appearance: .dark), route: route)
+                theme: .init(appearance: .dark), destination: destination)
             let reads = await transport.requests
             let presentation = NativeStatisticsPrintPresentation.prepare(snapshot)
             let sections = snapshot.sections.filter {
@@ -193,12 +193,12 @@
             let model = StatisticsModel(service: client, now: { Date(timeIntervalSince1970: 1_791_936_000) })
             let screens = StatisticsScreens(
                 model: model, saved: SavedChartsModel(service: client), digest: StatisticsDigestModel(service: client))
-            let route = NativeRoute("/statistics?tab=categories&window=all")!
-            await model.appear(settings: settings, route: route)
+            let destination = Destination.statistics(tab: .categories, window: .all)
+            await model.appear(settings: settings, tab: .categories, window: .all)
             try #require(model.hasData, "\(model.error ?? "missing synthetic statistics")")
             let snapshot = try NativeStatisticsPrintSnapshot(
                 screens: screens, settings: settings, strings: CatalogStrings(language: .en),
-                theme: .init(appearance: .dark), route: route)
+                theme: .init(appearance: .dark), destination: destination)
             let reads = await transport.requests
             let presentation = NativeStatisticsPrintPresentation.prepare(snapshot)
             let width: CGFloat = 451
@@ -236,7 +236,7 @@
         @Test func netWorthLoadedTableAndChartRenderAcrossPagesWithoutFetchingOrRefreshingPrices() async throws {
             let service = PrintNetWorthService()
             let model = NetWorthModel(service: service, now: { Date(timeIntervalSince1970: 1_791_936_000) })
-            await model.load(currency: fixtureCurrency("EUR"), pageSize: 48, route: NativeRoute("/portfolio/net-worth?period=all")!)
+            await model.load(currency: fixtureCurrency("EUR"), pageSize: 48, period: .all)
             try #require(model.data != nil, "\(model.error ?? "missing synthetic net worth")")
             model.selection = "2026-09-24"
             model.rangeStart = "2026-08-01"

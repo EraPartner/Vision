@@ -1295,6 +1295,8 @@ recipientPatterns.deleteTitle
 recipientPatterns.deleteConfirm
 recipientPatterns.deleteDesc
 recipientPatterns.caseSensitive
+recipientPatterns.needsReview
+recipientPatterns.needsReviewHint
 recipientPatterns.activeFor
 recipientPatterns.rowMenu
 recipientPatterns.patternLabel

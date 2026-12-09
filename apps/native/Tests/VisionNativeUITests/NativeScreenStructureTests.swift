@@ -863,7 +863,7 @@ actor StaticAccountsService: AccountsService {
         await model.appear()
         #expect(model.tableCount == 2)
         #expect(layOut(DatabaseMaintenanceView(model: model, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
-        // A finished vacuum with its toast.
+        // A finished vacuum with its notice.
         await model.vacuum(table: "categories", strings: shell.strings)
         #expect(model.notice?.key == "dbMaintenance.vacuumSuccess")
         #expect(layOut(DatabaseMaintenanceView(model: model, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
@@ -918,7 +918,7 @@ actor StaticAccountsService: AccountsService {
             language: language, appearance: appearance, planned: StaticPlannedService(rows: StaticPlannedService.sample))
         let model = shell.planned
         // The view's own load reads `show_all` from the route, so the route and the test agree.
-        shell.show(try #require(NativeRoute("/planned?show_all=true")))
+        shell.show("/planned?show_all=true")
         // Loading.
         #expect(model.isLoading)
         #expect(layOutPlanned(shell).fittingSize.width > 0)
@@ -940,7 +940,7 @@ actor StaticAccountsService: AccountsService {
         #expect(model.emptyState == .noFilterResults)
         #expect(layOutPlanned(shell).fittingSize.height > 0)
         model.table.clearAll()
-        // The Undo toast.
+        // The Undo notice.
         await model.toggleActive(model.payments[1])
         #expect(model.undo != nil)
         #expect(layOutPlanned(shell).fittingSize.height > 0)
@@ -978,7 +978,7 @@ actor StaticAccountsService: AccountsService {
             language: language, appearance: appearance, planned: StaticPlannedService(rows: StaticPlannedService.sample))
         let model = shell.planned
         let theme = VisionTheme(selection: shell.theme)
-        shell.show(try #require(NativeRoute("/planned")))
+        shell.show("/planned")
         await model.appear(showAll: false, defaultCurrency: fixtureCurrency("EUR"))
         // The recurring panel before its answer: hidden until the dismissals are known, like the web.
         #expect(model.recurring.display == .hidden)
@@ -1058,7 +1058,7 @@ actor StaticAccountsService: AccountsService {
         let shell = makeShell(language: language, appearance: appearance)
         let theme = VisionTheme(selection: shell.theme)
         let model = shell.transactions
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         // Loading, then loaded with the excluded row hidden.
         #expect(model.isLoading)
@@ -1098,19 +1098,19 @@ actor StaticAccountsService: AccountsService {
         #expect(layOut(TransactionAddSheet(model: model, form: form, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
         model.dismissAdd()
         // A payee filter with its banner.
-        shell.show(try #require(NativeRoute("/transactions?recipient_id=1&uncategorised=true")))
+        shell.show("/transactions?recipient_id=1&uncategorised=true")
         await model.sync()
         #expect(model.bannerRecipient == .found("Landlord"))
         #expect(layOutTransactions(shell).fittingSize.height > 0)
         // The empty and error states.
         let empty = makeShell(language: language, appearance: appearance, transactions: StaticTransactionsService(rows: []))
-        empty.show(try #require(NativeRoute("/transactions")))
+        empty.show("/transactions")
         await empty.settingsSettled()
         await empty.transactions.sync()
         #expect(empty.transactions.emptyState == .noTransactions)
         #expect(layOutTransactions(empty).fittingSize.height > 0)
         let failing = makeShell(language: language, appearance: appearance, transactions: StaticTransactionsService(failing: true))
-        failing.show(try #require(NativeRoute("/transactions")))
+        failing.show("/transactions")
         await failing.settingsSettled()
         await failing.transactions.sync()
         #expect(failing.transactions.error != nil)
@@ -1124,7 +1124,7 @@ actor StaticAccountsService: AccountsService {
         let shell = makeShell(language: language, appearance: appearance)
         let theme = VisionTheme(selection: shell.theme)
         let model = shell.transactions
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         await model.sync()
         let rows = try #require(model.rows)
@@ -1170,7 +1170,7 @@ actor StaticAccountsService: AccountsService {
         let shell = makeShell(language: language, appearance: appearance)
         let theme = VisionTheme(selection: shell.theme)
         let model = shell.owes
-        shell.show(try #require(NativeRoute("/owes")))
+        shell.show("/owes")
         await shell.settingsSettled()
         // Each host stays alive until the end: a released host can fire `.onDisappear`,
         // whose `model.disappear()` would drop the person detail between the awaits and the
@@ -1207,13 +1207,13 @@ actor StaticAccountsService: AccountsService {
         model.disappear()
         // Nobody owes you, and the error card.
         let empty = makeShell(language: language, appearance: appearance, splits: StaticSplitsService(owed: []))
-        empty.show(try #require(NativeRoute("/owes")))
+        empty.show("/owes")
         await empty.settingsSettled()
         await empty.owes.appear()
         #expect(empty.owes.summary?.isEmpty == true)
         #expect(layOutOwes(empty).fittingSize.height > 0)
         let failing = makeShell(language: language, appearance: appearance, splits: StaticSplitsService(failing: true))
-        failing.show(try #require(NativeRoute("/owes")))
+        failing.show("/owes")
         await failing.settingsSettled()
         await failing.owes.appear()
         #expect(failing.owes.summaryError != nil)
@@ -1223,7 +1223,7 @@ actor StaticAccountsService: AccountsService {
     @Test func theShellShowsTheOwesScreen() async throws {
         let shell = makeShell(language: .en, appearance: .light, adminMode: false)
         let host = layOut(ShellRootView(model: shell))
-        shell.show(try #require(NativeRoute("/owes")))
+        shell.show("/owes")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.owes))
         host.layoutSubtreeIfNeeded()
@@ -1233,7 +1233,7 @@ actor StaticAccountsService: AccountsService {
     @Test func theShellShowsTheTransactionsScreen() async throws {
         let shell = makeShell(language: .nl, appearance: .dark, adminMode: false)
         let host = layOut(ShellRootView(model: shell))
-        shell.show(try #require(NativeRoute("/transactions")))
+        shell.show("/transactions")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.transactions))
         host.layoutSubtreeIfNeeded()
@@ -1245,7 +1245,7 @@ actor StaticAccountsService: AccountsService {
             language: .en, appearance: .light, planned: StaticPlannedService(rows: StaticPlannedService.sample),
             adminMode: false)
         let host = layOut(ShellRootView(model: shell))
-        shell.show(try #require(NativeRoute("/planned?show_all=true")))
+        shell.show("/planned?show_all=true")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.plannedPayments))
         host.layoutSubtreeIfNeeded()
@@ -1255,11 +1255,11 @@ actor StaticAccountsService: AccountsService {
     @Test func theShellShowsTheDatabaseScreensForTheirRoutes() async throws {
         let shell = makeShell(language: .nl, appearance: .dark)
         let host = layOut(ShellRootView(model: shell))
-        shell.show(try #require(NativeRoute("/admin/db")))
+        shell.show("/admin/db")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.databaseMaintenance))
         host.layoutSubtreeIfNeeded()
-        shell.show(try #require(NativeRoute("/admin/db/categories")))
+        shell.show("/admin/db/categories")
         #expect(shell.detail == .native(.tableEditor(table: "categories")))
         #expect(shell.admin.database.editor?.table == "categories")
         host.layoutSubtreeIfNeeded()
@@ -1280,7 +1280,7 @@ actor StaticAccountsService: AccountsService {
         let shell = makeShell(language: .nl, appearance: .light)
         let host = layOut(ShellRootView(model: shell))
         #expect(host.fittingSize.width > 0)
-        shell.show(try #require(NativeRoute("/admin/exchange-rates")))
+        shell.show("/admin/exchange-rates")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.exchangeRates))
         host.layoutSubtreeIfNeeded()
@@ -1314,7 +1314,7 @@ actor StaticAccountsService: AccountsService {
     func theImportScreenLaysOutInEveryState(_ language: NativeLanguage, _ appearance: ThemeAppearance) async throws {
         let shell = makeShell(language: language, appearance: appearance)
         let model = shell.imports
-        shell.show(try #require(NativeRoute("/import")))
+        shell.show("/import")
         // Idle, before the lists answer.
         #expect(model.isHistoryLoading)
         #expect(layOutImports(shell).fittingSize.width > 0)
@@ -1394,7 +1394,7 @@ actor StaticAccountsService: AccountsService {
         #expect(empty.imports.historyBatches.isEmpty)
         #expect(!empty.imports.isHistoryLoading)
         #expect(layOutImports(empty).fittingSize.height > 0)
-        // Failing lists and a failed import: the error toast and panel, unreadable columns.
+        // Failing lists and a failed import: the error notice and panel, unreadable columns.
         let failing = makeShell(language: language, appearance: appearance, imports: StaticImportService(failing: true))
         await failing.imports.appear(strings: failing.strings)
         #expect(failing.imports.historyError != nil)
@@ -1420,7 +1420,7 @@ actor StaticAccountsService: AccountsService {
     {
         let shell = makeShell(language: language, appearance: appearance)
         let model = shell.imports
-        shell.show(try #require(NativeRoute("/import")))
+        shell.show("/import")
         await model.appear(strings: shell.strings)
         // The export card with its filters open and some picked, then exporting.
         await model.export.toggleFilters()
@@ -1458,7 +1458,7 @@ actor StaticAccountsService: AccountsService {
 
     func layOutReview(_ shell: NativeShellModel, batchId: ImportBatchNumericID = 13) -> NSHostingView<some View> {
         layOut(
-            ImportReviewView(model: shell.imports.review, toasts: shell.imports.toasts, batchId: batchId, shell: shell)
+            ImportReviewView(model: shell.imports.review, importNotices: shell.imports.importNotices, batchId: batchId, shell: shell)
                 .environment(\.visionTheme, VisionTheme(selection: shell.theme)))
     }
 
@@ -1468,7 +1468,7 @@ actor StaticAccountsService: AccountsService {
     {
         let shell = makeShell(language: language, appearance: appearance)
         let review = shell.imports.review
-        shell.show(try #require(NativeRoute("/import/13/review")))
+        shell.show("/import/13/review")
         // Loading.
         #expect(review.isLoading)
         #expect(layOutReview(shell).fittingSize.width > 0)
@@ -1485,10 +1485,10 @@ actor StaticAccountsService: AccountsService {
         #expect(review.isDiscardConfirmationPresented)
         #expect(layOutReview(shell).fittingSize.height > 0)
         review.cancelDiscard()
-        // Committing hands the receipt to /import and leaves toasts with an action.
+        // Committing hands the receipt to /import and leaves notices with an action.
         await review.commit(strings: shell.strings)
         #expect(shell.imports.commitReceipt?.imported == 4)
-        #expect(shell.imports.toasts.notices.count == 3)
+        #expect(shell.imports.importNotices.notices.count == 3)
         #expect(layOutImports(shell).fittingSize.height > 0)
         // The error state with Retry.
         let failing = makeShell(language: language, appearance: appearance, imports: StaticImportService(failing: true))
@@ -1513,7 +1513,7 @@ actor StaticAccountsService: AccountsService {
     func theAccountsHubLaysOutInEveryState(_ language: NativeLanguage, _ appearance: ThemeAppearance) async throws {
         let shell = makeShell(language: language, appearance: appearance)
         let model = shell.accounts
-        shell.show(try #require(NativeRoute("/accounts")))
+        shell.show("/accounts")
         await shell.settingsSettled()
         // Each host stays alive until the end, so no `.onDisappear` resets the model early.
         var hosts: [NSView] = []
@@ -1541,7 +1541,7 @@ actor StaticAccountsService: AccountsService {
         model.cancelDelete()
         // No accounts yet, and the error card with Retry.
         let empty = makeShell(language: language, appearance: appearance, accounts: StaticAccountsService(rows: []))
-        empty.show(try #require(NativeRoute("/accounts")))
+        empty.show("/accounts")
         await empty.settingsSettled()
         await empty.accounts.appear(.hub)
         #expect(empty.accounts.accounts?.isEmpty == true)
@@ -1549,7 +1549,7 @@ actor StaticAccountsService: AccountsService {
         hosts.append(emptyHost)
         #expect(emptyHost.fittingSize.height > 0)
         let failing = makeShell(language: language, appearance: appearance, accounts: StaticAccountsService(failing: true))
-        failing.show(try #require(NativeRoute("/accounts")))
+        failing.show("/accounts")
         await failing.settingsSettled()
         await failing.accounts.appear(.hub)
         #expect(failing.accounts.accountsError != nil)
@@ -1564,7 +1564,7 @@ actor StaticAccountsService: AccountsService {
     {
         let shell = makeShell(language: language, appearance: appearance)
         let model = shell.accounts
-        shell.show(try #require(NativeRoute("/accounts/1?since=2026-10-01")))
+        shell.show("/accounts/1?since=2026-10-01")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.accountDetail(id: 1)))
         var hosts: [NSView] = []
@@ -1583,13 +1583,13 @@ actor StaticAccountsService: AccountsService {
         hosts.append(detailHost)
         #expect(detailHost.fittingSize.height > 0)
         // A brokerage account, and an id that does not exist.
-        shell.show(try #require(NativeRoute("/accounts/2")))
+        shell.show("/accounts/2")
         await model.appear(.detail(2))
         #expect(model.detailState(2) == .loaded(StaticAccountsService.sample[1]))
         let brokerHost = layOutAccount(shell, 2)
         hosts.append(brokerHost)
         #expect(brokerHost.fittingSize.height > 0)
-        shell.show(try #require(NativeRoute("/accounts/99")))
+        shell.show("/accounts/99")
         await model.appear(.detail(99))
         #expect(model.detailState(99) == .notFound)
         let missingHost = layOutAccount(shell, 99)
@@ -1602,7 +1602,7 @@ actor StaticAccountsService: AccountsService {
         let shell = makeShell(language: language, appearance: appearance)
         let theme = VisionTheme(selection: shell.theme)
         let model = shell.accounts
-        shell.show(try #require(NativeRoute("/accounts")))
+        shell.show("/accounts")
         await shell.settingsSettled()
         await model.appear(.hub)
         let checking = try #require(model.account(1))
@@ -1654,11 +1654,11 @@ actor StaticAccountsService: AccountsService {
     @Test func theShellShowsTheAccountsScreens() async throws {
         let shell = makeShell(language: .nl, appearance: .dark, adminMode: false)
         let host = layOut(ShellRootView(model: shell))
-        shell.show(try #require(NativeRoute("/accounts")))
+        shell.show("/accounts")
         await shell.settingsSettled()
         #expect(shell.detail == .native(.accounts))
         host.layoutSubtreeIfNeeded()
-        shell.show(try #require(NativeRoute("/accounts/1")))
+        shell.show("/accounts/1")
         #expect(shell.detail == .native(.accountDetail(id: 1)))
         host.layoutSubtreeIfNeeded()
         #expect(!host.subviews.isEmpty)

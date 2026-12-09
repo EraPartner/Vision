@@ -1,7 +1,7 @@
 import Foundation
 
 public enum NativeCommandPaletteAction: Equatable, Sendable {
-    case navigate(NativeRoute)
+    case navigate(Destination)
     case newTransaction
     case theme(String)
     case settings
@@ -44,12 +44,12 @@ public enum NativeCommandPaletteQueries {
         let scalars = Array(text.unicodeScalars)
         var start = 0
         var end = scalars.count
-        while start < end && isJavaScriptWhitespace(scalars[start].value) { start += 1 }
-        while end > start && isJavaScriptWhitespace(scalars[end - 1].value) { end -= 1 }
+        while start < end && isTextWhitespace(scalars[start].value) { start += 1 }
+        while end > start && isTextWhitespace(scalars[end - 1].value) { end -= 1 }
         return String(String.UnicodeScalarView(scalars[start..<end]))
     }
 
-    private static func isJavaScriptWhitespace(_ code: UInt32) -> Bool {
+    private static func isTextWhitespace(_ code: UInt32) -> Bool {
         (9...13).contains(code) || code == 32 || code == 160
             || code == 0x1680 || (0x2000...0x200A).contains(code)
             || code == 0x2028 || code == 0x2029 || code == 0x202F
@@ -86,7 +86,7 @@ public enum NativeCommandPaletteQueries {
         // character set differs at both boundaries.
         func isSpace(_ code: UInt16?) -> Bool {
             guard let code else { return false }
-            return code == 45 || isJavaScriptWhitespace(UInt32(code))
+            return code == 45 || isTextWhitespace(UInt32(code))
         }
         func normalize(_ input: String) -> [UInt16] {
             input.lowercased().utf16.map { isSpace($0) ? 32 : $0 }

@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// take their typed options directly and the dynamic bodies cross as values (ADR-276); the
 /// wire parses stay on the parity envelope.
 public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitorsService {
-    private let database: BackendDatabase
+    let database: BackendDatabase
     private let stack: AiChatStack
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -30,7 +30,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func analysisExecute(_ input: TaxValue) async throws -> AnalysisResult {
         let result: AnalysisResult = try await call { session in
-            return try AnalysisExecutionArea.execute(session, JSValue(input))
+            return try AnalysisExecutionArea.execute(session, WireValue(input))
                 .envelopeValue.decode(AnalysisResult.self)
         }
         if let expected = input["requestId"]?.stringValue, result.requestId != expected {
@@ -54,7 +54,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "plan": try TaxValue(encoding: plan), "row": .object(row), "requestId": .string(requestId),
         ])
         let result: AnalysisResult = try await call { session in
-            return try AnalysisExecutionArea.drill(session, JSValue(input))
+            return try AnalysisExecutionArea.drill(session, WireValue(input))
                 .envelopeValue.decode(AnalysisResult.self)
         }
         if result.requestId != requestId {
@@ -71,13 +71,13 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "requestId": .string(requestId),
         ])
         return try await call { session in
-            return try AnalysisExecutionArea.pivot(session, JSValue(body))
+            return try AnalysisExecutionArea.pivot(session, WireValue(body))
                 .envelopeValue.decode(AnalysisPivotResult.self)
         }
     }
 
     public func evaluateExtension(_ input: TaxValue) async throws -> AnalysisExtensionOutput {
-        return try AnalysisExtensionsArea.evaluate(JSValue(input))
+        return try AnalysisExtensionsArea.evaluate(WireValue(input))
             .envelopeValue.decode(AnalysisExtensionOutput.self)
     }
 
@@ -95,10 +95,10 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisSave(id: SavedAnalysisID?, input: TaxValue) async throws -> AnalysisSaved {
         try await call { session in
             if let id {
-                return try SavedAnalysesArea.update(session, id: id.rawValue, body: JSValue(input))
+                return try SavedAnalysesArea.update(session, id: id.rawValue, body: WireValue(input))
                     .data.decode(AnalysisSaved.self)
             }
-            return try SavedAnalysesArea.create(session, body: JSValue(input))
+            return try SavedAnalysesArea.create(session, body: WireValue(input))
                 .data.decode(AnalysisSaved.self)
         }
     }
@@ -129,7 +129,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "version": .number(Decimal(version)), "expectedVersion": .number(Decimal(expectedVersion)),
         ])
         return try await call { session in
-            return try SavedAnalysesArea.restore(session, id: id.rawValue, body: JSValue(body))
+            return try SavedAnalysesArea.restore(session, id: id.rawValue, body: WireValue(body))
                 .data.decode(AnalysisSaved.self)
         }
     }
@@ -137,7 +137,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisPreviewProposal(_ proposal: AnalysisEditProposal) async throws -> AnalysisProposalPreview {
         try await call { session in
             return try AnalysisProposals.preview(
-                session, body: JSValue(try TaxValue(encoding: proposal))
+                session, body: WireValue(try TaxValue(encoding: proposal))
             ).data.decode(AnalysisProposalPreview.self)
         }
     }
@@ -145,7 +145,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisApplyProposal(_ proposal: AnalysisEditProposal) async throws -> AnalysisSaved {
         try await call { session in
             return try AnalysisProposals.applyProposal(
-                session, body: JSValue(try TaxValue(encoding: proposal))
+                session, body: WireValue(try TaxValue(encoding: proposal))
             ).data.decode(AnalysisSaved.self)
         }
     }
@@ -155,7 +155,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     {
         var body: TaxValue = .object(["instruction": .string(instruction)])
         if let model { body["model"] = .string(model) }
-        let (instruction, model) = try AnalysisProposals.generateBody(JSValue(body))
+        let (instruction, model) = try AnalysisProposals.generateBody(WireValue(body))
         let current: AnalysisProposals.EditableSnapshot = try await call { session in
             guard let saved = try SavedAnalysesArea.savedRow(session, id: id.rawValue) else {
                 throw SavedAnalysesArea.analysisError(404, "Saved analysis not found")
@@ -263,7 +263,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
 
     public func monitorCreate(_ input: TaxValue) async throws -> AnalysisMonitorRule {
         try await call { session in
-            return try AnalysisMonitors.create(session, body: JSValue(input))
+            return try AnalysisMonitors.create(session, body: WireValue(input))
                 .data.decode(AnalysisMonitorRule.self)
         }
     }
@@ -271,7 +271,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func monitorUpdate(id: AnalysisMonitorID, patch: TaxValue) async throws -> AnalysisMonitorRule {
         let value = try await call { session in
             return try AnalysisMonitors.patch(
-                session, id: id.rawValue, body: JSValue(patch)
+                session, id: id.rawValue, body: WireValue(patch)
             ).data.decode(AnalysisMonitorRule.self)
         }
         guard value.id == id else { throw MonitorWire.invalid("id") }
@@ -311,14 +311,6 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     private static func monitorUnique<ID: Hashable & RawRepresentable>(_ ids: [ID]) throws where ID.RawValue == String {
         guard Set(ids).count == ids.count, ids.allSatisfy({ UUID(uuidString: $0.rawValue) != nil }) else {
             throw MonitorWire.invalid("ids")
-        }
-    }
-
-    private func call<Value: Sendable>(_ body: @Sendable (BackendSession) throws -> Value) async throws -> Value {
-        do {
-            return try await database.run(body)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
         }
     }
 }

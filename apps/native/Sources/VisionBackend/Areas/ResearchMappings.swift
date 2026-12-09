@@ -20,7 +20,7 @@ enum ResearchMappingsArea {
             ]))
         }
         backend.serve(OpenAPIOperations.ResearchResolveMappings.self) { request in
-            let fields = Self.bodyFields(try RequestBody.parseJavaScript(request.body))
+            let fields = Self.bodyFields(try RequestBody.parseWire(request.body))
             let instrumentKey = try Self.requiredInstrumentKey(fields?["instrument_key"])
             let keyType = try Self.keyType(try Self.single(fields?["key_type"]))
             let query = try Self.requiredQuery(fields?["query"])
@@ -37,7 +37,7 @@ enum ResearchMappingsArea {
             ]))
         }
         backend.serve(OpenAPIOperations.ResearchSaveMappings.self) { request in
-            let fields = Self.bodyFields(try RequestBody.parseJavaScript(request.body))
+            let fields = Self.bodyFields(try RequestBody.parseWire(request.body))
             let instrumentKey = try Self.requiredInstrumentKey(fields?["instrument_key"])
             let keyType = try Self.keyType(try Self.single(fields?["key_type"]))
             let mappings = try Self.mappings(fields?["mappings"])
@@ -54,7 +54,7 @@ enum ResearchMappingsArea {
             return HandlerResult.noContent
         }
         backend.serve(OpenAPIOperations.ResearchAuditMappings.self) { request in
-            let fields = Self.bodyFields(try RequestBody.parseJavaScript(request.body))
+            let fields = Self.bodyFields(try RequestBody.parseWire(request.body))
             let instrumentKey = try Self.requiredInstrumentKey(fields?["instrument_key"])
             let keyType = try Self.keyType(try Self.single(fields?["key_type"]))
             let result = try await service.audit(instrumentKey: instrumentKey, keyType: keyType)
@@ -69,29 +69,29 @@ enum ResearchMappingsArea {
     // MARK: - Input schemas
 
     /// `looseText` over a body value: arrays join their leaves with commas, objects are JSON.
-    static func looseText(_ value: JSValue?) -> String {
+    static func looseText(_ value: WireValue?) -> String {
         guard let value else { return "undefined" }
         switch value {
         case .null: return "null"
         case .string(let text): return text
         case .array(let items): return items.map { looseText($0) }.joined(separator: ",")
         case .object: return value.jsonText
-        default: return value.javaScriptString
+        default: return value.wireString
         }
     }
 
     /// `single` over a body value.
-    static func single(_ value: JSValue?) throws -> String {
+    static func single(_ value: WireValue?) throws -> String {
         if case .array(let items)? = value {
-            return items.isEmpty ? "" : JavaScriptWhitespace.trim(looseText(items.first))
+            return items.isEmpty ? "" : TextWhitespace.trim(looseText(items.first))
         }
         // `if (value == null) return ""`.
         guard let value, value != .null else { return "" }
-        return JavaScriptWhitespace.trim(looseText(value))
+        return TextWhitespace.trim(looseText(value))
     }
 
     /// `bodyFields`: a missing or non-object body has no fields.
-    static func bodyFields(_ body: JSValue?) -> JSObject? {
+    static func bodyFields(_ body: WireValue?) -> WireObject? {
         if case .object(let fields)? = body { return fields }
         return nil
     }
@@ -102,7 +102,7 @@ enum ResearchMappingsArea {
     }
 
     /// `instrumentKeySchema`: the required `instrument_key`.
-    static func requiredInstrumentKey(_ value: JSValue?) throws -> String {
+    static func requiredInstrumentKey(_ value: WireValue?) throws -> String {
         let key = try single(value)
         guard !key.isEmpty else { throw BackendHTTPError.validation("instrument_key required") }
         return key
@@ -122,7 +122,7 @@ enum ResearchMappingsArea {
     }
 
     /// `querySchema`: the resolve route's required `query`.
-    static func requiredQuery(_ value: JSValue?) throws -> String {
+    static func requiredQuery(_ value: WireValue?) throws -> String {
         let query = try single(value)
         guard !query.isEmpty else { throw BackendHTTPError.validation("query required") }
         return query
@@ -130,7 +130,7 @@ enum ResearchMappingsArea {
 
     /// `assertOptionalId` over `investment_id`: absent and empty answer no holding, anything
     /// else must be a positive integer (the exact id, never parseInt's leading digits).
-    static func optionalInvestmentId(_ value: JSValue?) throws -> Int? {
+    static func optionalInvestmentId(_ value: WireValue?) throws -> Int? {
         switch value {
         case nil, .null?:
             return nil
@@ -156,7 +156,7 @@ enum ResearchMappingsArea {
 
     /// `mappingItemSchema`'s optional text leaves: a string or null, anything else the issue.
     static func optionalMappingText(
-        _ fields: JSObject, _ key: String, _ index: Int, _ issues: inout InputIssues
+        _ fields: WireObject, _ key: String, _ index: Int, _ issues: inout InputIssues
     ) -> String? {
         switch fields[key] {
         case nil, .null?:
@@ -182,7 +182,7 @@ enum ResearchMappingsArea {
     }
 
     /// `mappingsArraySchema`: a non-empty array of loose mapping objects.
-    static func mappings(_ value: JSValue?) throws -> [MappingInput] {
+    static func mappings(_ value: WireValue?) throws -> [MappingInput] {
         guard case .array(let items)? = value, !items.isEmpty else {
             throw BackendHTTPError.validation("mappings must be a non-empty array")
         }
@@ -225,8 +225,8 @@ enum ResearchMappingsArea {
         return out
     }
 
-    /// A JSValue view of an `objectValue` leaf, for the issue messages.
-    static func jsonValue(_ value: JSValue?) -> JSONValue? {
+    /// A WireValue view of an `objectValue` leaf, for the issue messages.
+    static func jsonValue(_ value: WireValue?) -> JSONValue? {
         value.map { item in
             switch item {
             case .null: return .null

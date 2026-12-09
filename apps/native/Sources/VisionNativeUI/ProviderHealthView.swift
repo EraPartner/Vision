@@ -34,7 +34,7 @@ public struct ProviderHealthView: View {
         }
         .task { await model.appear() }
         .overlay(alignment: .bottom) {
-            NoticeToast(notice: model.notice, strings: strings) { model.clearNotice($0) }
+            NoticeBanner(notice: model.notice, strings: strings) { model.clearNotice($0) }
         }
     }
 
