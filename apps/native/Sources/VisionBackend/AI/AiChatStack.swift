@@ -24,6 +24,15 @@ struct AiChatStack: Sendable {
             },
             totalMemoryBytes: totalMemoryBytes ?? Double(ProcessInfo.processInfo.physicalMemory))
     }
+
+    /// The stack the app's routes and services use: the backend's fetcher behind the
+    /// Settings › Privacy AI gate (`aiEndpointGate`), so offline mode and "Use AI on this Mac
+    /// only" refuse an Ollama endpoint that is not loopback. A fetcher that cannot POST (the
+    /// routing tests' recorder) answers as an unreachable Ollama.
+    static func live(fetcher: any ProviderFetching, database: BackendDatabase) -> AiChatStack {
+        let ollama = fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher()
+        return AiChatStack(fetcher: AiEndpointPolicyFetcher(ollama, database: database))
+    }
 }
 
 /// A fetcher that fails every request, the stand-in when a backend is built around a fetcher

@@ -65,6 +65,16 @@ import Testing
         #expect(parsed == ["A_B": "1=2", "SPACED": " value"])
     }
 
+    /// Astra report 11 #6: "\r\n" is one Swift Character, so a CRLF file must still split per line.
+    @Test func crlfFilesKeepEverySetting() {
+        let parsed = RuntimeEnvFile.parse("# comment\r\nFRED_API_KEY=fred\r\nFMP_API_KEY=fmp\r\n")
+        #expect(parsed == ["FRED_API_KEY": "fred", "FMP_API_KEY": "fmp"])
+        let updated = RuntimeEnvFile.importing(
+            [("FRED_API_KEY", "new")], into: "FRED_API_KEY=old\r\nFMP_API_KEY=fmp\r\n")
+        #expect(RuntimeEnvFile.parse(updated) == ["FRED_API_KEY": "new", "FMP_API_KEY": "fmp"])
+        #expect(RuntimeEnvFile.stripRetired("A=1\r\nOPENAI_API_KEY=x\r\nB=2") == "A=1\r\nB=2")
+    }
+
     @Test func retiredKeysAreStrippedLineByLine() {
         let contents =
             "A=1\nOPENAI_API_KEY=sk-x\n  AI_REFERENCE_MAPPING_KEY = y\nOPENAI_API_ENABLED=true\n"

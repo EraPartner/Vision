@@ -229,7 +229,7 @@ final class MarketLookupService: Sendable {
     static func newsCount(_ count: String?) -> Int {
         let parsed = count.flatMap { IntegralDouble.parse($0) }
         let nonZero = parsed.flatMap { $0 == 0 ? nil : $0 } ?? 20
-        return Int(Swift.min(nonZero, 50))
+        return IntegralDouble.saturating(Swift.min(nonZero, 50))
     }
 
     // MARK: - search

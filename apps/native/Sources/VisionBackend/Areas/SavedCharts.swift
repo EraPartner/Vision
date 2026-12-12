@@ -44,7 +44,7 @@ struct SavedChartRow: Equatable, Sendable {
         guard case .array(let items)? = WireValue.parse(json) else { return [] }
         return items.compactMap { item -> Int? in
             if case .number(let number) = item, number == number.rounded() {
-                return Int(number)
+                return Int(exactly: number)
             }
             return nil
         }
@@ -361,7 +361,7 @@ enum SavedChartsArea {
     static func idList(_ value: WireValue?) -> [Int] {
         guard case .array(let items)? = value else { return [] }
         return items.compactMap { item in
-            if case .number(let number) = item, number == number.rounded() { return Int(number) }
+            if case .number(let number) = item, number == number.rounded() { return Int(exactly: number) }
             return nil
         }
     }

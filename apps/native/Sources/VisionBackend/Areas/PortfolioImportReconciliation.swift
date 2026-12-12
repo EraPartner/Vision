@@ -450,7 +450,7 @@ enum PortfolioImportReconciliationArea {
         }
         func number(_ key: String) -> Int? {
             guard case .number(let value)? = snapshot[key] else { return nil }
-            return Int(value)
+            return Int(exactly: value)
         }
         var isRecurring: Bool?
         if case .bool(let flag)? = snapshot["is_recurring"] { isRecurring = flag }
@@ -722,9 +722,9 @@ enum PortfolioImportReconciliationArea {
             else { continue }
             let version: String
             if case .number(let number)? = snapshot["dedup_fingerprint_version"],
-                number.rounded() == number
+                number.rounded() == number, let whole = Int(exactly: number)
             {
-                version = String(Int(number))
+                version = String(whole)
             } else {
                 version = "undefined"
             }

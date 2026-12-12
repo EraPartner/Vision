@@ -58,4 +58,48 @@ struct NetworkPolicyFetcherTests {
         _ = try await rates.get(URL(string: "http://127.0.0.1:3002/health")!, timeout: 1)
         #expect(base.urls.withLock { $0 } == ["https://www.ecb.europa.eu/x", "http://127.0.0.1:3002/health"])
     }
+
+    final class CountingOllama: OllamaFetching {
+        let urls = Mutex<[String]>([])
+        func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+            urls.withLock { $0.append(url.absoluteString) }
+            return ProviderResponse(status: 200, body: Data(#"{"models":[]}"#.utf8))
+        }
+        func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
+            urls.withLock { $0.append(url.absoluteString) }
+            return ProviderResponse(status: 200, body: Data(#"{"message":{"content":"ok"},"done":true}"#.utf8))
+        }
+        func resolve(_ host: String) throws -> [String] { ["10.0.0.2"] }
+    }
+
+    /// Astra report 10 #1: offline mode and "Use AI on this Mac only" refuse a remote Ollama
+    /// endpoint before the chat body (ledger text) is sent; a loopback endpoint still answers.
+    @Test func aiGateRefusesARemoteOllamaEndpoint() async throws {
+        let base = CountingOllama()
+        var policy = NetworkPolicy()
+        policy.aiLocalOnly = true
+        let current = PolicyBox(policy)
+        let gated = AiEndpointPolicyFetcher(base) { current.policy.withLock { $0 } }
+        let remote = URL(string: "http://192.168.1.20:11434/api/chat")!
+        await #expect(throws: NetworkBlockedError(.remoteAi)) {
+            _ = try await gated.post(remote, json: Data("{}".utf8), timeoutMs: 1000)
+        }
+        current.policy.withLock { $0 = NetworkPolicy(); $0.offlineMode = true }
+        await #expect(throws: NetworkBlockedError(.offline)) {
+            _ = try await gated.post(remote, json: Data("{}".utf8), timeoutMs: 1000)
+        }
+        _ = try await gated.post(URL(string: "http://127.0.0.1:11434/api/chat")!, json: Data("{}".utf8), timeoutMs: 1000)
+        #expect(base.urls.withLock { $0 } == ["http://127.0.0.1:11434/api/chat"])
+
+        // Through the client: the refusal is an Ollama network error naming the switch.
+        let client = OllamaClient(fetcher: gated, baseUrl: "http://192.168.1.20:11434")
+        do {
+            _ = try await client.showModel("llama3")
+            Issue.record("a remote endpoint was reached in offline mode")
+        } catch let error as OllamaError {
+            #expect(error.code == "NETWORK_ERROR")
+            #expect(error.message.contains("Offline mode is on"))
+        }
+        #expect(base.urls.withLock { $0 } == ["http://127.0.0.1:11434/api/chat"])
+    }
 }

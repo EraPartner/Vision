@@ -644,6 +644,9 @@ extension ResearchDossiersArea {
                 issue = "Too small: expected number to be >=\(SQLArguments.wireText(min))"
             } else if coerced > max {
                 issue = "Too big: expected number to be <=\(SQLArguments.wireText(max))"
+            } else if coerced > 9_007_199_254_740_991 {
+                // zod's `int()` bound; `Int(1e20)` would trap (Astra report 6 #44).
+                issue = "Too big: expected int to be <=9007199254740991"
             } else {
                 issue = nil
             }

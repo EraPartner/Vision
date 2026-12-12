@@ -16,7 +16,7 @@ public struct BackendAIChatTurns: AIChatTurnStreaming {
         self.init(
             service: AiChatService(
                 database: dependencies.database,
-                stack: AiChatStack(fetcher: fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher()),
+                stack: AiChatStack.live(fetcher: fetcher, database: dependencies.database),
                 research: research))
     }
 

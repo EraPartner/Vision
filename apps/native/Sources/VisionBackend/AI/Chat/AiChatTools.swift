@@ -178,8 +178,10 @@ enum AiChatTools {
             guard !trimmed.isEmpty, trimmed.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
             return Int(trimmed)
         case .number(let number):
+            // `Int(exactly:)`: 1e20 is out of every caller's bounds, and `Int(1e20)` would trap
+            // and end the app (Astra report 10 #5).
             guard number.isFinite, number == number.rounded() else { return nil }
-            return Int(number)
+            return Int(exactly: number)
         default:
             return nil
         }

@@ -313,8 +313,8 @@ struct OllamaClient: Sendable {
     /// never throws.
     func healthCheck() async -> (reachable: Bool, baseUrl: String, modelCount: Int?, error: String?, code: String?) {
         do {
-            let data = try await request("GET", "/api/tags", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
-            let count = Self.withAppleTags(data)?.objectValue?["models"]?.arrayValue?.count ?? 0
+            let data = try await tags()
+            let count = data?.objectValue?["models"]?.arrayValue?.count ?? 0
             return (true, baseUrl, count, nil, nil)
         } catch let error as OllamaError {
             return (false, baseUrl, nil, error.message, error.code ?? "UNKNOWN")
@@ -323,10 +323,28 @@ struct OllamaClient: Sendable {
         }
     }
 
+    /// `withAppleFoundation`'s `/api/tags` branch: Ollama's models with the Apple model, or the
+    /// Apple model alone when Ollama cannot be reached or refuses (Astra report 10 #11). Without
+    /// the Apple model the Ollama failure is thrown as before.
+    private func tags() async throws -> WireValue? {
+        guard AppleFoundationModel.available() else {
+            return try await request("GET", "/api/tags", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
+        }
+        var data: WireValue?
+        do {
+            data = try await request("GET", "/api/tags", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            data = nil
+        }
+        return Self.withAppleTags(data)
+    }
+
     /// `listModels`: `/api/tags` mapped to the normalized summaries.
     func listModels() async throws -> [ModelSummary] {
-        let data = try await request("GET", "/api/tags", body: nil, timeoutMs: AiSettings.healthTimeoutMs)
-        let raw = Self.withAppleTags(data)?.objectValue?["models"]?.arrayValue ?? []
+        let data = try await tags()
+        let raw = data?.objectValue?["models"]?.arrayValue ?? []
         return raw.compactMap { entry in
             guard let object = modelEntry(entry) else { return nil }
             let details = modelDetails(object)
@@ -501,7 +519,9 @@ struct OllamaClient: Sendable {
         var evalDurationNs: Double?
         var doneReason: String?
         var done = false
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+        // `isNewline`, not "\n": Swift reads "\r\n" as one Character, so a CRLF-delimited
+        // stream would otherwise be one line (Astra report 10 #12).
+        for line in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
             guard let chunk = WireValue.parse(trimmed)?.objectValue else {

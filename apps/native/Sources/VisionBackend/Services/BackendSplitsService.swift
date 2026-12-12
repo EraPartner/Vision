@@ -117,7 +117,7 @@ public struct BackendSplitsService: SplitsService, Sendable {
 
     static func wholeNumber(_ value: JSONValue?) -> Int? {
         if case .int(let number) = value { return number }
-        if case .double(let number) = value { return number.isFinite ? Int(number) : nil }
+        if case .double(let number) = value { return number.isFinite ? IntegralDouble.saturating(number) : nil }
         return nil
     }
 }

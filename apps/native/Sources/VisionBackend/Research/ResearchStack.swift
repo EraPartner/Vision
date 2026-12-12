@@ -404,14 +404,27 @@ final class ResearchStack: Sendable {
         if let cached = await cache.get(key) {
             return FetchResult(provider: cached.provider, data: cached.data, source: .cache)
         }
-        if let existing = inFlight.withLock({ $0[key] }) { return await existing.value }
-        let work = Task<FetchResult, Never> { @Sendable in
-            await self.race(
-                method, assetClass: assetClass, symbol: symbol, range: range, count: count)
+        // The saved Settings keys before the key gate, so a request made before the Settings
+        // pane was opened still sees them (Astra report 6 #36).
+        await keys.hydrateIfNeeded()
+        // Look up and register under one lock, so two identical requests share one task, and
+        // only the task that registered removes its own entry (Astra report 6 #37).
+        let (work, registered) = inFlight.withLock { map -> (Task<FetchResult, Never>, Bool) in
+            if let existing = map[key] { return (existing, false) }
+            let task = Task<FetchResult, Never> { @Sendable in
+                await self.race(
+                    method, assetClass: assetClass, symbol: symbol, range: range, count: count)
+            }
+            map[key] = task
+            return (task, true)
         }
-        inFlight.withLock { $0[key] = work }
-        defer { inFlight.withLock { $0[key] = nil } }
-        return await work.value
+        let result = await work.value
+        if registered {
+            inFlight.withLock { map in
+                if map[key] == work { map[key] = nil }
+            }
+        }
+        return result
     }
 
     private func race(
@@ -487,6 +500,7 @@ final class ResearchStack: Sendable {
         if let cached = await cache.get(key) {
             return FetchResult(provider: cached.provider, data: cached.data, source: .cache)
         }
+        await keys.hydrateIfNeeded()
         let order = ["fmp", "yahoo"].filter { supports($0, .fundamentals) && isKeyed($0) }
         let settled = await withTaskGroup(
             of: (String, WireObject?).self
@@ -532,6 +546,7 @@ final class ResearchStack: Sendable {
         if let cached = await cache.get(key), case .array(let items)? = cached.data {
             return MacroSearchResult(items: items, source: .cache)
         }
+        await keys.hydrateIfNeeded()
         let providers = MacroCatalog.providers.filter { supports($0, .macroSearch) && isKeyed($0) }
         var items: [WireValue] = []
         for provider in providers {
@@ -559,6 +574,7 @@ final class ResearchStack: Sendable {
         guard supports(provider, .macroSeries) else {
             return FetchResult(provider: nil, data: nil, source: .unavailable)
         }
+        await keys.hydrateIfNeeded()
         guard isKeyed(provider) else {
             return FetchResult(provider: nil, data: nil, source: .unavailable)
         }
