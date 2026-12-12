@@ -405,7 +405,12 @@ extension PortfolioTransactionsArea {
             throw BackendHTTPError.validation(
                 "amount must equal units * price_per_unit for buy/sell transactions")
         }
-        return (comparableAmount, roundMoney(nextUnits ?? 0, 8), roundMoney(nextPrice ?? 0, 6))
+        let storedUnits = roundMoney(nextUnits ?? 0, 8)
+        let storedPrice = roundMoney(nextPrice ?? 0, 6)
+        // A derived value that rounds to zero would store a trade the edit check later refuses
+        // (Astra audit-102 #5). Swift only.
+        guard comparableAmount > 0, storedUnits > 0, storedPrice > 0 else { throw positive() }
+        return (comparableAmount, storedUnits, storedPrice)
     }
 
     /// `normalizeTransactionPayload` for the write routes: the validated vocabulary plus the
@@ -440,6 +445,14 @@ extension PortfolioTransactionsArea {
         if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         if let fxNumber, fxNumber <= 0 {
             throw BackendHTTPError.validation("fx_rate_to_eur must be positive")
+        }
+        // Negative trade costs turn invested and gain figures inside out (Astra audit-102 #16).
+        // Swift only: Bun accepts them.
+        if let feesNumber, feesNumber < 0 {
+            throw BackendHTTPError.validation("fees cannot be negative")
+        }
+        if let taxesNumber, taxesNumber < 0 {
+            throw BackendHTTPError.validation("taxes cannot be negative")
         }
         let unitBased = assetClass.map(unitBasedAssetClasses.contains) ?? false
 

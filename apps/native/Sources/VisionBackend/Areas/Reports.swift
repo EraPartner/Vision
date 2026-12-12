@@ -41,7 +41,22 @@ enum ReportsArea {
 
     /// `z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "<field> must be YYYY-MM-DD")`.
     private static func ymd(_ field: String) -> ValidationSchema {
-        .checked(.string, [.format("\(field) must be YYYY-MM-DD") { TransactionsArea.isYmdShape($0) }])
+        .checked(.string, [.format("\(field) must be YYYY-MM-DD") { isCalendarDay($0) }])
+    }
+
+    /// A `YYYY-MM-DD` that names a real day: 2026-02-31 is refused, not read as March 3
+    /// (Astra report 9 #29).
+    static func isCalendarDay(_ text: String) -> Bool {
+        guard TransactionsArea.isYmdShape(text) else { return false }
+        let bytes = Array(text.utf8)
+        func number(_ range: Range<Int>) -> Int { range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) } }
+        let year = number(0..<4)
+        let month = number(5..<7)
+        let day = number(8..<10)
+        guard (1...12).contains(month), day >= 1 else { return false }
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+        let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        return day <= lengths[month - 1]
     }
 
     /// The period's `z.discriminatedUnion("kind", ...)`, defaulting to the last 12 months.
@@ -64,7 +79,14 @@ enum ReportsArea {
             return value
         }
         switch ValidationSchema.object(shape, .strip).parse(value) {
-        case .success(let parsed): return parsed
+        case .success(let parsed):
+            // A reversed custom range is refused rather than reported as empty (Astra report 9 #29).
+            if let from = parsed.objectValue?["from"]?.stringValue, let to = parsed.objectValue?["to"]?.stringValue,
+                from > to
+            {
+                issues.append(ValidationIssue(path: [.key("to")], message: "to must not be before from"))
+            }
+            return parsed
         case .failure(let failure):
             issues += failure.issues
             return value
@@ -213,8 +235,11 @@ actor ReportSlots {
     static let queuedLimit = 8
 
     private var active = 0
-    private var queue: [CheckedContinuation<Void, Never>] = []
+    private var queue: [(id: Int, waiter: CheckedContinuation<Void, any Error>)] = []
+    private var nextId = 0
 
+    /// A slot, or a place in the queue. A queued request that is cancelled leaves the queue at
+    /// once and never runs (Astra report 9 #31); before, its waiter had no cancellation handler.
     private func acquire() async throws {
         if active < Self.activeLimit {
             active += 1
@@ -224,15 +249,34 @@ actor ReportSlots {
             throw BackendHTTPError(
                 status: 503, code: "APP_ERROR", message: "Report capacity is full. Try again shortly.")
         }
+        nextId += 1
+        let id = nextId
         // A granted waiter inherits the releasing report's slot, so `active` is unchanged.
-        await withCheckedContinuation { queue.append($0) }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, any Error>) in
+                if Task.isCancelled {
+                    waiter.resume(throwing: CancellationError())
+                } else {
+                    queue.append((id, waiter))
+                }
+            }
+        } onCancel: {
+            // lint:allow fire-and-forget-task a one-hop removal of this waiter; nothing to cancel
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    /// Drops a cancelled waiter that is still queued; a granted one is past this point.
+    private func cancelWaiter(_ id: Int) {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        queue.remove(at: index).waiter.resume(throwing: CancellationError())
     }
 
     private func release() {
         if queue.isEmpty {
             active -= 1
         } else {
-            queue.removeFirst().resume()
+            queue.removeFirst().waiter.resume()
         }
     }
 
@@ -241,6 +285,8 @@ actor ReportSlots {
     nonisolated func run<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
         try await acquire()
         do {
+            // Cancelled while it waited but granted before the handler ran: give the slot back.
+            try Task.checkCancellation()
             let result = try await work()
             await release()
             return result

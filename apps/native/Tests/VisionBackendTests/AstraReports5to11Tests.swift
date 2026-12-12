@@ -28,7 +28,7 @@ import VisionNativeCore
             _ = try AiChatTools.parsePositiveInt(.string("100000000000000000000"), "limit")
         }
         // Report 6 #44: the news count and the dossier offset.
-        #expect(MarketLookupArea.newsCount("-100000000000000000000") == Int.min)
+        #expect(MarketLookupService.newsCount("-100000000000000000000") == Int.min)
         let request = InProcessRequest(
             operationId: "listDossiers", method: .get, pathParameters: [:],
             queryItems: [URLQueryItem(name: "offset", value: "100000000000000000000")], headers: [:], body: nil)
@@ -125,6 +125,137 @@ import VisionNativeCore
         let live = try Live([AstraReport4BackendTests.recipients, AstraReport4BackendTests.account(1)])
         let service = BackendPlannedService(database: live.database, caches: BackendResponseCaches())
         #expect(try await service.plannedPayments(includePaused: true).isEmpty)
+    }
+
+    // MARK: - Portfolio trades (audit-102 #5, #16)
+
+    /// Audit-102 #5: a derived price or amount that rounds to zero is refused, not stored.
+    @Test func tradesThatRoundToZeroAreRefused() {
+        #expect(throws: BackendHTTPError.self) {
+            _ = try PortfolioTransactionsArea.buySellMath(0.00001, 1000, nil)
+        }
+        #expect(throws: BackendHTTPError.self) {
+            _ = try PortfolioTransactionsArea.buySellMath(nil, 0.00000001, 0.01)
+        }
+    }
+
+    /// Audit-102 #16: negative fees or taxes are refused.
+    @Test func negativeTradeCostsAreRefused() {
+        func buy(fees: Double, taxes: Double) throws {
+            _ = try PortfolioTransactionsArea.normalize(
+                "buy", nil, nil, .number(100), .number(1), .number(100), .number(fees),
+                .number(taxes), nil, assetClass: "stock")
+        }
+        #expect(throws: BackendHTTPError.self) { try buy(fees: -200, taxes: 0) }
+        #expect(throws: BackendHTTPError.self) { try buy(fees: 0, taxes: -1) }
+        #expect(throws: Never.self) { try buy(fees: 2, taxes: 1) }
+    }
+
+    /// Audit-102 #9: lowering an amount below its split total is a 400, and the row keeps its amount.
+    @Test func amountBelowSplitTotalIsAValidationError() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.recipients, AstraReport4BackendTests.account(1),
+            AstraReport4BackendTests.transaction(id: 1, date: "2026-01-05", amount: "-100"),
+            "INSERT INTO transaction_splits (id, transaction_id, recipient_id, amount) VALUES"
+                + " (1, 1, 2, vision_numeric('80', 18, 4))",
+        ])
+        let (status, _) = try await live.send(.patch, "/api/transactions/1", #"{"amount":-50}"#)
+        #expect(status == 400)
+        #expect(try await live.count("SELECT count(*) AS n FROM transactions WHERE id = 1 AND dec_eq(amount, '-100')") == 1)
+    }
+
+    // MARK: - Planned totals (audit-102 #21, #22)
+
+    /// Audit-102 #21: a schedule that ended years ago adds nothing to the monthly equivalent.
+    @Test func anEndedScheduleLeavesTheMonthlyEquivalent() async throws {
+        let live = try Live([
+            "INSERT INTO planned_transactions (id, planned_date, amount, currency, is_recurring, recurrence_pattern,"
+                + " recurrence_end_date, is_active, created_at, updated_at) VALUES (1, '2019-01-01',"
+                + " vision_numeric('-10', 18, 4), 'EUR', 1, 'monthly', '2020-01-01', 1, \(AstraReport4BackendTests.stamp), \(AstraReport4BackendTests.stamp))"
+        ])
+        let total = try await live.database.run { session in
+            try PlannedArea.totals(session, currency: "EUR").data["monthly_equivalent"]?["total"]?.numberCoercion
+        }
+        #expect(total == 0)
+    }
+
+    /// Audit-102 #22: a finite daily plan of 1,000 dates still projects day 610, and stops after day 1,000.
+    @Test func aLongFiniteScheduleReachesTheWindow() async throws {
+        let live = try Live([
+            "INSERT INTO planned_transactions (id, planned_date, amount, currency, is_recurring, recurrence_pattern,"
+                + " max_occurrences, is_active, created_at, updated_at) VALUES (1, '2023-01-01',"
+                + " vision_numeric('-10', 18, 4), 'EUR', 1, 'daily', 1000, 1, \(AstraReport4BackendTests.stamp), \(AstraReport4BackendTests.stamp))"
+        ])
+        let windows = try await live.database.run { session in
+            let rows = try PlannedArea.commitments(session, horizonEnd: "2027-01-01")
+            return try rows.map { row in
+                [try PlannedArea.occurrencesBetween(row, "2024-09-01", "2024-09-03"),
+                 try PlannedArea.occurrencesBetween(row, "2026-01-01", "2026-01-03")]
+            }
+        }
+        #expect(windows == [[["2024-09-01", "2024-09-02", "2024-09-03"], []]])
+    }
+
+    /// Audit-102 #4: a split transaction keeps its currency; an unsplit one can still change it.
+    @Test func aSplitTransactionKeepsItsCurrency() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.recipients, AstraReport4BackendTests.account(1),
+            AstraReport4BackendTests.transaction(id: 1, date: "2026-01-05", amount: "-80"),
+            AstraReport4BackendTests.transaction(id: 2, date: "2026-01-05", amount: "-80"),
+            "INSERT INTO transaction_splits (id, transaction_id, recipient_id, amount) VALUES"
+                + " (1, 1, 2, vision_numeric('50', 18, 4))",
+        ])
+        let (refused, _) = try await live.send(.patch, "/api/transactions/1", #"{"currency":"USD"}"#)
+        #expect(refused == 400)
+        #expect(try await live.text("SELECT currency AS v FROM transactions WHERE id = 1") == "EUR")
+        let (changed, _) = try await live.send(.patch, "/api/transactions/2", #"{"currency":"USD"}"#)
+        #expect(changed == 200)
+    }
+
+    // MARK: - Loans (audit-102 #2, #3, #11, #12)
+
+    typealias R4 = AstraReport4BackendTests
+
+    /// Audit-102 #2: a rate edit after January's payment keeps February due.
+    @Test func aRateEditKeepsTheNextInstallment() async throws {
+        let live = try Live([R4.recipients, R4.account(1), R4.transaction(id: 101, date: "2026-01-31", amount: "-112")])
+        let plan = try R4.createdId(try await live.send(.post, "/api/planned-transactions", R4.loanBody(term: 12)).1)
+        #expect(try await R4.execute(live, plan, transaction: 101, on: "2026-01-31") == 200)
+        let (status, _) = try await live.send(
+            .patch, "/api/planned-transactions/\(plan)", #"{"loan_annual_interest_rate":6}"#)
+        #expect(status == 200)
+        #expect(try await live.text("SELECT planned_date AS v FROM planned_transactions WHERE id = \(plan)") == "2026-02-28")
+    }
+
+    /// Audit-102 #3: upcoming dates stop at the loan's last installment.
+    @Test func upcomingDatesStopAtTheLastInstallment() async throws {
+        let live = try Live([R4.recipients, R4.account(1)])
+        _ = try await live.send(.post, "/api/planned-transactions", R4.loanBody(term: 2))
+        let counts = try await live.database.run { session in
+            try PlannedArea.commitments(session, horizonEnd: "2027-01-01")
+                .map { try PlannedArea.occurrencesBetween($0, "2026-01-01", "2026-12-31").count }
+        }
+        #expect(counts == [2])
+    }
+
+    /// Audit-102 #11: moving the date onto the last installment does not let one payment settle the loan.
+    @Test func oneExecutionCannotSettleATwelveMonthLoan() async throws {
+        let live = try Live([R4.recipients, R4.account(1), R4.transaction(id: 101, date: "2026-12-31", amount: "-101")])
+        let plan = try R4.createdId(try await live.send(.post, "/api/planned-transactions", R4.loanBody(term: 12)).1)
+        let (moved, _) = try await live.send(
+            .patch, "/api/planned-transactions/\(plan)", #"{"planned_date":"2026-12-31"}"#)
+        #expect(moved == 200)
+        #expect(try await R4.execute(live, plan, transaction: 101, on: "2026-12-31") == 200)
+        #expect(try await live.count("SELECT is_executed AS n FROM planned_transactions WHERE id = \(plan)") == 0)
+    }
+
+    /// Audit-102 #12: an amount edit cannot turn a loan payment into income.
+    @Test func aLoanPaymentCannotBecomeIncome() async throws {
+        let live = try Live([R4.recipients, R4.account(1)])
+        let plan = try R4.createdId(try await live.send(.post, "/api/planned-transactions", R4.loanBody(term: 12)).1)
+        let (status, _) = try await live.send(.patch, "/api/planned-transactions/\(plan)", #"{"amount":50}"#)
+        #expect(status == 400)
+        #expect(try await live.text("SELECT amount AS v FROM planned_transactions WHERE id = \(plan)") == "-112.0000")
     }
 }
 
